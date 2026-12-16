@@ -61,6 +61,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       - name: Assert the pinned toolchain
         working-directory: libs/rust

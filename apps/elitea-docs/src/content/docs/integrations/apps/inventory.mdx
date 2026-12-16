@@ -23,13 +23,13 @@ The top of the workspace shows the toolkit's name and, if it has one, its descri
 If the project has none yet, add one — the Inventory area prompts you to when it finds none for the project.
 </Step>
 <Step title="Add a source">
-Under **Sources**, add a source toolkit (GitHub or ADO Repos, unless the deployment allows more).
+Under **Sources**, add a source toolkit (GitHub or ADO Repos, unless the deployment allows more). If a source already reads the same repository and branch, the dialog says so: widen that source's scope instead (see [One source per repository and branch](#one-source-per-repository-and-branch)).
 </Step>
 <Step title="Set the scope of the source">
 Select **Scope** on the source's row. Set the branch, the include patterns and the exclude patterns. Each source row shows its scope.
 </Step>
 <Step title="Run ingestion">
-Select **Run ingestion**. Read the estimate, then select **Run ingestion** in the dialog. Progress shows per source: Pending, Ingesting…, Done, or Error. You can **Stop ingestion** on a source that's running.
+Select **Run ingestion**. Read the estimate, then select **Run ingestion** in the dialog. Progress shows per source: Pending, Ingesting…, Done, or Error. While a source is ingesting, a progress row under it shows the step, the files done, the tokens and the time left (see [Watch a running ingestion](#watch-a-running-ingestion)). You can **Stop ingestion** on a source that's running.
 </Step>
 </Steps>
 
@@ -69,6 +69,41 @@ No model is called to make the estimate, and the graph does not change. Unchange
 Above the deployment's confirmation threshold (2,000 files or 20,000 chunks by default), the dialog shows a warning. Select the check box that names the numbers to enable **Run ingestion**.
 
 An agent's `run_ingestion` call has the same guard. Above the threshold, the engine refuses the run and gives the numbers. The agent can call again with `confirm: true`, or narrow the scope. A call with `estimate_only: true` returns the estimate and runs nothing.
+
+## Watch a running ingestion
+
+While a source is ingesting, the **Sources** tab shows a progress row under it. The row is updated every few seconds and shows:
+
+- the step: cloning, selecting files, parsing code, extracting entities, extracting relations, detecting communities, labelling communities, generating embeddings, or saving the graph;
+- for the steps that read files one by one, the files done out of the files in the step, and how many failed;
+- on the later steps, how many files the model failed on so far in this run. The run still completes, and the next run reads those files again (see [Common issues](#common-issues));
+- the file being read now;
+- the model's input and output tokens and its calls so far;
+- an estimate of the time left in the step, at the pace so far.
+
+The engine writes this on the source's status, so everyone who opens the toolkit sees the same row: you after a reload, or a colleague in another browser. **Stop ingestion** also works there. It stops the run that the status names, whoever started it. Once a stop is asked for, the button shows **Stopping…** until the run ends at its next step.
+
+The tokens are counted from the model's answers. The cost of a run is in the LLM usage reports, not here.
+
+Agents and API clients read the same progress from the status tools with `output_format: "json"`:
+
+- `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at`, `invocation_id` and `stop_requested` (true once a stop was asked for and the run has not ended yet).
+- `get_sources_status` returns `progress` and `heartbeat_at` on each source.
+
+`progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds` and `eta_seconds` (null before the step's first file is done). It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
+
+## One source per repository and branch
+
+To ingest another part of a repository that a source already reads on the same branch, widen that source's scope. Don't add a second source.
+
+- A run of the wider source reads only the files that the new patterns add. Files it already read and that did not change are skipped.
+- Every run also has fixed costs: a clone, loading and saving the graph, community detection over the whole graph, and a model label for every community. Two sources pay them twice.
+- Only one run writes a graph at a time, so the runs of two sources cannot overlap.
+- A file that both sources select is read by the model twice, and its entities are cited by both.
+
+If you later narrow the scope, the next run removes what falls out of it.
+
+Add a second source when it needs another repository, another branch or another credential, or when the part has its own owner and you remove or rebuild it on its own. Keep the patterns of the two sources apart.
 
 <Screenshot id="inventory-browser" alt="Inventory entity browser with graph filters" />
 

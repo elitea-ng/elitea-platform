@@ -10,7 +10,7 @@
  * existence, so waiting for it leaves the panel blank while the ids are known.
  */
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 
 import type { InventoryTarget } from '@/entities/inventory';
@@ -18,7 +18,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { renderHookWithProviders } from '../__tests__/testUtils';
-import { useInventorySources } from './useInventorySources';
+import { LIVE_STATUS_POLL_MS, useInventorySources } from './useInventorySources';
 
 const BASE = 'http://elitea.test/api/v2';
 const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
@@ -187,5 +187,60 @@ describe('useInventorySources', () => {
       expect(result.current.isPending).toBe(false);
     });
     expect(result.current.sources.map((source) => source.name)).toEqual(['9010', '9011']);
+  });
+
+  it('reads the ingestion status again while a run is going, and the source statuses once it ends (issue 3924)', async () => {
+    // A reloaded tab or a second user sees the run only through this status:
+    // read once, the progress row would never move.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reads: Record<string, number> = {};
+      const running = {
+        has_active_ingestion: true,
+        current_ingestion: { toolkit_id: '9010', progress: { phase: 'extract', files_total: 4, files_done: 1 } },
+      };
+      server.use(
+        http.get(LIST_ROUTE, () => HttpResponse.json({ rows: [], total: 0 })),
+        http.post(INVOKE_ROUTE, ({ params }) => {
+          const tool = String(params['tool']);
+          reads[tool] = (reads[tool] ?? 0) + 1;
+          return HttpResponse.json({ invocation_id: `${tool}-${String(reads[tool])}`, status: 'Started' });
+        }),
+        http.get(INVOCATION_ROUTE, ({ params }) => {
+          const tool = String(params['tool']);
+          // The run ends after the second status read.
+          const document =
+            tool === 'get_ingestion_status'
+              ? (reads[tool] ?? 0) < 3
+                ? running
+                : { has_active_ingestion: false, current_ingestion: null }
+              : SOURCES_STATUS;
+          const result = JSON.stringify([
+            { object_type: 'message', result_target: 'response', data: JSON.stringify(document) },
+          ]);
+          return HttpResponse.json({ status: 'Completed', result });
+        }),
+      );
+
+      const { result } = renderHookWithProviders(() => useInventorySources(TARGET));
+      await waitFor(() => {
+        expect(result.current.ingestion.progress?.filesDone).toBe(1);
+      });
+      expect(reads['get_sources_status']).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(LIVE_STATUS_POLL_MS * 2 + 500);
+      await waitFor(() => {
+        expect(result.current.ingestion.running).toBe(false);
+      });
+      await waitFor(() => {
+        expect(reads['get_sources_status']).toBe(2);
+      });
+      // Idle again: no more status reads.
+      const settled = reads['get_ingestion_status'];
+      await vi.advanceTimersByTimeAsync(LIVE_STATUS_POLL_MS * 2);
+      expect(reads['get_ingestion_status']).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

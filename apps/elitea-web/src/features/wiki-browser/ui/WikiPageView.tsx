@@ -1,34 +1,30 @@
 /**
  * DWIKI-003 — one wiki page's markdown, fetched and rendered.
  *
- * THE PAGE LIST COMES FROM THE MANIFEST, not from a second listing. The
- * provider writes `pages[]` into the manifest as the record of what it
- * generated, and listing the bucket again would show files the manifest does
- * not claim — an index rebuilt from the filesystem rather than from what the
- * generation said it produced.
+ * THE PAGE COMES FROM THE MANIFEST, not from a second listing. The provider
+ * writes `pages[]` into the manifest as the record of what it generated; the
+ * page tree (`WikiPageTree`, issue 3984) lists them and this view renders the
+ * one that is open. Before the tree it rendered its own flat list of file
+ * names above the body.
  *
  * Markdown goes through `shared/ui/Markdown`, this app's `marked` + sanitise
  * path. The vendored bundle used `react-markdown` + `remark-gfm`, neither of
  * which this app has.
  */
-import { useMemo, useState } from 'react';
-
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import List from '@mui/material/List';
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemText from '@mui/material/ListItemText';
 import { useQuery } from '@tanstack/react-query';
 
 import { fetchWikiPage, wikiPageObjectKey, type WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
-import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 import { Markdown } from '@/shared/ui/Markdown';
 
 export interface WikiPageViewProps {
   readonly projectId: string | number;
   readonly wiki: WikiManifest;
+  /** The manifest entry of the page to show. */
+  readonly page: string;
   /**
    * How a page's markdown is rendered.
    *
@@ -38,31 +34,9 @@ export interface WikiPageViewProps {
    * no widget above it gets.
    */
   readonly renderContent?: (markdown: string, pageKey: string) => React.ReactNode;
-  /** The key of the page to open, when the caller wants one other than the first. */
-  readonly openPage?: string | undefined;
 }
 
-/** The label a page path is shown under: its file name without the extension. */
-function pageLabel(page: string): string {
-  const last = page.split('/').pop() ?? page;
-  return last.replace(/\.md$/i, '');
-}
-
-export function WikiPageView({
-  projectId,
-  wiki,
-  renderContent,
-  openPage,
-}: WikiPageViewProps): React.JSX.Element {
-  const pages = useMemo(() => wiki.pages ?? [], [wiki.pages]);
-  const [selected, setSelected] = useState<string | undefined>(openPage);
-
-  // The FIRST page is shown by default, so opening a wiki lands on content
-  // rather than on a second thing to click. `selected ?? pages[0]` rather than
-  // seeding state: seeding it would keep the previous wiki's page after the
-  // selection moves to a different wiki.
-  const active = selected !== undefined && pages.includes(selected) ? selected : pages[0];
-
+export function WikiPageView({ projectId, wiki, page, renderContent }: WikiPageViewProps): React.JSX.Element {
   const wikiId = wiki.wiki_id ?? '';
   // WRAPPED, because react-query refuses `undefined` as query data — it
   // reports it as an error. `fetchWikiPage` returns undefined for an object it
@@ -70,38 +44,13 @@ export function WikiPageView({
   // "could not be loaded", and the unreadable branch below is unreachable.
   // Found by the test for that branch, not by reading.
   const query = useQuery({
-    queryKey: ['deepwiki', 'page', projectId, wikiId, active],
-    enabled: wikiId !== '' && active !== undefined,
-    queryFn: async () => ({ text: (await fetchWikiPage(projectId, wikiId, active ?? '')) ?? null }),
+    queryKey: ['deepwiki', 'page', projectId, wikiId, page],
+    enabled: wikiId !== '' && page !== '',
+    queryFn: async () => ({ text: (await fetchWikiPage(projectId, wikiId, page)) ?? null }),
   });
-
-  if (pages.length === 0) {
-    return (
-      <Box data-testid="wiki-page-none">
-        <NoResultsMessage
-          title={t('deepwiki.page.noneTitle', 'No pages')}
-          description={t('deepwiki.page.none', 'This wiki records no pages.')}
-        />
-      </Box>
-    );
-  }
 
   return (
     <Box data-testid="wiki-page-view">
-      <List dense disablePadding>
-        {pages.map((page) => (
-          <ListItemButton
-            key={page}
-            selected={page === active}
-            onClick={() => {
-              setSelected(page);
-            }}
-          >
-            <ListItemText primary={pageLabel(page)} secondary={page} />
-          </ListItemButton>
-        ))}
-      </List>
-
       <PageBody
         state={
           query.isPending
@@ -113,7 +62,7 @@ export function WikiPageView({
                 : { kind: 'text', text: query.data.text }
         }
         render={(text) =>
-          renderContent === undefined ? <Markdown>{text}</Markdown> : renderContent(text, wikiPageObjectKey(wikiId, active ?? ''))
+          renderContent === undefined ? <Markdown>{text}</Markdown> : renderContent(text, wikiPageObjectKey(wikiId, page))
         }
       />
     </Box>

@@ -14,7 +14,14 @@
  * field is a second thing to keep in step with the descriptor, and the one
  * that is not schema-driven is the one that goes stale. The panel says where
  * the field is instead.
+ *
+ * A RUN IS SHOWN WHEREVER IT WAS STARTED (issue 3924). The running source is
+ * this browser's run, else the one the provider's status names; its row gets
+ * the live progress under it, and Stop works for both — a run started
+ * elsewhere is stopped by the invocation the status names.
  */
+import { Fragment } from 'react';
+
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
@@ -30,6 +37,7 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 
+import { IngestionProgressRow } from './IngestionProgressRow';
 import { SourceScopeSummary } from './SourceScopeSummary';
 import { SourceStatusChip } from './SourceStatusChip';
 
@@ -37,6 +45,8 @@ const sectionSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const headerSx = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 } as const;
 const numberCellSx = { whiteSpace: 'nowrap' } as const;
 const rowActionsSx = { justifyContent: 'flex-end' } as const;
+/** The table's columns, which the progress row spans. */
+const COLUMN_COUNT = 6;
 
 export interface InventorySourcesPanelProps {
   readonly sources: readonly InventorySource[];
@@ -56,12 +66,41 @@ export interface InventorySourcesPanelProps {
   /** False when the toolkit configures no `llm_model`: ingestion would be refused. */
   readonly canIngest: boolean;
   readonly onIngest: (sourceToolkitId: string) => void;
-  readonly onStop: () => void;
+  /**
+   * Stops the running ingestion: this browser's run, or (`invocationId`) the
+   * run the provider's status names.
+   */
+  readonly onStop: (invocationId: string | null) => void;
   readonly onAddSource: () => void;
   /** Takes the source out of `sources`. Its ENTITIES stay in the graph. */
   readonly onRemoveSource: (sourceToolkitId: string) => void;
   /** Opens the editor of the source's branch and patterns (issue 3889). */
   readonly onEditScope: (sourceToolkitId: string) => void;
+}
+
+/** The run on screen: this browser's, else the one the provider's status names. */
+function activeRun(
+  runningSourceId: string | null,
+  ingestion: IngestionStatus,
+): {
+  readonly remote: boolean;
+  readonly activeSourceId: string | null;
+  readonly canStop: boolean;
+  /** A stop was asked for (by anyone) and the run has not ended yet. */
+  readonly stopping: boolean;
+} {
+  if (runningSourceId !== null) {
+    return { remote: false, activeSourceId: runningSourceId, canStop: true, stopping: false };
+  }
+  if (!ingestion.running) return { remote: false, activeSourceId: null, canStop: false, stopping: false };
+  // After a reload, or a run another user started.
+  const named = ingestion.invocationId !== '';
+  return {
+    remote: true,
+    activeSourceId: ingestion.sourceId === '' ? null : ingestion.sourceId,
+    canStop: named && !ingestion.stopRequested,
+    stopping: named && ingestion.stopRequested,
+  };
 }
 
 export function InventorySourcesPanel({
@@ -77,6 +116,8 @@ export function InventorySourcesPanel({
   onRemoveSource,
   onEditScope,
 }: InventorySourcesPanelProps): React.JSX.Element {
+  const { remote, activeSourceId, canStop, stopping } = activeRun(runningSourceId, ingestion);
+
   if (isPending) {
     return (
       <Box data-testid="inventory-sources-pending">
@@ -92,18 +133,32 @@ export function InventorySourcesPanel({
       <Box sx={headerSx}>
         <Typography variant="headingSmall">{t('inventory.sources.title', 'Sources')}</Typography>
         <Stack direction="row" spacing={1}>
-          {runningSourceId === null ? null : (
-            <BaseBtn variant="alarm" size="small" data-testid="inventory-stop-ingestion" onClick={onStop}>
+          {canStop ? (
+            <BaseBtn
+              variant="alarm"
+              size="small"
+              data-testid="inventory-stop-ingestion"
+              onClick={() => {
+                onStop(runningSourceId === null ? ingestion.invocationId : null);
+              }}
+            >
               {t('inventory.sources.stop', 'Stop ingestion')}
             </BaseBtn>
-          )}
+          ) : null}
+          {stopping ? (
+            // The stop was asked for; the run ends at its next step. Shown so
+            // the click is seen to have registered (issue 3924).
+            <BaseBtn variant="alarm" size="small" disabled data-testid="inventory-stopping-ingestion">
+              {t('inventory.sources.stopping', 'Stopping…')}
+            </BaseBtn>
+          ) : null}
           <BaseBtn variant="secondary" size="small" data-testid="inventory-add-source" onClick={onAddSource}>
             {t('inventory.sources.add', 'Add source')}
           </BaseBtn>
         </Stack>
       </Box>
 
-      {ingestion.running ? (
+      {remote ? (
         <BannerMessage
           variant="info"
           message={
@@ -156,18 +211,25 @@ export function InventorySourcesPanel({
             </TableRow>
           </TableHead>
           <TableBody>
-            {sources.map((source) => (
-              <SourceRow
-                key={source.toolkitId === '' ? `orphan:${source.name}` : source.toolkitId}
-                source={source}
-                busy={runningSourceId !== null || ingestion.running}
-                running={runningSourceId === source.toolkitId && source.toolkitId !== ''}
-                canIngest={canIngest}
-                onIngest={onIngest}
-                onRemove={onRemoveSource}
-                onEditScope={onEditScope}
-              />
-            ))}
+            {sources.map((source) => {
+              const running = activeSourceId === source.toolkitId && source.toolkitId !== '';
+              return (
+                <Fragment key={source.toolkitId === '' ? `orphan:${source.name}` : source.toolkitId}>
+                  <SourceRow
+                    source={source}
+                    busy={runningSourceId !== null || ingestion.running}
+                    running={running}
+                    canIngest={canIngest}
+                    onIngest={onIngest}
+                    onRemove={onRemoveSource}
+                    onEditScope={onEditScope}
+                  />
+                  {running && ingestion.running ? (
+                    <IngestionProgressRow status={ingestion} colSpan={COLUMN_COUNT} />
+                  ) : null}
+                </Fragment>
+              );
+            })}
           </TableBody>
         </Table>
       )}

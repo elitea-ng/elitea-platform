@@ -8,6 +8,11 @@
  * time — hours later, with a message about a toolkit that is not a source of
  * this Inventory toolkit.
  *
+ * A CANDIDATE ON A REPOSITORY AND BRANCH A SOURCE ALREADY READS IS FLAGGED
+ * (issue 3924): widening that source's scope is cheaper than a second source,
+ * which re-clones, re-saves and relabels the graph on every run. The add is
+ * still allowed — a second credential or lifecycle is a fair reason.
+ *
  * A PROJECT WITH NO CANDIDATE IS ITS OWN MESSAGE. "No toolkit to add" and
  * "every toolkit is already a source" are different facts, and only the first
  * one tells the user to go and create a repository toolkit.
@@ -29,6 +34,33 @@ export interface SourceCandidate {
   readonly id: string;
   readonly name: string;
   readonly type: string;
+  /** The configured sources that read the same repository and branch. */
+  readonly sameRepositoryAs?: readonly string[];
+}
+
+const warningSx = { display: 'block', color: 'role.warning' } as const;
+
+function candidateSecondary(candidate: SourceCandidate): React.JSX.Element {
+  const overlaps = candidate.sameRepositoryAs ?? [];
+  return (
+    <>
+      {`${candidate.type} · ${candidate.id}`}
+      {overlaps.length === 0 ? null : (
+        <Typography
+          component="span"
+          variant="bodySmall"
+          sx={warningSx}
+          data-testid="inventory-source-same-repository"
+        >
+          {t(
+            'inventory.sources.sameRepository',
+            '{{sources}} already reads this repository and branch. Widening its scope is cheaper: a run reads only the files it adds.',
+            { sources: overlaps.join(', ') },
+          )}
+        </Typography>
+      )}
+    </>
+  );
 }
 
 export interface AddSourceDialogProps {
@@ -71,7 +103,7 @@ export function AddSourceDialog({
                   onAdd(candidate.id);
                 }}
               >
-                <ListItemText primary={candidate.name} secondary={`${candidate.type} · ${candidate.id}`} />
+                <ListItemText primary={candidate.name} secondary={candidateSecondary(candidate)} />
               </ListItemButton>
             ))}
           </List>

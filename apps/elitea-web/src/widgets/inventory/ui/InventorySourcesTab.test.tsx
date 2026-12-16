@@ -50,7 +50,11 @@ const VIEW: InventorySourcesView = {
     entityCount: null,
     relationCount: null,
     source: '',
+    sourceId: '',
     message: '',
+    progress: null,
+    invocationId: '',
+    stopRequested: false,
   },
   isPending: false,
   statusError: null,
@@ -69,6 +73,7 @@ function ingestionRun(): IngestionRun {
     artifacts: [],
     start: vi.fn(),
     stop: vi.fn(),
+    stopRunning: vi.fn(),
   };
 }
 
