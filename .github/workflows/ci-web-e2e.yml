@@ -303,6 +303,8 @@ jobs:
     # GitHub-hosted ubuntu-latest has Docker and docker compose (v2 plugin) pre-installed.
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -656,6 +658,8 @@ jobs:
       PWTEST_SHARD_WEIGHTS: ${{ matrix.weights }}
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -769,6 +773,8 @@ jobs:
       CAN_PUSH: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - name: Install the content-address script's one dependency
         if: ${{ env.CAN_PUSH == 'true' }}
         uses: ./.github/actions/ci-scripts-deps
@@ -813,6 +819,12 @@ jobs:
           # The builder image from the org's own mirror (mirror-buildkit.yml), by
           # digest: no anonymous Docker Hub pull per job.
           driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+          # Every docker.io pull the builder makes (each FROM, the # syntax=
+          # frontend) goes through mirror.gcr.io, not anonymous Docker Hub
+          # (#4000).
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - name: Build the supervisor image
         if: ${{ steps.addr.outputs.have != 'true' }}
         uses: docker/build-push-action@v7
@@ -873,6 +885,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -1011,6 +1025,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -1148,6 +1164,8 @@ jobs:
       E2E_LIVE_IMAGE_MODEL: ${{ secrets.E2E_LIVE_IMAGE_MODEL }}
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -1325,6 +1343,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -1427,6 +1447,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-go@v7
         with:
           # The cache is .github/actions/go-cache below: setup-go's own
@@ -1501,6 +1523,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-go@v7
         with:
           # The cache is .github/actions/go-cache below: setup-go's own
@@ -1616,6 +1640,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -1727,6 +1753,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -1984,6 +2012,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"

@@ -111,6 +111,8 @@ jobs:
           done
 
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       # Build once pushed them: the same digest-map download the lanes do
       # (.github/actions/pull-stack-images), with its one retry.
@@ -191,6 +193,12 @@ jobs:
           # The builder image from the org's own mirror (mirror-buildkit.yml), by
           # digest: no anonymous Docker Hub pull per job.
           driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+          # Every docker.io pull the builder makes (each FROM, the # syntax=
+          # frontend) goes through mirror.gcr.io, not anonymous Docker Hub
+          # (#4000).
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build the five images the chart installs (shared layer cache)
         # Only when nothing was built for this run (the job's `BUILT`).
@@ -257,6 +265,10 @@ jobs:
         uses: helm/kind-action@v1
         with:
           version: v0.33.0
+          # kind v0.33.0's own default node image, by the digest kind pins,
+          # named through mirror.gcr.io (#4000): the action would otherwise
+          # pull kindest/node from Docker Hub. Bump with the kind version.
+          node_image: mirror.gcr.io/kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
           cluster_name: elitea-kind
           wait: 180s
 

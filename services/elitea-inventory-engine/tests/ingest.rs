@@ -885,6 +885,17 @@ async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
         .expect("lease")
         .expect("free");
     sources::start(&pool, key, &status).await.expect("start");
+    // The run has written its live progress (#3924) before it dies.
+    let written = sources::progress(
+        &pool,
+        key,
+        "5",
+        "Extracting entities: 12/40 files",
+        &json!({"phase": "extract", "files_done": 12, "files_total": 40}),
+    )
+    .await
+    .expect("progress");
+    assert!(written);
     assert!(sources::lease_held(&pool, key).await.expect("held"));
     let live = sources::live_status_document(&pool, key)
         .await
@@ -917,6 +928,17 @@ async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
         "{row}"
     );
     assert_eq!(row["progress_message"], Value::Null);
+    // A dead run's progress is not answered as live progress; the message
+    // says where it was when last heard from.
+    assert_eq!(row["progress"], Value::Null, "{row}");
+    assert_ne!(source(&stored)["progress"], Value::Null, "{stored}");
+    assert!(
+        row["error_message"]
+            .as_str()
+            .is_some_and(|m| m
+                .contains("UTC (Extracting entities: 12/40 files). Nothing it read was committed")),
+        "{row}"
+    );
     assert_eq!(row["started_at"], source(&stored)["started_at"]);
     // Reading wrote nothing, and the lease is free for the next run, which
     // makes the row its own again.

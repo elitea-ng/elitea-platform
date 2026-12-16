@@ -45,6 +45,13 @@ export interface InventoryToolQueryOptions {
   readonly enabled?: boolean;
   /** Poll interval for the underlying loop; the default suits a read. */
   readonly intervalMs?: number | undefined;
+  /**
+   * Given the last answer, read again after this many milliseconds, or not
+   * (`false`; without the option a read is never repeated on a timer). Only
+   * for a status that is moving: the ingestion status while a run is going
+   * (issue 3924). Each read is an invocation on the engine.
+   */
+  readonly refetchInterval?: (last: ToolRun | undefined) => number | false;
 }
 
 /**
@@ -87,7 +94,7 @@ export function useInventoryTool(
   options: InventoryToolQueryOptions = {},
 ): UseQueryResult<ToolRun, Error> {
   const merged: ToolParams = { ...JSON_OUTPUT, ...params };
-  return useQuery({
+  return useQuery<ToolRun, Error>({
     queryKey: inventoryToolQueryKey(target, family, tool, merged),
     enabled: (options.enabled ?? true) && target.projectId !== '' && target.toolkitId !== '',
     retry: false,
@@ -102,6 +109,7 @@ export function useInventoryTool(
     // toolkit prefix explicitly, so nothing depends on it for correctness.
     staleTime: STALE_MS,
     refetchOnWindowFocus: false,
+    refetchInterval: (query) => options.refetchInterval?.(query.state.data) ?? false,
     queryFn: ({ signal }) =>
       runInventoryTool(target, family, tool, merged, {
         signal,

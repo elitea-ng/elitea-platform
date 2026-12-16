@@ -60,14 +60,53 @@ export interface InventorySource {
   readonly errorMessage: string;
 }
 
+/**
+ * How far a running ingestion is (issue 3924): the progress object the engine
+ * writes on the source's status row every few seconds. Every viewer reads the
+ * same row, so a reloaded tab and a second user see what the tab that started
+ * the run sees. A count the engine did not report is null, never 0.
+ */
+export interface IngestionProgress {
+  /** clone | select | parse | extract | relations | communities | labels | embeddings | commit */
+  readonly phase: string;
+  readonly filesTotal: number | null;
+  readonly filesDone: number | null;
+  /** The files of the current step the model failed on. */
+  readonly filesFailed: number | null;
+  /**
+   * Every file of the run the model failed on so far, in any step (issue
+   * 3925): each is read again by the next run. Not reset by a new step.
+   */
+  readonly failedFiles: number | null;
+  /** The files being read now, at most ten. */
+  readonly currentFiles: readonly string[];
+  readonly calls: number | null;
+  readonly promptTokens: number | null;
+  readonly completionTokens: number | null;
+  /** The time left in the current phase at the pace so far, or null. */
+  readonly etaSeconds: number | null;
+}
+
 /** Whether an ingestion is running for this toolkit right now. */
 export interface IngestionStatus {
   readonly running: boolean;
   readonly lastStatus: string;
   readonly entityCount: number | null;
   readonly relationCount: number | null;
+  /** The running source's name, else its id. */
   readonly source: string;
+  /** The running source's toolkit id ('' when unreported). */
+  readonly sourceId: string;
   readonly message: string;
+  /** The live progress, or null before the engine first wrote it. */
+  readonly progress: IngestionProgress | null;
+  /**
+   * The running ingestion's invocation, so a viewer that did not start it can
+   * stop it ('' when the host does not name it).
+   */
+  readonly invocationId: string;
+  /** A stop was asked for and the run has not ended yet: it is stopping. */
+  readonly stopRequested: boolean;
 }
 
 /** One node of the knowledge graph, as every retrieval tool returns it. */

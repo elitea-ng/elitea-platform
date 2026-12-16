@@ -962,9 +962,12 @@ impl NativeRunner {
             }
         }
         let chat_settings = Self::model_settings(params, llm_model)?;
-        let model: Model = extract::gateway_model(
+        // The live progress (#3924) counts every model answer's tokens.
+        let progress = ingest::progress::Progress::default();
+        let model: Model = extract::gateway_model_with_usage(
             ChatClient::new(self.transport.clone(), chat_settings.clone()),
             context.stop_signal(),
+            progress.usage(),
         )
         .limited(Arc::clone(&self.model_calls), context.stop_signal());
         let embeddings = text_param(
@@ -987,6 +990,7 @@ impl NativeRunner {
             model: Some(ModelOptions::new(model)),
             embeddings,
             full_rebuild: full_rebuild(params),
+            progress,
         };
         let outcome = ingest::run_in(
             &self.graphs(params),
@@ -1036,62 +1040,119 @@ impl NativeRunner {
         let document = sources::live_status_document(&self.pool, key)
             .await
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
-        let running: Vec<&Value> = document["sources"]
-            .as_object()
-            .map(|sources| {
-                sources
-                    .values()
-                    .filter(|s| s["status"] == json!("in_progress"))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let current = running.first().map(|source| {
-            json!({
-                "task_id": format!("{}/{}/{}", key.project_id, key.application_id, source["toolkit_id"].as_str().unwrap_or_default()),
-                "project_id": key.project_id,
-                "application_id": key.application_id,
-                "toolkit_id": source["toolkit_id"],
-                "toolkit_name": source["toolkit_name"],
-                "started_at": source["started_at"],
-                "progress_message": source["progress_message"],
-            })
+        let running = document["sources"].as_object().is_some_and(|sources| {
+            sources
+                .values()
+                .any(|s| s["status"] == json!("in_progress"))
         });
-        // One ingestion per graph (the lease): that is the slot count.
-        let active = usize::from(current.is_some());
-        let result = json!({
-            "has_active_ingestion": current.is_some(),
-            "current_ingestion": current,
-            "max_parallel": 1,
-            "active_count": active,
-            "available_slots": 1 - active,
-            "all_active_ingestions": current.iter().collect::<Vec<_>>(),
-        });
+        // The run's invocation, so that a viewer that did not start it (a
+        // reloaded tab, a second user) can stop it (#3924). Absent, the
+        // status still answers: only Stop needs it.
+        let invocation = if running {
+            sources::running_invocation(&self.pool, key)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::debug!(%error, "the running ingestion's invocation was not found");
+                    None
+                })
+        } else {
+            None
+        };
+        let result = ingestion_status_result(key, &document, invocation.as_ref());
         let text = if json_format(params) {
             elitea_engine_core::pyjson::dumps(&result)
-        } else if let Some(current) = &result["current_ingestion"].as_object() {
-            let field = |k: &str| {
-                current
-                    .get(k)
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_owned()
-            };
-            let mut out = format!(
-                "# Active Ingestion\n\n**Task ID:** {}\n**Source Toolkit:** {}\n**Started:** {}\n",
-                field("task_id"),
-                field("toolkit_id"),
-                field("started_at")
-            );
-            if let Some(progress) = current.get("progress_message").and_then(Value::as_str) {
-                out.push_str(&format!("**Progress:** {progress}\n"));
-            }
-            out.push_str(&format!("\nSlots: {active}/1 in use\n"));
-            out
         } else {
-            format!("No active ingestion for this toolkit.\n\nSlots: {active}/1 in use\n")
+            ingestion_status_text(&result)
         };
         Ok(json!({"success": true, "result": text}))
     }
+}
+
+/// The `get_ingestion_status` document over the stored status `document`:
+/// the running source (one per graph, the lease) with its live progress
+/// (#3924) and, when the host's store names it, its `invocation_id` and
+/// whether a stop was asked for (`stop_requested`).
+fn ingestion_status_result(
+    key: GraphKey,
+    document: &Value,
+    invocation: Option<&sources::RunningInvocation>,
+) -> Value {
+    let running: Vec<&Value> = document["sources"]
+        .as_object()
+        .map(|sources| {
+            sources
+                .values()
+                .filter(|s| s["status"] == json!("in_progress"))
+                .collect()
+        })
+        .unwrap_or_default();
+    let current = running.first().map(|source| {
+        json!({
+            "task_id": format!("{}/{}/{}", key.project_id, key.application_id, source["toolkit_id"].as_str().unwrap_or_default()),
+            "project_id": key.project_id,
+            "application_id": key.application_id,
+            "toolkit_id": source["toolkit_id"],
+            "toolkit_name": source["toolkit_name"],
+            "started_at": source["started_at"],
+            "progress_message": source["progress_message"],
+            "progress": source["progress"],
+            "heartbeat_at": source["heartbeat_at"],
+            "invocation_id": invocation.map(|i| i.invocation_id.as_str()),
+            "stop_requested": invocation.is_some_and(|i| i.stop_requested),
+        })
+    });
+    // One ingestion per graph (the lease): that is the slot count.
+    let active = usize::from(current.is_some());
+    json!({
+        "has_active_ingestion": current.is_some(),
+        "current_ingestion": current,
+        "max_parallel": 1,
+        "active_count": active,
+        "available_slots": 1 - active,
+        "all_active_ingestions": current.iter().collect::<Vec<_>>(),
+    })
+}
+
+/// The text `get_ingestion_status` writes.
+fn ingestion_status_text(result: &Value) -> String {
+    let active = result["active_count"].as_u64().unwrap_or(0);
+    let Some(current) = result["current_ingestion"].as_object() else {
+        return format!("No active ingestion for this toolkit.\n\nSlots: {active}/1 in use\n");
+    };
+    let field = |k: &str| {
+        current
+            .get(k)
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_owned()
+    };
+    let mut out = format!(
+        "# Active Ingestion\n\n**Task ID:** {}\n**Source Toolkit:** {}\n**Started:** {}\n",
+        field("task_id"),
+        field("toolkit_id"),
+        field("started_at")
+    );
+    if let Some(progress) = current.get("progress_message").and_then(Value::as_str) {
+        out.push_str(&format!("**Progress:** {progress}\n"));
+    }
+    let progress = current.get("progress").unwrap_or(&Value::Null);
+    if let (Some(prompt), Some(completion)) = (
+        progress["prompt_tokens"].as_u64(),
+        progress["completion_tokens"].as_u64(),
+    ) {
+        out.push_str(&format!(
+            "**Tokens:** {prompt} in, {completion} out ({} calls)\n",
+            progress["calls"].as_u64().unwrap_or(0)
+        ));
+    }
+    if current.get("stop_requested") == Some(&json!(true)) {
+        out.push_str("**Stopping:** a stop was requested; the run ends at its next step.\n");
+    }
+    if let Some(eta) = progress["eta_seconds"].as_u64() {
+        out.push_str(&format!("**Time left in this step:** about {eta} s\n"));
+    }
+    out.push_str(&format!("\nSlots: {active}/1 in use\n"));
+    out
 }
 
 /// The elitea-vector client of `settings` (`ELITEA_INVENTORY_VECTOR_URL`,
@@ -1438,6 +1499,13 @@ fn status_text(summary: &Value) -> String {
         if let Some(branch) = source["branch"].as_str().filter(|b| !b.is_empty()) {
             out.push_str(&format!("  - Branch: {branch}\n"));
         }
+        if source["status"] == json!("in_progress")
+            && let Some(progress) = source["progress_message"]
+                .as_str()
+                .filter(|p| !p.is_empty())
+        {
+            out.push_str(&format!("  - Progress: {progress}\n"));
+        }
         out.push('\n');
     }
     out
@@ -1702,6 +1770,60 @@ mod tests {
         assert_eq!(
             status_text(&status_summary(&json!({"sources": {}}))),
             "No sources have been ingested yet. Use run_ingestion to add data from a toolkit."
+        );
+    }
+
+    /// #3924: the running source's live progress and invocation are in
+    /// `current_ingestion`, where the web reads them.
+    #[test]
+    fn the_ingestion_status_carries_the_live_progress_and_the_invocation() {
+        let progress = json!({
+            "phase": "extract", "files_total": 40, "files_done": 12, "files_failed": 1,
+            "current_files": ["src/a.py"], "calls": 30, "prompt_tokens": 9000,
+            "completion_tokens": 1200, "eta_seconds": 70
+        });
+        let document = json!({"sources": {
+            "5": {"toolkit_id": "5", "toolkit_name": "repo", "status": "in_progress",
+                  "started_at": "2026-12-16T10:00:00.000000",
+                  "progress_message": "Extracting entities: 12/40 files",
+                  "progress": progress, "heartbeat_at": "2026-12-16T10:05:00.000000"},
+            "6": {"toolkit_id": "6", "toolkit_name": "docs", "status": "completed"}
+        }});
+        let key = GraphKey::new(7, 70).expect("key");
+        let result = ingestion_status_result(
+            key,
+            &document,
+            Some(&sources::RunningInvocation {
+                invocation_id: "inv-1".to_owned(),
+                stop_requested: true,
+            }),
+        );
+        let current = &result["current_ingestion"];
+        assert_eq!(result["has_active_ingestion"], json!(true));
+        assert_eq!(current["toolkit_id"], json!("5"));
+        assert_eq!(current["progress"], progress);
+        assert_eq!(current["heartbeat_at"], json!("2026-12-16T10:05:00.000000"));
+        assert_eq!(current["invocation_id"], json!("inv-1"));
+        assert_eq!(current["stop_requested"], json!(true));
+        let text = ingestion_status_text(&result);
+        assert!(
+            text.contains("**Progress:** Extracting entities: 12/40 files\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("**Tokens:** 9000 in, 1200 out (30 calls)\n"),
+            "{text}"
+        );
+        assert!(text.contains("about 70 s"), "{text}");
+
+        let summary = status_summary(&document);
+        assert!(status_text(&summary).contains("  - Progress: Extracting entities: 12/40 files\n"));
+
+        let idle = ingestion_status_result(key, &json!({"sources": {}}), None);
+        assert_eq!(idle["current_ingestion"], Value::Null);
+        assert_eq!(
+            ingestion_status_text(&idle),
+            "No active ingestion for this toolkit.\n\nSlots: 0/1 in use\n"
         );
     }
 }
