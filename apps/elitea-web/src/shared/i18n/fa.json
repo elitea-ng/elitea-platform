@@ -5121,5 +5121,7 @@
   "pages.admin.accessHistory.filter.group": "فیلترهای سابقه دسترسی",
   "features.agentLifecycle.publish.blockedByPolicy": "انتشار در این استقرار برای این پروژه مسدود است. مدیر می‌تواند آن را در بخش قابلیت‌ها، زیر انتشار عامل تغییر دهد.",
   "chat-participants.modal.save": "ذخیره",
-  "chat-participants.modal.wholeTeam": "کل تیم ({{count}})"
+  "chat-participants.modal.wholeTeam": "کل تیم ({{count}})",
+  "shared.ui.markdown.codeCopied": "کپی شد",
+  "shared.ui.markdown.copyCode": "کپی کد"
 }

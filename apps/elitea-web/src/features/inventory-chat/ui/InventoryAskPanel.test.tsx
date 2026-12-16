@@ -13,22 +13,45 @@
  *    the graph it came from is an answer they have to trust, and the click is
  *    the whole difference.
  *
+ * The answer is MARKDOWN from a model and the question is the user's text,
+ * in two blocks: until #3969 both were inline spans and ran together, and the
+ * answer's headings, lists and code fences showed as raw `#`, `*` and
+ * backticks.
+ *
  * The fourth is the Clear control, which exists because the controller's
  * `clear()` had no caller — the dead-affordance shape this repository keeps
  * finding. It must appear only once there is something to clear.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '../__tests__/testUtils';
+import type { AskTurn } from '../model/useInventoryAsk';
 import { InventoryAskPanel } from './InventoryAskPanel';
 
-const TURN = {
+const TURN: AskTurn = {
   question: 'What places orders?',
   answer: 'CheckoutService places orders.',
-  entities: ['code:checkout-service'],
+  citations: [
+    { kind: 'entity', name: 'CheckoutService' },
+    { kind: 'file', source: 'code', path: 'src/checkout/service.py' },
+  ],
 };
+
+const MARKDOWN_ANSWER = [
+  '## Order flow',
+  '',
+  '- **CheckoutService** places the order',
+  '- `place_order` builds it',
+  '',
+  '```python',
+  'def place_order(cart):',
+  '    return Order(cart)',
+  '```',
+  '',
+  'Raw <b>html</b> stays text.',
+].join('\n');
 
 function props(overrides: Partial<Parameters<typeof InventoryAskPanel>[0]> = {}) {
   return {
@@ -100,18 +123,79 @@ describe('InventoryAskPanel', () => {
     expect(screen.getByTestId('inventory-ask-steps')).toHaveTextContent(/Reading the graph/);
   });
 
-  it('renders the answer and opens the entity a citation names', async () => {
+  it('renders the question and the answer as two separate blocks', () => {
+    renderWithProviders(<InventoryAskPanel {...props({ turns: [TURN] })} />);
+
+    const question = screen.getByTestId('inventory-ask-question');
+    const answer = screen.getByTestId('inventory-ask-answer');
+    expect(question).toHaveTextContent('What places orders?');
+    expect(answer).toHaveTextContent('CheckoutService places orders.');
+    // Neither contains the other, and neither is an inline span: the defect was
+    // two Typography spans that ran into one line.
+    expect(question.contains(answer) || answer.contains(question)).toBe(false);
+    for (const block of [question, answer]) {
+      expect(block.tagName).not.toBe('SPAN');
+      expect(getComputedStyle(block).display).not.toBe('inline');
+    }
+    const questionText = within(question).getByText('What places orders?');
+    expect(questionText.tagName).not.toBe('SPAN');
+  });
+
+  it('renders the answer as Markdown, with literal HTML kept out', () => {
+    renderWithProviders(
+      <InventoryAskPanel {...props({ turns: [{ ...TURN, answer: MARKDOWN_ANSWER }] })} />,
+    );
+    const answer = screen.getByTestId('inventory-ask-answer');
+    expect(within(answer).getByRole('heading', { name: 'Order flow' })).toBeVisible();
+    expect(within(answer).getAllByRole('listitem')).toHaveLength(2);
+    expect(answer.querySelector('strong')?.textContent).toBe('CheckoutService');
+    expect(answer.querySelector('pre code')?.textContent).toBe('def place_order(cart):\n    return Order(cart)');
+    // A model's answer is not trusted markup.
+    expect(answer.querySelector('b')).toBeNull();
+    expect(answer).not.toHaveTextContent('## Order flow');
+  });
+
+  it('copies a code block, exactly, from a keyboard-reachable button', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderWithProviders(
+      <InventoryAskPanel {...props({ turns: [{ ...TURN, answer: MARKDOWN_ANSWER }] })} />,
+    );
+
+    const copy = within(screen.getByTestId('inventory-ask-answer')).getByRole('button', { name: 'Copy code' });
+    copy.focus();
+    expect(copy).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('def place_order(cart):\n    return Order(cart)');
+    await waitFor(() => {
+      expect(copy).toHaveAccessibleName('Copied');
+    });
+  });
+
+  it('renders an entity chip that opens the entity, and a file chip that does not', async () => {
     const onOpenEntity = vi.fn();
     renderWithProviders(<InventoryAskPanel {...props({ turns: [TURN], onOpenEntity })} />);
 
-    expect(screen.getByTestId('inventory-ask-answer')).toHaveTextContent('CheckoutService places orders.');
-    await userEvent.click(screen.getByTestId('inventory-ask-citation'));
-    expect(onOpenEntity).toHaveBeenCalledExactlyOnceWith('code:checkout-service');
+    const chips = screen.getAllByTestId('inventory-ask-citation');
+    expect(chips).toHaveLength(2);
+    const [entity, file] = chips;
+    expect(entity).toHaveAttribute('data-entity-name', 'CheckoutService');
+    expect(entity).toHaveTextContent('CheckoutService');
+    expect(file).toHaveAttribute('data-citation-kind', 'file');
+    expect(file).toHaveTextContent('code › src/checkout/service.py');
+    expect(file).not.toHaveAttribute('role', 'button');
+
+    await userEvent.click(entity as HTMLElement);
+    expect(onOpenEntity).toHaveBeenCalledExactlyOnceWith('CheckoutService');
+    await userEvent.click(file as HTMLElement);
+    expect(onOpenEntity).toHaveBeenCalledTimes(1);
   });
 
   it('omits the citation row for an answer that named nothing', () => {
     renderWithProviders(
-      <InventoryAskPanel {...props({ turns: [{ ...TURN, entities: [] }] })} />,
+      <InventoryAskPanel {...props({ turns: [{ ...TURN, citations: [] }] })} />,
     );
     expect(screen.queryByTestId('inventory-ask-citations')).toBeNull();
   });

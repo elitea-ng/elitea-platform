@@ -15,9 +15,17 @@
  * ignoring the polls throws the whole visible reasoning away and leaves a
  * spinner for as long as the agent takes.
  *
- * THE ANSWER IS TEXT AND THE CITATIONS ARE IDS. `investigate` answers a
- * document with `answer` and `entities`; the ids are what makes the answer
- * checkable — the reader clicks one and lands on the entity the agent used.
+ * THE ANSWER IS MARKDOWN AND THE CITATIONS ARE TYPED. `investigate` answers
+ * a document with `answer`, `citations`, `tool_calls` and the token counts
+ * (services/elitea-inventory-engine/src/investigate/mod.rs). Each citation is
+ * either `{entity_name}` — an identifier the answer named — or
+ * `{source_toolkit, file_path}` — a source file it read. The entity ones are
+ * what makes the answer checkable: the reader clicks one and lands on the
+ * entity, because `get_entity` resolves a name as well as an id.
+ *
+ * There is NO `entities` field. This hook read one until #3969, its tests
+ * fed it one, and so the citation row never rendered against the real engine
+ * while every test passed. `citedSources` ignores the field on purpose.
  */
 import { useCallback, useRef, useState } from 'react';
 
@@ -40,12 +48,18 @@ const ASK_POLL_INTERVAL_MS = 1000;
 /** The tool the question is sent to. */
 const ASK_TOOL = 'investigate';
 
+/** One thing an answer cites: an entity by name, or a source file. */
+export type AskCitation =
+  | { readonly kind: 'entity'; readonly name: string }
+  | { readonly kind: 'file'; readonly source: string; readonly path: string };
+
 /** One exchange, as the transcript holds it. */
 export interface AskTurn {
   readonly question: string;
+  /** Markdown, as the model wrote it. */
   readonly answer: string;
-  /** The entity ids the agent said it used. Clickable in the panel. */
-  readonly entities: readonly string[];
+  /** What the agent said it used, deduplicated, in the engine's order. */
+  readonly citations: readonly AskCitation[];
 }
 
 /** What the ask panel renders and drives. */
@@ -73,16 +87,38 @@ function progressText(message: unknown): string {
   return '';
 }
 
-/** The ids the agent cited, as text, with the unusable ones dropped. */
-function citedEntities(document: Record<string, unknown> | undefined): readonly string[] {
-  const raw = document?.['entities'];
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** One `citations` item, or null when it names nothing usable. */
+function citation(entry: unknown): AskCitation | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const record = entry as Record<string, unknown>;
+  const name = text(record['entity_name']);
+  if (name !== '') return { kind: 'entity', name };
+  const source = text(record['source_toolkit']);
+  const path = text(record['file_path']);
+  // A file citation without a path (the engine writes `null` when a
+  // `Source:` line named a toolkit and nothing after it) points at nothing.
+  return source !== '' && path !== '' ? { kind: 'file', source, path } : null;
+}
+
+/** The citations the agent made, with the unusable and repeated ones dropped. */
+function citedSources(document: Record<string, unknown> | undefined): readonly AskCitation[] {
+  const raw = document?.['citations'];
   if (!Array.isArray(raw)) return [];
-  const ids: string[] = [];
+  const seen = new Set<string>();
+  const citations: AskCitation[] = [];
   for (const entry of raw as readonly unknown[]) {
-    const id = typeof entry === 'string' ? entry : '';
-    if (id !== '' && !ids.includes(id)) ids.push(id);
+    const parsed = citation(entry);
+    if (parsed === null) continue;
+    const key = parsed.kind === 'entity' ? `entity:${parsed.name}` : `file:${parsed.source}:${parsed.path}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    citations.push(parsed);
   }
-  return ids;
+  return citations;
 }
 
 export function useInventoryAsk(target: InventoryTarget): InventoryAskController {
@@ -183,7 +219,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
       : inventoryDocuments.text(outcome.result);
     setTurns((current) => [
       ...current,
-      { question: questionRef.current, answer, entities: citedEntities(document) },
+      { question: questionRef.current, answer, citations: citedSources(document) },
     ]);
   }, []);
 

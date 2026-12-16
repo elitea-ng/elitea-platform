@@ -5121,5 +5121,7 @@
   "pages.admin.accessHistory.filter.group": "Фільтри історії доступу",
   "features.agentLifecycle.publish.blockedByPolicy": "Публікацію заблоковано в цьому розгортанні для цього проєкту. Адміністратор може змінити це в розділі «Функції», «Публікація агентів».",
   "chat-participants.modal.save": "Зберегти",
-  "chat-participants.modal.wholeTeam": "Уся команда ({{count}})"
+  "chat-participants.modal.wholeTeam": "Уся команда ({{count}})",
+  "shared.ui.markdown.codeCopied": "Скопійовано",
+  "shared.ui.markdown.copyCode": "Копіювати код"
 }

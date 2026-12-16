@@ -73,9 +73,17 @@ const DOCUMENTS: Readonly<Record<string, unknown>> = {
     entity_id: ENTITY.id,
     related: [{ entity_id: 'code:place-order', relation_type: 'defines', direction: 'outgoing' }],
   },
+  // The engine's own shape: `citations`, an entity by NAME and a source file.
   investigate: {
     answer: 'CheckoutService places orders.',
-    entities: ['code:checkout-service'],
+    citations: [
+      { entity_name: 'CheckoutService' },
+      { source_toolkit: 'code', file_path: 'src/checkout/service.py' },
+    ],
+    tool_calls: [],
+    tokens_in: 10,
+    tokens_out: 5,
+    total_tokens: 15,
   },
   // The estimate `run_ingestion` answers with `estimate_only` (issue 3889).
   run_ingestion: {
@@ -298,7 +306,8 @@ describe('InventoryWorkspace', () => {
   });
 
   it('follows a citation from the ask drawer onto the Graph tab', async () => {
-    serveInventory();
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory({}, bodies);
     renderWorkspace();
     await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
 
@@ -307,8 +316,10 @@ describe('InventoryWorkspace', () => {
     await userEvent.type(input, 'What places orders?');
     await userEvent.click(screen.getByTestId('inventory-ask-send'));
 
-    const citation = await screen.findByTestId('inventory-ask-citation', undefined, { timeout: 15_000 });
-    await userEvent.click(citation);
+    const citations = await screen.findAllByTestId('inventory-ask-citation', undefined, { timeout: 15_000 });
+    expect(citations).toHaveLength(2);
+    const entityChip = citations.find((chip) => chip.dataset['citationKind'] === 'entity');
+    await userEvent.click(entityChip as HTMLElement);
 
     // Three things at once, and any two can work while the third is silent:
     // the drawer closes, the Graph tab is selected, and the entity opens.
@@ -317,6 +328,8 @@ describe('InventoryWorkspace', () => {
     });
     const detail = await screen.findByTestId('inventory-entity-detail', undefined, { timeout: 10_000 });
     expect(detail).toHaveTextContent('CheckoutService');
+    // Opened by the name the answer cited, which `get_entity` resolves.
+    expect(bodies.find((body) => body['tool'] === 'get_entity')?.['entity_name']).toBe('CheckoutService');
   });
 
   it('shows the statistics and the maintenance controls on the Statistics tab', async () => {
