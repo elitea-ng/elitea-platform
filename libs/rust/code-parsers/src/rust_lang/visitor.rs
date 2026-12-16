@@ -175,6 +175,7 @@ pub(super) struct MethodContext<'a> {
     pub impl_kind: Option<&'a str>,
     pub impl_trait: Option<&'a str>,
     pub is_trait_default: bool,
+    pub inherited_type_params: &'a [Pair],
 }
 
 pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>);
@@ -324,9 +325,9 @@ impl<'s> Visitor<'s> {
                 "trait_item" => self.trait_item(child),
                 "impl_item" => self.impl_item(child),
                 "function_item" => self.function_item(child, MethodContext::default()),
-                "const_item" => self.const_item(child, None),
+                "const_item" => self.const_item(child, None, &[]),
                 "static_item" => self.static_item(child),
-                "type_item" => self.type_item(child, None),
+                "type_item" => self.type_item(child, None, &[]),
                 "mod_item" => self.mod_item(child),
                 "use_declaration" => self.use_declaration(child),
                 "macro_definition" => self.macro_definition(child),
@@ -587,6 +588,120 @@ impl<'s> Visitor<'s> {
         lifetimes
     }
 
+    fn format_trait_bounds(&self, bounds_node: Node<'_>) -> String {
+        children(bounds_node)
+            .into_iter()
+            .filter(Node::is_named)
+            .map(|ch| self.text(ch))
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" + ")
+    }
+
+    fn extract_one_enhanced_type_param(&self, child: Node<'_>) -> Option<Pair> {
+        match child.kind() {
+            "type_parameter" | "constrained_type_parameter" | "optional_type_parameter" => {
+                let (name_node, bounds_node) =
+                    if let Some(inner) = child_of_kind(child, "constrained_type_parameter") {
+                        (
+                            child_of_kind(inner, "type_identifier"),
+                            child_of_kind(inner, "trait_bounds"),
+                        )
+                    } else {
+                        (
+                            child
+                                .child_by_field_name("name")
+                                .filter(|n| n.kind() == "type_identifier")
+                                .or_else(|| child_of_kind(child, "type_identifier")),
+                            child
+                                .child_by_field_name("bounds")
+                                .or_else(|| child_of_kind(child, "trait_bounds")),
+                        )
+                    };
+                let name = name_node.map(|n| self.text(n)).filter(|s| !s.is_empty())?;
+                let bounds = bounds_node
+                    .map(|b| self.format_trait_bounds(b))
+                    .unwrap_or_default();
+                Some((name.to_owned(), bounds))
+            }
+            "const_parameter" => {
+                let name_node = child
+                    .child_by_field_name("name")
+                    .or_else(|| child_of_kind(child, "identifier"))?;
+                let name = self.text(name_node);
+                if name.is_empty() {
+                    return None;
+                }
+                let ty_text = child
+                    .child_by_field_name("type")
+                    .map_or("", |t| self.text(t));
+                Some((name.to_owned(), ty_text.to_owned()))
+            }
+            "type_identifier" => {
+                let name = self.text(child);
+                (!name.is_empty()).then(|| (name.to_owned(), String::new()))
+            }
+            _ => None,
+        }
+    }
+
+    fn enhanced_own_type_parameters(&self, node: Node<'_>) -> Vec<Pair> {
+        let mut params = Vec::new();
+        if let Some(list) = child_of_kind(node, "type_parameters") {
+            for child in children(list) {
+                if let Some(pair) = self.extract_one_enhanced_type_param(child) {
+                    params.push(pair);
+                }
+            }
+        }
+        if let Some(where_node) = child_of_kind(node, "where_clause") {
+            for pred in children(where_node) {
+                if pred.kind() != "where_predicate" {
+                    continue;
+                }
+                let left = pred.child_by_field_name("left").or_else(|| {
+                    children(pred)
+                        .into_iter()
+                        .find(|c| c.is_named() && c.kind() != "trait_bounds")
+                });
+                let Some(left_node) = left.filter(|l| l.kind() == "type_identifier") else {
+                    continue;
+                };
+                let lname = self.text(left_node);
+                let Some((_, existing_bounds)) = params.iter_mut().find(|(n, _)| n == lname) else {
+                    continue;
+                };
+                let Some(bnode) = pred
+                    .child_by_field_name("bounds")
+                    .or_else(|| child_of_kind(pred, "trait_bounds"))
+                else {
+                    continue;
+                };
+                let wbounds = self.format_trait_bounds(bnode);
+                if !wbounds.is_empty() {
+                    if existing_bounds.is_empty() {
+                        *existing_bounds = wbounds;
+                    } else {
+                        *existing_bounds = format!("{existing_bounds} + {wbounds}");
+                    }
+                }
+            }
+        }
+        params
+    }
+
+    fn merge_type_parameters(inherited: &[Pair], own: Vec<Pair>) -> Vec<Pair> {
+        let mut out: Vec<Pair> = inherited.to_vec();
+        for (name, bounds) in own {
+            if let Some(slot) = out.iter_mut().find(|(n, _)| *n == name) {
+                *slot = (name, bounds);
+            } else {
+                out.push((name, bounds));
+            }
+        }
+        out
+    }
+
     // ------------------------------------------------------------------
     // Items
     // ------------------------------------------------------------------
@@ -667,10 +782,15 @@ impl<'s> Visitor<'s> {
         let cfg_pushed = self.push_cfgs(&attributes);
         let type_params = self.type_parameters(node);
         let lifetimes = self.lifetimes(node);
+        let meta_type_params = if self.enhanced_graph {
+            self.enhanced_own_type_parameters(node)
+        } else {
+            type_params.clone()
+        };
 
         let mut metadata = Map::new();
-        if !type_params.is_empty() {
-            metadata.insert("type_parameters".to_owned(), pairs_value(&type_params));
+        if !meta_type_params.is_empty() {
+            metadata.insert("type_parameters".to_owned(), pairs_value(&meta_type_params));
         }
         if !lifetimes.is_empty() {
             metadata.insert("lifetimes".to_owned(), strings(&lifetimes));
@@ -830,10 +950,15 @@ impl<'s> Visitor<'s> {
         let (derives, attributes) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&attributes);
         let type_params = self.type_parameters(node);
+        let meta_type_params = if self.enhanced_graph {
+            self.enhanced_own_type_parameters(node)
+        } else {
+            type_params.clone()
+        };
 
         let mut metadata = Map::new();
-        if !type_params.is_empty() {
-            metadata.insert("type_parameters".to_owned(), pairs_value(&type_params));
+        if !meta_type_params.is_empty() {
+            metadata.insert("type_parameters".to_owned(), pairs_value(&meta_type_params));
         }
         if !derives.is_empty() {
             metadata.insert("derives".to_owned(), strings(&derives));
@@ -939,6 +1064,11 @@ impl<'s> Visitor<'s> {
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let type_params = self.type_parameters(node);
+        let trait_own_params = if self.enhanced_graph {
+            self.enhanced_own_type_parameters(node)
+        } else {
+            type_params.clone()
+        };
 
         let mut symbol = self.symbol(name, SymbolType::Trait, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
@@ -946,10 +1076,10 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.signature = Some(format!("trait {name}{}", generic_suffix(&type_params)));
-        if !type_params.is_empty() {
+        if !trait_own_params.is_empty() {
             symbol
                 .metadata
-                .insert("type_parameters".to_owned(), pairs_value(&type_params));
+                .insert("type_parameters".to_owned(), pairs_value(&trait_own_params));
         }
         self.symbols.push(symbol);
 
@@ -971,20 +1101,28 @@ impl<'s> Visitor<'s> {
             }
         }
 
+        let inherited = if self.enhanced_graph {
+            trait_own_params.as_slice()
+        } else {
+            &[]
+        };
         if let Some(list) = child_of_kind(node, "declaration_list") {
             for child in children(list) {
                 match child.kind() {
-                    "function_signature_item" => self.trait_method_signature(name, child),
+                    "function_signature_item" => {
+                        self.trait_method_signature(name, child, inherited);
+                    }
                     "function_item" => self.function_item(
                         child,
                         MethodContext {
                             parent: Some(name),
                             is_trait_default: true,
+                            inherited_type_params: inherited,
                             ..MethodContext::default()
                         },
                     ),
-                    "type_item" => self.type_item(child, Some(name)),
-                    "const_item" => self.const_item(child, Some(name)),
+                    "type_item" => self.type_item(child, Some(name), inherited),
+                    "const_item" => self.const_item(child, Some(name), inherited),
                     "attribute_item" => self.attribute(child),
                     _ => {}
                 }
@@ -995,7 +1133,12 @@ impl<'s> Visitor<'s> {
 
     /// `_handle_trait_method_signature`: an abstract method, always public,
     /// with no docstring. It consumes no pending attributes.
-    fn trait_method_signature(&mut self, trait_name: &str, node: Node<'_>) {
+    fn trait_method_signature(
+        &mut self,
+        trait_name: &str,
+        node: Node<'_>,
+        inherited_type_params: &[Pair],
+    ) {
         let Some(name_node) =
             child_of_kind(node, "identifier").or_else(|| child_of_kind(node, "name"))
         else {
@@ -1018,6 +1161,15 @@ impl<'s> Visitor<'s> {
         symbol.parameter_types = self.parameter_types(node);
         let mut metadata = object([("is_abstract", Value::Bool(true))]);
         metadata.extend(modifiers);
+        if self.enhanced_graph {
+            let meta_type_params = Self::merge_type_parameters(
+                inherited_type_params,
+                self.enhanced_own_type_parameters(node),
+            );
+            if !meta_type_params.is_empty() {
+                metadata.insert("type_parameters".to_owned(), pairs_value(&meta_type_params));
+            }
+        }
         symbol.metadata.extend(metadata);
         let sym_range = symbol.range;
         self.symbols.push(symbol);
@@ -1084,15 +1236,23 @@ impl<'s> Visitor<'s> {
         };
         let trait_name = trait_name.filter(|t| !t.is_empty());
 
+        let impl_type_params = if self.enhanced_graph {
+            self.enhanced_own_type_parameters(node)
+        } else {
+            Vec::new()
+        };
         let saved = self.impl_target.replace(target.clone());
         let impl_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&impl_cfg_attrs);
         if let Some(trait_name) = trait_name.as_deref() {
-            let annotations = object([
+            let mut annotations = object([
                 ("trait_name", Value::String(trait_name.to_owned())),
                 ("target", Value::String(target.clone())),
                 ("impl_kind", Value::String("trait".to_owned())),
             ]);
+            if !impl_type_params.is_empty() {
+                annotations.insert("type_parameters".to_owned(), pairs_value(&impl_type_params));
+            }
             self.relate(
                 &target,
                 trait_name,
@@ -1115,10 +1275,11 @@ impl<'s> Visitor<'s> {
                             }),
                             impl_trait: trait_name.as_deref(),
                             is_trait_default: false,
+                            inherited_type_params: &impl_type_params,
                         },
                     ),
-                    "type_item" => self.type_item(child, Some(&target)),
-                    "const_item" => self.const_item(child, Some(&target)),
+                    "type_item" => self.type_item(child, Some(&target), &impl_type_params),
+                    "const_item" => self.const_item(child, Some(&target), &impl_type_params),
                     "attribute_item" => self.attribute(child),
                     _ => {}
                 }
@@ -1140,7 +1301,14 @@ impl<'s> Visitor<'s> {
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let is_test_fn = Self::attrs_mark_test(&pending_attrs);
         let modifiers = self.function_modifiers(node);
-        let type_params = self.type_parameters(node);
+        let type_params = if self.enhanced_graph {
+            Self::merge_type_parameters(
+                context.inherited_type_params,
+                self.enhanced_own_type_parameters(node),
+            )
+        } else {
+            self.type_parameters(node)
+        };
         let is_method = context.parent.is_some();
         let is_static_method = is_method && !self.has_self_parameter(node);
         let return_type = self.return_type(node);
@@ -1250,7 +1418,7 @@ impl<'s> Visitor<'s> {
     }
 
     /// `_handle_const_item`.
-    fn const_item(&mut self, node: Node<'_>, parent: Option<&str>) {
+    fn const_item(&mut self, node: Node<'_>, parent: Option<&str>, inherited_type_params: &[Pair]) {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
@@ -1269,6 +1437,12 @@ impl<'s> Visitor<'s> {
         symbol.visibility = Some(self.visibility(node).to_owned());
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
+        if self.enhanced_graph && !inherited_type_params.is_empty() {
+            symbol.metadata.insert(
+                "type_parameters".to_owned(),
+                pairs_value(inherited_type_params),
+            );
+        }
         self.symbols.push(symbol);
 
         if let Some(parent) = parent {
@@ -1309,7 +1483,7 @@ impl<'s> Visitor<'s> {
     /// the BARE name to the aliased type's core name and, for a generic
     /// target, to each plain type argument that is not one of the alias's
     /// own parameters.
-    fn type_item(&mut self, node: Node<'_>, parent: Option<&str>) {
+    fn type_item(&mut self, node: Node<'_>, parent: Option<&str>, inherited_type_params: &[Pair]) {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
@@ -1328,6 +1502,17 @@ impl<'s> Visitor<'s> {
         symbol.visibility = Some(self.visibility(node).to_owned());
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
+        if self.enhanced_graph {
+            let meta_type_params = Self::merge_type_parameters(
+                inherited_type_params,
+                self.enhanced_own_type_parameters(node),
+            );
+            if !meta_type_params.is_empty() {
+                symbol
+                    .metadata
+                    .insert("type_parameters".to_owned(), pairs_value(&meta_type_params));
+            }
+        }
         self.symbols.push(symbol);
 
         if let Some(parent) = parent {
@@ -1479,9 +1664,9 @@ impl<'s> Visitor<'s> {
                 "trait_item" => self.trait_item(child),
                 "impl_item" => self.impl_item(child),
                 "function_item" => self.function_item(child, MethodContext::default()),
-                "const_item" => self.const_item(child, None),
+                "const_item" => self.const_item(child, None, &[]),
                 "static_item" => self.static_item(child),
-                "type_item" => self.type_item(child, None),
+                "type_item" => self.type_item(child, None, &[]),
                 "mod_item" if self.enhanced_graph => self.mod_item(child),
                 "use_declaration" => self.use_declaration(child),
                 "macro_definition" => self.macro_definition(child),
