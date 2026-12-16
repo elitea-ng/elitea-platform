@@ -151,7 +151,7 @@ pub(super) struct RelationshipExtractor<'a> {
     by_range: HashMap<Range, usize>,
     pub(super) relationships: Vec<Relationship>,
     scope_stack: Vec<String>,
-    class_scope_stack: Vec<String>,
+    class_scope_stack: Vec<super::FieldOwnerKey>,
     current: Option<usize>,
     /// The interned id of (scope stack, current symbol, `inside_function`).
     state: u32,
@@ -182,22 +182,28 @@ pub(super) struct RelationshipExtractor<'a> {
     local_var_bindings: Vec<HashSet<String>>,
     scoped_shadow_names: Vec<HashMap<String, bool>>,
     blocked_types: super::TsBlockedTypeScopes,
-    class_field_types: HashMap<(String, String), String>,
+    class_field_types: HashMap<(super::FieldOwnerKey, String), String>,
     type_props_by_owner: HashMap<String, HashMap<String, String>>,
     imported_names: HashMap<String, bool>,
+    merged_ns_types: &'a super::MergedNsLocalTypes,
+    lexical_container_ids: Vec<usize>,
+    active_ns_prefix: Vec<String>,
+    saved_ns_prefixes: Vec<Vec<String>>,
 }
 
 impl<'a> RelationshipExtractor<'a> {
     /// `symbols` is the extractor's raw list (before validation), as Python
     /// passes it; lookups return the FIRST symbol with a name.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         source: &'a Source,
         file_path: &'a str,
         symbols: &'a [Symbol],
         enhanced_graph: bool,
-        class_field_types: HashMap<(String, String), String>,
+        class_field_types: HashMap<(super::FieldOwnerKey, String), String>,
         type_prop_types: HashMap<(String, String), String>,
         imported_names: HashMap<String, bool>,
+        merged_ns_types: &'a super::MergedNsLocalTypes,
     ) -> Self {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
@@ -271,9 +277,17 @@ impl<'a> RelationshipExtractor<'a> {
             class_field_types,
             type_props_by_owner,
             imported_names,
+            merged_ns_types,
+            lexical_container_ids: Vec::new(),
+            active_ns_prefix: Vec::new(),
+            saved_ns_prefixes: Vec::new(),
         };
         extractor.refresh_state();
         extractor
+    }
+
+    fn current_container_id(&self) -> usize {
+        self.lexical_container_ids.last().copied().unwrap_or(0)
     }
 
     fn push_undo_frame(&mut self) {
@@ -458,19 +472,25 @@ impl<'a> RelationshipExtractor<'a> {
         }
     }
 
-    fn is_shadowed_by_local(&self, name: &str) -> bool {
+    fn local_shadow_kind(&self, name: &str) -> Option<bool> {
         self.scoped_shadow_names
             .iter()
             .rev()
-            .any(|s| s.contains_key(name))
+            .find_map(|s| s.get(name).copied())
     }
 
+    fn is_shadowed_by_local(&self, name: &str) -> bool {
+        self.local_shadow_kind(name).is_some()
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn collect_ts_decl_shadow_names(
         &self,
         ch: Node<'_>,
         include_block_decls: bool,
         binding_names: &mut Vec<String>,
         shadow_only_names: &mut Vec<String>,
+        container_names: &mut Vec<String>,
     ) {
         match ch.kind() {
             "variable_declaration" => {
@@ -506,7 +526,7 @@ impl<'a> RelationshipExtractor<'a> {
             }
             "class_declaration" | "abstract_class_declaration" if include_block_decls => {
                 if let Some(id) = find_child(ch, &["type_identifier", "identifier"]) {
-                    shadow_only_names.push(self.text(id));
+                    container_names.push(self.text(id));
                 }
             }
             "enum_declaration" if include_block_decls => {
@@ -514,13 +534,13 @@ impl<'a> RelationshipExtractor<'a> {
                     .child_by_field_name("name")
                     .or_else(|| find_child(ch, &["identifier"]))
                 {
-                    shadow_only_names.push(self.text(id));
+                    container_names.push(self.text(id));
                 }
             }
             "internal_module" | "module" if include_block_decls && ch.is_named() => {
                 if let Some(name_node) = ch.child_by_field_name("name") {
                     match name_node.kind() {
-                        "identifier" => shadow_only_names.push(self.text(name_node)),
+                        "identifier" => container_names.push(self.text(name_node)),
                         "nested_identifier" => {
                             let mut parts = Vec::new();
                             super::symbols::collect_nested_ident_parts(
@@ -529,7 +549,7 @@ impl<'a> RelationshipExtractor<'a> {
                                 &mut parts,
                             );
                             if let Some(first) = parts.into_iter().next() {
-                                shadow_only_names.push(first);
+                                container_names.push(first);
                             }
                         }
                         _ => {}
@@ -544,6 +564,38 @@ impl<'a> RelationshipExtractor<'a> {
                             include_block_decls,
                             binding_names,
                             shadow_only_names,
+                            container_names,
+                        );
+                    }
+                }
+            }
+            "import_alias" if include_block_decls => {
+                if let Some(id) = find_child(ch, &["identifier", "type_identifier"]) {
+                    shadow_only_names.push(self.text(id));
+                }
+            }
+            "import_statement" if include_block_decls => {
+                for inner in children(ch) {
+                    if inner.kind() == "import_alias" {
+                        self.collect_ts_decl_shadow_names(
+                            inner,
+                            include_block_decls,
+                            binding_names,
+                            shadow_only_names,
+                            container_names,
+                        );
+                    }
+                }
+            }
+            "export_statement" if include_block_decls => {
+                for inner in children(ch) {
+                    if inner.is_named() {
+                        self.collect_ts_decl_shadow_names(
+                            inner,
+                            include_block_decls,
+                            binding_names,
+                            shadow_only_names,
+                            container_names,
                         );
                     }
                 }
@@ -559,6 +611,7 @@ impl<'a> RelationshipExtractor<'a> {
                                 include_block_decls,
                                 binding_names,
                                 shadow_only_names,
+                                container_names,
                             );
                         }
                     }
@@ -577,6 +630,7 @@ impl<'a> RelationshipExtractor<'a> {
         };
         let mut var_binding_names = Vec::new();
         let mut shadow_only_names = Vec::new();
+        let mut container_names = Vec::new();
         let mut stack = vec![body];
         while let Some(cur) = stack.pop() {
             let is_fn_top = cur.id() == body.id();
@@ -586,6 +640,7 @@ impl<'a> RelationshipExtractor<'a> {
                     is_fn_top,
                     &mut var_binding_names,
                     &mut shadow_only_names,
+                    &mut container_names,
                 );
                 match ch.kind() {
                     "for_in_statement" => {
@@ -606,19 +661,25 @@ impl<'a> RelationshipExtractor<'a> {
                 }
             }
         }
+        for nm in container_names {
+            self.clear_local_var_inference(&nm);
+            if let Some(scope) = self.scoped_shadow_names.last_mut() {
+                scope.insert(nm, true);
+            }
+        }
         for nm in var_binding_names {
             self.clear_local_var_inference(&nm);
             if let Some(scope) = self.local_var_bindings.last_mut() {
                 scope.insert(nm.clone());
             }
             if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                scope.insert(nm, true);
+                scope.insert(nm, false);
             }
         }
         for nm in shadow_only_names {
             self.clear_local_var_inference(&nm);
             if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                scope.insert(nm, true);
+                scope.insert(nm, false);
             }
         }
     }
@@ -631,7 +692,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn is_type_parameter(&self, name: &str) -> bool {
-        self.blocked_types.is_declared_in_scope(name)
+        self.blocked_types.has_type_param(name)
     }
 
     fn is_local_binding(&self, name: &str) -> bool {
@@ -736,7 +797,7 @@ impl<'a> RelationshipExtractor<'a> {
         for name in names {
             self.clear_local_var_inference(&name);
             if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                scope.insert(name, true);
+                scope.insert(name, false);
             }
         }
     }
@@ -863,6 +924,7 @@ impl<'a> RelationshipExtractor<'a> {
             "program" if self.enhanced_graph => {
                 let file_stem = stem(self.file_path);
                 let module_sym = self.find_symbol(&file_stem, &file_stem);
+                self.lexical_container_ids.push(node.id());
                 self.scope_stack.push(file_stem);
                 self.current = module_sym;
                 self.refresh_state();
@@ -871,6 +933,7 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 self.current = None;
                 self.scope_stack.pop();
+                self.lexical_container_ids.pop();
                 self.refresh_state();
                 return;
             }
@@ -887,6 +950,7 @@ impl<'a> RelationshipExtractor<'a> {
                     .is_some_and(|n| self.text(n) == "global");
                 if is_global && let Some(body) = find_child(node, &["statement_block"]) {
                     self.scope_stack.push("global".to_owned());
+                    self.active_ns_prefix.push("global".to_owned());
                     self.push_undo_frame();
                     self.blocked_types.push_local_types(body, self.source);
                     self.refresh_state();
@@ -895,6 +959,7 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                     self.blocked_types.pop();
                     self.pop_undo_frame();
+                    self.active_ns_prefix.pop();
                     self.scope_stack.pop();
                     self.refresh_state();
                     return;
@@ -928,9 +993,31 @@ impl<'a> RelationshipExtractor<'a> {
                 return;
             }
             "class" if self.enhanced_graph => {
+                let own_name = find_child(node, &["type_identifier", "identifier"])
+                    .map(|id| self.text(id))
+                    .filter(|s| !s.is_empty());
                 self.push_type_params(node);
+                if let Some(ref nm) = own_name {
+                    self.blocked_types.push_single_local_type(nm);
+                    self.push_undo_frame();
+                    self.clear_local_var_inference(nm);
+                    let mut sh = HashMap::new();
+                    sh.insert(nm.clone(), false);
+                    self.scoped_shadow_names.push(sh);
+                }
+                self.class_scope_stack.push((
+                    node.id(),
+                    String::new(),
+                    own_name.clone().unwrap_or_default(),
+                ));
                 for child in children(node) {
                     self.visit(child);
+                }
+                self.class_scope_stack.pop();
+                if own_name.is_some() {
+                    self.scoped_shadow_names.pop();
+                    self.pop_undo_frame();
+                    self.blocked_types.pop();
                 }
                 self.pop_type_params();
                 return;
@@ -1001,11 +1088,19 @@ impl<'a> RelationshipExtractor<'a> {
             | "catch_clause"
                 if self.enhanced_graph =>
             {
+                if node.kind() == "statement_block" && super::is_error_recovered_module_block(node)
+                {
+                    for child in children(node) {
+                        self.visit(child);
+                    }
+                    return;
+                }
                 self.push_undo_frame();
                 let mut block_bindings = HashSet::new();
                 let mut block_shadows = HashMap::new();
                 let mut binding_names = Vec::new();
                 let mut shadow_only_names = Vec::new();
+                let mut container_names = Vec::new();
                 if node.kind() == "catch_clause"
                     && let Some(param) = node.child_by_field_name("parameter")
                 {
@@ -1036,6 +1131,7 @@ impl<'a> RelationshipExtractor<'a> {
                             true,
                             &mut binding_names,
                             &mut shadow_only_names,
+                            &mut container_names,
                         );
                     }
                 } else if node.kind() == "switch_body" {
@@ -1047,19 +1143,24 @@ impl<'a> RelationshipExtractor<'a> {
                                     true,
                                     &mut binding_names,
                                     &mut shadow_only_names,
+                                    &mut container_names,
                                 );
                             }
                         }
                     }
                 }
+                for nm in container_names {
+                    self.clear_local_var_inference(&nm);
+                    block_shadows.insert(nm, true);
+                }
                 for nm in binding_names {
                     self.clear_local_var_inference(&nm);
                     block_bindings.insert(nm.clone());
-                    block_shadows.insert(nm, true);
+                    block_shadows.insert(nm, false);
                 }
                 for nm in shadow_only_names {
                     self.clear_local_var_inference(&nm);
-                    block_shadows.insert(nm, true);
+                    block_shadows.insert(nm, false);
                 }
                 let for_of_info = if node.kind() == "for_in_statement"
                     && super::ast::has_child(node, "of")
@@ -1081,6 +1182,9 @@ impl<'a> RelationshipExtractor<'a> {
                 self.scoped_shadow_names.push(block_shadows);
                 let pushed_local_types = matches!(node.kind(), "statement_block" | "switch_body");
                 if pushed_local_types {
+                    self.lexical_container_ids.push(node.id());
+                    self.saved_ns_prefixes
+                        .push(std::mem::take(&mut self.active_ns_prefix));
                     self.blocked_types.push_local_types(node, self.source);
                 }
                 if let Some((loop_var, info)) = for_of_info {
@@ -1094,6 +1198,10 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 if pushed_local_types {
                     self.blocked_types.pop();
+                    if let Some(prev_ns) = self.saved_ns_prefixes.pop() {
+                        self.active_ns_prefix = prev_ns;
+                    }
+                    self.lexical_container_ids.pop();
                 }
                 self.scoped_shadow_names.pop();
                 self.local_var_bindings.pop();
@@ -1175,23 +1283,47 @@ impl<'a> RelationshipExtractor<'a> {
             return;
         }
         let saved_len = self.scope_stack.len();
-        self.scope_stack.extend(segs);
+        let saved_ns_len = self.active_ns_prefix.len();
+        let cid = self.current_container_id();
+        let mut pushed_merged = 0usize;
+        for seg in &segs {
+            self.scope_stack.push(seg.clone());
+            self.active_ns_prefix.push(seg.clone());
+            if let Some(shared) = self
+                .merged_ns_types
+                .get(&(cid, self.active_ns_prefix.clone()))
+                .cloned()
+            {
+                self.blocked_types.push_shared_local_types(shared);
+                pushed_merged += 1;
+            }
+        }
         self.push_undo_frame();
         self.refresh_state();
         if let Some(body) = find_child(node, &["statement_block"]) {
-            self.blocked_types.push_local_types(body, self.source);
+            if pushed_merged == 0 {
+                self.blocked_types.push_local_types(body, self.source);
+                pushed_merged = 1;
+            }
             for child in children(body) {
                 self.visit(child);
             }
+        }
+        for _ in 0..pushed_merged {
             self.blocked_types.pop();
         }
         self.pop_undo_frame();
+        self.active_ns_prefix.truncate(saved_ns_len);
         self.scope_stack.truncate(saved_len);
         self.refresh_state();
     }
 
     /// A class or interface: walk the children with its name pushed.
     fn visit_scope(&mut self, node: Node<'_>) {
+        let own_class_expr_name = (node.kind() == "class")
+            .then(|| find_child(node, &["type_identifier", "identifier"]).map(|id| self.text(id)))
+            .flatten()
+            .filter(|s| !s.is_empty());
         let name = if let Some(name_node) = find_child(node, &["type_identifier"]) {
             self.text(name_node)
         } else if self.enhanced_graph
@@ -1211,9 +1343,32 @@ impl<'a> RelationshipExtractor<'a> {
             None
         };
         if is_class {
-            self.class_scope_stack.push(name.clone());
+            let owner_key = if node.kind() == "class" {
+                (
+                    node.id(),
+                    String::new(),
+                    own_class_expr_name.clone().unwrap_or_default(),
+                )
+            } else {
+                (
+                    self.current_container_id(),
+                    self.active_ns_prefix.join("."),
+                    name.clone(),
+                )
+            };
+            self.class_scope_stack.push(owner_key);
         }
         self.push_type_params(node);
+        if self.enhanced_graph
+            && let Some(ref nm) = own_class_expr_name
+        {
+            self.blocked_types.push_single_local_type(nm);
+            self.push_undo_frame();
+            self.clear_local_var_inference(nm);
+            let mut sh = HashMap::new();
+            sh.insert(nm.clone(), true);
+            self.scoped_shadow_names.push(sh);
+        }
         self.scope_stack.push(name);
         self.refresh_state();
         for child in children(node) {
@@ -1227,6 +1382,11 @@ impl<'a> RelationshipExtractor<'a> {
             }
         }
         self.scope_stack.pop();
+        if self.enhanced_graph && own_class_expr_name.is_some() {
+            self.scoped_shadow_names.pop();
+            self.pop_undo_frame();
+            self.blocked_types.pop();
+        }
         self.pop_type_params();
         if is_class {
             self.class_scope_stack.pop();
@@ -1905,6 +2065,30 @@ impl<'a> RelationshipExtractor<'a> {
         }
     }
 
+    fn resolve_new_expr_class_type(&self, new_node: Node<'_>) -> Option<String> {
+        if self.blocked_types.is_poisoned() {
+            return None;
+        }
+        let target = new_node
+            .child_by_field_name("constructor")
+            .or_else(|| find_child(new_node, &["identifier", "type_identifier", "generic_type"]))?;
+        let base_node = match target.kind() {
+            "identifier" | "type_identifier" => target,
+            "generic_type" => find_child(target, &["type_identifier", "identifier"])?,
+            _ => return None,
+        };
+        let base = self.text(base_node);
+        if base.is_empty()
+            || super::is_ts_excluded_receiver_type(&base)
+            || self.blocked_types.has_type_param(&base)
+            || self.is_shadowed_by_local(&base)
+            || self.is_local_binding(&base)
+        {
+            return None;
+        }
+        Some(base)
+    }
+
     fn resolve_callee_member_owner_type(&self, callee: Node<'_>) -> Option<(String, String)> {
         if callee.kind() != "member_expression" {
             return None;
@@ -1920,8 +2104,8 @@ impl<'a> RelationshipExtractor<'a> {
             let cls = self
                 .class_scope_stack
                 .last()
-                .filter(|c| !c.is_empty())?
-                .clone();
+                .map(|k| k.2.clone())
+                .filter(|c| !c.is_empty())?;
             return Some((cls, meth_name));
         }
         if obj.kind() == "member_expression"
@@ -1929,14 +2113,10 @@ impl<'a> RelationshipExtractor<'a> {
             && Self::unwrap_ts_value(inner_obj).kind() == "this"
             && let Some(field_prop) = find_child(obj, &["property_identifier"])
         {
-            let cls = self
-                .class_scope_stack
-                .last()
-                .filter(|c| !c.is_empty())?
-                .clone();
+            let owner_key = self.class_scope_stack.last()?.clone();
             let ft = self
                 .class_field_types
-                .get(&(cls, self.text(field_prop)))?
+                .get(&(owner_key, self.text(field_prop)))?
                 .clone();
             return Some((ft, meth_name));
         }
@@ -1987,7 +2167,7 @@ impl<'a> RelationshipExtractor<'a> {
                 for nm in names {
                     self.clear_local_var_inference(&nm);
                     if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                        scope.insert(nm, true);
+                        scope.insert(nm, false);
                     }
                 }
             }
@@ -2059,13 +2239,7 @@ impl<'a> RelationshipExtractor<'a> {
                                     self.insert_local_var_type(var_name, ty);
                                 }
                             } else if val.kind() == "new_expression" {
-                                if let Some(ty) = find_child(
-                                    val,
-                                    &["identifier", "type_identifier", "generic_type"],
-                                )
-                                .and_then(|n| {
-                                    super::ts_single_named_type(n, self.source, &self.blocked_types)
-                                }) {
+                                if let Some(ty) = self.resolve_new_expr_class_type(val) {
                                     self.insert_local_var_type(var_name, ty);
                                 }
                             } else if val.kind() == "call_expression"
@@ -2345,13 +2519,7 @@ impl<'a> RelationshipExtractor<'a> {
                                 out = format!("{ty}.{meth}");
                             }
                         } else if unwrapped_obj.kind() == "new_expression" {
-                            if let Some(ty) = find_child(
-                                unwrapped_obj,
-                                &["identifier", "type_identifier", "generic_type"],
-                            )
-                            .and_then(|n| {
-                                super::ts_single_named_type(n, self.source, &self.blocked_types)
-                            }) {
+                            if let Some(ty) = self.resolve_new_expr_class_type(unwrapped_obj) {
                                 resolved_recv_type = Some(ty.clone());
                                 out = format!("{ty}.{meth}");
                             }
@@ -2387,16 +2555,18 @@ impl<'a> RelationshipExtractor<'a> {
                             })
                             .flatten();
                             if unwrapped_obj.kind() == "this" {
-                                if let Some(cls) =
-                                    self.class_scope_stack.last().filter(|c| !c.is_empty())
+                                if let Some(cls) = self
+                                    .class_scope_stack
+                                    .last()
+                                    .map(|k| k.2.as_str())
+                                    .filter(|c| !c.is_empty())
                                 {
                                     out = format!("{cls}.{meth}");
                                 }
                             } else if let Some(field_name) = this_field
-                                && let Some(cls) =
-                                    self.class_scope_stack.last().filter(|c| !c.is_empty())
+                                && let Some(owner_key) = self.class_scope_stack.last()
                                 && let Some(ft) =
-                                    self.class_field_types.get(&(cls.clone(), field_name))
+                                    self.class_field_types.get(&(owner_key.clone(), field_name))
                             {
                                 resolved_recv_type = Some(ft.clone());
                                 out = format!("{ft}.{meth}");
@@ -2478,9 +2648,12 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                     if resolved_recv_type.is_none()
                         && let Some(root_id) = crate::visit_support::member_root_ident(function)
-                        && self.is_shadowed_by_local(&self.text(root_id))
+                        && let Some(is_container) = self.local_shadow_kind(&self.text(root_id))
                     {
-                        extra_anns.push(("_shadowed_root", "true".to_owned()));
+                        extra_anns.push((
+                            "_shadowed_root",
+                            if is_container { "container" } else { "binding" }.to_owned(),
+                        ));
                     }
                     Some(out)
                 } else {
