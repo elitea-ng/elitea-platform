@@ -6,7 +6,8 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
-import { render, screen } from '@testing-library/react';
+import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -15,7 +16,10 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 
 import { server } from '../../../../test/setup';
 
+import CollapsedParticipantsList from '../CollapsedParticipants/CollapsedParticipantsList';
+
 import ParticipantItem from './ParticipantItem';
+import ParticipantWarning from './ParticipantWarning';
 
 const BASE = '/api/v2';
 const REASON = "Agents and chats cannot use this toolkit yet: this deployment's agent worker does not run toolkits from the inventory provider.";
@@ -30,18 +34,29 @@ function toolkitParticipant(id: number, name: string, toolkitType: string): Reco
   };
 }
 
-function renderItem(participant: Record<string, unknown>): void {
+function renderItem(participant: Record<string, unknown>, onDelete?: () => void): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider
-        theme={theme}
-        defaultMode={DEFAULT_COLOR_SCHEME}
-      >
-        <ParticipantItem participant={participant} />
-      </ThemeProvider>
-    </QueryClientProvider>,
-  );
+  function Root() {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider
+          theme={theme}
+          defaultMode={DEFAULT_COLOR_SCHEME}
+        >
+          <ParticipantItem
+            participant={participant}
+            {...(onDelete === undefined ? {} : { onDelete })}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+  }
+  const router = createRouter({
+    routeTree: createRootRoute({ component: Root }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    context: { auth: { getSelectedProjectId: () => '1' } },
+  });
+  render(<RouterProvider router={router} />);
 }
 
 describe('chat participant list — toolkits the agent worker cannot run (#3982)', () => {
@@ -69,6 +84,43 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
   it('shows no warning on a toolkit the catalogue offers', async () => {
     renderItem(toolkitParticipant(4, 'Repo', 'github'));
     expect(await screen.findByText('Repo')).toBeInTheDocument();
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+  });
+  it('keeps an attached unavailable toolkit removable', async () => {
+    renderItem(toolkitParticipant(3, 'Code graph', 'inventory_search'), () => {});
+    const reason = await screen.findByText(REASON);
+    fireEvent.mouseEnter(reason.closest('[class*="MuiBox-root"]')!.parentElement!);
+    expect(await screen.findByRole('button', { name: /remove/i })).toBeInTheDocument();
+  });
+
+  it('shows the reason in the collapsed list too', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider
+          theme={theme}
+          defaultMode={DEFAULT_COLOR_SCHEME}
+        >
+          <CollapsedParticipantsList participants={[toolkitParticipant(3, 'Code graph', 'inventory_search')]} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+  });
+
+  it('lets an actionable warning keep its place ahead of the reason', () => {
+    render(
+      <ThemeProvider
+        theme={theme}
+        defaultMode={DEFAULT_COLOR_SCHEME}
+      >
+        <ParticipantWarning
+          blockedToolkitNames={['Wikis']}
+          unavailableToolkitReason={REASON}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText(/blocked by your organization/i)).toBeInTheDocument();
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 });

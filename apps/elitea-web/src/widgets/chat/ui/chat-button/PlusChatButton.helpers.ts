@@ -182,7 +182,12 @@ function toSkillItems(skills: PlusChatButtonSkills | undefined): SubmenuItem[] {
  * the switch still works, so it can be taken off.
  */
 function unavailableState(entity: unknown, checked: boolean): Pick<SubmenuItem, 'disabled' | 'reason'> {
-  const reason = (entity as { unavailableReason?: unknown }).unavailableReason;
+  const row = entity as { unavailableReason?: unknown; availabilityPending?: unknown };
+  if (row.availabilityPending === true) {
+    // The verdict is still loading: not attachable yet, still removable.
+    return checked ? {} : { disabled: true, reason: t('widgets.chat.plusChatButton.checkingAvailability', 'Checking whether this toolkit can run…') };
+  }
+  const reason = row.unavailableReason;
   if (typeof reason !== 'string') return {};
   return checked ? { reason } : { disabled: true, reason };
 }

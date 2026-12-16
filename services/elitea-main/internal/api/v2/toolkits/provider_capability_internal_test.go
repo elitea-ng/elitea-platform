@@ -165,3 +165,32 @@ func TestProviderToolkitTypesWithoutAWorkerCapabilityAreOffered(t *testing.T) {
 		}
 	}
 }
+
+// The gate is not a list of DeepWiki and Inventory names: the agent worker has
+// no route to ANY provider (the bridge, #3992, is the first), so every
+// agent-facing provider toolkit is skipped the same way and is marked the same
+// way, until the capability snapshot lists it.
+func TestAnyProviderAgentToolkitMeetsTheWorkerVerdict(t *testing.T) {
+	projection := &providerHubProjection{
+		manifests: stubManifests{manifests: []providerhub.AdmittedManifest{
+			manifestOf(t, "active", oneToolkitDescriptor("acme", "search", nil)),
+		}},
+		posture: facade.AdmissionRecord,
+	}
+	for _, testCase := range []struct {
+		supported       []string
+		wantUnavailable bool
+	}{
+		{supported: []string{"github"}, wantUnavailable: true},
+		{supported: []string{"acme_search", "github"}, wantUnavailable: false},
+	} {
+		handler := NewHandlerWithRepo(nil,
+			WithToolkitTypeProjections(projection),
+			WithWorkerCapability(allowListCapability{supported: testCase.supported}),
+		)
+		metadata, _ := serveCatalogue(t, handler)["acme_search"][metadataKey].(map[string]any)
+		if unavailable, _ := metadata[metadataUnavailableKey].(bool); unavailable != testCase.wantUnavailable {
+			t.Errorf("supported=%v: acme_search unavailable=%v, want %v", testCase.supported, unavailable, testCase.wantUnavailable)
+		}
+	}
+}

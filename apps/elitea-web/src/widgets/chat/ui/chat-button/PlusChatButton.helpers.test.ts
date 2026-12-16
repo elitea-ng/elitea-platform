@@ -179,4 +179,16 @@ describe('resolveActiveSubmenuView', () => {
     expect(items[2]!.disabled).toBeUndefined();
     expect(items[2]!.reason).toBeUndefined();
   });
+  it('does not offer a toolkit before the catalogue has answered, but keeps an attached one removable (#3982)', () => {
+    const entities = {
+      toolkits: [
+        { id: 1, name: 'Docs wiki', type: 'wikis_query', availabilityPending: true },
+        { id: 2, name: 'Attached wiki', type: 'wikis_query', availabilityPending: true },
+      ],
+      getParticipantMenuState: (participant: unknown) => ({ checked: (participant as { id: number }).id === 2 }),
+    };
+    const { items } = resolveActiveSubmenuView('toolkits', { ...baseParams(), entities });
+    expect(items[0]).toMatchObject({ disabled: true, reason: 'Checking whether this toolkit can run…' });
+    expect(items[1]!.disabled).toBeUndefined();
+  });
 });

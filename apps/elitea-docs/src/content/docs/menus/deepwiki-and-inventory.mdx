@@ -44,7 +44,9 @@ Until then:
 
 - The toolkit picker in the agent editor and the chat **+** menu list these toolkits as unavailable, with the reason, and do not attach them.
 - On the **Toolkits** page their tiles are greyed out with the same reason.
-- An agent or chat that already has one attached keeps it. The agent editor and the chat participant list mark it unavailable, and a run leaves it out and names it in the run's notice instead of skipping it silently.
+- An agent or chat that already has one attached keeps it. The agent editor and the chat participant list mark it unavailable, and you can still remove it there. A run leaves it out.
+
+The same applies to agent toolkits from any other provider your administrator has added, and to any existing toolkit whose type the agent runner does not support.
 
 The `/deepwiki` and `/inventory` pages and their chat panels are not affected and work as before. Once the agent runner supports a toolkit, it becomes available in the pickers on its own, with no change on your side.
 

@@ -277,9 +277,10 @@ function checkSpOAuthExpired(spOAuthLoggedOut: boolean | undefined, spConfig: un
  * Memo'd for performance.
  */
 const ParticipantWarning = memo((props: ParticipantWarningProps): React.ReactElement | null => {
-  // #3982: a toolkit the agent worker cannot run says so before anything
-  // else: no other warning matters for a toolkit that will not run at all.
-  const warningText = props.unavailableToolkitReason ?? getWarningText(props);
+  // #3982: a toolkit the agent worker cannot run says so — after the warnings
+  // the user can act on (a block, a login, a misconfiguration), which keep
+  // their place.
+  const warningText = getWarningText(props) || props.unavailableToolkitReason;
   if (!warningText) return null;
 
   return (

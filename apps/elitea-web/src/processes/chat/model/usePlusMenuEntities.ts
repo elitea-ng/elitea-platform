@@ -89,7 +89,12 @@ export function toPlusMenuItem(
 function withUnavailableReason(
   item: ReturnType<typeof toPlusMenuItem>,
   schemas: Readonly<Record<string, unknown>> | undefined,
+  pending: boolean,
 ): ReturnType<typeof toPlusMenuItem> {
+  // Until the catalogue answers, a row cannot be judged, so it is not offered
+  // yet: a fast click must not attach a toolkit the answer would refuse. A
+  // failed read offers it (the server's verdict, not the client, is the gate).
+  if (pending) return { ...item, availabilityPending: true };
   const reason = toolkitTypeUnavailableReason(schemas, typeof item['type'] === 'string' ? item['type'] : undefined);
   return reason === undefined ? item : { ...item, unavailableReason: reason };
 }
@@ -122,17 +127,19 @@ export function usePlusMenuEntities(): UsePlusMenuEntitiesResult {
   });
 
   // The toolkit TYPE catalogue, for the worker's verdict on each row's type (#3982).
-  const typeCatalogue = useListToolkits(projectId ?? '', { query: { enabled: hasOpened && projectId !== undefined } });
+  const catalogueEnabled = hasOpened && projectId !== undefined;
+  const typeCatalogue = useListToolkits(projectId ?? '', { query: { enabled: catalogueEnabled } });
   const typeSchemas = (typeCatalogue.data as { data?: Readonly<Record<string, unknown>> } | undefined)?.data;
+  const cataloguePending = catalogueEnabled && typeCatalogue.isPending;
 
   const entities = useMemo(
     () => ({
       agents: browser.agents.items.map((item) => toPlusMenuItem(item, projectId)),
       pipelines: browser.pipelines.items.map((item) => toPlusMenuItem(item, projectId, { pipeline: true })),
-      toolkits: browser.toolkits.items.map((item) => withUnavailableReason(toPlusMenuItem(item, projectId), typeSchemas)),
-      mcps: browser.mcps.items.map((item) => withUnavailableReason(toPlusMenuItem(item, projectId, { mcp: true }), typeSchemas)),
+      toolkits: browser.toolkits.items.map((item) => withUnavailableReason(toPlusMenuItem(item, projectId), typeSchemas, cataloguePending)),
+      mcps: browser.mcps.items.map((item) => withUnavailableReason(toPlusMenuItem(item, projectId, { mcp: true }), typeSchemas, cataloguePending)),
     }),
-    [browser.agents.items, browser.pipelines.items, browser.toolkits.items, browser.mcps.items, projectId, typeSchemas],
+    [browser.agents.items, browser.pipelines.items, browser.toolkits.items, browser.mcps.items, projectId, typeSchemas, cataloguePending],
   );
 
   return { entities, onOpen };

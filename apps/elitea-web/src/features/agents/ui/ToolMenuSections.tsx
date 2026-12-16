@@ -7,12 +7,11 @@ import { isMcpToolkit } from '@/entities/toolkit';
 import type { Toolkit } from '@/entities/toolkit';
 import type { Application } from '@/shared/api/generated/model';
 import { SearchParams } from '@/shared/lib/params';
+import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PlusIcon } from '@/shared/ui/icons/plus-icon';
 
 import type { AssociationCandidate } from '../api/useAgentPipelineAssociation';
-import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
-
 import { swarmRefusalMessage } from '../lib/swarmRefusal';
 import { INSTANCE_PAGE_SIZE, useToolkitInstancePager } from '../api/useToolkitInstancePager';
 import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';

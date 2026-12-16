@@ -9,6 +9,11 @@ package toolkits
 // verdict, and were offered to agents and chats as healthy while the Rust
 // worker skipped them at run time (materialize.rs, `agent_toolkit_skipped`).
 //
+// The gate covers EVERY agent-facing provider type, not a list of names: the
+// worker has no route to any provider yet (InternalToolService.InvokeToolkit
+// runs the other way), so a third-party provider's agent toolkit is skipped
+// exactly like DeepWiki's, and is marked the same way.
+//
 // This step gives them the same verdict, from the same source: the worker
 // capability snapshot. A type the snapshot does not list is served with the
 // same unavailable shape every other unsupported type gets (`hidden`,
