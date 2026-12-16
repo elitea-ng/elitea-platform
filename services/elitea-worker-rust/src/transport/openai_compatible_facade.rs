@@ -723,8 +723,6 @@ impl EliteaOpenAiCompatibleModel {
             request.tools.len(),
         );
         let allowed_tools = request.tools.keys().cloned().collect();
-        let argument_types =
-            super::tool_argument_types::DeclaredArgumentTypes::from_declarations(&request.tools);
         let use_responses = should_use_responses_api(&self.invocation, &request);
         let route = if use_responses {
             elitea_llm_wire::route::RESPONSES_ROUTE
@@ -782,7 +780,12 @@ impl EliteaOpenAiCompatibleModel {
                 self.config.max_sse_event_bytes,
                 self.config.max_stream_bytes,
                 self.config.max_sse_events,
-                ResponsesStreamState::new(allowed_tools, argument_types),
+                ResponsesStreamState::new(
+                    allowed_tools,
+                    super::tool_argument_types::DeclaredArgumentTypes::from_declarations(
+                        &request.tools,
+                    ),
+                ),
                 self.completion.clone(),
             ))
         } else {
@@ -3034,13 +3037,21 @@ impl ResponsesStreamState {
             // #3927: a server that returns every parameter as text (vLLM's
             // XML tool parsers on the Responses API) sent `ask_user`'s
             // questions as a string, and the turn failed as INTERNAL.
-            let decoded = self.argument_types.decode(&buf.name, &mut args);
-            if decoded > 0 {
+            let outcome = self.argument_types.decode(&buf.name, &mut args);
+            if outcome.decoded > 0 {
                 tracing::info!(
                     event = "model_tool_arguments_decoded",
                     tool_name = %super::model_facade::noted_tool_name(&buf.name),
-                    decoded,
-                    "decoded tool arguments the model service returned as JSON text"
+                    decoded = outcome.decoded,
+                    "decoded tool arguments the model service returned as text"
+                );
+            }
+            if outcome.undecodable > 0 {
+                tracing::warn!(
+                    event = "model_tool_arguments_undecodable",
+                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    undecodable = outcome.undecodable,
+                    "tool arguments arrived as text that is no value of the declared type"
                 );
             }
             calls.push(Part::FunctionCall {

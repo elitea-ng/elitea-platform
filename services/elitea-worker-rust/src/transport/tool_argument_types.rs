@@ -15,6 +15,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+/// How deep `declared_types` follows `$ref`, `anyOf`, `oneOf` and `allOf`.
+const MAX_SCHEMA_DEPTH: usize = 8;
+
 /// For each tool, the JSON types of its top-level parameters that do not
 /// accept a string.
 #[derive(Clone, Debug, Default)]
@@ -22,22 +25,33 @@ pub(crate) struct DeclaredArgumentTypes {
     by_tool: HashMap<String, HashMap<String, Vec<String>>>,
 }
 
+/// What [`DeclaredArgumentTypes::decode`] did with one call's arguments.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DecodeOutcome {
+    /// Text arguments read back as a value of a declared type.
+    pub(crate) decoded: usize,
+    /// Text arguments for a parameter that accepts no string, left as text
+    /// because they were not a value of a declared type.
+    pub(crate) undecodable: usize,
+}
+
 impl DeclaredArgumentTypes {
-    /// Read from the request's tool declarations (`parameters.properties.*.type`).
-    /// A parameter with no plain `type` (a combinator, a reference) is left out.
+    /// Read from the request's tool declarations: the `type` of each
+    /// `parameters.properties` entry, through a local `$ref` and the branches
+    /// of `anyOf`, `oneOf` and `allOf` (the form of an optional list or a
+    /// nested model). A parameter with a branch that names no type is left
+    /// out: it may accept a string.
     #[must_use]
     pub(crate) fn from_declarations(tools: &HashMap<String, Value>) -> Self {
         let by_tool = tools
             .iter()
             .filter_map(|(tool, declaration)| {
-                let properties = declaration
-                    .get("parameters")?
-                    .get("properties")?
-                    .as_object()?;
+                let root = declaration.get("parameters")?;
+                let properties = root.get("properties")?.as_object()?;
                 let declared = properties
                     .iter()
                     .filter_map(|(parameter, schema)| {
-                        let types = declared_types(schema)?;
+                        let types = declared_types(schema, root, 0)?;
                         (!types.iter().any(|kind| kind == "string"))
                             .then(|| (parameter.clone(), types))
                     })
@@ -49,39 +63,78 @@ impl DeclaredArgumentTypes {
     }
 
     /// Decode each string argument of `tool` whose parameter declares no
-    /// string type and whose text is JSON of a declared type. Returns how many
-    /// were decoded; any other value is left for the tool to judge.
-    pub(crate) fn decode(&self, tool: &str, arguments: &mut Value) -> usize {
+    /// string type and whose text is a value of a declared type (JSON, or
+    /// `True`/`False` for a boolean). Any other value is left for the tool to
+    /// judge and counted as undecodable.
+    pub(crate) fn decode(&self, tool: &str, arguments: &mut Value) -> DecodeOutcome {
+        let mut outcome = DecodeOutcome::default();
         let (Some(parameters), Some(object)) = (self.by_tool.get(tool), arguments.as_object_mut())
         else {
-            return 0;
+            return outcome;
         };
-        let mut decoded = 0;
         for (parameter, types) in parameters {
             let Some(Value::String(text)) = object.get(parameter) else {
                 continue;
             };
-            let Ok(value) = serde_json::from_str::<Value>(text) else {
-                continue;
-            };
-            if types.iter().any(|kind| is_of_type(kind, &value)) {
+            if let Some(value) = decode_text(text, types) {
                 object.insert(parameter.clone(), value);
-                decoded += 1;
+                outcome.decoded += 1;
+            } else {
+                outcome.undecodable += 1;
             }
         }
-        decoded
+        outcome
     }
 }
 
-fn declared_types(schema: &Value) -> Option<Vec<String>> {
-    match schema.get("type")? {
-        Value::String(kind) => Some(vec![kind.clone()]),
-        Value::Array(kinds) => kinds
-            .iter()
-            .map(|kind| kind.as_str().map(ToOwned::to_owned))
-            .collect(),
-        _ => None,
+fn decode_text(text: &str, types: &[String]) -> Option<Value> {
+    if let Ok(value) = serde_json::from_str::<Value>(text)
+        && types.iter().any(|kind| is_of_type(kind, &value))
+    {
+        return Some(value);
     }
+    if types.iter().any(|kind| kind == "boolean") {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "true" => return Some(Value::Bool(true)),
+            "false" => return Some(Value::Bool(false)),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn declared_types(schema: &Value, root: &Value, depth: usize) -> Option<Vec<String>> {
+    if depth > MAX_SCHEMA_DEPTH {
+        return None;
+    }
+    if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+        let target = root.pointer(reference.strip_prefix('#')?)?;
+        return declared_types(target, root, depth + 1);
+    }
+    if let Some(kind) = schema.get("type") {
+        return match kind {
+            Value::String(kind) => Some(vec![kind.clone()]),
+            Value::Array(kinds) => kinds
+                .iter()
+                .map(|kind| kind.as_str().map(ToOwned::to_owned))
+                .collect(),
+            _ => None,
+        };
+    }
+    for combinator in ["anyOf", "oneOf", "allOf"] {
+        if let Some(branches) = schema.get(combinator).and_then(Value::as_array) {
+            let mut kinds = Vec::new();
+            for branch in branches {
+                for kind in declared_types(branch, root, depth + 1)? {
+                    if !kinds.contains(&kind) {
+                        kinds.push(kind);
+                    }
+                }
+            }
+            return (!kinds.is_empty()).then_some(kinds);
+        }
+    }
+    None
 }
 
 fn is_of_type(kind: &str, value: &Value) -> bool {
@@ -101,56 +154,82 @@ mod tests {
 
     use serde_json::json;
 
-    use super::DeclaredArgumentTypes;
+    use super::{DeclaredArgumentTypes, DecodeOutcome};
 
     fn declarations() -> HashMap<String, serde_json::Value> {
         HashMap::from([(
             "plan".to_owned(),
-            json!({"parameters": {"type": "object", "properties": {
-                "steps": {"type": "array"},
-                "limit": {"type": "integer"},
-                "strict": {"type": "boolean"},
-                "options": {"type": ["object", "null"]},
-                "note": {"type": "string"},
-                "either": {"type": ["string", "array"]},
-                "free": {"anyOf": [{"type": "array"}]}
-            }}}),
+            json!({"parameters": {
+                "type": "object",
+                "$defs": {"Step": {"type": "object"}},
+                "properties": {
+                    "steps": {"type": "array"},
+                    "limit": {"type": "integer"},
+                    "strict": {"type": "boolean"},
+                    "options": {"type": ["object", "null"]},
+                    "maybe_list": {"anyOf": [{"type": "array"}, {"type": "null"}]},
+                    "step": {"$ref": "#/$defs/Step"},
+                    "note": {"type": "string"},
+                    "either": {"type": ["string", "array"]},
+                    "string_branch": {"oneOf": [{"type": "array"}, {"type": "string"}]},
+                    "open_branch": {"anyOf": [{"type": "array"}, {}]},
+                    "dangling": {"$ref": "#/$defs/Missing"}
+                }
+            }}),
         )])
     }
 
+    const fn outcome(decoded: usize, undecodable: usize) -> DecodeOutcome {
+        DecodeOutcome {
+            decoded,
+            undecodable,
+        }
+    }
+
     #[test]
-    fn json_text_for_a_non_string_parameter_is_decoded() {
+    fn text_for_a_non_string_parameter_is_decoded() {
         let types = DeclaredArgumentTypes::from_declarations(&declarations());
         let mut arguments = json!({
             "steps": "[\"a\", \"b\"]",
             "limit": "3",
-            "strict": "true",
+            "strict": "True",
             "options": "{\"k\": 1}",
+            "maybe_list": "[1, 2]",
+            "step": "{\"n\": 1}",
         });
-        assert_eq!(types.decode("plan", &mut arguments), 4);
+        assert_eq!(types.decode("plan", &mut arguments), outcome(6, 0));
         assert_eq!(
             arguments,
-            json!({"steps": ["a", "b"], "limit": 3, "strict": true, "options": {"k": 1}})
+            json!({
+                "steps": ["a", "b"], "limit": 3, "strict": true, "options": {"k": 1},
+                "maybe_list": [1, 2], "step": {"n": 1}
+            })
         );
     }
 
     #[test]
     fn a_string_parameter_and_text_of_the_wrong_type_are_kept() {
         let types = DeclaredArgumentTypes::from_declarations(&declarations());
-        let original = json!({
+        let kept = json!({
             "note": "[1, 2]",
             "either": "[1, 2]",
-            "free": "[1, 2]",
-            "steps": "not json",
-            "limit": "2.5",
-            "strict": "{}",
+            "string_branch": "[1, 2]",
+            "open_branch": "[1, 2]",
+            "dangling": "{}",
             "unknown": "[1]",
         });
-        let mut arguments = original.clone();
-        assert_eq!(types.decode("plan", &mut arguments), 0);
-        assert_eq!(arguments, original);
+        let mut arguments = kept.clone();
+        assert_eq!(types.decode("plan", &mut arguments), outcome(0, 0));
+        assert_eq!(arguments, kept);
+        let wrong = json!({"steps": "not json", "limit": "2.5", "strict": "{}"});
+        let mut arguments = wrong.clone();
+        assert_eq!(types.decode("plan", &mut arguments), outcome(0, 3));
+        assert_eq!(arguments, wrong);
         let mut already_typed = json!({"steps": ["a"]});
-        assert_eq!(types.decode("plan", &mut already_typed), 0);
-        assert_eq!(types.decode("other", &mut json!({"steps": "[]"})), 0);
+        assert_eq!(types.decode("plan", &mut already_typed), outcome(0, 0));
+        assert_eq!(
+            types.decode("other", &mut json!({"steps": "[]"})),
+            outcome(0, 0)
+        );
     }
 }
