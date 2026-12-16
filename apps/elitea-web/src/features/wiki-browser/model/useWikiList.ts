@@ -33,6 +33,13 @@ export interface WikiListResult {
   wikis: WikiManifest[];
   /** Every manifest in the bucket, before the repository filter. */
   allWikis: WikiManifest[];
+  /**
+   * The bucket listing the manifests were found in. The page tree reads it
+   * too (issue 3984): object SIZES mark a failed page (the engine writes an
+   * empty object for one), and the structure file is found by key — neither
+   * needs a second listing.
+   */
+  objects: Awaited<ReturnType<typeof listWikiObjects>>;
 }
 
 /**
@@ -59,6 +66,7 @@ export function useWikiList(
       );
       const allWikis = manifests.filter((m): m is WikiManifest => Boolean(m));
       return {
+        objects,
         allWikis,
         wikis: identity ? filterManifestsByRepo(allWikis, identity) : [],
       };

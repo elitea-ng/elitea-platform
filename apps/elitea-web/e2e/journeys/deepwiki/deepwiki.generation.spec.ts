@@ -23,7 +23,17 @@
 import { expect, test } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
-import { SEEDED, clearWiki, listKeys, openDeepWiki, readObject, replaceEditorText } from './helpers';
+import {
+  SEEDED,
+  clearWiki,
+  listKeys,
+  openDeepWiki,
+  openGenerationPanel,
+  pickHeaderMenu,
+  readObject,
+  replaceEditorText,
+  treePage,
+} from './helpers';
 
 const TOOLKIT_PATH = `/app/deepwiki/${SEEDED.mutable.toolkitId}`;
 const GENERATION_TIMEOUT = 90_000;
@@ -75,7 +85,7 @@ test.describe('DeepWiki generation', () => {
     page,
   }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
-    await page.getByTestId('wiki-settings-toggle').click();
+    await pickHeaderMenu(page, 'wiki-settings-toggle');
     await expect(page.getByTestId('wiki-settings-panel')).toBeVisible();
 
     // The refusal names the FIELD, not the document: a draft with no repository
@@ -101,12 +111,13 @@ test.describe('DeepWiki generation', () => {
     await expect(page.getByTestId('wiki-settings-saved')).toBeVisible({ timeout: 15_000 });
 
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByTestId('wiki-settings-toggle').click();
+    await pickHeaderMenu(page, 'wiki-settings-toggle');
     await expect(page.locator('.cm-content').last()).toContainText('"planner_type": "cluster"');
   });
 
   test('DWIKI-005: generation streams progress and can be stopped', async ({ page }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
+    await openGenerationPanel(page);
     await page.getByTestId('wiki-generate').click();
     // No wiki exists for 9002 (beforeAll), so there is no "regenerate?" confirm.
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
@@ -128,6 +139,7 @@ test.describe('DeepWiki generation', () => {
 
   test('DWIKI-006: generation state survives a page reload', async ({ page }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
+    await openGenerationPanel(page);
     await page.getByTestId('wiki-generate').click();
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
       timeout: 20_000,
@@ -146,6 +158,7 @@ test.describe('DeepWiki generation', () => {
 
   test('DWIKI-005b: a completed generation LANDS in the bucket and the browser reads it', async ({ page }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
+    await openGenerationPanel(page);
     await page.getByTestId('wiki-generate').click();
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'completed', {
       timeout: GENERATION_TIMEOUT,
@@ -168,7 +181,7 @@ test.describe('DeepWiki generation', () => {
 
     // And the browser shows it without a reload: completion invalidated the wiki reads.
     await expect(page.getByText('e2e-generated wiki')).toBeVisible({ timeout: 20_000 });
-    await page.getByText('wiki_pages/overview/getting-started.md').click();
+    await treePage(page, 'overview/getting-started').click();
     await expect(page.getByTestId('wiki-page-content').locator('h1')).toHaveText('Getting started');
   });
 
@@ -177,7 +190,7 @@ test.describe('DeepWiki generation', () => {
     await expect(page.getByText('e2e-generated wiki')).toBeVisible({ timeout: 20_000 });
     expect((await listKeys(page, SEEDED.mutable.wikiId)).length).toBeGreaterThan(0);
 
-    await page.getByTestId('wiki-delete').click();
+    await pickHeaderMenu(page, 'wiki-delete');
     await page.getByRole('dialog').getByRole('button', { name: /delete/i }).click();
 
     await expect(page.getByText(/No wiki has been generated/i)).toBeVisible({ timeout: 20_000 });
