@@ -63,8 +63,7 @@ export function SecretManagementInput({
       label={label}
       required={required}
       disabled={disabled}
-      passwordVisibilityToggle={passwordVisibilityToggle}
-      multiline={multiline}
+      entry={{ visibilityToggle: passwordVisibilityToggle, multiline }}
       {...(name !== undefined ? { name } : {})}
       {...(error !== undefined ? { error } : {})}
       {...(helperText !== undefined ? { helperText } : {})}

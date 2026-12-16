@@ -33,3 +33,11 @@ export interface SecretFieldSecretsOptions {
   disableToggle?: boolean;
   tabLabels?: { secret?: string; password?: string };
 }
+
+/** @public How {@link SecretField}'s raw (non-reference) value is entered. */
+export interface SecretFieldEntry {
+  /** Shows the show/hide toggle. Default `true`. */
+  visibilityToggle?: boolean;
+  /** #3900: the value spans lines (a PEM private key). A masked textarea that keeps line breaks instead of a single-line password input, which drops them. Default `false`. */
+  multiline?: boolean;
+}

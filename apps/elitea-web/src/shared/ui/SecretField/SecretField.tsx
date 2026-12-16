@@ -19,7 +19,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { t } from '@/shared/i18n';
 
 import { CREATE_SECRET_VALUE, SecretSelect } from './SecretSelect';
-import type { SecretFieldMode, SecretFieldSecretsOptions } from './SecretField.types';
+import type { SecretFieldEntry, SecretFieldMode, SecretFieldSecretsOptions } from './SecretField.types';
 
 // Re-exported so existing importers of these names from this file (e.g.
 // this folder's `index.ts`) keep working unchanged — see
@@ -41,14 +41,12 @@ export interface SecretFieldProps {
   disabled?: boolean;
   error?: boolean;
   helperText?: string;
-  /** Shows the show/hide toggle on the password field. Default `true`. */
-  passwordVisibilityToggle?: boolean;
+  /** How the raw value is entered: see {@link SecretFieldEntry}. Defaults: a single line, with the show/hide toggle. */
+  entry?: SecretFieldEntry;
   /** Fires when the value transitions from masked to shown — e.g. for an audit-log call. Never fires on hide. */
   onReveal?: () => void;
   /** Fires on blur of the password field — a commit signal for callers that want to persist on blur rather than per keystroke (replaces the baseline's `onInputBlur`). */
   onSave?: () => void;
-  /** #3900: the value spans lines (a PEM private key). Renders a masked textarea that keeps line breaks instead of a single-line password input, which drops them. Default `false`. */
-  multiline?: boolean;
   secrets?: SecretFieldSecretsOptions;
 }
 
@@ -222,12 +220,13 @@ export function SecretField({
   disabled = false,
   error,
   helperText,
-  passwordVisibilityToggle = true,
+  entry,
   onReveal,
   onSave,
-  multiline = false,
   secrets,
 }: SecretFieldProps): ReactNode {
+  const multiline = entry?.multiline === true;
+  const visibilityToggle = entry?.visibilityToggle !== false;
   const [mode, setMode] = useState<SecretFieldMode>(() =>
     secrets && SECRET_REFERENCE_RE.test(value) ? 'secret' : 'password',
   );
@@ -299,7 +298,7 @@ export function SecretField({
           error={error}
           helperText={helperText}
           showPassword={showPassword}
-          onToggleVisibility={passwordVisibilityToggle ? handleToggleVisibility : undefined}
+          onToggleVisibility={visibilityToggle ? handleToggleVisibility : undefined}
           multiline={multiline}
         />
       )}

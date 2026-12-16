@@ -15,7 +15,7 @@ function Host({ onChange }: { readonly onChange: (value: string) => void }) {
   const [value, setValue] = useState('');
   return (
     <SecretField
-      multiline
+      entry={{ multiline: true }}
       value={value}
       onChange={(next) => {
         setValue(next);
@@ -34,7 +34,7 @@ describe('SecretField — multiline (PEM material)', () => {
   it('renders a textarea, not a single-line password input', () => {
     const { getByLabelText } = renderWithTheme(
       <SecretField
-        multiline
+        entry={{ multiline: true }}
         value=""
         onChange={() => {}}
         label="App private key"
@@ -72,7 +72,7 @@ describe('SecretField — multiline (PEM material)', () => {
     const onChange = vi.fn();
     const { getByLabelText } = renderWithTheme(
       <SecretField
-        multiline
+        entry={{ multiline: true }}
         value=""
         onChange={onChange}
         label="App private key"
@@ -87,7 +87,7 @@ describe('SecretField — multiline (PEM material)', () => {
     const onReveal = vi.fn();
     const { getByLabelText, getByRole } = renderWithTheme(
       <SecretField
-        multiline
+        entry={{ multiline: true }}
         value={PEM}
         onChange={() => {}}
         onReveal={onReveal}
