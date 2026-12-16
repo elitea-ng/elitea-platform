@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Niet gespecificeerd",
   "pages.admin.llmProviders.field.authMode": "Authenticatie",
   "pages.admin.llmProviders.field.authModeKey": "Sleutel",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload identity (GKE-serviceaccount)",
   "pages.admin.llmProviders.field.tokenAudience": "Token-audience",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Optioneel. De audience van het Google-ID-token dat naar DIAL wordt gestuurd. Leeg gebruikt de oorsprong van het eindpunt.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic-compatibele eindpunten gebruiken",

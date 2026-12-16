@@ -7163,6 +7163,61 @@ llmGateway:
   # resolves to a link-local address, so tenant traffic cannot reach it.
   workloadIdentity:
     enabled: false
+    # Where the gateway's identity comes from (#3887). ONE source per
+    # deployment; the chart renders GATEWAY_WORKLOAD_IDENTITY_SOURCE and every
+    # other GATEWAY_WORKLOAD_IDENTITY_* name from here and refuses them in
+    # llmGateway.env. An unknown source, or a source missing its required
+    # value, fails the render. With enabled=false every setting below is inert
+    # and is not validated.
+    #   gcp                      the GKE metadata server (today's behaviour)
+    #   kubernetes               projected service-account tokens exchanged
+    #                            with AWS STS, Entra ID or Google STS (any
+    #                            cluster that has an OIDC issuer the target trusts)
+    #   aws-irsa                 EKS IAM roles for service accounts
+    #   aws-pod-identity         EKS Pod Identity (association made in the EKS
+    #                            API, nothing to set on the ServiceAccount)
+    #   azure-workload-identity  AKS workload identity
+    #   azure-managed-identity   the node's Azure managed identity (IMDS)
+    # Public STS, Entra and Google STS hosts use the existing public egress
+    # rule; only the sources marked below open a link-local /32.
+    source: gcp
+    gcp:
+      # Renders the iam.gke.io/gcp-service-account ServiceAccount annotation
+      # (the same as serviceAccount.annotations). Opens 169.254.169.254:80 and
+      # 169.254.169.252:988.
+      serviceAccount: ""
+      # Audiences of the Google ID tokens the gateway presents to AWS STS and
+      # Entra ID when a Bedrock or Azure OpenAI row uses this source. Empty:
+      # the gateway's defaults (sts.amazonaws.com, api://AzureADTokenExchange).
+      awsAudience: ""
+      azureAudience: ""
+    kubernetes:
+      # One projected token per target, mounted at
+      # /var/run/secrets/elitea.ai/workload-identity as files aws, azure, gcp.
+      # Set the targets you use; at least one is required. aws is usually
+      # sts.amazonaws.com, azure api://AzureADTokenExchange, gcp the workload
+      # identity pool provider's full resource audience.
+      audiences:
+        aws: ""
+        azure: ""
+        gcp: ""
+      expirationSeconds: 3600
+    awsIrsa:
+      # Required. The role the ServiceAccount assumes
+      # (eks.amazonaws.com/role-arn). arn:aws:iam::<ACCOUNT_ID>:role/<NAME>
+      roleArn: ""
+    # Nothing to set. Opens 169.254.170.23:80, the Pod Identity agent.
+    awsPodIdentity: {}
+    azureWorkloadIdentity:
+      # clientId is required (azure.workload.identity/client-id); tenantId is
+      # optional (azure.workload.identity/tenant-id). The pod also gets the
+      # label azure.workload.identity/use: "true" the AKS webhook keys on.
+      clientId: ""
+      tenantId: ""
+    azureManagedIdentity:
+      # Empty: the system-assigned identity. Set for a user-assigned identity.
+      # Opens 169.254.169.254:80 (Azure IMDS).
+      clientId: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else
   # replicaCount) is above one: at the scale-1 default, minAvailable 1 against

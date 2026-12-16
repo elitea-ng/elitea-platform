@@ -622,7 +622,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
 
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
 
-    expect(await screen.findByRole('radio', { name: 'Workload identity (GKE service account)' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: 'Workload identity' })).toBeChecked();
     expect(screen.queryByTestId('llm-provider-api_key')).toBeNull();
     expect(screen.getByTestId('llm-provider-token_audience')).toHaveAttribute(
       'placeholder',
@@ -696,5 +696,73 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
       expect(bodies).toHaveLength(1);
     });
     expect((bodies[0] as { data: Record<string, unknown> }).data['use_anthropic_endpoints']).toBe(false);
+  });
+
+  it('prefills a keyless Bedrock row from settings and saves its role without keys', async () => {
+    useProviders([
+      {
+        ...SEALED_OPENAI,
+        id: 12,
+        elitea_title: 'platform-bedrock',
+        type: 'amazon_bedrock',
+        endpoint: '',
+        secrets: [],
+        auth_mode: 'workload_identity',
+        settings: {
+          aws_region_name: 'eu-west-1',
+          aws_role_arn: 'arn:aws:iam::123456789012:role/elitea',
+          aws_role_session_name: 'sess',
+        },
+      },
+    ]);
+    useWorkloadIdentity(true);
+    const bodies: unknown[] = [];
+    server.use(
+      http.put('*/admin/gateway/providers/12', async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ id: 12 });
+      }),
+    );
+    renderAdminRoute(<LlmProxyProvidersPanel />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(await screen.findByRole('radio', { name: 'Workload identity' })).toBeChecked();
+    expect(screen.getByTestId('llm-provider-aws_role_arn')).toHaveValue('arn:aws:iam::123456789012:role/elitea');
+    expect(screen.getByTestId('llm-provider-aws_region_name')).toHaveValue('eu-west-1');
+    expect(screen.queryByTestId('llm-provider-aws_access_key_id')).toBeNull();
+    expect(screen.queryByTestId('llm-provider-aws_secret_access_key')).toBeNull();
+
+    await userEvent.click(screen.getByTestId('llm-provider-save'));
+    await confirmDangerousAction(userEvent.setup(), 'platform-bedrock');
+    await waitFor(() => {
+      expect(bodies).toHaveLength(1);
+    });
+    expect((bodies[0] as { data: Record<string, unknown> }).data).toEqual({
+      aws_region_name: 'eu-west-1',
+      aws_role_arn: 'arn:aws:iam::123456789012:role/elitea',
+      aws_role_session_name: 'sess',
+      auth_mode: 'workload_identity',
+    });
+  });
+
+  it('blocks saving a malformed role ARN', async () => {
+    useProviders([
+      {
+        ...SEALED_OPENAI,
+        id: 12,
+        elitea_title: 'platform-bedrock',
+        type: 'amazon_bedrock',
+        endpoint: '',
+        secrets: [],
+        auth_mode: 'workload_identity',
+        settings: { aws_region_name: 'eu-west-1', aws_role_arn: 'not-an-arn' },
+      },
+    ]);
+    useWorkloadIdentity(true);
+    renderAdminRoute(<LlmProxyProvidersPanel />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(await screen.findByText(/Enter a role ARN like/)).toBeVisible();
+    expect(screen.getByTestId('llm-provider-save')).toBeDisabled();
   });
 });

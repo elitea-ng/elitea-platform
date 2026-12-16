@@ -1,6 +1,9 @@
 package configurations
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // keyless_credentials.go — the `auth_mode` field of a provider credential.
 //
@@ -24,13 +27,97 @@ const (
 	CredentialAuthModeWorkloadIdentity = "workload_identity"
 )
 
+// The keyless fields of issue #3887. The gateway exchanges its own identity
+// with the model's cloud using them; none is a secret.
+const (
+	CredentialAWSRoleARNField           = "aws_role_arn"
+	CredentialAWSRoleSessionNameField   = "aws_role_session_name"
+	CredentialAzureTenantIDField        = "azure_tenant_id"
+	CredentialAzureClientIDField        = "azure_client_id"
+	CredentialVertexWIFProviderField    = "vertex_workload_identity_provider"
+	CredentialVertexServiceAccountField = "vertex_service_account"
+)
+
+// KeylessOnlyFields are the `data` keys that mean something only in the
+// keyless mode.
+var KeylessOnlyFields = []string{
+	CredentialTokenAudienceField,
+	CredentialAWSRoleARNField, CredentialAWSRoleSessionNameField,
+	CredentialAzureTenantIDField, CredentialAzureClientIDField,
+	CredentialVertexWIFProviderField, CredentialVertexServiceAccountField,
+}
+
 // keylessCredentialKeyFields maps each type that supports the keyless mode to
-// the key field that the mode replaces. Only these two types: the gateway
-// mints a Google access token for Vertex AI and a Google ID token for AI DIAL,
-// and no other provider accepts either.
+// the key field that the mode replaces. vertex_ai and ai_dial use the
+// gateway's Google identity (#1340); amazon_bedrock and azure_open_ai
+// exchange the gateway's identity for short-lived credentials (#3887).
 var keylessCredentialKeyFields = map[string]string{
-	"vertex_ai": "vertex_credentials",
-	"ai_dial":   "api_key",
+	"vertex_ai":      "vertex_credentials",
+	"ai_dial":        "api_key",
+	"amazon_bedrock": "aws_secret_access_key",
+	"azure_open_ai":  "api_key",
+}
+
+// The formats of the keyless fields. Each value goes into a URL or a signed
+// request the gateway builds, so each is a strict pattern; the gateway
+// (internal/workloadidentity/validate.go) checks the same patterns again.
+var keylessFieldPatterns = map[string]*regexp.Regexp{
+	CredentialAWSRoleARNField:         regexp.MustCompile(`^arn:aws(-us-gov)?:iam::\d{12}:role/[\w+=,.@/-]{1,512}$`),
+	CredentialAWSRoleSessionNameField: regexp.MustCompile(`^[\w+=,.@-]{2,64}$`),
+	CredentialAzureTenantIDField:      guidPattern,
+	CredentialAzureClientIDField:      guidPattern,
+	CredentialVertexWIFProviderField: regexp.MustCompile(
+		`^(//iam\.googleapis\.com/)?projects/\d{1,20}/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$`),
+	CredentialVertexServiceAccountField: regexp.MustCompile(`^[a-z0-9-]{1,63}@[a-z0-9-]{1,63}\.iam\.gserviceaccount\.com$`),
+	"aws_region_name":                   regexp.MustCompile(`^[a-z]{2}(-gov)?-[a-z]+-\d{1,2}$`),
+}
+
+var guidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// keylessFieldsByType are the keyless fields each type reads; required lists
+// the ones the keyless mode cannot work without on any gateway source.
+var keylessFieldsByType = map[string]struct{ optional, required []string }{
+	"amazon_bedrock": {
+		optional: []string{CredentialAWSRoleARNField, CredentialAWSRoleSessionNameField},
+		required: []string{"aws_region_name"},
+	},
+	"azure_open_ai": {optional: []string{CredentialAzureTenantIDField, CredentialAzureClientIDField}},
+	"vertex_ai":     {optional: []string{CredentialVertexWIFProviderField, CredentialVertexServiceAccountField}},
+}
+
+// InvalidKeylessField returns the first keyless field of `data` that is
+// missing (when required) or malformed for configType, and "" when all are
+// valid. An empty string or the "-" no-value marker counts as absent. Which
+// optional fields a deployment needs depends on the gateway's source, which
+// only the gateway knows; it refuses a missing one by name.
+func InvalidKeylessField(configType string, data map[string]any) string {
+	fields := keylessFieldsByType[configType]
+	check := func(field string, required bool) bool {
+		raw, present := data[field]
+		value, isString := raw.(string)
+		if present && raw != nil && !isString {
+			return false
+		}
+		value = strings.TrimSpace(value)
+		if value == "" || value == "-" {
+			return !required
+		}
+		if field == "aws_region_name" && strings.HasPrefix(value, "cn-") {
+			return false
+		}
+		return keylessFieldPatterns[field].MatchString(value)
+	}
+	for _, f := range fields.required {
+		if !check(f, true) {
+			return f
+		}
+	}
+	for _, f := range fields.optional {
+		if !check(f, false) {
+			return f
+		}
+	}
+	return ""
 }
 
 // KeylessCredentialKeyField returns the key field the keyless mode replaces

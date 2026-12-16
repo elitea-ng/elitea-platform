@@ -75,7 +75,8 @@ spec:
 #                   GATEWAY_EGRESS_ALLOWLIST names
 #   public          0.0.0.0/0 and ::/0 on publicEgressPorts minus every private,
 #                   link-local and cluster range (allowPublicEgress)
-#   metadata        the GKE metadata server, with llmGateway.workloadIdentity
+#   identity        the link-local identity endpoint of llmGateway.workloadIdentity.source
+#                   (gcp, azure-managed-identity, aws-pod-identity only)
 #
 # Everything else is denied: attaching any egress rule to a pod switches it
 # from "unrestricted" to "only what is listed". It needs a CNI that enforces
@@ -120,7 +121,8 @@ spec:
     # the cluster even if the in-process guard were bypassed.
     {{- include "elitea.netpol.publicEgress" (dict "ctx" . "ports" $n.publicEgressPorts) | nindent 4 }}
     {{- end }}
-    {{- if dig "workloadIdentity" "enabled" false .Values.llmGateway }}
+    {{- $wi := include "elitea-llm-gateway.workloadIdentity" . | fromJson }}
+    {{- if eq $wi.metadata "gcp" }}
     # Keyless platform credentials (llmGateway.workloadIdentity.enabled): the
     # GKE metadata server, which serves the pod's Google tokens. Port 80 is the
     # metadata address; 169.254.169.252:988 is the GKE metadata server on
@@ -140,5 +142,27 @@ spec:
       ports:
         - protocol: TCP
           port: 988
+    {{- else if eq $wi.metadata "azure-imds" }}
+    # Keyless platform credentials, azure-managed-identity: the Azure instance
+    # metadata service, which mints the pod node's managed-identity token.
+    # Only this /32 on port 80; the provider dialer refuses link-local targets.
+    - to:
+        - ipBlock:
+            cidr: 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 80
+    {{- else if eq $wi.metadata "aws-agent" }}
+    # Keyless platform credentials, aws-pod-identity: the EKS Pod Identity
+    # agent on the node, which serves the association's credentials. Only its
+    # IPv4 /32 and IPv6 /128 (IPv6 EKS clusters) on port 80.
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+        - ipBlock:
+            cidr: fd00:ec2::23/128
+      ports:
+        - protocol: TCP
+          port: 80
     {{- end }}
 {{- end }}

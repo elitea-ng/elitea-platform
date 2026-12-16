@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Nieokreślony",
   "pages.admin.llmProviders.field.authMode": "Uwierzytelnianie",
   "pages.admin.llmProviders.field.authModeKey": "Klucz",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Tożsamość obciążenia (konto usługi GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Odbiorcy tokenu",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Opcjonalne. Odbiorcy tokenu Google ID wysyłanego do DIAL. Puste używa źródła punktu końcowego.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Użyj punktów końcowych zgodnych z Anthropic",

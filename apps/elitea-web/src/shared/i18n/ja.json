@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "認証",
   "pages.admin.llmProviders.field.authModeKey": "キー",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "ワークロード ID (GKE サービスアカウント)",
   "pages.admin.llmProviders.field.tokenAudience": "トークンのオーディエンス",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "任意。DIAL に送信される Google ID トークンのオーディエンスです。空の場合はエンドポイントのオリジンを使用します。",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic 互換のエンドポイントを使用",

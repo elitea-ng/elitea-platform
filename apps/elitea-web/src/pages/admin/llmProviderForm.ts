@@ -18,36 +18,21 @@
 import { t } from '@/shared/i18n';
 
 import type { LlmProviderType } from './api/adminLlmProvidersApi';
+import {
+  AWS_REGION_FIELD,
+  endpointField,
+  type ProviderField,
+  TOKEN_AUDIENCE_FIELD,
+  WORKLOAD_IDENTITY_FIELDS,
+} from './llmProviderKeylessFields';
 
-export interface ProviderField {
-  /** The `data` key. The gateway's name, never a prettier one. */
-  readonly key: string;
-  readonly label: string;
-  /**
-   * A secret is never read back, so on an edit an untouched secret field sends
-   * nothing and the stored value survives.
-   */
-  readonly secret: boolean;
-  readonly required: boolean;
-  readonly placeholder?: string;
-  /** Rendered as a multi-line field — a service-account document, not a token. */
-  readonly multiline?: boolean;
-  /**
-   * `boolean` renders a checkbox and sends a JSON boolean. The gateway decodes
-   * such a field into a Go `bool`, so the string "true" would fail the decode
-   * and drop the whole credential row. The form state holds "true"/"false",
-   * which is also how the listing's `settings` reports it.
-   */
-  readonly kind?: 'text' | 'boolean';
-  /** Shown under the control. */
-  readonly helperText?: string;
-}
+export type { ProviderField };
 
 /**
  * How a credential authenticates to its provider: `data.auth_mode`.
  *
- * `workload_identity` uses the gateway pod's own Google service account (GKE
- * Workload Identity), so the row holds no key. `key` is a stored secret. An
+ * `workload_identity` uses the gateway pod's own cloud identity (GKE, EKS or AKS
+ * workload identity), so the row holds no key. `key` is a stored secret. An
  * absent value is `key`, which is what every row written before the field
  * means.
  */
@@ -68,6 +53,8 @@ export interface KeylessProviderListing {
 const KEYLESS_TYPES: ReadonlySet<LlmProviderType> = new Set<LlmProviderType>([
   'vertex_ai',
   'ai_dial',
+  'amazon_bedrock',
+  'azure_open_ai',
 ]);
 
 /** Whether this type offers the Authentication choice. */
@@ -91,28 +78,6 @@ export function endpointOrigin(apiBase: string): string {
   } catch {
     return '';
   }
-}
-
-const TOKEN_AUDIENCE_FIELD: ProviderField = {
-  key: 'token_audience',
-  label: t('pages.admin.llmProviders.field.tokenAudience', 'Token audience'),
-  secret: false,
-  required: false,
-  helperText: t(
-    'pages.admin.llmProviders.field.tokenAudienceHelp',
-    'Optional. The audience of the Google ID token sent to DIAL. Empty uses the endpoint origin.',
-  ),
-};
-
-/** `api_base` is common to every provider, and is never secret. */
-function endpointField(required: boolean, placeholder: string): ProviderField {
-  return {
-    key: 'api_base',
-    label: t('pages.admin.llmProviders.field.apiBase', 'Endpoint (api_base)'),
-    secret: false,
-    required,
-    placeholder,
-  };
 }
 
 function apiKeyField(required = true): ProviderField {
@@ -180,13 +145,7 @@ const PROVIDER_FIELDS: Readonly<Record<LlmProviderType, readonly ProviderField[]
       secret: true,
       required: true,
     },
-    {
-      key: 'aws_region_name',
-      label: t('pages.admin.llmProviders.field.awsRegion', 'AWS region'),
-      secret: false,
-      required: true,
-      placeholder: 'us-east-1',
-    },
+    AWS_REGION_FIELD,
   ],
   vertex_ai: [
     {
@@ -237,9 +196,9 @@ const PROVIDER_FIELDS: Readonly<Record<LlmProviderType, readonly ProviderField[]
 /**
  * The fields of one type, for one auth mode.
  *
- * With workload identity the stored key is not a field at all: Vertex loses
- * its service-account document, DIAL loses its API key and gains the optional
- * token audience. `authMode` is ignored for a type without the choice.
+ * With workload identity the stored key is not a field at all: Bedrock, Azure
+ * and Vertex swap it for their federation settings, DIAL loses its API key and
+ * gains the optional token audience. `authMode` is ignored for a type without the choice.
  */
 export function providerFields(
   type: LlmProviderType,
@@ -247,9 +206,9 @@ export function providerFields(
 ): readonly ProviderField[] {
   const fields = PROVIDER_FIELDS[type];
   if (!supportsWorkloadIdentity(type) || authMode === 'key') return fields;
-  const keyless = fields.filter(
-    (field) => field.key !== 'vertex_credentials' && field.key !== 'api_key',
-  );
+  const listed = WORKLOAD_IDENTITY_FIELDS[type];
+  if (listed !== undefined) return listed;
+  const keyless = fields.filter((field) => field.key !== 'api_key');
   return type === 'ai_dial' ? [...keyless, TOKEN_AUDIENCE_FIELD] : keyless;
 }
 
@@ -331,4 +290,22 @@ export function providerDataFor(
   // key typed again.
   if (supportsWorkloadIdentity(type)) data['auth_mode'] = authMode;
   return data;
+}
+
+/**
+ * The format message of every field whose typed value does not match its
+ * shape, keyed by the field's `data` key. A blank value is never invalid:
+ * whether it is required is `missingProviderFields`' question.
+ */
+export function invalidProviderFields(
+  type: LlmProviderType,
+  values: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  const invalid: Record<string, string> = {};
+  for (const field of providerFields(type, providerAuthMode(values))) {
+    const value = (values[field.key] ?? '').trim();
+    if (value === '' || field.pattern === undefined || field.invalidText === undefined) continue;
+    if (!field.pattern.test(value)) invalid[field.key] = field.invalidText;
+  }
+  return invalid;
 }

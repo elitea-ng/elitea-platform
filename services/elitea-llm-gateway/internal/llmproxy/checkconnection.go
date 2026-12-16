@@ -128,6 +128,15 @@ type checkConnectionRequest struct {
 	// ID-token audience; empty means the api_base origin.
 	AuthMode      string `json:"auth_mode,omitempty"`
 	TokenAudience string `json:"token_audience,omitempty"`
+	// The keyless fields of issue #3887 (workloadidentity.Federation): an
+	// amazon_bedrock role, an Entra application, a Google Workload Identity
+	// Federation provider. None is a secret.
+	AWSRoleARN           string `json:"aws_role_arn,omitempty"`
+	AWSRoleSessionName   string `json:"aws_role_session_name,omitempty"`
+	AzureTenantID        string `json:"azure_tenant_id,omitempty"`
+	AzureClientID        string `json:"azure_client_id,omitempty"`
+	VertexWIFProvider    string `json:"vertex_workload_identity_provider,omitempty"`
+	VertexServiceAccount string `json:"vertex_service_account,omitempty"`
 
 	// keyless and bearer are NEVER decoded from the body. admitProbeAuthMode
 	// sets keyless after it admitted the payload, and mintProbeToken sets

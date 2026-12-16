@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Non spécifié",
   "pages.admin.llmProviders.field.authMode": "Authentification",
   "pages.admin.llmProviders.field.authModeKey": "Clé",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Identité de charge de travail (compte de service GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Audience du jeton",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Facultatif. L’audience du jeton d’ID Google envoyé à DIAL. Vide utilise l’origine du point de terminaison.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Utiliser des points de terminaison compatibles Anthropic",
