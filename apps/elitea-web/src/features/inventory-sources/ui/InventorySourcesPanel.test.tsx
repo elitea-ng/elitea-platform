@@ -291,4 +291,19 @@ describe('InventorySourcesPanel', () => {
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     expect(props.onEditScope).toHaveBeenCalledWith(source().toolkitId);
   });
+
+  it('removes a source from the list, and not while an ingestion runs', async () => {
+    const props = show();
+    await userEvent.click(screen.getByTestId('inventory-remove-source'));
+    expect(props.onRemoveSource).toHaveBeenCalledWith(source().toolkitId);
+
+    show({ ingestion: { ...IDLE, running: true, sourceId: 'another' } });
+    expect(screen.getAllByTestId('inventory-remove-source').at(-1)).toBeDisabled();
+  });
+
+  it('shows no progress row for a run whose source the status does not name', () => {
+    show({ ingestion: { ...IDLE, running: true, source: 'Checkout repo' } });
+    expect(screen.getByText('An ingestion is already running for Checkout repo.')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-source-progress')).not.toBeInTheDocument();
+  });
 });

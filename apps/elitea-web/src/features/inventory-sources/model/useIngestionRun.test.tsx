@@ -315,6 +315,41 @@ describe('useIngestionRun', () => {
     expect(result.current.runningSourceId).toBe('9010');
   });
 
+  it('cancels a run whose Stop was pressed before its invocation id came back', async () => {
+    const cancels: string[] = [];
+    let answer: (() => void) | undefined;
+    server.use(
+      http.post(INVOKE_ROUTE, async () => {
+        // Held until Stop has been pressed.
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json({ invocation_id: 'inv-late', status: 'Started' });
+      }),
+      http.delete(INVOCATION_ROUTE, ({ request }) => {
+        cancels.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get(INVOCATION_ROUTE, () => HttpResponse.json({ status: 'InProgress' })),
+    );
+
+    const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
+    act(() => {
+      result.current.start('9010', false);
+    });
+    await waitFor(() => {
+      expect(answer).toBeDefined();
+    });
+    act(() => {
+      result.current.stop();
+    });
+    expect(cancels).toEqual([]);
+    answer?.();
+    await waitFor(() => {
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory/run_ingestion/inv-late']);
+    });
+  });
+
   it('does nothing when stop is pressed with no run in flight', () => {
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     expect(() => {
