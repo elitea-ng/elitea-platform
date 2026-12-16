@@ -171,6 +171,8 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> ParseResult {
 #[cfg(test)]
 thread_local! {
     static TEST_COPIED_INHERITED_PAIRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TEST_PARAM_NAME_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TEST_FORMAT_BOUND_APPENDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[derive(Default, Clone)]
@@ -707,6 +709,8 @@ impl<'s> Visitor<'s> {
                 return String::new();
             }
             *precharged = precharged.saturating_add(added);
+            #[cfg(test)]
+            TEST_FORMAT_BOUND_APPENDS.set(TEST_FORMAT_BOUND_APPENDS.get().saturating_add(1));
             if !out.is_empty() {
                 out.push_str(" + ");
             }
@@ -803,6 +807,13 @@ impl<'s> Visitor<'s> {
             }
         }
         if let Some(where_node) = child_of_kind(node, "where_clause") {
+            let mut type_param_pos: HashMap<String, usize> =
+                HashMap::with_capacity(out.type_params.len());
+            for (idx, (name, _)) in out.type_params.iter().enumerate() {
+                #[cfg(test)]
+                TEST_PARAM_NAME_LOOKUPS.set(TEST_PARAM_NAME_LOOKUPS.get().saturating_add(1));
+                type_param_pos.entry(name.clone()).or_insert(idx);
+            }
             for pred in children(where_node) {
                 if limits::is_exceeded() {
                     return EnhancedGenerics::default();
@@ -830,9 +841,9 @@ impl<'s> Visitor<'s> {
                     continue;
                 };
                 let lname = super::strip_raw_ident(self.text(left_node));
-                let Some((_, existing_bounds)) =
-                    out.type_params.iter_mut().find(|(n, _)| n == lname)
-                else {
+                #[cfg(test)]
+                TEST_PARAM_NAME_LOOKUPS.set(TEST_PARAM_NAME_LOOKUPS.get().saturating_add(1));
+                let Some(&tp_idx) = type_param_pos.get(lname) else {
                     continue;
                 };
                 let Some(bnode) = pred
@@ -848,6 +859,7 @@ impl<'s> Visitor<'s> {
                     return EnhancedGenerics::default();
                 }
                 if !wbounds.is_empty() {
+                    let (_, existing_bounds) = &mut out.type_params[tp_idx];
                     if existing_bounds.is_empty() {
                         *existing_bounds = wbounds;
                     } else {
@@ -867,16 +879,37 @@ impl<'s> Visitor<'s> {
 
     fn merge_param_pairs(inherited: &[Pair], own: Vec<Pair>) -> Vec<Pair> {
         let mut out = Vec::with_capacity(inherited.len().saturating_add(own.len()));
+        if own.is_empty() {
+            for (name, bounds) in inherited {
+                #[cfg(test)]
+                TEST_COPIED_INHERITED_PAIRS
+                    .set(TEST_COPIED_INHERITED_PAIRS.get().saturating_add(1));
+                out.push((name.clone(), bounds.clone()));
+            }
+            return out;
+        }
+        let mut pos_by_name: HashMap<String, usize> =
+            HashMap::with_capacity(inherited.len().saturating_add(own.len()));
         for (name, bounds) in inherited {
+            let idx = out.len();
             let pair = (name.clone(), bounds.clone());
             #[cfg(test)]
-            TEST_COPIED_INHERITED_PAIRS.set(TEST_COPIED_INHERITED_PAIRS.get().saturating_add(1));
+            {
+                TEST_COPIED_INHERITED_PAIRS
+                    .set(TEST_COPIED_INHERITED_PAIRS.get().saturating_add(1));
+                TEST_PARAM_NAME_LOOKUPS.set(TEST_PARAM_NAME_LOOKUPS.get().saturating_add(1));
+            }
+            pos_by_name.entry(pair.0.clone()).or_insert(idx);
             out.push(pair);
         }
         for (name, bounds) in own {
-            if let Some(slot) = out.iter_mut().find(|(n, _)| *n == name) {
-                *slot = (name, bounds);
+            #[cfg(test)]
+            TEST_PARAM_NAME_LOOKUPS.set(TEST_PARAM_NAME_LOOKUPS.get().saturating_add(1));
+            if let Some(&idx) = pos_by_name.get(&name) {
+                out[idx] = (name, bounds);
             } else {
+                let idx = out.len();
+                pos_by_name.insert(name.clone(), idx);
                 out.push((name, bounds));
             }
         }
@@ -2612,9 +2645,19 @@ fn pairs_byte_cost(pairs: &[Pair]) -> usize {
 }
 
 fn merged_pairs_bytes(inherited: &[Pair], own: &[Pair]) -> usize {
+    let mut own_names: HashMap<&str, bool> = HashMap::with_capacity(own.len());
+    for (on, _) in own {
+        #[cfg(test)]
+        TEST_PARAM_NAME_LOOKUPS.set(TEST_PARAM_NAME_LOOKUPS.get().saturating_add(1));
+        own_names.insert(on.as_str(), true);
+    }
     let inh_kept = inherited
         .iter()
-        .filter(|(n, _)| !own.iter().any(|(on, _)| on == n))
+        .filter(|(n, _)| {
+            #[cfg(test)]
+            TEST_PARAM_NAME_LOOKUPS.set(TEST_PARAM_NAME_LOOKUPS.get().saturating_add(1));
+            !own_names.contains_key(n.as_str())
+        })
         .fold(0usize, |acc, (n, t)| {
             acc.saturating_add(n.len())
                 .saturating_add(t.len())
@@ -2745,6 +2788,125 @@ mod tests {
         assert!(
             stopped_copies > 0 && stopped_copies < full_copies,
             "expected inherited pair copies to stop after refusal: got {stopped_copies} vs full {full_copies}"
+        );
+    }
+
+    #[test]
+    fn parameter_name_indexing_is_linear_in_lookup_count() {
+        use std::fmt::Write;
+
+        let build_merge_src = |n: usize| -> String {
+            let mut src = String::from("impl<");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                let _ = write!(src, "T{i}: Copy");
+            }
+            src.push_str("> S {\n    fn m<");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                if i % 2 == 0 {
+                    let _ = write!(src, "T{i}: Send");
+                } else {
+                    let _ = write!(src, "U{i}: Sync");
+                }
+            }
+            src.push_str(">() {}\n}\n");
+            src
+        };
+
+        let run_count = |src: &str| -> usize {
+            TEST_PARAM_NAME_LOOKUPS.set(0);
+            let parsed = limits::with_output_budget(|| parse_source_with("t.rs", src, true))
+                .expect("indexed merge fits budget");
+            assert_eq!(parsed.symbols.len(), 1);
+            TEST_PARAM_NAME_LOOKUPS.get()
+        };
+
+        let small_merge = run_count(&build_merge_src(150));
+        let large_merge = run_count(&build_merge_src(450));
+        assert!(
+            large_merge <= small_merge * 4 && large_merge <= 30 * 450,
+            "merge lookup count should scale linearly: 150->{small_merge}, 450->{large_merge}"
+        );
+
+        let parsed_order = parse_source_with(
+            "t.rs",
+            "impl<A: Copy, B: Clone, const C: usize> S { fn m<B: Send, D: Sync, const E: u8>() {} }",
+            true,
+        );
+        assert_eq!(
+            parsed_order.symbols[0].metadata.get("type_parameters"),
+            Some(&serde_json::json!([
+                ["A", "Copy"],
+                ["B", "Send"],
+                ["D", "Sync"]
+            ]))
+        );
+        assert_eq!(
+            parsed_order.symbols[0].metadata.get("const_parameters"),
+            Some(&serde_json::json!([["C", "usize"], ["E", "u8"]]))
+        );
+
+        let build_where_src = |n: usize| -> String {
+            let mut src = String::from("pub fn f<");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                let _ = write!(src, "T{i}");
+            }
+            src.push_str(">() where ");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                let _ = write!(src, "T{i}: Send, T{i}: Sync");
+            }
+            src.push_str(" {}\n");
+            src
+        };
+
+        let small_where = run_count(&build_where_src(150));
+        let large_where = run_count(&build_where_src(450));
+        assert!(
+            large_where <= small_where * 4 && large_where <= 10 * 450,
+            "where lookup count should scale linearly: 150->{small_where}, 450->{large_where}"
+        );
+    }
+
+    #[test]
+    fn format_trait_bounds_stops_appending_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let binder_lt = format!("'{}", "a".repeat(2_000));
+        let mut src = format!("pub fn f<T>() where for<{binder_lt}> T: ");
+        for i in 0..64 {
+            if i > 0 {
+                src.push_str(" + ");
+            }
+            let _ = write!(src, "B{i:02}");
+        }
+        src.push_str(" {}");
+
+        TEST_FORMAT_BOUND_APPENDS.set(0);
+        let full = limits::with_output_budget(|| parse_source_with("t.rs", &src, true))
+            .expect("64 bounds fit full budget");
+        assert_eq!(full.symbols.len(), 1);
+        assert_eq!(TEST_FORMAT_BOUND_APPENDS.get(), 64);
+
+        let tight_budget = src.len() + 12 * 2_020;
+        TEST_FORMAT_BOUND_APPENDS.set(0);
+        let res =
+            limits::with_test_output_budget(tight_budget, || parse_source_with("t.rs", &src, true));
+        assert!(res.is_err(), "expected budget exceeded error");
+        let stopped = TEST_FORMAT_BOUND_APPENDS.get();
+        assert!(
+            stopped > 0 && stopped < 64,
+            "expected bound building to stop once budget refuses: got {stopped}"
         );
     }
 }

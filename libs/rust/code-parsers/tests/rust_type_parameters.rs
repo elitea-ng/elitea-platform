@@ -464,6 +464,51 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
         const_trait_src.len() + const_method_bytes + total_const_charge,
     );
 
+    // Associated const items charge inherited type and const parameters.
+    let mut assoc_const_src = format!("impl<T: {long_bound}> AssocConstHolder<T> {{\n");
+    let mut assoc_const_bytes = 0usize;
+    for i in 0..METHOD_COUNT {
+        let item = format!("pub const C{i:03}: usize = 0;");
+        assoc_const_bytes += item.len();
+        let _ = writeln!(assoc_const_src, "    {item}");
+    }
+    assoc_const_src.push('}');
+    assert_budget_boundary(
+        &assoc_const_src,
+        METHOD_COUNT + 1,
+        assoc_const_bytes + METHOD_COUNT * param_charge_per_copy,
+    );
+
+    let mut assoc_const_ty_src =
+        format!("impl<const N: {long_const_ty}> AssocConstTyHolder<N> {{\n");
+    let mut assoc_const_ty_bytes = 0usize;
+    for i in 0..METHOD_COUNT {
+        let item = format!("pub const K{i:03}: usize = 0;");
+        assoc_const_ty_bytes += item.len();
+        let _ = writeln!(assoc_const_ty_src, "    {item}");
+    }
+    assoc_const_ty_src.push('}');
+    assert_budget_boundary(
+        &assoc_const_ty_src,
+        METHOD_COUNT + 1,
+        assoc_const_ty_bytes + METHOD_COUNT * const_charge_per_copy,
+    );
+
+    // Associated type items charge inherited parameters alongside their own generics.
+    let mut assoc_type_src = format!("impl<T: {long_bound}> AssocTypeHolder<T> {{\n");
+    let mut assoc_type_bytes = 0usize;
+    for i in 0..METHOD_COUNT {
+        let item = format!("pub type A{i:03} = u8;");
+        assoc_type_bytes += item.len();
+        let _ = writeln!(assoc_type_src, "    {item}");
+    }
+    assoc_type_src.push('}');
+    assert_budget_boundary(
+        &assoc_type_src,
+        METHOD_COUNT + 1,
+        assoc_type_bytes + METHOD_COUNT * param_charge_per_copy,
+    );
+
     // Implementation edge generics are charged alongside the impl target.
     let impl_edge_src = format!("impl<T: {long_bound}> Repo for S {{}}");
     let impl_edge_charge = 1 + long_bound.len() + PAIR_OVERHEAD;
