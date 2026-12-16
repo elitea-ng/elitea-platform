@@ -28,9 +28,9 @@
 //            (the job's `name:`).
 //
 //   judgeCalledWorkflow (ci-gate.mjs) reads a called workflow's jobs in this
-//            run when the calling job did not pass: `pass` when every job that
-//            did not pass was never acquired and its second attempt (same name
-//            + SECOND_SUFFIX) passed, `no-runner` when a job got no runner on
+//            run when the calling job did not pass: `pass` only when at least
+//            one job was never acquired and its second attempt (same name +
+//            SECOND_SUFFIX) passed, and every other job passed or was skipped, `no-runner` when a job got no runner on
 //            its last try (nothing failed, nothing ran: the gate ends grey),
 //            `fail` otherwise. A job that ran and failed is always `fail`.
 
@@ -99,6 +99,9 @@ export function judgeCalledWorkflow(id, jobs, annotations) {
   }
   if (fails.length) return { verdict: "fail", why: [...fails, ...noRunner] };
   if (noRunner.length) return { verdict: "no-runner", why: [...noRunner, ...retried] };
+  // `pass` needs positive evidence: a never-acquired job whose second attempt passed.
+  // A workflow that did not pass while every job reads success or skipped is unexplained.
+  if (retried.length === 0) return { verdict: "fail", why: [`${id}: it did not pass, but no job of it failed or was retried`] };
   return { verdict: "pass", why: retried };
 }
 

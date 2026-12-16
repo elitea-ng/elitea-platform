@@ -125,6 +125,12 @@ test("judge: a job that ran and failed stays a failure, whatever else was never 
   assert.equal(judgeCalledWorkflow("ci-local-tools-macos", both, notes3979).verdict, "no-runner");
   const mixed = [...both, { id: 7, name: `ci-local-tools-macos / other`, status: "completed", conclusion: "failure", runner_name: "r", steps: [{}] }];
   assert.equal(judgeCalledWorkflow("ci-local-tools-macos", mixed, notes3979).verdict, "fail");
+  // The workflow did not pass, yet every job reads success or skipped (a self-cancel, a
+  // run cancelled with the rest recorded skipped): no positive evidence, so fail, never pass.
+  const unexplained = run3979.filter((j) => !j.name.startsWith(`ci-desktop / ${NAME}`) || j.name.endsWith(SECOND_SUFFIX));
+  const v = judgeCalledWorkflow("ci-desktop", unexplained, notes3979);
+  assert.equal(v.verdict, "fail");
+  assert.match(v.why.join("\n"), /did not pass, but no job of it failed or was retried/);
   // No job of the workflow in the run: nothing to judge, so fail.
   assert.equal(judgeCalledWorkflow("ci-nothing", run3979, notes3979).verdict, "fail");
 });

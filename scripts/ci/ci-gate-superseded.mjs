@@ -13,7 +13,8 @@
 // failure (#3476). This script decides which case applies. On "superseded" the
 // gate force-cancels its own run: the job ends CANCELLED (grey). A cancelled
 // check never satisfies a required status check, so nothing can pass by absence.
-// In every other case ci-gate.mjs fails the gate, red, as before.
+// In every other case ci-gate.mjs decides: red, except for its one other grey
+// path, a job GitHub never gave a runner (#3979), which uses cancelOwnRun below.
 //
 // Usage in a gate job: run before ci-gate.mjs. Exit 0 always; it only acts on the
 // superseded case. Needs `actions: write` on the job for the force-cancel call.

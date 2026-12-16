@@ -122,7 +122,16 @@ Two changes address it:
    - **fail**: anything else, including any job that ran and failed. The gate is red. A failure anywhere
      is red even when another job had no runner.
 
-   If the gate cannot read the jobs (no token, an API error), a workflow that did not pass fails the gate.
+   `pass` needs that evidence: a workflow that did not pass while every job of it reads success or skipped
+   is `fail`. If the gate cannot read the jobs (no token, an API error), a workflow that did not pass fails
+   the gate.
+
+   Grey is not limited to the two retried macOS jobs. Any hosted job GitHub never acquires with no second
+   attempt behind it ends the gate grey: `ci-desktop.yml` `windows-host` and `pane-drivers`,
+   `desktop-package.yml` (`macos`, `windows`) and `ci-desktop-control.yml`'s Windows leg, and any job routed
+   to `ubuntu-latest` (a fork's pull request). Nothing of the change ran there, so red would be a failure that
+   did not happen. To clear it, re-run the run's failed jobs (cancelled and never-acquired jobs re-run with
+   them) or push again; the jobs that passed do not need to.
 
 The trade-off: in the never-acquired case the first job still shows in the check list as cancelled. That
 mark is GitHub's, and `ci-gate` is the verdict.
