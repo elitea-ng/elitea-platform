@@ -1,4 +1,4 @@
-import type { ChangeEvent, MouseEvent, ReactNode } from 'react';
+import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 
 // [S1-H] Same fallback rationale `BaseModal`'s doc comment records for
@@ -19,7 +19,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { t } from '@/shared/i18n';
 
 import { CREATE_SECRET_VALUE, SecretSelect } from './SecretSelect';
-import type { SecretFieldMode, SecretFieldSecretsOptions } from './SecretField.types';
+import type { SecretFieldEntry, SecretFieldMode, SecretFieldSecretsOptions } from './SecretField.types';
 
 // Re-exported so existing importers of these names from this file (e.g.
 // this folder's `index.ts`) keep working unchanged — see
@@ -41,8 +41,8 @@ export interface SecretFieldProps {
   disabled?: boolean;
   error?: boolean;
   helperText?: string;
-  /** Shows the show/hide toggle on the password field. Default `true`. */
-  passwordVisibilityToggle?: boolean;
+  /** How the raw value is entered: see {@link SecretFieldEntry}. Defaults: a single line, with the show/hide toggle. */
+  entry?: SecretFieldEntry;
   /** Fires when the value transitions from masked to shown — e.g. for an audit-log call. Never fires on hide. */
   onReveal?: () => void;
   /** Fires on blur of the password field — a commit signal for callers that want to persist on blur rather than per keystroke (replaces the baseline's `onInputBlur`). */
@@ -55,6 +55,34 @@ export interface SecretFieldProps {
 // sidesteps any doubt about oxlint's `no-control-regex`-style rules, since
 // neither boundary character is itself a control code).
 const NON_PRINTABLE_ASCII_RE = /[^ -~]/g;
+/** The multiline variant keeps line feeds: they are the value (a PEM key's lines). */
+const NON_PRINTABLE_ASCII_EXCEPT_LF_RE = /[^ -~\n]/g;
+const CARRIAGE_RETURNS_RE = /\r\n?/g;
+
+/** A raw value as the field stores it: printable ASCII, plus line feeds when the field is multiline. */
+function sanitizeSecretInput(raw: string, multiline: boolean): string {
+  if (!multiline) return raw.replace(NON_PRINTABLE_ASCII_RE, '');
+  return raw.replace(CARRIAGE_RETURNS_RE, '\n').replace(NON_PRINTABLE_ASCII_EXCEPT_LF_RE, '');
+}
+
+/**
+ * Masks a textarea's text while it is hidden. A textarea has no
+ * `type="password"`, so the mask is the text-security property (every
+ * engine the web and desktop builds run on), with a blur where an engine
+ * lacks it. The mask is VISUAL, as a password input's is: the value is in
+ * the DOM either way. Copy, cut and drag are refused while masked, as a
+ * password input refuses them.
+ */
+const MASKED_TEXTAREA_SX = {
+  '& textarea': {
+    WebkitTextSecurity: 'disc',
+    '@supports not (-webkit-text-security: disc)': { filter: 'blur(4px)' },
+  },
+} as const;
+
+function refuseWhileMasked(event: ClipboardEvent<HTMLElement> | DragEvent<HTMLElement>): void {
+  event.preventDefault();
+}
 
 interface PasswordFieldProps {
   name: string | undefined;
@@ -68,6 +96,7 @@ interface PasswordFieldProps {
   helperText: string | undefined;
   showPassword: boolean;
   onToggleVisibility: (() => void) | undefined;
+  multiline: boolean;
 }
 
 /** The masked/plain text entry, split out to keep `SecretField` under the §3.5 cyclomatic-complexity budget. This is the reveal/mask toggle target — see the component doc comment's mutation-proof note. */
@@ -83,6 +112,7 @@ function PasswordField({
   helperText,
   showPassword,
   onToggleVisibility,
+  multiline,
 }: PasswordFieldProps): ReactNode {
   const toggleLabel = showPassword
     ? t('shared.ui.secretField.hideValue', 'Hide value')
@@ -101,10 +131,22 @@ function PasswordField({
       required={required}
       onChange={onChange}
       onBlur={onBlur}
-      type={showPassword ? 'text' : 'password'}
+      // A textarea has no password type: the multiline field masks with MASKED_TEXTAREA_SX instead.
+      type={multiline || showPassword ? 'text' : 'password'}
       error={error}
       helperText={helperText}
+      {...(multiline
+        ? {
+            multiline: true,
+            minRows: 4,
+            maxRows: 12,
+            ...(showPassword
+              ? {}
+              : { sx: MASKED_TEXTAREA_SX, onCopy: refuseWhileMasked, onCut: refuseWhileMasked, onDragStart: refuseWhileMasked }),
+          }
+        : {})}
       slotProps={{
+        ...(multiline ? { htmlInput: { spellCheck: false, 'data-masked': showPassword ? 'false' : 'true' } } : {}),
         input: {
           endAdornment: onToggleVisibility && (
             <InputAdornment position="end">
@@ -181,11 +223,13 @@ export function SecretField({
   disabled = false,
   error,
   helperText,
-  passwordVisibilityToggle = true,
+  entry,
   onReveal,
   onSave,
   secrets,
 }: SecretFieldProps): ReactNode {
+  const multiline = entry?.multiline === true;
+  const visibilityToggle = entry?.visibilityToggle !== false;
   const [mode, setMode] = useState<SecretFieldMode>(() =>
     secrets && SECRET_REFERENCE_RE.test(value) ? 'secret' : 'password',
   );
@@ -210,9 +254,9 @@ export function SecretField({
 
   const handlePasswordChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>): void => {
-      onChange(event.target.value.replace(NON_PRINTABLE_ASCII_RE, ''));
+      onChange(sanitizeSecretInput(event.target.value, multiline));
     },
-    [onChange],
+    [onChange, multiline],
   );
 
   const handleSecretChange = useCallback(
@@ -257,7 +301,8 @@ export function SecretField({
           error={error}
           helperText={helperText}
           showPassword={showPassword}
-          onToggleVisibility={passwordVisibilityToggle ? handleToggleVisibility : undefined}
+          onToggleVisibility={visibilityToggle ? handleToggleVisibility : undefined}
+          multiline={multiline}
         />
       )}
       {showToggle && (

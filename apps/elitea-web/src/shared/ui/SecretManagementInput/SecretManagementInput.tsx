@@ -17,6 +17,8 @@ export interface SecretManagementInputProps {
   onSave?: () => void;
   /** Default `false`, matching the baseline's `SecretManagementInput` (unlike bare `SecretField`, which defaults it on). */
   passwordVisibilityToggle?: boolean;
+  /** #3900: multi-line secret material (a PEM key) — a masked textarea that keeps line breaks. Default `false`. */
+  multiline?: boolean;
   secrets?: SecretFieldSecretsOptions;
 }
 
@@ -51,6 +53,7 @@ export function SecretManagementInput({
   helperText,
   onSave,
   passwordVisibilityToggle = false,
+  multiline = false,
   secrets,
 }: SecretManagementInputProps): ReactNode {
   return (
@@ -60,7 +63,7 @@ export function SecretManagementInput({
       label={label}
       required={required}
       disabled={disabled}
-      passwordVisibilityToggle={passwordVisibilityToggle}
+      entry={{ visibilityToggle: passwordVisibilityToggle, multiline }}
       {...(name !== undefined ? { name } : {})}
       {...(error !== undefined ? { error } : {})}
       {...(helperText !== undefined ? { helperText } : {})}

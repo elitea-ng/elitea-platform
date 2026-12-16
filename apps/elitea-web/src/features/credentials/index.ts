@@ -97,7 +97,13 @@
  * importer, so grouping was the only move that did not cost reach.
  */
 import { useCheckStoredConfigurationConnection, useTestConfigurationConnection } from './api/useConfigurations';
-import { checkboxOptionsOf, classifySchemaField, configurationSectionsOf, initialDataForSchema } from './lib/schemaField';
+import {
+  checkboxOptionsOf,
+  classifySchemaField,
+  configurationSectionsOf,
+  initialDataForSchema,
+  isMultilineSecretField,
+} from './lib/schemaField';
 import { useCredentialWarningModal } from './model/useCredentialWarningModal';
 import { CredentialsControls } from './ui/CredentialsControls';
 import { CredentialsTabBar } from './ui/CredentialsTabBar';
@@ -141,6 +147,8 @@ export const SchemaField = {
   checkboxOptions: checkboxOptionsOf,
   configurationSections: configurationSectionsOf,
   initialData: initialDataForSchema,
+  /** #3900: whether a `'secret'` field holds multi-line material (a PEM key) and needs the masked textarea. */
+  multiline: isMultilineSecretField,
 } as const;
 
 /** See this file's own doc comment above for why these three are grouped into one export instead of three. */
