@@ -18,7 +18,8 @@ name: CI — DeepWiki native engine
 #     runner — a mock gateway, this database; it needs the test-only
 #     `loopback-git-http` feature, which --all-features turns on).
 #     DEEPWIKI_REQUIRE_POSTGRES=1 turns their "no database → skip" into a
-#     failure here;
+#     failure here; DEEPWIKI_REQUIRE_PYTHON=1 does the same for the e2e LLM
+#     stub's drift test (tests/llm_stub_naming.rs, needs python3);
 #   * NOT the libs/rust workspace's own fmt/Clippy/rustdoc/tests: those are
 #     ci-rust-shared.yml, which runs when libs/rust changes. Here they cost
 #     22 min cold on the engine's critical path and pushed the Go host tests
@@ -136,6 +137,7 @@ jobs:
         env:
           DEEPWIKI_TEST_DSN: postgresql://deepwiki:deepwiki@127.0.0.1:5432/deepwiki
           DEEPWIKI_REQUIRE_POSTGRES: "1"
+          DEEPWIKI_REQUIRE_PYTHON: "1"
         run: cargo test --locked --all-targets --all-features
 
       # The debug binary, not a release one: the release build (no features,

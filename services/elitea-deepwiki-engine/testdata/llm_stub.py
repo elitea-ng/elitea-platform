@@ -20,10 +20,11 @@ derived from the symbols they list, so a structure is not all fallback
 names. The listing is read from inside the untrusted envelope the engine
 wraps it in, or bare; tests/llm_stub_naming.rs runs the real planner
 against this stub so a change to the prompt shape fails a PR, not the
-weekly real-engine run (#3286). One batched answer in five (sections whose symbol count is a
-multiple of 5) leaves out the last page on purpose, which drives the
-planner onto its multi-call fallback path. Every other request is answered
-as before.
+weekly real-engine run (#3286).
+
+One batched answer in five (sections whose symbol count is a multiple of
+5) leaves out the last page on purpose, which drives the planner onto its
+multi-call fallback path. Every other request is answered as before.
 
 ``LLM_STUB_RECORD=<path>`` appends each chat request body, one JSON line
 per request in arrival order, to that file. The ADR-0026 structure parity
@@ -102,7 +103,10 @@ def embed(text: str) -> list:
 _ENVELOPE = re.compile(
     r"\A\s*<untrusted source=\"[^\"]*\"[^>\n]*>\n(?P<body>.*)\n</untrusted>\s*\Z", re.S
 )
-_NEUTRALISED = re.compile(r"&lt;(?=\s*/?\s*untrusted)", re.I)
+# Rust's ASCII whitespace only (no \v, no Unicode spaces), as the writer's
+# delimiter check, so this is the exact inverse of its neutralising.
+_WS = r"[ \t\n\f\r]*"
+_NEUTRALISED = re.compile(rf"&lt;(?={_WS}/?{_WS}untrusted)", re.I | re.A)
 
 
 def _unwrap(text: str) -> str:
