@@ -4270,15 +4270,6 @@ test = "an_invalid_or_missing_file_is_an_error_result"
 
 [[allow]]
 file = "javascript/visitor.rs"
-fn = "is_local_binding"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `javascript/visitor.rs::is_local_binding`."
-test = "an_invalid_or_missing_file_is_an_error_result"
-
-[[allow]]
-file = "javascript/visitor.rs"
 fn = "jsx_element"
 pattern = "chars"
 max_hits = 1
@@ -7058,15 +7049,6 @@ max_hits = 1
 class = "A-ident"
 reason = "Splits parser-constructed qualified symbol/module segments in `typescript/relations.rs::visit_call` via `rsplit_once`."
 test = "only_bare_enum_members_and_first_declarators_are_symbols"
-
-[[allow]]
-file = "typescript/relations.rs"
-fn = "visit_lexical_declaration_enhanced"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `typescript/relations.rs::visit_lexical_declaration_enhanced`."
-test = "nothing_inside_a_function_body_is_a_symbol_but_arrow_bodies_are_walked"
 
 [[allow]]
 file = "typescript/source.rs"
