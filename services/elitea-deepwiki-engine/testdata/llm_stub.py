@@ -17,7 +17,10 @@ idea as the P0 retrieval fixtures' StubEmbedder.
 The cluster structure planner's naming prompts (one batched call per
 section; per page and section-from-pages on its fallback path) get names
 derived from the symbols they list, so a structure is not all fallback
-names. One batched answer in five (sections whose symbol count is a
+names. The listing is read from inside the untrusted envelope the engine
+wraps it in, or bare; tests/llm_stub_naming.rs runs the real planner
+against this stub so a change to the prompt shape fails a PR, not the
+weekly real-engine run (#3286). One batched answer in five (sections whose symbol count is a
 multiple of 5) leaves out the last page on purpose, which drives the
 planner onto its multi-call fallback path. Every other request is answered
 as before.
@@ -96,8 +99,26 @@ def embed(text: str) -> list:
     return [v / norm for v in vector]
 
 
+_ENVELOPE = re.compile(
+    r"\A\s*<untrusted source=\"[^\"]*\"[^>\n]*>\n(?P<body>.*)\n</untrusted>\s*\Z", re.S
+)
+_NEUTRALISED = re.compile(r"&lt;(?=\s*/?\s*untrusted)", re.I)
+
+
+def _unwrap(text: str) -> str:
+    """The content of the untrusted envelope the engine wraps repository
+    text in (ADR-0058 E1.7b, src/untrusted.rs), with the writer's ``&lt;``
+    turned back into ``<``; text without an envelope as it is."""
+    match = _ENVELOPE.match(text)
+    if not match:
+        return text
+    return _NEUTRALISED.sub("<", match.group("body"))
+
+
 def _section_of(prompt: str, start: str, end: str):
-    """The JSON value between two markers of a naming prompt, or None."""
+    """The JSON value between two markers of a naming prompt, or None.
+    The value may sit in an untrusted envelope (the engine since #3264) or
+    bare (before it)."""
     at = prompt.find(start)
     if at < 0:
         return None
@@ -106,7 +127,7 @@ def _section_of(prompt: str, start: str, end: str):
     if stop < 0:
         return None
     try:
-        return json.loads(rest[:stop])
+        return json.loads(_unwrap(rest[:stop]))
     except ValueError:
         return None
 
