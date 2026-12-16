@@ -4,7 +4,9 @@ package skillpublish
 // deterministic half of utils/skill_publish_utils.py.
 //
 // The checkers, their severities and their wording are ported one-for-one from
-// the reference's `_SKILL_CHAIN`, minus the icon checker (see the package doc).
+// the reference's `_SKILL_CHAIN`, except the icon checker: the reference's
+// CRITICAL for a missing icon is a WARNING here, so a skill without a custom
+// icon still publishes (#3359; see the package doc).
 // The AI half is absent and the payload says so, rather than reporting
 // `ai_validation_available: true` for checks that never ran.
 
@@ -111,6 +113,11 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		}
 	}
 
+	// Icon. A warning, never a refusal (#3359): the version still publishes.
+	if !hasCustomIcon(row.Meta) {
+		addWarning("icon", "No custom icon set", "Add a custom icon so the skill is easy to recognise in the catalog")
+	}
+
 	// Tags
 	if len(row.Tags) == 0 {
 		addCritical("tags", "No tags defined", "Add at least one relevant tag")
@@ -210,6 +217,15 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		},
 		AIValidationRun: false,
 	}
+}
+
+// hasCustomIcon reports whether a skill version's meta carries the icon the
+// skill icon routes bind (`meta.icon_meta`, a {name,url} object written by
+// internal/api/v2/eliteacore/skill_icon.go). It reads the shape the reference's
+// SkillIconChecker reads: a non-empty object.
+func hasCustomIcon(meta map[string]any) bool {
+	iconMeta, ok := meta["icon_meta"].(map[string]any)
+	return ok && len(iconMeta) > 0
 }
 
 // versionNameTaken reports whether the skill already carries a version of this
