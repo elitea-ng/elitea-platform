@@ -271,9 +271,19 @@ func TestANilHistoryObservesNothingAndStillServes(t *testing.T) {
 // it fills the Outcome the way providerhost/proxy's Forward does and
 // writes the same bytes to the caller.
 func pollThrough(history *chathistory.History, status int, body string) *httptest.ResponseRecorder {
+	return pollThroughFor(history, "Wikis", "ask", status, body)
+}
+
+func pollThroughFor(
+	history *chathistory.History, toolkitName, toolName string, status int, body string,
+) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet,
-		"/api/v2/deepwiki/invocations/7/Wikis/ask/inv-1", nil)
+		"/api/v2/x/invocations/7/"+toolkitName+"/"+toolName+"/inv-1", nil)
+	routeContext := chi.NewRouteContext()
+	routeContext.URLParams.Add("toolkit_name", toolkitName)
+	routeContext.URLParams.Add("tool_name", toolName)
+	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	// The stand-in hop reports through the Outcome exactly as
 	// providerhost/proxy's Forward does, and writes the same bytes to
 	// the caller — so a tee that quietly consumed the body would be visible
@@ -495,7 +505,7 @@ func TestAToolkitHeaderThatIsNotTheInvokedToolkitIsNotRecorded(t *testing.T) {
 
 func inventoryPoll(store *recordingStore, document string) {
 	result := `[{"object_type":"message","result_target":"response","data":` + quoteJSON(document) + `}]`
-	pollThrough(chathistory.New(inventorySpec, store, quiet()), http.StatusOK,
+	pollThroughFor(chathistory.New(inventorySpec, store, quiet()), "inventory_search", "investigate", http.StatusOK,
 		`{"invocation_id":"inv-7","status":"Completed","result":`+quoteJSON(result)+`}`)
 }
 
@@ -529,8 +539,10 @@ func TestAnInventoryAnswerKeepsItsTextAndItsMetadata(t *testing.T) {
 
 func TestAnInventoryAnswerWithNoAnswerIsAnErrorTurn(t *testing.T) {
 	for name, document := range map[string]string{
-		"the engine's error": `{"answer":"","error":"the model refused"}`,
-		"nothing at all":     `{"answer":""}`,
+		"the engine's error":         `{"answer":"","error":"the model refused"}`,
+		"nothing at all":             `{"answer":""}`,
+		"an error and no answer key": `{"error":"model unavailable","tokens_in":0}`,
+		"a null answer":              `{"answer":null,"tokens_in":3}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := newRecordingStore()
@@ -551,5 +563,34 @@ func TestAnInventoryAnswerThatIsNotADocumentIsKeptAsText(t *testing.T) {
 	_, answers := store.recorded()
 	if len(answers) != 1 || answers[0].Content != "Plain words." || answers[0].Result != nil {
 		t.Fatalf("answers = %+v", answers)
+	}
+}
+
+// A poll of a tool that is not a chat never reaches the store: it can match
+// no question, and each would cost a transaction.
+func TestAPollOfAToolThatIsNotAChatIsNotTeed(t *testing.T) {
+	store := newRecordingStore()
+	store.answerErr = errors.New("the store must not be asked")
+	recorder := pollThroughFor(chathistory.New(inventorySpec, store, quiet()), "inventory", "run_ingestion",
+		http.StatusOK, `{"invocation_id":"inv-1","status":"Completed","result":"done"}`)
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "done") {
+		t.Fatalf("the poll was changed: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if _, answers := store.recorded(); len(answers) != 0 {
+		t.Fatalf("recorded %d answers for an ingestion poll", len(answers))
+	}
+}
+
+// One mistyped field must not cost the turn its question.
+func TestAMistypedFieldDoesNotLoseTheQuestion(t *testing.T) {
+	store := newRecordingStore()
+	body := `{"configuration":{"application_id":"seven"},"parameters":{"question":"Still here?","llm_model":{"x":1}}}`
+	serveInvoke(quietHistory(store), invokeRequest("chat-1", "42", body), material.Served{
+		ProjectID: 7, UserID: 3, ToolkitName: "Wikis", ToolName: "ask",
+		Request: []byte(body), Response: []byte(`{"invocation_id":"inv-1"}`), Status: http.StatusOK,
+	})
+	questions, _ := store.recorded()
+	if len(questions) != 1 || questions[0].Question != "Still here?" || questions[0].Model != "" {
+		t.Fatalf("questions = %+v, want the question with no model", questions)
 	}
 }

@@ -304,4 +304,42 @@ describe('useInventoryAsk', () => {
     });
     expect(headers[1]?.get('X-Elitea-Inventory-Chat')).toBe(second);
   });
+
+  it('refuses to switch sessions while a question is running', async () => {
+    serveInvoke();
+    servePoll({ status: 'InProgress' });
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    const key = result.current.chatKey;
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    // Before the invoke has even answered, and after.
+    act(() => {
+      result.current.clear();
+      result.current.resume([{ question: 'q', answer: 'a', entities: [] }], 'other-key');
+    });
+    expect(result.current.chatKey).toBe(key);
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBe('What places orders?');
+    });
+    act(() => {
+      result.current.clear();
+    });
+    expect(result.current.chatKey).toBe(key);
+  });
+
+  it('mints the session key without randomUUID, which a plain-http page lacks', () => {
+    const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+    try {
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      expect(result.current.chatKey).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      if (original === undefined) {
+        Reflect.deleteProperty(crypto, 'randomUUID');
+      } else {
+        Object.defineProperty(crypto, 'randomUUID', original);
+      }
+    }
+  });
 });

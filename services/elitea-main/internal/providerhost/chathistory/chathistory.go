@@ -215,11 +215,11 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 		return
 	}
 	body := readBody(served.Request)
-	question := strings.TrimSpace(body.Parameters.Question)
+	question := strings.TrimSpace(body.Question)
 	if question == "" {
 		return
 	}
-	if h.spec.ToolkitInBody && body.Configuration.ApplicationID != chat.toolkitID {
+	if h.spec.ToolkitInBody && body.ApplicationID != chat.toolkitID {
 		h.logger.Warn(h.spec.Source+": chat turn is not recorded",
 			"reason", "the conversation's toolkit is not the toolkit the request invoked",
 			"project", served.ProjectID)
@@ -233,7 +233,7 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 		ChatKey:      chat.key,
 		ToolkitID:    chat.toolkitID,
 		ToolkitName:  served.ToolkitName,
-		Model:        strings.TrimSpace(body.Parameters.Model),
+		Model:        strings.TrimSpace(body.Model),
 		Question:     question,
 		InvocationID: invocationID,
 	}
@@ -253,12 +253,22 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 		"invocation", invocationID, "capability", record.Capability)
 }
 
-// Poll is the GET-invocation hop with the terminal payload teed off it.
+// Poll is the GET-invocation hop with the terminal payload teed off it — for
+// a tool that is a chat only. Every other tool's poll (an ingestion, a read)
+// goes straight to the hop: it can match no recorded question, and teeing it
+// would cost a database transaction per terminal poll for nothing.
 func (h *History) Poll(inner run.Forwarder) run.Forwarder {
-	if h == nil {
+	if h == nil || inner == nil {
 		return inner
 	}
-	return run.Tee(inner, 0, h.logger, h.record)
+	teed := run.Tee(inner, 0, h.logger, h.record)
+	return func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string) {
+		if !h.isChat(r) {
+			inner(w, r, providerPath, projectID, userID)
+			return
+		}
+		teed(w, r, providerPath, projectID, userID)
+	}
 }
 
 // record writes the answer one terminal poll carried.
@@ -297,27 +307,39 @@ func (h *History) record(ctx context.Context, observed run.Observed) {
 // to `question` downstream of the facade (#806), so what is stored is what the
 // user typed, and the expanded context stays out of the transcript without
 // anything here having to strip it.
+//
+// EACH FIELD IS READ ON ITS OWN. One struct decoded in one go fails as a
+// whole on any mistyped field, so an `application_id` sent as a string, or an
+// `llm_model` sent as an object, would silently cost the turn its question.
+// Here a field of the wrong type reads as absent and the others still count.
 type invokeBody struct {
-	Configuration struct {
-		ApplicationID int64 `json:"application_id"`
-	} `json:"configuration"`
-	Parameters struct {
-		Question string `json:"question"`
-		Model    string `json:"llm_model"`
-	} `json:"parameters"`
+	Question      string
+	Model         string
+	ApplicationID int64
 }
 
 func readBody(body []byte) invokeBody {
-	var payload invokeBody
-	if err := json.Unmarshal(body, &payload); err != nil {
+	var envelope struct {
+		Configuration map[string]json.RawMessage `json:"configuration"`
+		Parameters    map[string]json.RawMessage `json:"parameters"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
 		return invokeBody{}
 	}
+	var payload invokeBody
+	_ = json.Unmarshal(envelope.Parameters["question"], &payload.Question)
+	_ = json.Unmarshal(envelope.Parameters["llm_model"], &payload.Model)
+	_ = json.Unmarshal(envelope.Configuration["application_id"], &payload.ApplicationID)
 	return payload
 }
 
-// answerDocument reads a JSON answer document: its `answer` is the text, the
-// named fields are kept, and a document whose `answer` is empty but whose
-// `error` is not is a failed turn whose text is that error.
+// answerDocument reads a JSON answer document: its `answer` is the text and
+// the named fields are kept beside it.
+//
+// A document is an object carrying `answer` or `error`. One whose `answer` is
+// not a non-empty string is a FAILED turn — its text is the engine's `error`
+// when it gave one — and keeps its fields all the same, so an error-only
+// document is never stored as a successful reply of raw JSON.
 //
 // A text that is not such a document is kept as it is, with nothing beside
 // it: a provider that answered prose still answered.
@@ -326,8 +348,9 @@ func answerDocument(content string, fields []string) (string, map[string]any, bo
 	if err := json.Unmarshal([]byte(content), &document); err != nil {
 		return content, nil, false
 	}
-	text, hasAnswer := document["answer"].(string)
-	if !hasAnswer {
+	_, hasAnswer := document["answer"]
+	_, hasError := document["error"]
+	if !hasAnswer && !hasError {
 		return content, nil, false
 	}
 	kept := map[string]any{}
@@ -339,7 +362,7 @@ func answerDocument(content string, fields []string) (string, map[string]any, bo
 	if len(kept) == 0 {
 		kept = nil
 	}
-	if strings.TrimSpace(text) != "" {
+	if text, ok := document["answer"].(string); ok && strings.TrimSpace(text) != "" {
 		return text, kept, false
 	}
 	// No answer: a failed turn, with the engine's own reason when it gave one.

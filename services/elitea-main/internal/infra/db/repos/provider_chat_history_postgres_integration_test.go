@@ -393,6 +393,15 @@ ORDER BY c.id`, postgresIntegrationTenant), source, chatKey)
 func TestAnInventoryTurnIsFiledUnderItsSourceWithItsResult(t *testing.T) {
 	repo := newWikiHistoryRepo(t)
 	ctx := context.Background()
+	// The facade only knows the path's tool family; the label is the row's.
+	// This private database has no toolkit table (the platform migrations
+	// own it), so the test creates the two columns the lookup reads.
+	if _, err := repo.pool.Exec(ctx, fmt.Sprintf(`
+CREATE TABLE p_%[1]d.elitea_tools (id bigint PRIMARY KEY, name varchar(128) NOT NULL);
+INSERT INTO p_%[1]d.elitea_tools (id, name) VALUES (91, 'Payments graph')`,
+		postgresIntegrationTenant)); err != nil {
+		t.Fatalf("seed the toolkit: %v", err)
+	}
 	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-a", "inv-i1", 91)); err != nil {
 		t.Fatalf("record question: %v", err)
 	}
@@ -417,6 +426,15 @@ WHERE q.task_id = $1`, postgresIntegrationTenant, postgresIntegrationTenant), "i
 	}
 	if model != "gpt-5" || tokens != "120" || citation != "e1" {
 		t.Errorf("meta: model=%q tokens_in=%q citation=%q", model, tokens, citation)
+	}
+	var label string
+	if err := repo.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT meta->'single_participant'->'entity_meta'->>'name' FROM p_%d.chat_conversations
+WHERE source = 'inventory' AND meta->>'chat_key' = 'ask-a'`, postgresIntegrationTenant)).Scan(&label); err != nil {
+		t.Fatalf("read the conversation: %v", err)
+	}
+	if label != "Payments graph" {
+		t.Errorf("toolkit label = %q, want the toolkit row's name", label)
 	}
 }
 

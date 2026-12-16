@@ -34,6 +34,7 @@ import (
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -95,9 +96,8 @@ const (
 // is a chat; both headers are stripped from every invoke. The toolkit header
 // must name the body's `configuration.application_id`, and the answer
 // document's citations and token counts are kept beside its text.
-var ChatHistory = chathistory.Spec{Source: "inventory", // providerchat.InventorySource
-	ChatHeader: "X-Elitea-Inventory-Chat", ToolkitHeader: "X-Elitea-Inventory-Toolkit", ToolkitInBody: true,
-	Tools: []string{"inventory_search/investigate"}, AnswerFields: []string{"citations", "entities", "tokens_in", "tokens_out", "total_tokens", "duration_ms", "model", "error"}}
+var ChatHistory = chathistory.Spec{Source: providerchat.InventorySource, Tools: []string{"inventory_search/investigate"}, ToolkitInBody: true,
+	ChatHeader: "X-Elitea-Inventory-Chat", ToolkitHeader: "X-Elitea-Inventory-Toolkit", AnswerFields: []string{"citations", "entities", "tokens_in", "tokens_out", "total_tokens", "duration_ms", "model", "error"}}
 
 // Route serves the Inventory facade.
 type Route struct{ handler http.Handler }
@@ -111,9 +111,9 @@ type Route struct{ handler http.Handler }
 // unexpanded id. The composition root logs which of the two it built.
 //
 // history may be nil (chathistory.New over ChatHistory, nil with no store):
-// Ask then works exactly as before and nothing is saved. With no sources
-// either, the question cannot be observed and only answers would be teed —
-// to a question that was never recorded, so nothing is written.
+// Ask then works exactly as before and nothing is saved. It does NOT need
+// sources: without expansion `investigate` is forwarded unrewritten and
+// material.ObservedForward still reports it, so the conversation is saved.
 func NewRoute(
 	cfg facade.Config,
 	authConfig apimw.AuthConfig,

@@ -53,13 +53,27 @@ function serveTranscript(): void {
   server.use(
     getGetConversationMockHandler({
       ...getGetConversationResponseMock(),
+      // NEWEST FIRST, as the route answers without `sort_order=asc`; the oldest
+      // answer's question fell outside the page and must be dropped.
       message_groups: [
-        { id: 1, message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
+        {
+          id: 4,
+          reply_to_id: 3,
+          meta: { source: 'inventory', is_error: true },
+          message_items: [{ item_type: 'text_message', item_details: { content: 'The model refused.' } }],
+        },
+        { id: 3, message_items: [{ item_type: 'text_message', item_details: { content: 'And approvals?' } }] },
         {
           id: 2,
           reply_to_id: 1,
           meta: { source: 'inventory', result: { citations: [{ entity_id: 'code:refunds' }], tokens_in: 12 } },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The refund service.' } }],
+        },
+        { id: 1, message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
+        {
+          id: 0,
+          reply_to_id: -1,
+          message_items: [{ item_type: 'text_message', item_details: { content: 'orphan answer' } }],
         },
       ],
     }),
@@ -121,13 +135,12 @@ describe('useAskSessions', () => {
       result.current.sessions.resume(result.current.sessions.conversations[0]!);
     });
     await waitFor(() => {
-      expect(result.current.ask.turns).toHaveLength(1);
+      expect(result.current.ask.turns).toHaveLength(2);
     });
-    expect(result.current.ask.turns[0]).toEqual({
-      question: 'Who refunds?',
-      answer: 'The refund service.',
-      entities: ['code:refunds'],
-    });
+    expect(result.current.ask.turns).toEqual([
+      { question: 'Who refunds?', answer: 'The refund service.', entities: ['code:refunds'] },
+      { question: 'And approvals?', answer: 'The model refused.', entities: [], failed: true },
+    ]);
     expect(result.current.ask.chatKey).toBe('key-a');
     expect(result.current.sessions.currentId).toBe('100');
 

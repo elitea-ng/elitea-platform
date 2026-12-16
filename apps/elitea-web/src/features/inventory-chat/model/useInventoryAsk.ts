@@ -51,9 +51,17 @@ const ASK_TOOL = 'investigate';
 const CHAT_HEADER = 'X-Elitea-Inventory-Chat';
 const TOOLKIT_HEADER = 'X-Elitea-Inventory-Toolkit';
 
-/** A fresh session key: opaque, unguessable, at most 64 characters. */
+/**
+ * A fresh session key: opaque, unguessable, 32 hex characters (the header
+ * allows 64). `getRandomValues` and not `randomUUID`: the key is minted while
+ * the workspace RENDERS, and `randomUUID` exists only in a secure context — on
+ * a plain-http intranet deployment it is undefined, and the whole Inventory
+ * page would fall into the error boundary.
+ */
 function newChatKey(): string {
-  return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** One exchange, as the transcript holds it. */
@@ -62,6 +70,8 @@ export interface AskTurn {
   readonly answer: string;
   /** The entity ids the agent said it used. Clickable in the panel. */
   readonly entities: readonly string[];
+  /** A resumed turn the server stored as failed: `answer` is the reason. */
+  readonly failed?: boolean;
 }
 
 /** What the ask panel renders and drives. */
@@ -131,6 +141,11 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
   // `ask`, which must send the key of the session on screen right now.
   const [chatKey, setChatKey] = useState(newChatKey);
   const chatKeyRef = useRef(chatKey);
+  // True from the moment a question is sent until it settles or fails —
+  // wider than `invocationIdRef`, which is still null while the invoke is in
+  // flight. Switching sessions inside that window would show the answer in a
+  // session it was not saved in.
+  const runningRef = useRef(false);
 
   const ask = useCallback(
     (question: string) => {
@@ -142,6 +157,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
       if (text === '' || invocationId !== null) return;
       questionRef.current = text;
       settledRef.current = false;
+      runningRef.current = true;
       stopRequestedRef.current = false;
       setPendingQuestion(text);
       setSteps([]);
@@ -165,6 +181,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
           }
         })
         .catch((reason: unknown) => {
+          runningRef.current = false;
           setPendingQuestion(null);
           setError(reason instanceof Error ? reason.message : 'The question could not be asked.');
         });
@@ -187,18 +204,17 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
   }, []);
 
   const clear = useCallback(() => {
-    // The RUN is not cancelled here: clearing the transcript is a view action,
-    // and stopping an invocation the user did not ask to stop would lose an
-    // answer they are still waiting for. The stored conversation is kept; the
-    // next question opens a new one.
+    // Refused while a question runs, like `resume`: the question belongs to
+    // the session it was asked in, and starting a new one under it would show
+    // its answer in a session it was not saved in. The stored conversation is
+    // kept; the next question opens a new one.
+    if (runningRef.current) return;
     adopt([], newChatKey());
   }, [adopt]);
 
   const resume = useCallback(
     (next: readonly AskTurn[], key: string) => {
-      // A question in flight belongs to the session it was asked in; swapping
-      // the transcript under it would land its answer in the wrong one.
-      if (invocationIdRef.current !== null) return;
+      if (runningRef.current) return;
       adopt(next, key);
     },
     [adopt],
@@ -211,6 +227,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     const outcome = terminalOutcome(poll, 'The question ended without an answer.');
     if (outcome === null || settledRef.current) return;
     settledRef.current = true;
+    runningRef.current = false;
     invocationIdRef.current = null;
     setInvocationId(null);
     setPendingQuestion(null);

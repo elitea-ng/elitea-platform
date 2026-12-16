@@ -70,7 +70,7 @@ export function InventoryAskPanel({
         <Box sx={headerSx}>
           {sessions}
           {turns.length === 0 ? null : (
-            <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" onClick={onClear}>
+            <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" disabled={running} onClick={onClear}>
               {t('inventory.ask.clear', 'Clear')}
             </BaseBtn>
           )}
@@ -92,9 +92,13 @@ export function InventoryAskPanel({
             <Typography variant="labelSmall" color="text.secondary">
               {turn.question}
             </Typography>
-            <Typography variant="bodyMedium" sx={answerSx} data-testid="inventory-ask-answer">
-              {turn.answer}
-            </Typography>
+            {turn.failed === true ? (
+              <BannerMessage variant="error" message={turn.answer} />
+            ) : (
+              <Typography variant="bodyMedium" sx={answerSx} data-testid="inventory-ask-answer">
+                {turn.answer}
+              </Typography>
+            )}
             {turn.entities.length === 0 ? null : (
               <Box sx={chipRowSx} data-testid="inventory-ask-citations">
                 {turn.entities.map((entityId) => (

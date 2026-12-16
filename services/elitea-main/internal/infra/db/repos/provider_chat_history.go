@@ -91,6 +91,8 @@ func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question provider
 		return errors.New("provider chat history: a source, a conversation key, a toolkit, an invocation and a caller are required")
 	}
 
+	question.ToolkitName = r.toolkitName(ctx, schema, question)
+
 	transaction, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("provider chat history: begin: %w", err)
@@ -333,6 +335,21 @@ RETURNING id`, schema),
 		return 0, fmt.Errorf("provider chat history: create conversation: %w", err)
 	}
 	return conversationID, nil
+}
+
+// toolkitName is the toolkit row's own name, which is what the conversation
+// and its toolkit participant are labelled with. The facade only knows the
+// path segment — a TYPE or tool family such as `inventory_search` or `Wikis`
+// — so that is the fallback when the row cannot be read. Read OUTSIDE the
+// transaction: a failed statement inside it would abort the whole turn.
+func (r *ProviderChatRepo) toolkitName(ctx context.Context, schema string, question providerchat.Question) string {
+	var name string
+	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.elitea_tools WHERE id = $1`, schema),
+		question.ToolkitID).Scan(&name)
+	if err != nil || strings.TrimSpace(name) == "" {
+		return question.ToolkitName
+	}
+	return name
 }
 
 // participant finds or creates one chat_participants row.
