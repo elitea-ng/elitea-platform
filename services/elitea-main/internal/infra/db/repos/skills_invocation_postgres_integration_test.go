@@ -47,6 +47,16 @@ func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 		}
 	}
 
+	// The create response carries what the read would (review of PR 3898).
+	createdHidden, err := repo.Create(ctx, "1", skills.Skill{
+		AuthorID: 1, Name: "created-hidden", Instructions: "Do it.",
+		VersionDetails: &skills.SkillVersion{Frontmatter: map[string]any{"user-invocable": false, "argument-hint": "[x]"}},
+	})
+	if err != nil {
+		t.Fatalf("create hidden: %v", err)
+	}
+	assertInvocation(t, "create response", createdHidden, false, "[x]")
+
 	listed, err := repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 50})
 	if err != nil {
 		t.Fatalf("list: %v", err)

@@ -143,9 +143,9 @@ type Skill struct {
 	UnusedFrontmatterKeys []string    `json:"unused_frontmatter_keys,omitempty"`
 	// UserInvocable and ArgumentHint are read from the frontmatter of the
 	// version the row projects (issue 3895): the chat skill menus hide a skill
-	// with `user-invocable: false` and show its `argument-hint`. Set on the
-	// list, read and attached-skills rows; absent elsewhere, which a client
-	// reads as invocable with no hint.
+	// with `user-invocable: false` and show its `argument-hint`. Set on every
+	// row the repository reads back (list, read, create, the version writes,
+	// import) and on the attached-skills items.
 	UserInvocable *bool     `json:"user_invocable,omitempty"`
 	ArgumentHint  string    `json:"argument_hint,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`

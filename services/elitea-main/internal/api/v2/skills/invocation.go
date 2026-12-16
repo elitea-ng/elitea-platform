@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
-// MaxArgumentHintLength bounds the argument hint a skill row carries. It is the
-// same bound the agent runtime puts on a skill's argument hint
-// (internal/application/agentexecution/input_bundle.go), so the menu never
-// shows a hint the runtime would refuse.
+// MaxArgumentHintLength bounds the argument hint a skill row carries. It is
+// counted in UTF-16 code units, which is how the generated web and mobile
+// clients read the schema's maxLength, so a client that validates the row
+// never refuses one this server sent.
 const MaxArgumentHintLength = 256
 
 // Invocation is what a skill's stored frontmatter says about invoking it from
@@ -69,7 +70,8 @@ func firstPresent(fm map[string]any, keys ...string) (any, bool) {
 
 // cleanArgumentHint makes a hint one line of display text: control characters
 // become spaces, runs of whitespace collapse, and a hint longer than
-// MaxArgumentHintLength runes is dropped rather than cut mid-word.
+// MaxArgumentHintLength UTF-16 code units is dropped rather than cut mid-word,
+// so a generated client validating maxLength never refuses the row.
 func cleanArgumentHint(hint string) string {
 	if !utf8.ValidString(hint) {
 		return ""
@@ -77,7 +79,7 @@ func cleanArgumentHint(hint string) string {
 	cleaned := strings.Join(strings.FieldsFunc(hint, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
 	}), " ")
-	if utf8.RuneCountInString(cleaned) > MaxArgumentHintLength {
+	if len(utf16.Encode([]rune(cleaned))) > MaxArgumentHintLength {
 		return ""
 	}
 	return cleaned

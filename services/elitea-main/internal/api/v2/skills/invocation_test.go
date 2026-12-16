@@ -30,6 +30,8 @@ func TestInvocationFromFrontmatterJSON(t *testing.T) {
 		{name: "hint of the wrong type", raw: `{"argument-hint": ["a"]}`, invocable: true},
 		{name: "blank hint", raw: `{"argument-hint": "   "}`, invocable: true},
 		{name: "overlong hint dropped", raw: string(longJSON), invocable: true},
+		{name: "astral hint within 256 runes but over 256 UTF-16 units dropped", raw: `{"argument-hint": "` + strings.Repeat("\U0001F600", 200) + `"}`, invocable: true},
+		{name: "astral hint within 256 UTF-16 units kept", raw: `{"argument-hint": "` + strings.Repeat("\U0001F600", 128) + `"}`, invocable: true, hint: strings.Repeat("\U0001F600", 128)},
 		{name: "not an object", raw: `["user-invocable"]`, invocable: true},
 		{name: "not json", raw: `{user-invocable: false`, invocable: true},
 	}

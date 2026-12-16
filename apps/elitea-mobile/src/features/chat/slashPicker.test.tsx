@@ -247,9 +247,18 @@ describe('skills and toolkit tools (1.1 reads)', () => {
         total_pages: 1,
       },
     });
-    await expect(fetchProjectSkills(7, server.client)).resolves.toEqual([
+    const options = await fetchProjectSkills(7, server.client);
+    expect(options).toEqual([
+      { id: 5, name: 'internal', description: '', untrusted: false, userInvocable: false },
       { id: 4, name: 'summarize', description: 'Short', untrusted: false, argumentHint: '[file]' },
       { id: 6, name: 'translate', description: '', untrusted: false },
+    ]);
+    // The /skill picker leaves the hidden one out, unless it is pinned (so it can be unpinned).
+    expect(skillRows(options, [], '').map((row) => row.title)).toEqual(['summarize', 'translate']);
+    expect(skillRows(options, [{ skillId: 5, untrusted: false }], '').map((row) => [row.title, row.badge])).toEqual([
+      ['internal', 'Pinned'],
+      ['summarize', null],
+      ['translate', null],
     ]);
   });
 

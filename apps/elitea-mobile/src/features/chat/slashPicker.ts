@@ -82,6 +82,8 @@ export interface SkillChoice {
   description: string;
   /** The skill's `argument-hint` frontmatter (client contract 1.134): what to write after `~name`. */
   argumentHint?: string;
+  /** `false` when its frontmatter says `user-invocable: false` (client contract 1.134): listed only while pinned. */
+  userInvocable?: false;
   /** Written in another project and not trusted by this one (listSkills `trust`). */
   untrusted?: boolean;
 }
@@ -105,11 +107,14 @@ export function skillSubtitle(skill: { description: string; argumentHint?: strin
   return [skill.argumentHint, skill.description].filter((part) => part !== undefined && part !== '').join(' · ') || 'Skill';
 }
 
-/** The skill phase's rows: the filter applied, pinned skills first, each group by name. */
+/**
+ * The skill phase's rows: the filter applied, pinned skills first, each group by name. A skill only the model
+ * invokes (`user-invocable: false`, issue 3895) is listed only while it is pinned.
+ */
 export function skillRows(options: readonly SkillChoice[], pins: readonly SkillPinState[], filter: string): SkillRow[] {
   const pinned = new Map(pins.map((pin) => [pin.skillId, pin]));
   return options
-    .filter((option) => matches(option.name, filter))
+    .filter((option) => (option.userInvocable !== false || pinned.has(option.id)) && matches(option.name, filter))
     .sort((left, right) => Number(pinned.has(right.id)) - Number(pinned.has(left.id)) || left.name.localeCompare(right.name))
     .map((option) => {
       const pin = pinned.get(option.id);

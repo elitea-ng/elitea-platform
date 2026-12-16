@@ -183,7 +183,7 @@ Reduced motion shows the still only and downloads nothing else.
 
 | Area | What |
 |---|---|
-| Skill menu frontmatter (issue 3895) | `Skill` gains `user_invocable` and `argument_hint` on `listSkills` and on the `items` of `listApplicationSkills`. The `~` picker, the `/skill` picker and the conversation sheet's skill list leave out a skill with `user_invocable: false` and show its `argument_hint` before the description (`fetchAgentSkills`, `fetchProjectSkills`, `skillSubtitle`). An older server sends neither field: every skill is offered with no hint. |
+| Skill menu frontmatter (issue 3895) | `Skill` gains `user_invocable` and `argument_hint` on `listSkills` and on the `items` of `listApplicationSkills`. The `~` picker, the `/skill` picker and the conversation sheet's skill list leave out a skill with `user_invocable: false` (the `/skill` picker keeps one that is pinned, so it can be unpinned) and show its `argument_hint` before the description (`fetchAgentSkills`, `fetchProjectSkills`, `skillSubtitle`). An older server sends neither field: every skill is offered with no hint. |
 
 ## Client contract 1.133
 

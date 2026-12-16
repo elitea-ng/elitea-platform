@@ -713,6 +713,9 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 	sk.Tags = version.Tags
 	sk.Versions = []skills.SkillVersion{version}
 	sk.VersionDetails = &version
+	// Issue 3895: the create response says what the read would, so a client
+	// that keeps it as the row does not read a hidden skill as invocable.
+	sk.ApplyInvocation(skills.InvocationFromFrontmatter(version.Frontmatter))
 	return sk, nil
 }
 

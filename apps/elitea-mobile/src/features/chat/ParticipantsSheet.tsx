@@ -404,7 +404,7 @@ function SheetBody({
             <ListSection>
               {mode === 'skills'
                 ? (skillOptions.data ?? [])
-                    .filter((skill) => !pinnedSkillIds.has(skill.id) && skill.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+                    .filter((skill) => !pinnedSkillIds.has(skill.id) && skill.userInvocable !== false && skill.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
                     .map((skill) => (
                       <ListRow
                         key={skill.id}
