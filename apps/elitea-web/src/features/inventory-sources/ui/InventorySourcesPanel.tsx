@@ -204,7 +204,7 @@ function SourceMessage({ source }: { readonly source: InventorySource }): React.
   return (
     <Typography
       variant="bodySmall"
-      color={warning ? 'warning.main' : 'error'}
+      sx={(theme) => ({ color: warning ? theme.vars.palette.role.warning : theme.vars.palette.role.danger })}
       data-testid={warning ? 'inventory-source-warning' : 'inventory-source-error'}
     >
       {source.errorMessage}
@@ -230,7 +230,7 @@ function SourceRow({
       <TableCell>
         <Stack spacing={0.5}>
           <Typography variant="bodyMedium">{source.name}</Typography>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall" sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}>
             {orphan
               ? t('inventory.sources.orphan', 'No longer configured — its entities are still in the graph.')
               : source.type}
