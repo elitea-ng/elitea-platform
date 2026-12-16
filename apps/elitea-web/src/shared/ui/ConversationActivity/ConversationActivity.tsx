@@ -58,7 +58,7 @@ const spinSx = {
 
 function Running({ animate }: { readonly animate: boolean }): ReactNode {
   return (
-    <Box component="svg" viewBox="0 0 16 16" sx={(theme: Theme) => ({ width: '100%', height: '100%', color: theme.vars.palette.text.secondary, ...(animate ? spinSx : {}) })}>
+    <Box component="svg" viewBox="0 0 16 16" sx={(theme: Theme) => ({ width: '100%', height: '100%', color: theme.vars.palette.role.text, ...(animate ? spinSx : {}) })}>
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2" />
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="12 26" />
     </Box>
@@ -67,7 +67,7 @@ function Running({ animate }: { readonly animate: boolean }): ReactNode {
 
 function NeedsYou(): ReactNode {
   return (
-    <Box component="svg" viewBox="0 0 16 16" sx={(theme: Theme) => ({ width: '100%', height: '100%', color: theme.vars.palette.warning.main })}>
+    <Box component="svg" viewBox="0 0 16 16" sx={(theme: Theme) => ({ width: '100%', height: '100%', color: theme.vars.palette.role.warning })}>
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
       <circle cx="8" cy="8" r="2.25" fill="currentColor" />
     </Box>
@@ -77,11 +77,11 @@ function NeedsYou(): ReactNode {
 function Unread(): ReactNode {
   return (
     <Box component="svg" viewBox="0 0 16 16" sx={{ width: '100%', height: '100%' }}>
-      <Box component="circle" cx="8" cy="8" r="7" sx={(theme: Theme) => ({ fill: theme.vars.palette.text.primary })} />
+      <Box component="circle" cx="8" cy="8" r="7" sx={(theme: Theme) => ({ fill: theme.vars.palette.role.textMuted })} />
       <Box
         component="path"
         d="M5 8.2l2 2 4-4.4"
-        sx={(theme: Theme) => ({ fill: 'none', stroke: theme.vars.palette.background.default, strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' })}
+        sx={(theme: Theme) => ({ fill: 'none', stroke: theme.vars.palette.role.bg, strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' })}
       />
     </Box>
   );
@@ -166,7 +166,7 @@ export function NeedsYouButton({ count, pressed, onClick }: NeedsYouButtonProps)
         marginRight: 1,
         paddingX: 0.5,
         borderRadius: theme.vars.shape.radiusSm,
-        color: theme.vars.palette.warning.main,
+        color: theme.vars.palette.role.warning,
         textDecoration: pressed ? 'underline' : 'none',
         '&:hover': { textDecoration: 'underline' },
       })}
@@ -184,7 +184,7 @@ export function ActivityGroupSummary({ count, needsYou }: ActivityGroupSummaryPr
   return (
     <Box component="span" data-testid="activity-group-summary" sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.75, marginLeft: 'auto', flexShrink: 0 }}>
       {needsYou > 0 && (
-        <Typography component="span" variant="bodySmall" data-testid="activity-needs-you" sx={(theme: Theme) => ({ color: theme.vars.palette.warning.main, fontWeight: 600 })}>
+        <Typography component="span" variant="bodySmall" data-testid="activity-needs-you" sx={(theme: Theme) => ({ color: theme.vars.palette.role.warning, fontWeight: 600 })}>
           {t('conversationActivity.needsYouCount', '{{count}} needs you', { count: needsYou })}
         </Typography>
       )}
