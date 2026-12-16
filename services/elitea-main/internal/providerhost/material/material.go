@@ -184,8 +184,9 @@ func RowID(encoded json.RawMessage, field string) (int32, error) {
 }
 
 // rowIDNumber decodes a JSON number, or a JSON string holding only ASCII
-// decimal digits, that fits an int32. A sign, a space, a fraction, an
-// exponent or an empty string is not a row id: "digits only" keeps the
+// decimal digits without a leading zero, that fits an int32. A sign, a
+// space, a fraction, an exponent, a leading zero or an empty string is not a
+// row id: "digits only" keeps the
 // string form exactly as strict as the number form.
 func rowIDNumber(encoded json.RawMessage) (int32, bool) {
 	var id int32
@@ -193,7 +194,10 @@ func rowIDNumber(encoded json.RawMessage) (int32, bool) {
 		return id, true
 	}
 	var digits string
-	if err := json.Unmarshal(encoded, &digits); err != nil || digits == "" {
+	// Canonical digits only: no leading zero, so "007" is refused rather
+	// than read as row 7 (a lone "0" falls to the caller's "not a row id").
+	if err := json.Unmarshal(encoded, &digits); err != nil || digits == "" ||
+		(len(digits) > 1 && digits[0] == '0') {
 		return 0, false
 	}
 	for _, r := range digits {

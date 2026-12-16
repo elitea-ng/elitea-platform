@@ -127,9 +127,16 @@ fn patterns(raw: &Map<String, Value>, key: &str) -> Result<Option<Vec<String>>, 
             .filter(|item| !item.is_empty())
             .map(str::to_owned)
             .collect(),
+        // A list item is split the same way: a pasted multi-line value in a
+        // list must not reach the selector as one glob with a line break.
         Some(Value::Array(values)) => values
             .iter()
-            .map(|value| text(value).trim().to_owned())
+            .flat_map(|value| {
+                text(value)
+                    .split([',', '\n', '\r'])
+                    .map(|item| item.trim().to_owned())
+                    .collect::<Vec<_>>()
+            })
             .filter(|item| !item.is_empty())
             .collect(),
         Some(other) => {
@@ -387,6 +394,14 @@ mod tests {
             panic!("parses");
         };
         assert_eq!(blank.whitelist, None, "only separators is no scope");
+        let Ok(listed) = parse(&json!({"type": "github", "file_patterns": ["a/*\nb/*", " c/* "]}))
+        else {
+            panic!("parses");
+        };
+        assert_eq!(
+            listed.whitelist,
+            Some(vec!["a/*".to_owned(), "b/*".to_owned(), "c/*".to_owned()])
+        );
     }
 
     #[test]

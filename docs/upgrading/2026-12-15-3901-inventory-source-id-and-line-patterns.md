@@ -5,10 +5,11 @@
 - elitea-main's Inventory facade reads `parameters.toolkit_id` (and the
   invoking toolkit's `application_id`) of `run_ingestion`, `delta_update` and
   `remove_source_entities` as a row id given as a JSON number OR a string of
-  ASCII digits (`12` or `"12"`). Anything else is refused as before, with the
+  ASCII digits with no leading zero (`12` or `"12"`). Anything else is refused as before, with the
   same 400. The web app now sends the number.
 - The Inventory engine splits a source's `file_patterns` and
-  `exclude_patterns` string on line breaks as well as on commas, trims each
+  `exclude_patterns` (a string, or each item of a list) on line breaks as well
+  as on commas, trims each
   pattern and drops empty ones. Before, a scope saved one glob per line reached
   the file selector as one glob containing a line break and selected no files.
 

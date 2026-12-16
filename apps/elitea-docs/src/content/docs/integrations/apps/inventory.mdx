@@ -43,7 +43,7 @@ The scope is saved in the Inventory toolkit's `source_configs` setting, by sourc
 
 In `source_configs`, `file_patterns` and `exclude_patterns` are each one string. Separate the patterns with line breaks or commas; both work, and blank lines are ignored. This screen saves them separated by commas.
 
-The tools that name a source (`run_ingestion`, `delta_update` and `remove_source_entities`) take its toolkit id in `toolkit_id`, as a number or as a string of digits, such as `12` or `"12"`. Any other value is refused.
+The tools that name a source (`run_ingestion`, `delta_update` and `remove_source_entities`) take its toolkit id in `toolkit_id`, as a number or as a string of digits with no leading zero, such as `12` or `"12"`. Any other value is refused.
 
 | Goal | Include | Exclude |
 |---|---|---|

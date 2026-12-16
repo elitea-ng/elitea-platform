@@ -460,7 +460,7 @@ func TestASourceIdAsADigitStringExpandsLikeTheNumber(t *testing.T) {
 
 func TestASourceIdThatIsNotDigitsIsStillRefused(t *testing.T) {
 	for _, id := range []string{`""`, `"abc"`, `" 101"`, `"+101"`, `"-101"`, `"1e2"`,
-		`"101.0"`, `"0x65"`, `"0"`, `"99999999999"`, `true`, `[101]`, `101.5`} {
+		`"101.0"`, `"0x65"`, `"0"`, `"0101"`, `"99999999999"`, `true`, `[101]`, `101.5`} {
 		settings := &countingSettings{}
 		body := `{"configuration":{"application_id":7},"parameters":{"toolkit_id":` + id + `}}`
 		_, err := rewrite(t, sources(t, settings, &recordingMinter{}, config()), body)
