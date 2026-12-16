@@ -29,6 +29,32 @@ const BASE = 'http://elitea.test/api/v2';
 const TARGET: InventoryTarget = { projectId: '7', toolkitId: '42', settings: { bucket: 'graphs' } };
 
 const STORED_ROW = getListConversationsResponseMock().rows[0];
+const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
+const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
+const LIST_ROUTE = `${BASE}/elitea_core/conversations/prompt_lib/:projectId`;
+const DETAIL_ROUTE = `${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`;
+
+/** A finished `investigate` poll, in the engine's envelope. */
+function answeredPoll(answer: string) {
+  const document = JSON.stringify({ answer, citations: [] });
+  return {
+    status: 'Completed',
+    result: JSON.stringify([{ object_type: 'message', result_target: 'response', data: document }]),
+  };
+}
+
+/** Resume the first listed session and wait until its key is the panel's. */
+async function resumeFirst(result: { current: ReturnType<typeof useSessionsHarness> }, key: string) {
+  await waitFor(() => {
+    expect(result.current.sessions.conversations.length).toBeGreaterThan(0);
+  });
+  act(() => {
+    result.current.sessions.resume(result.current.sessions.conversations[0]!);
+  });
+  await waitFor(() => {
+    expect(result.current.ask.chatKey).toBe(key);
+  });
+}
 
 function serveList(chatKeys: readonly string[]): URLSearchParams[] {
   const queries: URLSearchParams[] = [];
@@ -66,7 +92,9 @@ function serveTranscript(): void {
         {
           id: 2,
           reply_to_id: 1,
-          meta: { source: 'inventory', result: {
+          meta: {
+            source: 'inventory',
+            result: {
               // The engine's shape, as the facade stored it: an entity by name,
               // a file, and a repeat the parser drops.
               citations: [
@@ -75,7 +103,8 @@ function serveTranscript(): void {
                 { entity_name: 'RefundService' },
               ],
               tokens_in: 12,
-            } },
+            },
+          },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The refund service.' } }],
         },
         { id: 1, message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
@@ -89,11 +118,13 @@ function serveTranscript(): void {
   );
 }
 
+function useSessionsHarness() {
+  const ask = useInventoryAsk(TARGET);
+  return { ask, sessions: useAskSessions(TARGET, ask, { enabled: true }) };
+}
+
 function render() {
-  return renderHookWithProviders(() => {
-    const ask = useInventoryAsk(TARGET);
-    return { ask, sessions: useAskSessions(TARGET, ask, { enabled: true }) };
-  });
+  return renderHookWithProviders(useSessionsHarness);
 }
 
 beforeEach(() => {
@@ -168,6 +199,15 @@ describe('useAskSessions', () => {
     });
     expect(headers[0]!.get('X-Elitea-Inventory-Chat')).toBe('key-a');
     expect(headers[0]!.get('X-Elitea-Inventory-Toolkit')).toBe('42');
+
+    // Busy while it runs, so the menu refuses a switch; then let it settle.
+    await waitFor(() => {
+      expect(result.current.sessions.busy).toBe(true);
+    });
+    server.use(http.get(INVOCATION_ROUTE, () => HttpResponse.json(answeredPoll('Finance approves.'))));
+    await waitFor(() => {
+      expect(result.current.sessions.busy).toBe(false);
+    });
   });
 
   it('deletes through the ordinary conversation delete, and starts afresh when it was the open one', async () => {
@@ -200,5 +240,124 @@ describe('useAskSessions', () => {
       expect(result.current.ask.chatKey).not.toBe('key-a');
     });
     expect(result.current.ask.turns).toEqual([]);
+  });
+  it('refreshes the list when a question settles, so the new conversation shows', async () => {
+    const queries = serveList([]);
+    server.use(
+      http.post(INVOKE_ROUTE, () => HttpResponse.json({ invocation_id: 'inv-1', status: 'Started' })),
+      http.get(INVOCATION_ROUTE, () => HttpResponse.json(answeredPoll('The refund service.'))),
+    );
+    const { result } = render();
+    await waitFor(() => {
+      expect(queries).toHaveLength(1);
+    });
+    act(() => {
+      result.current.ask.ask('Who refunds?');
+    });
+    await waitFor(() => {
+      expect(result.current.ask.turns).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(queries).toHaveLength(2);
+    });
+  });
+
+  it('lists nothing when the listing fails, rather than a stale or broken list', async () => {
+    let calls = 0;
+    server.use(
+      http.get(LIST_ROUTE, () => {
+        calls += 1;
+        return HttpResponse.json({ error: 'unavailable' }, { status: 503 });
+      }),
+    );
+    const { result } = render();
+    await waitFor(() => {
+      expect(calls).toBe(1);
+    });
+    expect(result.current.sessions.conversations).toEqual([]);
+    expect(result.current.sessions.currentId).toBeUndefined();
+  });
+
+  it('does not adopt a stored conversation that has no key to continue it under', async () => {
+    server.use(
+      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: 100, meta: {} }] })),
+    );
+    serveTranscript();
+    const { result } = render();
+    await waitFor(() => {
+      expect(result.current.sessions.conversations).toHaveLength(1);
+    });
+    const key = result.current.ask.chatKey;
+    act(() => {
+      result.current.sessions.resume(result.current.sessions.conversations[0]!);
+    });
+    await waitFor(() => {
+      expect(result.current.sessions.busy).toBe(false);
+    });
+    expect(result.current.ask.chatKey).toBe(key);
+    expect(result.current.ask.turns).toEqual([]);
+  });
+
+  it('keeps the open conversation when a session that failed to load is picked', async () => {
+    serveList(['key-a']);
+    server.use(http.get(DETAIL_ROUTE, () => HttpResponse.json({ error: 'gone' }, { status: 404 })));
+    const { result } = render();
+    await waitFor(() => {
+      expect(result.current.sessions.conversations).toHaveLength(1);
+    });
+    const key = result.current.ask.chatKey;
+    act(() => {
+      result.current.sessions.resume(result.current.sessions.conversations[0]!);
+    });
+    await waitFor(() => {
+      expect(result.current.sessions.busy).toBe(false);
+    });
+    expect(result.current.ask.chatKey).toBe(key);
+  });
+
+  it('keeps the open conversation when another one is deleted', async () => {
+    serveList(['key-a', 'key-b']);
+    serveTranscript();
+    const deleted: string[] = [];
+    server.use(
+      getDeleteConversationMockHandler(({ params }) => {
+        deleted.push(String(params['conversationId']));
+      }),
+    );
+    const { result } = render();
+    await resumeFirst(result, 'key-a');
+    const turns = result.current.ask.turns;
+
+    act(() => {
+      result.current.sessions.remove(result.current.sessions.conversations[1]!);
+    });
+    await waitFor(() => {
+      expect(deleted).toEqual(['101']);
+    });
+    expect(result.current.ask.chatKey).toBe('key-a');
+    expect(result.current.ask.turns).toBe(turns);
+  });
+
+  it('keeps the conversation on screen when the server refuses its delete', async () => {
+    serveList(['key-a']);
+    serveTranscript();
+    let attempts = 0;
+    server.use(
+      http.delete(DETAIL_ROUTE, () => {
+        attempts += 1;
+        return HttpResponse.json({ error: 'not yours' }, { status: 403 });
+      }),
+    );
+    const { result } = render();
+    await resumeFirst(result, 'key-a');
+
+    act(() => {
+      result.current.sessions.remove(result.current.sessions.conversations[0]!);
+    });
+    await waitFor(() => {
+      expect(attempts).toBe(1);
+    });
+    expect(result.current.ask.chatKey).toBe('key-a');
+    expect(result.current.ask.turns).toHaveLength(2);
   });
 });

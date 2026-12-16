@@ -274,9 +274,44 @@ describe('useInventoryAsk', () => {
       result.current.stop();
     });
     await waitFor(() => {
-      expect(cancels).toEqual([
-        '/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1',
-      ]);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+    });
+  });
+
+  it('cancels the run as soon as it has a name when Stop was pressed while the invoke was in flight', async () => {
+    let release: () => void = () => undefined;
+    const invoked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(INVOKE_ROUTE, async () => {
+        await invoked;
+        return HttpResponse.json({ invocation_id: 'inv-1', status: 'Started' });
+      }),
+    );
+    const cancels: string[] = [];
+    server.use(
+      http.get(INVOCATION_ROUTE, () => HttpResponse.json({ status: 'Stopped' })),
+      http.delete(INVOCATION_ROUTE, ({ request }) => {
+        cancels.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    act(() => {
+      result.current.stop();
+    });
+    expect(cancels).toEqual([]);
+    release();
+    await waitFor(() => {
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+    });
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBeNull();
     });
   });
 
@@ -412,6 +447,14 @@ describe('useInventoryAsk', () => {
       await expect(result.current.resolveEntity('CheckoutService')).resolves.toBe('code:checkout-service');
       expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory/get_entity/invoke');
       expect(invokes[0]?.parameters).toMatchObject({ entity_name: 'CheckoutService' });
+    });
+
+    it('answers null when get_entity answers no entity', async () => {
+      serveInvoke();
+      servePoll(answered({ count: 0 }));
+
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      await expect(result.current.resolveEntity('CheckoutService')).resolves.toBeNull();
     });
 
     it('answers null for a cited name the graph does not hold', async () => {

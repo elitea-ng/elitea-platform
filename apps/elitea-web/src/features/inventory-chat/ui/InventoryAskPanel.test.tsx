@@ -252,4 +252,11 @@ describe('InventoryAskPanel', () => {
     expect(screen.queryByTestId('inventory-ask-answer')).toBeNull();
     expect(screen.getByTestId('inventory-ask-clear')).toBeDisabled();
   });
+  it('shows the sessions menu before there is a transcript, still without Clear', () => {
+    renderWithProviders(
+      <InventoryAskPanel {...props({ sessions: <span data-testid="sessions-slot">Earlier</span> })} />,
+    );
+    expect(screen.getByTestId('sessions-slot')).toBeVisible();
+    expect(screen.queryByTestId('inventory-ask-clear')).toBeNull();
+  });
 });
