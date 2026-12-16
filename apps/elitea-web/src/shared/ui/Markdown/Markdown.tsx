@@ -24,6 +24,12 @@ export interface MarkdownProps {
    * see `isPlainTextToken` for which token types support it.
    */
   spokenRange?: SpokenRange | undefined;
+  /**
+   * Give every fenced code block a copy button that puts the block's raw
+   * text on the clipboard (issue #3969). Off by default: without it a code
+   * block is the plain `<pre><code>` it always was.
+   */
+  copyableCode?: boolean;
 }
 
 function tokenSpokenSlice(
@@ -40,21 +46,24 @@ interface MemoizedTokenProps {
   readonly renderHtml: boolean;
   readonly startPos: number;
   readonly tokenSpokenRange: SpokenRange | undefined;
+  readonly copyableCode: boolean;
 }
 
 const MemoizedToken = memo(
-  function MemoizedToken({ token, renderHtml, startPos, tokenSpokenRange }: MemoizedTokenProps): ReactNode {
+  function MemoizedToken({ token, renderHtml, startPos, tokenSpokenRange, copyableCode }: MemoizedTokenProps): ReactNode {
     return (
       <Token
         token={token}
         renderHtml={renderHtml}
         spokenRange={tokenSpokenRange}
         startPos={startPos}
+        copyableCode={copyableCode}
       />
     );
   },
   (prev, next) =>
     prev.renderHtml === next.renderHtml &&
+    prev.copyableCode === next.copyableCode &&
     prev.startPos === next.startPos &&
     prev.token.type === next.token.type &&
     prev.token.raw === next.token.raw &&
@@ -62,15 +71,19 @@ const MemoizedToken = memo(
     prev.tokenSpokenRange?.end === next.tokenSpokenRange?.end,
 );
 
+interface BlocksProps {
+  readonly source: string;
+  readonly renderHtml: boolean;
+  readonly spokenRange: SpokenRange | undefined;
+  readonly copyableCode: boolean;
+}
+
 const CompletedMarkdownBlocks = memo(function CompletedMarkdownBlocks({
   source,
   renderHtml,
   spokenRange,
-}: {
-  readonly source: string;
-  readonly renderHtml: boolean;
-  readonly spokenRange: SpokenRange | undefined;
-}): ReactNode {
+  copyableCode,
+}: BlocksProps): ReactNode {
   const stamped = useMemo(
     () => (source ? stampTokenPositions(marked.lexer(source) as MarkedToken[]) : []),
     [source],
@@ -83,6 +96,7 @@ const CompletedMarkdownBlocks = memo(function CompletedMarkdownBlocks({
       renderHtml={renderHtml}
       startPos={startPos}
       tokenSpokenRange={tokenSpokenSlice(spokenRange, startPos, token.raw.length)}
+      copyableCode={copyableCode}
     />
   ));
 });
@@ -92,12 +106,8 @@ function TrailingMarkdownBlock({
   baseOffset,
   renderHtml,
   spokenRange,
-}: {
-  readonly source: string;
-  readonly baseOffset: number;
-  readonly renderHtml: boolean;
-  readonly spokenRange: SpokenRange | undefined;
-}): ReactNode {
+  copyableCode,
+}: BlocksProps & { readonly baseOffset: number }): ReactNode {
   const stamped = useMemo(
     () => (source ? stampTokenPositions(marked.lexer(source) as MarkedToken[]) : []),
     [source],
@@ -112,6 +122,7 @@ function TrailingMarkdownBlock({
         renderHtml={renderHtml}
         spokenRange={tokenSpokenSlice(spokenRange, absStart, token.raw.length)}
         startPos={absStart}
+        copyableCode={copyableCode}
       />
     );
   });
@@ -138,6 +149,7 @@ export function Markdown({
   sx,
   'data-testid': dataTestId,
   spokenRange,
+  copyableCode = false,
 }: MarkdownProps): ReactNode {
   const { completedSource, trailingSource } = useMemo(
     () => splitStreamingMarkdown(children),
@@ -174,12 +186,14 @@ export function Markdown({
         source={completedSource}
         renderHtml={renderHtml}
         spokenRange={completedSpokenRange}
+        copyableCode={copyableCode}
       />
       <TrailingMarkdownBlock
         source={trailingSource}
         baseOffset={completedSource.length}
         renderHtml={renderHtml}
         spokenRange={trailingSpokenRange}
+        copyableCode={copyableCode}
       />
     </Box>
   );

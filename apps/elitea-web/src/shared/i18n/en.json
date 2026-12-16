@@ -9519,5 +9519,8 @@
   "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants.",
   "desktop.chats.showAllInGroup": "Show all chats",
   "features.chatMessages.thoughtBurstModel": "· {{model}}",
+  "shared.ui.markdown.codeCopied": "Copied",
+  "shared.ui.markdown.copyCode": "Copy code",
+  "inventory.ask.citationMissing": "Not found in this graph",
   "shared.toolkitTypeAvailability.unavailable": "This toolkit is not available on this deployment."
 }

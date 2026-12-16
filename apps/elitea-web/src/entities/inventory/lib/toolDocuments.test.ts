@@ -79,6 +79,19 @@ describe('readEntity', () => {
 });
 
 describe('readEntities', () => {
+  it('drops the neighbours search_graph appends as connected rows', () => {
+    // show_all_edges:false makes the engine add every neighbour of every hit
+    // to `results` (#3969 review): they break the list's filters.
+    expect(
+      readEntities({
+        results: [
+          { entity: { id: 'code:a', name: 'A' }, score: 2, match_field: 'name' },
+          { entity: { id: 'code:b', name: 'B' }, score: 0, match_field: 'connected' },
+        ],
+      }).map((entity) => entity.id),
+    ).toEqual(['code:a']);
+  });
+
   it('reads all three spellings of the row list', () => {
     const row = { id: 'a', name: 'A' };
     expect(readEntities({ entities: [row] })).toHaveLength(1);
