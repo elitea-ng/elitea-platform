@@ -1219,8 +1219,9 @@ async fn a_running_source_shows_its_live_progress_and_invocation() {
     );
     assert_eq!(written["status"], json!("in_progress"));
 
-    // The host's invocation rows (migration 0009): only the unfinished,
-    // unstopped run_ingestion of THIS graph is the one to stop.
+    // The host's invocation rows (migration 0009): the unfinished
+    // run_ingestion of THIS graph is the one to stop, one not yet asked to
+    // stop first.
     sqlx::raw_sql(
         r#"INSERT INTO inventory_graph.invocations
                (invocation_id, toolkit_name, tool_name, status, labels, finished_at, stop_requested)
@@ -1236,9 +1237,25 @@ async fn a_running_source_shows_its_live_progress_and_invocation() {
     assert_eq!(
         sources::running_invocation(&pool, key)
             .await
+            .expect("lookup"),
+        Some(sources::RunningInvocation {
+            invocation_id: "the-run".to_owned(),
+            stop_requested: false,
+        })
+    );
+    // Once Stop is asked for, the run is still named, as stopping, so a
+    // viewer shows "Stopping" instead of losing the run.
+    sqlx::raw_sql(
+        "UPDATE inventory_graph.invocations SET stop_requested = true WHERE invocation_id = 'the-run'",
+    )
+    .execute(&pool)
+    .await
+    .expect("stop");
+    assert!(
+        sources::running_invocation(&pool, key)
+            .await
             .expect("lookup")
-            .as_deref(),
-        Some("the-run")
+            .is_some_and(|run| run.stop_requested),
     );
     assert_eq!(
         sources::running_invocation(&pool, GraphKey::new(2, 5).expect("key"))

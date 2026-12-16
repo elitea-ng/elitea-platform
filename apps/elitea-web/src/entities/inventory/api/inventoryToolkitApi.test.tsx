@@ -179,12 +179,22 @@ describe('fetchSourceToolkitNames', () => {
       { id: 1, name: 'gh', type: 'github', settings: { repository: 'Org/Shop', active_branch: 'dev', base_branch: 'main' } },
       { id: 2, name: 'ado', type: 'ado_repos', settings: { project: 'P', repository_id: 'R', base_branch: 'develop' } },
       { id: 3, name: 'cfg', type: 'github', toolkit_config: { repository: 'org/shop' } },
+      { id: 4, name: 'lab', type: 'gitlab', settings: { repository: 'org/shop' } },
+      {
+        id: 5,
+        name: 'ghe',
+        type: 'github',
+        settings: { repository: 'org/shop', github_configuration: { base_url: 'https://GHE.example.com/api/v3/' } },
+      },
     ]);
 
     const names = await fetchSourceToolkitNames('7');
-    expect(names.get('1')).toMatchObject({ repository: 'org/shop', branch: 'dev' });
-    expect(names.get('2')).toMatchObject({ repository: 'p/r', branch: 'develop' });
-    expect(names.get('3')).toMatchObject({ repository: 'org/shop', branch: 'main' });
+    expect(names.get('1')).toMatchObject({ repository: 'github||org/shop', branch: 'dev' });
+    expect(names.get('2')).toMatchObject({ repository: 'ado_repos||p/r', branch: 'develop' });
+    expect(names.get('3')).toMatchObject({ repository: 'github||org/shop', branch: 'main' });
+    // The same path on another provider, or on another host, is another repository.
+    expect(names.get('4')).toMatchObject({ repository: 'gitlab||org/shop' });
+    expect(names.get('5')).toMatchObject({ repository: 'github|ghe.example.com/api/v3|org/shop' });
   });
 });
 

@@ -1056,7 +1056,7 @@ impl NativeRunner {
         } else {
             None
         };
-        let result = ingestion_status_result(key, &document, invocation.as_deref());
+        let result = ingestion_status_result(key, &document, invocation.as_ref());
         let text = if json_format(params) {
             elitea_engine_core::pyjson::dumps(&result)
         } else {
@@ -1068,8 +1068,13 @@ impl NativeRunner {
 
 /// The `get_ingestion_status` document over the stored status `document`:
 /// the running source (one per graph, the lease) with its live progress
-/// (#3924) and, when the host's store names it, its `invocation_id`.
-fn ingestion_status_result(key: GraphKey, document: &Value, invocation: Option<&str>) -> Value {
+/// (#3924) and, when the host's store names it, its `invocation_id` and
+/// whether a stop was asked for (`stop_requested`).
+fn ingestion_status_result(
+    key: GraphKey,
+    document: &Value,
+    invocation: Option<&sources::RunningInvocation>,
+) -> Value {
     let running: Vec<&Value> = document["sources"]
         .as_object()
         .map(|sources| {
@@ -1090,7 +1095,8 @@ fn ingestion_status_result(key: GraphKey, document: &Value, invocation: Option<&
             "progress_message": source["progress_message"],
             "progress": source["progress"],
             "heartbeat_at": source["heartbeat_at"],
-            "invocation_id": invocation,
+            "invocation_id": invocation.map(|i| i.invocation_id.as_str()),
+            "stop_requested": invocation.is_some_and(|i| i.stop_requested),
         })
     });
     // One ingestion per graph (the lease): that is the slot count.
@@ -1136,6 +1142,9 @@ fn ingestion_status_text(result: &Value) -> String {
             "**Tokens:** {prompt} in, {completion} out ({} calls)\n",
             progress["calls"].as_u64().unwrap_or(0)
         ));
+    }
+    if current.get("stop_requested") == Some(&json!(true)) {
+        out.push_str("**Stopping:** a stop was requested; the run ends at its next step.\n");
     }
     if let Some(eta) = progress["eta_seconds"].as_u64() {
         out.push_str(&format!("**Time left in this step:** about {eta} s\n"));
@@ -1752,13 +1761,21 @@ mod tests {
             "6": {"toolkit_id": "6", "toolkit_name": "docs", "status": "completed"}
         }});
         let key = GraphKey::new(7, 70).expect("key");
-        let result = ingestion_status_result(key, &document, Some("inv-1"));
+        let result = ingestion_status_result(
+            key,
+            &document,
+            Some(&sources::RunningInvocation {
+                invocation_id: "inv-1".to_owned(),
+                stop_requested: true,
+            }),
+        );
         let current = &result["current_ingestion"];
         assert_eq!(result["has_active_ingestion"], json!(true));
         assert_eq!(current["toolkit_id"], json!("5"));
         assert_eq!(current["progress"], progress);
         assert_eq!(current["heartbeat_at"], json!("2026-12-16T10:05:00.000000"));
         assert_eq!(current["invocation_id"], json!("inv-1"));
+        assert_eq!(current["stop_requested"], json!(true));
         let text = ingestion_status_text(&result);
         assert!(
             text.contains("**Progress:** Extracting entities: 12/40 files\n"),

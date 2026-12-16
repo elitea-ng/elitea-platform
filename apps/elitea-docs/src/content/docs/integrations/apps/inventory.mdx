@@ -81,13 +81,13 @@ While a source is ingesting, the **Sources** tab shows a progress row under it. 
 - the model's input and output tokens and its calls so far;
 - an estimate of the time left in the step, at the pace so far.
 
-The engine writes this on the source's status, so everyone who opens the toolkit sees the same row: you after a reload, or a colleague in another browser. **Stop ingestion** also works there. It stops the run that the status names, whoever started it.
+The engine writes this on the source's status, so everyone who opens the toolkit sees the same row: you after a reload, or a colleague in another browser. **Stop ingestion** also works there. It stops the run that the status names, whoever started it. Once a stop is asked for, the button shows **Stopping…** until the run ends at its next step.
 
 The tokens are counted from the model's answers. The cost of a run is in the LLM usage reports, not here.
 
 Agents and API clients read the same progress from the status tools with `output_format: "json"`:
 
-- `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at` and `invocation_id`.
+- `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at`, `invocation_id` and `stop_requested` (true once a stop was asked for and the run has not ended yet).
 - `get_sources_status` returns `progress` and `heartbeat_at` on each source.
 
 `progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds` and `eta_seconds` (null before the step's first file is done). It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.

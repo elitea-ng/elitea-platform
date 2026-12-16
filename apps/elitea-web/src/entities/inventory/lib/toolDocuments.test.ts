@@ -364,6 +364,7 @@ describe('readIngestionStatus', () => {
       message: 'Extracting entities',
       progress: null,
       invocationId: '',
+      stopRequested: false,
     });
   });
 
@@ -378,6 +379,7 @@ describe('readIngestionStatus', () => {
           toolkit_name: 'checkout-repo',
           progress_message: 'Extracting entities: 12/40 files',
           invocation_id: 'inv-1',
+          stop_requested: true,
           progress: {
             phase: 'extract',
             files_total: 40,
@@ -398,6 +400,7 @@ describe('readIngestionStatus', () => {
       sourceId: '9010',
       message: 'Extracting entities: 12/40 files',
       invocationId: 'inv-1',
+      stopRequested: true,
       progress: {
         phase: 'extract',
         filesTotal: 40,
@@ -441,6 +444,7 @@ describe('readIngestionStatus', () => {
       message: '',
       progress: null,
       invocationId: '',
+      stopRequested: false,
     });
   });
 

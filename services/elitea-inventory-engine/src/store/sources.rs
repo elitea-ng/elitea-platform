@@ -88,28 +88,43 @@ pub async fn progress(
     Ok(written.rows_affected() > 0)
 }
 
-/// The invocation id of the `run_ingestion` that is running into the graph
-/// `key`, from the host's invocation store (migration 0009, which the host
-/// writes in this schema): the one a viewer that did not start the run
-/// needs to stop it. `None` when none is in flight, or when the host keeps
-/// its invocations in memory. One run holds a graph at a time (the lease),
-/// so the newest unfinished one is it.
+/// The `run_ingestion` invocation running into one graph (#3924).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningInvocation {
+    pub invocation_id: String,
+    /// A stop was asked for and the run has not ended yet: a viewer shows
+    /// it as stopping rather than offering Stop again.
+    pub stop_requested: bool,
+}
+
+/// The `run_ingestion` that is running into the graph `key`, from the
+/// host's invocation store (migration 0009, which the host writes in this
+/// schema): the one a viewer that did not start the run needs to stop it.
+/// `None` when none is in flight, or when the host keeps its invocations in
+/// memory. One run holds a graph at a time (the lease), so the newest
+/// unfinished one is it, preferring one that was not asked to stop.
 ///
 /// # Errors
 ///
 /// [`StoreError::Database`].
-pub async fn running_invocation(pool: &PgPool, key: GraphKey) -> Result<Option<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT invocation_id FROM inventory_graph.invocations
-          WHERE tool_name = 'run_ingestion' AND finished_at IS NULL AND NOT stop_requested
+pub async fn running_invocation(pool: &PgPool, key: GraphKey) -> Result<Option<RunningInvocation>> {
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "SELECT invocation_id, stop_requested FROM inventory_graph.invocations
+          WHERE tool_name = 'run_ingestion' AND finished_at IS NULL
             AND labels ->> 'project' = $1 AND labels ->> 'toolkit' = $2
-          ORDER BY created_at DESC
+          ORDER BY stop_requested, created_at DESC
           LIMIT 1",
     )
     .bind(key.project_id.to_string())
     .bind(key.application_id.to_string())
     .fetch_optional(pool)
-    .await?)
+    .await?;
+    Ok(
+        row.map(|(invocation_id, stop_requested)| RunningInvocation {
+            invocation_id,
+            stop_requested,
+        }),
+    )
 }
 
 /// `fail_ingestion`: the run ended in `error`, saying why.

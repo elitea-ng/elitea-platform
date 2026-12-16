@@ -34,6 +34,7 @@ const IDLE: IngestionStatus = {
   message: '',
   progress: null,
   invocationId: '',
+  stopRequested: false,
 };
 
 function source(overrides: Partial<InventorySource> = {}): InventorySource {
@@ -248,6 +249,13 @@ describe('InventorySourcesPanel', () => {
     });
     await userEvent.click(screen.getByTestId('inventory-stop-ingestion'));
     expect(props.onStop).toHaveBeenCalledWith('inv-1');
+  });
+
+  it('shows a remote run that was asked to stop as stopping, not as stoppable (issue 3924)', () => {
+    show({ ingestion: { ...IDLE, running: true, sourceId: '9010', invocationId: 'inv-1', stopRequested: true } });
+    expect(screen.queryByTestId('inventory-stop-ingestion')).not.toBeInTheDocument();
+    expect(screen.getByTestId('inventory-stopping-ingestion')).toBeDisabled();
+    expect(screen.getByTestId('inventory-stopping-ingestion')).toHaveTextContent('Stopping…');
   });
 
   it('offers no Stop for a run elsewhere whose invocation the status does not name', () => {

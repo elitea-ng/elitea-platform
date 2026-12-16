@@ -24,7 +24,8 @@ saw nothing and could not stop the run.
 strings. With `output_format: "json"`:
 
 - `get_ingestion_status`: `current_ingestion` gains `progress`,
-  `heartbeat_at` and `invocation_id`, and `progress_message` now moves during
+  `heartbeat_at`, `invocation_id` and `stop_requested` (the run was asked to
+  stop and has not ended yet; `invocation_id` still names it), and `progress_message` now moves during
   the run.
 - `get_sources_status`: each source gains `progress` and `heartbeat_at`.
 - A source whose run was interrupted (#3921, answered as `error` with an

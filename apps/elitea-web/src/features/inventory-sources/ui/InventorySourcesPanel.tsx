@@ -82,14 +82,24 @@ export interface InventorySourcesPanelProps {
 function activeRun(
   runningSourceId: string | null,
   ingestion: IngestionStatus,
-): { readonly remote: boolean; readonly activeSourceId: string | null; readonly canStop: boolean } {
-  if (runningSourceId !== null) return { remote: false, activeSourceId: runningSourceId, canStop: true };
-  if (!ingestion.running) return { remote: false, activeSourceId: null, canStop: false };
+): {
+  readonly remote: boolean;
+  readonly activeSourceId: string | null;
+  readonly canStop: boolean;
+  /** A stop was asked for (by anyone) and the run has not ended yet. */
+  readonly stopping: boolean;
+} {
+  if (runningSourceId !== null) {
+    return { remote: false, activeSourceId: runningSourceId, canStop: true, stopping: false };
+  }
+  if (!ingestion.running) return { remote: false, activeSourceId: null, canStop: false, stopping: false };
   // After a reload, or a run another user started.
+  const named = ingestion.invocationId !== '';
   return {
     remote: true,
     activeSourceId: ingestion.sourceId === '' ? null : ingestion.sourceId,
-    canStop: ingestion.invocationId !== '',
+    canStop: named && !ingestion.stopRequested,
+    stopping: named && ingestion.stopRequested,
   };
 }
 
@@ -106,7 +116,7 @@ export function InventorySourcesPanel({
   onRemoveSource,
   onEditScope,
 }: InventorySourcesPanelProps): React.JSX.Element {
-  const { remote, activeSourceId, canStop } = activeRun(runningSourceId, ingestion);
+  const { remote, activeSourceId, canStop, stopping } = activeRun(runningSourceId, ingestion);
 
   if (isPending) {
     return (
@@ -133,6 +143,13 @@ export function InventorySourcesPanel({
               }}
             >
               {t('inventory.sources.stop', 'Stop ingestion')}
+            </BaseBtn>
+          ) : null}
+          {stopping ? (
+            // The stop was asked for; the run ends at its next step. Shown so
+            // the click is seen to have registered (issue 3924).
+            <BaseBtn variant="alarm" size="small" disabled data-testid="inventory-stopping-ingestion">
+              {t('inventory.sources.stopping', 'Stopping…')}
             </BaseBtn>
           ) : null}
           <BaseBtn variant="secondary" size="small" data-testid="inventory-add-source" onClick={onAddSource}>

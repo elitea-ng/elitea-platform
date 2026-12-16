@@ -206,10 +206,12 @@ impl Progress {
         self.state().files_total = files_total;
     }
 
-    /// A file of the phase is being read now.
+    /// A file of the phase is being read now. Every file in flight is kept
+    /// (in start order); only the snapshot is capped at [`CURRENT_FILES`],
+    /// so the list refills as files finish however many run at once.
     pub fn file_started(&self, path: &str) {
         let mut state = self.state();
-        if state.current.len() < CURRENT_FILES && !state.current.iter().any(|p| p == path) {
+        if !state.current.iter().any(|p| p == path) {
             state.current.push(path.to_owned());
         }
     }
@@ -243,7 +245,7 @@ impl Progress {
             "files_done": count(state.files_done),
             "files_failed": count(state.files_failed),
             "failed_files": count(state.failed_files.len()),
-            "current_files": state.current,
+            "current_files": state.current.iter().take(CURRENT_FILES).collect::<Vec<_>>(),
             "calls": calls,
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
@@ -278,6 +280,7 @@ impl Progress {
         let task = tokio::spawn(async move {
             let mut tick = tokio::time::interval(progress.interval);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut failing = false;
             loop {
                 tick.tick().await;
                 let written = sources::progress(
@@ -288,9 +291,23 @@ impl Progress {
                     &progress.snapshot(),
                 )
                 .await;
-                if let Err(error) = written {
-                    // Progress is a view; the run goes on without it.
-                    tracing::debug!(%error, "the ingestion progress was not written");
+                match written {
+                    // Progress is a view; the run goes on without it. The
+                    // first failure of a streak is a warning (the row and its
+                    // heartbeat stop moving for every viewer); the rest of
+                    // the streak is debug, so a long outage is not a flood.
+                    Err(error) if !failing => {
+                        failing = true;
+                        tracing::warn!(%error, toolkit_id = %toolkit_id, "the ingestion progress was not written; viewers see it frozen until a write succeeds");
+                    }
+                    Err(error) => {
+                        tracing::debug!(%error, "the ingestion progress was not written");
+                    }
+                    Ok(_) if failing => {
+                        failing = false;
+                        tracing::info!(toolkit_id = %toolkit_id, "the ingestion progress is written again");
+                    }
+                    Ok(_) => {}
                 }
             }
         });
@@ -380,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn at_most_ten_files_are_named() {
+    fn at_most_ten_files_are_named_and_the_list_refills() {
         let progress = Progress::default();
         progress.phase(Phase::Extract, 20);
         for n in 0..15 {
@@ -391,6 +408,14 @@ mod tests {
                 .as_array()
                 .map(Vec::len),
             Some(CURRENT_FILES)
+        );
+        // Ten finish while five are still in flight: those five are named.
+        for n in 0..10 {
+            progress.file_finished(&format!("f{n}"), false);
+        }
+        assert_eq!(
+            progress.snapshot()["current_files"],
+            json!(["f10", "f11", "f12", "f13", "f14"])
         );
     }
 

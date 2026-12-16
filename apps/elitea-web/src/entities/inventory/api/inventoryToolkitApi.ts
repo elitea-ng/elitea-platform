@@ -155,20 +155,46 @@ interface SourceToolkitRow {
   readonly name: string;
   readonly type: string;
   /**
-   * The repository it reads, normalised for comparison (`project/repository`
-   * for Azure DevOps, lowercase); '' when the row names none.
+   * The repository it reads, normalised for comparison: the toolkit type, the
+   * provider host when its configuration names one, and `project/repository`
+   * (Azure DevOps) or `repository`, lowercase; '' when the row names none.
+   * GitHub `acme/app` and GitLab `acme/app` are different repositories.
    */
   readonly repository: string;
   /** The branch it reads by default: the engine's order, then `main`. */
   readonly branch: string;
 }
 
-/** The engine's repository identity of a toolkit's settings (ingest/source.rs). */
-function repositoryOf(settings: InventorySettings): string {
+/**
+ * The provider host a toolkit's `<type>_configuration` names (`base_url`,
+ * `organization_url` or `url`), lowercase without its scheme; '' when none
+ * does (a credential reference, say).
+ */
+function hostOf(settings: InventorySettings): string {
+  for (const [key, value] of Object.entries(settings)) {
+    if (!key.endsWith('_configuration') || typeof value !== 'object' || value === null || Array.isArray(value)) {
+      continue;
+    }
+    const config = value as Record<string, unknown>;
+    const url = scalar(config['base_url']) || scalar(config['organization_url']) || scalar(config['url']);
+    if (url !== '') {
+      return url
+        .trim()
+        .toLowerCase()
+        .replace(/^[a-z]+:\/\//, '')
+        .replace(/\/+$/, '');
+    }
+  }
+  return '';
+}
+
+/** The engine's repository identity of a toolkit's settings (ingest/source.rs), with its type and host. */
+function repositoryOf(type: string, settings: InventorySettings): string {
   const repository = scalar(settings['repository_id']) || scalar(settings['repository']);
   if (repository === '') return '';
   const project = scalar(settings['project']);
-  return (project === '' ? repository : `${project}/${repository}`).trim().toLowerCase();
+  const path = (project === '' ? repository : `${project}/${repository}`).trim().toLowerCase();
+  return `${type.trim().toLowerCase()}|${hostOf(settings)}|${path}`;
 }
 
 /** The engine's default branch of a toolkit's settings: active, then base, then `main`. */
@@ -197,10 +223,11 @@ export async function fetchSourceToolkitNames(projectId: string): Promise<Readon
     if (id === '') continue;
     const name = scalar(row.name);
     const settings = settingsOf(row);
+    const type = scalar(row.type);
     names.set(id, {
       name: name === '' ? id : name,
-      type: scalar(row.type),
-      repository: repositoryOf(settings),
+      type,
+      repository: repositoryOf(type, settings),
       branch: branchOf(settings),
     });
   }

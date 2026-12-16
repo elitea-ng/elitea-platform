@@ -54,6 +54,7 @@ const VIEW: InventorySourcesView = {
     message: '',
     progress: null,
     invocationId: '',
+    stopRequested: false,
   },
   isPending: false,
   statusError: null,

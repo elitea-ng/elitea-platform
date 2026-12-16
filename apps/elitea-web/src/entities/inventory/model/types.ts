@@ -105,6 +105,8 @@ export interface IngestionStatus {
    * stop it ('' when the host does not name it).
    */
   readonly invocationId: string;
+  /** A stop was asked for and the run has not ended yet: it is stopping. */
+  readonly stopRequested: boolean;
 }
 
 /** One node of the knowledge graph, as every retrieval tool returns it. */

@@ -253,6 +253,7 @@ export function readIngestionStatus(document: Doc): IngestionStatus {
     message: text(first(current, ['progress_message']) ?? first(document, ['progress_message', 'message'])),
     progress: readProgress(current?.['progress']),
     invocationId: text(current?.['invocation_id']),
+    stopRequested: current?.['stop_requested'] === true,
   };
 }
 

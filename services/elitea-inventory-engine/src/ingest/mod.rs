@@ -725,7 +725,9 @@ async fn run_started(
     let checkout = GitSource::new(&tree);
     progress.phase(Phase::Select, 0);
     let (outcome, to_read) = prepare(&mut graph, source, &checkout, &previous, context).await?;
-    progress.phase(Phase::Parse, to_read.len());
+    // The parsers run as one blocking batch and report no file as done, so
+    // the step is not counted by file: a total would sit at 0 of N (#3924).
+    progress.phase(Phase::Parse, 0);
     let source_for_tree = source.clone();
     let context_for_tree = context.clone();
     let (to_read, parsed) = tokio::task::spawn_blocking(move || {
