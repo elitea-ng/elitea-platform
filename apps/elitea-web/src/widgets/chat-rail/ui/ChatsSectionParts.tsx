@@ -19,7 +19,8 @@ import { t } from '@/shared/i18n';
 import { isLocalWorkConversation } from '@/shared/lib/localWork';
 import { NAME_MAX_LENGTH, exceedsLimit, isNearLimit } from '@/shared/lib/textLimits';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
-import { GroupActivitySummary } from '@/shared/ui/ConversationActivity';
+import { useNeedsYouCount, useNeedsYouRows } from '@/shared/lib/conversationActivity';
+import { GroupActivitySummary, NeedsYouButton } from '@/shared/ui/ConversationActivity';
 
 import type { ConversationRowActions } from '../lib/conversationMenu';
 import type { ChatRail } from '../model/chatRail';
@@ -49,9 +50,8 @@ interface GroupProps {
   readonly open: boolean;
   readonly onToggle: () => void;
   readonly children: ReactNode;
-  /** The group's rows and the listing's `needs_you` (client contract 1.12), for the "N needs you" summary. */
-  readonly rows?: readonly Conversation[];
-  readonly serverNeedsYou?: number | undefined;
+  /** The header's "N needs you" control (`ChatGroup`). */
+  readonly needsYou?: ReactNode;
 }
 
 /**
@@ -59,7 +59,7 @@ interface GroupProps {
  * in the icon column (a group the listing made, like "Today", is a folder too), the caption on the text edge its chats share, the count at the right
  * while it is closed.
  */
-export function Group({ caption, count, open, onToggle, children, rows, serverNeedsYou }: GroupProps): React.JSX.Element {
+function Group({ caption, count, open, onToggle, children, needsYou }: GroupProps): React.JSX.Element {
   return (
     <li>
       <Box component="h3" sx={{ margin: 0, font: 'inherit' }}>
@@ -72,7 +72,7 @@ export function Group({ caption, count, open, onToggle, children, rows, serverNe
           labelClassName="shell-group-caption"
           metaTestId="shell-chats-group-count"
           {...(open ? {} : { meta: String(count) })}
-          {...(rows !== undefined ? { status: <GroupActivitySummary rows={rows} serverNeedsYou={serverNeedsYou} /> } : {})}
+          statusAction={needsYou}
           onClick={onToggle}
         />
       </Box>
@@ -85,6 +85,55 @@ export function Group({ caption, count, open, onToggle, children, rows, serverNe
   );
 }
 
+interface ChatGroupProps {
+  readonly caption: string;
+  readonly count: number;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+  /** The group's rows the list holds, and the listing's `needs_you` for the whole group (client contract 1.12). */
+  readonly rows: readonly Conversation[];
+  readonly serverNeedsYou?: number | undefined;
+  readonly openId: string;
+  readonly env: RowEnv;
+  /** "Show more", when the listing has more of the group. */
+  readonly onMore?: (() => void) | undefined;
+}
+
+/**
+ * A date group (or Pinned) with its rows. Its "N needs you" is a control
+ * (issue 3915): with one such chat among the rows it opens that chat;
+ * otherwise it shows only the chats that need the person, until pressed
+ * again or "Show all chats". It filters the rows the list already holds; the
+ * listing has no such filter, so "Show more" stays for rows not paged in yet.
+ */
+export function ChatGroup({ caption, count, open, onToggle, rows, serverNeedsYou, openId, env, onMore }: ChatGroupProps): React.JSX.Element {
+  const [onlyNeedsYou, setOnlyNeedsYou] = useState(false);
+  const needsYou = useNeedsYouCount(rows, serverNeedsYou);
+  const matches = useNeedsYouRows(rows);
+  const filtered = onlyNeedsYou && needsYou > 0;
+  const showNeedsYou = (): void => {
+    const [only] = matches;
+    if (matches.length === 1 && only !== undefined) {
+      setOnlyNeedsYou(false);
+      env.actions.open(only);
+      return;
+    }
+    if (!open) onToggle();
+    setOnlyNeedsYou(!filtered);
+  };
+  return (
+    <Group caption={caption} count={count} open={open} onToggle={onToggle} needsYou={<NeedsYouButton count={needsYou} pressed={filtered} onClick={showNeedsYou} />}>
+      <Rows conversations={filtered ? matches : rows} openId={openId} indent={CHILD_INDENT} env={env} />
+      {onMore !== undefined && <ShowMore indent={CHILD_INDENT} onClick={onMore} />}
+      {filtered && (
+        <li>
+          <ShellRow testId="shell-chats-show-all" muted indent={CHILD_INDENT} label={t('desktop.chats.showAllInGroup', 'Show all chats')} onClick={() => setOnlyNeedsYou(false)} />
+        </li>
+      )}
+    </Group>
+  );
+}
+
 interface RowsProps {
   readonly conversations: readonly Conversation[];
   readonly openId: string;
@@ -92,7 +141,7 @@ interface RowsProps {
   readonly env: RowEnv;
 }
 
-export function Rows({ conversations, openId, indent, env }: RowsProps): React.JSX.Element {
+function Rows({ conversations, openId, indent, env }: RowsProps): React.JSX.Element {
   // The listing already leaves Local work threads out; a row that still says so belongs to the Local work section above.
   const shown = env.localWork === true ? conversations : conversations.filter((conversation) => !isLocalWorkConversation(conversation));
   return (
@@ -106,7 +155,7 @@ export function Rows({ conversations, openId, indent, env }: RowsProps): React.J
   );
 }
 
-export function ShowMore({ indent, onClick }: { readonly indent: number; readonly onClick: () => void }): React.JSX.Element {
+function ShowMore({ indent, onClick }: { readonly indent: number; readonly onClick: () => void }): React.JSX.Element {
   return (
     <li>
       <ShellRow testId="shell-chats-more" muted indent={indent} label={t('desktop.chats.showMore', 'Show more')} onClick={onClick} />

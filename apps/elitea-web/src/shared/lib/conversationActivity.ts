@@ -357,6 +357,12 @@ export function countNeedsYou(rows: readonly ActivityRowFields[], serverCount?: 
   return Math.max(0, (serverCount ?? loadedServer) - loadedServer + loadedLive);
 }
 
+/** The rows the list holds that wait for the person, by their effective state; re-rendered on every overlay change (issue 3915). */
+export function useNeedsYouRows<T extends ActivityRowFields>(rows: readonly T[]): readonly T[] {
+  useConversationActivityOverlay((state) => state.entries);
+  return rows.filter((row) => resolveRowActivity(row).state === 'needs_you');
+}
+
 /** `countNeedsYou`, re-rendered on every overlay change. */
 export function useNeedsYouCount(rows: readonly ActivityRowFields[], serverCount?: number): number {
   useConversationActivityOverlay((state) => state.entries);

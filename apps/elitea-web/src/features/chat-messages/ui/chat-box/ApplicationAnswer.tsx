@@ -279,7 +279,7 @@ export function ApplicationAnswer({
       {nonSwarmChildActions.length > 0 && (
         <ApplicationAnswerThinking
           actions={nonSwarmChildActions}
-          isStreaming={isActivelyProcessing}
+          isStreaming={isActivelyProcessing} workEndedAt={answer.llmEndedAt}
           subAgentTypeByName={subAgentTypeByName}
           pendingInstanceKeys={pendingInstanceKeys}
           subAgents={answer.subAgents}

@@ -16,6 +16,7 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -139,6 +140,42 @@ export interface GroupActivitySummaryProps {
 export function GroupActivitySummary({ rows, serverNeedsYou, count }: GroupActivitySummaryProps): ReactNode {
   const needsYou = useNeedsYouCount(rows, serverNeedsYou);
   return <ActivityGroupSummary count={count} needsYou={needsYou} />;
+}
+
+export interface NeedsYouButtonProps {
+  readonly count: number;
+  /** The list shows only the chats that need the person. */
+  readonly pressed: boolean;
+  readonly onClick: () => void;
+}
+
+/**
+ * A group header's "N needs you" as a control of its own (issue 3915): it
+ * shows the chats that wait for the person. Drawn as the summary's text, and
+ * kept outside the header's own button, which opens and closes the group.
+ */
+export function NeedsYouButton({ count, pressed, onClick }: NeedsYouButtonProps): ReactNode {
+  if (count <= 0) return null;
+  return (
+    <ButtonBase
+      data-testid="activity-needs-you"
+      aria-pressed={pressed}
+      onClick={onClick}
+      sx={(theme: Theme) => ({
+        flexShrink: 0,
+        marginRight: 1,
+        paddingX: 0.5,
+        borderRadius: theme.vars.shape.radiusSm,
+        color: theme.vars.palette.warning.main,
+        textDecoration: pressed ? 'underline' : 'none',
+        '&:hover': { textDecoration: 'underline' },
+      })}
+    >
+      <Typography component="span" variant="bodySmall" sx={{ color: 'inherit', fontWeight: 600 }}>
+        {t('conversationActivity.needsYouCount', '{{count}} needs you', { count })}
+      </Typography>
+    </ButtonBase>
+  );
 }
 
 /** A group header's trailing summary: its row count, and "N needs you" in the warning colour when N > 0. */

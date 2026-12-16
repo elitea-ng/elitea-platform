@@ -39,6 +39,7 @@ import type { SimpleBarInstance } from '@/shared/ui/ScrollableContainer';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import { buildTranscriptRuns } from '../../lib/transcriptRuns';
+import { ModelDisplayNameProvider } from '../../model/modelDisplayName';
 import { TraceStepDetailProvider } from '../../model/traceStepDetail';
 import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
 import { t } from '@/shared/i18n';
@@ -210,6 +211,7 @@ export function ChatMessageList({
 
   return (
     <TraceStepDetailProvider projectId={projectId}>
+    <ModelDisplayNameProvider projectId={projectId}>
     <TranscriptWorkbenchShell
       runs={runs}
       onSteerRun={steeringEnabled && !hideHitlActions && projectId && isStreaming && !isPipelineTarget ? handleSteerRun : undefined}
@@ -393,6 +395,7 @@ export function ChatMessageList({
     </ScrollableContainer>
     )}
     </TranscriptWorkbenchShell>
+    </ModelDisplayNameProvider>
     </TraceStepDetailProvider>
   );
 }

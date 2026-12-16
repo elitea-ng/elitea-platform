@@ -31,6 +31,7 @@ import {
   isPipelineStateAction,
 } from '../../lib/stepNodeCategory';
 import { matchSubAgentLanesToActions } from '../../lib/subAgentAnchors';
+import { workStoppedAtMs } from '../../lib/workTimer';
 import { partitionActionsIntoBlocks } from '../../lib/subAgentGrouping';
 import type { PartitionedBlock, SubAgentGroupable } from '../../lib/subAgentGrouping';
 import type { SubAgentTypeByName } from '../../lib/approvalBuckets';
@@ -85,6 +86,8 @@ export interface ApplicationAnswerThinkingProps {
   readonly subAgents?: readonly CloudSubAgentLane[] | undefined;
   /** Parent message id used to scope Map worker transcript links. */
   readonly messageId?: string | undefined;
+  /** The model's last `agent_llm_end` of this turn (`ChatMessage.llmEndedAt`): the timer stops there (issue 3914). */
+  readonly workEndedAt?: string | number | undefined;
 }
 
 function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys, liveNowMs, matchedByAction, subAgents, summaryByKey, messageId }: {
@@ -281,6 +284,7 @@ export function ApplicationAnswerThinking({
   pendingInstanceKeys,
   subAgents,
   messageId,
+  workEndedAt,
 }: ApplicationAnswerThinkingProps): ReactNode {
   /*
    * The panel's own open state is always defined, so the accordion stays
@@ -289,17 +293,20 @@ export function ApplicationAnswerThinking({
    * thinking too — until the reader opens it.
    */
   const [openedByReader, setOpenedByReader] = useState(false);
-  const [liveNowMs, setLiveNowMs] = useState<number | undefined>(() => (isStreaming ? Date.now() : undefined));
+  const [tickMs, setTickMs] = useState<number | undefined>(() => (isStreaming ? Date.now() : undefined));
+  const stoppedAtMs = isStreaming ? workStoppedAtMs(actions as readonly { readonly status?: unknown }[], workEndedAt) : undefined;
+  const ticking = isStreaming && stoppedAtMs === undefined;
 
   useEffect(() => {
-    if (!isStreaming) {
-      setLiveNowMs(undefined);
+    if (!ticking) {
+      setTickMs(undefined);
       return;
     }
-    setLiveNowMs(Date.now());
-    const timer = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
+    setTickMs(Date.now());
+    const timer = window.setInterval(() => setTickMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [isStreaming]);
+  }, [ticking]);
+  const liveNowMs = stoppedAtMs ?? tickMs;
 
   const handleToggle = useCallback((_event: SyntheticEvent, value: boolean) => {
     setOpenedByReader(value);

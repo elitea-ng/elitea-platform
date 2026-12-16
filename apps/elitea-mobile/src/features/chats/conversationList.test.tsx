@@ -64,6 +64,35 @@ describe('Chats rows: activity status (client contract 1.12)', () => {
     expect(screen.queryByTestId('section-header-accessory')).toBeNull();
   });
 
+  it('opens the one chat that needs the user from its section header (issue 3915)', async () => {
+    const onOpen = jest.fn();
+    await render(<ConversationList rows={rows} now={NOW} onOpen={onOpen} empty={<Text>none</Text>} />);
+    const [, today] = screen.getAllByTestId('section-needs-you-button');
+    await act(async () => {
+      fireEvent.press(today!);
+    });
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+  });
+
+  it('shows only the chats that need the user when there are several, and all again on a second tap (issue 3915)', async () => {
+    const more = [...rows.filter((row) => !row.pinned), { id: 7, name: 'Second waiting', updated_at: at, age: '1h', activity: 'needs_you' as const, needsYou: true }];
+    const onOpen = jest.fn();
+    await render(<ConversationList rows={more} now={NOW} onOpen={onOpen} empty={<Text>none</Text>} />);
+    const button = () => screen.getByTestId('section-needs-you-button');
+    await act(async () => {
+      fireEvent.press(button());
+    });
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByText('Running one')).toBeNull();
+    expect(screen.getByText('Waiting one')).toBeTruthy();
+    expect(screen.getByText('Second waiting')).toBeTruthy();
+    expect(button().props.accessibilityState).toEqual({ selected: true });
+    await act(async () => {
+      fireEvent.press(button());
+    });
+    expect(screen.getByText('Running one')).toBeTruthy();
+  });
+
   it('lets a busy row (a fork) keep its spinner over the glyph', async () => {
     await render(<ConversationList rows={[rows[1]]} now={NOW} onOpen={jest.fn()} busyId={2} busyText="Forking…" empty={<Text>none</Text>} />);
     expect(screen.getByTestId('chat-row-busy')).toBeTruthy();
