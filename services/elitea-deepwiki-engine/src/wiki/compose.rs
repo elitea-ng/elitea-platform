@@ -416,39 +416,36 @@ fn manifest_page(
     entry.insert("key".into(), json!(key));
     let readme = key.ends_with("/wiki_pages/README.md");
     entry.insert("kind".into(), json!(if readme { "index" } else { "page" }));
-    match described {
-        Some(page) => {
-            entry.insert("title".into(), json!(page.title));
-            entry.insert("section".into(), json!(page.section));
-            entry.insert("section_title".into(), json!(page.section_title));
-            entry.insert("order".into(), json!(page.order));
-            if page.failed {
-                let error = errors
-                    .get(page.page_id.as_str())
-                    .map_or("", |p| p.error.as_str());
-                entry.insert("status".into(), json!("failed"));
-                entry.insert("error".into(), json!(error_text(error)));
-            } else {
-                entry.insert("status".into(), json!("ok"));
-            }
-            entry.insert("key_files".into(), json!(page.key_files));
-        }
-        None => {
-            let (folder, file) = key.rsplit_once('/').unwrap_or(("", key));
-            let section = folder
-                .rsplit_once('/')
-                .filter(|(_, last)| *last != "wiki_pages")
-                .map_or("", |(_, last)| last);
-            entry.insert(
-                "title".into(),
-                json!(file.strip_suffix(".md").unwrap_or(file)),
-            );
-            entry.insert("section".into(), json!(section));
-            entry.insert("section_title".into(), json!(section));
-            entry.insert("order".into(), json!(position));
+    if let Some(page) = described {
+        entry.insert("title".into(), json!(page.title));
+        entry.insert("section".into(), json!(page.section));
+        entry.insert("section_title".into(), json!(page.section_title));
+        entry.insert("order".into(), json!(page.order));
+        if page.failed {
+            let error = errors
+                .get(page.page_id.as_str())
+                .map_or("", |p| p.error.as_str());
+            entry.insert("status".into(), json!("failed"));
+            entry.insert("error".into(), json!(error_text(error)));
+        } else {
             entry.insert("status".into(), json!("ok"));
-            entry.insert("key_files".into(), json!([]));
         }
+        entry.insert("key_files".into(), json!(page.key_files));
+    } else {
+        let (folder, file) = key.rsplit_once('/').unwrap_or(("", key));
+        let section = folder
+            .rsplit_once('/')
+            .filter(|(_, last)| *last != "wiki_pages")
+            .map_or("", |(_, last)| last);
+        entry.insert(
+            "title".into(),
+            json!(file.strip_suffix(".md").unwrap_or(file)),
+        );
+        entry.insert("section".into(), json!(section));
+        entry.insert("section_title".into(), json!(section));
+        entry.insert("order".into(), json!(position));
+        entry.insert("status".into(), json!("ok"));
+        entry.insert("key_files".into(), json!([]));
     }
     Value::Object(entry)
 }
