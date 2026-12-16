@@ -352,9 +352,9 @@ func (h *Handler) ListTypes(w http.ResponseWriter, r *http.Request) {
 // credential from jira_configuration), and it hid the settings the runtime
 // does read: api_version, limit, labels, verify_ssl, additional_fields and
 // custom_headers. Jira is served from the pinned catalogue like every other SDK
-// type. A toolkit saved with the old inline keys still loads, saves and runs:
-// nothing on the read, write or run path refuses a settings key the served
-// schema does not declare, and the runtime ignores them.
+// type. A toolkit saved with the old inline keys still loads and runs (the
+// runtime ignores them), and its next save drops them
+// (retiredInlineToolkitSettings in secret_sealing.go).
 //
 // Every OTHER type is served from the pinned SDK catalogue snapshot. See
 // type_catalogue.go.

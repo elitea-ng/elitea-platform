@@ -61,13 +61,15 @@ func TestJiraTypeSchemaServesTheSettingsTheRuntimeReads(t *testing.T) {
 }
 
 // legacyJiraSettings is a toolkit saved through the old form: a credential
-// reference plus the inline url/username/password the override declared.
+// reference plus the inline url/username/password the override declared. The
+// old form declared password as a plain string, so a row can hold it in plain
+// text.
 func legacyJiraSettings() map[string]any {
 	return map[string]any{
 		"jira_configuration": map[string]any{"id": 1, "name": "autotest-credential"},
 		"url":                "https://jira.example.test",
 		"username":           "svc-elitea",
-		"password":           "{{secret.0123456789abcdef0123456789abcdef}}",
+		"password":           "hunter2-plaintext-password",
 		"selected_tools":     []any{"search_using_jql"},
 	}
 }
@@ -93,7 +95,9 @@ func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 		t.Errorf("legacy inline fields were not kept on read: %v", settings)
 	}
 
-	// The edit form re-posts what it loaded plus the fields it now shows.
+	// The edit form re-posts what it loaded, plaintext password included,
+	// plus the fields it now shows. The save is accepted, not refused as a
+	// plaintext credential on a field the form no longer shows.
 	edited := legacyJiraSettings()
 	edited["api_version"] = "2"
 	edited["labels"] = "elitea"
@@ -108,7 +112,61 @@ func TestJiraToolkitSavedWithInlineFieldsStillLoadsAndSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	storedSettings, _ := stored["settings"].(map[string]any)
-	if storedSettings["api_version"] != "2" || storedSettings["url"] != "https://jira.example.test" {
-		t.Errorf("save did not carry the new and the legacy fields: %v", storedSettings)
+	if storedSettings["api_version"] != "2" || storedSettings["labels"] != "elitea" || storedSettings["jira_configuration"] == nil {
+		t.Errorf("save did not carry the new fields and the credential: %v", storedSettings)
+	}
+	for _, key := range []string{"url", "username", "password"} {
+		if _, present := storedSettings[key]; present {
+			t.Errorf("save kept the retired inline %s", key)
+		}
+	}
+	if _, present := edited["password"]; !present {
+		t.Error("the save wrote to the caller's settings map")
+	}
+
+	// A create through an old client is accepted the same way.
+	created := doJSON(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{
+		"name": "legacy-jira-create", "type": "jira", "settings": legacyJiraSettings(),
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create with inline fields: status=%d body=%s", created.Code, created.Body.String())
+	}
+	if _, present := repo.created[0]["settings"].(map[string]any)["password"]; present {
+		t.Error("create stored the retired inline password")
+	}
+}
+
+// custom_headers is a declared, non-secret setting since jira is served from
+// the catalogue. A plaintext token in a header is still refused, as it was
+// when the key was undeclared; a vault reference and an ordinary header are
+// stored.
+func TestJiraCustomHeadersRefuseAPlaintextCredential(t *testing.T) {
+	t.Parallel()
+	router := lifecycleRouter(newLifecycleRepo(), catalogueOptions(t, "rust")...)
+	save := func(headers map[string]any) *httptest.ResponseRecorder {
+		t.Helper()
+		return doJSON(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{
+			"name": "jira-headers", "type": "jira",
+			"settings": map[string]any{
+				"jira_configuration": map[string]any{"id": 1, "name": "autotest-credential"},
+				"custom_headers":     headers,
+			},
+		})
+	}
+	for _, headers := range []map[string]any{
+		{"Authorization": "Bearer ghp_abcdefghijklmnopqrstuvwxyz0123456789"},
+		{"X-Api-Key": "sk-abcdefghijklmnopqrstuvwxyz0123456789"},
+	} {
+		if recorder := save(headers); recorder.Code != http.StatusBadRequest {
+			t.Errorf("headers %v: status=%d body=%s, want 400", keysOf(headers), recorder.Code, recorder.Body.String())
+		}
+	}
+	for _, headers := range []map[string]any{
+		{"X-Tenant-Id": "acme"},
+		{"X-Api-Key": "{{secret.0123456789abcdef0123456789abcdef}}"},
+	} {
+		if recorder := save(headers); recorder.Code != http.StatusCreated {
+			t.Errorf("headers %v: status=%d body=%s, want 201", keysOf(headers), recorder.Code, recorder.Body.String())
+		}
 	}
 }

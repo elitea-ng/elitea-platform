@@ -215,12 +215,25 @@ func builtInSecretProperties(properties map[string]any) map[string]any {
 	return sealing
 }
 
+// headerSettings are declared, non-secret settings that hold HTTP headers
+// sent with every request (jira's and confluence's custom_headers). A header
+// is where a token is put by hand, so they are judged like an undeclared key:
+// a plaintext credential there is refused, and a `{{secret.NAME}}` reference
+// is accepted (#3918 review).
+var headerSettings = map[string]bool{"custom_headers": true}
+
 // plaintextCredentialField returns the first (sorted) path, under a settings
-// key the schema does not declare, that holds a credential in plain text.
-// Declared fields are the schema's: a secret one is sealed, an ordinary one
-// is the type's own contract.
+// key the schema does not declare or under a header setting, that holds a
+// credential in plain text. Other declared fields are the schema's: a secret
+// one is sealed, an ordinary one is the type's own contract.
 func plaintextCredentialField(settings, properties map[string]any) string {
 	for _, key := range slices.Sorted(maps.Keys(settings)) {
+		if headers, isObject := settings[key].(map[string]any); isObject && headerSettings[key] {
+			if found := credentialshape.Finds(key, headers); len(found) > 0 {
+				return found[0]
+			}
+			continue
+		}
 		if _, declared := properties[key]; declared {
 			continue
 		}
@@ -229,6 +242,36 @@ func plaintextCredentialField(settings, properties map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// retiredInlineToolkitSettings are settings keys an older create form wrote
+// and no runtime reads (#3918). Jira's override declared inline url, username
+// and password; the Jira family takes the origin and the credential from
+// jira_configuration. A stored row keeps them, and they are tolerated on read
+// and on run, with no migration. A save drops them: the form no longer shows
+// them, and a plaintext password the old form stored would otherwise be
+// refused by plaintextCredentialField, on a field the user cannot clear.
+var retiredInlineToolkitSettings = map[string][]string{
+	"jira": {"url", "username", "password"},
+}
+
+// withoutRetiredInlineSettings returns settings without the retired inline
+// keys of toolkitType. The caller's map is never written to.
+func withoutRetiredInlineSettings(toolkitType string, settings map[string]any) map[string]any {
+	var out map[string]any
+	for _, key := range retiredInlineToolkitSettings[toolkitType] {
+		if _, present := settings[key]; !present {
+			continue
+		}
+		if out == nil {
+			out = maps.Clone(settings)
+		}
+		delete(out, key)
+	}
+	if out == nil {
+		return settings
+	}
+	return out
 }
 
 // sealToolkitSettings judges and seals the settings a write stores (#2964).
@@ -245,6 +288,7 @@ func (h *Handler) sealToolkitSettings(
 	if failure != nil {
 		return nil, nil, failure
 	}
+	settings = withoutRetiredInlineSettings(toolkitType, settings)
 	if len(settings) == 0 {
 		return settings, nil, nil
 	}
