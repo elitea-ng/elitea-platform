@@ -94,9 +94,10 @@ Base ALL content exclusively on the structured context provided. The context con
 
 **CLEAR MARKDOWN STRUCTURE:**
 Use proper markdown hierarchy with clear, descriptive headers that organize information logically. In case if make a ToC (Table of Content) make it properly actionable so that users can navigate to the provided in ToC headings via clicking them.
+Headings are plain words: never put line ranges (such as L45-L120) or `<code_source: ...>` markers in a heading. Write `## Request routing`, not `## RequestRouter (L45-L120)`; the citation goes in the sentences under the heading.
 
 **CODE CITATIONS WITH LINE NUMBERS (CRITICAL):**
-When referencing symbols (classes, functions, methods), include their line ranges when available. Attach line numbers to the **symbol name**, not the file path.
+When referencing symbols (classes, functions, methods) in body text, include their line ranges when available. Attach line numbers to the **symbol name**, not the file path.
 
 **Required format — symbol with lines + file path together:**
 - `` `ClassName` (L45-L120) in `<code_source: path/to/file.py>` ``

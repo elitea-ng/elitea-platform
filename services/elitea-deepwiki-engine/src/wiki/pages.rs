@@ -24,6 +24,7 @@ use super::spec::{PageSpec, PageStatus, WikiPage, WikiStructureSpec};
 use crate::errors::EngineError;
 use crate::llm::{ChatClient, ChatMessage, ChatRequest};
 use crate::runner::StopSignal;
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinSet;
@@ -252,6 +253,31 @@ type PageResult = Result<(WikiPage, Option<String>), EngineError>;
 /// Progress lines (`invocation_thinking`).
 pub type Thinking = Arc<dyn Fn(String) + Send + Sync>;
 
+/// The start of a failed page's error line: `{prefix}{title}: {message}`.
+pub const PAGE_FAILED_PREFIX: &str = "Page generation failed for ";
+
+/// The page-count event (#3985): `{"event": "page_progress", "data":
+/// {"pages_total", "pages_done", "pages_failed", "page_title"}}`, sent as
+/// a progress line, the shape `todo_update` uses. `pages_done` counts
+/// failed pages too; `page_title` is the page that just finished, absent
+/// on the first event (none yet). A reader shows "x of y pages".
+#[must_use]
+pub fn page_progress_event(
+    total: usize,
+    done: usize,
+    failed: usize,
+    title: Option<&str>,
+) -> String {
+    let mut data = Map::new();
+    data.insert("pages_total".into(), json!(total));
+    data.insert("pages_done".into(), json!(done));
+    data.insert("pages_failed".into(), json!(failed));
+    if let Some(title) = title {
+        data.insert("page_title".into(), json!(title));
+    }
+    crate::pyjson::dumps(&json!({"event": "page_progress", "data": Value::Object(data)}))
+}
+
 /// Everything the fan-out shares between pages.
 pub struct PageGenerator<S: PageSearch + 'static> {
     pub retrieval: RetrievalContext<S>,
@@ -302,10 +328,7 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
                     "I am on phase page_generation\nPage failed: {}\nError: {}",
                     page.page_name, error.message
                 ));
-                let line = format!(
-                    "Page generation failed for {}: {}",
-                    page.page_name, error.message
-                );
+                let line = format!("{PAGE_FAILED_PREFIX}{}: {}", page.page_name, error.message);
                 Ok((
                     WikiPage {
                         page_id,
@@ -415,6 +438,9 @@ pub async fn generate_pages<S: PageSearch + 'static>(
         "I am on phase page_generation\nPlanning {} pages for parallel drafting\nReasoning: Concurrency reduces end-to-end latency while leveraging shared repo analysis.\nNext: Draft each page with targeted context retrieval.",
         work.len()
     ));
+    let total = work.len();
+    generator.think(page_progress_event(total, 0, 0, None));
+    let (mut done_count, mut failed_count) = (0, 0);
     let repo_context = Arc::new(repo_context.to_owned());
     let mut slots: Vec<Option<(WikiPage, Option<String>)>> = vec![None; work.len()];
     let mut tasks: JoinSet<(usize, PageResult)> = JoinSet::new();
@@ -447,7 +473,19 @@ pub async fn generate_pages<S: PageSearch + 'static>(
             )
         })?;
         match result {
-            Ok(done) => slots[slot] = Some(done),
+            Ok(done) => {
+                done_count += 1;
+                if done.0.status == PageStatus::Failed {
+                    failed_count += 1;
+                }
+                generator.think(page_progress_event(
+                    total,
+                    done_count,
+                    failed_count,
+                    Some(done.0.title.as_str()),
+                ));
+                slots[slot] = Some(done);
+            }
             Err(error) => {
                 tasks.abort_all();
                 return Err(error);

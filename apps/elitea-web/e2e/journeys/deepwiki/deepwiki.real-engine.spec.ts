@@ -149,15 +149,23 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   const manifest = await readObject(page, manifests[0] as string);
   expect(manifest.status).toBe(200);
   const parsed = JSON.parse(manifest.text) as {
+    schema_version?: number;
     wiki_id?: string;
+    wiki_version_id?: string;
     wiki_title?: string;
     repository?: string;
     branch?: string;
     commit_hash?: string | null;
-    pages?: string[];
+    pages?: { key?: string; kind?: string; title?: string; status?: string }[];
   };
   expect(parsed.wiki_id).toBe(WIKI_ID);
+  // Version 3 (#3985): the pages are objects, and every one is under this
+  // version's own folder, so a later generation cannot overwrite them.
+  expect(parsed.schema_version).toBe(3);
   expect(parsed.pages?.length).toBe(pages.length);
+  const versionPages = `${WIKI_ID}/versions/${parsed.wiki_version_id ?? ''}/wiki_pages/`;
+  expect(pages.every((key) => key.startsWith(versionPages)), `every page is under ${versionPages}`).toBe(true);
+  expect((parsed.pages ?? []).map((entry) => entry.key).sort()).toEqual([...pages].sort());
 
   const first = await readObject(page, pages[0] as string);
   expect(first.status).toBe(200);
@@ -212,8 +220,10 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
     expect(pageFiles, 'no page of the stub canned structure').not.toContain(canned);
   }
 
-  const readmeKey = `${WIKI_ID}/wiki_pages/README.md`;
+  const readmeKey = `${versionPages}README.md`;
   expect(pages).toContain(readmeKey);
+  const readmeEntry = (parsed.pages ?? []).find((entry) => entry.key === readmeKey);
+  expect(readmeEntry?.kind).toBe('index');
   const readme = await readObject(page, readmeKey);
   expect(readme.status).toBe(200);
   expect(readme.text).toContain(`# ${wikiTitle}`);
@@ -222,9 +232,10 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   // README index, whose heading is the title derived from the analysed
   // repository, renders as markdown.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  // The list shows each page under its file name; the manifest entry (the
-  // engine's absolute key) is the secondary line.
-  const openLabel = (readmeKey.split('/').pop() ?? '').replace(/\.md$/i, '');
+  // The list shows each page under its manifest title (version 3); the
+  // manifest entry (the engine's absolute key) is the secondary line.
+  const openLabel = readmeEntry?.title ?? '';
+  expect(openLabel, 'the README carries a title').not.toBe('');
   const entry = page.getByRole('button', { name: new RegExp(`^${openLabel}\\b`) }).first();
   await expect(entry).toBeVisible({ timeout: 30_000 });
   await entry.click();

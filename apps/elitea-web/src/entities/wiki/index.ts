@@ -20,6 +20,9 @@ export { getArtifactSource, readArtifactSource } from './lib/artifactSource';
 // Added with the real-engine run: the page view needs the same key the fetch
 // resolves, for the edit that saves back over it.
 export { wikiPageObjectKey } from './lib/pageKey';
+// Added with real versions (#3985): a manifest lists keys (v2) or page
+// descriptions (v3), and every reader goes through one normaliser.
+export { manifestPageKeys, manifestPages } from './lib/manifestPages';
 export { chatPinsFor } from './lib/chatPins';
 export {
   fetchWikiManifest,

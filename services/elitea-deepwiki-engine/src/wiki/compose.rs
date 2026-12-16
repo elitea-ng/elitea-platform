@@ -13,6 +13,19 @@
 //!   (`json.dumps(…, indent=2, ensure_ascii=False)`), and the top-level
 //!   fields.
 //!
+//! VERSIONS ARE REAL (#3985). Python wrote every run's pages to the same
+//! `{wiki_id}/wiki_pages/…` keys, so an older manifest opened the newest
+//! bodies. The pages of a run (the README included) are written under
+//! `{wiki_id}/versions/{wiki_version_id}/wiki_pages/…`
+//! ([`versioned_page_key`]); the manifest keeps its key, so listing is
+//! unchanged. The manifest is `schema_version` 3, additive over 2: every
+//! `pages[]` entry is an object (`key`, `kind`, `title`, `section`,
+//! `section_title`, `order`, `status`, `error` when failed, `key_files`),
+//! and `sections[]` and `failed_pages[]` follow the version-2 keys. A
+//! version-2 manifest names unversioned keys and still reads; the host
+//! keeps the newest [`KEPT_VERSIONS`] versions of a wiki and prunes the
+//! rest once a new one is uploaded.
+//!
 //! DELIBERATE DIFFERENCE (ADR-0026): the manifest carries no
 //! `faiss_cache_key`, `graph_cache_key`, `docstore_cache_key` /
 //! `docstore_files`, `bm25_cache_key` / `bm25_files`, `unified_db_key` /
@@ -21,10 +34,11 @@
 //! PostgreSQL rows. `analysis_cache_key` stays: it names the analysis
 //! record, which still exists.
 
-use super::export::Artifact;
+use super::export::{Artifact, ExportIndex, IndexedPage};
 use crate::graph::topology::digest::md5;
 use crate::pyjson;
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::hash::{BuildHasher, Hasher};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -94,6 +108,36 @@ pub fn rebase_artifact_name(name: &str, wiki_id: &str, subfolder: &str) -> Strin
         name
     };
     format!("{wiki_id}/{subfolder}/{}", suffix.trim_start_matches('/'))
+}
+
+/// The manifest's `schema_version`: 3 since pages are kept per version
+/// (#3985).
+pub const MANIFEST_SCHEMA_VERSION: u64 = 3;
+
+/// The keys version 3 adds after every version-2 key, in order.
+pub const MANIFEST_V3_KEYS: [&str; 2] = ["sections", "failed_pages"];
+
+/// How many versions of one wiki are kept (owner decision, #3985). The
+/// host prunes older ones after it uploads a new version; the rule is
+/// stated here because the engine defines the layout it prunes.
+pub const KEPT_VERSIONS: usize = 5;
+
+/// The prefix every object of one version is under:
+/// `{wiki_id}/versions/{wiki_version_id}/`.
+#[must_use]
+pub fn version_prefix(wiki_id: &str, wiki_version_id: &str) -> String {
+    format!("{wiki_id}/versions/{wiki_version_id}/")
+}
+
+/// A rebased page name (`{wiki_id}/wiki_pages/…`) moved under its
+/// version: `{wiki_id}/versions/{wiki_version_id}/wiki_pages/…`.
+#[must_use]
+pub fn versioned_page_key(rebased: &str, wiki_id: &str, wiki_version_id: &str) -> String {
+    let rest = rebased
+        .strip_prefix(wiki_id)
+        .and_then(|r| r.strip_prefix('/'))
+        .unwrap_or(rebased);
+    format!("{}{rest}", version_prefix(wiki_id, wiki_version_id))
 }
 
 /// `repository_identity.build_repo_identifier`.
@@ -229,7 +273,13 @@ pub struct FailedPage {
     pub page_id: String,
     pub title: String,
     pub status: String,
+    /// Why it failed (the version-3 manifest carries it; the result's
+    /// `failed_pages` keeps the three fields above).
+    pub error: String,
 }
+
+/// The text a failed page carries when its error line was lost.
+const UNKNOWN_PAGE_ERROR: &str = "The page could not be generated.";
 
 /// One `RepositoryAnalysisStore.save_analysis` record.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -256,6 +306,10 @@ pub struct ComposeInput {
     pub indexing_method: String,
     pub repository_context: String,
     pub artifacts: Vec<Artifact>,
+    /// The export's description of its pages ([`super::export::ArtifactExporter::index`]),
+    /// for the version-3 manifest. A page it does not describe is listed
+    /// with what its key says.
+    pub index: ExportIndex,
     pub errors: Vec<String>,
     pub failed_pages: Vec<FailedPage>,
     /// The wrapper's `result` message.
@@ -340,6 +394,65 @@ fn description_of(repo_context: &str) -> String {
     crate::graph::pystr::strip(&format!("{summary} {purpose}")).to_owned()
 }
 
+/// A failed page's error, never empty.
+fn error_text(error: &str) -> &str {
+    if crate::graph::pystr::strip(error).is_empty() {
+        UNKNOWN_PAGE_ERROR
+    } else {
+        error
+    }
+}
+
+/// One version-3 `pages[]` entry. A page the export did not describe is
+/// listed with what its key says: its file name as the title, its folder
+/// as the section.
+fn manifest_page(
+    key: &str,
+    position: usize,
+    described: Option<&IndexedPage>,
+    errors: &HashMap<&str, &FailedPage>,
+) -> Value {
+    let mut entry = Map::new();
+    entry.insert("key".into(), json!(key));
+    let readme = key.ends_with("/wiki_pages/README.md");
+    entry.insert("kind".into(), json!(if readme { "index" } else { "page" }));
+    match described {
+        Some(page) => {
+            entry.insert("title".into(), json!(page.title));
+            entry.insert("section".into(), json!(page.section));
+            entry.insert("section_title".into(), json!(page.section_title));
+            entry.insert("order".into(), json!(page.order));
+            if page.failed {
+                let error = errors
+                    .get(page.page_id.as_str())
+                    .map_or("", |p| p.error.as_str());
+                entry.insert("status".into(), json!("failed"));
+                entry.insert("error".into(), json!(error_text(error)));
+            } else {
+                entry.insert("status".into(), json!("ok"));
+            }
+            entry.insert("key_files".into(), json!(page.key_files));
+        }
+        None => {
+            let (folder, file) = key.rsplit_once('/').unwrap_or(("", key));
+            let section = folder
+                .rsplit_once('/')
+                .filter(|(_, last)| *last != "wiki_pages")
+                .map_or("", |(_, last)| last);
+            entry.insert(
+                "title".into(),
+                json!(file.strip_suffix(".md").unwrap_or(file)),
+            );
+            entry.insert("section".into(), json!(section));
+            entry.insert("section_title".into(), json!(section));
+            entry.insert("order".into(), json!(position));
+            entry.insert("status".into(), json!("ok"));
+            entry.insert("key_files".into(), json!([]));
+        }
+    }
+    Value::Object(entry)
+}
+
 /// Compose the worker result.
 #[must_use]
 #[allow(clippy::too_many_lines)]
@@ -384,6 +497,19 @@ pub fn compose(input: ComposeInput, clock: &VersionClock) -> Composed {
     }
 
     let wiki_id = normalize_wiki_id(&repo_identifier);
+    let page_key = |name: &str| {
+        versioned_page_key(
+            &rebase_artifact_name(name, &wiki_id, "wiki_pages"),
+            &wiki_id,
+            &wiki_version_id,
+        )
+    };
+    let described: HashMap<String, &IndexedPage> = input
+        .index
+        .pages
+        .iter()
+        .map(|p| (page_key(&p.name), p))
+        .collect();
     let mut artifacts = input.artifacts;
     let mut pages = Vec::new();
     for artifact in &mut artifacts {
@@ -391,10 +517,45 @@ pub fn compose(input: ComposeInput, clock: &VersionClock) -> Composed {
         #[allow(clippy::case_sensitive_file_extension_comparisons)]
         let markdown = artifact.mime == "text/markdown" && artifact.name.ends_with(".md");
         if markdown {
-            artifact.name = rebase_artifact_name(&artifact.name, &wiki_id, "wiki_pages");
+            artifact.name = page_key(&artifact.name);
             pages.push(artifact.name.clone());
         }
     }
+    let errors: HashMap<&str, &FailedPage> = input
+        .failed_pages
+        .iter()
+        .map(|p| (p.page_id.as_str(), p))
+        .collect();
+    let page_entries: Vec<Value> = pages
+        .iter()
+        .enumerate()
+        .map(|(position, key)| manifest_page(key, position, described.get(key).copied(), &errors))
+        .collect();
+    let failed_entries: Vec<Value> = input
+        .failed_pages
+        .iter()
+        .map(|p| {
+            let key = input
+                .index
+                .pages
+                .iter()
+                .find(|i| i.page_id == p.page_id)
+                .map(|i| page_key(&i.name));
+            json!({
+                "page_id": p.page_id,
+                "title": p.title,
+                "key": key,
+                "status": p.status,
+                "error": error_text(&p.error),
+            })
+        })
+        .collect();
+    let sections: Vec<Value> = input
+        .index
+        .sections
+        .iter()
+        .map(|s| json!({"section": s.section, "title": s.title, "order": s.order}))
+        .collect();
     let wiki_title = artifacts
         .iter()
         .find(|a| a.mime == "application/json" && a.name.contains("wiki_structure"))
@@ -413,7 +574,7 @@ pub fn compose(input: ComposeInput, clock: &VersionClock) -> Composed {
     }
 
     let mut manifest = Map::new();
-    manifest.insert("schema_version".into(), json!(2));
+    manifest.insert("schema_version".into(), json!(MANIFEST_SCHEMA_VERSION));
     manifest.insert("wiki_id".into(), json!(wiki_id));
     manifest.insert("wiki_title".into(), json!(wiki_title));
     manifest.insert("description".into(), json!(wiki_description));
@@ -427,12 +588,14 @@ pub fn compose(input: ComposeInput, clock: &VersionClock) -> Composed {
     manifest.insert("branch".into(), json!(input.branch));
     manifest.insert("commit_hash".into(), json!(commit));
     manifest.insert("analysis_key".into(), json!(analysis_key));
-    manifest.insert("pages".into(), json!(pages));
+    manifest.insert("pages".into(), Value::Array(page_entries));
     manifest.insert("provider_type".into(), json!(input.provider_type));
     manifest.insert(
         "analysis_cache_key".into(),
         json!(md5_hex(analysis_key.as_bytes())),
     );
+    manifest.insert("sections".into(), Value::Array(sections));
+    manifest.insert("failed_pages".into(), Value::Array(failed_entries));
     artifacts.push(Artifact {
         name: format!("{wiki_id}/wiki_manifest_{wiki_version_id}.json"),
         object_type: Some("wiki_manifest".to_owned()),
@@ -516,6 +679,44 @@ mod tests {
             rebase_artifact_name("a.md", "w", "wiki_pages"),
             "w/wiki_pages/a.md"
         );
+    }
+
+    #[test]
+    fn pages_move_under_their_version() {
+        assert_eq!(version_prefix("w", "V1"), "w/versions/V1/");
+        assert_eq!(
+            versioned_page_key("w/wiki_pages/s/a.md", "w", "V1"),
+            "w/versions/V1/wiki_pages/s/a.md"
+        );
+        assert_eq!(
+            versioned_page_key("w/wiki_pages/README.md", "w", "V1"),
+            "w/versions/V1/wiki_pages/README.md"
+        );
+        // Two versions never share a page key.
+        assert_ne!(
+            versioned_page_key("w/wiki_pages/a.md", "w", "V1"),
+            versioned_page_key("w/wiki_pages/a.md", "w", "V2")
+        );
+    }
+
+    /// A page the export did not describe is listed from its key.
+    #[test]
+    fn an_undescribed_page_is_listed_from_its_key() {
+        let entry = manifest_page("w/versions/V/wiki_pages/s/a-b.md", 3, None, &HashMap::new());
+        assert_eq!(
+            entry,
+            json!({"key": "w/versions/V/wiki_pages/s/a-b.md", "kind": "page", "title": "a-b",
+                   "section": "s", "section_title": "s", "order": 3, "status": "ok", "key_files": []})
+        );
+        let readme = manifest_page(
+            "w/versions/V/wiki_pages/README.md",
+            0,
+            None,
+            &HashMap::new(),
+        );
+        assert_eq!(readme["kind"], "index");
+        assert_eq!(readme["section"], "");
+        assert_eq!(error_text("  "), UNKNOWN_PAGE_ERROR);
     }
 
     #[test]

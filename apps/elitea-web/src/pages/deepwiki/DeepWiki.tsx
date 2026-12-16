@@ -25,7 +25,13 @@ import Stack from '@mui/material/Stack';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useWikiList, WikiList, WikiPageView } from '@/features/wiki-browser';
-import { chatPinsFor, type RepositoryIdentity, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
+import {
+  chatPinsFor,
+  manifestPageKeys,
+  type RepositoryIdentity,
+  type ToolkitSettings,
+  type WikiManifest,
+} from '@/entities/wiki';
 import {
   DeleteWikiButton,
   WikiChatDrawer,
@@ -200,7 +206,7 @@ export function DeepWiki({
             setChatOpen(false);
           }}
           target={chatTarget}
-          contextPages={open?.pages ?? []}
+          contextPages={manifestPageKeys(open)}
         />
       )}
     </Box>

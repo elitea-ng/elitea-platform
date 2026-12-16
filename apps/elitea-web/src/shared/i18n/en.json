@@ -9518,5 +9518,9 @@
   "chat-participants.modal.wholeTeam": "Whole team ({{count}})",
   "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants.",
   "desktop.chats.showAllInGroup": "Show all chats",
-  "features.chatMessages.thoughtBurstModel": "· {{model}}"
+  "features.chatMessages.thoughtBurstModel": "· {{model}}",
+  "deepwiki.generation.pages": "{{done}} of {{total}} pages",
+  "deepwiki.generation.pagesFailed": "{{done}} of {{total}} pages ({{failed}} failed)",
+  "deepwiki.page.generationFailed": "This page could not be generated: {{reason}}",
+  "deepwiki.page.generationFailedUnknown": "no reason was recorded"
 }

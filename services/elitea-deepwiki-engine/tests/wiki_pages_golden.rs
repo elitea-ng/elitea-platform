@@ -14,9 +14,10 @@
 use elitea_deepwiki_engine::errors::EngineError;
 use elitea_deepwiki_engine::runner::StopSignal;
 use elitea_deepwiki_engine::untrusted;
+use elitea_deepwiki_engine::wiki::compose::MANIFEST_V3_KEYS;
 use elitea_deepwiki_engine::wiki::context::PluginMount;
 use elitea_deepwiki_engine::wiki::expansion::ExpansionFlags;
-use elitea_deepwiki_engine::wiki::pages::{PageGenerator, generate_pages};
+use elitea_deepwiki_engine::wiki::pages::{PageGenerator, Thinking, generate_pages};
 use elitea_deepwiki_engine::wiki::parity::{self, StubModel};
 use elitea_deepwiki_engine::wiki::retrieve::{CONTEXT_TOKEN_BUDGET, RetrievalContext};
 use elitea_deepwiki_engine::wiki::search::{PageSearch, ReplaySearch};
@@ -93,6 +94,14 @@ fn stamp_of(name: &str) -> String {
 /// The artifacts by normalised name: the manifest's time- and uuid-derived
 /// fields nulled, its page list sorted (Python listed files in directory
 /// order, a recorded deliberate difference).
+///
+/// DELIBERATE DIFFERENCE (#3985): Python wrote every run's pages to the
+/// same `{wiki_id}/wiki_pages/…` keys and a version-2 manifest listing
+/// them; the engine writes them under `{wiki_id}/versions/{version}/` and
+/// a version-3 manifest. The comparison takes the version folder out of
+/// the names, each v3 page entry's `key` as the v2 page string, and drops
+/// `schema_version` and the keys version 3 adds (checked on their own in
+/// [`the_rust_manifest_is_version_3`]).
 fn normalised_artifacts(result: &Value) -> Map<String, Value> {
     let version = result["wiki_version_id"].as_str().unwrap().to_owned();
     let structure = result["artifacts"]
@@ -110,7 +119,8 @@ fn normalised_artifacts(result: &Value) -> Map<String, Value> {
         .unwrap()
         .iter()
         .map(|a| {
-            let name = normalise(a["name"].as_str().unwrap(), &version, &stamp);
+            let name = normalise(a["name"].as_str().unwrap(), &version, &stamp)
+                .replace("/versions/VERSION/", "/");
             let mut data = a["data"].as_str().unwrap().to_owned();
             if name.contains("wiki_manifest_") {
                 let mut manifest: Map<String, Value> = serde_json::from_str(&data).unwrap();
@@ -119,11 +129,26 @@ fn normalised_artifacts(result: &Value) -> Map<String, Value> {
                     "analysis_cache_key",
                     "wiki_version_id",
                     "analysis_key",
+                    "schema_version",
                 ] {
                     manifest.insert(key.into(), Value::Null);
                 }
-                let mut pages: Vec<String> =
-                    serde_json::from_value(manifest["pages"].clone()).unwrap();
+                for key in MANIFEST_V3_KEYS {
+                    manifest.remove(key);
+                }
+                let versioned = format!("/versions/{version}/");
+                let mut pages: Vec<String> = manifest["pages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| {
+                        p.get("key")
+                            .unwrap_or(p)
+                            .as_str()
+                            .unwrap()
+                            .replace(&versioned, "/")
+                    })
+                    .collect();
                 pages.sort();
                 manifest.insert("pages".into(), serde_json::json!(pages));
                 data = Value::Object(manifest).to_string();
@@ -240,6 +265,7 @@ impl PageSearch for ThreadProbe {
 
 async fn probe_generator(
     stop: StopSignal,
+    thinking: Option<Thinking>,
 ) -> (Arc<PageGenerator<ThreadProbe>>, parity::Dump, StubModel) {
     let dump = parity::load_dump(&golden()).unwrap();
     let model = StubModel::start(dump.page_answer).await.unwrap();
@@ -258,7 +284,7 @@ async fn probe_generator(
         chat: parity::stub_chat(&model.base_url).unwrap(),
         settings: parity::page_settings(&dump.identity),
         stop,
-        thinking: None,
+        thinking,
     });
     (generator, dump, model)
 }
@@ -268,7 +294,7 @@ async fn probe_generator(
 /// stall the socket and every model stream.
 #[tokio::test(flavor = "current_thread")]
 async fn page_retrieval_runs_off_the_runtime_thread() {
-    let (generator, dump, _model) = probe_generator(StopSignal::default()).await;
+    let (generator, dump, _model) = probe_generator(StopSignal::default(), None).await;
     let runtime_thread = std::thread::current().id();
     let pages = generate_pages(Arc::clone(&generator), &dump.structure, &dump.repo_context)
         .await
@@ -284,11 +310,94 @@ async fn page_retrieval_runs_off_the_runtime_thread() {
 async fn a_stop_starts_no_page() {
     let stop = StopSignal::default();
     stop.request();
-    let (generator, dump, model) = probe_generator(stop).await;
+    let (generator, dump, model) = probe_generator(stop, None).await;
     let result = generate_pages(generator, &dump.structure, &dump.repo_context).await;
     assert_eq!(
         result.map_err(|e| e.message),
         Err("Invocation cancelled".to_owned())
     );
     assert_eq!(model.requests(), [] as [serde_json::Value; 0]);
+}
+
+/// The Rust manifest is version 3: one entry per page artifact, the README
+/// first, every page described from the structure (#3985).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_rust_manifest_is_version_3() {
+    let dump = parity::load_dump(&golden()).unwrap();
+    let model = StubModel::start(dump.page_answer).await.unwrap();
+    let (outcome, _) = parity::run_dump(dump, &model).await.unwrap();
+    let result = &outcome.composed.result;
+    let manifest: Value = serde_json::from_str(
+        result["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["object_type"] == "wiki_manifest")
+            .unwrap()["data"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["schema_version"], 3);
+    let entries = manifest["pages"].as_array().unwrap();
+    assert_eq!(entries.len(), outcome.pages.pages.len() + 1);
+    assert_eq!(entries[0]["kind"], "index");
+    let titles: Vec<&str> = entries[1..]
+        .iter()
+        .map(|p| p["title"].as_str().unwrap())
+        .collect();
+    let generated: Vec<&str> = outcome
+        .pages
+        .pages
+        .iter()
+        .map(|p| p.title.as_str())
+        .collect();
+    assert_eq!(titles, generated);
+    let version = result["wiki_version_id"].as_str().unwrap();
+    for (order, entry) in entries.iter().enumerate() {
+        assert_eq!(entry["order"], order);
+        assert_eq!(entry["status"], "ok");
+        assert!(
+            entry["key"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("acme--notes--main/versions/{version}/wiki_pages/"))
+        );
+    }
+    let sections = manifest["sections"].as_array().unwrap();
+    assert_eq!(sections.len(), outcome.structure.sections.len());
+    assert_eq!(manifest["failed_pages"], serde_json::json!([]));
+}
+
+/// The page phase reports page counts as `page_progress` events: 0 of N
+/// first, then one per finished page, the last N of N (#3985).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn page_progress_counts_every_page() {
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = Arc::clone(&lines);
+    let thinking: Thinking = Arc::new(move |line: String| sink.lock().unwrap().push(line));
+    let (generator, dump, _model) = probe_generator(StopSignal::default(), Some(thinking)).await;
+    let pages = generate_pages(Arc::clone(&generator), &dump.structure, &dump.repo_context)
+        .await
+        .unwrap();
+    let total = pages.pages.len();
+    let events: Vec<Value> = lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|e| e["event"] == "page_progress")
+        .map(|e| e["data"].clone())
+        .collect();
+    assert_eq!(events.len(), total + 1);
+    assert_eq!(
+        events[0],
+        serde_json::json!({"pages_total": total, "pages_done": 0, "pages_failed": 0})
+    );
+    for (done, event) in events.iter().enumerate() {
+        assert_eq!(event["pages_total"], total);
+        assert_eq!(event["pages_done"], done);
+        assert_eq!(event["pages_failed"], 0);
+        assert_eq!(event.get("page_title").is_some(), done > 0);
+    }
 }
