@@ -88,8 +88,9 @@ function firstHeadingLine(content: string): string | null {
   for (const line of content.split('\n')) {
     const marker = FENCE.exec(line)?.[1];
     if (marker !== undefined) {
-      if (fence === null) fence = marker[0] ?? null;
-      else if (marker.startsWith(fence)) fence = null;
+      // CommonMark: a fence closes on the same character, at least as long.
+      if (fence === null) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
       continue;
     }
     if (fence === null && ATX.test(line)) return line;

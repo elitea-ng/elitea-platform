@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { slugify } from './headingSlug';
-import { cleanHeading, parseCitations } from './wikiCitations';
+import { cleanHeading, lineRange, parseCitations } from './wikiCitations';
 import { parseWikiDocument } from './wikiDocument';
 
 const PAGE = [
@@ -183,5 +183,31 @@ describe('slugify', () => {
     expect(slugify('API: Überblick & Setup')).toBe('api-überblick-setup');
     expect(slugify('日本語 見出し')).toBe('日本語-見出し');
     expect(slugify('***')).toBe('section');
+  });
+});
+
+describe('edges of the model', () => {
+  it('keeps a start line alone, and drops an end before the start', () => {
+    expect(lineRange('12', undefined)).toEqual({ startLine: 12, endLine: 12 });
+    expect(lineRange('20', '10')).toEqual({ startLine: 20, endLine: 20 });
+    expect(lineRange(undefined, '10')).toEqual({});
+  });
+
+  it('lifts a From header with no symbol line, and leaves code without one alone', () => {
+    const doc = parseWikiDocument(
+      ['```go', '// From: <code_source: src/a.go>', 'package a', '```', '', '```', 'plain', '```'].join('\n'),
+    );
+    const code = doc.blocks.flatMap((block) => (block.kind === 'code' ? [block] : []));
+    expect(code.map((block) => block.code)).toEqual(['package a', 'plain']);
+    expect(code[0]?.citation).toMatchObject({ kind: 'file', path: 'src/a.go' });
+    expect(code[1]?.citation).toBeUndefined();
+    expect(doc.pageSources).toEqual([{ source: 'code', path: 'src/a.go' }]);
+  });
+
+  it('reads a document source and a wiki page marker without a heading', () => {
+    expect(parseCitations('See <document_source: docs/x.md> and <wiki_page: Setup Guide>.')).toEqual([
+      expect.objectContaining({ kind: 'file', source: 'document', path: 'docs/x.md' }),
+      { kind: 'wiki_page', page: 'Setup Guide' },
+    ]);
   });
 });

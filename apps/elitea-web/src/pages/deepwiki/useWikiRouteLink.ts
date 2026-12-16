@@ -18,12 +18,11 @@ export function useWikiRouteLink(): { readonly link: WikiLink; readonly onLinkCh
   const navigate = useNavigate();
   const link = useMemo(() => parseWikiLink(search.page, hash), [search.page, hash]);
   const onLinkChange = useCallback<WikiLinkChange>(
-    (next, options) => {
+    (next) => {
       void navigate({
         to: '.',
         search: (previous: Record<string, unknown>) => ({ ...previous, page: next.page ?? '' }),
         hash: next.slug ?? '',
-        replace: options?.replace === true,
       });
     },
     [navigate],

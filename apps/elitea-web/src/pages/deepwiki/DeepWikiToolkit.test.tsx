@@ -15,9 +15,12 @@
  */
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { WikiLink } from '@/features/wiki-browser';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
@@ -44,12 +47,12 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const PROJECT_ID = '7';
 const TOOLKIT_ID = '42';
 
-function show() {
+function show(route: { link?: WikiLink; onLinkChange?: (link: WikiLink) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <DeepWikiToolkit projectId={PROJECT_ID} toolkitId={TOOLKIT_ID} />
+        <DeepWikiToolkit projectId={PROJECT_ID} toolkitId={TOOLKIT_ID} {...route} />
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -91,6 +94,29 @@ describe('DeepWikiToolkit', () => {
 
     expect(await screen.findByText('notes-service (main)')).toBeInTheDocument();
     expect(screen.queryByTestId('deepwiki-toolkit-error')).not.toBeInTheDocument();
+  });
+
+  it('hands the route link to the browser and reports the pages it opens', async () => {
+    const pages = ['wiki_pages/overview/main-page.md', 'wiki_pages/overview/second-page.md'];
+    server.use(
+      http.get(TOOLKIT_ROUTE, () =>
+        HttpResponse.json({ id: 42, name: 'Notes wiki', type: 'wikis', settings: { repository: 'acme/notes-service' } }),
+      ),
+      http.get(LIST_ROUTE, () => HttpResponse.json({ objects: [{ key: MANIFEST_KEY, size_bytes: 1 }] })),
+      http.get(OBJECT_ROUTE, ({ params }) =>
+        String(params['0']) === MANIFEST_KEY ? HttpResponse.json({ ...MANIFEST, pages }) : HttpResponse.text('# page'),
+      ),
+    );
+    const onLinkChange = vi.fn<(link: WikiLink) => void>();
+
+    show({ link: { page: 'overview/second-page', slug: null }, onLinkChange });
+
+    // The link the route read opens its page, not the first one.
+    await waitFor(() => {
+      expect(screen.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', 'overview/second-page');
+    });
+    await userEvent.setup().click(screen.getByRole('treeitem', { name: 'Main Page' }));
+    expect(onLinkChange).toHaveBeenCalledWith({ page: 'overview/main-page', slug: null });
   });
 
   it('shows the pending state instead of an empty browser while the toolkit loads', () => {

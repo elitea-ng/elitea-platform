@@ -39,8 +39,8 @@ import { createWikiVersionStorage } from '../lib/wikiVersionStorage';
  */
 const NO_TOOLKIT = 'none';
 
-/** A link change, and whether it replaces the current history entry rather than adding one. */
-export type WikiLinkChange = (link: WikiLink, options?: { readonly replace?: boolean }) => void;
+/** A link change: the route pushes it as a history entry, so Back returns to the page before. */
+export type WikiLinkChange = (link: WikiLink) => void;
 
 export interface WikiWorkspaceInput {
   readonly projectId: string;
