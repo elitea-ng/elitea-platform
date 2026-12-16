@@ -86,6 +86,15 @@ An edit of the skill reaches the agent's draft versions at once. A published age
 
 In a conversation, type `~` or `/skill` to open a picker of the skills you can use, then select one to invoke its instructions for that turn. One message can use at most five skills, `~name` mentions and picked skills together. A message with more is not sent to the agent at all: the chat says how many skills it uses, for example **This message uses 6 skills. A message can use at most 5. Remove a ~skill mention or a picked skill, then send.** Naming the same skill twice counts once. Regenerating an answer to a message sent before this limit, which you cannot edit, uses its first five skills instead. The skills pinned to the conversation come first. Both ways write the same `~name` into your message, so `~` stays as it was. A chat with only a model takes project skills too. On an agent chat the picker also lists the agent's own skills. A skill from another project that your project has not trusted carries an **Untrusted** badge, and a pinned one carries **Pinned**. **Pin to this conversation** on a row pins that skill without picking it for the message. The `/` list starts with a **Skills** entry (on the web and desktop apps, and on mobile): choose it, or type `/skill`, and the skills pinned to the conversation come first. The **Untrusted** badge comes with the skills list itself, so it shows at once on every app, mobile included, even for a skill that is not pinned.
 
+### Skills only the model invokes, and argument hints
+
+Two keys in a skill's `SKILL.md` frontmatter change how the chat offers it:
+
+- `user-invocable: false` keeps the skill out of the chat's skill menus: the `~` and `/skill` picker and **+** > **Skills** do not list it, and typing `~name` for it does not pick it. The model can still find and load it (see below). A skill without the key, or with a value that is not `true` or `false`, is listed as before. A skill already pinned to the conversation stays in **+** > **Skills**, so you can switch it off.
+- `argument-hint` is shown beside the skill's name in the picker and under it in **+** > **Skills**, for example `[file] [focus]`: what to write after `~name`. It is shown on one line, and a hint longer than 256 characters is not shown.
+
+On an agent chat, the agent's own skills follow the frontmatter of the version attached to the agent. Both keys are honoured on the web and desktop apps and on mobile. A server older than this change sends neither, so every skill is listed with no hint.
+
 ### Let the model find project skills
 
 An agent can let the model find and load project skills itself: on the agent's page, **Advanced** has **Use project skills**. With it on, the model can list the project's skills that the person it runs for can read, with their descriptions, and load the one it needs; a skill's text enters the answer only when the model loads it. The conversation's **Let the model use project skills** must be on too (see [Chat](/menus/chat#let-the-model-use-project-skills)). A chat with a model and the Orchestrator need only the conversation setting.

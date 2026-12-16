@@ -80,6 +80,8 @@ export interface SkillChoice {
   id: number;
   name: string;
   description: string;
+  /** The skill's `argument-hint` frontmatter (client contract 1.134): what to write after `~name`. */
+  argumentHint?: string;
   /** Written in another project and not trusted by this one (listSkills `trust`). */
   untrusted?: boolean;
 }
@@ -98,6 +100,11 @@ export interface SkillRow {
   badge: string | null;
 }
 
+/** A skill row's second line: its argument hint (client contract 1.134, issue 3895), then its description. */
+export function skillSubtitle(skill: { description: string; argumentHint?: string }): string {
+  return [skill.argumentHint, skill.description].filter((part) => part !== undefined && part !== '').join(' · ') || 'Skill';
+}
+
 /** The skill phase's rows: the filter applied, pinned skills first, each group by name. */
 export function skillRows(options: readonly SkillChoice[], pins: readonly SkillPinState[], filter: string): SkillRow[] {
   const pinned = new Map(pins.map((pin) => [pin.skillId, pin]));
@@ -109,7 +116,7 @@ export function skillRows(options: readonly SkillChoice[], pins: readonly SkillP
       return {
         key: `skill-${option.id}`,
         title: option.name,
-        subtitle: option.description || 'Skill',
+        subtitle: skillSubtitle(option),
         badge: pin === undefined ? (option.untrusted === true ? 'Untrusted' : null) : pin.untrusted ? 'Pinned, untrusted' : 'Pinned',
       };
     });

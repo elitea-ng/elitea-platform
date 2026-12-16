@@ -141,8 +141,15 @@ type Skill struct {
 	// skill has no base version.
 	Trust                 *SkillTrust `json:"trust,omitempty"`
 	UnusedFrontmatterKeys []string    `json:"unused_frontmatter_keys,omitempty"`
-	CreatedAt             time.Time   `json:"created_at"`
-	UpdatedAt             time.Time   `json:"updated_at"`
+	// UserInvocable and ArgumentHint are read from the frontmatter of the
+	// version the row projects (issue 3895): the chat skill menus hide a skill
+	// with `user-invocable: false` and show its `argument-hint`. Set on the
+	// list, read and attached-skills rows; absent elsewhere, which a client
+	// reads as invocable with no hint.
+	UserInvocable *bool     `json:"user_invocable,omitempty"`
+	ArgumentHint  string    `json:"argument_hint,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // skillVersionInput lets Create accept the {versions: [{name, instructions, tags}]}

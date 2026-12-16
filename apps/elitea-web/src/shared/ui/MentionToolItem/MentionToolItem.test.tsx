@@ -24,6 +24,13 @@ describe('MentionToolItem', () => {
     expect(queryByText('Searches the web')).not.toBeInTheDocument();
   });
 
+  it('renders the hint beside the label when provided, and nothing without one', () => {
+    const { getByTestId, queryByTestId, rerender } = renderWithTheme(<MentionToolItem label="deploy" hint="[environment]" />);
+    expect(getByTestId('mention-tool-hint')).toHaveTextContent('[environment]');
+    rerender(<MentionToolItem label="deploy" />);
+    expect(queryByTestId('mention-tool-hint')).not.toBeInTheDocument();
+  });
+
   it('renders the icon when provided', () => {
     const { getByTestId } = renderWithTheme(
       <MentionToolItem

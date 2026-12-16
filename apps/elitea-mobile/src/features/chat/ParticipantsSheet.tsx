@@ -23,6 +23,7 @@ import {
 } from '@/api/queries/conversationSkills';
 import { useDesign } from '@/design/DesignProvider';
 import { ModelSkillsRow } from '@/features/chat/ModelSkillsRow';
+import { skillSubtitle } from '@/features/chat/slashPicker';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { floorOf } from '@elitea/client-core/conversation';
 import { agentExecutorOf } from '@/features/localWork/model';
@@ -408,7 +409,7 @@ function SheetBody({
                       <ListRow
                         key={skill.id}
                         title={skill.name}
-                        subtitle={skill.description || null}
+                        subtitle={skill.argumentHint || skill.description ? skillSubtitle(skill) : null}
                         value={skill.untrusted ? 'Untrusted' : null}
                         trailing={<Icon name="plus" size={20} tone="accent" />}
                         accessibilityLabel={`Add ${skill.name}`}
