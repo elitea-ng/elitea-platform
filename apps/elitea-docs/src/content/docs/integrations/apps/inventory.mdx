@@ -75,11 +75,11 @@ An agent's `run_ingestion` call has the same guard. Above the threshold, the eng
 While a source is ingesting, the **Sources** tab shows a progress row under it. The row is updated every few seconds and shows:
 
 - the step: cloning, selecting files, parsing code, extracting entities, extracting relations, detecting communities, labelling communities, generating embeddings, or saving the graph;
-- for the steps that read files one by one, the files done out of the files in the step, and how many failed;
+- for the steps that read files one by one, the files done out of the files in the step, and how many failed. In a resumed run, the files an earlier run finished count as done from the start (see [Resume a stopped run](#resume-a-stopped-run));
 - on the later steps, how many files the model failed on so far in this run. The run still completes, and the next run reads those files again (see [Common issues](#common-issues));
 - the file being read now;
 - the model's input and output tokens and its calls so far;
-- an estimate of the time left in the step, at the pace so far.
+- an estimate of the time left in the step, at the pace of the files the model read (reused files are left out of the pace).
 
 The engine writes this on the source's status, so everyone who opens the toolkit sees the same row: you after a reload, or a colleague in another browser. **Stop ingestion** also works there. It stops the run that the status names, whoever started it. Once a stop is asked for, the button shows **Stopping…** until the run ends at its next step.
 

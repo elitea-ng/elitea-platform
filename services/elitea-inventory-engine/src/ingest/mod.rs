@@ -201,13 +201,16 @@ impl ModelOptions {
 pub async fn model_files(
     options: &ModelOptions,
     source: &Source,
-    to_read: &[FileToRead],
-    parsed: &BTreeMap<String, parse::FileExtraction>,
+    read: &ReadFiles<'_>,
     outcome: &mut Outcome,
-    checkpoints: Option<&Checkpoints>,
     progress: &Progress,
     context: &Context,
 ) -> Result<HashMap<String, extract::ModelExtraction>, EngineError> {
+    let ReadFiles {
+        to_read,
+        parsed,
+        checkpoints,
+    } = *read;
     let stop = context.stop_signal();
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
         options.tuning.parallel_files.max(1),
@@ -242,12 +245,8 @@ pub async fn model_files(
             std::sync::Arc::clone(&semaphore),
             progress.clone(),
         );
-        let (path, text, hash, toolkit) = (
-            file.path.clone(),
-            file.text.clone(),
-            file.hash.clone(),
-            source.name.clone(),
-        );
+        let (path, text) = (file.path.clone(), file.text.clone());
+        let (hash, toolkit) = (file.hash.clone(), source.name.clone());
         tasks.spawn(async move {
             let _permit = semaphore.acquire().await;
             progress.file_started(&path);
@@ -267,56 +266,89 @@ pub async fn model_files(
             "[extract] ♻️ Reused the extraction of {reused} files an earlier attempt finished"
         ));
     }
-    let total = tasks.len();
     // The files an earlier attempt finished count as done already.
-    progress.set_total(total + checkpoints.map_or(0, Checkpoints::reused));
-    let mut done = 0usize;
-    // The first stop or refusal: the files in flight are aborted, and the
-    // ones that had already finished are still kept before the run ends.
-    let mut ended: Option<EngineError> = None;
-    while let Some(joined) = tasks.join_next().await {
-        let (path, extraction) = match joined {
-            Ok(finished) => finished,
-            Err(join) if join.is_cancelled() && ended.is_some() => continue,
-            Err(join) => {
-                return Err(EngineError::new(
-                    ErrorType::Runtime,
-                    format!("a model task ended abnormally ({join})"),
-                ));
-            }
-        };
-        let extraction = match extraction {
-            Ok(extraction) => extraction,
-            Err(error) => {
-                if ended.is_none() {
-                    tasks.abort_all();
-                    ended = Some(error);
+    progress.set_total(tasks.len() + checkpoints.map_or(0, Checkpoints::reused));
+    let finished = Extracted {
+        checkpoints,
+        versions: &versions,
+        progress,
+        context,
+    };
+    finished.collect(tasks, results).await
+}
+
+/// A model task's result: the file, and its extraction.
+type Extraction = (String, Result<extract::ModelExtraction, EngineError>);
+
+/// Where the model stage's finished files go ([`model_files`]).
+struct Extracted<'a> {
+    checkpoints: Option<&'a Checkpoints>,
+    /// The version each file sent to the model was read at.
+    versions: &'a HashMap<&'a str, &'a str>,
+    progress: &'a Progress,
+    context: &'a Context,
+}
+
+impl Extracted<'_> {
+    /// Join the model tasks into `results`, keeping each file's checkpoint
+    /// as soon as it is done. At the first stop or refusal the files in
+    /// flight are aborted, and the ones that had already finished are still
+    /// kept before the error is returned.
+    async fn collect(
+        &self,
+        mut tasks: tokio::task::JoinSet<Extraction>,
+        mut results: HashMap<String, extract::ModelExtraction>,
+    ) -> Result<HashMap<String, extract::ModelExtraction>, EngineError> {
+        let total = tasks.len();
+        let mut done = 0usize;
+        let mut ended: Option<EngineError> = None;
+        while let Some(joined) = tasks.join_next().await {
+            let (path, extraction) = match joined {
+                Ok(finished) => finished,
+                Err(join) if join.is_cancelled() && ended.is_some() => continue,
+                Err(join) => {
+                    return Err(EngineError::new(
+                        ErrorType::Runtime,
+                        format!("a model task ended abnormally ({join})"),
+                    ));
                 }
+            };
+            let extraction = match extraction {
+                Ok(extraction) => extraction,
+                Err(error) => {
+                    if ended.is_none() {
+                        tasks.abort_all();
+                        ended = Some(error);
+                    }
+                    continue;
+                }
+            };
+            self.progress
+                .file_finished(&path, extraction.failed_chunks > 0);
+            // Kept as soon as the file is done: a run stopped after this
+            // does not pay for the file again.
+            if let (Some(checkpoints), Some(version)) =
+                (self.checkpoints, self.versions.get(path.as_str()))
+            {
+                checkpoints
+                    .keep_extraction(&path, version, &extraction)
+                    .await;
+            }
+            if ended.is_some() {
                 continue;
             }
-        };
-        progress.file_finished(&path, extraction.failed_chunks > 0);
-        // Kept as soon as the file is done: a run stopped after this
-        // does not pay for the file again.
-        if let (Some(checkpoints), Some(version)) = (checkpoints, versions.get(path.as_str())) {
-            checkpoints
-                .keep_extraction(&path, version, &extraction)
-                .await;
+            results.insert(path, extraction);
+            done += 1;
+            if done.is_multiple_of(10) || done == total {
+                self.context.thinking(format!(
+                    "[extract] 🤖 Model extraction: {done}/{total} files"
+                ));
+            }
         }
-        if ended.is_some() {
-            continue;
+        match ended {
+            Some(error) => Err(error),
+            None => Ok(results),
         }
-        results.insert(path, extraction);
-        done += 1;
-        if done.is_multiple_of(10) || done == total {
-            context.thinking(format!(
-                "[extract] 🤖 Model extraction: {done}/{total} files"
-            ));
-        }
-    }
-    match ended {
-        Some(error) => Err(error),
-        None => Ok(results),
     }
 }
 
@@ -331,6 +363,19 @@ pub struct ModelRelations {
     /// The refusal that stopped the step ([`extract::halting`]); the
     /// relations read before it are kept.
     pub halted: Option<EngineError>,
+}
+
+/// The ids of every entity of `graph`, by name and type
+/// ([`extract::IdResolver`]).
+fn graph_resolver(graph: &Graph) -> extract::IdResolver {
+    extract::IdResolver::new(graph.nodes().map(|(id, node)| {
+        let text = |key: &str| {
+            node.get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+        };
+        (id, text("name"), text("type"))
+    }))
 }
 
 /// The model relation step: each file with two or more entities this run
@@ -351,18 +396,7 @@ pub async fn model_relations(
     progress: &Progress,
     context: &Context,
 ) -> Result<ModelRelations, EngineError> {
-    let resolver =
-        std::sync::Arc::new(extract::IdResolver::new(graph.nodes().map(|(id, node)| {
-            (
-                id,
-                node.get("name")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default(),
-                node.get("type")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default(),
-            )
-        })));
+    let resolver = graph_resolver(graph);
     let stop = context.stop_signal();
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
         options.tuning.parallel_files.max(1),
@@ -494,11 +528,12 @@ pub(crate) fn store_error(error: &StoreError) -> EngineError {
 
 /// The read files a run builds from: their text, what the parser found,
 /// and what earlier attempts extracted.
-#[derive(Clone, Copy)]
-struct ReadFiles<'a> {
-    to_read: &'a [FileToRead],
-    parsed: &'a BTreeMap<String, parse::FileExtraction>,
-    checkpoints: Option<&'a Checkpoints>,
+#[derive(Debug, Clone, Copy)]
+pub struct ReadFiles<'a> {
+    pub to_read: &'a [FileToRead],
+    pub parsed: &'a BTreeMap<String, parse::FileExtraction>,
+    /// The extraction checkpoints (#3907); `None` reads every file.
+    pub checkpoints: Option<&'a Checkpoints>,
 }
 
 /// Steps 4c onwards over the read files: the model stage, the graph's
@@ -529,19 +564,7 @@ async fn build(
     let progress = &options.progress;
     let model = options.model.as_ref();
     let modelled = match model {
-        Some(options) => {
-            model_files(
-                options,
-                source,
-                to_read,
-                parsed,
-                outcome,
-                checkpoints,
-                progress,
-                context,
-            )
-            .await?
-        }
+        Some(options) => model_files(options, source, read, outcome, progress, context).await?,
         None => HashMap::new(),
     };
     let (relations, per_file) =
@@ -801,6 +824,29 @@ async fn clone(
     Ok((scratch, cloned))
 }
 
+/// What earlier attempts of `source` already extracted (#3907), for a run
+/// with a model. A `full_rebuild` reads only what its own attempts wrote.
+async fn open_checkpoints(
+    graphs: &PgGraphStore,
+    key: GraphKey,
+    source: &Source,
+    options: &RunOptions,
+    to_read: &[FileToRead],
+) -> Option<Checkpoints> {
+    let model = options.model.as_ref()?;
+    Some(
+        Checkpoints::open(
+            graphs.pool(),
+            key,
+            &source.name,
+            &model.model_key,
+            options.full_rebuild,
+            to_read,
+        )
+        .await,
+    )
+}
+
 async fn run_started(
     graphs: &PgGraphStore,
     key: GraphKey,
@@ -863,22 +909,7 @@ async fn run_started(
     let mut outcome = outcome;
     context.checkpoint()?;
 
-    // What earlier attempts of this source already extracted (#3907). A
-    // `full_rebuild` reads only what its own attempts wrote.
-    let checkpoints = match &options.model {
-        Some(model) => Some(
-            Checkpoints::open(
-                graphs.pool(),
-                key,
-                &source.name,
-                &model.model_key,
-                options.full_rebuild,
-                &to_read,
-            )
-            .await,
-        ),
-        None => None,
-    };
+    let checkpoints = open_checkpoints(graphs, key, source, options, &to_read).await;
     let read = ReadFiles {
         to_read: &to_read,
         parsed: &parsed,

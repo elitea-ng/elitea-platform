@@ -348,7 +348,7 @@ async fn a_stopped_run_is_resumed_without_asking_about_finished_files() {
     let outcome = fx.run(&resume, &context).await.expect("the resumed run");
     assert_eq!(extracted(&calls), ["Delta"], "{outcome:?}");
     let seen = seen.lock().expect("seen").clone();
-    assert!(!seen.is_empty());
+    assert_eq!(seen.first(), Some(&(json!(2), json!(3))));
     assert!(
         seen.iter()
             .all(|(done, total)| *done == json!(2) && *total == json!(3)),

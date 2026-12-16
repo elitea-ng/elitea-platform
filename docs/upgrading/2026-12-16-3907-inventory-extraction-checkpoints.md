@@ -47,6 +47,10 @@ Error, which includes a run read as Interrupted (#3921). It starts an ordinary r
 **Run ingestion** (estimate first, never a full rebuild). The estimate still
 counts every file the run reads.
 
+The live progress (#3930) counts a file a checkpoint answered as done
+(`files_done`, out of `files_total`) without a model call; `eta_seconds` is
+paced by the files the model read. The `progress` object has no new field.
+
 **Operators.** No configuration change. The engine's database grows by the
 extraction of the files of runs that did not complete, at most for 14 days.
 Rolling back the engine image leaves the two tables in place; an older engine
