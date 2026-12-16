@@ -14,9 +14,13 @@ import { hasBackendCapability } from '@/shared/config/backendCapabilities';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 
 import { RouteError, RoutePending } from '../-ui/RouteStatus';
+import { pickParams } from '../-search/params';
 import { DeepWikiToolkit } from '@/pages/deepwiki/DeepWikiToolkit';
+import { useWikiRouteLink } from '@/pages/deepwiki/useWikiRouteLink';
 
 export const Route = createFileRoute('/_shell/deepwiki/$toolkitId')({
+  // `?page=` is the open wiki page; the heading rides in the hash (issue 3984).
+  validateSearch: pickParams('page'),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: DeepWikiToolkitRoute,
@@ -25,7 +29,8 @@ export const Route = createFileRoute('/_shell/deepwiki/$toolkitId')({
 function DeepWikiToolkitRoute(): React.JSX.Element | null {
   const { toolkitId } = Route.useParams();
   const projectId = useSelectedProjectStore((state) => state.project?.id ?? '');
+  const { link, onLinkChange } = useWikiRouteLink();
 
   if (!hasBackendCapability('deepwiki')) return null;
-  return <DeepWikiToolkit projectId={projectId} toolkitId={toolkitId} />;
+  return <DeepWikiToolkit projectId={projectId} toolkitId={toolkitId} link={link} onLinkChange={onLinkChange} />;
 }

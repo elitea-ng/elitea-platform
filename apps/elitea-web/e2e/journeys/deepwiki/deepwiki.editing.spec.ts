@@ -15,7 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { STORAGE_STATE } from '../../../playwright.config';
-import { SEEDED, objectUrl, openDeepWiki, readObject, replaceEditorText } from './helpers';
+import { SEEDED, objectUrl, openDeepWiki, readObject, replaceEditorText, treePage } from './helpers';
 
 const TOOLKIT_PATH = `/app/deepwiki/${SEEDED.readOnly.toolkitId}`;
 const BROKEN_KEY = `${SEEDED.readOnly.wikiId}/${SEEDED.readOnly.brokenPage}`;
@@ -58,7 +58,7 @@ async function ensureBrokenPage(page: Page): Promise<string> {
 
 async function openBrokenPage(page: Page): Promise<void> {
   await openDeepWiki(page, TOOLKIT_PATH);
-  await page.getByText(SEEDED.readOnly.brokenPage).click();
+  await treePage(page, SEEDED.readOnly.brokenPageId).click();
   await expect(page.getByTestId('wiki-page-reader')).toBeVisible({ timeout: 20_000 });
 }
 
@@ -107,7 +107,7 @@ test.describe('DeepWiki page editing', () => {
     const marker = `Edited by DWIKI-009 at ${Date.now()}`;
 
     await openDeepWiki(page, TOOLKIT_PATH);
-    await page.getByText(SEEDED.readOnly.page).click();
+    await treePage(page, SEEDED.readOnly.pageId).click();
     await expect(page.getByTestId('wiki-page-content').locator('h1')).toHaveText(SEEDED.readOnly.pageHeading);
 
     await page.getByTestId('wiki-page-edit').click();

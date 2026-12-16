@@ -557,6 +557,8 @@ jobs:
       - uses: ./.github/actions/eng-runner-env
         with:
           rust: "true"
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - name: Where the build directory and the supervisor's state go
         if: ${{ env.RUN_LEG == 'true' }}
         run: |

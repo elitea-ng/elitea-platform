@@ -103,7 +103,7 @@ jobs:
     timeout-minutes: 75
     services:
       postgres:
-        image: postgres:18
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -120,6 +120,8 @@ jobs:
         working-directory: services/elitea-worker-rust
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       - name: Assert the pinned toolchain
         run: |
@@ -358,7 +360,8 @@ jobs:
           wait-minutes: ${{ inputs.code-runner-producer && '20' || '0' }}
 
       # The helper starts its own disposable postgres:18 container
-      # (--pull=never; the service above already pulled the image), generates
+      # (--pull=never; the service above already pulled the image, through
+      # mirror.gcr.io, so it is tagged under the name the helper runs), generates
       # the TLS bundle for the mTLS case, and removes everything on exit. It
       # runs cargo from services/elitea-worker-rust, so it reuses this job's
       # `--features sandbox-supervisor` lib build under the pinned toolchain.
@@ -366,7 +369,10 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          docker image inspect postgres:18 > /dev/null || docker pull -q postgres:18
+          docker image inspect postgres:18 > /dev/null || {
+            docker pull -q mirror.gcr.io/library/postgres:18
+            docker tag mirror.gcr.io/library/postgres:18 postgres:18
+          }
           verification="$(docker image inspect --format '{{.Id}}' elitea-code-runner:ci-verification)"
           deno="$(docker image inspect --format '{{.Id}}' elitea-code-runner:ci-default)"
           # The lib test binary the steps above built (fresh: this compiles nothing).
@@ -496,7 +502,7 @@ jobs:
     timeout-minutes: 60
     services:
       registry:
-        image: registry:2.8.3
+        image: mirror.gcr.io/library/registry:2.8.3
         ports:
           - 5000:5000
     defaults:
@@ -504,6 +510,8 @@ jobs:
         working-directory: services/elitea-worker-rust
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       - name: Show pinned toolchain
         run: |

@@ -1,0 +1,50 @@
+name: Docker Hub through mirror.gcr.io
+description: >-
+  Points the runner's Docker daemon at mirror.gcr.io for every docker.io pull
+  (#4000). Docker Hub throttles anonymous pulls per source address, and hosted
+  runners share addresses: on 2026-12-16 every anonymous pull failed with
+  "429 too many failed login attempts" before a line of the change under test
+  ran. mirror.gcr.io is Google's public pull-through cache of Docker Hub: it
+  serves the same manifests, so a pinned digest resolves to the same bytes.
+  The daemon still falls back to Docker Hub when the mirror cannot answer.
+
+  Every job that pulls through the daemon (docker pull/run, docker compose,
+  docker build without a buildx builder, kind and its side-loaded images) runs
+  this before its first docker step (the repository gates refuse one that
+  does not). It only RELOADS the daemon (registry-mirrors is
+  one of dockerd's reloadable options), so a job's `services:` containers,
+  started before any step, keep running. Two paths cannot use a daemon
+  setting and name the mirror themselves: `services:` images (pulled before
+  this step can run) and buildx builders (`buildkitd-config-inline` on
+  docker/setup-buildx-action). docs/contributing/ci.md#docker-hub.
+
+  On eng-runner (no Docker daemon, no root) and on macOS and Windows runners it
+  does nothing.
+
+runs:
+  using: composite
+  steps:
+    - name: The Docker daemon pulls docker.io through mirror.gcr.io
+      if: runner.environment == 'github-hosted' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        conf=/etc/docker/daemon.json
+        current="$(sudo cat "$conf" 2>/dev/null || true)"
+        [ -n "$current" ] || current='{}'
+        printf '%s' "$current" \
+          | jq '.["registry-mirrors"] = ((.["registry-mirrors"] // []) + ["https://mirror.gcr.io"] | unique)' \
+          | sudo tee "${conf}.mirror" >/dev/null
+        sudo mv "${conf}.mirror" "$conf"
+        # A reload, not a restart: running containers are untouched.
+        sudo systemctl reload docker || sudo pkill -HUP -x dockerd
+        for _ in $(seq 1 30); do
+          mirrors="$(docker info --format '{{json .RegistryConfig.Mirrors}}' 2>/dev/null || true)"
+          if printf '%s' "$mirrors" | grep -q 'mirror\.gcr\.io'; then
+            echo "docker.io pulls go through ${mirrors}"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "::error::the Docker daemon did not take the mirror.gcr.io registry mirror (docker info: ${mirrors:-none})"
+        exit 1
