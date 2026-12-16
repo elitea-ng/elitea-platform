@@ -116,6 +116,51 @@ sometimes answer it for a moment). It has no post-job logout, so every job that 
 `code-runner-images`, ends with a `docker logout ghcr.io` step under `if: always()`. A new job that logs in to
 ghcr.io on a pull request should do the same. The release workflows (`publish.yml`, the nightly scans) still use `docker/login-action`.
 
+### Docker Hub
+
+CI never pulls from Docker Hub directly. It pulls Docker Hub images through `mirror.gcr.io`, Google's public
+pull-through cache of Docker Hub (#4000). Our workflows never log in to Docker Hub, and Docker Hub throttles
+anonymous pulls per source address. Hosted runners share their addresses with everyone else's jobs. On
+2026-12-16 every anonymous pull on them failed with `429 Too Many Requests: too many failed login attempts`: the
+build-once bakes, `ci-browser-session`'s `# syntax=` frontend, the `postgres:18` service containers and kind's
+node image. Nothing in the changes under test had run yet.
+
+Why `mirror.gcr.io` and not copies on ghcr.io: the mirror serves any public Docker Hub image on demand, so there is
+no copy job to keep in step with every tag and digest we use, no package to make public, and no credential. It
+serves Docker Hub's own manifests, so a pinned `@sha256:` digest resolves to the same image. The Containerfiles
+keep their plain Docker Hub names, which the release builds, Dependabot and `check-rust-toolchain.mjs` read. The
+one ghcr.io copy, the BuildKit builder image (`mirror-buildkit.yml`), stays: the builder has to start before it
+can be given a mirror.
+
+Each way a job pulls takes the mirror differently, and `scripts/ci/check-dockerhub-mirror.mjs` (run in
+`no-binaries.yml`) fails the pull request when one does not:
+
+- **`services:`, `container:` and `docker://` images** are pulled before any step runs, so they name the
+  mirror: `mirror.gcr.io/library/postgres:18` for an official image, `mirror.gcr.io/qdrant/qdrant:v1.19.2` for
+  another. In the pool-empty expression only the image changes
+  (`check-runner-routing.mjs` reads either spelling).
+- **buildx builders.** Every `docker/setup-buildx-action` step passes
+  `buildkitd-config-inline` with `[registry."docker.io"] mirrors = ["mirror.gcr.io"]`. That covers each `FROM`
+  and the `# syntax=docker/dockerfile` frontend of a build on that builder (bake, `build-push-action`, the
+  cache dance).
+- **The Docker daemon.** A job that pulls through the daemon runs `./.github/actions/dockerhub-mirror` before
+  its first docker step. That covers `docker pull`, `docker run`, `docker build` on the default builder,
+  `docker compose` (the stack files and their third-party images), kind's side-loaded images, and the repo
+  scripts that do these. The action adds `mirror.gcr.io` to the daemon's `registry-mirrors` and reloads it
+  rather than restarting it, so a job's service containers keep running. The daemon still falls back to Docker
+  Hub when the mirror does not answer. The check counts a step as a docker step when it runs docker, compose or
+  kind, uses a `docker/*` build action on the default builder or `helm/kind-action`, sets `COMPOSE_BIN`,
+  `CONTAINER_BIN` or `KIND_ENGINE` to docker, or runs a local action or a repo script that does any of these.
+- **kind.** `helm/kind-action` names its node image through the mirror, with the digest the kind release pins.
+  Bump it with the kind version.
+- **The eng-runner pool** has no Docker daemon, and its services run as processes, so no pool job pulls an
+  image. The mirror action does nothing there and on macOS and Windows runners. The pool's own images
+  (`deploy/ci-runners/values-eng-runner.yaml` and `image/Containerfile`) come from ghcr.io and
+  mcr.microsoft.com, and the check fails if one comes from Docker Hub.
+
+A new job that runs docker adds `- uses: ./.github/actions/dockerhub-mirror` after its checkout (after
+`eng-runner-env` on a routed job). A new service names its image through the mirror.
+
 ### Make `ci-gate` required (repository owner)
 
 1. Open **Settings > Rules > Rulesets** and edit the ruleset that targets `main` (or create one).
