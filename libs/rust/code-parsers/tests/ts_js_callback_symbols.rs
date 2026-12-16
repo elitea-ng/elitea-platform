@@ -3519,6 +3519,7 @@ export class ConcreteCache {
   afterSwitchLeak(): void {}
   inNamespacePing(): void {}
   afterNamespaceLeak(): void {}
+  afterNamespacePreserved(): void {}
   partialLeak(): void {}
   fullBagPing(): void {}
 }
@@ -3603,14 +3604,26 @@ export function checkSwitchFrame(tag: number, item: any) {
   item.afterSwitchLeak();
 }
 
+declare const nsLeaked: any;
+declare const nsPreserved: ConcreteCache;
+
 namespace ScopedBox {
+  const nsLeaked = new Db();
   const localCache = new ConcreteCache();
   export function runInside() {
+    nsLeaked.run();
     localCache.inNamespacePing();
   }
 }
-export function checkNamespaceLeak(localCache: any) {
-  localCache.afterNamespaceLeak();
+namespace ScopedBoxTwo {
+  const nsPreserved = new Db();
+  export function runInsideTwo() {
+    nsPreserved.run();
+  }
+}
+export function checkNamespaceLeak() {
+  nsLeaked.afterNamespaceLeak();
+  nsPreserved.afterNamespacePreserved();
 }
 
 function partialBag(flag: boolean) {
@@ -3726,6 +3739,7 @@ export function checkObjectReturns() {
         "lib.ConcreteCache.inSwitchPing",
         "lib.ConcreteCache.inSwitchFallthrough",
         "lib.ConcreteCache.inNamespacePing",
+        "lib.ConcreteCache.afterNamespacePreserved",
         "lib.ConcreteCache.fullBagPing",
     ] {
         assert!(
@@ -3736,6 +3750,8 @@ export function checkObjectReturns() {
     for leaked in [
         "lib.ConcreteCache.afterSwitchLeak",
         "lib.ConcreteCache.afterNamespaceLeak",
+        "lib.Db.afterNamespaceLeak",
+        "lib.Db.afterNamespacePreserved",
         "lib.ConcreteCache.partialLeak",
     ] {
         assert!(
@@ -3743,4 +3759,1113 @@ export function checkObjectReturns() {
             "unexpected leaked call {leaked}: {calls:#?}"
         );
     }
+}
+
+#[test]
+fn ts_variance_modifiers_and_local_type_shadowing_do_not_bind_to_imports() {
+    let types_ts = r"
+export class Db {
+  run(): void {}
+  close(): void {}
+}
+export class ConcreteCache {
+  ping(): void {}
+}
+";
+    let cases_ts = r"
+import { Db, ConcreteCache } from './types';
+declare function anything(): any;
+
+export interface OutBox<out Db> {
+  get(): Db;
+}
+export interface InBox<in Db> {
+  get(): Db;
+}
+export interface InOutBox<in out Db> {
+  get(): Db;
+}
+export class VarClass<out Db> {
+  item: Db;
+  constructor(private privItem: Db) {}
+  get(): Db {
+    return this.item;
+  }
+  go() {
+    this.item.run();
+    this.privItem.run();
+  }
+}
+export type VarObjAlias<in Db> = { make: () => Db };
+export type VarFnAlias<out Db> = () => Db;
+export const varFnVal: VarFnAlias<ConcreteCache> = () => new ConcreteCache();
+
+export async function checkVariance(
+  a: OutBox<ConcreteCache>,
+  b: InBox<ConcreteCache>,
+  c: InOutBox<ConcreteCache>,
+  d: VarClass<ConcreteCache>,
+  e: VarObjAlias<ConcreteCache>,
+  f: <out Db>() => Promise<Db>,
+) {
+  a.get().run();
+  b.get().run();
+  c.get().run();
+  d.get().run();
+  e.make().run();
+  varFnVal().run();
+  f().then((x) => x.run());
+  const awaited = await f();
+  awaited.run();
+}
+
+export function localInterfaceShadow() {
+  interface Db {
+    run(): void;
+  }
+  const d: Db = anything();
+  d.run();
+  function mk(): Db {
+    return anything();
+  }
+  const d2 = mk();
+  d2.run();
+}
+
+export function localHoistedInterfaceShadow() {
+  interface Box {
+    get(): Db;
+  }
+  interface Db {
+    run(): void;
+  }
+  const b: Box = anything();
+  const d = b.get();
+  d.run();
+}
+
+export function localTypeAliasShadow() {
+  type Db = { run(): void };
+  const mk = (): Db => anything();
+  const d = mk();
+  d.run();
+  class InnerHolder {
+    f: Db;
+    constructor(private e: Db) {}
+    go() {
+      this.f.run();
+      this.e.run();
+    }
+  }
+  return InnerHolder;
+}
+
+export function localClassAndEnumShadow(flag: boolean) {
+  if (flag) {
+    class Db {
+      run(): void {}
+    }
+    const mk = (): Db => new Db();
+    const d = mk();
+    d.run();
+  } else {
+    enum Db {
+      One,
+    }
+    const d: Db = Db.One;
+    d.run();
+  }
+}
+
+export function localParamAndArrowShadow() {
+  interface Db {
+    run(): void;
+  }
+  function take(d: Db) {
+    d.run();
+  }
+  const arr = (): Db => anything();
+  const x = arr();
+  x.run();
+  return take;
+}
+
+export namespace ShadowNs {
+  export interface Db {
+    run(): void;
+  }
+  export function g(): Db {
+    return anything();
+  }
+  export class Own {
+    d: Db;
+    constructor(private e: Db) {}
+    go() {
+      this.d.run();
+      this.e.run();
+    }
+  }
+  export function inside(d: Db) {
+    d.run();
+    const y = g();
+    y.run();
+  }
+}
+
+export function externalNsShadowCaller() {
+  const d = ShadowNs.g();
+  d.run();
+}
+
+export class ConcreteFieldWithGenericMethod {
+  db: Db;
+  own<Db>(v: Db) {
+    this.db.run();
+    v.run();
+  }
+}
+
+export function localAliasToImported() {
+  type Loader = () => Db;
+  const l: Loader = () => new Db();
+  const d = l();
+  d.run();
+}
+";
+    let error_param_ts = r"
+import { Db } from './types';
+export interface UnparsedTypeParams<@> {
+  get(): Db;
+}
+export function checkUnparsed(u: UnparsedTypeParams<any>) {
+  const d = u.get();
+  d.run();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("types.ts", types_ts),
+            ("cases.ts", cases_ts),
+            ("error_param.ts", error_param_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let cases_calls: Vec<_> = res["cases.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let db_run_callers: Vec<&str> = cases_calls
+        .iter()
+        .filter(|r| {
+            r.target_symbol == "types.Db.run" && r.target_file.as_deref() == Some("types.ts")
+        })
+        .map(|r| r.source_symbol.as_str())
+        .collect();
+    assert_eq!(
+        db_run_callers,
+        vec![
+            "cases.ConcreteFieldWithGenericMethod.own",
+            "cases.localAliasToImported",
+        ],
+        "unexpected callers bound to imported types.Db.run: {cases_calls:#?}"
+    );
+
+    let err_calls: Vec<_> = res["error_param.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert!(
+        !err_calls
+            .iter()
+            .any(|r| r.target_symbol == "types.Db.run" || r.target_symbol == "Db.run"),
+        "unparsed type_parameters list should fail closed: {err_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_generic_awaited_alias_signature_arrow_and_default_export_pins() {
+    let types_ts = r"
+export class Db {
+  run(): void {}
+}
+export class ConcreteCache {
+  ping(): void {}
+}
+";
+    let dflt_cls_ts = r"
+export default class<Db> {
+  item: Db;
+  get(): Db {
+    return this.item;
+  }
+  go() {
+    this.item.run();
+  }
+}
+";
+    let dflt_fn_ts = r"
+export default function<Db>(v: Db): Db {
+  return v;
+}
+";
+    let consumer_ts = r"
+import { Db, ConcreteCache } from './types';
+import DfltCls from './dflt_cls';
+import dfltFn from './dflt_fn';
+declare function anything(): any;
+
+export class AsyncBox<Db> {
+  async load(): Promise<Db> {
+    return anything();
+  }
+  wrapObj(): { item: Db } {
+    return anything();
+  }
+}
+export async function asyncFn<Db>(v: Promise<Db>): Promise<Db> {
+  return await v;
+}
+export function localWrap<Db>(v: Db) {
+  const q: Db = v;
+  return { q };
+}
+export type ObjAlias<Db> = { make: () => Db; item: Db };
+export type SyncFnAlias<Db> = () => Db;
+export type AsyncFnAlias<Db> = () => Promise<Db>;
+export const syncAliasVal: SyncFnAlias<ConcreteCache> = () => new ConcreteCache();
+export const asyncAliasVal: AsyncFnAlias<ConcreteCache> = async () => new ConcreteCache();
+
+export declare function declPick<Db>(v: Db): Db;
+
+export interface SigContainer {
+  meth<Db>(v: Db): Db;
+  propFn: <Db>(v: Db) => Db;
+}
+
+export const arrowPick = <Db,>(v: Db): Db => v;
+export const exprPick = function<Db>(v: Db): Db {
+  return v;
+};
+
+export class NonGenericPositive {
+  async load(): Promise<ConcreteCache> {
+    return new ConcreteCache();
+  }
+}
+
+export async function exercise(
+  ab: AsyncBox<ConcreteCache>,
+  oa: ObjAlias<ConcreteCache>,
+  sfa: SyncFnAlias<ConcreteCache>,
+  afa: AsyncFnAlias<ConcreteCache>,
+  sigs: SigContainer,
+  dc: DfltCls<ConcreteCache>,
+  inlineAsync: <Db>() => Promise<Db>,
+  pos: NonGenericPositive,
+) {
+  (await ab.load()).run();
+  (await asyncFn(Promise.resolve(new ConcreteCache()))).run();
+  ab.wrapObj().item.run();
+  const { q } = localWrap(new ConcreteCache());
+  q.run();
+  oa.make().run();
+  oa.item.run();
+  sfa().run();
+  (await afa()).run();
+  syncAliasVal().run();
+  (await asyncAliasVal()).run();
+  declPick(new ConcreteCache()).run();
+  sigs.meth(new ConcreteCache()).run();
+  sigs.propFn(new ConcreteCache()).run();
+  arrowPick(new ConcreteCache()).run();
+  exprPick(new ConcreteCache()).run();
+  dc.get().run();
+  dfltFn(new ConcreteCache()).run();
+  (await inlineAsync()).run();
+  const inlineDirect = await inlineAsync();
+  inlineDirect.run();
+  const ok = await pos.load();
+  ok.ping();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("types.ts", types_ts),
+            ("dflt_cls.ts", dflt_cls_ts),
+            ("dflt_fn.ts", dflt_fn_ts),
+            ("consumer.ts", consumer_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    for (fname, doc) in &res {
+        let leaked_db_calls: Vec<_> = doc
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && (r.target_symbol == "Db.run"
+                        || r.target_symbol == "types.Db.run"
+                        || (r.target_file.as_deref() == Some("types.ts")
+                            && r.target_symbol.contains(".Db.")))
+            })
+            .collect();
+        assert!(
+            leaked_db_calls.is_empty(),
+            "{fname}: generic parameter leaked to imported Db: {leaked_db_calls:#?}"
+        );
+    }
+    let consumer_calls: Vec<_> = res["consumer.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert!(
+        consumer_calls.iter().any(|r| {
+            r.source_symbol == "consumer.exercise"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.ConcreteCache.ping"
+        }),
+        "positive awaited ConcreteCache.ping call missing: {consumer_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_local_type_refs_merged_namespaces_class_exprs_and_table_isolation() {
+    let types_ts = r"
+export class Db { run(): void {} }
+export class Cache { run(): void {} ping(): void {} }
+";
+    let main_ts = r"
+import { Db, Cache } from './types';
+declare function anything(): any;
+
+export interface BagA { db: Db }
+export function localShadowsBagA() {
+  interface BagA { db: Cache }
+  const b: BagA = anything();
+  const { db } = b;
+  db.run();
+}
+export function outerBagAUsesDb(b: BagA) {
+  const { db } = b;
+  db.run();
+}
+
+export type AliasBagB = { db: Cache };
+export function localShadowsAliasB() {
+  type AliasBagB = { db: Db };
+  return AliasBagB;
+}
+export function outerAliasBStaysCache(b: AliasBagB) {
+  const { db } = b;
+  db.ping();
+}
+
+export function distinctLocalClasses() {
+  function first() {
+    class H { f: Db = anything(); m() { this.f.run(); } }
+    return H;
+  }
+  function second() {
+    class H { f: Cache = anything(); m() { this.f.ping(); } }
+    return H;
+  }
+  return [first, second];
+}
+
+export function unannotatedReturnsLocal() {
+  interface Db { run(): void }
+  const d: Db = anything();
+  return { d };
+}
+export function unannotatedReturnsAsserted() {
+  type Db = Cache;
+  return { d: anything() as Db };
+}
+export function callUnannotatedReturns() {
+  const { d } = unannotatedReturnsLocal();
+  d.run();
+  const a = unannotatedReturnsAsserted();
+  a.d.run();
+}
+
+export function interfaceDoesNotShadowNew() {
+  interface Db { run(): void }
+  const d = new Db();
+  d.run();
+}
+
+export function localRefsAndClassStatic() {
+  class LocalBox { static make() { return 1; } }
+  const v: LocalBox = anything();
+  LocalBox.make();
+  return v;
+}
+
+export const NamedExpr = class Db {
+  run() {}
+  m(d: Db) { d.run(); new Db().run(); }
+};
+export function returnedClassExpr() {
+  return class Db { run() {} m(d: Db) { d.run(); } };
+}
+
+export namespace Other { export class Db { run(): void {} } }
+export namespace AliasNs {
+  import Db = Other.Db;
+  export function f(d: Db) { d.run(); }
+}
+export namespace SingleNs {
+  export interface Db { run(): void }
+  export function f(d: Db) { d.run(); }
+}
+export namespace TextNs {
+  export function spaces() {}
+  export function noSpace() { spaces(); }
+}
+export function genericRef<T>(x: T): T { return x; }
+";
+    let res = parse_repo(
+        "typescript",
+        &[("types.ts", types_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["main.ts"];
+    let calls: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let bound_to_types_db: Vec<_> = calls
+        .iter()
+        .filter(|r| {
+            r.target_symbol == "types.Db.run" && r.target_file.as_deref() == Some("types.ts")
+        })
+        .map(|r| r.source_symbol.as_str())
+        .collect();
+    assert_eq!(
+        bound_to_types_db,
+        vec![
+            "main.outerBagAUsesDb",
+            "main.distinctLocalClasses.first.H.m",
+            "main.interfaceDoesNotShadowNew",
+        ],
+        "unexpected calls bound to types.Db.run: {calls:#?}"
+    );
+    assert!(calls.iter().any(|r| {
+        r.source_symbol == "main.outerAliasBStaysCache"
+            && r.target_symbol == "types.Cache.ping"
+            && r.target_file.as_deref() == Some("types.ts")
+    }));
+    assert!(calls.iter().any(|r| {
+        r.source_symbol == "main.distinctLocalClasses.second.H.m"
+            && r.target_symbol == "types.Cache.ping"
+            && r.target_file.as_deref() == Some("types.ts")
+    }));
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.localRefsAndClassStatic"
+                && r.target_symbol == "main.localRefsAndClassStatic.LocalBox.make"
+        }),
+        "removed local container call must not resolve cross-scope: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.localRefsAndClassStatic"
+                && r.target_symbol == "LocalBox.make"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "local container call should remain unlinked and marked local: {calls:#?}"
+    );
+    assert!(calls.iter().any(|r| {
+        r.source_symbol == "main.TextNs.noSpace" && r.target_symbol == "main.TextNs.spaces"
+    }));
+    let local_ref = doc.relationships.iter().find(|r| {
+        r.relationship_type == RelationshipType::References
+            && r.source_symbol == "main.localRefsAndClassStatic"
+            && leaf_name(&r.target_symbol) == "LocalBox"
+    });
+    assert!(
+        local_ref.is_some_and(|r| r.annotations.get("local").is_none()),
+        "{local_ref:#?}"
+    );
+    let tparam_ref = doc.relationships.iter().find(|r| {
+        r.relationship_type == RelationshipType::References
+            && r.source_symbol == "main.genericRef"
+            && r.target_symbol == "T"
+    });
+    assert!(
+        tparam_ref.is_some_and(|r| r.annotations.get("local") == Some(&json!(true))),
+        "{tparam_ref:#?}"
+    );
+}
+
+#[test]
+fn ts_variance_comments_error_recovery_and_scope_pins() {
+    let types_ts = r"
+export class Db { run(): void {} }
+export class Cache { ping(): void {} }
+";
+    let ok_ts = r"
+import { Db, Cache } from './types';
+declare function anything(): any;
+
+export class WithComment<
+  // heading
+  in /* Db */ out
+  T,
+> {
+  e: Db = anything();
+  m() { this.e.run(); }
+}
+export class NamedOut<out out> {
+  e: Db = anything();
+  m() { this.e.run(); }
+}
+export interface ObjWrap<Db> {
+  make(): { item: Db; cache: Cache };
+}
+export function useWrap(w: ObjWrap<Cache>, xs: Db[], asBox: any) {
+  const { item, cache } = w.make();
+  item.run();
+  cache.ping();
+  for (const x of xs) { x.run(); }
+  const localXs: Db[] = [];
+  for (const y of localXs) { y.run(); }
+  const m = new Map<string, Db>();
+  m.get('k')!.run();
+  const castVar = asBox as Db;
+  castVar.run();
+  (asBox as Db).run();
+}
+export function sw(x: number) {
+  switch (x) {
+    case 1: const d: Db = anything(); d.run(); break;
+    case 2: interface Db { run(): void }
+  }
+}
+export function nsRoot() {
+  let r: unknown;
+  namespace types { export interface Db { run(): void } }
+  const d: types.Db = anything();
+  d.run();
+  return r;
+}
+export type F = () => Db;
+export function blockAliasRestore() {
+  { type F = () => Cache; const x: F = () => anything(); const c = x(); c.ping(); }
+  const f: F = () => anything();
+  const d = f();
+  d.run();
+}
+export function hoistedAliasNotOuter() {
+  const f: F = () => anything();
+  const d = f();
+  d.run();
+  type F = () => Cache;
+}
+";
+    let err_ts = r"
+import { Db } from './types';
+declare function anything(): any;
+export interface LocalOk { run(): void }
+export interface BadOverload {
+  <T extends A<B>, U extends C<D>>(x: T): U;
+  <T, U = (x: unknown) => void>(y: T): U;
+  broken<T>(x: );
+}
+export function afterError(a: LocalOk, b: Db) {
+  a.run();
+  b.run();
+}
+export class BadHeader {
+  bad<in>(d: Db) { d.run(); }
+  good(d: Db) { d.run(); }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("types.ts", types_ts), ("ok.ts", ok_ts), ("err.ts", err_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let ok_calls: Vec<_> = res["ok.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    for expected in [
+        "ok.WithComment.m",
+        "ok.NamedOut.m",
+        "ok.useWrap",
+        "ok.blockAliasRestore",
+    ] {
+        assert!(
+            ok_calls.iter().any(|r| {
+                r.source_symbol == expected
+                    && r.target_symbol == "types.Db.run"
+                    && r.target_file.as_deref() == Some("types.ts")
+            }),
+            "expected positive types.Db.run in {expected}: {ok_calls:#?}"
+        );
+    }
+    assert!(ok_calls.iter().any(|r| {
+        r.source_symbol == "ok.useWrap"
+            && r.target_symbol == "types.Cache.ping"
+            && r.target_file.as_deref() == Some("types.ts")
+    }));
+    assert!(ok_calls.iter().any(|r| {
+        r.source_symbol == "ok.blockAliasRestore"
+            && r.target_symbol == "types.Cache.ping"
+            && r.target_file.as_deref() == Some("types.ts")
+    }));
+    assert!(
+        !ok_calls.iter().any(|r| {
+            matches!(
+                r.source_symbol.as_str(),
+                "ok.sw" | "ok.nsRoot" | "ok.hoistedAliasNotOuter"
+            ) && r.target_symbol == "types.Db.run"
+        }),
+        "{ok_calls:#?}"
+    );
+    assert!(
+        !ok_calls
+            .iter()
+            .any(|r| { r.source_symbol == "ok.useWrap" && r.target_symbol == "types.Db.ping" }),
+        "{ok_calls:#?}"
+    );
+
+    let err_calls: Vec<_> = res["err.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert!(
+        err_calls.iter().any(|r| {
+            r.source_symbol == "err.afterError" && r.target_symbol == "err.LocalOk.run"
+        }),
+        "{err_calls:#?}"
+    );
+    assert!(
+        err_calls.iter().any(|r| {
+            r.source_symbol == "err.BadHeader.good"
+                && r.target_symbol == "types.Db.run"
+                && r.target_file.as_deref() == Some("types.ts")
+        }),
+        "{err_calls:#?}"
+    );
+    assert!(
+        !err_calls.iter().any(|r| {
+            r.source_symbol == "err.BadHeader.bad" && r.target_symbol == "types.Db.run"
+        }),
+        "{err_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_local_container_shadowing_and_static_instance_class_call_guards() {
+    let db_ts = r"
+export class Db {
+  static run(): void {}
+  run(): void {}
+}
+export class Item {
+  make(): void {}
+  get label(): string { return 'x'; }
+  static build(): void {}
+}
+export function go(): void {}
+";
+    let main_ts = r"
+import { Db, Item, go } from './db';
+
+export class Top { static go(): void {} }
+export class Inner { static go(): void {} }
+
+export function innerBlockDoesNotLeakContainer() {
+  {
+    class Top { static go(): void {} }
+  }
+  Top.go();
+}
+
+export function defaultParamDoesNotSeeBodyContainer(x = Top.go()) {
+  class Top { static go(): void {} }
+  return x;
+}
+
+class BoxOwner {
+  m() { Inner.go(); }
+}
+namespace BoxOwner {
+  export class Inner { static go(): void {} }
+}
+
+export namespace NsShadowsImport {
+  class Db { static run(): void {} }
+  export function helper() {}
+  export function runAll() {
+    Db.run();
+    const d = new Db();
+    d.run();
+    helper();
+  }
+}
+
+export function missingStaticStaysLocal() {
+  class LocalOnly { static ok(): void {} }
+  LocalOnly.go();
+  Top.missing();
+}
+
+export function sameFileClassMemberCalls() {
+  Item.make();
+  Item.label();
+  Item.build();
+  const it = new Item();
+  it.make();
+}
+
+export function returnedClassExprOwnName() {
+  return class Top {
+    m() { Top.go(); }
+  };
+}
+
+export const assignedClassExprOwnName = class Top {
+  m() { Top.go(); }
+};
+
+export function useOtherTop() {
+  return [go, BoxOwner];
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("db.ts", db_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let calls: Vec<_> = res["main.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.innerBlockDoesNotLeakContainer"
+                && r.target_symbol == "main.Top.go"
+                && r.target_file.is_none()
+        }),
+        "outer call must resolve to module Top.go: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.defaultParamDoesNotSeeBodyContainer"
+                && r.target_symbol == "main.Top.go"
+                && r.target_file.is_none()
+        }),
+        "default param must resolve to module Top.go: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.BoxOwner.m"
+                && r.target_symbol == "main.Inner.go"
+                && r.target_file.is_none()
+        }),
+        "class merged with namespace must resolve Inner.go to module Inner.go: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_file.as_deref() == Some("db.ts")
+        }),
+        "namespace class must shadow imported Db: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_symbol == "main.NsShadowsImport.helper"
+        }),
+        "bare namespace-internal call must still resolve: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_symbol == "Db.run"
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "namespace-shadowed Db.run should be marked local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.missingStaticStaysLocal"
+                && r.target_symbol == "LocalOnly.go"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "missing static on local class must be marked local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.missingStaticStaysLocal"
+                && r.target_symbol == "Top.missing"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "missing static on file-top class must be marked local: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_file.as_deref() == Some("db.ts")
+                && (r.target_symbol == "db.Item.make"
+                    && r.annotations.get("receiver") == Some(&json!("name"))
+                    && r.annotations.get("receiver_name") == Some(&json!("Item")))
+        }),
+        "instance method called on imported class must not link: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "Item.make"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "Item.label"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "instance method and getter called on class must be marked local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "db.Item.build"
+                && r.target_file.as_deref() == Some("db.ts")
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "db.Item.make"
+                && r.target_file.as_deref() == Some("db.ts")
+                && r.annotations.get("receiver_name") == Some(&json!("it"))
+        }),
+        "static class call and instance call via new must still resolve: {calls:#?}"
+    );
+    for expr_src in ["main.returnedClassExprOwnName.m", "main.m"] {
+        assert!(
+            !calls
+                .iter()
+                .any(|r| r.source_symbol == expr_src && r.target_symbol == "main.Top.go"),
+            "class expression own name {expr_src} leaked to module Top.go: {calls:#?}"
+        );
+        assert!(
+            calls.iter().any(|r| {
+                r.source_symbol == expr_src
+                    && r.target_symbol == "Top.go"
+                    && r.annotations.get("local") == Some(&json!(true))
+            }),
+            "class expression own name call {expr_src} must be marked local: {calls:#?}"
+        );
+    }
+}
+
+#[test]
+fn ts_error_recovery_module_block_preserves_following_calls() {
+    let worker_ts = r"
+export class Worker {
+  step1(): void {}
+  step2(): void {}
+  step3(): void {}
+}
+export function helperA(): void {}
+export function helperB(): void {}
+";
+    let main_ts = r"
+import { Worker, helperA, helperB } from './worker';
+export interface RecoveredBroken {
+  validProp: Worker;
+  syntaxError(a: );
+}
+export function runAfterError(w: Worker) {
+  w.step1();
+  w.step2();
+  w.step3();
+  helperA();
+  helperB();
+  w.step1();
+  w.step2();
+  w.step3();
+  helperA();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("worker.ts", worker_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let resolved_after_err = res["main.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "main.runAfterError"
+                && r.target_file.as_deref() == Some("worker.ts")
+        })
+        .count();
+    assert_eq!(resolved_after_err, 9, "{:#?}", res["main.ts"].relationships);
+}
+
+#[test]
+fn ts_type_param_header_scan_comma_bounds_unclosed_and_modifier_pins() {
+    let types_ts = r"
+export class Bound { work(): void {} }
+export class OuterDefault { work(): void {} }
+export class U { work(): void {} }
+export class Good { work(): void {} }
+";
+    let main_ts = r"
+import { Bound, OuterDefault, U, Good } from './types';
+
+export function commaReset<T extends Bound, U>(x: U, y: Bound): Bound {
+  x.work();
+  y.work();
+  return y;
+}
+
+export function boundAndDefault<T extends Bound = OuterDefault>(a: Bound, b: OuterDefault) {
+  a.work();
+  b.work();
+}
+
+export function missingCloseAngle<Good(x: Good) {
+  x.work();
+}
+
+export function afterMissingClose(g: Good) {
+  g.work();
+}
+
+export class ModifiersOnly<in out T, const U> {
+  m(u: U, g: Good) {
+    u.work();
+    g.work();
+  }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("types.ts", types_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["main.ts"];
+    let calls: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let type_refs: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::References)
+        .collect();
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.commaReset"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Bound.work"
+        }),
+        "Bound in commaReset must still resolve: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.commaReset"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.U.work"
+        }),
+        "U after comma in type param list must remain shadowed: {calls:#?}"
+    );
+    assert!(
+        type_refs.iter().any(|r| {
+            r.source_symbol == "main.boundAndDefault"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Bound"
+        }) && type_refs.iter().any(|r| {
+            r.source_symbol == "main.boundAndDefault"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.OuterDefault"
+        }),
+        "bounds and defaults must still emit external references: {type_refs:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.missingCloseAngle"
+                && r.target_file.as_deref() == Some("types.ts")
+        }),
+        "unclosed header must poison bindings in that declaration: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.afterMissingClose"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Good.work"
+        }),
+        "unclosed header poison must not leak to following declarations: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.ModifiersOnly.m" && r.target_symbol == "types.U.work"
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "main.ModifiersOnly.m" && r.target_symbol == "types.Good.work"
+        }),
+        "variance and const modifiers must still bind U as type param: {calls:#?}"
+    );
+}
+
+#[test]
+fn ts_reopened_namespace_scales_linearly() {
+    fn make_reopened(n: usize) -> String {
+        use std::fmt::Write;
+        let mut s = String::new();
+        for i in 0..n {
+            let _ = writeln!(
+                s,
+                "export namespace Big {{ export type T{i} = number; export function f{i}(): T{i} {{ return {i}; }} }}"
+            );
+        }
+        s
+    }
+
+    let small = make_reopened(1_000);
+    let large = make_reopened(4_000);
+
+    let t0 = Instant::now();
+    let r_small = parse_repo("typescript", &[("big.ts", &small)], ParseOptions::ekg_v2());
+    let d_small = t0.elapsed().as_micros().max(1);
+
+    let t1 = Instant::now();
+    let r_large = parse_repo("typescript", &[("big.ts", &large)], ParseOptions::ekg_v2());
+    let d_large = t1.elapsed().as_micros().max(1);
+
+    assert_eq!(r_small["big.ts"].errors, Vec::<String>::new());
+    assert_eq!(r_large["big.ts"].errors, Vec::<String>::new());
+    assert!(
+        r_large["big.ts"].symbols.len() >= 12_000,
+        "expected symbols for 4k reopened namespace blocks"
+    );
+    let ratio_4x_x100 = (d_large * 100) / d_small;
+    let max_ratio = if cfg!(not(debug_assertions)) {
+        750
+    } else {
+        950
+    };
+    assert!(
+        ratio_4x_x100 < max_ratio,
+        "reopened namespace scaling superlinear: 1k={d_small}us 4k={d_large}us (ratio={ratio_4x_x100})"
+    );
 }

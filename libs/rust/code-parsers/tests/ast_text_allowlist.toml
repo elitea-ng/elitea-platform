@@ -7034,15 +7034,6 @@ test = "non_ascii_text_is_sliced_by_byte_offsets"
 
 [[allow]]
 file = "typescript/relations.rs"
-fn = "is_type_parameter"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `typescript/relations.rs::is_type_parameter`."
-test = "only_bare_enum_members_and_first_declarators_are_symbols"
-
-[[allow]]
-file = "typescript/relations.rs"
 fn = "push"
 pattern = "contains"
 max_hits = 1

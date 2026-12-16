@@ -5,16 +5,16 @@
  * owner cannot be removed) left the row where it was and said nothing, which
  * reads as a broken button. The server explains the refusal in its flat
  * `{"error": "..."}` body; that sentence is shown, with a plain fallback for a
- * failure it did not explain.
+ * failure it did not explain. It is the shared `ErrorToast`, so it sits at the
+ * top centre with the other error toasts, clear of the composer (issue 3911),
+ * and carries the failed request's support reference.
  */
 import { useCallback, useState } from 'react';
-
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 export interface ParticipantRemoveError {
   readonly message: string | undefined;
@@ -34,11 +34,5 @@ export function useParticipantRemoveError(): ParticipantRemoveError {
 }
 
 export function ParticipantRemoveErrorSnackbar({ state }: { readonly state: ParticipantRemoveError }): React.JSX.Element {
-  return (
-    <Snackbar open={state.message !== undefined} autoHideDuration={6000} onClose={state.dismiss} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-      <Alert severity="error" variant="filled" onClose={state.dismiss}>
-        {state.message}
-      </Alert>
-    </Snackbar>
-  );
+  return <ErrorToast message={state.message} onClose={state.dismiss} testId="chat-participant-remove-error" />;
 }
