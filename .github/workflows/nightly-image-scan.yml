@@ -115,6 +115,8 @@ jobs:
       IMAGE_REF: ghcr.io/${{ github.repository_owner }}/${{ matrix.image.name }}:latest
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       - name: Log in to GHCR
         uses: docker/login-action@v4

@@ -410,6 +410,12 @@ jobs:
           # The builder image from the org's own mirror (mirror-buildkit.yml), by
           # digest: no anonymous Docker Hub pull per job.
           driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+          # Every docker.io pull the builder makes (each FROM, the # syntax=
+          # frontend) goes through mirror.gcr.io, not anonymous Docker Hub
+          # (#4000).
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
@@ -635,6 +641,8 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.new_release_git_tag }}
           persist-credentials: false
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
@@ -829,6 +837,12 @@ jobs:
           # The builder image from the org's own mirror (mirror-buildkit.yml), by
           # digest: no anonymous Docker Hub pull per job.
           driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+          # Every docker.io pull the builder makes (each FROM, the # syntax=
+          # frontend) goes through mirror.gcr.io, not anonymous Docker Hub
+          # (#4000).
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
