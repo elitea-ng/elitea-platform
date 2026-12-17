@@ -14,12 +14,18 @@
  * `features/settings/api/ai-configuration/api.ts` is the pattern.
  */
 import {
+  cancelDeepWikiInvocation,
   getDeepWikiInvocation,
   invokeDeepWikiTool,
 } from '@/shared/api/generated/deepwiki/deepwiki';
+import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { t } from '@/shared/i18n';
 import { invocationIdFrom } from '@/entities/provider-run';
 import type { ChatInvocationPoll, ChatInvokeInput } from '@/features/wiki-chat';
+
+/** elitea-main's refusal of a tool-level model outside the catalogue (providerhost/material). */
+const MODEL_REFUSAL = /^model not available/i;
 
 /** What the drawer knows about the toolkit it is asking. */
 export interface WikiChatTarget {
@@ -50,6 +56,12 @@ export interface WikiChatTarget {
    * server for the client to name here, so there is no identifier to send.
    */
   readonly attachments?: readonly { readonly name: string; readonly content: string }[] | undefined;
+  /**
+   * The model the reader chose for the next question (issue 3990); absent or
+   * '' for the toolkit's own. elitea-main admits it only when it is in the
+   * project's model catalogue, and names it in the engine's callback block.
+   */
+  readonly llmModel?: string | undefined;
 }
 
 /**
@@ -72,7 +84,9 @@ export function requireLlmModel(settings: Readonly<Record<string, unknown>>): st
 
 /** The provider's invocation envelope for one question. */
 export function buildInvokeRequest(target: WikiChatTarget, input: ChatInvokeInput) {
-  const llmModel = requireLlmModel(target.settings);
+  // A chosen model needs no toolkit model behind it; with none chosen, the
+  // toolkit's is required as before.
+  const llmModel = target.llmModel ? target.llmModel : requireLlmModel(target.settings);
   const maxTokens = target.settings['max_tokens'] ?? target.settings['toolkit_configuration_max_tokens'];
 
   return {
@@ -149,17 +163,37 @@ export async function startWikiChat(
   input: ChatInvokeInput,
   conversationKey?: string,
 ): Promise<string> {
-  const response = await invokeDeepWikiTool(
-    target.projectId,
-    target.toolkitName,
-    input.toolName,
-    buildInvokeRequest(target, input),
-    conversationKey ? { headers: wikiChatHeaders(target, conversationKey) } : undefined,
-  );
+  let response: unknown;
+  try {
+    response = await invokeDeepWikiTool(
+      target.projectId,
+      target.toolkitName,
+      input.toolName,
+      buildInvokeRequest(target, input),
+      conversationKey ? { headers: wikiChatHeaders(target, conversationKey) } : undefined,
+    );
+  } catch (error) {
+    // A chosen model outside the project's catalogue (issue 3990): say what
+    // to do rather than the server's diagnostic.
+    if (MODEL_REFUSAL.test(serverErrorOf(error) ?? '')) {
+      throw new Error(
+        t(
+          'widgets.deepwiki.chat.modelRefused',
+          'The chosen model is not available in this project. Choose another model, or use the toolkit default.',
+        ),
+      );
+    }
+    throw error;
+  }
   return invocationIdFrom(
     unwrapBody(response),
     'The provider accepted the question but returned no invocation to follow.',
   );
+}
+
+/** Stop one running invocation (the composer's Stop, issue 3990). */
+export async function cancelWikiChat(target: WikiChatTarget, toolName: string, invocationId: string): Promise<void> {
+  await cancelDeepWikiInvocation(target.projectId, target.toolkitName, toolName, invocationId);
 }
 
 /** Poll one invocation. */

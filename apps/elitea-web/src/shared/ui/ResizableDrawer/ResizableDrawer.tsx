@@ -31,7 +31,7 @@
  * The header is `ResizableDrawerHeader`, composed by the screen as the first
  * child, as `GridTableHeader` is in `GridTable`.
  */
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
@@ -69,6 +69,11 @@ interface ResizableWidthProps {
   readonly initialWidth: number;
   readonly minWidth: number;
   readonly maxWidth: number;
+  /**
+   * The width as the user leaves it, in px: a screen that keeps the panel's
+   * strip clear beside it (the DeepWiki docked chat) follows the drag.
+   */
+  readonly onWidthChange?: ((width: number) => void) | undefined;
   readonly width?: never;
 }
 
@@ -78,6 +83,7 @@ interface FixedWidthProps {
   readonly initialWidth?: never;
   readonly minWidth?: never;
   readonly maxWidth?: never;
+  readonly onWidthChange?: never;
 }
 
 export type ResizableDrawerProps = ResizableDrawerBaseProps & (ResizableWidthProps | FixedWidthProps);
@@ -102,6 +108,7 @@ function DraggableDrawer({
   initialWidth,
   minWidth,
   maxWidth,
+  onWidthChange,
   children,
   ...shell
 }: ResizableDrawerBaseProps & ResizableWidthProps) {
@@ -110,6 +117,9 @@ function DraggableDrawer({
     minWidth,
     maxWidth,
   });
+  useEffect(() => {
+    onWidthChange?.(width);
+  }, [onWidthChange, width]);
 
   return (
     <DrawerShell {...shell} width={width} isResizing={isResizing}>

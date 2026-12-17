@@ -87,6 +87,7 @@ import { Route as ShellAppsTabAppIdRouteImport } from './routes/_shell/apps/$tab
 import { Route as ShellAppsCreateAppTypeRouteImport } from './routes/_shell/apps/create.$appType'
 import { Route as ShellCredentialsTabCredential_uidRouteImport } from './routes/_shell/credentials/$tab.$credential_uid'
 import { Route as ShellCredentialsCreateCredentialCredentialTypeRouteImport } from './routes/_shell/credentials/create-credential.$credentialType'
+import { Route as ShellDeepwikiToolkitIdAskRouteImport } from './routes/_shell/deepwiki.$toolkitId_.ask'
 import { Route as ShellMarketplaceKindListingIdRouteImport } from './routes/_shell/marketplace/$kind.$listingId'
 import { Route as ShellMcpsTabMcpIdRouteImport } from './routes/_shell/mcps/$tab.$mcpId'
 import { Route as ShellMcpsCreateMcpTypeRouteImport } from './routes/_shell/mcps/create.$mcpType'
@@ -513,6 +514,12 @@ const ShellCredentialsCreateCredentialCredentialTypeRoute =
     path: '/$credentialType',
     getParentRoute: () => ShellCredentialsCreateCredentialRoute,
   } as any)
+const ShellDeepwikiToolkitIdAskRoute =
+  ShellDeepwikiToolkitIdAskRouteImport.update({
+    id: '/deepwiki/$toolkitId_/ask',
+    path: '/deepwiki/$toolkitId/ask',
+    getParentRoute: () => ShellRouteRoute,
+  } as any)
 const ShellMarketplaceKindListingIdRoute =
   ShellMarketplaceKindListingIdRouteImport.update({
     id: '/marketplace/$kind/$listingId',
@@ -703,6 +710,7 @@ export interface FileRoutesByFullPath {
   '/apps/create/$appType': typeof ShellAppsCreateAppTypeRoute
   '/credentials/$tab/$credential_uid': typeof ShellCredentialsTabCredential_uidRoute
   '/credentials/create-credential/$credentialType': typeof ShellCredentialsCreateCredentialCredentialTypeRoute
+  '/deepwiki/$toolkitId/ask': typeof ShellDeepwikiToolkitIdAskRoute
   '/marketplace/$kind/$listingId': typeof ShellMarketplaceKindListingIdRoute
   '/mcps/$tab/$mcpId': typeof ShellMcpsTabMcpIdRoute
   '/mcps/create/$mcpType': typeof ShellMcpsCreateMcpTypeRoute
@@ -800,6 +808,7 @@ export interface FileRoutesByTo {
   '/apps/create/$appType': typeof ShellAppsCreateAppTypeRoute
   '/credentials/$tab/$credential_uid': typeof ShellCredentialsTabCredential_uidRoute
   '/credentials/create-credential/$credentialType': typeof ShellCredentialsCreateCredentialCredentialTypeRoute
+  '/deepwiki/$toolkitId/ask': typeof ShellDeepwikiToolkitIdAskRoute
   '/marketplace/$kind/$listingId': typeof ShellMarketplaceKindListingIdRoute
   '/mcps/$tab/$mcpId': typeof ShellMcpsTabMcpIdRoute
   '/mcps/create/$mcpType': typeof ShellMcpsCreateMcpTypeRoute
@@ -900,6 +909,7 @@ export interface FileRoutesById {
   '/_shell/apps/create/$appType': typeof ShellAppsCreateAppTypeRoute
   '/_shell/credentials/$tab/$credential_uid': typeof ShellCredentialsTabCredential_uidRoute
   '/_shell/credentials/create-credential/$credentialType': typeof ShellCredentialsCreateCredentialCredentialTypeRoute
+  '/_shell/deepwiki/$toolkitId_/ask': typeof ShellDeepwikiToolkitIdAskRoute
   '/_shell/marketplace/$kind/$listingId': typeof ShellMarketplaceKindListingIdRoute
   '/_shell/mcps/$tab/$mcpId': typeof ShellMcpsTabMcpIdRoute
   '/_shell/mcps/create/$mcpType': typeof ShellMcpsCreateMcpTypeRoute
@@ -1000,6 +1010,7 @@ export interface FileRouteTypes {
     | '/apps/create/$appType'
     | '/credentials/$tab/$credential_uid'
     | '/credentials/create-credential/$credentialType'
+    | '/deepwiki/$toolkitId/ask'
     | '/marketplace/$kind/$listingId'
     | '/mcps/$tab/$mcpId'
     | '/mcps/create/$mcpType'
@@ -1097,6 +1108,7 @@ export interface FileRouteTypes {
     | '/apps/create/$appType'
     | '/credentials/$tab/$credential_uid'
     | '/credentials/create-credential/$credentialType'
+    | '/deepwiki/$toolkitId/ask'
     | '/marketplace/$kind/$listingId'
     | '/mcps/$tab/$mcpId'
     | '/mcps/create/$mcpType'
@@ -1196,6 +1208,7 @@ export interface FileRouteTypes {
     | '/_shell/apps/create/$appType'
     | '/_shell/credentials/$tab/$credential_uid'
     | '/_shell/credentials/create-credential/$credentialType'
+    | '/_shell/deepwiki/$toolkitId_/ask'
     | '/_shell/marketplace/$kind/$listingId'
     | '/_shell/mcps/$tab/$mcpId'
     | '/_shell/mcps/create/$mcpType'
@@ -1772,6 +1785,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellCredentialsCreateCredentialCredentialTypeRouteImport
       parentRoute: typeof ShellCredentialsCreateCredentialRoute
     }
+    '/_shell/deepwiki/$toolkitId_/ask': {
+      id: '/_shell/deepwiki/$toolkitId_/ask'
+      path: '/deepwiki/$toolkitId/ask'
+      fullPath: '/deepwiki/$toolkitId/ask'
+      preLoaderRoute: typeof ShellDeepwikiToolkitIdAskRouteImport
+      parentRoute: typeof ShellRouteRoute
+    }
     '/_shell/marketplace/$kind/$listingId': {
       id: '/_shell/marketplace/$kind/$listingId'
       path: '/marketplace/$kind/$listingId'
@@ -2246,6 +2266,7 @@ interface ShellRouteRouteChildren {
   ShellSkillsIndexRoute: typeof ShellSkillsIndexRoute
   ShellToolkitsIndexRoute: typeof ShellToolkitsIndexRoute
   ShellWorkspacesIndexRoute: typeof ShellWorkspacesIndexRoute
+  ShellDeepwikiToolkitIdAskRoute: typeof ShellDeepwikiToolkitIdAskRoute
   ShellMarketplaceKindListingIdRoute: typeof ShellMarketplaceKindListingIdRoute
   ShellUserPublicAgentsAgentIdRoute: typeof ShellUserPublicAgentsAgentIdRouteWithChildren
   ShellUserPublicAppsAppIdRoute: typeof ShellUserPublicAppsAppIdRoute
@@ -2297,6 +2318,7 @@ const ShellRouteRouteChildren: ShellRouteRouteChildren = {
   ShellSkillsIndexRoute: ShellSkillsIndexRoute,
   ShellToolkitsIndexRoute: ShellToolkitsIndexRoute,
   ShellWorkspacesIndexRoute: ShellWorkspacesIndexRoute,
+  ShellDeepwikiToolkitIdAskRoute: ShellDeepwikiToolkitIdAskRoute,
   ShellMarketplaceKindListingIdRoute: ShellMarketplaceKindListingIdRoute,
   ShellUserPublicAgentsAgentIdRoute:
     ShellUserPublicAgentsAgentIdRouteWithChildren,
