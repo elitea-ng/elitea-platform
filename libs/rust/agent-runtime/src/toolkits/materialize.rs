@@ -208,6 +208,9 @@ pub enum LeftOutReason {
     /// A governed run refused the toolkit: no credential adapter governs its
     /// type (#1120).
     ToolkitNotGovernable,
+    /// Main left the toolkit out: its credential was deleted or is not
+    /// shared with the person running the turn (#4028).
+    CredentialUnavailable,
 }
 
 impl LeftOutReason {
@@ -221,6 +224,7 @@ impl LeftOutReason {
             Self::ToolNotServed => "unsupported_tool_selection",
             Self::ToolBlockedByPolicy => "tool_blocked_by_policy",
             Self::ToolkitNotGovernable => "toolkit_not_governable",
+            Self::CredentialUnavailable => super::snapshot::CREDENTIAL_UNAVAILABLE_CODE,
         }
     }
 }
@@ -254,6 +258,10 @@ impl LeftOutToolkit {
             ToolkitSkip::Setting(UnsupportedSetting::ToolkitNotGovernable) => (
                 LeftOutReason::ToolkitNotGovernable,
                 UnsupportedSetting::ToolkitNotGovernable.reason(),
+            ),
+            ToolkitSkip::Setting(UnsupportedSetting::CredentialUnavailable) => (
+                LeftOutReason::CredentialUnavailable,
+                UnsupportedSetting::CredentialUnavailable.reason(),
             ),
             ToolkitSkip::Setting(setting) => (LeftOutReason::UnsupportedSetting, setting.reason()),
             ToolkitSkip::UnsupportedFamily {
@@ -460,13 +468,17 @@ pub fn left_out_toolkits_notice_text(left_out: &[LeftOutToolkit]) -> Option<Stri
                 toolkit.toolkit_name, tool, toolkit.toolkit_type, toolkit.reason
             ));
         } else {
-            let state = if toolkit.cause == LeftOutReason::FamilyNotPortedIndexToolsKept {
-                "only partly enabled"
-            } else {
-                "not enabled"
+            // #4028: a deleted credential is the user's to fix, not this
+            // worker's limitation, so the line does not blame the worker.
+            let state = match toolkit.cause {
+                LeftOutReason::FamilyNotPortedIndexToolsKept => {
+                    "is only partly enabled on this worker"
+                }
+                LeftOutReason::CredentialUnavailable => "is not available",
+                _ => "is not enabled on this worker",
             };
             toolkits.push(format!(
-                "toolkit '{}' ({}) is {state} on this worker: {}",
+                "toolkit '{}' ({}) {state}: {}",
                 toolkit.toolkit_name, toolkit.toolkit_type, toolkit.reason
             ));
         }
@@ -751,6 +763,22 @@ async fn materialize_all(
     }
     let mut toolsets = Vec::new();
     let mut delegated_authorization = DelegatedAuthorizationCatalog::default();
+    // #4028: Main left these out at admission (their credential is gone).
+    // Nothing is built for them; the run names them, as a toolkit refused
+    // for a missing credential here would be.
+    for reference in snapshot.left_out() {
+        tracing::warn!(
+            event = "agent_toolkit_refused",
+            reason_code = super::snapshot::CREDENTIAL_UNAVAILABLE_CODE,
+            toolkit_type = reference.tool_type(),
+            toolkit_id = reference.tool_id(),
+            "agent toolkit credential is unavailable; the toolkit was left out"
+        );
+        on_refused(
+            reference,
+            ToolkitSkip::Setting(UnsupportedSetting::CredentialUnavailable),
+        );
+    }
     for reference in snapshot
         .iter()
         .filter(|reference| reference.kind() == FrozenToolKind::Configured)
@@ -3082,6 +3110,100 @@ mod materialize_matrix_tests {
             error.refusal_reason(),
             Some(UnsupportedSetting::VerifySslDisabled.reason())
         );
+    }
+
+    /// #4028: Main leaves a toolkit whose credential was deleted out of the
+    /// frozen snapshot, marked with `unavailable_reason`. It is never built
+    /// (an MCP one included), the ordinary and the nested paths name it, the
+    /// other toolkits are unaffected, and a strict caller refuses it.
+    #[tokio::test]
+    async fn a_toolkit_main_left_out_for_its_credential_is_named_never_built() {
+        use super::{
+            left_out_toolkits_notice_text, materialize_configured_toolsets_leaving_out_unusable,
+            materialize_configured_toolsets_reporting_refusals,
+            materialize_configured_toolsets_with_tokens_and_authorization,
+        };
+        use crate::toolkits::families::UnsupportedSetting;
+        let policy = policy();
+        let version = json!({"tools": [
+            {"id": 1, "type": "github", "toolkit_name": "qa5-tk14-broken", "name": "qa5-tk14-broken",
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"},
+            {"id": 2, "type": "mcp_github", "toolkit_name": "gone-mcp",
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"}
+        ]});
+        let frozen =
+            FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                .expect("snapshot");
+        assert_eq!(
+            frozen.len(),
+            0,
+            "a left-out toolkit is never a reference to build"
+        );
+        let snapshot = frozen.apply_policy(&policy);
+        assert_eq!(snapshot.left_out().len(), 2);
+        let reason = UnsupportedSetting::CredentialUnavailable.reason();
+
+        let materialized = materialize_configured_toolsets_reporting_refusals(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+            None,
+            IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+        )
+        .await
+        .expect("a toolkit whose credential is gone does not fail the turn");
+        assert!(materialized.toolsets.is_empty());
+        let named: Vec<_> = materialized
+            .left_out
+            .iter()
+            .map(|toolkit| {
+                (
+                    toolkit.toolkit_name(),
+                    toolkit.toolkit_type(),
+                    toolkit.reason(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("qa5-tk14-broken", "github", reason),
+                ("gone-mcp", "mcp_github", reason)
+            ]
+        );
+        let notice = left_out_toolkits_notice_text(&materialized.left_out).expect("a notice");
+        assert!(notice.contains(&format!(
+            "toolkit 'qa5-tk14-broken' (github) is not available: {reason}"
+        )));
+        assert!(
+            materialized
+                .left_out
+                .iter()
+                .all(|toolkit| toolkit.reason_code() == "toolkit.credential_unavailable")
+        );
+
+        let nested = materialize_configured_toolsets_leaving_out_unusable(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+            None,
+            IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+            None,
+        )
+        .await
+        .expect("a nested build leaves it out too");
+        assert_eq!(nested.left_out.len(), 2);
+
+        let Err(error) = materialize_configured_toolsets_with_tokens_and_authorization(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+        )
+        .await
+        else {
+            panic!("a caller with no notice must not drop the toolkit silently");
+        };
+        assert_eq!(error.refusal_reason(), Some(reason));
     }
 
     /// Review C1: every key of `family_tool_catalog` reaches a family in

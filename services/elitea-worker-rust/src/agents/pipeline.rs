@@ -504,7 +504,11 @@ impl PipelineExecutionProfile {
             .map(super::graph::DirectToolSelection::alias)
             .map(|alias| (alias, invalid_direct_tool_scope as ScopeError));
         for (alias, invalid_scope) in llm_aliases.chain(direct_aliases) {
+            // #4028: a toolkit Main left out (its credential is gone) is a
+            // known alias; materialization names it and the nodes that
+            // select it handle it as any left-out toolkit.
             if alias == ASK_USER_TOOLSET_NAME
+                || snapshot.leaves_out(alias)
                 || snapshot
                     .iter()
                     .any(|reference| reference.toolkit_name() == alias)
@@ -537,6 +541,10 @@ impl PipelineExecutionProfile {
                 .iter()
                 .filter(|reference| reference.toolkit_name() == selection.alias());
             let Some(reference) = matches.next() else {
+                // #4028: the node runs without a toolkit Main left out.
+                if snapshot.leaves_out(selection.alias()) {
+                    continue;
+                }
                 return Err(invalid_pipeline_tool_scope());
             };
             if matches.next().is_some() || reference.kind() == FrozenToolKind::Application {
@@ -594,6 +602,11 @@ impl PipelineExecutionProfile {
                 .iter()
                 .filter(|reference| reference.toolkit_name() == selection.alias());
             let Some(reference) = matches.next() else {
+                // #4028: refused at assembly as an unavailable tool, with
+                // the toolkit named on the notice (the left-out path).
+                if snapshot.leaves_out(selection.alias()) {
+                    continue;
+                }
                 return Err(invalid_direct_tool_scope());
             };
             let expected_kind = match selection.kind() {

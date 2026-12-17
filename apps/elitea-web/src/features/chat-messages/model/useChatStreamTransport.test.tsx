@@ -1765,7 +1765,7 @@ describe("the regeneration path owns its replacement stream", () => {
   /**
    * The OTHER 409s on the same route state `retryable: false`
    * (`agent_hitl_already_resolved`, `agent_authorization_already_resolved`) —
-   * repeating those never succeeds, so they must keep the fallback behaviour.
+   * repeating those never succeeds, so they are refusals to show, not retries.
    */
   it("does NOT read a non-retryable 409 as retry-later", async () => {
     server.use(
@@ -1789,16 +1789,17 @@ describe("the regeneration path owns its replacement stream", () => {
           responseMessageId: RESPONSE_MESSAGE_ID,
           body: { message_id: RESPONSE_MESSAGE_ID },
         }),
-      ).resolves.toEqual({ started: false, reason: "no-transport" });
+      ).resolves.toMatchObject({ started: false, reason: "rejected" });
     });
   });
 
-  // Issue 3510: only a suspension's 409 stops the fallback; a notice of
-  // another kind or on another status keeps the fallback it always had.
+  // Issue 3510 and #4030: every answer of the contract route is final, with
+  // the notice it carries. The older trigger posts no contract and is
+  // answered 400, so a fallback only hid the reason.
   it.each([
     ["a suspension's 409", 409, "suspended", { started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: { kind: "suspended", reported: true } }],
-    ["a 409 with another notice kind", 409, "guardrail", { started: false, reason: "no-transport" }],
-    ["a 422 with a suspended notice", 422, "suspended", { started: false, reason: "no-transport" }],
+    ["a 409 with another notice kind", 409, "guardrail", { started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: { kind: "guardrail", reported: true } }],
+    ["a 422 with a suspended notice", 422, "suspended", { started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: { kind: "suspended", reported: true } }],
   ] as const)("reads %s on the regenerate route", async (_label, status, kind, expected) => {
     server.use(
       http.post(
@@ -1822,6 +1823,82 @@ describe("the regeneration path owns its replacement stream", () => {
           body: { message_id: RESPONSE_MESSAGE_ID },
         }),
       ).resolves.toEqual(expected);
+    });
+  });
+
+  // #4030: a plain refusal (the untyped 422 a deleted toolkit credential
+  // used to raise) is the reason; it must not send the caller to the older
+  // trigger, which answers 400 and left the card silent.
+  it("reads a plain 422 refusal as rejected with its message", async () => {
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        () =>
+          HttpResponse.json(
+            { error: "unsupported_agent_execution", message: "This agent turn cannot start." },
+            { status: 422 },
+          ),
+      ),
+    );
+    const { api, Probe } = harness();
+    render(<Probe />);
+
+    await act(async () => {
+      await expect(
+        api.current?.regenerateDetailed({
+          projectId: 7,
+          conversationUuid: "uuid-1",
+          responseMessageId: RESPONSE_MESSAGE_ID,
+          body: { message_id: RESPONSE_MESSAGE_ID },
+        }),
+      ).resolves.toMatchObject({ started: false, reason: "rejected" });
+    });
+    expect(registry.getOpen()).toHaveLength(0);
+  });
+
+  // Review: a bare gateway failure states no reason of the server's own, so
+  // the older trigger is still tried.
+  it("still falls back on a failure with no stated reason", async () => {
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        () => new HttpResponse("Bad gateway", { status: 502 }),
+      ),
+    );
+    const { api, Probe } = harness();
+    render(<Probe />);
+
+    await act(async () => {
+      await expect(
+        api.current?.regenerateDetailed({
+          projectId: 7,
+          conversationUuid: "uuid-1",
+          responseMessageId: RESPONSE_MESSAGE_ID,
+          body: { message_id: RESPONSE_MESSAGE_ID },
+        }),
+      ).resolves.toEqual({ started: false, reason: "no-transport" });
+    });
+  });
+
+  it("still falls back when the regenerate route is absent", async () => {
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        () => HttpResponse.json({ error: "not found" }, { status: 404 }),
+      ),
+    );
+    const { api, Probe } = harness();
+    render(<Probe />);
+
+    await act(async () => {
+      await expect(
+        api.current?.regenerateDetailed({
+          projectId: 7,
+          conversationUuid: "uuid-1",
+          responseMessageId: RESPONSE_MESSAGE_ID,
+          body: { message_id: RESPONSE_MESSAGE_ID },
+        }),
+      ).resolves.toEqual({ started: false, reason: "no-transport" });
     });
   });
 });

@@ -96,6 +96,8 @@ export interface ParticipantStatusFlags {
   spOAuthLoggedOut: boolean;
   spOAuthLoggedIn: boolean;
   spConfig: unknown;
+  /** #4029: why the participant is misconfigured, shown before "Check the toolkit" (a toolkit whose credential is gone). */
+  misconfigurationReason?: string;
 }
 
 export interface ParticipantDetailsContextValue {

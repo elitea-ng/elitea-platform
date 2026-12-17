@@ -466,6 +466,16 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 					"project_id", request.ProjectID)
 				continue
 			}
+			// #4028: a deleted or unshared credential leaves THIS toolkit
+			// out, named on the turn's notice; the turn runs without it.
+			if toolkitCredentialUnavailable(ctx, err) {
+				entry, entryErr := service.unavailableToolkitEntry(ctx, request, tool, toolType, toolID, settings)
+				if entryErr != nil {
+					return nil, entryErr
+				}
+				frozenTools = append(frozenTools, entry)
+				continue
+			}
 			return nil, unsupportedStartBecause("toolkit settings resolution", err)
 		}
 		// An unapproved connector is dropped under approved_only, as a

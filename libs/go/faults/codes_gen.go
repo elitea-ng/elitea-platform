@@ -416,6 +416,8 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
+	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.

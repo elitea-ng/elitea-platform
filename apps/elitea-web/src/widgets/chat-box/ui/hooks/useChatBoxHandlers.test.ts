@@ -28,7 +28,7 @@ import { ToolActionStatus } from "@/shared/lib/chat";
 import { ROLES } from "@/shared/lib/enums";
 
 import { useChatBoxHandlers } from "./useChatBoxHandlers";
-import { regenerationStillFinalizingText } from "./useChatBoxHandlers.regenerate";
+import { regenerationFailedText, regenerationStillFinalizingText } from "./useChatBoxHandlers.regenerate";
 import type {
   ChatBoxHandlerDeps,
   StreamStartOutcome,
@@ -553,6 +553,47 @@ describe("regenerateAnswer — the streamed 409 is retried, not swallowed", () =
     expect(history.read()[1]?.blockedNotice).toBeUndefined();
   });
 
+  // #4030: a refusal with no blocked notice (the plain 422 of a deleted
+  // toolkit credential) used to fall through to the REST trigger, collect a
+  // 400 and put the old answer back with no reason at all.
+  it("shows a plain refusal's reason on the restored answer and never falls back", async () => {
+    const attempt = vi
+      .fn<NonNullable<ChatBoxHandlerDeps["regenerateStreamedExecution"]>>()
+      .mockResolvedValue({ started: false, reason: "rejected", message: "This agent turn cannot start." });
+    const triggerRegenerate = vi.fn().mockResolvedValue({});
+
+    const history = makeHistory([question, answer]);
+    const handlers = useChatBoxHandlers(depsFor(history, attempt, triggerRegenerate));
+    await settle(handlers.regenerateAnswer(answer.id));
+
+    expect(triggerRegenerate).not.toHaveBeenCalled();
+    expect(history.read()[1]).toMatchObject({ id: answer.id, content: answer.content });
+    expect(history.read()[1]?.isStreaming).toBeFalsy();
+    expect(String(history.read()[1]?.exception)).toBe(regenerationFailedText("This agent turn cannot start."));
+  });
+
+  it("says why on the card when the REST fallback is refused", async () => {
+    const refused = new EliteaApiError({
+      kind: "http",
+      status: 400,
+      url: "/elitea_core/regenerate/prompt_lib/1/x",
+      body: { error: "api.invalid_request", message: "The request is not valid." },
+    });
+    const attempt = vi
+      .fn<NonNullable<ChatBoxHandlerDeps["regenerateStreamedExecution"]>>()
+      .mockResolvedValue({ started: false, reason: "no-transport" });
+    const triggerRegenerate = vi.fn().mockRejectedValue(refused);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const history = makeHistory([question, answer]);
+    const handlers = useChatBoxHandlers(depsFor(history, attempt, triggerRegenerate));
+    await settle(handlers.regenerateAnswer(answer.id));
+
+    expect(triggerRegenerate).toHaveBeenCalledTimes(1);
+    expect(history.read()[1]).toMatchObject({ id: answer.id, content: answer.content });
+    expect(String(history.read()[1]?.exception)).toBe(regenerationFailedText("The request is not valid."));
+  });
+
   it("does NOT retry an absent transport — that one falls straight through to REST", async () => {
     const attempt = vi
       .fn<NonNullable<ChatBoxHandlerDeps["regenerateStreamedExecution"]>>()
@@ -648,7 +689,8 @@ describe("regenerateAnswer — the still-finalizing 409 retries", () => {
 
     // One initial attempt + three bounded retries.
     expect(triggerRegenerate).toHaveBeenCalledTimes(4);
-    expect(history.read()[1]).toEqual(answer);
+    // #4030: the old answer comes back, and the card says it was not regenerated.
+    expect(history.read()[1]).toEqual({ ...answer, exception: regenerationFailedText(), blockedNotice: undefined });
     expect(history.read()[1]).not.toMatchObject({ isStreaming: true });
   });
 
@@ -675,7 +717,7 @@ describe("regenerateAnswer — the still-finalizing 409 retries", () => {
     await pending;
 
     expect(triggerRegenerate).toHaveBeenCalledTimes(1);
-    expect(history.read()[1]).toEqual(answer);
+    expect(history.read()[1]).toEqual({ ...answer, exception: regenerationFailedText(), blockedNotice: undefined });
   });
 });
 

@@ -63,6 +63,25 @@ export const regenerationStillFinalizingText = (): string =>
     "The previous answer is still being finalized. Wait a moment and press Regenerate again.",
   );
 
+/** Shown on the answer card when the regeneration was refused; the server's reason follows when it gave one. */
+export const regenerationFailedText = (reason?: string): string => {
+  const lead = t("widgets.chatBox.regenerationFailed", "The answer could not be regenerated.");
+  return reason === undefined ? lead : `${lead} ${reason}`;
+};
+
+/** The reason a failed REST regeneration carries in its body, if any. */
+function regenerationFailureReason(error: unknown): string | undefined {
+  if (!(error instanceof EliteaApiError) || error.failure.kind !== "http") return undefined;
+  const body = error.failure.body;
+  if (typeof body !== "object" || body === null) return undefined;
+  const record = body as Readonly<Record<string, unknown>>;
+  for (const field of ["safe_message", "message"] as const) {
+    const value = record[field];
+    if (typeof value === "string" && value.trim() !== "" && value.length <= 512) return value.trim();
+  }
+  return undefined;
+}
+
 /**
  * Ask the streamed regeneration route, repeating ONLY while it reports
  * `retry-later`.
@@ -169,7 +188,8 @@ async function triggerRegenerateWithRetry(
         continue;
       }
       console.warn("[useChatBoxHandlers] regenerate failed:", error);
-      restoreAnswer(deps, messageId, previousAnswer);
+      // #4030: the earlier answer comes back WITH the reason, never silently.
+      restoreAnswer(deps, messageId, previousAnswer, regenerationFailedText(regenerationFailureReason(error)));
       return;
     }
   }
@@ -180,9 +200,10 @@ async function triggerRegenerateWithRetry(
  * trigger is not tried: it started, or the server answered in a way the
  * trigger cannot improve on. `restore` puts the answer back with the reason.
  *
- * - A refusal that carries a blocked notice (an active suspension, issue
- *   3510): the notice is shown on the answer; the REST trigger would be
- *   refused by the same suspension.
+ * - A refusal (#4030): the server answered the regeneration and said why,
+ *   so the reason is shown on the answer, with its blocked notice when it
+ *   carries one (an active suspension, issue 3510). The REST trigger posts
+ *   no `execution_contract` and would only collect a 400.
  * - A spent retry budget: the previous run still owns this answer. Falling
  *   through to the REST trigger would post the same regeneration without an
  *   `execution_contract` and collect a 400, so the user would be told the
@@ -193,8 +214,8 @@ function settledByStreamedOutcome(
   restore: (reason: string, blockedNotice?: BlockedNotice) => void,
 ): boolean {
   if (outcome.started) return true;
-  if (outcome.reason === "rejected" && outcome.blockedNotice !== undefined) {
-    restore(outcome.message, outcome.blockedNotice);
+  if (outcome.reason === "rejected") {
+    restore(outcome.blockedNotice === undefined ? regenerationFailedText(outcome.message) : outcome.message, outcome.blockedNotice);
     return true;
   }
   if (outcome.reason === "retry-later") {
@@ -242,7 +263,7 @@ export function createRegenerateAnswer(
       if (settledByStreamedOutcome(outcome, (reason, notice) => { restoreAnswer(deps, messageId, previousAnswer, reason, notice); })) return;
     }
     if (!deps.triggerRegenerate) {
-      restoreAnswer(deps, messageId, previousAnswer);
+      restoreAnswer(deps, messageId, previousAnswer, regenerationFailedText());
       return;
     }
     const payload = buildRegeneratePayload(

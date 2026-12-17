@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -534,6 +535,11 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 		settings, ok := tool["settings"].(map[string]any)
 		if !ok || settings == nil {
 			return errInvalidCurrentFrozenConfiguration
+		}
+		// #4028: a toolkit the freeze left out (its credential is gone) has
+		// nothing to redeem; the worker names it on the turn's notice.
+		if _, leftOut := tool[agentexecutionapp.FrozenToolkitUnavailableReasonKey]; leftOut {
+			continue
 		}
 		toolkitType, ok := tool["type"].(string)
 		if !ok || toolkitType == "" || len(toolkitType) > configurationapp.MaxCurrentToolkitSettingsIdentifier ||

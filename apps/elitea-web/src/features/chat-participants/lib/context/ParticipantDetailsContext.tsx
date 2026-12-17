@@ -5,6 +5,7 @@ import { ChatParticipantType } from '../../model/constants';
 import type { ParticipantDetailsContextValue, ParticipantStatusFlags } from '../../model/types';
 
 import { useFetchParticipantDetails } from '../hooks/useFetchParticipantDetails';
+import { useToolkitCredentialIssues } from '../hooks/useToolkitCredentialIssues';
 
 const getCacheKey = (type: string, id: string, projectId: string): string => `${type}::${id}::${projectId}`;
 
@@ -116,19 +117,38 @@ export function ParticipantDetailsProvider({
     setStatusMap((prev) => ({ ...prev, [key]: status }));
   }, []);
 
+  // #4029: a toolkit participant whose credential is gone is marked with the
+  // reason, merged over whatever a status runner reported for it.
+  const credentialChecked = useMemo(
+    () =>
+      participants
+        .filter((p) => p.entity_name === ChatParticipantType.Toolkits && p.entity_meta?.id && p.entity_meta?.project_id)
+        .map((p) => {
+          const key = getCacheKey(String(p.entity_name), String(p.entity_meta.id), String(p.entity_meta.project_id));
+          return { key, projectId: String(p.entity_meta.project_id), details: detailsMap[key], entityName: p.entity_name };
+        }),
+    [participants, detailsMap],
+  );
+  const credentialIssues = useToolkitCredentialIssues(credentialChecked);
+
   const getParticipantStatus = useCallback(
     (type: ChatParticipantType, id: string, projectId: string): ParticipantStatusFlags => {
-      return statusMap[getCacheKey(String(type), id, String(projectId))] || EMPTY_STATUS;
+      const key = getCacheKey(String(type), id, String(projectId));
+      const status = statusMap[key] || EMPTY_STATUS;
+      const reason = credentialIssues.get(key);
+      return reason === undefined
+        ? status
+        : { ...status, hasError: true, hasMisconfigurationErrors: true, misconfigurationReason: reason };
     },
-    [statusMap],
+    [statusMap, credentialIssues],
   );
 
   const hasParticipantError = useCallback(
     (type: ChatParticipantType, id: string, projectId: string): boolean => {
-      const status = statusMap[getCacheKey(String(type), id, String(projectId))];
-      return !!status?.hasError;
+      const key = getCacheKey(String(type), id, String(projectId));
+      return !!statusMap[key]?.hasError || credentialIssues.has(key);
     },
-    [statusMap],
+    [statusMap, credentialIssues],
   );
 
   const value = useMemo(

@@ -142,6 +142,10 @@ pub(crate) enum UnsupportedSetting {
     /// A toolkit saved with no usable credential: the credential is not
     /// selected, or the one it names has no URL or secret (#3578).
     CredentialMissing,
+    /// The credential the toolkit uses was deleted, or is not shared with the
+    /// person running the turn: Main left the toolkit out at admission
+    /// (#4028).
+    CredentialUnavailable,
     /// Any other unusable setting of a toolkit whose family has no more
     /// precise sentence for it (#3578). The toolkit is left out of the run
     /// and named, never the reason the whole turn fails.
@@ -163,6 +167,7 @@ impl UnsupportedSetting {
                 | Self::GitHubAuthentication
                 | Self::GitHubSettings
                 | Self::CredentialMissing
+                | Self::CredentialUnavailable
                 | Self::ToolkitSettings
         )
     }
@@ -210,6 +215,9 @@ impl UnsupportedSetting {
             }
             Self::CredentialMissing => {
                 "the toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again"
+            }
+            Self::CredentialUnavailable => {
+                "the credential this toolkit uses was deleted or is not shared with you: select an available credential in the toolkit, then save it again"
             }
             Self::ToolkitSettings => {
                 "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"

@@ -5078,6 +5078,66 @@ nodes:
     assert!(!all_json.contains("SUPER-SECRET-TOKEN"));
 }
 
+/// #4028: a toolkit Main left out of the run (its credential was deleted)
+/// is still a known alias. An LLM node or a Toolkit node that selects it is
+/// admitted here; materialization names it and the node runs without it (an
+/// LLM node) or is refused as unavailable (a Toolkit node). An alias that
+/// names nothing at all is still refused.
+#[test]
+fn a_node_selecting_a_toolkit_main_left_out_is_admitted() {
+    let left_out = |request: &mut super::request::AgentExecutionRequest| {
+        let version = request
+            .payload
+            .application
+            .get_mut("version_details")
+            .and_then(Value::as_object_mut)
+            .expect("version details");
+        version.insert(
+            "tools".to_owned(),
+            json!([{
+                "id": 91, "type": "gitlab_org", "toolkit_name": "release_repository",
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"
+            }]),
+        );
+    };
+    let policy = runtime_tool_policy(&json!({}));
+    for mut request in [
+        llm_pipeline_request("release_repository", &["list_branches"], &["list_branches"]),
+        toolkit_pipeline_request("release_repository", &["list_branches"], "list_branches"),
+    ] {
+        left_out(&mut request);
+        let mut profile = PipelineExecutionProfile::validate(&request, false).expect("profile");
+        let frozen = super::super::toolkits::FrozenToolSnapshot::from_version_details(
+            request
+                .payload
+                .application
+                .get("version_details")
+                .and_then(Value::as_object)
+                .expect("version details"),
+        )
+        .expect("frozen snapshot");
+        assert_eq!(frozen.len(), 0);
+        profile
+            .validate_tool_snapshot(&frozen, &policy)
+            .expect("a left-out toolkit is a known alias");
+    }
+
+    let mut unknown =
+        llm_pipeline_request("other_repository", &["list_branches"], &["list_branches"]);
+    left_out(&mut unknown);
+    let mut profile = PipelineExecutionProfile::validate(&unknown, false).expect("profile");
+    let frozen = super::super::toolkits::FrozenToolSnapshot::from_version_details(
+        unknown
+            .payload
+            .application
+            .get("version_details")
+            .and_then(Value::as_object)
+            .expect("version details"),
+    )
+    .expect("frozen snapshot");
+    assert!(profile.validate_tool_snapshot(&frozen, &policy).is_err());
+}
+
 /// #990 review 3 — WHICH pause kinds a nested pipeline can raise.
 ///
 /// An ordinary agent that calls a saved pipeline as a tool resumes the child's
