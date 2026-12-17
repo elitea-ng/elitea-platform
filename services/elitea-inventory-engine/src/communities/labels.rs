@@ -498,56 +498,15 @@ where
     }
     let to_ask = asked.iter().filter(|asked| **asked).count();
     if to_ask > 0 {
-        let workers = tuning.parallel_files.min(to_ask);
-        let prompts = communities
-            .values()
-            .zip(&asked)
-            .filter(|(_, asked)| **asked)
-            .map(|(community, _)| label_prompt(graph, &incidence, community))
-            .collect();
-        let answers = ask_all(&ask, prompts, workers, stop, "label").await?;
-        let targets = communities
-            .values_mut()
-            .zip(answered.iter_mut())
-            .zip(&asked)
-            .filter(|(_, asked)| **asked);
-        for (((community, answered), _), answer) in targets.zip(answers) {
-            let Some(label) = answer.map(|raw| clean_label(&raw)) else {
-                continue;
-            };
-            if label.is_empty() {
-                continue;
-            }
-            if let Some(fields) = community.as_object_mut() {
-                fields.insert("label".to_owned(), Value::String(label));
-                labelled.labels += 1;
-                *answered = true;
-            }
-        }
-
-        let prompts = communities
-            .values()
-            .zip(&asked)
-            .filter(|(_, asked)| **asked)
-            .map(|(community, _)| summary_prompt(graph, &incidence, community))
-            .collect();
-        let answers = ask_all(&ask, prompts, workers, stop, "summary").await?;
-        let targets = communities
-            .values_mut()
-            .zip(&asked)
-            .filter(|(_, asked)| **asked);
-        for ((community, _), answer) in targets.zip(answers) {
-            let summary = answer.map(|text| pystr::strip(&text).to_owned());
-            if summary.is_some() {
-                labelled.summaries += 1;
-            }
-            if let Some(fields) = community.as_object_mut() {
-                fields.insert(
-                    "summary".to_owned(),
-                    summary.map_or(Value::Null, Value::String),
-                );
-            }
-        }
+        let asking = Asking {
+            ask: &ask,
+            graph,
+            incidence: &incidence,
+            workers: tuning.parallel_files.min(to_ask),
+            stop,
+        };
+        labelled.labels += asking.labels(communities, &asked, &mut answered).await?;
+        labelled.summaries += asking.summaries(communities, &asked).await?;
     }
     // What the next run reuses: each community labelled AND summarised by
     // the model (a failed call is asked again next time).
@@ -569,6 +528,92 @@ where
         );
     }
     Ok(labelled)
+}
+
+/// The model calls for the communities without an earlier answer.
+struct Asking<'a, F> {
+    ask: &'a F,
+    graph: &'a Graph,
+    incidence: &'a Incidence<'a>,
+    workers: usize,
+    stop: &'a StopSignal,
+}
+
+impl<F> Asking<'_, F>
+where
+    F: Fn(String) -> Answer,
+{
+    /// Ask the label of each community `asked` marks; set each answer
+    /// that is not empty after clean-up, and mark it `answered`. Returns
+    /// the labels set.
+    async fn labels(
+        &self,
+        communities: &mut Map<String, Value>,
+        asked: &[bool],
+        answered: &mut [bool],
+    ) -> Result<usize, EngineError> {
+        let prompts = communities
+            .values()
+            .zip(asked)
+            .filter(|(_, asked)| **asked)
+            .map(|(community, _)| label_prompt(self.graph, self.incidence, community))
+            .collect();
+        let answers = ask_all(self.ask, prompts, self.workers, self.stop, "label").await?;
+        let targets = communities
+            .values_mut()
+            .zip(answered.iter_mut())
+            .zip(asked)
+            .filter(|(_, asked)| **asked);
+        let mut labels = 0;
+        for (((community, answered), _), answer) in targets.zip(answers) {
+            let Some(label) = answer.map(|raw| clean_label(&raw)) else {
+                continue;
+            };
+            if label.is_empty() {
+                continue;
+            }
+            if let Some(fields) = community.as_object_mut() {
+                fields.insert("label".to_owned(), Value::String(label));
+                labels += 1;
+                *answered = true;
+            }
+        }
+        Ok(labels)
+    }
+
+    /// Ask the summary of each community `asked` marks (`null` for a
+    /// failed call). Returns the summaries set.
+    async fn summaries(
+        &self,
+        communities: &mut Map<String, Value>,
+        asked: &[bool],
+    ) -> Result<usize, EngineError> {
+        let prompts = communities
+            .values()
+            .zip(asked)
+            .filter(|(_, asked)| **asked)
+            .map(|(community, _)| summary_prompt(self.graph, self.incidence, community))
+            .collect();
+        let answers = ask_all(self.ask, prompts, self.workers, self.stop, "summary").await?;
+        let targets = communities
+            .values_mut()
+            .zip(asked)
+            .filter(|(_, asked)| **asked);
+        let mut summaries = 0;
+        for ((community, _), answer) in targets.zip(answers) {
+            let summary = answer.map(|text| pystr::strip(&text).to_owned());
+            if summary.is_some() {
+                summaries += 1;
+            }
+            if let Some(fields) = community.as_object_mut() {
+                fields.insert(
+                    "summary".to_owned(),
+                    summary.map_or(Value::Null, Value::String),
+                );
+            }
+        }
+        Ok(summaries)
+    }
 }
 
 #[cfg(test)]

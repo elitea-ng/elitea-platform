@@ -175,15 +175,9 @@ impl Undirected {
             adjacency[u].push((v, length));
             adjacency[v].push((u, length));
         }
+        let mut walk = Walk::new(n);
         let mut score = vec![0.0; n];
-        let mut steps = 0_u64;
         let mut sources = 0_usize;
-        let mut distance = vec![f64::INFINITY; n];
-        let mut paths = vec![0.0_f64; n];
-        let mut predecessors: Vec<Vec<usize>> = vec![Vec::new(); n];
-        let mut settled = vec![false; n];
-        let mut dependency = vec![0.0_f64; n];
-        let mut order = Vec::with_capacity(n);
         for component in components(&adjacency) {
             let size = component.len();
             let (chosen, scale): (Vec<usize>, f64) = if size <= pivots.max(1) {
@@ -191,73 +185,14 @@ impl Undirected {
             } else {
                 let pivots = pivots.max(1);
                 let count = |value: usize| f64::from(u32::try_from(value).unwrap_or(u32::MAX));
-                let scale = count(size) / count(pivots);
-                (
-                    (0..pivots)
-                        .map(|step| component[step * size / pivots])
-                        .collect(),
-                    scale,
-                )
+                let chosen = (0..pivots)
+                    .map(|step| component[step * size / pivots])
+                    .collect();
+                (chosen, count(size) / count(pivots))
             };
             for source in chosen {
                 sources += 1;
-                distance[source] = 0.0;
-                paths[source] = 1.0;
-                let mut queue = BinaryHeap::new();
-                queue.push(Pending {
-                    distance: 0.0,
-                    vertex: source,
-                });
-                while let Some(Pending { vertex, .. }) = queue.pop() {
-                    steps += 1;
-                    if settled[vertex] {
-                        continue;
-                    }
-                    settled[vertex] = true;
-                    order.push(vertex);
-                    for &(other, length) in &adjacency[vertex] {
-                        steps += 1;
-                        if settled[other] {
-                            continue;
-                        }
-                        let candidate = distance[vertex] + length;
-                        match compare(candidate, distance[other]) {
-                            Ordering::Less => {
-                                distance[other] = candidate;
-                                paths[other] = paths[vertex];
-                                predecessors[other].clear();
-                                predecessors[other].push(vertex);
-                                queue.push(Pending {
-                                    distance: candidate,
-                                    vertex: other,
-                                });
-                            }
-                            Ordering::Equal => {
-                                paths[other] += paths[vertex];
-                                predecessors[other].push(vertex);
-                            }
-                            Ordering::Greater => {}
-                        }
-                    }
-                }
-                for &vertex in order.iter().rev() {
-                    for &predecessor in &predecessors[vertex] {
-                        dependency[predecessor] +=
-                            paths[predecessor] / paths[vertex] * (1.0 + dependency[vertex]);
-                    }
-                    if vertex != source {
-                        score[vertex] += dependency[vertex] * scale;
-                    }
-                }
-                // Every vertex the source reached was settled: reset those.
-                for &vertex in &order {
-                    distance[vertex] = f64::INFINITY;
-                    paths[vertex] = 0.0;
-                    settled[vertex] = false;
-                    dependency[vertex] = 0.0;
-                    predecessors[vertex].clear();
-                }
-                order.clear();
+                walk.pass(source, scale, &adjacency, &mut score);
             }
         }
         for value in &mut score {
@@ -266,7 +201,7 @@ impl Undirected {
         Betweenness {
             scores: score,
             sources,
-            steps,
+            steps: walk.steps,
         }
     }
 
@@ -296,6 +231,101 @@ impl Undirected {
             modularity -= resolution * k * k / (2.0 * total);
         }
         modularity / (2.0 * total)
+    }
+}
+
+/// Brandes' single-source pass, with its scratch arrays kept between
+/// sources: a pass resets only the vertices it reached.
+struct Walk {
+    distance: Vec<f64>,
+    paths: Vec<f64>,
+    predecessors: Vec<Vec<usize>>,
+    settled: Vec<bool>,
+    dependency: Vec<f64>,
+    order: Vec<usize>,
+    /// Heap pops plus incidence entries scanned, over every pass.
+    steps: u64,
+}
+
+impl Walk {
+    fn new(n: usize) -> Self {
+        Self {
+            distance: vec![f64::INFINITY; n],
+            paths: vec![0.0; n],
+            predecessors: vec![Vec::new(); n],
+            settled: vec![false; n],
+            dependency: vec![0.0; n],
+            order: Vec::new(),
+            steps: 0,
+        }
+    }
+
+    /// Dijkstra from `source`, then add each vertex's dependency (times
+    /// `scale`) to `score`.
+    fn pass(
+        &mut self,
+        source: usize,
+        scale: f64,
+        adjacency: &[Vec<(usize, f64)>],
+        score: &mut [f64],
+    ) {
+        self.distance[source] = 0.0;
+        self.paths[source] = 1.0;
+        let mut queue = BinaryHeap::new();
+        queue.push(Pending {
+            distance: 0.0,
+            vertex: source,
+        });
+        while let Some(Pending { vertex, .. }) = queue.pop() {
+            self.steps += 1;
+            if self.settled[vertex] {
+                continue;
+            }
+            self.settled[vertex] = true;
+            self.order.push(vertex);
+            for &(other, length) in &adjacency[vertex] {
+                self.steps += 1;
+                if self.settled[other] {
+                    continue;
+                }
+                let candidate = self.distance[vertex] + length;
+                match compare(candidate, self.distance[other]) {
+                    Ordering::Less => {
+                        self.distance[other] = candidate;
+                        self.paths[other] = self.paths[vertex];
+                        self.predecessors[other].clear();
+                        self.predecessors[other].push(vertex);
+                        queue.push(Pending {
+                            distance: candidate,
+                            vertex: other,
+                        });
+                    }
+                    Ordering::Equal => {
+                        self.paths[other] += self.paths[vertex];
+                        self.predecessors[other].push(vertex);
+                    }
+                    Ordering::Greater => {}
+                }
+            }
+        }
+        for &vertex in self.order.iter().rev() {
+            for &predecessor in &self.predecessors[vertex] {
+                self.dependency[predecessor] +=
+                    self.paths[predecessor] / self.paths[vertex] * (1.0 + self.dependency[vertex]);
+            }
+            if vertex != source {
+                score[vertex] += self.dependency[vertex] * scale;
+            }
+        }
+        // Every vertex the source reached was settled: reset those.
+        for &vertex in &self.order {
+            self.distance[vertex] = f64::INFINITY;
+            self.paths[vertex] = 0.0;
+            self.settled[vertex] = false;
+            self.dependency[vertex] = 0.0;
+            self.predecessors[vertex].clear();
+        }
+        self.order.clear();
     }
 }
 
