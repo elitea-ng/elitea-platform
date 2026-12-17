@@ -1,6 +1,7 @@
 /**
  * Heading anchors (issue 3984): the reader scrolls once per page and slug,
- * not again when the same page's text changes (a save, a quick fix).
+ * not again when the same page's text changes (a save, a quick fix). The ids
+ * are the renderer's (issue 3986); this page stands in for it.
  */
 import { useRef } from 'react';
 
@@ -24,7 +25,9 @@ function Page({
   return (
     <div ref={ref}>
       {lines.map((line) => (
-        <h2 key={line}>{line.slice(3)}</h2>
+        <h2 key={line} id={line.slice(3).toLowerCase()}>
+          {line.slice(3)}
+        </h2>
       ))}
     </div>
   );

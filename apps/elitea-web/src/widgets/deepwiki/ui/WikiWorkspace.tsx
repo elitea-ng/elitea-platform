@@ -13,7 +13,8 @@
  *   └──────────────┴───────────────────────────────────────────────┘
  *
  * Below 900px the tree moves into a drawer opened from the header; on a phone
- * Ask and Generate are icons. The right rail ("On this page") is W2's.
+ * Ask and Generate are icons. The page's own "On this page" is the reader's
+ * (issue 3986): a rail beside the page from 1200px, a menu below that.
  *
  * KEPT from before: the toolkit's own controls stay mounted while the listing
  * reloads (a settings save changes the identity and reloads it), the two
@@ -152,12 +153,13 @@ interface ReaderColumnProps {
   readonly fullWidth: boolean;
   readonly deleteOpen: boolean;
   readonly onCloseDelete: () => void;
-  readonly onOpen: (page: WikiTreePage) => void;
+  readonly onOpen: (page: WikiTreePage, slug?: string | null) => void;
   readonly onEdit: (pageKey: string, markdown: string) => void;
+  readonly edited: { readonly pageKey: string; readonly at: Date } | undefined;
 }
 
 /** The middle column: the listing's state, the empty states, the delete outcome, and the page. */
-function ReaderColumn({ projectId, ws, fullWidth, deleteOpen, onCloseDelete, onOpen, onEdit }: ReaderColumnProps) {
+function ReaderColumn({ projectId, ws, fullWidth, deleteOpen, onCloseDelete, onOpen, onEdit, edited }: ReaderColumnProps) {
   const { open, activePage } = ws;
   return (
     <Box sx={fullWidth ? [readerSx, { gridColumn: '1 / -1' }] : readerSx} data-testid="wiki-reader-column">
@@ -191,6 +193,7 @@ function ReaderColumn({ projectId, ws, fullWidth, deleteOpen, onCloseDelete, onO
           slug={ws.slug}
           onOpen={onOpen}
           onEdit={onEdit}
+          edited={edited}
         />
       ) : null}
     </Box>
@@ -239,15 +242,16 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const compact = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [editing, setEditing] = useState<{ pageKey: string; markdown: string } | null>(null);
+  const [edited, setEdited] = useState<{ pageKey: string; at: Date } | undefined>(undefined);
   const hasWiki = hasWikiOf(ws);
   const [generateOpen, setGenerateOpen] = useGenerateOpen(projectId, toolkitId, hasWiki);
   const chatTarget = chatTargetFor(projectId, toolkitId, settings, ws.open);
   const close = () => {
     setOverlay(null);
   };
-  const openPage = (page: WikiTreePage) => {
+  const openPage = (page: WikiTreePage, slug: string | null = null) => {
     setOverlay((current) => (current === 'tree' ? null : current));
-    ws.openPage(page);
+    ws.openPage(page, slug);
   };
   const tree = (
     <WikiPageTree key={ws.selectedVersionId} tree={ws.tree} activeId={ws.activePage?.id ?? null} onOpen={openPage} />
@@ -293,6 +297,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
           onEdit={(pageKey, markdown) => {
             setEditing({ pageKey, markdown });
           }}
+          edited={edited}
         />
       </Box>
       {narrow ? (
@@ -313,6 +318,9 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         editing={editing}
         onCloseEditor={() => {
           setEditing(null);
+        }}
+        onSaved={(pageKey) => {
+          setEdited({ pageKey, at: new Date() });
         }}
       />
     </Box>

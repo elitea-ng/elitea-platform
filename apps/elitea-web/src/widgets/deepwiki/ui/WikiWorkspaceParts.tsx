@@ -90,6 +90,8 @@ interface WorkspaceDrawersProps {
   readonly manifest: WikiManifest | undefined;
   readonly editing: { readonly pageKey: string; readonly markdown: string } | null;
   readonly onCloseEditor: () => void;
+  /** The editor saved the page (the reader shows when it was edited). */
+  readonly onSaved?: ((pageKey: string) => void) | undefined;
 }
 
 /**
@@ -108,6 +110,9 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           projectId={projectId}
           pageKey={editing.pageKey}
           markdown={editing.markdown}
+          onSaved={() => {
+            props.onSaved?.(editing.pageKey);
+          }}
         />
       )}
       {toolkitId === undefined || settings === undefined || toolkit === undefined ? null : (
