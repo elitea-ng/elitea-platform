@@ -46,15 +46,15 @@ describe('agent settings sections', () => {
     expect(within(region).getByText(description)).toBeInTheDocument();
   });
 
-  it('names the heartbeat field groups by their legends', () => {
+  it('names the three heartbeat field groups by their legends', () => {
     renderWithQueryAndTheme(<Harness Section={HeartbeatScheduleSection} />);
     const region = screen.getByRole('region', { name: 'Heartbeat schedule' });
     expect(within(region).getByRole('group', { name: 'Quiet hours' })).toBeInTheDocument();
     expect(within(region).getByRole('group', { name: 'A wake reads' })).toBeInTheDocument();
-    expect(within(region).getByRole('heading', { name: 'Daily limits', level: 4 })).toBeInTheDocument();
+    expect(within(region).getByRole('group', { name: 'Daily limits' })).toBeInTheDocument();
   });
 
-  it('a field in the grid still writes its block', async () => {
+  it('a field inside the section still writes its block', async () => {
     renderWithQueryAndTheme(<Harness Section={MemorySettingsSection} />);
     await userEvent.type(screen.getByTestId('agent-meta-memory-max-entries'), '12');
     expect(screen.getByTestId('blocks')).toHaveTextContent('"max_entries":12');

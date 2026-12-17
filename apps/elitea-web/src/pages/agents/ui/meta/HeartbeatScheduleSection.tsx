@@ -10,10 +10,9 @@ import type { ReactNode } from 'react';
 
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
-import { FormFields, FormSection } from '@/shared/ui/form-section';
+import { FormFields, FormFieldset, FormSection } from '@/shared/ui/form-section';
 
 import { MetaNumberField, MetaSelectField, MetaTextField, useMetaBlock, type MetaSectionProps } from './metaControls';
 import { HeartbeatQuietHours, HeartbeatWatchList } from './HeartbeatScheduleParts';
@@ -62,14 +61,13 @@ export function HeartbeatScheduleSection({ versionFields, disabled }: MetaSectio
       </FormFields>
       <HeartbeatQuietHours handle={schedule} disabled={disabled} />
       <HeartbeatWatchList handle={schedule} disabled={disabled} />
-      <Typography component="h4" variant="labelMedium">
-        {t('pages.agents.editApplication.meta.heartbeat.limits', 'Daily limits')}
-      </Typography>
-      <FormFields>
-        <MetaNumberField handle={schedule} path={['limits', 'wakes_per_day']} label={t('pages.agents.editApplication.meta.heartbeat.wakes', 'Wakes per day')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 1, max: 96, fallback: 24 })} disabled={disabled} testId="agent-meta-heartbeat-wakes" />
-        <MetaNumberField handle={schedule} path={['limits', 'acts_per_day']} label={t('pages.agents.editApplication.meta.heartbeat.acts', 'Acts per day')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 0, max: 96, fallback: 4 })} disabled={disabled} testId="agent-meta-heartbeat-acts" />
-        <MetaNumberField handle={schedule} path={['limits', 'spend_per_day_usd']} label={t('pages.agents.editApplication.meta.heartbeat.spend', 'Spend per day (USD)')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 0, max: 1000, fallback: 2 })} disabled={disabled} testId="agent-meta-heartbeat-spend" />
-      </FormFields>
+      <FormFieldset legend={t('pages.agents.editApplication.meta.heartbeat.limits', 'Daily limits')}>
+        <FormFields>
+          <MetaNumberField handle={schedule} path={['limits', 'wakes_per_day']} label={t('pages.agents.editApplication.meta.heartbeat.wakes', 'Wakes per day')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 1, max: 96, fallback: 24 })} disabled={disabled} testId="agent-meta-heartbeat-wakes" />
+          <MetaNumberField handle={schedule} path={['limits', 'acts_per_day']} label={t('pages.agents.editApplication.meta.heartbeat.acts', 'Acts per day')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 0, max: 96, fallback: 4 })} disabled={disabled} testId="agent-meta-heartbeat-acts" />
+          <MetaNumberField handle={schedule} path={['limits', 'spend_per_day_usd']} label={t('pages.agents.editApplication.meta.heartbeat.spend', 'Spend per day (USD)')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 0, max: 1000, fallback: 2 })} disabled={disabled} testId="agent-meta-heartbeat-spend" />
+        </FormFields>
+      </FormFieldset>
     </FormSection>
   );
 }
