@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "搜索结果",
   "deepwiki.search.title": "搜索此 Wiki",
   "deepwiki.slots.free": "{{total}} 个生成槽位中有 {{free}} 个空闲",
-  "deepwiki.generation.pages": "{{done}} / {{total}} 页"
+  "deepwiki.generation.pages": "{{done}} / {{total}} 页",
+  "deepwiki.generation.stopped": "已停止生成"
 }

@@ -84,6 +84,8 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
   const [excludeTests, setExcludeTests] = useState(true);
   const [startError, setStartError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
+  // The run the user stopped: its "error" ending is a stop, not a failure.
+  const [stoppedId, setStoppedId] = useState<string | number | null>(null);
 
   const start = useCallback(async () => {
     setStartError(null);
@@ -116,6 +118,7 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
     setStopping(true);
     try {
       await cancelDeepWikiInvocation(Number(projectId), WIKI_TOOLKIT_NAME, TOOL, run.id);
+      setStoppedId(run.id);
     } catch (cause) {
       setStartError(messageOf(cause));
     } finally {
@@ -123,7 +126,23 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
     }
   }, [run, projectId]);
 
-  return { planner, setPlanner, excludeTests, setExcludeTests, startError, setStartError, stopping, start, stop };
+  return { planner, setPlanner, excludeTests, setExcludeTests, startError, setStartError, stopping, stoppedId, start, stop };
+}
+
+/**
+ * The run's state as the card shows it. A user's stop is its own ending: the
+ * cancel reads back as an error, but the user asked for it, so it is not one.
+ */
+function runStatus(
+  run: { readonly id: string | number } | null,
+  running: boolean,
+  stoppedId: string | number | null,
+  status: GenerationState['status']['status'],
+) {
+  if (run === null) return 'idle' as const;
+  if (running) return 'running' as const;
+  if (status === 'error' && stoppedId === run.id) return 'stopped' as const;
+  return status;
 }
 
 export function useGenerationRun(input: GenerationRunInput) {
@@ -155,6 +174,7 @@ export function useGenerationRun(input: GenerationRunInput) {
   const status = generation.status.status;
   const settled = status === 'completed' || status === 'error';
   const running = run !== null && !settled;
+  const { stoppedId, ...exposed } = controls;
   const pages = useMemo(() => runPages(generation.thinkingSteps), [generation.thinkingSteps]);
 
   return {
@@ -166,13 +186,13 @@ export function useGenerationRun(input: GenerationRunInput) {
     running,
     /** A run was started or resumed here and not dismissed: its card is shown. */
     shown: run !== null || controls.startError !== null,
-    status: run === null ? ('idle' as const) : running ? ('running' as const) : status,
+    status: runStatus(run, running, stoppedId, status),
     message: generation.status.message,
     steps: generation.thinkingSteps,
     startedAt: run?.startedAt ?? null,
     counts: pages.counts,
     written: pages.written,
-    ...controls,
+    ...exposed,
     confirmOpen,
     /** Generate: confirmed first when it would replace a wiki. */
     request: () => {

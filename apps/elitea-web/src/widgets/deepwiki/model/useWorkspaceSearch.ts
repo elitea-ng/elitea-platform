@@ -4,11 +4,13 @@
  * page at its heading, which flashes, with the searched words highlighted
  * until the next navigation; the Ask row hands the query to the wiki chat.
  *
- * SCOPE. The palette opened with focus inside the page being read is scoped
- * to that page: its Ask attaches the page (the scope chip itself lands with
- * C1, issue 3990). Opened anywhere else, Ask is about the whole wiki.
+ * SCOPE. The palette opened from inside the page being read is scoped to
+ * that page: its Ask attaches the page (the scope chip itself lands with C1,
+ * issue 3990). "Inside" is where focus is; with nothing focused (a click on
+ * the page's text focuses nothing), it is where the last click landed.
+ * Opened anywhere else, Ask is about the whole wiki.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { WikiTree, WikiTreePage } from '@/features/wiki-browser';
 import { useSearchShortcut, type SearchPage, type WikiSearchTarget } from '@/features/wiki-search';
@@ -40,9 +42,29 @@ interface Jump extends ReaderJump {
   readonly slug: string | null;
 }
 
-/** Whether a key was pressed inside the page being read. */
-function inReader(target: EventTarget | null): boolean {
+function isInReader(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(`[${READER_ATTRIBUTE}]`) !== null;
+}
+
+/**
+ * Whether ⌘K came from inside the page being read: focus there, or, with
+ * nothing focused, the last click there.
+ */
+function useInReader(): (target: EventTarget | null) => boolean {
+  const lastClickInReader = useRef(false);
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) => {
+      lastClickInReader.current = isInReader(event.target);
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
+  return useCallback((target) => {
+    const nothingFocused = target === null || target === document.body || target === document.documentElement;
+    return nothingFocused ? lastClickInReader.current : isInReader(target);
+  }, []);
 }
 
 function searchPages(tree: WikiTree): SearchPage[] {
@@ -62,6 +84,7 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraf
   const [scoped, setScoped] = useState(false);
   const [jump, setJump] = useState<Jump | null>(null);
   const available = ws.wikiId !== undefined;
+  const inReader = useInReader();
   useSearchShortcut((event) => {
     // From the host's menu there is no key event: focus says where the user is.
     setScoped(inReader(event === null ? document.activeElement : event.target));

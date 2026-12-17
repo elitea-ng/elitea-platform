@@ -59,7 +59,8 @@ test.describe('DeepWiki search', () => {
       .toBe(true);
 
     // No answer in the wiki: Ask is the only row, scoped to the open page
-    // (opened from the reader), and ⌘Enter opens the chat with it typed.
+    // (opened after a click in the reader, which focuses nothing), and
+    // ⌘Enter opens the chat with it typed.
     await heading.click();
     await page.keyboard.press('ControlOrMeta+k');
     await input.fill('who approves production releases');

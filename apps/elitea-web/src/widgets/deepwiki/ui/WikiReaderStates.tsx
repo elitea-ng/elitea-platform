@@ -57,9 +57,10 @@ function SourceLine({ source }: Pick<WikiHeroProps, 'source'>): React.JSX.Elemen
 
 /** No wiki for this toolkit yet: generate one, or watch the first one being generated. */
 export function WikiHero({ run, otherWikisExist, source }: WikiHeroProps): React.JSX.Element {
-  // A run, not merely a start that failed: that keeps the Generate button,
-  // with its error beside it, so it can be tried again.
-  if (run.status !== 'idle') {
+  // Only WHILE a run is in progress. A start that failed, a stopped run and a
+  // failed one all keep the Generate button, with the card beside it, so the
+  // first version can be started again.
+  if (run.running) {
     return (
       <Box sx={heroSx} data-testid="wiki-hero" data-state="generating">
         <Typography variant="headingSmall" component="h2">

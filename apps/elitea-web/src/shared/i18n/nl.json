@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "Zoekresultaten",
   "deepwiki.search.title": "Deze wiki doorzoeken",
   "deepwiki.slots.free": "{{free}} van {{total}} generatieslots vrij",
-  "deepwiki.generation.pages": "{{done}} van {{total}} pagina's"
+  "deepwiki.generation.pages": "{{done}} van {{total}} pagina's",
+  "deepwiki.generation.stopped": "Genereren gestopt"
 }

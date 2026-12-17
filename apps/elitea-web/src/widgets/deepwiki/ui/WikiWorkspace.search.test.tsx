@@ -111,6 +111,27 @@ describe('search in the workspace', () => {
     });
   });
 
+  it('scopes Ask to the page after a click on its text, which focuses nothing', async () => {
+    const user = userEvent.setup();
+    show();
+    const text = await screen.findByText('An overview.');
+    await user.click(text);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'zzz');
+    expect(await screen.findByTestId('wiki-search-ask')).toHaveTextContent('Ask about Overview: zzz');
+  });
+
+  it('is about the whole wiki after a click outside the page', async () => {
+    const user = userEvent.setup();
+    show();
+    await screen.findByText('An overview.');
+    await user.click(screen.getByTestId('wiki-header-meta'));
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'zzz');
+    expect(await screen.findByTestId('wiki-search-ask')).toHaveTextContent('Ask: zzz');
+  });
+
   it('offers no Ask in the palette where the wiki has no chat', async () => {
     const user = userEvent.setup();
     show(false);
@@ -204,6 +225,45 @@ describe('generation in the workspace', () => {
       expect(within(footer).getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running');
     });
     expect(screen.getByTestId('wiki-generate-stop')).toBeInTheDocument();
+  });
+
+  it('with no wiki, a STOPPED first run gives Generate back, and says it was stopped, not failed', async () => {
+    server.use(http.get(LIST, () => HttpResponse.json({ objects: [] })));
+    createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });
+    let cancelled = false;
+    server.use(
+      http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
+        HttpResponse.json(
+          cancelled
+            ? { status: 'Error', error: 'Generate_wiki failed: Invocation cancelled' }
+            : { status: 'InProgress', custom_events: [{ data: { message: 'Cloning' } }] },
+        ),
+      ),
+      http.delete(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () => {
+        cancelled = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    show();
+    const hero = await screen.findByTestId('wiki-hero');
+    await waitFor(() => {
+      expect(hero).toHaveAttribute('data-state', 'generating');
+    });
+    expect(screen.queryByTestId('wiki-generate')).toBeNull();
+    await user.click(await screen.findByTestId('wiki-generation-stop'));
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'stopped');
+      },
+      { timeout: 10_000 },
+    );
+    expect(screen.getByTestId('wiki-hero')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('wiki-generate')).toBeVisible();
+    expect(screen.getByTestId('wiki-generation-headline')).toHaveTextContent('Generation stopped');
+    expect(screen.queryByTestId('wiki-generation-error')).toBeNull();
+    expect(screen.queryByTestId('wiki-generation-retry')).toBeNull();
   });
 
   it('with no wiki, the hero names the source it will generate from', async () => {

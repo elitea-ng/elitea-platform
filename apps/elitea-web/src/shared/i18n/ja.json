@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "検索結果",
   "deepwiki.search.title": "この Wiki を検索",
   "deepwiki.slots.free": "生成スロット {{total}} 個中 {{free}} 個が空いています",
-  "deepwiki.generation.pages": "{{done}} / {{total}} ページ"
+  "deepwiki.generation.pages": "{{done}} / {{total}} ページ",
+  "deepwiki.generation.stopped": "生成を停止しました"
 }

@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "Результати пошуку",
   "deepwiki.search.title": "Пошук у цій вікі",
   "deepwiki.slots.free": "Вільно слотів генерації: {{free}} з {{total}}",
-  "deepwiki.generation.pages": "{{done}} з {{total}} сторінок"
+  "deepwiki.generation.pages": "{{done}} з {{total}} сторінок",
+  "deepwiki.generation.stopped": "Генерацію зупинено"
 }

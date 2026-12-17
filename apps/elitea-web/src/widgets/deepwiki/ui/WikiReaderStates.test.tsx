@@ -73,6 +73,13 @@ describe('WikiHero', () => {
     expect(run.request).toHaveBeenCalled();
   });
 
+  it('gives Generate back after a first run settles (stopped or failed), with its card beside it', () => {
+    wrap(<WikiHero run={fakeRun({ shown: true, running: false, status: 'stopped' })} otherWikisExist={false} source={null} />);
+    expect(screen.getByTestId('wiki-hero')).toHaveAttribute('data-state', 'empty');
+    expect(screen.getByTestId('wiki-generate')).toBeEnabled();
+    expect(screen.getByTestId('wiki-generation-headline')).toHaveTextContent('Generation stopped');
+  });
+
   it('shows the first run progress instead of an empty page', () => {
     wrap(
       <WikiHero

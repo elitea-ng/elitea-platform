@@ -35,7 +35,7 @@ Press `⌘K` (`Ctrl+K` on Windows and Linux), or select **Search** in the header
 
 Use `↑` `↓` to move and `Enter` to open. A passage opens its page at the heading it sits under: the heading is scrolled into view and briefly highlighted, and the words you searched for are marked in the page. The address then points at that heading, so you can share it.
 
-Where the wiki has a chat, the last row is always **Ask**. Select it, or press `⌘Enter` (`Ctrl+Enter`), to open the wiki chat with your question already typed. When you open the search from inside a page, the row reads **Ask about** the page, and that page is attached to the question.
+Where the wiki has a chat, the last row is always **Ask**. Select it, or press `⌘Enter` (`Ctrl+Enter`), to open the wiki chat with your question already typed. When you open the search from inside a page (focus is in the page, or you last clicked in it), the row reads **Ask about** the page, and that page is attached to the question.
 
 The search runs in your browser. The first time you open it for a wiki version it reads that version's pages (**Indexing pages… 12 of 40**); results fill in as pages arrive. Pages that failed to generate are not searched. After you save an edit, the search reads the page again.
 
@@ -48,7 +48,7 @@ The **▾** beside the button holds the generation options:
 - **Planner**: **Agentic** or **Clustering**. With **Clustering**, **Skip tests** leaves test files out (on by default).
 - How many generation slots are free, for example **2 of 5 generation slots free**. A slot is one generation running in this deployment; when none is free, the button is disabled and says so.
 
-While a run is in progress the button becomes **Stop generation**. The progress card (at the foot of the page tree, or in place of the empty page for a first generation) shows **Generating**, the current step and the time it has been running. When the generator reports pages, the card also shows how many are written (**12 of 24 pages**) and which pages have been written so far. **Show steps** opens the full step log. A finished run says **Wiki generated** and the wiki reloads; a failed run shows its error and **Retry**. A run keeps going if you reload the page or leave, and the card picks it up again when you come back.
+While a run is in progress the button becomes **Stop generation**. The progress card (at the foot of the page tree, or in place of the empty page for a first generation) shows **Generating**, the current step and the time it has been running. When the generator reports pages, the card also shows how many are written (**12 of 24 pages**) and which pages have been written so far. **Show steps** opens the full step log. A finished run says **Wiki generated** and the wiki reloads; a failed run shows its error and **Retry**; a run you stopped says **Generation stopped**, and nothing of it is kept. **Generate wiki** is back as soon as a first run stops or fails. A run keeps going if you reload the page or leave, and the card picks it up again when you come back.
 
 If the wiki was generated from a source you cannot read, the page says **You can't read this wiki's source** and shows nothing of the wiki.
 

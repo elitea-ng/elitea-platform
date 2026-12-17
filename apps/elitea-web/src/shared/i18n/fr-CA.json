@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "Résultats de recherche",
   "deepwiki.search.title": "Rechercher dans ce wiki",
   "deepwiki.slots.free": "{{free}} créneaux de génération libres sur {{total}}",
-  "deepwiki.generation.pages": "{{done}} pages sur {{total}}"
+  "deepwiki.generation.pages": "{{done}} pages sur {{total}}",
+  "deepwiki.generation.stopped": "Génération arrêtée"
 }

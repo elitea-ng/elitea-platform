@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "검색 결과",
   "deepwiki.search.title": "이 위키 검색",
   "deepwiki.slots.free": "생성 슬롯 {{total}}개 중 {{free}}개 사용 가능",
-  "deepwiki.generation.pages": "{{total}}페이지 중 {{done}}페이지"
+  "deepwiki.generation.pages": "{{total}}페이지 중 {{done}}페이지",
+  "deepwiki.generation.stopped": "생성이 중지되었습니다"
 }

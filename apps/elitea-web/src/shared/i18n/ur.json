@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "تلاش کے نتائج",
   "deepwiki.search.title": "اس Wiki میں تلاش کریں",
   "deepwiki.slots.free": "{{total}} میں سے {{free}} جنریشن سلاٹس خالی ہیں",
-  "deepwiki.generation.pages": "{{total}} میں سے {{done}} صفحات"
+  "deepwiki.generation.pages": "{{total}} میں سے {{done}} صفحات",
+  "deepwiki.generation.stopped": "جنریشن روک دی گئی"
 }

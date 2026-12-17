@@ -9698,5 +9698,6 @@
   "deepwiki.generation.pages": "{{done}} of {{total}} pages",
   "deepwiki.generation.pagesFailed": "{{done}} of {{total}} pages ({{failed}} failed)",
   "deepwiki.page.generationFailed": "This page could not be generated: {{reason}}",
-  "deepwiki.page.generationFailedUnknown": "no reason was recorded"
+  "deepwiki.page.generationFailedUnknown": "no reason was recorded",
+  "deepwiki.generation.stopped": "Generation stopped"
 }

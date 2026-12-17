@@ -73,6 +73,7 @@ function useElapsed(startedAt: number | null, running: boolean): string | null {
 function headline(run: GenerationRun, elapsed: string | null): string {
   if (run.status === 'completed') return t('deepwiki.generation.done', 'Wiki generated');
   if (run.status === 'error') return t('deepwiki.generation.failed', 'Generation failed');
+  if (run.status === 'stopped') return t('deepwiki.generation.stopped', 'Generation stopped');
   const parts = [t('deepwiki.generation.running', 'Generating')];
   // Once the engine counts pages, its latest step IS the count, shown on its
   // own line below: the headline keeps to the state and the time.

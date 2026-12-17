@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "نتائج البحث",
   "deepwiki.search.title": "ابحث في هذا الويكي",
   "deepwiki.slots.free": "{{free}} من {{total}} خانات إنشاء متاحة",
-  "deepwiki.generation.pages": "{{done}} من {{total}} صفحات"
+  "deepwiki.generation.pages": "{{done}} من {{total}} صفحات",
+  "deepwiki.generation.stopped": "تم إيقاف الإنشاء"
 }

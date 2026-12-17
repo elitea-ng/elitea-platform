@@ -5269,5 +5269,6 @@
   "deepwiki.search.results": "תוצאות חיפוש",
   "deepwiki.search.title": "חיפוש בוויקי הזה",
   "deepwiki.slots.free": "{{free}} מתוך {{total}} משבצות יצירה פנויות",
-  "deepwiki.generation.pages": "{{done}} מתוך {{total}} דפים"
+  "deepwiki.generation.pages": "{{done}} מתוך {{total}} דפים",
+  "deepwiki.generation.stopped": "היצירה נעצרה"
 }
