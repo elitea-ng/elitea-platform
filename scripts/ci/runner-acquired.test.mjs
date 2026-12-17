@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { loadYaml } from "./ci-compat.mjs";
-import { RETRY_DELAYS_MS, SECOND_SUFFIX, findJob, judgeCalledWorkflow, judgeCalledWorkflows, main, neverAcquired, probe } from "./runner-acquired.mjs";
+import { JOBS_PER_PAGE, RETRY_DELAYS_MS, SECOND_SUFFIX, findJob, listJobs, judgeCalledWorkflow, judgeCalledWorkflows, main, neverAcquired, probe } from "./runner-acquired.mjs";
 
 const NAME = "Host (fmt, clippy, tests) + desktop web build";
 // The shape of job 138021821938 (PR #2980, run 45264812475), as the API returned it.
@@ -173,7 +173,7 @@ test("judgeCalledWorkflows reads the run's latest jobs and only the annotations 
     if (url.includes("/check-runs/")) return { ok: true, json: async () => notAcquiredNotes };
     return { ok: false, status: 404 };
   });
-  assert.match(seen[0], /\/actions\/runs\/45264812475\/jobs\?filter=latest&per_page=100&page=1$/);
+  assert.match(seen[0], /\/actions\/runs\/45264812475\/jobs\?filter=latest&per_page=30&page=1$/);
   assert.deepEqual(seen.slice(1).map((u) => u.match(/check-runs\/(\d+)/)[1]).sort(), ["153654839185", "153654839279"]);
   assert.equal(out["ci-desktop"].verdict, "fail");
   assert.equal(out["ci-local-tools-macos"].verdict, "no-runner");
@@ -235,4 +235,20 @@ test("main writes the probe's output line", async () => {
   await main(["node", "x", "probe"], { ...env, GITHUB_OUTPUT: out }, () => {}, fakeApi([notAcquiredJob], notAcquiredNotes));
   assert.equal(fs.readFileSync(out, "utf8"), "not-acquired=true\n");
   await assert.rejects(main(["node", "x", "verdict"], {}, () => {}), /usage/);
+});
+
+test("jobs are listed 30 to a page, every page until a short one (a page of 100 timed out with 502 on a 128-job run)", async () => {
+  const all = Array.from({ length: 128 }, (_, i) => ({ id: i, name: `job ${i}` }));
+  const asked = [];
+  const get = async (url) => {
+    asked.push(url);
+    const per = Number(url.match(/per_page=(\d+)/)[1]);
+    const page = Number(url.match(/&page=(\d+)/)[1]);
+    return { jobs: all.slice((page - 1) * per, page * per) };
+  };
+  const jobs = await listJobs(get, "actions/runs/1/attempts/3/jobs");
+  assert.equal(JOBS_PER_PAGE, 30);
+  assert.equal(jobs.length, 128);
+  assert.equal(asked.length, 5);
+  assert.ok(asked.every((u) => u.includes("per_page=30")));
 });

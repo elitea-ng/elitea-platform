@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isEntrypoint } from "./py-compat.mjs";
+import { githubGet, listJobs } from "./runner-acquired.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 export const TIERS_FILE = path.join(path.dirname(SELF), "tier-paths.json");
@@ -134,18 +135,15 @@ async function changedFiles(token, repo, number, fetchImpl = fetch) {
  * satisfied (their run flag is false, so a skip is correct). A head that never
  * had a green fast tier runs it.
  */
-export async function fastTierAlreadyPassed({ token, repo, headSha, runId }, fetchImpl = fetch) {
-  const get = async (url) => {
-    const response = await fetchImpl(`https://api.github.com/repos/${repo}/${url}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-    });
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    return response.json();
-  };
+export async function fastTierAlreadyPassed({ token, repo, headSha, runId }, fetchImpl = fetch, wait = undefined) {
+  // runner-acquired's GET and listing: retried on a 5xx, and every page of a
+  // run's ~130 jobs in pages small enough to build (a page of 100 answered 502;
+  // fast-gate could also sit past the first page).
+  const get = githubGet({ GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo }, fetchImpl, wait);
   const runs = (await get(`actions/workflows/ci.yml/runs?head_sha=${headSha}&event=pull_request&per_page=30`)).workflow_runs ?? [];
   for (const run of runs) {
     if (String(run.id) === String(runId) || run.status !== "completed") continue;
-    const jobs = (await get(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
+    const jobs = await listJobs(get, `actions/runs/${run.id}/jobs`);
     if (jobs.some((j) => j.name === "fast-gate" && j.conclusion === "success")) return run.id;
   }
   return null;

@@ -144,14 +144,23 @@ export function githubGet(env, fetchImpl = fetch, wait = sleepMs) {
   };
 }
 
+// Jobs per page. GitHub builds a page of jobs (with their steps) within about
+// ten seconds or answers 502. A CI run here holds about 130 jobs: on PR #4014's
+// run (50060610800) a page of 100 answered 502 on every try after 11 s, 50
+// took 9 s and 30 took 4 s. So the pages are small, and a retry is for a
+// hiccup, not for a page that is too big to build.
+export const JOBS_PER_PAGE = 30;
+// A listing holds at most 1000 jobs (GitHub's limit), so this many pages cover it.
+const MAX_JOB_PAGES = Math.ceil(1000 / JOBS_PER_PAGE);
+
 /** Every job of a listing (`actions/runs/<id>/attempts/<n>/jobs` or `actions/runs/<id>/jobs?filter=latest`), all pages. */
 export async function listJobs(get, path) {
   const jobs = [];
   const sep = path.includes("?") ? "&" : "?";
-  for (let page = 1; page <= 10; page++) {
-    const batch = (await get(`${path}${sep}per_page=100&page=${page}`)).jobs ?? [];
+  for (let page = 1; page <= MAX_JOB_PAGES; page++) {
+    const batch = (await get(`${path}${sep}per_page=${JOBS_PER_PAGE}&page=${page}`)).jobs ?? [];
     jobs.push(...batch);
-    if (batch.length < 100) break;
+    if (batch.length < JOBS_PER_PAGE) break;
   }
   return jobs;
 }
