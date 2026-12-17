@@ -54,6 +54,9 @@ const (
 	// plaintextSealLockKey is the session advisory lock of the start-up
 	// pass (a constant no other lock uses).
 	plaintextSealLockKey int64 = 0x706c61696e736c // "plainsl"
+	// mcpClientSecretSealLockKey is the lock of the MCP client secret move
+	// (#4043), its own so it never waits on the AI provider pass.
+	mcpClientSecretSealLockKey int64 = 0x6d63707365616c // "mcpseal"
 )
 
 // sealPlaintextOnStartFromEnv reads the switch: true (the default) or false.
@@ -72,12 +75,48 @@ func sealPlaintextOnStartFromEnv(lookup func(string) (string, bool)) (bool, erro
 // service: a failure is logged (counts and the error only) and the next start
 // tries again.
 func sealPlaintextCredentialsOnStart(ctx context.Context, pool *pgxpool.Pool, lookup func(string) (string, bool), logger *slog.Logger) {
+	runStartupSeal(ctx, pool, lookup, logger, startupSeal{
+		lockKey: plaintextSealLockKey,
+		name:    "plain-text credential seal",
+		done:    "sealed plain-text AI provider credentials into the project vault",
+		run:     plaintextRun{section: plaintextProviderSection},
+	})
+}
+
+// sealMCPClientSecretsOnStart moves the client secret of every MCP toolkit
+// (`mcp`, `mcp_<server>`, `mcp_config`) still stored with the ordinary
+// settings into the project vault (#4043). Until this release the Remote MCP
+// schema did not mark client_secret secret, so a save kept it in plain text;
+// the run and the OAuth token exchange now redeem the field from the vault,
+// and a run refuses a plain-text value. It is the same pass as the AI provider
+// seal, over the MCP toolkit rows only, under its own lock: idempotent (a
+// reference is skipped), one row per transaction, counts-only logging, and
+// the same ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START switch.
+func sealMCPClientSecretsOnStart(ctx context.Context, pool *pgxpool.Pool, lookup func(string) (string, bool), logger *slog.Logger) {
+	runStartupSeal(ctx, pool, lookup, logger, startupSeal{
+		lockKey: mcpClientSecretSealLockKey,
+		name:    "MCP client secret move",
+		done:    "moved plain-text MCP client secrets into the project vault",
+		run:     plaintextRun{mcpToolkits: true},
+	})
+}
+
+// startupSeal is one start-up seal pass: its lock, the words its log lines
+// use, and the rows it reads (run's filters; the rest is filled in).
+type startupSeal struct {
+	lockKey int64
+	name    string
+	done    string
+	run     plaintextRun
+}
+
+func runStartupSeal(ctx context.Context, pool *pgxpool.Pool, lookup func(string) (string, bool), logger *slog.Logger, pass startupSeal) {
 	if pool == nil {
 		return
 	}
 	enabled, err := sealPlaintextOnStartFromEnv(lookup)
 	if err != nil {
-		logger.ErrorContext(ctx, "the plain-text credential seal at start-up is off", "error", err)
+		logger.ErrorContext(ctx, "the "+pass.name+" at start-up is off", "error", err)
 		return
 	}
 	if !enabled {
@@ -87,13 +126,13 @@ func sealPlaintextCredentialsOnStart(ctx context.Context, pool *pgxpool.Pool, lo
 	defer cancel()
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
-		logger.ErrorContext(ctx, "the plain-text credential seal at start-up could not take a connection", "error", err)
+		logger.ErrorContext(ctx, "the "+pass.name+" at start-up could not take a connection", "error", err)
 		return
 	}
 	defer conn.Release()
 	var locked bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, plaintextSealLockKey).Scan(&locked); err != nil {
-		logger.ErrorContext(ctx, "the plain-text credential seal at start-up could not take its lock", "error", err)
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, pass.lockKey).Scan(&locked); err != nil {
+		logger.ErrorContext(ctx, "the "+pass.name+" at start-up could not take its lock", "error", err)
 		return
 	}
 	if !locked {
@@ -104,37 +143,37 @@ func sealPlaintextCredentialsOnStart(ctx context.Context, pool *pgxpool.Pool, lo
 		// to the pool, with a context that outlives a timed-out pass.
 		unlock, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
-		if _, err := conn.Exec(unlock, `SELECT pg_advisory_unlock($1)`, plaintextSealLockKey); err != nil {
+		if _, err := conn.Exec(unlock, `SELECT pg_advisory_unlock($1)`, pass.lockKey); err != nil {
 			_ = conn.Conn().Close(unlock) // a session that cannot unlock is closed, which frees the lock
 		}
 	}()
 
 	schemas, err := loadPinnedPlaintextSchemas()
 	if err != nil {
-		logger.ErrorContext(ctx, "the plain-text credential seal at start-up could not load the schemas", "error", err)
+		logger.ErrorContext(ctx, "the "+pass.name+" at start-up could not load the schemas", "error", err)
 		return
 	}
 	sealer, err := plaintextSealerFromEnv(lookup, pool, repos.WithProjectVaultCreator(secrets.NewHandler(pool)))
 	if err != nil {
 		// No usable vault key: nothing can be sealed. The posture check keeps
 		// listing the rows.
-		logger.WarnContext(ctx, "the plain-text credential seal at start-up has no project vault to write to", "error", err)
+		logger.WarnContext(ctx, "the "+pass.name+" at start-up has no project vault to write to", "error", err)
 		return
 	}
-	run := &plaintextRun{pool: pool, schemas: schemas, seal: true, apply: true,
-		section: plaintextProviderSection, sealer: sealer, newID: newPlaintextSecretID}
+	run := pass.run
+	run.pool, run.schemas, run.seal, run.apply = pool, schemas, true, true
+	run.sealer, run.newID = sealer, newPlaintextSecretID
 	findings, err := run.run(ctx)
 	sealed, left := countSealOutcome(findings)
 	if err != nil {
-		logger.ErrorContext(ctx, "the plain-text credential seal at start-up did not finish; the next start continues",
+		logger.ErrorContext(ctx, "the "+pass.name+" at start-up did not finish; the next start continues",
 			"sealed_fields", sealed, "left_fields", left, "error", err)
 		return
 	}
 	if sealed == 0 && left == 0 {
 		return
 	}
-	logger.InfoContext(ctx, "sealed plain-text AI provider credentials into the project vault",
-		"sealed_fields", sealed, "left_fields", left)
+	logger.InfoContext(ctx, pass.done, "sealed_fields", sealed, "left_fields", left)
 }
 
 // countSealOutcome counts the fields a pass sealed and the fields it left

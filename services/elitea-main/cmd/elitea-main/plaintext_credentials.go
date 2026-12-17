@@ -141,6 +141,12 @@ func (s pinnedPlaintextSchemas) configurationProperties(configType string) (map[
 
 func (s pinnedPlaintextSchemas) toolkitProperties(toolkitType string) (map[string]any, bool) {
 	properties, found, err := s.toolkits.BuiltInToolkitProperties(toolkitType)
+	if err == nil && !found && runtimecomposition.IsMCPToolkitType(toolkitType) {
+		// A pre-built MCP server is described by its catalogue row, which this
+		// binary does not pin; its own client_secret is still a secret the
+		// claim-time resolver reads from the vault (#4043).
+		return runtimecomposition.MCPSecretSettingsProperties(), true
+	}
 	return properties, err == nil && found
 }
 
@@ -243,8 +249,12 @@ type plaintextRun struct {
 	// section (the start-up seal and the posture check read ai_credentials
 	// only). The toolkit table is then not read at all.
 	section string
-	sealer  plaintextSealer
-	newID   configurationapp.CurrentSecretIDGenerator
+	// mcpToolkits, when set, limits the pass to the toolkit rows of the MCP
+	// family (the start-up move of their client secrets, #4043). The
+	// configuration table is then not read at all.
+	mcpToolkits bool
+	sealer      plaintextSealer
+	newID       configurationapp.CurrentSecretIDGenerator
 }
 
 func runPlaintextCredentials(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
@@ -359,6 +369,9 @@ func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
 			if r.section != "" && table != plaintextTableConfiguration {
 				continue
 			}
+			if r.mcpToolkits && table != plaintextTableToolkit {
+				continue
+			}
 			findings, err := r.table(ctx, project, table)
 			all = append(all, findings...)
 			if err != nil {
@@ -418,6 +431,10 @@ func (r *plaintextRun) table(ctx context.Context, project int64, table string) (
 	where, args := "", []any{}
 	if r.section != "" {
 		where, args = " WHERE section = $1", []any{r.section}
+	}
+	if r.mcpToolkits {
+		// runtimecomposition.IsMCPToolkitType, in SQL: `mcp` or an `mcp_` prefix.
+		where = ` WHERE type = 'mcp' OR type LIKE 'mcp\_%'`
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(
 		`SELECT id::bigint, COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s%s ORDER BY id`,
