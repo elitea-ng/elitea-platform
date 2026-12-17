@@ -97,3 +97,51 @@ func TestAReadNeverServesAPlainMCPClientSecret(t *testing.T) {
 		t.Fatal("a plain-text client secret was served")
 	}
 }
+
+// prebuiltClientSecretTypeSchemas is the dynamic catalogue of one pre-built
+// server, as mcpregistry.PrebuiltStore lists it: the operator's parameters,
+// where client_secret is a reserved name and never appears.
+type prebuiltClientSecretTypeSchemas struct{}
+
+func (prebuiltClientSecretTypeSchemas) ListToolkitTypeSchemas(context.Context) (map[string]map[string]any, error) {
+	return map[string]map[string]any{
+		"mcp_release": {"properties": map[string]any{"org": map[string]any{"type": "string"}}},
+	}, nil
+}
+
+// No MCP-family save stores a client secret in plain text. A pre-built
+// server's catalogue schema does not declare the field, and before the save
+// stored it as typed (the value is not credential-shaped), which a run then
+// refused. Now it is sealed, as for the Remote MCP.
+func TestAPrebuiltMCPSaveSealsTheClientSecret(t *testing.T) {
+	t.Parallel()
+	handler := sealingHandler()
+	handler.dynamicTypeSchemas = prebuiltClientSecretTypeSchemas{}
+	catalogue, _ := prebuiltClientSecretTypeSchemas{}.ListToolkitTypeSchemas(context.Background())
+	sealed, mutations, failure := handler.sealToolkitSettings(context.Background(), "mcp_release",
+		map[string]any{"org": "eng", "client_secret": mcpClientSecretTestValue})
+	if failure != nil || len(mutations) != 1 || mutations[0].Value != mcpClientSecretTestValue {
+		t.Fatalf("failure=%+v mutations=%d", failure, len(mutations))
+	}
+	if reference, _ := sealed["client_secret"].(string); !mcpClientSecretReference.MatchString(reference) || sealed["org"] != "eng" {
+		t.Fatalf("sealed = %v", sealed)
+	}
+	if _, leaked := catalogue["mcp_release"]["properties"].(map[string]any)["client_secret"]; leaked {
+		t.Fatal("the catalogue's schema map was written to")
+	}
+}
+
+// A row with no client secret, or an empty one, is stored as sent.
+func TestAnMCPSaveWithoutAClientSecretNeedsNoVault(t *testing.T) {
+	t.Parallel()
+	for _, settings := range []map[string]any{
+		{"url": "https://mcp.example.test/mcp"},
+		{"url": "https://mcp.example.test/mcp", "client_secret": ""},
+		{"url": "https://mcp.example.test/mcp", "client_secret": nil},
+	} {
+		sealed, mutations, failure := NewHandlerWithRepo(nil).sealToolkitSettings(context.Background(), remoteMCPToolkitType, settings)
+		if failure != nil || len(mutations) != 0 || len(sealed) != len(settings) {
+			t.Fatalf("settings %v: failure=%+v mutations=%d sealed=%v", settings, failure, len(mutations), sealed)
+		}
+	}
+}

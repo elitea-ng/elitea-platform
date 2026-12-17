@@ -98,6 +98,11 @@ func sealMCPClientSecretsOnStart(ctx context.Context, pool *pgxpool.Pool, lookup
 		name:    "MCP client secret move",
 		done:    "moved plain-text MCP client secrets into the project vault",
 		run:     plaintextRun{mcpToolkits: true},
+		// Only the client secrets are this pass's: another credential in an
+		// MCP row (a header, an operator parameter) is not counted as left.
+		secretFieldsOnly: true,
+		unmoved: "MCP toolkits hold a client secret in plain text and their runs are refused " +
+			"(secret_not_sealed) until it is moved: run `elitea-main plaintext-credentials seal --apply`",
 	})
 }
 
@@ -108,6 +113,11 @@ type startupSeal struct {
 	name    string
 	done    string
 	run     plaintextRun
+	// secretFieldsOnly counts only the declared secret fields in the outcome.
+	secretFieldsOnly bool
+	// unmoved, when set, is the warning logged with a count when the pass
+	// cannot move anything (switched off, or no vault key) and rows wait.
+	unmoved string
 }
 
 func runStartupSeal(ctx context.Context, pool *pgxpool.Pool, lookup func(string) (string, bool), logger *slog.Logger, pass startupSeal) {
@@ -119,11 +129,12 @@ func runStartupSeal(ctx context.Context, pool *pgxpool.Pool, lookup func(string)
 		logger.ErrorContext(ctx, "the "+pass.name+" at start-up is off", "error", err)
 		return
 	}
-	if !enabled {
-		return
-	}
 	ctx, cancel := context.WithTimeout(ctx, plaintextStartupTimeout)
 	defer cancel()
+	if !enabled {
+		warnUnmoved(ctx, pool, logger, pass)
+		return
+	}
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		logger.ErrorContext(ctx, "the "+pass.name+" at start-up could not take a connection", "error", err)
@@ -158,12 +169,16 @@ func runStartupSeal(ctx context.Context, pool *pgxpool.Pool, lookup func(string)
 		// No usable vault key: nothing can be sealed. The posture check keeps
 		// listing the rows.
 		logger.WarnContext(ctx, "the "+pass.name+" at start-up has no project vault to write to", "error", err)
+		warnUnmoved(ctx, pool, logger, pass)
 		return
 	}
 	run := pass.run
 	run.pool, run.schemas, run.seal, run.apply = pool, schemas, true, true
 	run.sealer, run.newID = sealer, newPlaintextSecretID
 	findings, err := run.run(ctx)
+	if pass.secretFieldsOnly {
+		findings = secretFieldFindings(findings)
+	}
 	sealed, left := countSealOutcome(findings)
 	if err != nil {
 		logger.ErrorContext(ctx, "the "+pass.name+" at start-up did not finish; the next start continues",
@@ -174,6 +189,37 @@ func runStartupSeal(ctx context.Context, pool *pgxpool.Pool, lookup func(string)
 		return
 	}
 	logger.InfoContext(ctx, pass.done, "sealed_fields", sealed, "left_fields", left)
+}
+
+// secretFieldFindings keeps the findings of declared secret fields: the
+// ones a seal moves, or failed to.
+func secretFieldFindings(findings []plaintextFinding) []plaintextFinding {
+	kept := findings[:0:0]
+	for _, f := range findings {
+		if f.Reason == reasonSecretNotSealed {
+			kept = append(kept, f)
+		}
+	}
+	return kept
+}
+
+// warnUnmoved logs pass.unmoved with the number of secret fields still in
+// plain text, read without writing anything, when the pass cannot move
+// them. It logs counts only.
+func warnUnmoved(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, pass startupSeal) {
+	if pass.unmoved == "" {
+		return
+	}
+	schemas, err := loadPinnedPlaintextSchemas()
+	if err != nil {
+		return
+	}
+	run := pass.run
+	run.pool, run.schemas = pool, schemas
+	findings, _ := run.run(ctx)
+	if waiting := len(secretFieldFindings(findings)); waiting > 0 {
+		logger.WarnContext(ctx, pass.unmoved, "unmoved_fields", waiting)
+	}
 }
 
 // countSealOutcome counts the fields a pass sealed and the fields it left

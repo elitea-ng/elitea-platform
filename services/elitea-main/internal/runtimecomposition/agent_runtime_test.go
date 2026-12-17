@@ -82,8 +82,8 @@ func TestCurrentAgentPrebuiltMCPExposesOnlyEnabledDynamicDefinitions(t *testing.
 	)
 	// The entry declares no parameters; the toolkit's own client_secret is
 	// the one field every MCP type has, and it is a secret (#4043).
-	if err != nil || !found || len(schema.Properties) != 1 ||
-		schema.Properties["client_secret"].(map[string]any)["secret"] != true {
+	clientSecret, _ := schema.Properties["client_secret"].(map[string]any)
+	if err != nil || !found || len(schema.Properties) != 1 || clientSecret["secret"] != true {
 		t.Fatalf("schema=%#v found=%v error=%v", schema, found, err)
 	}
 	if store.lookup != "mcp_release_intelligence" || store.calls != 1 {

@@ -190,12 +190,14 @@ func TestOnlyMCPTypesGainTheClientSecretField(t *testing.T) {
 		t.Fatalf("a non-MCP type gained %v", got)
 	}
 	got := withMCPSecretSettings("mcp_ado", map[string]any{"org": map[string]any{"type": "string"}})
-	if _, kept := got["org"]; !kept || got["client_secret"].(map[string]any)["secret"] != true {
+	property, _ := got["client_secret"].(map[string]any)
+	if _, kept := got["org"]; !kept || property["secret"] != true {
 		t.Fatalf("pre-built schema = %v", got)
 	}
 	declared := map[string]any{"client_secret": map[string]any{"title": "Client Secret"}}
 	got = withMCPSecretSettings("mcp", declared)
-	if got["client_secret"].(map[string]any)["title"] != "Client Secret" || got["client_secret"].(map[string]any)["secret"] != true {
+	property, _ = got["client_secret"].(map[string]any)
+	if property["title"] != "Client Secret" || property["secret"] != true {
 		t.Fatalf("declared property = %v", got)
 	}
 }

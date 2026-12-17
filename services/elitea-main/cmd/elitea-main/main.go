@@ -849,11 +849,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// In the background: a pass over every project must not hold the start
 	// (and a readiness probe) back. Rows it has not
 	// reached are served as they are, which the posture check counts.
-	go sealPlaintextCredentialsOnStart(ctx, pool, os.LookupEnv, logger)
-	// The MCP client secret move (#4043), in the background for the same
-	// reason. Until it reaches a row, a run of that toolkit is refused
-	// (secret_not_sealed) rather than frozen with the plain text.
-	go sealMCPClientSecretsOnStart(ctx, pool, os.LookupEnv, logger)
+	// The MCP client secret move (#4043) goes first: until it reaches a row,
+	// a run of that toolkit is refused (secret_not_sealed) rather than frozen
+	// with the plain text. One goroutine, so the two passes never compete
+	// for the pool at start.
+	go func() {
+		sealMCPClientSecretsOnStart(ctx, pool, os.LookupEnv, logger)
+		sealPlaintextCredentialsOnStart(ctx, pool, os.LookupEnv, logger)
+	}()
 
 	var productionAuth *api.ProductionAuthRoutes
 	var currentProjectList *v2projects.CurrentProjectListRoute

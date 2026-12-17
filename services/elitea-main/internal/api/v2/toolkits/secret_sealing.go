@@ -14,6 +14,7 @@ import (
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -215,6 +216,32 @@ func builtInSecretProperties(properties map[string]any) map[string]any {
 	return sealing
 }
 
+// withMCPClientSecretSealed makes client_secret a sealed field of every MCP
+// type's write schema (#4043): the Remote MCP (`mcp`), a pre-built server
+// (`mcp_<server>`, whose catalogue schema never declares the reserved name)
+// and the legacy `mcp_config`. It is the save half of the rule the run-time
+// reader applies (runtimecomposition.withMCPSecretSettings), so a value a
+// save stores is a value a run can read: sealed, never plain text. The
+// schema's own maps are never written to.
+func withMCPClientSecretSealed(toolkitType string, schema toolkitWriteSchema) toolkitWriteSchema {
+	if toolkitType != remoteMCPToolkitType && !mcpregistry.IsPrebuiltToolkitType(toolkitType) {
+		return schema
+	}
+	properties := maps.Clone(schema.properties)
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	property := map[string]any{}
+	if declared, ok := properties["client_secret"].(map[string]any); ok {
+		property = maps.Clone(declared)
+	}
+	// `secret` for a built-in schema's sealing, `format` for a dynamic one's.
+	property["secret"], property["format"] = true, "password"
+	properties["client_secret"] = property
+	schema.properties = properties
+	return schema
+}
+
 // headerSettings are declared, non-secret settings that hold HTTP headers
 // sent with every request (jira's and confluence's custom_headers). A header
 // is where a token is put by hand, so they are judged like an undeclared key:
@@ -288,6 +315,7 @@ func (h *Handler) sealToolkitSettings(
 	if failure != nil {
 		return nil, nil, failure
 	}
+	schema = withMCPClientSecretSealed(toolkitType, schema)
 	settings = withoutRetiredInlineSettings(toolkitType, settings)
 	if len(settings) == 0 {
 		return settings, nil, nil

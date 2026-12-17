@@ -9,8 +9,9 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,6 +58,9 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 	insertMCPSecretTestToolkit(t, ctx, pool, 4, "mcp_config", map[string]any{"server_name": "release_intelligence", "client_secret": plaintextMCPTestSecret})
 	insertMCPSecretTestToolkit(t, ctx, pool, 5, "mcp", map[string]any{"url": "https://mcp.example.test/mcp"})
 	insertMCPSecretTestToolkit(t, ctx, pool, 6, "kubernetes", map[string]any{"url": "https://k8s.example.test", "token": plaintextMCPTestSecret})
+	// 8, 9: an empty and a null client secret, which are left alone.
+	insertMCPSecretTestToolkit(t, ctx, pool, 8, "mcp", map[string]any{"url": "https://mcp.example.test/mcp", "client_secret": ""})
+	insertMCPSecretTestToolkit(t, ctx, pool, 9, "mcp", map[string]any{"url": "https://mcp.example.test/mcp", "client_secret": nil})
 
 	env := func(name string) (string, bool) {
 		if name == v2secrets.AllowUnwrappedEnvVar {
@@ -64,9 +68,31 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 		}
 		return "", false
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var logs syncBuffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	vaultEmpty := vaultDigest(t, pool)
 
-	sealMCPClientSecretsOnStart(ctx, pool, env, logger)
+	// Two replicas starting at once: one takes the lock and moves the rows,
+	// the other skips; each secret lands in the vault once.
+	var replicas sync.WaitGroup
+	for range 2 {
+		replicas.Add(1)
+		go func() {
+			defer replicas.Done()
+			sealMCPClientSecretsOnStart(ctx, pool, env, logger)
+		}()
+	}
+	replicas.Wait()
+	if vaultDigest(t, pool) == vaultEmpty {
+		t.Fatal("nothing reached the vault")
+	}
+	references := map[any]bool{}
+	for _, id := range []int{1, 3, 4} {
+		references[readMCPSecretTestToolkit(t, pool, id)["client_secret"]] = true
+	}
+	if len(references) != 3 {
+		t.Fatalf("the moved rows share references: %v", references)
+	}
 
 	for _, id := range []int{1, 3, 4} {
 		settings := readMCPSecretTestToolkit(t, pool, id)
@@ -91,16 +117,23 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 	if got := readMCPSecretTestToolkit(t, pool, 6); got["token"] != plaintextMCPTestSecret {
 		t.Fatal("a toolkit of another type was sealed by the MCP move")
 	}
+	if got := readMCPSecretTestToolkit(t, pool, 8); got["client_secret"] != "" {
+		t.Fatalf("an empty client secret changed: %v", got["client_secret"])
+	}
+	if got, present := readMCPSecretTestToolkit(t, pool, 9)["client_secret"]; !present || got != nil {
+		t.Fatalf("a null client secret changed: %v", got)
+	}
 
 	// A second pass is a no-op: same rows, same vault bytes.
 	before := map[int]string{}
-	for id := 1; id <= 6; id++ {
+	rowIDs := []int{1, 2, 3, 4, 5, 6, 8, 9}
+	for _, id := range rowIDs {
 		encoded, _ := json.Marshal(readMCPSecretTestToolkit(t, pool, id))
 		before[id] = string(encoded)
 	}
 	vaultBefore := vaultDigest(t, pool)
 	sealMCPClientSecretsOnStart(ctx, pool, env, logger)
-	for id := 1; id <= 6; id++ {
+	for _, id := range rowIDs {
 		encoded, _ := json.Marshal(readMCPSecretTestToolkit(t, pool, id))
 		if string(encoded) != before[id] {
 			t.Fatalf("row %d changed on the second pass", id)
@@ -122,4 +155,23 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 	if got := readMCPSecretTestToolkit(t, pool, 7); got["client_secret"] != plaintextMCPTestSecret {
 		t.Fatal("the move ran with ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START=false")
 	}
+	// Switched off, it says how many wait and that their runs are refused.
+	if !strings.Contains(logText(&logs), "unmoved_fields=1") || !strings.Contains(logText(&logs), "secret_not_sealed") {
+		t.Fatalf("no warning for the unmoved secret:\n%s", logText(&logs))
+	}
+	// Counts only: the logs never hold the value. The kubernetes token and
+	// the MCP row's other fields were never this pass's to count.
+	if strings.Contains(logText(&logs), plaintextMCPTestSecret) {
+		t.Fatal("a log line holds the secret value")
+	}
+	if !strings.Contains(logText(&logs), "sealed_fields=3 left_fields=0") {
+		t.Fatalf("the move's counts are not the client secrets alone:\n%s", logText(&logs))
+	}
+}
+
+// logText reads a syncBuffer (readiness_checks_test.go) as text.
+func logText(b *syncBuffer) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

@@ -4,7 +4,9 @@
 `mcp`) is now a secret field. A create or update of the toolkit moves the value
 into the project vault in the same transaction and stores a
 `{{secret.NAME}}` reference in the settings, as for every other secret toolkit
-field. A read of the toolkit serves the reference, never the value, so the edit
+field. A pre-built MCP toolkit (`mcp_<server>`) saved with a `client_secret`
+is sealed the same way; before, its catalogue schema did not declare the field
+and the value was stored as typed. A read of the toolkit serves the reference, never the value, so the edit
 form sends it back and the next settings save keeps it. Before, the served
 schema did not mark the field secret: the value was stored with the ordinary
 settings, reads hid it, and the next settings save dropped it.
@@ -25,8 +27,12 @@ the plain copy, with the step that already seals AI provider credentials
 the row locked while it changes, a field that already holds a reference
 skipped. Running it twice, or after an interruption, changes nothing it did
 before. One replica runs it (its own session advisory lock), in the
-background, and it logs counts only (`sealed_fields`, `left_fields`), never a
-project field or a value. It honours
+background (before the AI provider seal, in the same goroutine), and it logs
+counts only (`sealed_fields`, `left_fields`, for client secrets alone), never
+a project field or a value. A row whose `client_secret` is empty, null or
+absent is left alone. When the move cannot run (the switch is `false`, or
+there is no vault key), elitea-main logs a warning at start with the number of
+client secrets still in plain text (`unmoved_fields`) and the command to run. It honours
 `main.env.ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START` (default `true`) and needs
 the vault key the service already uses.
 
@@ -41,6 +47,8 @@ of nothing. No contract change.
   `false`, run `elitea-main plaintext-credentials seal --apply` once after the
   upgrade (it now covers the MCP toolkit rows too), or runs of the affected
   toolkits are refused until you do.
+- Between the start of the new release and the move reaching a row (normally
+  seconds), a run of that toolkit is refused; retry it.
 - `elitea-main plaintext-credentials report` lists any MCP `client_secret`
   still in plain text as `secret_field_not_sealed`.
 - A client secret that was lost to an earlier settings save is not
