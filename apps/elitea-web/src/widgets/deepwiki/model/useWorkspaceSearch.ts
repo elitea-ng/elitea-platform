@@ -14,7 +14,8 @@ import type { WikiTree, WikiTreePage } from '@/features/wiki-browser';
 import { useSearchShortcut, type SearchPage, type WikiSearchTarget } from '@/features/wiki-search';
 import { t } from '@/shared/i18n';
 
-import type { ReaderJump } from '../ui/readerJump';
+import type { ReaderJump } from '../lib/readerJump';
+import { READER_ATTRIBUTE } from '../lib/readerJump';
 
 /** What the workspace needs to know to search and to jump. */
 export interface SearchWorkspace {
@@ -41,7 +42,7 @@ interface Jump extends ReaderJump {
 
 /** Whether a key was pressed inside the page being read. */
 function inReader(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[data-testid="wiki-reader"]') !== null;
+  return target instanceof Element && target.closest(`[${READER_ATTRIBUTE}]`) !== null;
 }
 
 function searchPages(tree: WikiTree): SearchPage[] {
@@ -55,7 +56,8 @@ function searchPages(tree: WikiTree): SearchPage[] {
   }));
 }
 
-export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: (draft: ChatDraft) => void) {
+/** `onAsk` is undefined where the wiki has no chat: the palette then offers no Ask. */
+export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraft) => void) | undefined) {
   const [open, setOpen] = useState(false);
   const [scoped, setScoped] = useState(false);
   const [jump, setJump] = useState<Jump | null>(null);
@@ -101,9 +103,12 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: (draft: ChatDraft
       // The title the tree shows (the README is "Overview").
       scopeTitle: scopePage === null ? null : (pages.find((page) => page.id === scopePage.id)?.title ?? scopePage.title),
       onOpenResult,
-      onAsk: (query: string) => {
-        onAsk({ text: query, pageKey: scopePage?.key ?? null, nonce: Date.now() });
-      },
+      onAsk:
+        onAsk === undefined
+          ? undefined
+          : (query: string) => {
+              onAsk({ text: query, pageKey: scopePage?.key ?? null, nonce: Date.now() });
+            },
     },
   };
 }

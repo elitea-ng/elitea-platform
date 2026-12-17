@@ -9,6 +9,8 @@
  */
 import { useEffect } from 'react';
 
+import { hitSpans } from '@/features/wiki-search';
+
 /** The registered highlight's name; the reader's styles colour `::highlight(wiki-search-term)`. */
 export const TERM_HIGHLIGHT = 'wiki-search-term';
 
@@ -25,43 +27,14 @@ function registry(): { readonly highlights: HighlightRegistry; readonly Highligh
   return highlights === undefined || scope.Highlight === undefined ? null : { highlights, Highlight: scope.Highlight };
 }
 
-/** Lower case without accents, one character at a time so offsets stay the text node's. */
-function fold(char: string): string {
-  return char.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-}
-
-const WORD = /[\p{L}\p{N}]/u;
-
 /**
  * Where the words start a word in `text`, as [start, end) offsets of the text
  * itself. A word matches as a prefix (`rout` marks the start of `Router`).
+ * The search's own matcher, so a character that folds to several (`ﬁ`) or to
+ * none (a combining accent) maps back onto exactly the text it came from.
  */
 export function termOffsets(text: string, words: readonly string[]): [number, number][] {
-  const chars = Array.from(text);
-  const folded = chars.map(fold);
-  const offsets: number[] = [];
-  let at = 0;
-  for (const char of chars) {
-    offsets.push(at);
-    at += char.length;
-  }
-  offsets.push(at);
-  const out: [number, number][] = [];
-  for (let i = 0; i < chars.length; i += 1) {
-    if (i > 0 && WORD.test(chars[i - 1] ?? '')) continue;
-    for (const word of words) {
-      if (word === '' || !matchesAt(folded, i, word)) continue;
-      out.push([offsets[i] ?? 0, offsets[i + Array.from(word).length] ?? at]);
-      break;
-    }
-  }
-  return out;
-}
-
-function matchesAt(folded: readonly string[], from: number, word: string): boolean {
-  let joined = '';
-  for (let i = from; i < folded.length && joined.length < word.length; i += 1) joined += folded[i];
-  return joined.startsWith(word);
+  return hitSpans(text, words).map((span): [number, number] => [span.start, span.end]);
 }
 
 /** Ranges over every text node of `root` where a word starts a word. */

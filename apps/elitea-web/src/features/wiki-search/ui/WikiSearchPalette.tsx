@@ -44,7 +44,8 @@ export interface WikiSearchPaletteProps {
   /** The page an Ask is scoped to (the palette was opened from it); null for the whole wiki. */
   readonly scopeTitle: string | null;
   readonly onOpenResult: (target: WikiSearchTarget) => void;
-  readonly onAsk: (query: string) => void;
+  /** Hands the query to the wiki chat; undefined where the wiki has no chat (no Ask row then). */
+  readonly onAsk: ((query: string) => void) | undefined;
 }
 
 /** ⌘ on Apple keyboards, Ctrl elsewhere. */
@@ -101,7 +102,7 @@ export function WikiSearchPalette({ open, onClose, source, scopeTitle, onOpenRes
   const inputRef = useRef<HTMLInputElement>(null);
   const { query, setQuery, active, setActive, everOpened } = usePaletteState(open);
   const { hits, progress } = useWikiSearch(source, everOpened, query);
-  const rows = searchRows(source.pages, hits, query);
+  const rows = searchRows(source.pages, hits, query, onAsk !== undefined);
   const current = Math.min(active, Math.max(rows.length - 1, 0));
 
   useEffect(() => {
@@ -112,19 +113,19 @@ export function WikiSearchPalette({ open, onClose, source, scopeTitle, onOpenRes
   const choose = (row: SearchRow) => {
     const target = targetOf(row);
     onClose();
-    if (target === null) onAsk(query.trim());
+    if (target === null) onAsk?.(query.trim());
     else onOpenResult(target);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    const action = searchKeyAction(event, rows, current);
+    const action = searchKeyAction({ ...event, isComposing: event.nativeEvent.isComposing }, rows, current);
     if (action === null) return;
     event.preventDefault();
     if (action.type === 'move') setActive(action.index);
     else if (action.type === 'open') choose(action.row);
     else {
       onClose();
-      onAsk(query.trim());
+      onAsk?.(query.trim());
     }
   };
 

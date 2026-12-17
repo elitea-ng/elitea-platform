@@ -6,6 +6,8 @@
  * without ARIA roles. The arrow keys move a highlight from the search field
  * (`aria-current` marks it); Tab reaches the rows as buttons.
  */
+import { useEffect, useRef } from 'react';
+
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import SubjectIcon from '@mui/icons-material/Subject';
@@ -139,9 +141,14 @@ function groupStarts(rows: readonly SearchRow[]): Map<number, string> {
 
 export function SearchResults({ rows, active, query, scopeTitle, onHover, onChoose }: SearchResultsProps) {
   const starts = groupStarts(rows);
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // Focus stays in the search field, so nothing else brings the highlight into view.
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, rows.length]);
   if (rows.length === 0) return null;
   return (
-    <Box component="ul" aria-label={t('deepwiki.search.results', 'Search results')} sx={listSx} data-testid="wiki-search-results">
+    <Box component="ul" ref={listRef} aria-label={t('deepwiki.search.results', 'Search results')} sx={listSx} data-testid="wiki-search-results">
       {rows.map((row, index) => (
         <Box component="li" key={rowKey(row, index)}>
           {starts.has(index) ? (

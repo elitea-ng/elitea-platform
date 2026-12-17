@@ -5,7 +5,7 @@
  */
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -116,6 +116,53 @@ describe('WikiSearchPalette', () => {
     expect(screen.queryByTestId('wiki-search-content-result')).toBeNull();
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(props.onAsk).toHaveBeenCalledWith('why is it slow');
+  });
+
+  it('offers no Ask where the wiki has no chat', async () => {
+    const user = userEvent.setup();
+    show({ onAsk: undefined });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'why is it slow');
+    await waitFor(() => {
+      expect(screen.queryByTestId('wiki-search-progress')).toBeNull();
+    });
+    expect(screen.queryByTestId('wiki-search-ask')).toBeNull();
+  });
+
+  it('rebuilds the index when a page it holds comes back with new text (an edit saved)', async () => {
+    const user = userEvent.setup();
+    const { client } = show();
+    const input = await screen.findByTestId('wiki-search-input');
+    await user.type(input, 'handler');
+    await screen.findByTestId('wiki-search-content-result');
+    act(() => {
+      client.setQueryData(['deepwiki', 'page', '7', WIKI, 'wiki_pages/arch/router.md'], {
+        text: '# Router\n\n## Request handling\n\nEach request reaches a dispatcher.\n',
+      });
+    });
+    await user.clear(input);
+    await user.type(input, 'dispatcher');
+    expect(await screen.findByTestId('wiki-search-content-result')).toHaveTextContent('dispatcher');
+  });
+
+  it('keeps the highlighted row in view as the arrows move it', async () => {
+    const user = userEvent.setup();
+    const scrolled: Element[] = [];
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      show();
+      await user.type(await screen.findByTestId('wiki-search-input'), 'deploy');
+      const first = await screen.findByTestId('wiki-search-page-result');
+      await user.keyboard('{ArrowDown}');
+      const highlighted = document.querySelector('[data-active="true"]');
+      expect(highlighted).not.toBe(first);
+      expect(scrolled.at(-1)).toBe(highlighted);
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      else Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    }
   });
 
   it('opens a clicked result', async () => {

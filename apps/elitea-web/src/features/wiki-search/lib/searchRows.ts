@@ -33,14 +33,20 @@ export function matchPages(pages: readonly SearchPage[], query: string): SearchP
     .map((match) => match.page);
 }
 
-/** Every row for `query`; none for an empty query. */
-export function searchRows(pages: readonly SearchPage[], hits: readonly ContentHit[], query: string): SearchRow[] {
+/** Every row for `query`; none for an empty query. No Ask row where the wiki has no chat (`canAsk` false). */
+export function searchRows(
+  pages: readonly SearchPage[],
+  hits: readonly ContentHit[],
+  query: string,
+  canAsk = true,
+): SearchRow[] {
   if (query.trim() === '') return [];
-  return [
+  const rows: SearchRow[] = [
     ...matchPages(pages, query).map((page): SearchRow => ({ kind: 'page', page })),
     ...hits.map((hit): SearchRow => ({ kind: 'content', hit })),
-    { kind: 'ask' },
   ];
+  if (canAsk) rows.push({ kind: 'ask' });
+  return rows;
 }
 
 export type SearchKeyAction =
@@ -53,18 +59,21 @@ interface KeyLike {
   readonly key: string;
   readonly metaKey: boolean;
   readonly ctrlKey: boolean;
+  /** An IME is composing: its Enter commits the text, it does not open a row. */
+  readonly isComposing: boolean;
 }
 
 /** What `event` does with `rows` and row `active` highlighted; null when the key is not the palette's. */
 export function searchKeyAction(event: KeyLike, rows: readonly SearchRow[], active: number): SearchKeyAction {
-  if (rows.length === 0) return null;
+  // 'Process' is the key an IME reports while it holds the keystroke.
+  if (rows.length === 0 || event.isComposing || event.key === 'Process') return null;
   switch (event.key) {
     case 'ArrowDown':
       return { type: 'move', index: (active + 1) % rows.length };
     case 'ArrowUp':
       return { type: 'move', index: (active - 1 + rows.length) % rows.length };
     case 'Enter': {
-      if (event.metaKey || event.ctrlKey) return { type: 'ask' };
+      if (event.metaKey || event.ctrlKey) return rows.some((row) => row.kind === 'ask') ? { type: 'ask' } : null;
       const row = rows[active];
       return row === undefined ? null : { type: 'open', row };
     }

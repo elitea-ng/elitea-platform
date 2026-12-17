@@ -4,8 +4,14 @@
  */
 import { keyframes, type SxProps, type Theme } from '@mui/material/styles';
 
-import { FLASH_ATTRIBUTE } from '../lib/useHeadingAnchors';
-import { TERM_HIGHLIGHT } from '../lib/useTermHighlight';
+import { FLASH_ATTRIBUTE } from './useHeadingAnchors';
+import { TERM_HIGHLIGHT } from './useTermHighlight';
+
+/**
+ * Marks the reader's page: ⌘K pressed inside it scopes Ask to that page. A
+ * product attribute, not a test id, so the scope never depends on test hooks.
+ */
+export const READER_ATTRIBUTE = 'data-wiki-reader';
 
 /** A search result opened in the reader; the nonce makes choosing it again a new jump. */
 export interface ReaderJump {

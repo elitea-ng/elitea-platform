@@ -87,8 +87,8 @@ function Counts({ run }: { readonly run: GenerationRun }): React.JSX.Element | n
   return (
     <Typography variant="bodySmall" data-testid="wiki-generation-counts">
       {run.counts.failed > 0
-        ? t('deepwiki.generation.pagesFailed', '{{done}} of {{total}} pages ({{failed}} failed)', run.counts)
-        : t('deepwiki.generation.pages', '{{done}} of {{total}} pages', run.counts)}
+        ? t('deepwiki.generation.pagesFailed', '{{done}} of {{total}} pages ({{failed}} failed)', { ...run.counts })
+        : t('deepwiki.generation.pages', '{{done}} of {{total}} pages', { ...run.counts })}
     </Typography>
   );
 }

@@ -4,8 +4,9 @@
  * The enforcement is #2833's; this is only the READING of its answer, so the
  * workspace can say "you can't read this wiki's source" today rather than
  * showing a generic load failure. Two shapes are read: a refusal (403) of the
- * listing or a page, and a listed wiki marked `status: "restricted"` (the
- * facade lists such a wiki without its title or pages).
+ * wiki LISTING, and a listed wiki marked `status: "restricted"` (the facade
+ * lists such a wiki without its title or pages). A page read refused on its
+ * own is not read here: the reader shows its load failure, as before.
  */
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 

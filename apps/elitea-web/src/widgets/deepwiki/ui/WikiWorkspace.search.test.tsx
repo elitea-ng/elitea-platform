@@ -57,12 +57,13 @@ function serveWiki(): void {
   );
 }
 
-function show() {
+function show(withToolkit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const toolkitProps = withToolkit ? { toolkitId: '42', settings: SETTINGS, toolkit: TOOLKIT } : {};
   render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiWorkspace projectId="7" identity={IDENTITY} toolkitId="42" settings={SETTINGS} toolkit={TOOLKIT} />
+        <WikiWorkspace projectId="7" identity={IDENTITY} {...toolkitProps} />
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -108,6 +109,16 @@ describe('search in the workspace', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Question')).toHaveValue('who owns billing');
     });
+  });
+
+  it('offers no Ask in the palette where the wiki has no chat', async () => {
+    const user = userEvent.setup();
+    show(false);
+    await screen.findByTestId('wiki-header-meta');
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'canary');
+    await screen.findByTestId('wiki-search-content-result');
+    expect(screen.queryByTestId('wiki-search-ask')).toBeNull();
   });
 
   it('scopes Ask to the page when the palette opens from inside it', async () => {

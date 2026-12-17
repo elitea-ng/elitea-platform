@@ -6,5 +6,7 @@
  * keyboard are internal.
  */
 export type { SearchPage } from './lib/pageSections';
+// The reader marks searched words with the search's own matcher (issue 3988).
+export { hitSpans } from './lib/snippet';
 export { useSearchShortcut } from './model/useSearchShortcut';
 export { WikiSearchPalette, type WikiSearchTarget } from './ui/WikiSearchPalette';

@@ -36,7 +36,7 @@ import { StatusChip } from '@/shared/ui/status-chip';
 import { wikiPageOfHref } from '../lib/citationMarkup';
 import { useHeadingAnchors } from '../lib/useHeadingAnchors';
 import { useTermHighlight } from '../lib/useTermHighlight';
-import { anchoredSx, type ReaderJump } from './readerJump';
+import { anchoredSx, READER_ATTRIBUTE, type ReaderJump } from '../lib/readerJump';
 import { WikiPageReader } from './WikiPageReader';
 
 export interface WikiReaderFrameProps {
@@ -332,7 +332,7 @@ export function WikiReaderFrame({
     // Not fetched: the engine wrote no body. The edit action stays, to write one.
     const pageKey = wikiPageObjectKey(wiki.wiki_id ?? '', page.key);
     return (
-      <Box component="article" ref={readerRef} data-testid="wiki-reader" data-page-id={page.id}>
+      <Box component="article" ref={readerRef} {...{ [READER_ATTRIBUTE]: '' }} data-testid="wiki-reader" data-page-id={page.id}>
         <PageTop
           reader={readerRef}
           crumb={crumb}
@@ -347,7 +347,7 @@ export function WikiReaderFrame({
     );
   }
   return (
-    <Box component="article" ref={readerRef} data-testid="wiki-reader" data-page-id={page.id}>
+    <Box component="article" ref={readerRef} {...{ [READER_ATTRIBUTE]: '' }} data-testid="wiki-reader" data-page-id={page.id}>
       <WikiPageView
         projectId={projectId}
         wiki={wiki}

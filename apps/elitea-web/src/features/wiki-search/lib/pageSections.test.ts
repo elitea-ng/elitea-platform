@@ -61,5 +61,10 @@ describe('searchText', () => {
 
   it('removes markup a reader never sees', () => {
     expect(plainText('> **Bold** `code` <wiki_page: a/b> ![img](x.png) | cell |')).toBe('Bold code img cell');
+    // Code keeps its text; only citation markers go, there too.
+    expect(plainText('Holds a `Vec<RouterConfig>` and <span>html</span>.')).toBe('Holds a Vec<RouterConfig> and html .');
+    expect(plainText('```rust\n// From: <code_source: src/lib.rs>\nif a < b && c > d {}\nlet m: Map<String, Router>;\n```')).toBe(
+      '// From: if a < b && c > d {} let m: Map<String, Router>;',
+    );
   });
 });

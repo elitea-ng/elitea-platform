@@ -43,18 +43,48 @@ export function isWordStart(folded: string, at: number): boolean {
   return at === 0 || !WORD_CHAR.test(folded.charAt(at - 1));
 }
 
+/** An HTML-like tag or an engine marker (`<code_source: …>`, `<wiki_page: …>`); never `a < b` or `Map<K, V>`. */
+const TAG = /<\/?[a-zA-Z][\w:-]*(?:\s[^<>\n]*)?>/g;
+/** The engine's citation markers, which also appear inside code (`// From: <code_source: …>`). */
+const MARKER = /<(?:[a-z_]+_source|wiki_page):[^>\n]*>/gi;
+const FENCE = /^\s{0,3}(?:```|~~~)/;
+
+/** Prose outside code: links to their text, tags and list/heading/quote markers gone. */
+function proseText(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(TAG, ' ')
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '');
+}
+
+/** One line's text: code (a fenced line, or an inline `span`) keeps everything but the citation markers. */
+function lineText(line: string, inCode: boolean): string {
+  const unmarked = line.replace(MARKER, ' ');
+  if (inCode) return unmarked;
+  return unmarked
+    .split('`')
+    .map((part, index) => (index % 2 === 1 ? part : proseText(part)))
+    .join(' ');
+}
+
 /**
  * The prose of a markdown section: citation markers, link targets and markup
  * removed, whitespace collapsed. What remains is what the reader renders as
- * words, so a snippet never shows `<code_source: …>` or `](http…`.
+ * words, so a snippet never shows `<code_source: …>` or `](http…`. Code keeps
+ * its text: `Vec<RouterConfig>` and `a < b && c > d` stay searchable.
  */
 export function plainText(markdown: string): string {
-  return markdown
-    .replace(/<[a-z_]+_source:[^>]*>/gi, ' ')
-    .replace(/<wiki_page:[^>]*>/gi, ' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>\n]+>/g, ' ')
-    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+  let inCode = false;
+  const lines: string[] = [];
+  for (const line of markdown.split('\n')) {
+    if (FENCE.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    lines.push(lineText(line, inCode));
+  }
+  return lines
+    .join(' ')
     .replace(/[`*_~|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

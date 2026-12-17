@@ -49,7 +49,7 @@ import { useGenerationRun, type GenerationRun } from '../model/useGenerationRun'
 import { useWikiWorkspace, type WikiLinkChange } from '../model/useWikiWorkspace';
 import { useWorkspaceSearch, type ChatDraft } from '../model/useWorkspaceSearch';
 import { DeleteWikiDialog } from './DeleteWikiDialog';
-import type { ReaderJump } from './readerJump';
+import type { ReaderJump } from '../lib/readerJump';
 import { GenerationConfirm, WikiGenerateButton } from './WikiGenerateButton';
 import { WikiGenerationCard } from './WikiGenerationCard';
 import { WikiReaderFrame } from './WikiReaderFrame';
@@ -283,10 +283,12 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
       slug: ws.slug,
       openPage: ws.openPage,
     },
-    (draft) => {
-      ui.setChatDraft(draft);
-      if (chatTarget !== null) ui.setOverlay('chat');
-    },
+    chatTarget === null
+      ? undefined
+      : (draft) => {
+          ui.setChatDraft(draft);
+          ui.setOverlay('chat');
+        },
   );
   const close = () => {
     ui.setOverlay(null);

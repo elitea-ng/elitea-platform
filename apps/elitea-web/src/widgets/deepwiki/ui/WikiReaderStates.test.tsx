@@ -62,6 +62,17 @@ describe('WikiHero', () => {
     expect(screen.queryByTestId('wiki-generate')).toBeNull();
   });
 
+  it('keeps Generate, with the error beside it, when a start failed before any run', async () => {
+    const user = userEvent.setup();
+    const run = fakeRun({ shown: true, status: 'idle', startError: 'No source is configured.' });
+    wrap(<WikiHero run={run} otherWikisExist={false} source={null} />);
+    expect(screen.getByTestId('wiki-hero')).toHaveAttribute('data-state', 'empty');
+    expect(screen.queryByText('Generating the first version of this wiki')).toBeNull();
+    expect(screen.getByTestId('wiki-generate-error')).toHaveTextContent('No source is configured.');
+    await user.click(screen.getByTestId('wiki-generate'));
+    expect(run.request).toHaveBeenCalled();
+  });
+
   it('shows the first run progress instead of an empty page', () => {
     wrap(
       <WikiHero

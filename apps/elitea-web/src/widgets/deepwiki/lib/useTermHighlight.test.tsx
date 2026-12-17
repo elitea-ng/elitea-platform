@@ -16,6 +16,11 @@ describe('termOffsets', () => {
     expect(termOffsets('nothing here', ['absent'])).toEqual([]);
   });
 
+  it('maps a ligature and a decomposed accent back onto exactly their own text', () => {
+    expect(termOffsets('the ﬁle list', ['file'])).toEqual([[4, 7]]);
+    expect(termOffsets('a re\u0301sume\u0301 here', ['resume'])).toEqual([[2, 10]]);
+  });
+
   it('counts offsets in UTF-16, as a Range does', () => {
     expect(termOffsets('😀 cache', ['cache'])).toEqual([[3, 8]]);
   });

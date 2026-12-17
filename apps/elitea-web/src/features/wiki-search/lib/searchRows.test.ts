@@ -8,7 +8,7 @@ import { matchPages, searchKeyAction, searchRows } from './searchRows';
 const page = (id: string, title: string, sectionTitle = ''): SearchPage => ({ id, key: `${id}.md`, title, sectionTitle, failed: false });
 const PAGES = [page('a', 'Request handling outer'), page('b', 'Router'), page('c', 'Deploy', 'Operations')];
 const HIT: ContentHit = { pageId: 'a', pageTitle: 'A', path: [], slug: 'x', heading: 'X', snippet: [], words: ['router'], score: 1 };
-const key = (k: string, mod = false) => ({ key: k, metaKey: mod, ctrlKey: false });
+const key = (k: string, mod = false) => ({ key: k, metaKey: mod, ctrlKey: false, isComposing: false });
 
 describe('matchPages', () => {
   it('uses the tree matcher: in-order letters, the whole run ranked first', () => {
@@ -24,6 +24,11 @@ describe('searchRows', () => {
     expect(searchRows(PAGES, [], 'zzz').map((row) => row.kind)).toEqual(['ask']);
     expect(searchRows(PAGES, [HIT], ' ')).toEqual([]);
   });
+
+  it('has no Ask row where the wiki has no chat', () => {
+    expect(searchRows(PAGES, [HIT], 'router', false).map((row) => row.kind)).toEqual(['page', 'page', 'content']);
+    expect(searchRows(PAGES, [], 'zzz', false)).toEqual([]);
+  });
 });
 
 describe('searchKeyAction', () => {
@@ -38,7 +43,16 @@ describe('searchKeyAction', () => {
   it('opens the active row on Enter, and asks on ⌘/Ctrl+Enter', () => {
     expect(searchKeyAction(key('Enter'), rows, 2)).toEqual({ type: 'open', row: rows[2] });
     expect(searchKeyAction(key('Enter', true), rows, 2)).toEqual({ type: 'ask' });
-    expect(searchKeyAction({ key: 'Enter', metaKey: false, ctrlKey: true }, rows, 0)).toEqual({ type: 'ask' });
+    expect(searchKeyAction({ key: 'Enter', metaKey: false, ctrlKey: true, isComposing: false }, rows, 0)).toEqual({ type: 'ask' });
+  });
+
+  it('leaves an Enter that commits an IME composition to the IME', () => {
+    expect(searchKeyAction({ ...key('Enter'), isComposing: true }, rows, 2)).toBeNull();
+    expect(searchKeyAction(key('Process'), rows, 2)).toBeNull();
+  });
+
+  it('does not ask without an Ask row', () => {
+    expect(searchKeyAction(key('Enter', true), searchRows(PAGES, [HIT], 'router', false), 0)).toBeNull();
   });
 
   it('ignores other keys and an empty list', () => {
