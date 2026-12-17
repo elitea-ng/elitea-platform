@@ -351,6 +351,7 @@ pub async fn label_and_summarize(
     community_data: &mut Value,
     graph: &Graph,
     earlier: &Map<String, Value>,
+    model_key: &str,
     tuning: Tuning,
     stop: &StopSignal,
 ) -> Result<Labelled, EngineError> {
@@ -361,7 +362,10 @@ pub async fn label_and_summarize(
         },
         community_data,
         graph,
-        earlier,
+        Earlier {
+            answers: earlier,
+            model_key,
+        },
         tuning,
         stop,
     )
@@ -384,14 +388,29 @@ pub async fn label_and_summarize_with<F>(
 where
     F: Fn(String) -> Answer,
 {
+    let none = Map::new();
+    let earlier = Earlier {
+        answers: &none,
+        model_key: "",
+    };
     let labelled =
-        label_and_summarize_reusing(ask, community_data, graph, &Map::new(), tuning, stop).await?;
+        label_and_summarize_reusing(ask, community_data, graph, earlier, tuning, stop).await?;
     Ok((labelled.labels, labelled.summaries))
 }
 
 /// The graph metadata key of the labels and summaries a run's prompts
 /// got ([`Labelled::answers`]), which the next run reuses.
 pub const ANSWERS_KEY: &str = "community_label_answers";
+
+/// What an earlier run's labelling left ([`Labelled::answers`]), and the
+/// model this run labels with: an answer is reused only from the same
+/// model ([`prompts_digest`] holds its key).
+#[derive(Debug, Clone, Copy)]
+pub struct Earlier<'a> {
+    pub answers: &'a Map<String, Value>,
+    /// The labelling model (`ModelOptions::model_key`).
+    pub model_key: &'a str,
+}
 
 /// What [`label_and_summarize_reusing`] set.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -407,12 +426,20 @@ pub struct Labelled {
     pub answers: Map<String, Value>,
 }
 
-/// The digest of one community's prompts: its label prompt and its summary
-/// prompt (with the heuristic label, as detection left it).
-fn prompts_digest(graph: &Graph, incidence: &Incidence<'_>, community: &Value) -> String {
+/// The digest of one community's question: the model that answers it, its
+/// label prompt and its summary prompt (with the heuristic label, as
+/// detection left it). Another model's answers are never reused.
+fn prompts_digest(
+    model_key: &str,
+    graph: &Graph,
+    incidence: &Incidence<'_>,
+    community: &Value,
+) -> String {
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
     let mut hasher = Sha256::new();
+    hasher.update(model_key.as_bytes());
+    hasher.update([0]);
     hasher.update(label_prompt(graph, incidence, community).as_bytes());
     hasher.update([0]);
     hasher.update(summary_prompt(graph, incidence, community).as_bytes());
@@ -439,8 +466,9 @@ fn earlier_answer(earlier: &Map<String, Value>, digest: &str) -> Option<(String,
 /// attempts are not used, as Python's `llm_callable` was not retried here.
 ///
 /// A community whose prompts digest to an entry of `earlier` (an earlier
-/// run's [`Labelled::answers`]) takes that label and summary and is not
-/// asked: the same prompts, so the same question.
+/// run's [`Labelled::answers`], from the same model) takes that label and
+/// summary and is not asked: the same model and prompts, so the same
+/// question.
 ///
 /// A label answer replaces the heuristic label when it is not empty after
 /// clean-up; a failed call keeps it. Summaries are asked after every label
@@ -456,7 +484,7 @@ pub async fn label_and_summarize_reusing<F>(
     ask: F,
     community_data: &mut Value,
     graph: &Graph,
-    earlier: &Map<String, Value>,
+    earlier: Earlier<'_>,
     tuning: Tuning,
     stop: &StopSignal,
 ) -> Result<Labelled, EngineError>
@@ -473,7 +501,7 @@ where
     let incidence = Incidence::new(graph);
     let digests: Vec<String> = communities
         .values()
-        .map(|community| prompts_digest(graph, &incidence, community))
+        .map(|community| prompts_digest(earlier.model_key, graph, &incidence, community))
         .collect();
     let mut labelled = Labelled::default();
     // Per community: whether it is asked (no earlier answer).
@@ -485,7 +513,7 @@ where
         .zip(&digests)
         .zip(answered.iter_mut())
     {
-        let reuse = earlier_answer(earlier, digest);
+        let reuse = earlier_answer(earlier.answers, digest);
         asked.push(reuse.is_none());
         *answered = reuse.is_some();
         if let (Some((label, summary)), Some(fields)) = (reuse, community.as_object_mut()) {

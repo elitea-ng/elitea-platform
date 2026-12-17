@@ -53,6 +53,7 @@ describe('progressHeadline (issue 3924)', () => {
     ['parse', 'Parsing code'],
     ['extract', 'Extracting entities'],
     ['relations', 'Extracting relations'],
+    ['quality', 'Checking graph quality'],
     ['communities', 'Detecting communities'],
     ['labels', 'Labelling communities'],
     ['embeddings', 'Generating embeddings'],

@@ -350,20 +350,64 @@ service, decision, context, option) or one entity per sentence.
 /// Where [`PROSE_ENTITY_RULES`] go in the entity prompt.
 const ANSWER_FORMAT: &str = "Respond with ONLY a JSON array:";
 
+/// The extensions of prose ([`is_prose`]): text and markup documents, and
+/// the formats `elitea-doc-extract` reads out as text (PDF, Office,
+/// e-mail).
+const PROSE_EXTENSIONS: &[&str] = &[
+    ".md",
+    ".mdx",
+    ".markdown",
+    ".rst",
+    ".txt",
+    ".text",
+    ".adoc",
+    ".asciidoc",
+    ".org",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".odt",
+    ".rtf",
+    ".ppt",
+    ".pptx",
+    ".odp",
+    ".epub",
+    ".eml",
+    ".msg",
+];
+
+/// Whether `path` is prose (#3980): a document read as running text,
+/// which gets document-sized chunks ([`chunk::DOCUMENT_CHUNK_SIZE`]) and
+/// the [`PROSE_ENTITY_RULES`]. Code and structured files (JSON, YAML, SQL,
+/// HTML, CSV, …) keep code-sized chunks and the frozen prompt: a schema or
+/// an API description is not ten entities per excerpt.
+#[must_use]
+pub fn is_prose(path: &str) -> bool {
+    let extension = elitea_engine_core::pystr::suffix(path).to_lowercase();
+    PROSE_EXTENSIONS.contains(&extension.as_str())
+}
+
+/// The lines of a chunk the prompts number: every line of a prose chunk
+/// (its size bounds it; a 4,000-character list of short lines runs past
+/// 200 lines), else the Python prompts' `limit`.
+fn line_limit(path: &str, limit: usize) -> usize {
+    if is_prose(path) { usize::MAX } else { limit }
+}
+
 /// The entity prompt for one chunk of `file_path`: the frozen prompt, and
-/// for a document (not code-like, [`is_code_like`]) the prose rules.
+/// for prose ([`is_prose`]) the prose rules.
 #[must_use]
 pub fn entity_prompt(content: &str, file_path: &str, source_toolkit: &str) -> String {
     let prompt = assets::render(
         &assets::assets().prompts.entity,
         &[
-            ("content", &numbered(content, 200)),
+            ("content", &numbered(content, line_limit(file_path, 200))),
             ("file_path", file_path),
             ("source_toolkit", source_toolkit),
             ("schema_section", ""),
         ],
     );
-    if is_code_like(file_path) {
+    if !is_prose(file_path) {
         return prompt;
     }
     match prompt.rfind(ANSWER_FORMAT) {
@@ -472,7 +516,10 @@ async fn chunk_facts(
         assets::render(
             &tables.prompts.fact,
             &[
-                ("content", &numbered(&chunk.text, 300)),
+                (
+                    "content",
+                    &numbered(&chunk.text, line_limit(file_path, 300)),
+                ),
                 ("file_path", file_path),
                 ("source_toolkit", source_toolkit),
             ],

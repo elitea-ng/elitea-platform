@@ -8,12 +8,14 @@ now take time in step with the graph's size:
   Brandes over the whole graph, `O(V·E log V)` with an `O(V²)` floor: it
   dominated the post-extraction time (over an hour on a 54k-entity graph).
   It is now exact in every connected component of up to 256 entities and
-  estimated from 256 evenly spread sources in a larger one (the Brandes and
-  Pich estimator, scaled to the exact value). Community statistics are
+  estimated from 256 sources in a larger one (the Brandes and Pich
+  estimator, scaled to the exact value). The sources are the vertices with
+  the lowest stable hash (FNV-1a) of their entity id, so a run that adds
+  entities keeps most of them. Community statistics are
   computed in one pass over the edges instead of one pass per community.
 - **Community labels.** A community whose label and summary prompts are the
-  ones an earlier run asked, byte for byte, keeps that run's label and
-  summary without a model call. The answers are kept in the graph metadata
+  ones an earlier run asked, byte for byte, with the same model, keeps that
+  run's label and summary without a model call. The answers are kept in the graph metadata
   under `community_label_answers` (one entry per labelled community).
 - **Relation matching.** The fuzzy match of a model's relation end against
   every entity name no longer splits each name again per reference.
@@ -22,9 +24,12 @@ now take time in step with the graph's size:
   **Steps** line, and `phase_seconds` in JSON output). The quality pass is
   its own step, `quality`.
 
-- **Document extraction density** (owner-approved). Documents (any file
-  that is not code-like) are cut into chunks of up to 4,000 characters
-  instead of 1,000; code chunking is unchanged. A document's entity prompt
+- **Document extraction density** (owner-approved). Prose documents
+  (`.md`, `.mdx`, `.markdown`, `.rst`, `.txt`, `.adoc`, `.org`, and the PDF,
+  Office and e-mail formats read out as text) are cut into chunks of up to
+  4,000 characters instead of 1,000, and each chunk is numbered whole in the
+  prompt (no 200-line cut). Code and structured files (JSON, YAML, SQL, HTML,
+  CSV, …) keep 1,000-character chunks and the unchanged prompt. A prose chunk's entity prompt
   adds rules (`extract::PROSE_ENTITY_RULES`): at most 10 significant
   entities per chunk, no headings, section titles or generic terms. The
   facts pass is unchanged. On the demo set (55 ADRs, ~41k characters each)

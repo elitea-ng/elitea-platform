@@ -218,20 +218,31 @@ jobs:
             /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
             || echo "::warning::could not remove every preinstalled toolchain; continuing"
           df -h / | tail -1
+      # `shell: bash` runs with pipefail: a failed or non-compiling profile
+      # fails the step, not just its `tee`.
       - name: Profile this ref
+        shell: bash
         run: |
           cargo test --release --locked --test post_extraction_scale -- --ignored --nocapture \
             | tee "${RUNNER_TEMP}/profile-head.txt"
+      # The merge-base in its own clean worktree (no file of this ref left
+      # behind), with this ref's profile test copied in.
       - name: Profile the merge-base with main
+        shell: bash
         run: |
           git fetch --no-tags origin main
           base="$(git merge-base HEAD origin/main)"
           echo "merge-base: ${base}"
-          git checkout "${base}" -- src Cargo.toml Cargo.lock ../../libs/rust
-          cargo test --release --locked --test post_extraction_scale -- --ignored --nocapture \
+          tree="${RUNNER_TEMP}/base"
+          git worktree add --detach "${tree}" "${base}"
+          cp tests/post_extraction_scale.rs "${tree}/services/elitea-inventory-engine/tests/"
+          cd "${tree}/services/elitea-inventory-engine"
+          CARGO_TARGET_DIR="${GITHUB_WORKSPACE}/services/elitea-inventory-engine/target" \
+            cargo test --release --locked --test post_extraction_scale -- --ignored --nocapture \
             | tee "${RUNNER_TEMP}/profile-base.txt"
       - name: Both profiles
         if: always()
+        shell: bash
         run: |
           for side in base head; do
             echo "=== ${side} ==="

@@ -5,7 +5,7 @@
 use elitea_engine_core::errors::{EngineError, ErrorType};
 use elitea_engine_core::stream::StopSignal;
 use elitea_inventory_engine::communities::{
-    detect, label_and_summarize_reusing, label_and_summarize_with,
+    Earlier, detect, label_and_summarize_reusing, label_and_summarize_with,
 };
 use elitea_inventory_engine::extract::{Answer, Tuning};
 use elitea_inventory_engine::graph::Graph;
@@ -221,7 +221,10 @@ async fn unchanged_communities_keep_their_answers_without_a_call() {
         ask,
         &mut first,
         &graph,
-        &serde_json::Map::new(),
+        Earlier {
+            answers: &serde_json::Map::new(),
+            model_key: "model-a",
+        },
         tuning,
         &StopSignal::default(),
     )
@@ -241,7 +244,10 @@ async fn unchanged_communities_keep_their_answers_without_a_call() {
         ask,
         &mut second,
         &graph,
-        &earlier.answers,
+        Earlier {
+            answers: &earlier.answers,
+            model_key: "model-a",
+        },
         tuning,
         &StopSignal::default(),
     )
@@ -269,12 +275,34 @@ async fn unchanged_communities_keep_their_answers_without_a_call() {
         ask,
         &mut third,
         &changed,
-        &earlier.answers,
+        Earlier {
+            answers: &earlier.answers,
+            model_key: "model-a",
+        },
         tuning,
         &StopSignal::default(),
     )
     .await
     .unwrap();
     assert_eq!(after.reused, 0);
+    assert_eq!(seen.lock().unwrap().len(), 4);
+
+    // Another model never reuses the first model's answers.
+    let mut other = detect(&graph, 1.0).unwrap();
+    let (ask, seen) = scripted();
+    let switched = label_and_summarize_reusing(
+        ask,
+        &mut other,
+        &graph,
+        Earlier {
+            answers: &earlier.answers,
+            model_key: "model-b",
+        },
+        tuning,
+        &StopSignal::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(switched.reused, 0);
     assert_eq!(seen.lock().unwrap().len(), 4);
 }

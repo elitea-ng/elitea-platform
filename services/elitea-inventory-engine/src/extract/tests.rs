@@ -419,13 +419,35 @@ fn documents_get_the_prose_entity_rules_and_code_does_not() {
     assert!(PROSE_ENTITY_RULES.contains("at most 10 entities"));
     assert!(PROSE_ENTITY_RULES.contains("Do NOT extract headings, section titles"));
     assert!(PROSE_ENTITY_RULES.contains("Do NOT extract generic terms"));
-    for path in ["src/refunds.py", "run.sh", "Makefile"] {
+    for path in [
+        "src/refunds.py",
+        "run.sh",
+        "Makefile",
+        "openapi.yaml",
+        "schema.sql",
+        "index.html",
+    ] {
         let code = entity_prompt("def refund(): pass", path, "repo");
         assert!(!code.contains(PROSE_ENTITY_RULES), "{path}");
     }
     // A plain text or reStructuredText file is a document too.
     assert!(entity_prompt("x", "notes.txt", "repo").contains(PROSE_ENTITY_RULES));
     assert!(entity_prompt("x", "guide.rst", "repo").contains(PROSE_ENTITY_RULES));
+}
+
+// #3980: a prose chunk is numbered whole: a 4,000-character list of short
+// lines runs past the Python prompts' 200 lines, and its tail was cut.
+#[test]
+fn a_prose_chunk_of_short_lines_is_numbered_whole() {
+    let list: String = (1..=350).map(|n| format!("- item {n}\n")).collect();
+    let prompt = entity_prompt(&list, "docs/list.md", "repo");
+    assert!(
+        prompt.contains(" 350 | - item 350"),
+        "the last line is in the prompt"
+    );
+    // Code keeps the Python limit.
+    let code = entity_prompt(&list, "src/list.py", "repo");
+    assert!(!code.contains(" 201 | "));
 }
 
 // An extraction checkpoint (#3907) is reused only under the prompt version

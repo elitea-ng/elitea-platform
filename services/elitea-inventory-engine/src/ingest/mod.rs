@@ -679,6 +679,7 @@ async fn communities(
             &mut data,
             graph,
             &earlier,
+            &options.model_key,
             options.tuning,
             &context.stop_signal(),
         )

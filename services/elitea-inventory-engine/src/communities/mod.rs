@@ -38,7 +38,7 @@ mod labels;
 mod tests;
 
 pub use labels::{
-    ANSWERS_KEY, Labelled, label_and_summarize, label_and_summarize_reusing,
+    ANSWERS_KEY, Earlier, Labelled, label_and_summarize, label_and_summarize_reusing,
     label_and_summarize_with,
 };
 
@@ -266,7 +266,11 @@ pub fn detect(graph: &Graph, resolution: f64) -> Option<Value> {
     let modularity = multigraph.modularity(&membership, resolution);
     let measures = Measures {
         pagerank: multigraph.pagerank(),
-        betweenness: multigraph.betweenness(),
+        betweenness: multigraph.betweenness(
+            &ids.iter()
+                .map(|id| centrality::id_key(id))
+                .collect::<Vec<_>>(),
+        ),
         degree: multigraph.strength(),
     };
     let count = membership.iter().max().map_or(0, |last| last + 1);

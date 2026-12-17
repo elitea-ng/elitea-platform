@@ -61,10 +61,10 @@ The tools that name a source (`run_ingestion`, `delta_update` and `remove_source
 
 - the files that the run reads (new or changed since the last completed run) and the files the scope selects;
 - the size of their text;
-- the chunks that the run sends to the model. Code is cut into chunks of up to 1,000 characters; documents (Markdown, text and other files that are not code) into chunks of up to 4,000. A 40,000-character design document is about 11 chunks;
+- the chunks that the run sends to the model. Prose documents (Markdown, reStructuredText, AsciiDoc, plain text, and PDF, Office and e-mail files) are cut into chunks of up to 4,000 characters; code and structured files (JSON, YAML, SQL, HTML, CSV and the like) into chunks of up to 1,000. A 40,000-character design document is about 11 chunks;
 - the most model calls that makes: two per chunk, and one per file for the relations.
 
-For each document chunk, the model is asked for at most 10 significant entities (features, requirements, business rules, services, workflows, owners), not headings, section titles or generic terms. Expect tens of entities per document, not hundreds. Facts (decisions, requirements, definitions, dates, references, contacts) are extracted as before.
+For each prose chunk, the model is asked for at most 10 significant entities (features, requirements, business rules, services, workflows, owners), not headings, section titles or generic terms. Expect tens of entities per document, not hundreds. Facts (decisions, requirements, definitions, dates, references, contacts) are extracted as before.
 
 A run reads only new and changed files, so a graph built before December 2026 keeps its denser document entities until those documents change. To re-extract a source's documents under the current rules, run a full rebuild of that source.
 
@@ -101,7 +101,7 @@ Agents and API clients read the same progress from the status tools with `output
 To ingest another part of a repository that a source already reads on the same branch, widen that source's scope. Don't add a second source.
 
 - A run of the wider source reads only the files that the new patterns add. Files it already read and that did not change are skipped.
-- Every run also has fixed costs: a clone, loading and saving the graph, and community detection over the whole graph, which grows in step with the graph's size. A community whose members and key entities did not change keeps its label without a model call; every other community is labelled again. Two sources pay these costs twice.
+- Every run also has fixed costs: a clone, loading and saving the graph, and community detection over the whole graph, which grows in step with the graph's size. A community whose members and key entities did not change keeps its label without a model call, as long as the same model labels it; every other community is labelled again. Two sources pay these costs twice.
 - Only one run writes a graph at a time, so the runs of two sources cannot overlap.
 - A file that both sources select is read by the model twice, and its entities are cited by both.
 
@@ -123,13 +123,13 @@ On a source whose last run shows Error, including an interrupted run ("Interrupt
 - A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run, and a full rebuild started after it begins afresh. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.
 - Deleting the Inventory toolkit, or removing a source's entities, removes what was kept for it.
 
-The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. A community label is reused while the community's prompt is unchanged, and an entity is embedded again only when its text changed.
+The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. A community label is reused while the community's prompt and the model are unchanged, and an entity is embedded again only when its text changed.
 
 ## Browse the graph
 
 Filter entities by source, type and layer, and search by name. Select an entity to see its file location and its relations — incoming and outgoing edges to other entities. A source removed from the toolkit but still represented in the graph shows as "No longer configured — its entities are still in the graph," rather than disappearing silently.
 
-Each run groups the graph into communities and names each one after its key entities. The key entities are ranked by how central they are in the graph: PageRank, the weight of their relations, and how many shortest paths run through them. In a connected part of the graph with more than 256 entities, the shortest-path count is estimated from 256 starting entities spread across that part, so community detection takes time in step with the graph's size. The same graph always gets the same communities and key entities.
+Each run groups the graph into communities and names each one after its key entities. The key entities are ranked by how central they are in the graph: PageRank, the weight of their relations, and how many shortest paths run through them. In a connected part of the graph with more than 256 entities, the shortest-path count is estimated from 256 starting entities, picked by a fixed hash of their ids, so community detection takes time in step with the graph's size. Adding a source keeps most of those starting entities, so the key entities of communities it does not touch rarely change. The same graph always gets the same communities and key entities.
 
 ## Ask about the inventory
 

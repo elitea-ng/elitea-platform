@@ -56,7 +56,8 @@ fn pagerank_strength_and_betweenness_match_igraph() {
     let expected: Value = serde_json::from_str(CENTRALITY_EXPECTED).unwrap();
     let (multigraph, ids) = centrality_graph();
     let pagerank = multigraph.pagerank();
-    let betweenness = multigraph.betweenness();
+    let keys: Vec<u64> = ids.iter().map(|id| centrality::id_key(id)).collect();
+    let betweenness = multigraph.betweenness(&keys);
     let strength = multigraph.strength();
     for (vertex, id) in ids.iter().enumerate() {
         let igraph = &expected["igraph"];
@@ -285,8 +286,8 @@ fn betweenness_is_exact_in_components_up_to_the_pivot_count() {
         vertices: 49,
         edges,
     };
-    let exact = graph.betweenness_from(usize::MAX);
-    let bounded = graph.betweenness_from(40);
+    let exact = graph.betweenness_from(usize::MAX, None);
+    let bounded = graph.betweenness_from(40, None);
     assert_eq!(bounded.scores, exact.scores);
     assert_eq!(bounded.sources, 49);
     // Vertex 48 has no edge: a component of one, betweenness 0.
@@ -294,7 +295,7 @@ fn betweenness_is_exact_in_components_up_to_the_pivot_count() {
 
     // The 40-vertex ring over 8 pivots: the small components stay exact,
     // the ring is an estimate on the exact value's scale.
-    let sampled = graph.betweenness_from(8);
+    let sampled = graph.betweenness_from(8, None);
     assert_eq!(sampled.sources, 8 + 6 + 2 + 1);
     assert_eq!(sampled.scores[40..], exact.scores[40..]);
     let total = |scores: &[f64]| scores[..40].iter().sum::<f64>();
@@ -314,7 +315,7 @@ fn betweenness_work_grows_linearly_with_the_graph() {
             edges: ring(0, size),
         };
         let edges = u64::try_from(graph.edges.len()).unwrap();
-        let measured = graph.betweenness_from(pivots);
+        let measured = graph.betweenness_from(pivots, None);
         // One heap pop per push (≤ 1 + 2E) and 2E incidence entries a
         // source.
         assert!(measured.sources <= pivots);
@@ -337,6 +338,41 @@ fn betweenness_work_grows_linearly_with_the_graph() {
         vertices: 3_000,
         edges: ring(0, 3_000),
     };
-    let measured = graph.betweenness_from(centrality::BETWEENNESS_PIVOTS);
+    let measured = graph.betweenness_from(centrality::BETWEENNESS_PIVOTS, None);
     assert_eq!(measured.sources, centrality::BETWEENNESS_PIVOTS);
+}
+
+// #3980: keyed sources stay put as a graph grows: a run that adds entities
+// keeps most of the sources, so untouched communities keep their centroids
+// (and their labels). Evenly spaced sources would all move.
+#[test]
+fn keyed_sources_mostly_survive_added_entities() {
+    let keys = |count: usize| -> Vec<u64> {
+        (0..count)
+            .map(|n| centrality::id_key(&format!("entity-{n}")))
+            .collect()
+    };
+    let pivots = centrality::BETWEENNESS_PIVOTS;
+    let (before, _) = centrality::choose((0..1_000).collect(), pivots, Some(&keys(1_000)));
+    let (after, scale) = centrality::choose((0..1_100).collect(), pivots, Some(&keys(1_100)));
+    assert_eq!(before.len(), pivots);
+    assert_eq!(after.len(), pivots);
+    assert!(close(scale, 1_100.0 / 256.0, 1e-12));
+    let kept = after
+        .iter()
+        .filter(|vertex| before.contains(vertex))
+        .count();
+    assert!(kept >= 200, "{kept} of {pivots} sources kept");
+    // The same graph picks the same sources.
+    assert_eq!(
+        centrality::choose((0..1_000).collect(), pivots, Some(&keys(1_000))).0,
+        before
+    );
+    let (even_before, _) = centrality::choose((0..1_000).collect(), pivots, None);
+    let (even_after, _) = centrality::choose((0..1_100).collect(), pivots, None);
+    let even_kept = even_after
+        .iter()
+        .filter(|vertex| even_before.contains(vertex))
+        .count();
+    assert!(even_kept < kept, "{even_kept} vs {kept}");
 }

@@ -140,9 +140,9 @@ impl Undirected {
     /// `Graph.betweenness(weights=[1 / w for each edge])` (Brandes over
     /// Dijkstra), with a non-positive weight read as length 1 as Python
     /// does; estimated from [`BETWEENNESS_PIVOTS`] sources in a connected
-    /// component larger than that ([`Self::betweenness_from`]).
-    pub(crate) fn betweenness(&self) -> Vec<f64> {
-        self.betweenness_from(BETWEENNESS_PIVOTS).scores
+    /// component larger than that, chosen by `keys` ([`Self::betweenness_from`]).
+    pub(crate) fn betweenness(&self, keys: &[u64]) -> Vec<f64> {
+        self.betweenness_from(BETWEENNESS_PIVOTS, Some(keys)).scores
     }
 
     /// Betweenness with at most `pivots` shortest-path sources per
@@ -152,10 +152,15 @@ impl Undirected {
     /// vertex a source, in vertex order: the numbers are igraph's, to the
     /// bit (each vertex sums the same contributions in the same order as a
     /// pass over every source would). A larger component takes `pivots`
-    /// sources spread evenly over its vertices (in vertex order, so a
-    /// re-run of the same graph picks the same ones) and scales their sum
-    /// by `size / pivots`: Brandes and Pich's estimator, unbiased for the
-    /// exact value. Exact Brandes is `O(V·E log V)`: on a 54k-entity graph
+    /// sources and scales their sum by `size / pivots`: Brandes and Pich's
+    /// estimator, unbiased for the exact value. The sources are the
+    /// component's vertices with the lowest `keys` (a stable hash of each
+    /// entity id, [`id_key`]): a run that adds entities keeps most of the
+    /// sources it had, so untouched communities keep their centroids and
+    /// their labels can be reused. Without keys (tests), they are spread
+    /// evenly in vertex order. The scale is the same for every vertex of a
+    /// component, and a community's scores are compared min-max within it,
+    /// so the scale itself never moves a centroid. Exact Brandes is `O(V·E log V)`: on a 54k-entity graph
     /// it ran for over an hour and grew with every source added, while
     /// betweenness is only a fifth of a centroid's score, compared within
     /// its community. Here the work is at most `pivots · (V + 2E)` heap
@@ -163,7 +168,7 @@ impl Undirected {
     ///
     /// Each source resets only the vertices it reached, not every vertex
     /// of the graph (the `O(V²)` floor of the plain loop).
-    pub(crate) fn betweenness_from(&self, pivots: usize) -> Betweenness {
+    pub(crate) fn betweenness_from(&self, pivots: usize, keys: Option<&[u64]>) -> Betweenness {
         let n = self.vertices;
         let mut adjacency: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
         for &(u, v, weight) in &self.edges {
@@ -179,17 +184,7 @@ impl Undirected {
         let mut score = vec![0.0; n];
         let mut sources = 0_usize;
         for component in components(&adjacency) {
-            let size = component.len();
-            let (chosen, scale): (Vec<usize>, f64) = if size <= pivots.max(1) {
-                (component, 1.0)
-            } else {
-                let pivots = pivots.max(1);
-                let count = |value: usize| f64::from(u32::try_from(value).unwrap_or(u32::MAX));
-                let chosen = (0..pivots)
-                    .map(|step| component[step * size / pivots])
-                    .collect();
-                (chosen, count(size) / count(pivots))
-            };
+            let (chosen, scale) = choose(component, pivots, keys);
             for source in chosen {
                 sources += 1;
                 walk.pass(source, scale, &adjacency, &mut score);
@@ -327,6 +322,42 @@ impl Walk {
         }
         self.order.clear();
     }
+}
+
+/// The sources of one component (in vertex order) and their scale
+/// ([`Undirected::betweenness_from`]).
+pub(crate) fn choose(
+    component: Vec<usize>,
+    pivots: usize,
+    keys: Option<&[u64]>,
+) -> (Vec<usize>, f64) {
+    let size = component.len();
+    let pivots = pivots.max(1);
+    if size <= pivots {
+        return (component, 1.0);
+    }
+    let count = |value: usize| f64::from(u32::try_from(value).unwrap_or(u32::MAX));
+    let chosen = match keys {
+        Some(keys) => {
+            let mut ranked = component;
+            ranked.sort_unstable_by_key(|&vertex| (keys[vertex], vertex));
+            ranked.truncate(pivots);
+            ranked.sort_unstable();
+            ranked
+        }
+        None => (0..pivots)
+            .map(|step| component[step * size / pivots])
+            .collect(),
+    };
+    (chosen, count(size) / count(pivots))
+}
+
+/// A stable key of an entity id (64-bit FNV-1a): the same id has the same
+/// key on every run and every build, unlike the standard hasher's.
+pub(crate) fn id_key(id: &str) -> u64 {
+    id.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// The connected components of `adjacency`, each in vertex order, ordered

@@ -1,8 +1,8 @@
 //! Chunking a file for the model, with `text-splitter`. Code chunks are at
 //! most 1000 characters overlapping by 100, as the Python pipeline's
 //! `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)`.
-//! Document chunks (any file that is not code-like,
-//! [`super::is_code_like`]) are at most [`DOCUMENT_CHUNK_SIZE`] characters
+//! Prose chunks ([`super::is_prose`]: Markdown, text, PDF, Office, …) are
+//! at most [`DOCUMENT_CHUNK_SIZE`] characters
 //! (#3980): at 1000, a 41k-character ADR was 42 chunks, two model calls
 //! each, and about a thousand entities.
 //!
@@ -39,8 +39,9 @@ fn config(size: usize) -> ChunkConfig<text_splitter::Characters> {
 }
 
 /// The chunks' byte offsets and texts: by syntax for a file with a
-/// grammar (and a grammar the splitter accepts), else by text: code-like
-/// text in code-sized chunks, a document in document-sized ones.
+/// grammar (and a grammar the splitter accepts), else by text: prose in
+/// document-sized chunks, anything else (code without a grammar, JSON,
+/// YAML, SQL, …) in code-sized ones.
 fn pieces<'t>(path: &str, text: &'t str) -> Vec<(usize, &'t str)> {
     let code = language_of(path)
         .and_then(|language| elitea_code_parsers::grammar_for(language, path))
@@ -48,10 +49,10 @@ fn pieces<'t>(path: &str, text: &'t str) -> Vec<(usize, &'t str)> {
     if let Some(splitter) = code {
         return splitter.chunk_indices(text).collect();
     }
-    let size = if super::is_code_like(path) {
-        CHUNK_SIZE
-    } else {
+    let size = if super::is_prose(path) {
         DOCUMENT_CHUNK_SIZE
+    } else {
+        CHUNK_SIZE
     };
     TextSplitter::new(config(size))
         .chunk_indices(text)
@@ -137,10 +138,13 @@ mod tests {
                 .iter()
                 .all(|p| length(&p.text) <= DOCUMENT_CHUNK_SIZE)
         );
-        // Code-like text without a grammar keeps the code size.
-        let pieces = chunks("run.sh", &"x".repeat(2500));
-        assert_eq!(pieces.len(), 3);
-        assert!(pieces.iter().all(|p| length(&p.text) <= CHUNK_SIZE));
+        // Code-like text without a grammar, and structured files, keep the
+        // code size.
+        for path in ["run.sh", "openapi.yaml", "schema.sql", "data.json"] {
+            let pieces = chunks(path, &"x".repeat(2500));
+            assert_eq!(pieces.len(), 3, "{path}");
+            assert!(pieces.iter().all(|p| length(&p.text) <= CHUNK_SIZE));
+        }
     }
 
     /// An ADR-sized document: `#` and `##` headings over paragraphs of
