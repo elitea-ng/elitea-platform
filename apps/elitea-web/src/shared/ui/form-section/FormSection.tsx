@@ -118,9 +118,15 @@ export function FormFieldset({ legend, children, 'data-testid': testId }: FormFi
         gap: 1,
       }}
     >
+      {/*
+        The browser draws a fieldset's first <legend> on the frame, outside the flex box of its parts, so the gap above
+        does not reach it: without its own margin the legend sits on the first field and the label an outlined field
+        floats over its top edge. The browser's 2px inline padding would also move it off the heading's left edge.
+      */}
       <Typography
         component="legend"
         variant="labelMedium"
+        sx={{ padding: 0, marginBottom: 1 }}
       >
         {legend}
       </Typography>

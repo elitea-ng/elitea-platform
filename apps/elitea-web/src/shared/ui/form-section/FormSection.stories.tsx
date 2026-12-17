@@ -156,8 +156,14 @@ export const FieldGroup: Story = {
     await expect(style.paddingTop).toBe('0px');
     await expect(style.paddingLeft).toBe('0px');
     await expect(style.rowGap).toBe('8px');
+    // The browser draws the legend outside the group's flex box: measure the space it really leaves.
+    const legend = group.querySelector('legend')!;
+    const fields = group.querySelector('legend + *')!;
+    await expect(fields.getBoundingClientRect().top - legend.getBoundingClientRect().bottom).toBe(8);
+    // The legend's text, not only its box, starts at the heading's left edge.
+    await expect(getComputedStyle(legend).paddingLeft).toBe('0px');
     await expect(canvas.getByRole('heading', { name: 'Memory settings' }).getBoundingClientRect().left).toBe(
-      group.querySelector('legend')!.getBoundingClientRect().left,
+      legend.getBoundingClientRect().left,
     );
   },
 };
