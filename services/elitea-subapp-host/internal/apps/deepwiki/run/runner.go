@@ -47,6 +47,8 @@ type Runner struct {
 	// whether it lists it. Nil for a runner with no engine.
 	syncTool   Tool
 	syncServed func(ctx context.Context) (served, known bool)
+	// syncMemo is what the last complete sync of each wiki saw.
+	syncMemo syncMemo
 
 	// StopWait is how long a deletion waits for the generations it stopped
 	// to end (default DefaultStopWait).
@@ -325,8 +327,10 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 	// A page edited in the reader, or a wiki generated before the section
 	// index, is synced into the index before the question reads it
 	// (sectionsync.go, #4013). It never fails the question.
-	if err := r.syncSections(ctx, call.Tool, params, tc); err != nil {
-		return nil, err
+	if sectionSyncTools[call.Tool] {
+		if err := r.SyncWikiSections(ctx, params, tc); err != nil {
+			return nil, err
+		}
 	}
 	if err := tc.Thinking(ctx, "Starting "+call.Tool); err != nil {
 		return nil, err

@@ -31,13 +31,16 @@
 //! `wiki_version_id` it syncs them. `llm_settings` carry the bearer that
 //! drops a re-indexed page's old vectors. It makes no model call.
 
+use crate::ask::embed::Embedder;
 use crate::errors::{EngineError, ErrorType};
 use crate::runner::StopSignal;
 use crate::storage::build::PublishSettings;
 use crate::storage::delete::{self, ProjectLimits, WikiDeletion};
 use crate::storage::dense::DenseAccess;
-use crate::storage::section_sync::{self, MAX_PAGES, PageState, Vectors};
+use crate::storage::search::stored_precision;
+use crate::storage::section_sync::{self, MAX_PAGES, PageState, SectionVectors, Vectors};
 use crate::storage::{ProjectScope, StorageError, WikiKey};
+use crate::wiki::sections::WikiSection;
 use serde_json::{Map, Value, json};
 use sqlx::postgres::PgPool;
 use std::time::Duration;
@@ -115,7 +118,7 @@ pub async fn run(
     // transaction in the database (`delete::CancelOnDrop`) instead of letting
     // it wait on a publish's lock for nobody.
     tokio::select! {
-        result = run_tool(tool, arguments, pool, settings, build_stale_after, dense) => result,
+        result = run_tool(tool, arguments, pool, settings, build_stale_after, dense, stop) => result,
         () = stop.stopped() => Err(EngineError::cancelled()),
     }
 }
@@ -127,10 +130,15 @@ async fn run_tool(
     settings: &PublishSettings,
     build_stale_after: Duration,
     dense: DenseAccess,
+    stop: &StopSignal,
 ) -> Result<Value, EngineError> {
     let project = ProjectScope::from_arguments(arguments)?;
     match tool {
-        SYNC_WIKI_SECTIONS => sync_sections(arguments, project, pool, dense).await,
+        // Without a model transport the re-indexed sections are keyword
+        // only; the native runner embeds them (`run_sync`).
+        SYNC_WIKI_SECTIONS => {
+            sync_sections(arguments, project, pool, dense, &|_| Embedder::None, stop).await
+        }
         "delete_wiki_index" => {
             let wiki_id = required_wiki_id(arguments)?;
             let key = WikiKey::new(project, wiki_id.to_owned());
@@ -267,11 +275,82 @@ fn pages_of(arguments: &Map<String, Value>, wiki_id: &str) -> Result<Vec<PageSta
         .collect()
 }
 
+/// `sync_wiki_sections` with the embedder of the wiki's model:
+/// `embedder(model)` is called once, with the model the wiki's vectors were
+/// made with, when a page's sections change; its vectors are written with
+/// the sections. A model that refuses (a budget, an outage) leaves the
+/// sections keyword only, which is logged and does not fail the sync.
+///
+/// # Errors
+///
+/// As [`run`].
+pub async fn run_sync(
+    arguments: &Map<String, Value>,
+    pool: &PgPool,
+    dense: DenseAccess,
+    embedder: &(dyn Fn(&str) -> Embedder + Sync),
+    stop: &StopSignal,
+) -> Result<Value, EngineError> {
+    let project = ProjectScope::from_arguments(arguments)?;
+    tokio::select! {
+        result = sync_sections(arguments, project, pool, dense, embedder, stop) => result,
+        () = stop.stopped() => Err(EngineError::cancelled()),
+    }
+}
+
+/// The vectors of `sections` in the wiki's space, or `None` (logged) when
+/// the wiki has no vectors or the model gave none.
+async fn embed_sections(
+    pool: &PgPool,
+    key: &WikiKey,
+    sections: &[WikiSection],
+    embedder: &(dyn Fn(&str) -> Embedder + Sync),
+    stop: &StopSignal,
+) -> Result<Option<SectionVectors>, EngineError> {
+    if sections.is_empty() {
+        return Ok(None);
+    }
+    let space = match section_sync::index_space(pool, key).await {
+        Ok(Some(space)) => space,
+        Ok(None) => return Ok(None),
+        Err(error) => {
+            tracing::warn!(wiki = key.wiki_id(), %error, "the wiki's vector space is unreadable; the re-indexed sections are searched by keyword");
+            return Ok(None);
+        }
+    };
+    let texts: Vec<String> = sections.iter().map(WikiSection::embedding_text).collect();
+    let Some(vectors) = embedder(&space.model).documents(&texts, stop).await? else {
+        tracing::warn!(
+            wiki = key.wiki_id(),
+            "the re-indexed sections were not embedded; they are searched by keyword"
+        );
+        return Ok(None);
+    };
+    if vectors.len() != sections.len() {
+        tracing::warn!(
+            wiki = key.wiki_id(),
+            "the model returned another number of vectors; the re-indexed sections are searched by keyword"
+        );
+        return Ok(None);
+    }
+    Ok(Some(SectionVectors {
+        generation: space.generation,
+        space: space.space,
+        vectors: sections
+            .iter()
+            .zip(vectors)
+            .map(|(section, vector)| (section.id(), stored_precision(&vector)))
+            .collect(),
+    }))
+}
+
 async fn sync_sections(
     arguments: &Map<String, Value>,
     project: ProjectScope,
     pool: &PgPool,
     dense: DenseAccess,
+    embedder: &(dyn Fn(&str) -> Embedder + Sync),
+    stop: &StopSignal,
 ) -> Result<Value, EngineError> {
     // No repository: no wiki, nothing to sync (the question itself reports
     // the missing repository).
@@ -304,19 +383,29 @@ async fn sync_sections(
         DenseAccess::Off => Vectors::Off,
         DenseAccess::Missing(why) => Vectors::Missing(why),
     };
-    let synced = section_sync::sync_pages(pool, &key, version, &pages, vectors)
+    // Embedded before the lock: a model call never holds the wiki.
+    let fresh = if matches!(vectors, Vectors::Store(_)) {
+        let changed = section_sync::changed_sections(pool, &key, version, &pages)
+            .await
+            .map_err(|e| storage_failure("Syncing the wiki's section index", &e))?;
+        embed_sections(pool, &key, &changed, embedder, stop).await?
+    } else {
+        None
+    };
+    let synced = section_sync::sync_pages(pool, &key, version, &pages, vectors, fresh.as_ref())
         .await
         .map_err(|e| storage_failure("Syncing the wiki's section index", &e))?;
     Ok(json!({
         "success": true,
         "wiki_id": wiki_id,
-        "state": synced.state.as_str(),
+        "state": synced.state.status(),
         "indexed_version": synced.indexed_version,
         "stale": synced.stale,
         "reindexed": synced.reindexed,
         "unchanged": synced.unchanged,
         "sections_written": synced.sections_written,
         "sections_removed": synced.sections_removed,
+        "vectors_written": synced.vectors_written,
         "vectors_dropped": synced.vectors_dropped,
     }))
 }

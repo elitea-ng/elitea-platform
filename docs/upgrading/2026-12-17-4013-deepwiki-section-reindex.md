@@ -1,10 +1,14 @@
 # DeepWiki keeps its section index in step with edited pages and older wikis (#4013)
 
 **What changed.** Before each wiki question (`ask`, `deep_research`,
-`search_wiki`, `read_wiki_page`), the DeepWiki host compares the newest wiki
+`search_wiki`, `read_wiki_page`, and the `wiki_query` family's
+`resolve_and_ask` / `resolve_and_deep_research` once they have resolved a
+wiki), the DeepWiki host compares the newest wiki
 version's pages in the artifact bucket with what the engine's section index
-(#3991) last read. It uses each page's modification time and size, so in
-steady state no page is downloaded. A page that changed is read and indexed
+(#3991) last read. It uses each page's modification time and size. Once a
+sync has completed, the host remembers a digest of the newest version and its
+pages' fingerprints, so a later question that finds the same digest costs one
+listing and one manifest read, with no engine call. A page that changed is read and indexed
 again: its sections are replaced, and its old section vectors are deleted
 from elitea-vector, in one transaction under the wiki's publish lock. So a
 page edited in the reader shows up in `search_wiki` on the next question.
@@ -13,8 +17,12 @@ A wiki generated before #3991 has no section index. The first question about
 it indexes the newest version's pages (a backfill). A second run finds every
 page recorded and changes nothing.
 
-The sync makes no model call. Sections it indexes have no vector and are
-found by keyword until the next generation embeds them. A sync never fails
+A changed page's new sections are embedded with the wiki's embedding model and
+the question's credentials, and written under the wiki's current vector
+generation. If the model plane refuses (for example, a budget refusal) or
+elitea-vector refuses the write, the sections are indexed for keyword search
+only and the engine logs a warning. The backfill of a wiki whose index holds
+no vectors makes no model call. A sync never fails
 the question: if it cannot run (the bucket cannot be listed, a publish holds
 the wiki, an engine predates the tool), the question is answered from the
 index as it is, and the host logs a warning. An edit to an older version
@@ -34,6 +42,7 @@ against an older engine does not sync, because that engine does not list
 `sync_wiki_sections` among its tools. An older host never calls the tool.
 
 **Operators.** Nothing to configure. The first question after each generation
-reads that version's pages once, to record them. No `api/v2.yaml` change and
+reads that version's pages once, to record them. An edited page costs one
+embedding call, charged like the question's own. No `api/v2.yaml` change and
 no new internal HTTP: the host reaches the engine over its existing socket
 and the bucket over its existing artifact callback.

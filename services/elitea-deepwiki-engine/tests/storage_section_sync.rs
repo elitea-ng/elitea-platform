@@ -8,11 +8,12 @@
 
 mod storage_common;
 
+use elitea_deepwiki_engine::ask::embed::Embedder;
 use elitea_deepwiki_engine::runner::StopSignal;
 use elitea_deepwiki_engine::runner::maintenance;
 use elitea_deepwiki_engine::storage::adapter::UnifiedDb;
 use elitea_deepwiki_engine::storage::build::{Build, BuildSpace, PublishSettings, WikiRecord};
-use elitea_deepwiki_engine::storage::dense::DenseAccess;
+use elitea_deepwiki_engine::storage::dense::{DenseAccess, DenseIndex};
 use elitea_deepwiki_engine::storage::rows::IndexNode;
 use elitea_deepwiki_engine::storage::section_sync::{
     PageState, SyncState, Vectors, probe, sync_pages,
@@ -129,7 +130,7 @@ async fn an_edited_page_replaces_its_sections_and_drops_their_vectors() {
     // After a generation nothing is recorded: both pages are stale, and
     // their text is what the generation indexed, so nothing is rewritten.
     let pages = [printed("overview.md", "t1|10"), printed("setup.md", "t1|5")];
-    let compared = sync_pages(&pool, &key, VERSION, &pages, vectors)
+    let compared = sync_pages(&pool, &key, VERSION, &pages, vectors, None)
         .await
         .expect("compare");
     assert_eq!(compared.state, SyncState::Synced);
@@ -141,14 +142,14 @@ async fn an_edited_page_replaces_its_sections_and_drops_their_vectors() {
         with_text("overview.md", "t1|10", OVERVIEW),
         with_text("setup.md", "t1|5", SETUP),
     ];
-    let synced = sync_pages(&pool, &key, VERSION, &read, vectors)
+    let synced = sync_pages(&pool, &key, VERSION, &read, vectors, None)
         .await
         .expect("sync");
     assert_eq!(synced.unchanged, 2);
     assert_eq!(synced.reindexed, [] as [String; 0]);
     assert_eq!(synced.vectors_dropped, 0);
     assert!(store.sections(&key).contains(&storage_id));
-    let again = sync_pages(&pool, &key, VERSION, &pages, vectors)
+    let again = sync_pages(&pool, &key, VERSION, &pages, vectors, None)
         .await
         .expect("compare");
     assert!(again.stale.is_empty(), "{again:?}");
@@ -161,6 +162,7 @@ async fn an_edited_page_replaces_its_sections_and_drops_their_vectors() {
         VERSION,
         &[with_text("overview.md", "t2|11", EDITED)],
         vectors,
+        None,
     )
     .await
     .expect("sync the edit");
@@ -206,7 +208,7 @@ async fn a_wiki_without_sections_is_backfilled_once() {
         with_text("setup.md", "t1|5", SETUP),
     ];
     // No vectors to drop: the sync needs no bearer for new pages.
-    let first = sync_pages(&pool, &key, VERSION, &read, Vectors::Off)
+    let first = sync_pages(&pool, &key, VERSION, &read, Vectors::Off, None)
         .await
         .expect("backfill");
     assert_eq!(first.reindexed.len(), 2);
@@ -222,11 +224,11 @@ async fn a_wiki_without_sections_is_backfilled_once() {
 
     // Twice: nothing is stale, and the same text rewrites nothing.
     let pages = [printed("overview.md", "t1|10"), printed("setup.md", "t1|5")];
-    let compared = sync_pages(&pool, &key, VERSION, &pages, Vectors::Off)
+    let compared = sync_pages(&pool, &key, VERSION, &pages, Vectors::Off, None)
         .await
         .expect("compare");
     assert!(compared.stale.is_empty(), "{compared:?}");
-    let second = sync_pages(&pool, &key, VERSION, &read, Vectors::Off)
+    let second = sync_pages(&pool, &key, VERSION, &read, Vectors::Off, None)
         .await
         .expect("again");
     assert_eq!(second.unchanged, 2);
@@ -248,6 +250,7 @@ async fn other_versions_missing_wikis_and_unusable_stores_are_left_alone() {
         VERSION,
         &[with_text("overview.md", "t", OVERVIEW)],
         Vectors::Off,
+        None,
     )
     .await
     .expect("sync");
@@ -262,6 +265,7 @@ async fn other_versions_missing_wikis_and_unusable_stores_are_left_alone() {
         "20261216T000000Z-cccccccc",
         &[with_text("overview.md", "t", EDITED)],
         Vectors::Off,
+        None,
     )
     .await
     .expect("sync");
@@ -275,6 +279,7 @@ async fn other_versions_missing_wikis_and_unusable_stores_are_left_alone() {
         VERSION,
         &[with_text("overview.md", "t2", EDITED)],
         Vectors::Missing("no bearer"),
+        None,
     )
     .await;
     assert!(refused.is_err());
@@ -295,6 +300,7 @@ async fn other_versions_missing_wikis_and_unusable_stores_are_left_alone() {
         VERSION,
         &[with_text("setup.md", "t1", SETUP)],
         Vectors::Store(&dense),
+        None,
     )
     .await
     .expect("sync");
@@ -365,4 +371,71 @@ async fn the_tool_names_the_wiki_as_ask_does_and_syncs_its_pages() {
         .await
         .expect("probe");
     assert_eq!(elsewhere["state"], "no_index");
+}
+
+/// The stand-in embedding model: every text on axis 2.
+fn along_two(_: &str) -> Vec<f64> {
+    vec![0.0, 0.0, 1.0, 0.0]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_is_embedded_with_the_wikis_model_or_kept_keyword_only() {
+    let Some(pool) = common::fresh_database("section_sync_embed").await else {
+        return;
+    };
+    let (space, store) = common::dense_space(&pool, "section-sync");
+    let wiki = json!({"repo_config": {"repository": "acme/notes", "branch": "main"}});
+    let probed = maintenance::run(
+        maintenance::SYNC_WIKI_SECTIONS,
+        &arguments(common::PROJECT, &wiki),
+        &pool,
+        &PublishSettings::default(),
+        Duration::from_hours(1),
+        DenseAccess::Off,
+        &StopSignal::default(),
+    )
+    .await
+    .expect("probe");
+    let wiki_id = probed["wiki_id"].as_str().expect("wiki id").to_owned();
+    let key = common::key(&wiki_id);
+    let page = format!("{wiki_id}/versions/{VERSION}/wiki_pages/overview.md");
+    publish(&space, &key, &split_page(&page, OVERVIEW)).await;
+    let sync =
+        |markdown: &'static str, fingerprint: &'static str, embedder: fn(&str) -> Embedder| {
+            let mut request = wiki.clone();
+            request["wiki_version_id"] = json!(VERSION);
+            request["pages"] =
+                json!([{"page_key": page, "fingerprint": fingerprint, "markdown": markdown}]);
+            let pool = pool.clone();
+            let store = store.clone();
+            async move {
+                maintenance::run_sync(
+                    &arguments(common::PROJECT, &request),
+                    &pool,
+                    DenseAccess::Ready(DenseIndex::memory(store)),
+                    &embedder,
+                    &StopSignal::default(),
+                )
+                .await
+            }
+        };
+    // Embedded: the edited sections get vectors in the wiki's generation.
+    let embedded = sync(EDITED, "t2", |_| Embedder::Fixed(along_two))
+        .await
+        .expect("sync");
+    assert_eq!(embedded["reindexed"], json!([page]));
+    assert_eq!(embedded["vectors_written"], 2);
+    let storage_id = format!("{page}#storage");
+    assert!(store.sections(&key).contains(&storage_id));
+    // The model plane refuses: the edit still lands, keyword only.
+    let refused = sync(OVERVIEW, "t3", |_| Embedder::None)
+        .await
+        .expect("sync");
+    assert_eq!(refused["reindexed"], json!([page]));
+    assert_eq!(refused["vectors_written"], 0);
+    assert!(!store.sections(&key).contains(&storage_id));
+    assert_eq!(
+        found(&pool, &key, "PostgreSQL table").await.first(),
+        Some(&storage_id)
+    );
 }

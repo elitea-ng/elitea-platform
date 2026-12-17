@@ -24,9 +24,14 @@
 //! short ([`SYNC_LOCK_WAIT`]): the caller is a question, which goes on with
 //! the index as it is ([`StorageError::Busy`]).
 //!
-//! The sections a sync writes have no vector: it makes no model call, so
-//! they are found by the lexical branch of the search until the next
-//! generation embeds them. The old vectors are deleted BEFORE the
+//! The sections a sync writes are embedded with the wiki's embedding model
+//! and the question's bearer BEFORE the lock is taken
+//! ([`changed_sections`], [`IndexSpace`], [`SectionVectors`]) and their
+//! vectors are written under the wiki's active generation inside it. When
+//! the model plane refuses (a budget, an outage) or elitea-vector refuses
+//! the write, the sections are written without vectors and found by the
+//! lexical branch of the search until the next generation; that is logged
+//! and never fails the sync. The old vectors are deleted BEFORE the
 //! transaction commits; when that fails nothing is committed and the next
 //! question tries again.
 //!
@@ -38,7 +43,8 @@
 
 use crate::storage::build::{PUBLISH_WIKI_LOCK, apply_settings, publish_wiki_lock_object};
 use crate::storage::delete::is_wait_timeout;
-use crate::storage::dense::DenseIndex;
+use crate::storage::dense::{DenseIndex, Space};
+use crate::storage::search::active_vectors;
 use crate::storage::sections::{SectionRecord, storable};
 use crate::storage::{Result, StorageError, WikiKey};
 use crate::wiki::sections::{WikiSection, split_page};
@@ -80,7 +86,7 @@ pub enum SyncState {
 impl SyncState {
     /// The word the tool result carries.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn status(self) -> &'static str {
         match self {
             Self::Synced => "synced",
             Self::NoIndex => "no_index",
@@ -105,6 +111,8 @@ pub struct SyncOutcome {
     /// Section rows written and removed.
     pub sections_written: u64,
     pub sections_removed: u64,
+    /// Section vectors written for the re-indexed pages (0: keyword only).
+    pub vectors_written: u64,
     /// Section ids whose vectors were dropped from elitea-vector (a section
     /// that had none counts too: the delete is by id).
     pub vectors_dropped: u64,
@@ -120,6 +128,7 @@ impl SyncOutcome {
             unchanged: 0,
             sections_written: 0,
             sections_removed: 0,
+            vectors_written: 0,
             vectors_dropped: 0,
         }
     }
@@ -170,6 +179,75 @@ pub async fn probe(pool: &PgPool, key: &WikiKey) -> Result<Probe> {
     Ok(Probe { indexed, version })
 }
 
+/// The wiki's vector space: the generation its search reads, the model
+/// its vectors were made with, and their space.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexSpace {
+    pub generation: String,
+    pub model: String,
+    pub space: Space,
+}
+
+/// The wiki's [`IndexSpace`]; `None` when its index holds no vector.
+///
+/// # Errors
+///
+/// [`StorageError::Database`]; [`StorageError::Vector`] for a recorded
+/// dimension elitea-vector cannot hold.
+pub async fn index_space(pool: &PgPool, key: &WikiKey) -> Result<Option<IndexSpace>> {
+    let mut connection = pool.acquire().await?;
+    Ok(active_vectors(&mut connection, key)
+        .await?
+        .map(|active| IndexSpace {
+            generation: active.generation,
+            model: active.model,
+            space: active.space,
+        }))
+}
+
+/// The vectors of the sections a sync will write, made before the lock:
+/// by section id, in `space` under `generation`. A section without one is
+/// written without a vector.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SectionVectors {
+    pub generation: String,
+    pub space: Space,
+    pub vectors: HashMap<String, Vec<f32>>,
+}
+
+/// The sections of the pages given with markdown whose stored sections are
+/// not that text: what a sync will write, for the caller to embed before
+/// it syncs. Read without the lock; the sync decides again under it.
+///
+/// # Errors
+///
+/// [`StorageError::Database`].
+pub async fn changed_sections(
+    pool: &PgPool,
+    key: &WikiKey,
+    version: &str,
+    pages: &[PageState],
+) -> Result<Vec<WikiSection>> {
+    let version = storable(version);
+    let mut connection = pool.acquire().await?;
+    let mut changed = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for page in pages {
+        let Some(markdown) = &page.markdown else {
+            continue;
+        };
+        if !seen.insert(page.page_key.as_str()) {
+            continue;
+        }
+        let fresh = split_page(&page.page_key, markdown);
+        let stored = page_sections(&mut connection, key, &page.page_key).await?;
+        if !same_sections(&stored, &fresh, &version) {
+            changed.extend(fresh);
+        }
+    }
+    Ok(changed)
+}
+
 /// Sync the section index of `key` with `pages` of `version`. See the
 /// module comment.
 ///
@@ -185,6 +263,7 @@ pub async fn sync_pages(
     version: &str,
     pages: &[PageState],
     vectors: Vectors<'_>,
+    fresh_vectors: Option<&SectionVectors>,
 ) -> Result<SyncOutcome> {
     let mut connection = pool.acquire().await?;
     let mut tx = connection.begin().await?;
@@ -223,7 +302,7 @@ pub async fn sync_pages(
         ],
     )
     .await?;
-    let outcome = sync_locked(&mut tx, key, version, pages, vectors).await?;
+    let outcome = sync_locked(&mut tx, key, version, pages, vectors, fresh_vectors).await?;
     tx.commit().await?;
     Ok(outcome)
 }
@@ -234,6 +313,7 @@ async fn sync_locked(
     version: &str,
     pages: &[PageState],
     vectors: Vectors<'_>,
+    fresh_vectors: Option<&SectionVectors>,
 ) -> Result<SyncOutcome> {
     let indexed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM wikis WHERE project_id = $1 AND wiki_id = $2)",
@@ -272,6 +352,7 @@ async fn sync_locked(
 
     let mut outcome = SyncOutcome::nothing(SyncState::Synced, version.clone());
     let mut drop_ids: Vec<String> = Vec::new();
+    let mut written: Vec<String> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
     for page in pages {
         if !seen.insert(page.page_key.as_str()) {
@@ -300,6 +381,7 @@ async fn sync_locked(
             }
             outcome.sections_removed += delete_page(tx, key, &page.page_key).await?;
             outcome.sections_written += insert_page(tx, key, &version, &fresh).await?;
+            written.extend(fresh.iter().map(|s| storable(&s.id())));
             outcome.reindexed.push(page.page_key.clone());
         }
         record(tx, key, &version, &page.page_key, &fingerprint).await?;
@@ -313,7 +395,55 @@ async fn sync_locked(
             .map_err(|error| StorageError::Vector(error.to_string()))?;
         outcome.vectors_dropped = u64::try_from(drop_ids.len()).unwrap_or(u64::MAX);
     }
+    if let (Vectors::Store(store), Some(fresh)) = (vectors, fresh_vectors) {
+        outcome.vectors_written = write_vectors(tx, store, key, fresh, &written).await?;
+    }
     Ok(outcome)
+}
+
+/// Write the vectors of the `written` sections that have one, under the
+/// wiki's active generation when it is still the one they were made for.
+/// A refusal of elitea-vector is logged and leaves them keyword-only.
+async fn write_vectors(
+    tx: &mut PgConnection,
+    store: &DenseIndex,
+    key: &WikiKey,
+    fresh: &SectionVectors,
+    written: &[String],
+) -> Result<u64> {
+    let points: Vec<(&str, &[f32])> = written
+        .iter()
+        .filter_map(|id| {
+            fresh
+                .vectors
+                .get(id)
+                .map(|vector| (id.as_str(), vector.as_slice()))
+        })
+        .collect();
+    if points.is_empty() {
+        return Ok(0);
+    }
+    let active = active_vectors(tx, key).await?;
+    if active
+        .as_ref()
+        .is_none_or(|active| active.generation != fresh.generation || active.space != fresh.space)
+    {
+        tracing::warn!(
+            wiki = key.wiki_id(),
+            "the wiki's vectors moved to another generation; the re-indexed sections are searched by keyword"
+        );
+        return Ok(0);
+    }
+    match store
+        .upsert_sections(key, &fresh.generation, &fresh.space, &points)
+        .await
+    {
+        Ok(count) => Ok(count),
+        Err(error) => {
+            tracing::warn!(wiki = key.wiki_id(), %error, "writing the re-indexed sections' vectors failed; they are searched by keyword");
+            Ok(0)
+        }
+    }
 }
 
 /// Whether the stored sections of a page are `fresh`, as a sync would write

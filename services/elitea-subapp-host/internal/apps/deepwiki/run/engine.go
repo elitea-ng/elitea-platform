@@ -98,6 +98,8 @@ func NewNamedEngineRunner(settings spi.Settings, name string) *Runner {
 		IndexDeletionServed: func(ctx context.Context) (bool, bool) {
 			return client.Serves(ctx, DeleteWikiIndexTool)
 		},
+		// The resolved wiki's section index is synced before the question.
+		SyncSections: runner.SyncWikiSections,
 	}) {
 		tools[name] = tool
 	}

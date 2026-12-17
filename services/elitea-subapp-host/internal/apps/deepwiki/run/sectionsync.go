@@ -25,11 +25,22 @@ package run
 //     their old vectors, in one transaction under the wiki's publish lock;
 //     an unchanged page only has its fingerprint recorded.
 //
-// In steady state that is a probe, a listing, a manifest read and one
-// comparison: no page is read. After a generation every page is read once
-// (nothing is recorded for the new version yet) and found unchanged. A wiki
-// with no sections takes every page the first time (the backfill); the
-// second time finds every fingerprint recorded and does nothing.
+// A page that changed is embedded with the wiki's embedding model and the
+// question's bearer; when the model plane refuses, it is indexed for keyword
+// search only (the engine logs it), and the question goes on.
+//
+// THE STEADY STATE MAKES NO ENGINE CALL. After a sync completes, the host
+// remembers a digest of what it saw (the newest version and every page's
+// fingerprint) for that project and wiki. The next question lists the
+// folder and reads the manifest, and when the digest is the same it stops
+// there. After a generation every page is read once (nothing is recorded for
+// the new version yet) and found unchanged. A wiki with no sections takes
+// every page the first time (the backfill); the second time finds every
+// fingerprint recorded and does nothing.
+//
+// SyncWikiSections is the one entry point: Invoke calls it before a
+// question, and the wiki_query family before it hands a resolved wiki to
+// ask or deep_research.
 //
 // A SYNC NEVER FAILS THE QUESTION. Whatever goes wrong (no artifact
 // transport, an engine that predates the tool, a listing that fails, a
@@ -38,12 +49,16 @@ package run
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
@@ -66,7 +81,58 @@ const (
 	maxSyncBatchBytes = 8 << 20
 	// maxSyncPages is the most pages one sync sends; the engine's own bound.
 	maxSyncPages = 2000
+	// syncMemoTTL is how long a remembered digest stands in for a sync: a
+	// bound on what an index changed behind this host's back can miss.
+	syncMemoTTL = time.Hour
+	// syncMemoEntries bounds the memo; it starts over when full.
+	syncMemoEntries = 4096
 )
+
+// syncMemo remembers, per project and wiki as a question names it, the
+// wiki id and the digest of the bucket the last complete sync saw.
+type syncMemo struct {
+	mu      sync.Mutex
+	entries map[string]syncMemoEntry
+}
+
+type syncMemoEntry struct {
+	wikiID string
+	digest string
+	at     time.Time
+}
+
+func (m *syncMemo) get(key string) (syncMemoEntry, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.entries[key]
+	if !ok || time.Since(entry.at) > syncMemoTTL {
+		return syncMemoEntry{}, false
+	}
+	return entry, true
+}
+
+func (m *syncMemo) put(key string, entry syncMemoEntry) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.entries == nil || len(m.entries) >= syncMemoEntries {
+		m.entries = map[string]syncMemoEntry{}
+	}
+	entry.at = time.Now()
+	m.entries[key] = entry
+}
+
+// bucketDigest is what a sync saw: the version and every page's fingerprint.
+func bucketDigest(version string, pages []SyncPage) string {
+	hash := sha256.New()
+	hash.Write([]byte(version))
+	for _, page := range pages {
+		hash.Write([]byte{0})
+		hash.Write([]byte(page.Key))
+		hash.Write([]byte{0})
+		hash.Write([]byte(page.Fingerprint))
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
 
 // SyncPage is one page of the newest version as the sync sends it.
 type SyncPage struct {
@@ -131,10 +197,12 @@ func NewestVersionPages(ctx context.Context, wikiID string, listed []artifacts.O
 	return newest, pages, nil
 }
 
-// syncSections runs the sync before a question (see the file comment). It
-// returns an error only for a cancellation.
-func (r *Runner) syncSections(ctx context.Context, tool string, params Params, tc *spi.Context) error {
-	if r.syncTool == nil || !sectionSyncTools[tool] {
+// SyncWikiSections syncs the section index of the wiki params name (a
+// question's merged parameters: repo_config, repo_identifier_override and
+// llm_settings) with its pages in the bucket. See the file comment. It
+// returns an error only for a cancellation; everything else is logged.
+func (r *Runner) SyncWikiSections(ctx context.Context, params Params, tc *spi.Context) error {
+	if r.syncTool == nil {
 		return nil
 	}
 	err := r.syncSectionsOnce(ctx, params, tc)
@@ -145,7 +213,7 @@ func (r *Runner) syncSections(ctx context.Context, tool string, params Params, t
 		return err
 	}
 	r.logger().Warn("the wiki's section index was not synced with its pages; the question reads the index as it is",
-		"tool", tool, "error", err)
+		"error", err)
 	return nil
 }
 
@@ -174,6 +242,29 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 		"repo_identifier_override": params["repo_identifier_override"],
 		"llm_settings":             llmSettings,
 	}
+	project, err := ProjectFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	named, _ := json.Marshal([]any{project, wiki["repo_config"], wiki["repo_identifier_override"]})
+	memoKey := string(named)
+	read := func(ctx context.Context, key string) ([]byte, error) {
+		return store.Download(ctx, DefaultBucket, key)
+	}
+	// The steady state: the bucket is what the last complete sync saw.
+	if seen, ok := r.syncMemo.get(memoKey); ok {
+		listed, err := store.List(ctx, DefaultBucket, seen.wikiID+"/")
+		if err != nil {
+			return fmt.Errorf("listing the wiki's pages: %w", err)
+		}
+		version, pages, err := NewestVersionPages(ctx, seen.wikiID, listed, read)
+		if err != nil {
+			return err
+		}
+		if bucketDigest(version, pages) == seen.digest {
+			return nil
+		}
+	}
 	probe, err := r.callSync(ctx, wiki, nil, tc)
 	if err != nil {
 		return err
@@ -186,15 +277,16 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 	if err != nil {
 		return fmt.Errorf("listing the wiki's pages: %w", err)
 	}
-	version, pages, err := NewestVersionPages(ctx, wikiID, listed, func(ctx context.Context, key string) ([]byte, error) {
-		return store.Download(ctx, DefaultBucket, key)
-	})
+	version, pages, err := NewestVersionPages(ctx, wikiID, listed, read)
 	if err != nil || version == "" || len(pages) == 0 {
 		return err
 	}
+	done := syncMemoEntry{wikiID: wikiID, digest: bucketDigest(version, pages)}
 	if indexed := str(probe["indexed_version"]); indexed != "" && indexed != version {
 		// The index holds another version (a generation published one this
-		// bucket does not show yet): nothing of this one is synced.
+		// bucket does not show yet): nothing of this one is synced until
+		// the bucket changes.
+		r.syncMemo.put(memoKey, done)
 		return nil
 	}
 	if len(pages) > maxSyncPages {
@@ -213,6 +305,7 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 	}
 	stale := stringList(compared["stale"])
 	if len(stale) == 0 {
+		r.syncMemo.put(memoKey, done)
 		return nil
 	}
 	reindexed := 0
@@ -253,6 +346,7 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 	if err := flush(); err != nil {
 		return err
 	}
+	r.syncMemo.put(memoKey, done)
 	if reindexed == 0 {
 		return nil
 	}

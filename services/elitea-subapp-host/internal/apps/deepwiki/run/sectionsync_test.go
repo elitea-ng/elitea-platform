@@ -269,10 +269,11 @@ func TestAnEditedPageReachesTheIndexOnTheNextQuestion(t *testing.T) {
 		t.Fatalf("first question read %v, want the newest version's pages %v", received, want)
 	}
 
-	// Nothing changed: no page is read.
+	// Nothing changed: the listing and the manifest say so, and the engine
+	// is not called for the sync at all.
 	askOnce(t, runner)
 	calls, received = engine.take()
-	if want := []string{"sync:probe", "sync:compare", "ask"}; !slices.Equal(calls, want) || len(received) != 0 {
+	if want := []string{"ask"}; !slices.Equal(calls, want) || len(received) != 0 {
 		t.Fatalf("unchanged wiki: calls %v, read %v", calls, received)
 	}
 
@@ -297,15 +298,17 @@ func TestAnEditedPageReachesTheIndexOnTheNextQuestion(t *testing.T) {
 
 func TestAWikiWithoutSectionsIsBackfilledOnce(t *testing.T) {
 	engine, socket := newSyncEngine(t, "", map[string]string{})
-	runner := syncRunner(t, socket, newPagesStore(wikiBucket()))
+	store := newPagesStore(wikiBucket())
+	runner := syncRunner(t, socket, store)
 
 	askOnce(t, runner)
 	_, received := engine.take()
 	if len(received) != 2 || engine.version != newVersion {
 		t.Fatalf("backfill read %v into version %q", received, engine.version)
 	}
-	// The second run finds everything recorded and reads nothing.
-	askOnce(t, runner)
+	// The second run finds everything recorded and reads nothing, from a
+	// fresh host too (nothing remembered): the engine's record decides.
+	askOnce(t, syncRunner(t, socket, store))
 	calls, received := engine.take()
 	if len(received) != 0 || !slices.Equal(calls, []string{"sync:probe", "sync:compare", "ask"}) {
 		t.Fatalf("a second backfill did work: calls %v, read %v", calls, received)
@@ -391,4 +394,36 @@ func TestTheNewestVersionsPagesAreItsManifestsWithFingerprints(t *testing.T) {
 	if version, pages, err := run.NewestVersionPages(context.Background(), syncWiki, nil, nil); version != "" || pages != nil || err != nil {
 		t.Fatalf("empty folder: %q %v %v", version, pages, err)
 	}
+}
+
+// resolve_and_ask and resolve_and_deep_research sync the wiki they resolved,
+// through the same entry point, before the question reads it.
+func TestTheResolvedWikiIsSyncedBeforeTheQuestion(t *testing.T) {
+	var order []string
+	var synced run.Params
+	runner := wikiRunner(registryBucket(t, wikiQueryFixture(t, "list_wikis")), run.WikiQueryDeps{
+		Resolve: resolver("acme--notes-service--main", nil),
+		Ask: func(context.Context, map[string]any, *spi.Context) (map[string]any, error) {
+			order = append(order, "ask")
+			return map[string]any{"success": true, "answer": "From the wiki."}, nil
+		},
+		SyncSections: func(_ context.Context, params run.Params, _ *spi.Context) error {
+			order = append(order, "sync")
+			synced = params
+			return nil
+		},
+	})
+	answer(t, runner, "resolve_and_ask", map[string]any{"question": "How does notes-service store notes?"})
+	if !slices.Equal(order, []string{"sync", "ask"}) {
+		t.Fatalf("order %v", order)
+	}
+	config, _ := synced["repo_config"].(map[string]any)
+	if len(config) == 0 || len(object(synced["llm_settings"])) == 0 {
+		t.Fatalf("the sync did not get the resolved wiki and the transport: %v", synced)
+	}
+}
+
+func object(value any) map[string]any {
+	m, _ := value.(map[string]any)
+	return m
 }
