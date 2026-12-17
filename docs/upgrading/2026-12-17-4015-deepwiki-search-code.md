@@ -4,7 +4,7 @@
 `search_code` (`query`, `k` 1 to 20, default 8), in the same descriptor
 revision `legacy-v1` that added `search_wiki` and `read_wiki_page`. It
 searches the repository code the wiki's generation indexed (the search deep
-research already ran), calls no model, and is read-only. Agents, chats and
+research already ran), uses no repository credential (only a short-lived grant to embed the query), and is read-only. Agents, chats and
 pipelines reach it through the provider bridge with no worker change.
 
 **Who is affected.** Agents and API callers of `wikis_query`. A toolkit with

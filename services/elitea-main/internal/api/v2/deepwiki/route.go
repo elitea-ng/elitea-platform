@@ -99,6 +99,7 @@ func NewRoute(
 	if err != nil {
 		return nil, err
 	}
+	rewriter.noCallbacks = settings.noCallbacks
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -157,8 +158,17 @@ func NewRoute(
 type Option func(*routeOptions)
 
 type routeOptions struct {
-	history *chathistory.History
-	hop     *providerproxy.Proxy
+	history     *chathistory.History
+	hop         *providerproxy.Proxy
+	noCallbacks bool
+}
+
+// WithoutModelCallbacks composes a facade whose index reads mint no
+// callback grant (#4015, ADR-0039 A1.6): the instance the provider bridge
+// serves a governed run on, where search_wiki and search_code rank by
+// keywords. Only the index reads reach that instance.
+func WithoutModelCallbacks() Option {
+	return func(o *routeOptions) { o.noCallbacks = true }
 }
 
 // WithHop is providerproxy.WithHop for this facade's options.

@@ -51,11 +51,15 @@ var (
 	// WikiQueryToolkits reference nothing: they read the wiki bucket.
 	WikiQueryToolkits = []string{"wiki_query", "WikiQuery", "wiki-query"}
 	// WikiIndexTools are the wikis_query tools that read only the index a
-	// generation built (#4015): they call no model and never reach the
-	// repository, so their invoke expands no credential and mints no
-	// callback grant, for every run. `ask`, `deep_research` and any tool
-	// not named here keep the full expansion.
+	// generation built (#4015): they never reach the repository, so their
+	// invoke expands no credential, for every run. `ask`, `deep_research`
+	// and any tool not named here keep the full expansion.
 	WikiIndexTools = []string{"search_wiki", "read_wiki_page", "search_code"}
+	// WikiEmbeddingTools are the index reads that embed their query, so they
+	// keep a callback grant for the model gateway's embeddings, unless the
+	// facade is composed without model callbacks (a governed run's, where
+	// they search by keywords).
+	WikiEmbeddingTools = []string{"search_wiki", "search_code"}
 )
 
 // AdmittedWikisToolkitTypes are the toolkit types a `wikis_toolkit` id may
@@ -85,7 +89,10 @@ func (rw *InvokeRewriter) For(toolkitName, toolName string) material.Rewriter {
 	case slices.Contains(WikiQueryToolkits, toolkitName):
 		return rw.bucketQuery.Rewrite
 	case slices.Contains(WikisQueryToolkits, toolkitName) && slices.Contains(WikiIndexTools, toolName):
-		return rw.wikisIndex.Rewrite
+		if rw.noCallbacks || !slices.Contains(WikiEmbeddingTools, toolName) {
+			return rw.wikisIndexRead.Rewrite
+		}
+		return rw.wikisIndexEmbed.Rewrite
 	case slices.Contains(WikisQueryToolkits, toolkitName):
 		return rw.wikisQuery.Rewrite
 	default:

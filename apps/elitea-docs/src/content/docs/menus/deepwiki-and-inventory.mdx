@@ -147,7 +147,7 @@ The Inventory ingestion toolkit **inventory**, which builds and edits a graph, i
 
 **Limits.**
 
-- A run under the enterprise credential profile gets only the tools that search and read what a generation or ingestion already built: **search_wiki**, **read_wiki_page** and **search_code** of **wikis_query**, and **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph** and **list_entity_types** of **inventory_search**. They use no credential and call no model. Every other tool (asking, research, **investigate**, reading the repository or the sources, and all of **wiki_query**) is left out of such a run, which names the reason.
+- A run under the enterprise credential profile gets only the tools that search and read what a generation or ingestion already built: **search_wiki**, **read_wiki_page** and **search_code** of **wikis_query**, and **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph** and **list_entity_types** of **inventory_search**. They use no credential and call no model there, so the two wiki searches rank by keywords only. Every other tool (asking, research, **investigate**, reading the repository or the sources, and all of **wiki_query**) is left out of such a run, which names the reason.
 - **delete_wiki** is never offered to an agent.
 
 The same applies to agent toolkits from any other provider your administrator adds once the agent runner supports them; until then the pickers mark them unavailable.

@@ -2346,7 +2346,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			route, err := v2deepwiki.NewRoute(deepwikiConfig,
 				governedProviderAuth(apiGroupAuth, runTokens.Validator),
 				legacyrbac.NewPostgresResolver(pool), deepwikiCredentials, deepwikiToolkitReader,
-				deepwikiMinter, slog.Default(), v2deepwiki.WithHop(deepwikiHop))
+				deepwikiMinter, slog.Default(), v2deepwiki.WithHop(deepwikiHop),
+				// A governed run's index searches rank by keywords: no
+				// callback grant on this instance (ADR-0039 A1.6).
+				v2deepwiki.WithoutModelCallbacks())
 			if err != nil {
 				return fmt.Errorf("compose the governed DeepWiki facade: %w", err)
 			}

@@ -13,7 +13,8 @@ Inventory `inventory_search`'s `search_knowledge_graph`, `get_entity_details`,
 `get_related_entities`, `query_graph` and `list_entity_types`, and DeepWiki
 `wikis_query`'s `search_wiki`, `read_wiki_page` and `search_code`. They read
 data a generation or ingestion already built, resolve no credential and mint
-no model callback. The governed run token gains one audience,
+no model callback, so on a governed run the two wiki searches rank by
+keywords. The governed run token gains one audience,
 `elitea-provider-tools`, which only the provider bridge's internal handler
 accepts, for the run's own project; every public route still refuses the
 token. Every other tool (`ask`, `deep_research`, `investigate`, `read_file`,
