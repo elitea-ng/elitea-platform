@@ -5715,3 +5715,38 @@ async fn mcp_node_on_a_server_needing_authorization_at_discovery_pauses_for_the_
     assert!(graph_interrupt.is_some(), "the run pauses at the node");
     assert_eq!(tool_calls.load(Ordering::Acquire), 0);
 }
+
+/// #3960 case C with an LLM node on the same toolkit: the guard serves the
+/// tools of both nodes, so the MCP node still pauses on the card instead of
+/// being refused because an LLM node also names the toolkit.
+#[tokio::test]
+async fn mcp_node_sharing_its_toolkit_with_an_llm_node_pauses_for_the_card() {
+    let (assembler, _captured, _connections, tool_calls) =
+        delegated_authorization_llm_assembler("unused", false, false);
+    let mut request = mcp_pipeline_request("release intelligence", &[], "lookup_release");
+    request
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(Value::as_object_mut)
+        .expect("application version fixture")
+        .insert(
+            "instructions".to_owned(),
+            json!(
+                "state:\n  records: dict\n  answer: str\n  messages: list\nentry_point: direct\nnodes:\n  - id: direct\n    type: mcp\n    toolkit_name: \"release intelligence\"\n    tool: \"lookup_release\"\n    input_mapping:\n      release: {type: fixed, value: '1.2'}\n    output: [records, messages]\n    structured_output: true\n    transition: answer\n  - id: answer\n    type: llm\n    output: [answer, messages]\n    tool_names:\n      release intelligence: [lookup_release]\n    transition: END\n"
+            ),
+        );
+    let invocation = assembler
+        .assemble(authorized(&request))
+        .await
+        .expect("an MCP node sharing its toolkit with an LLM node is admitted");
+    let (paused, graph_interrupt) = collect_pipeline_pause_events(invocation).await;
+    assert!(
+        paused
+            .iter()
+            .any(|event| event["type"] == "mcp_authorization_required"),
+        "the MCP node's authorization card"
+    );
+    assert!(graph_interrupt.is_some(), "the run pauses at the node");
+    assert_eq!(tool_calls.load(Ordering::Acquire), 0);
+}

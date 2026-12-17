@@ -1475,13 +1475,29 @@ fn selection_description(
 /// every description whole. Never a refusal: the setting only shortens.
 fn parse_max_description_length(value: Option<&Value>) -> usize {
     let parsed = match value {
-        Some(Value::Number(number)) => number.as_i64(),
+        None | Some(Value::Null) => return 0,
+        // A whole float (`500.0`, as some clients store numbers) counts.
+        Some(Value::Number(number)) => number.as_i64().or_else(|| {
+            number
+                .to_string()
+                .strip_suffix(".0")
+                .and_then(|whole| whole.parse::<i64>().ok())
+        }),
         Some(Value::String(text)) => text.trim().parse::<i64>().ok(),
-        _ => None,
+        Some(_) => None,
     };
-    parsed
-        .and_then(|value| usize::try_from(value).ok())
-        .unwrap_or(0)
+    match parsed {
+        // The SDK's `safe_int` floors a negative to 0, which is "off".
+        Some(value) => usize::try_from(value).unwrap_or(0),
+        None => {
+            tracing::warn!(
+                event = "mcp_max_tool_description_length_ignored",
+                "the MCP toolkit's max_tool_description_length is not a whole \
+                 number; descriptions are not shortened"
+            );
+            0
+        }
+    }
 }
 
 /// The agent-facing description under a cap of `max_chars` characters, the
@@ -1537,7 +1553,9 @@ fn shorten_description(text: &str, max_chars: usize) -> String {
         .find(|&index| {
             index + 1 >= nearby
                 && matches!(candidate[index], '.' | '!' | '?')
-                && candidate
+                // The character after the stop in the WHOLE text: a stop at
+                // the edge of the cut (`v1.` of `v1.2`) is not a sentence end.
+                && chars
                     .get(index + 1)
                     .is_none_or(|next| next.is_whitespace())
         })

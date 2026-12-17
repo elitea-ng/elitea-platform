@@ -256,7 +256,13 @@ pub(super) fn append_attachment_parts(
         };
         match object.get("type").and_then(Value::as_str) {
             Some("text") => {
-                if let Some(text) = object.get("text").and_then(Value::as_str) {
+                // Text this worker stored after a header (#3933) is shown in
+                // the attachment block, as on the turn that read it.
+                if is_stored_text(object)
+                    && let Some(block) = history_attachment_text(input_attachments, index)
+                {
+                    content = content.with_text(&block);
+                } else if let Some(text) = object.get("text").and_then(Value::as_str) {
                     // The marker is a sibling key and is never copied — reading
                     // `text` alone is what strips it before the model.
                     content = content.with_text(text);
@@ -823,6 +829,21 @@ fn marker_reference(object: &Map<String, Value>) -> Option<AttachmentReference> 
     })
 }
 
+/// The marker field that names a text chunk as the stored text of the header
+/// before it (#3933). The chunk says so itself, so a document whose text
+/// opens like an attachment header is still read as that document's text.
+const STORED_TEXT_MARKER_FIELD: &str = "stored_text";
+
+/// Whether `object` is a text chunk this worker wrote back after a header.
+fn is_stored_text(object: &Map<String, Value>) -> bool {
+    object.get("type").and_then(Value::as_str) == Some("text")
+        && object
+            .get(ATTACHMENT_MARKER_KEY)
+            .and_then(Value::as_object)
+            .and_then(|marker| marker.get(STORED_TEXT_MARKER_FIELD))
+            == Some(&Value::Bool(true))
+}
+
 /// The marker keys elitea-main adds to the RUN INPUT only (ADR-0058 E1.18a):
 /// they depend on who asks, so they are never part of the stored row.
 const RUN_ONLY_MARKER_FIELDS: [&str; 2] = ["record", "author_is_actor"];
@@ -832,9 +853,9 @@ const RUN_ONLY_MARKER_FIELDS: [&str; 2] = ["record", "author_is_actor"];
 /// One entry per header chunk whose document was read whole: the header as
 /// admission stored it (the run-only author marks removed, the
 /// `elitea_attachment` marker kept, because it is what tells a later turn the
-/// file was read) followed by the text as a second `{"type":"text"}` chunk —
-/// the shape the legacy extraction step leaves behind and the shape
-/// [`carries_extracted_text`] recognises. An entry bigger than Main accepts is
+/// file was read) followed by the text as a second `{"type":"text"}` chunk
+/// whose own marker names it stored text ([`STORED_TEXT_MARKER_FIELD`]), which
+/// [`carries_extracted_text`] recognises whatever the text says. An entry bigger than Main accepts is
 /// left out whole; the binding leaves out more if the frame has no room.
 #[must_use]
 pub(crate) fn attachment_writebacks(
@@ -875,7 +896,11 @@ pub(crate) fn attachment_writebacks(
         }
         let Ok(content) = serde_json::to_vec(&serde_json::json!([
             Value::Object(header),
-            {"type": "text", "text": text},
+            {
+                "type": "text",
+                "text": text,
+                ATTACHMENT_MARKER_KEY: {STORED_TEXT_MARKER_FIELD: true},
+            },
         ])) else {
             continue;
         };
@@ -932,9 +957,10 @@ fn needs_unavailable_read(
     extraction_reference(input_attachments, index, object).is_some()
 }
 
-/// Whether the header at `index` is already followed by its own extracted text —
-/// a plain `text` chunk with no marker of its own, the shape the legacy runtime
-/// leaves behind after its extraction step ran.
+/// Whether the header at `index` is already followed by its own extracted text:
+/// the text chunk this worker wrote back, which says so in its own marker
+/// (#3933), or a plain `text` chunk with no marker, the shape the legacy
+/// runtime leaves behind after its extraction step ran.
 ///
 /// A plain text chunk is NOT this file's text when it is the header of the
 /// NEXT attachment (#3560). An embedded image's header carries no marker (it
@@ -946,6 +972,9 @@ fn carries_extracted_text(input_attachments: &[Value], index: usize) -> bool {
         .get(index + 1)
         .and_then(Value::as_object)
         .is_some_and(|successor| {
+            if is_stored_text(successor) {
+                return true;
+            }
             successor.get("type").and_then(Value::as_str) == Some("text")
                 && !successor.contains_key(ATTACHMENT_MARKER_KEY)
                 && !successor

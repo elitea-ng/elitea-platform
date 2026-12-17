@@ -297,7 +297,11 @@ pub(crate) fn stored_attachment_texts(reads: &AttachmentReads) -> AttachmentCont
         if !layout.complete || layout.units.is_empty() || layout.units.len() < layout.unit_count {
             continue;
         }
-        let body = render_units(&document.content, &layout.units, 0, layout.units.len() - 1);
+        // A NUL is dropped: a stored row is replayed as history on every
+        // later turn, and history refuses a part that holds one (Postgres
+        // `jsonb` refuses it too).
+        let body = render_units(&document.content, &layout.units, 0, layout.units.len() - 1)
+            .replace('\0', "");
         if !body.is_empty() {
             stored.insert(reference.clone(), body);
         }

@@ -3982,31 +3982,36 @@ async fn freeze_toolsets_by_alias(
     Ok(by_alias)
 }
 
-/// #3960: an MCP node on a server that asked for authorization before it
-/// listed its tools has no toolset, and finding none used to refuse the run
-/// as a node type this deployment cannot serve. The node names its own tool,
-/// so it gets that tool guarded by the server's requirement: calling it
-/// pauses the run for the authorization card, as the same MCP does for an
-/// agent. A toolkit an LLM node also selects keeps the LLM path's handling
-/// (its authorization tool), so its tools are not narrowed to the node's.
+/// #3960: a toolkit whose server asked for authorization before it listed its
+/// tools has no toolset, and finding none used to refuse the run as a node
+/// type this deployment cannot serve (an MCP node) or as unavailable (an LLM
+/// node naming the toolkit's tools). The nodes name the tools they use, so
+/// the toolkit gets exactly those tools, each guarded by the server's
+/// requirement: calling one pauses the run for the authorization card, as the
+/// same MCP does for an agent. The tools of every node on the alias are
+/// served together, so an LLM node and an MCP node on one toolkit both find
+/// theirs.
 fn guard_unauthorized_direct_toolkits(
     profile: &PipelineExecutionProfile,
     toolsets: &mut BTreeMap<String, Arc<dyn Toolset>>,
     authorization: &DelegatedAuthorizationCatalog,
     policy: &Arc<ToolAdmissionPolicy>,
 ) -> Result<(), NativeAgentAssemblyError> {
-    let llm_aliases = profile
-        .definition()
-        .llm_tool_selections()
-        .map(super::graph::llm::LlmToolkitSelection::alias)
-        .collect::<BTreeSet<_>>();
     let mut unserved = BTreeMap::<&str, BTreeSet<&str>>::new();
     for selection in profile.definition().direct_tool_selections() {
-        if !toolsets.contains_key(selection.alias()) && !llm_aliases.contains(selection.alias()) {
+        if !toolsets.contains_key(selection.alias()) {
             unserved
                 .entry(selection.alias())
                 .or_default()
                 .insert(selection.tool());
+        }
+    }
+    // An LLM node's tools join the guarded toolset only where an MCP node
+    // already needs one: an alias only LLM nodes select keeps the LLM path's
+    // own handling.
+    for selection in profile.definition().llm_tool_selections() {
+        if let Some(tools) = unserved.get_mut(selection.alias()) {
+            tools.extend(selection.tools().iter().map(String::as_str));
         }
     }
     for (alias, tools) in unserved {

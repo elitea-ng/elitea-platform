@@ -1049,7 +1049,41 @@ impl HistoryText<'_> {
     }
 }
 
+/// What stands in for a stored attachment block that does not fit a view's
+/// budget whole (#3933): a block is never cut, so its closing delimiter is
+/// never lost.
+const ATTACHMENT_LEFT_OUT_NOTE: &str =
+    "[The stored text of this attachment was left out: the view has no room for it.]";
+
 impl HistoryEntry<'_> {
+    /// This entry's parts for a view of `budget` bytes: an attachment block
+    /// that does not fit beside the parts before it is replaced, whole, by
+    /// [`ATTACHMENT_LEFT_OUT_NOTE`], so cutting the rest never cuts a block.
+    fn fitted_texts(&self, budget: Option<usize>) -> Vec<HistoryText<'_>> {
+        let mut used = 0_usize;
+        self.texts
+            .iter()
+            .map(|text| {
+                let fitted = match (text, budget) {
+                    (HistoryText::Attachment(block), Some(budget))
+                        if used
+                            .saturating_add(block.len() + 2)
+                            .saturating_add(PIPELINE_VIEW_TRUNCATION_MARKER.len())
+                            > budget =>
+                    {
+                        HistoryText::Said(ATTACHMENT_LEFT_OUT_NOTE)
+                    }
+                    (HistoryText::Said(text), _) => HistoryText::Said(text),
+                    (HistoryText::Attachment(block), _) => HistoryText::Attachment(block.clone()),
+                };
+                // Two more for the separator another author's parts are
+                // joined with.
+                used = used.saturating_add(fitted.as_str().len() + 2);
+                fitted
+            })
+            .collect()
+    }
+
     /// The text blocks the model reads for this entry, the one rule an agent's
     /// history and a pipeline's view share (#1915): a message someone else
     /// wrote is ONE untrusted envelope around all its parts (they are one
@@ -1069,8 +1103,8 @@ impl HistoryEntry<'_> {
     /// ([`HistoryText::Attachment`]) and is the one part not neutralised.
     fn model_texts(&self, budget: Option<usize>) -> Vec<String> {
         let Some((kind, name)) = self.author else {
-            let own = self
-                .texts
+            let texts = self.fitted_texts(budget);
+            let own = texts
                 .iter()
                 .map(|text| match text {
                     HistoryText::Said(text) => elitea_agent_runtime::untrusted::neutralize(text),
@@ -1083,8 +1117,8 @@ impl HistoryEntry<'_> {
                 None => own.into_iter().map(str::to_owned).collect(),
             };
         };
-        let joined = self
-            .texts
+        let texts = self.fitted_texts(budget.map(|budget| budget.saturating_sub(name.len() + 512)));
+        let joined = texts
             .iter()
             .map(HistoryText::as_str)
             .collect::<Vec<_>>()

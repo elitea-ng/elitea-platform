@@ -2421,8 +2421,12 @@ async fn max_tool_description_length_shortens_the_description_and_keeps_the_tool
     assert!(capped.ends_with(&format!("\n{context}")), "{capped}");
     assert_eq!(capped, format!("Look up release...\n{context}"));
 
-    // The SDK reads an integer string too.
+    // The SDK reads an integer string too, and a whole float is a whole number.
     assert_eq!(described_lookup(json!(limit.to_string())).await, capped);
+    assert_eq!(
+        described_lookup(json!(format!("{limit}.0").parse::<f64>().expect("float"))).await,
+        capped
+    );
 }
 
 #[tokio::test]
@@ -2448,6 +2452,12 @@ fn capped_description_follows_the_sdk_boundaries() {
     // No boundary in reach: cut at the room.
     assert_eq!(capped_description("", "abcdefghijklmnop", 10), "abcdefg...");
     assert_eq!(capped_description("", "abcdefghijklmnop", 2), "..");
+    // A stop at the edge of the cut is not a sentence end when the text goes
+    // on without a space (`v1.2`): the cut falls at the space before it.
+    assert_eq!(
+        capped_description("", "Returns the file at path v1.2 of the repo", 31),
+        "Returns the file at path..."
+    );
     // Characters, not bytes.
     assert_eq!(capped_description("", "ééééééééé", 8), "ééééé...");
 }

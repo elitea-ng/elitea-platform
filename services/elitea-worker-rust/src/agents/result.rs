@@ -252,9 +252,13 @@ impl AgentResultBinding {
             .output_attachments
             .as_ref()
             .map_or_else(Vec::new, OutputAttachmentCollector::snapshot);
-        // The write-backs share the frame with the output attachments: they
-        // take what those leave of the frame's attachment budget, and never
-        // more than Main accepts for the list.
+        // The write-backs share ONE frame with the output attachments, and
+        // Main refuses a whole terminal frame over 64 KiB encoded
+        // (`MaxAgentExecutionResultBytes`; the worker's own
+        // RUNTIME_OUTPUT_FRAME_BYTES). Together they stay within the 48 KiB
+        // of it the output attachments may use, which leaves the identity,
+        // digest and settlement fields their room; and the list never takes
+        // more than Main accepts for it (32 KiB).
         let output_bytes = output_attachments
             .iter()
             .map(|item| item.content.len())

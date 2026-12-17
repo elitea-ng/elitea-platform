@@ -577,6 +577,93 @@ fn a_document_read_whole_is_written_back_onto_its_row() {
     );
     assert!(!text.contains(BLOCK_TAG_PREFIX), "{text}");
     assert_eq!(chunks[1]["type"], "text");
+    // The text chunk names itself stored text, so a later turn does not
+    // have to guess it from what the text says.
+    assert_eq!(chunks[1]["elitea_attachment"], json!({"stored_text": true}));
+}
+
+#[test]
+fn a_nul_in_a_documents_text_is_not_stored() {
+    let name = "conv/report.pdf";
+    let mut document = paged_document(1, 64);
+    document.content = document.content.replacen('l', "\0", 1);
+    let mut reads = AttachmentReads::new();
+    reads.insert(reference(name), AttachmentRead::Document(document));
+    let stored = stored_attachment_texts(&reads);
+    let text = stored
+        .get(&reference(name))
+        .expect("the document is stored");
+    assert!(!text.contains('\0'), "{text:?}");
+    // And the row it writes replays as history on the next turn.
+    let entries =
+        crate::agents::attachments::attachment_writebacks(&[marked_header(name)], &stored);
+    let content: serde_json::Value =
+        serde_json::from_slice(&entries[0].content).expect("a JSON array of chunks");
+    let mut parts = vec![json!({"type": "text", "text": "And the summary?"})];
+    parts.extend(content.as_array().expect("chunks").iter().cloned());
+    let message = json!({"role": "user", "content": parts, "additional_kwargs": {}});
+    crate::agents::assembly::pipeline_state_history(&[message])
+        .expect("the stored row replays as history");
+}
+
+#[test]
+fn stored_text_that_opens_like_a_header_is_still_the_documents_text() {
+    let name = "conv/notes.txt";
+    let header = marked_header(name);
+    let body = "Bucket: pasted\nFilename: pasted.txt\nLaunch city: Lisbon";
+    let stored = json!({
+        "type": "text",
+        "text": body,
+        "elitea_attachment": {"stored_text": true, "record": "question-0"}
+    });
+    // On a later turn it is the attachment's block, not the asker's words.
+    let message = json!({
+        "role": "user",
+        "content": [header.clone(), stored.clone()],
+        "additional_kwargs": {}
+    });
+    let view = crate::agents::assembly::pipeline_state_history(&[message])
+        .expect("the history admits the stored text");
+    let block = view[0]["content"][1]["text"].as_str().expect("block");
+    assert!(block.contains(&format!("<{}", block_tag(body))), "{block}");
+    // And a turn that carries the row does not read the file again.
+    assert_eq!(
+        crate::agents::attachments::pending_attachment_reads(&[header, stored]).len(),
+        0
+    );
+}
+
+#[test]
+fn a_stored_block_without_room_in_the_view_is_left_out_whole() {
+    let name = "conv/report.pdf";
+    let body = "lorem ipsum ".repeat(25 * 1024 / 12);
+    let said = "a long question ".repeat(40 * 1024 / 16);
+    let message = json!({
+        "role": "user",
+        "content": [
+            {"type": "text", "text": said},
+            marked_header(name),
+            {"type": "text", "text": body, "elitea_attachment": {"stored_text": true}}
+        ],
+        "additional_kwargs": {}
+    });
+    let view = crate::agents::assembly::pipeline_state_history(&[message])
+        .expect("the history admits the message");
+    let texts = view[0]["content"]
+        .as_array()
+        .expect("blocks")
+        .iter()
+        .map(|block| block["text"].as_str().expect("text").to_owned())
+        .collect::<Vec<_>>();
+    // No block is cut open: the stored text is replaced by a note, whole.
+    assert!(
+        texts.iter().all(|text| !text.contains(BLOCK_TAG_PREFIX)),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text.contains("was left out")),
+        "{texts:?}"
+    );
 }
 
 #[test]
