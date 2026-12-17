@@ -98,7 +98,7 @@ func TestToolkitTypeCatalogueServesRemoteMCPConnectionSettings(t *testing.T) {
 		t.Fatalf("remote MCP required=%#v, want only url", schema["required"])
 	}
 	properties := schema["properties"].(map[string]any)
-	for _, field := range []string{"url", "headers", "client_id", "client_secret", "scopes", "timeout", "selected_tools", "enable_caching", "cache_ttl", "ssl_verify"} {
+	for _, field := range []string{"url", "headers", "client_id", "client_secret", "scopes", "timeout", "selected_tools", "enable_caching", "cache_ttl", "ssl_verify", "max_tool_description_length"} {
 		if _, ok := properties[field].(map[string]any); !ok {
 			t.Errorf("remote MCP settings omit %q", field)
 		}
@@ -109,6 +109,11 @@ func TestToolkitTypeCatalogueServesRemoteMCPConnectionSettings(t *testing.T) {
 	}
 	if properties["ssl_verify"].(map[string]any)["default"] != true {
 		t.Error("TLS verification must default to true")
+	}
+	// #3952: the SDK's description cap, off by default and never negative.
+	descriptionCap := properties["max_tool_description_length"].(map[string]any)
+	if descriptionCap["type"] != "integer" || descriptionCap["default"] != float64(0) || descriptionCap["minimum"] != float64(0) {
+		t.Errorf("max_tool_description_length must be an integer, default 0, minimum 0: %#v", descriptionCap)
 	}
 	if selectedToolsSchema(t, body, "mcp")["type"] != "array" {
 		t.Error("selected_tools must retain its array contract")

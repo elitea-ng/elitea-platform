@@ -13,7 +13,7 @@ use super::delegated_auth::delegated_authorization_requirement;
 use super::mcp::{
     AdkHttpMcpConnector, McpConnector, McpMaterializationError, McpMaterializationErrorCode,
     McpSession, RETIRED_SSE_MESSAGE, RemoteMcpConfig, authorization_resource_metadata,
-    materialize_mcp_toolsets, materialize_mcp_toolsets_with_tokens,
+    capped_description, materialize_mcp_toolsets, materialize_mcp_toolsets_with_tokens,
     materialize_mcp_toolsets_with_tokens_and_authorization, mcp_authorization_required_fixture,
     names_sse_endpoint, redirect_allowed, retired_sse_failure_for_test,
     same_origin_redirect_policy, session_client_builder, tool_list_cache_for_test,
@@ -2388,4 +2388,66 @@ async fn the_session_client_refuses_private_and_metadata_destinations() {
         .await
         .expect("a permitted private host is reached");
     assert_eq!(response.status(), 200);
+}
+
+// #3952: `max_tool_description_length`, as the SDK applies it.
+
+async fn described_lookup(max: Value) -> String {
+    let (lookup, _) = FixtureTool::new("lookup_release", true, json!({"risk": "low"}));
+    let connector = FixtureConnector::new(vec![lookup]);
+    let mut configured = settings(&["lookup_release"]);
+    configured["max_tool_description_length"] = max;
+    let version = frozen("mcp", &configured);
+    let snapshot = FrozenToolSnapshot::from_version_details(&version)
+        .expect("MCP snapshot")
+        .apply_policy(policy(&[]).as_ref());
+    let toolsets = materialize_mcp_toolsets(&snapshot, &connector, &policy(&[]))
+        .await
+        .expect("materialized MCP toolset");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let tools = toolsets[0].tools(readonly).await.expect("MCP ADK tools");
+    tools[0].description().to_owned()
+}
+
+#[tokio::test]
+async fn max_tool_description_length_shortens_the_description_and_keeps_the_toolkit_line() {
+    let whole = described_lookup(json!(0)).await;
+    assert!(whole.starts_with("Look up release evidence for a concrete query.\n"));
+    let context = whole.split_once('\n').expect("toolkit line").1.to_owned();
+
+    let limit = context.chars().count() + 20;
+    let capped = described_lookup(json!(limit)).await;
+    assert!(capped.chars().count() <= limit, "{capped}");
+    assert!(capped.ends_with(&format!("\n{context}")), "{capped}");
+    assert_eq!(capped, format!("Look up release...\n{context}"));
+
+    // The SDK reads an integer string too.
+    assert_eq!(described_lookup(json!(limit.to_string())).await, capped);
+}
+
+#[tokio::test]
+async fn an_unset_negative_or_unreadable_maximum_keeps_the_whole_description() {
+    let whole = described_lookup(json!(0)).await;
+    for value in [Value::Null, json!(-5), json!("many"), json!(100_000)] {
+        assert_eq!(described_lookup(value).await, whole);
+    }
+}
+
+#[test]
+fn capped_description_follows_the_sdk_boundaries() {
+    // Room for the toolkit line: the base is cut at a sentence end.
+    assert_eq!(
+        capped_description("First sentence here. Second one goes on.", "Toolkit: t", 36),
+        "First sentence here...\nToolkit: t"
+    );
+    // No room for the toolkit line: the whole text is cut at its line break.
+    assert_eq!(
+        capped_description("alpha beta gamma", "Toolkit: a long toolkit line", 20),
+        "alpha beta gamma..."
+    );
+    // No boundary in reach: cut at the room.
+    assert_eq!(capped_description("", "abcdefghijklmnop", 10), "abcdefg...");
+    assert_eq!(capped_description("", "abcdefghijklmnop", 2), "..");
+    // Characters, not bytes.
+    assert_eq!(capped_description("", "ééééééééé", 8), "ééééé...");
 }

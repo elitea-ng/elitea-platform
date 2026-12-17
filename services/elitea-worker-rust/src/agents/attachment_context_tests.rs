@@ -522,3 +522,139 @@ fn ranges_compress_consecutive_numbers() {
     assert_eq!(ranges(&[4]), "4");
     assert_eq!(ranges(&[]), "");
 }
+
+// ---------------------------------------------------------------------------
+// #3933: the text a turn read is written back, and a later turn shows it.
+// ---------------------------------------------------------------------------
+
+const ITEM_ID: &str = "11111111-2222-4333-8444-555555555555";
+
+/// A document header as the run input carries it: admission's scaffold with
+/// the run-only author marks Main adds.
+fn marked_header(name: &str) -> serde_json::Value {
+    json!({
+        "type": "text",
+        "text": format!("Bucket: chat-attachments\nFilename: {name}\nfilepath: /chat-attachments/{name}"),
+        "elitea_attachment": {
+            "needs_content_extraction": true,
+            "bucket": "chat-attachments",
+            "name": name,
+            "filepath": format!("/chat-attachments/{name}"),
+            "item_id": ITEM_ID,
+            "record": "question-1",
+            "author_is_actor": true
+        }
+    })
+}
+
+#[test]
+fn a_document_read_whole_is_written_back_onto_its_row() {
+    let name = "conv/report.pdf";
+    let header = marked_header(name);
+    let mut reads = AttachmentReads::new();
+    reads.insert(
+        reference(name),
+        AttachmentRead::Document(paged_document(2, 64)),
+    );
+    let stored = stored_attachment_texts(&reads);
+    let entries = crate::agents::attachments::attachment_writebacks(&[header], &stored);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].item_id, ITEM_ID);
+    let content: serde_json::Value =
+        serde_json::from_slice(&entries[0].content).expect("a JSON array of chunks");
+    let chunks = content.as_array().expect("chunks");
+    assert_eq!(chunks.len(), 2);
+    // The header keeps its extraction marker and drops the run-only marks.
+    let marker = &chunks[0]["elitea_attachment"];
+    assert_eq!(marker["needs_content_extraction"], true);
+    assert_eq!(marker["item_id"], ITEM_ID);
+    assert!(marker.get("record").is_none() && marker.get("author_is_actor").is_none());
+    // The text is every page, with its markers, and no block around it.
+    let text = chunks[1]["text"].as_str().expect("text chunk");
+    assert!(
+        text.contains("Page 1 heading") && text.contains("Page 2 heading"),
+        "{text}"
+    );
+    assert!(!text.contains(BLOCK_TAG_PREFIX), "{text}");
+    assert_eq!(chunks[1]["type"], "text");
+}
+
+#[test]
+fn a_partial_unreadable_or_oversized_document_is_not_written_back() {
+    let name = "conv/report.pdf";
+    let mut partial = paged_document(3, 64);
+    partial.layout.complete = false;
+    let mut reads = AttachmentReads::new();
+    reads.insert(reference(name), AttachmentRead::Document(partial));
+    assert!(stored_attachment_texts(&reads).is_empty());
+
+    let mut reads = AttachmentReads::new();
+    reads.insert(reference(name), AttachmentRead::Unreadable("encrypted"));
+    assert!(stored_attachment_texts(&reads).is_empty());
+
+    let mut reads = AttachmentReads::new();
+    reads.insert(
+        reference(name),
+        AttachmentRead::Document(paged_document(1, 40 * 1024)),
+    );
+    let stored = stored_attachment_texts(&reads);
+    assert_eq!(stored.len(), 1);
+    let entries =
+        crate::agents::attachments::attachment_writebacks(&[marked_header(name)], &stored);
+    assert_eq!(entries.len(), 0);
+}
+
+#[test]
+fn write_backs_keep_whole_entries_within_the_frame_budget() {
+    use crate::protocol::elitea::runtime::v1::AgentExecutionAttachmentContentV1;
+    let collector = crate::agents::result::AttachmentContentCollector::new();
+    let entry = |id: &str, bytes: usize| AgentExecutionAttachmentContentV1 {
+        item_id: id.to_owned(),
+        content: vec![b'x'; bytes],
+    };
+    collector.set(vec![
+        entry("a", 20 * 1024),
+        entry("b", 20 * 1024),
+        entry("c", 10 * 1024),
+    ]);
+    let kept = collector.snapshot_within(32 * 1024);
+    let ids = kept
+        .iter()
+        .map(|entry| entry.item_id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["a", "c"]);
+    assert_eq!(collector.snapshot_within(1024).len(), 0);
+}
+
+#[test]
+fn an_earlier_turns_stored_text_replays_inside_an_attachment_block() {
+    let name = "conv/report.pdf";
+    let mut header = marked_header(name);
+    header["elitea_attachment"]["record"] = json!("question-0");
+    let body = "--- page 1 ---\nLaunch city: Lisbon";
+    let message = json!({
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Quote the Ref line"},
+            header,
+            {"type": "text", "text": body}
+        ],
+        "additional_kwargs": {}
+    });
+    let view = crate::agents::assembly::pipeline_state_history(&[message])
+        .expect("the history admits a stored attachment");
+    let blocks = view[0]["content"].as_array().expect("blocks");
+    let stored = blocks[2]["text"].as_str().expect("the stored text block");
+    assert!(stored.contains(body), "{stored}");
+    // The worker's own block, not neutralised as the asker's words would be.
+    assert!(
+        stored.contains(&format!("<{}", block_tag(body))),
+        "{stored}"
+    );
+    assert!(
+        stored.contains("question-0"),
+        "the run's marks are carried: {stored}"
+    );
+    // A plain earlier message is unchanged.
+    assert_eq!(blocks[0]["text"], "Quote the Ref line");
+}

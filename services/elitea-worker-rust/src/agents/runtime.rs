@@ -316,6 +316,15 @@ impl<'a> AuthorizedNativeAssembly<'a> {
         }
         let reads =
             attachments::read_attachment_documents(platform, &self.runtime_context, &pending).await;
+        // #3933: what a later turn's history is to carry, before rendering
+        // consumes the reads.
+        let stored = super::attachment_context::stored_attachment_texts(&reads);
+        self.runtime_context
+            .attachment_contents()
+            .set(attachments::attachment_writebacks(
+                &self.attachments,
+                &stored,
+            ));
         let budget = AttachmentBudget::for_request(self.request);
         let marks = attachments::attachment_marks(&self.attachments);
         let rendered = render_attachment_reads(&pending, reads, &marks, &budget, tools_available);

@@ -2645,6 +2645,10 @@
         "title": "Headers",
         "type": "object"
       },
+      "max_tool_description_length": {
+        "title": "Max Tool Description Length",
+        "type": "integer"
+      },
       "scopes": {
         "items": {
           "type": "string"

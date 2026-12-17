@@ -48,7 +48,15 @@ With caching enabled, the tool list is reused for **Cache TTL** seconds (60 to 3
 </Note>
 
 <Note>
-Authorization can happen mid-conversation: if a tool call fails because the session isn't authorized yet, Elitea shows the same authorization dialog from chat. Send your message again once it succeeds.
+**Max Tool Description Length** limits how many characters of each tool's description the agent sees. The default, 0, keeps the full description. A positive value shortens longer descriptions at a sentence, line or word boundary, ends them with `...`, and keeps the line that names the MCP server. Use it when a server publishes very long descriptions that fill the model's context.
+</Note>
+
+<Note>
+Authorization can happen mid-conversation: if a tool call fails because the session isn't authorized yet, Elitea shows the same authorization dialog from chat. Send your message again once it succeeds. The same card appears when a pipeline's MCP node needs authorization.
+</Note>
+
+<Note>
+A nested agent can use an MCP from its caller only after the owner approves that delegation. Until then, the chat shows a "Delegation refused" notice that names the MCP and links to the delegation review, instead of the authorization card.
 </Note>
 
 <Note>

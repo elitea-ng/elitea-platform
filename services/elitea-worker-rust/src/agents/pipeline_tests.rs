@@ -5688,3 +5688,30 @@ nodes:
             .contains(&"router_output".to_owned())
     );
 }
+
+/// #3960 case C: an MCP node on a server that refuses discovery until the
+/// user authorizes it (the toolkit selects no tool of its own) pauses on the
+/// authorization card. It was refused as a node type this deployment cannot
+/// serve, because discovery left the node's toolkit without a toolset.
+#[tokio::test]
+async fn mcp_node_on_a_server_needing_authorization_at_discovery_pauses_for_the_card() {
+    let (assembler, _captured, _connections, tool_calls) =
+        delegated_authorization_llm_assembler("unused", false, false);
+    let request = mcp_pipeline_request("release intelligence", &[], "lookup_release");
+    let invocation = assembler
+        .assemble(authorized(&request))
+        .await
+        .expect("an MCP node needing authorization is admitted");
+    let (paused, graph_interrupt) = collect_pipeline_pause_events(invocation).await;
+    let card = paused
+        .iter()
+        .find(|event| event["type"] == "mcp_authorization_required")
+        .expect("the MCP node's authorization card");
+    assert_eq!(
+        card["response_metadata"]["toolkit_name"].as_str(),
+        Some("release intelligence"),
+        "{card}"
+    );
+    assert!(graph_interrupt.is_some(), "the run pauses at the node");
+    assert_eq!(tool_calls.load(Ordering::Acquire), 0);
+}

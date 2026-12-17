@@ -1232,6 +1232,12 @@ impl PipelineNativeAgentAssembler {
             .map_err(|()| unsupported_pipeline_runtime())?;
         materialized.append(&mut mcp);
         let mut toolsets = toolsets_by_alias(materialized)?;
+        guard_unauthorized_direct_toolkits(
+            profile,
+            &mut toolsets,
+            &delegated_authorization,
+            tool_policy,
+        )?;
         // `None`: a PIPELINE node does not bind the builder tools (#940 A8).
         // Both cases the modules exist for are chat turns, and a pipeline's
         // node profile carries no conversation the user toggled anything on
@@ -3772,6 +3778,12 @@ async fn materialize_saved_pipeline_toolsets(
     .await?;
     materialized.append(&mut mcp);
     let mut toolsets = toolsets_by_alias(materialized)?;
+    guard_unauthorized_direct_toolkits(
+        profile,
+        &mut toolsets,
+        &delegated_authorization,
+        &runtime.tool_policy,
+    )?;
     // `None`, for the reason `bind_nested_pipeline_runtimes` states: a nested
     // pipeline's shell carries no conversation the user toggled anything on for.
     for toolset in profile.shell().internal_tools().toolsets(None) {
@@ -3968,6 +3980,48 @@ async fn freeze_toolsets_by_alias(
         }
     }
     Ok(by_alias)
+}
+
+/// #3960: an MCP node on a server that asked for authorization before it
+/// listed its tools has no toolset, and finding none used to refuse the run
+/// as a node type this deployment cannot serve. The node names its own tool,
+/// so it gets that tool guarded by the server's requirement: calling it
+/// pauses the run for the authorization card, as the same MCP does for an
+/// agent. A toolkit an LLM node also selects keeps the LLM path's handling
+/// (its authorization tool), so its tools are not narrowed to the node's.
+fn guard_unauthorized_direct_toolkits(
+    profile: &PipelineExecutionProfile,
+    toolsets: &mut BTreeMap<String, Arc<dyn Toolset>>,
+    authorization: &DelegatedAuthorizationCatalog,
+    policy: &Arc<ToolAdmissionPolicy>,
+) -> Result<(), NativeAgentAssemblyError> {
+    let llm_aliases = profile
+        .definition()
+        .llm_tool_selections()
+        .map(super::graph::llm::LlmToolkitSelection::alias)
+        .collect::<BTreeSet<_>>();
+    let mut unserved = BTreeMap::<&str, BTreeSet<&str>>::new();
+    for selection in profile.definition().direct_tool_selections() {
+        if !toolsets.contains_key(selection.alias()) && !llm_aliases.contains(selection.alias()) {
+            unserved
+                .entry(selection.alias())
+                .or_default()
+                .insert(selection.tool());
+        }
+    }
+    for (alias, tools) in unserved {
+        let Some(requirement) = tools
+            .iter()
+            .find_map(|tool| authorization.requirement_for_direct(alias, tool))
+        else {
+            continue;
+        };
+        let tools = tools.into_iter().collect::<Vec<_>>();
+        let toolset = crate::toolkits::authorization_required_toolset(requirement, &tools, policy)
+            .map_err(|error| mcp_materialization_error(&error))?;
+        toolsets.insert(alias.to_owned(), toolset);
+    }
+    Ok(())
 }
 
 /// The aliases of the whole toolkits a materialization left out (#3598), as
