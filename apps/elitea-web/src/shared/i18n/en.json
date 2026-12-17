@@ -9526,6 +9526,7 @@
   "inventory.progress.phase.extract": "Extracting entities",
   "inventory.progress.phase.labels": "Labelling communities",
   "inventory.progress.phase.parse": "Parsing code",
+  "inventory.progress.phase.quality": "Checking graph quality",
   "inventory.progress.phase.relations": "Extracting relations",
   "inventory.progress.phase.select": "Selecting files",
   "inventory.progress.reading": "Reading {{file}}",
