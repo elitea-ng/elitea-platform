@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "Visão geral",
   "deepwiki.version.button": "Versão",
   "deepwiki.version.label": "Versão: {{version}}",
-  "deepwiki.version.latest": "{{label}} (Mais recente)"
+  "deepwiki.version.latest": "{{label}} (Mais recente)",
+  "shared.sourceChip.sources": "Fontes",
+  "shared.sourceChip.wiki": "Página wiki",
+  "shared.sourceChip.code": "Código",
+  "shared.sourceChip.document": "Documento",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (sem link: o commit de origem não é conhecido)"
 }

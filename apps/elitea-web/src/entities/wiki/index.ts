@@ -33,3 +33,5 @@ export {
   putWikiPage,
 } from './api/wikiArtifactsApi';
 export { useWikiToolkit, useWikiToolkits } from './api/wikiToolkitApi';
+// Issue 3993: the one entry point from an answer's source markers to chips (all three marker kinds).
+export { sourceChipsFromText } from './lib/sourceChips';

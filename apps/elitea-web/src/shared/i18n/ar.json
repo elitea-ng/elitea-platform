@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "نظرة عامة",
   "deepwiki.version.button": "الإصدار",
   "deepwiki.version.label": "الإصدار: {{version}}",
-  "deepwiki.version.latest": "{{label}} (الأحدث)"
+  "deepwiki.version.latest": "{{label}} (الأحدث)",
+  "shared.sourceChip.sources": "المصادر",
+  "shared.sourceChip.wiki": "صفحة ويكي",
+  "shared.sourceChip.code": "الشيفرة",
+  "shared.sourceChip.document": "مستند",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (لا يوجد رابط: إيداع المصدر غير معروف)"
 }

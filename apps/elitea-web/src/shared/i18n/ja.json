@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "概要",
   "deepwiki.version.button": "バージョン",
   "deepwiki.version.label": "バージョン: {{version}}",
-  "deepwiki.version.latest": "{{label}}（最新）"
+  "deepwiki.version.latest": "{{label}}（最新）",
+  "shared.sourceChip.sources": "ソース",
+  "shared.sourceChip.wiki": "Wiki ページ",
+  "shared.sourceChip.code": "コード",
+  "shared.sourceChip.document": "ドキュメント",
+  "shared.sourceChip.aria": "{{kind}}：{{label}}",
+  "shared.sourceChip.noLink": "{{path}}（リンクなし：ソースのコミットが不明です）"
 }

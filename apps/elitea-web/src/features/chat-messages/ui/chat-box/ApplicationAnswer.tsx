@@ -38,6 +38,7 @@ import { messageNodeRecoveryBinding } from '../../lib/nodeRecoveryBinding';
 import { NodeRecoveryNotice } from './NodeRecoveryNotice';
 import { SkippedCapabilitiesNotice } from './SkippedCapabilitiesNotice';
 import { skippedCapabilitiesOf } from '../../lib/skippedCapabilities';
+import { AnswerSources } from './AnswerSources';
 import { GroundingIndicator } from './GroundingIndicator';
 import { AnswerMarkers, StepLimitNotice } from './UnattendedMarkers';
 import { stoppedAtStepLimit } from '../../lib/unattendedMarks';
@@ -346,6 +347,7 @@ export function ApplicationAnswer({
         </Box>
       )}
 
+      {!isProcessing && <AnswerSources answer={answer.content} toolActions={toolActions} />}
       {!isProcessing && grounding && <GroundingIndicator grounding={grounding} answer={answer.content} />}
       {!isProcessing && stoppedAtStepLimit(answer) && <StepLimitNotice />}
       {!isProcessing && <GoalCheckNotice check={answer.goalCheck} />}

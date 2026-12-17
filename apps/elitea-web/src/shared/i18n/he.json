@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "סקירה",
   "deepwiki.version.button": "גרסה",
   "deepwiki.version.label": "גרסה: {{version}}",
-  "deepwiki.version.latest": "{{label}} (האחרונה)"
+  "deepwiki.version.latest": "{{label}} (האחרונה)",
+  "shared.sourceChip.sources": "מקורות",
+  "shared.sourceChip.wiki": "דף ויקי",
+  "shared.sourceChip.code": "קוד",
+  "shared.sourceChip.document": "מסמך",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (אין קישור: ה-commit של המקור אינו ידוע)"
 }

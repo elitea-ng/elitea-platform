@@ -17,7 +17,9 @@ import Stack from '@mui/material/Stack';
 import { ScrollableContainer } from '@/shared/ui/ScrollableContainer';
 import Typography from '@mui/material/Typography';
 
+import { sourceChipsFromText, type WikiManifest } from '@/entities/wiki';
 import { Markdown } from '@/shared/ui/Markdown';
+import { SourceChipList } from '@/shared/ui/source-chip';
 import { isThinkingBlock, type ChatMessage } from '@/features/wiki-chat';
 
 import { ThinkingStepsBlock } from './ThinkingStepsBlock';
@@ -33,6 +35,10 @@ export interface WikiChatMessagesProps {
    * arrived visible is DWIKI-012's second criterion.
    */
   readonly streamingText: string;
+  /** The wiki being asked, so a cited wiki page opens in it. Without it a wiki chip is a label. */
+  readonly toolkitId?: number | string | undefined;
+  /** The open wiki version: its repository and commit pin a code chip to the cited lines. Without it a code chip is a label. */
+  readonly manifest?: WikiManifest | undefined;
 }
 
 /** One width for every turn, so a user bubble and an answer align on the same rail. */
@@ -41,6 +47,8 @@ const MESSAGE_MAX_WIDTH = '92%';
 export const WikiChatMessages = memo(function WikiChatMessages({
   messages,
   streamingText,
+  toolkitId,
+  manifest,
 }: WikiChatMessagesProps) {
   return (
     <ScrollableContainer fillContainer sx={{ flex: 1, minHeight: 0 }}>
@@ -83,6 +91,15 @@ export const WikiChatMessages = memo(function WikiChatMessages({
           // eslint-disable-next-line react/no-array-index-key -- see above
           <Box key={`answer-${String(index)}`} data-testid="wiki-chat-answer" sx={{ maxWidth: MESSAGE_MAX_WIDTH }}>
             <Markdown>{message.content}</Markdown>
+            <SourceChipList
+              sources={sourceChipsFromText(message.content, {
+                toolkitId: toolkitId ?? null,
+                repository: manifest?.repository,
+                providerType: manifest?.provider_type,
+                commitHash: manifest?.commit_hash,
+              })}
+              testId="wiki-chat-sources"
+            />
           </Box>
         );
       })}

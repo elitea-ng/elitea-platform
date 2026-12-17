@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "Overzicht",
   "deepwiki.version.button": "Versie",
   "deepwiki.version.label": "Versie: {{version}}",
-  "deepwiki.version.latest": "{{label}} (Nieuwste)"
+  "deepwiki.version.latest": "{{label}} (Nieuwste)",
+  "shared.sourceChip.sources": "Bronnen",
+  "shared.sourceChip.wiki": "Wikipagina",
+  "shared.sourceChip.code": "Code",
+  "shared.sourceChip.document": "Document",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (geen link: de bron-commit is onbekend)"
 }

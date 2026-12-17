@@ -7,7 +7,7 @@ import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { ToolkitSettings } from '@/entities/wiki';
+import type { ToolkitSettings, WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
@@ -86,6 +86,8 @@ interface WorkspaceDrawersProps {
   readonly onClose: () => void;
   readonly chatTarget: WikiChatTarget | null;
   readonly contextPages: readonly string[];
+  /** The open wiki version; the chat's code chips link at its commit. */
+  readonly manifest: WikiManifest | undefined;
   readonly editing: { readonly pageKey: string; readonly markdown: string } | null;
   readonly onCloseEditor: () => void;
 }
@@ -124,6 +126,7 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           onClose={onClose}
           target={chatTarget}
           contextPages={props.contextPages}
+          manifest={props.manifest}
         />
       )}
     </>

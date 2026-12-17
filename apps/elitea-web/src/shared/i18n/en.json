@@ -9571,5 +9571,11 @@
   "inventory.sources.resume": "Resume",
   "inventory.sources.resumeHint": "Runs the ingestion again. Any files the last run finished are reused, so only the others are sent to the model. A run that failed before reading files reuses nothing.",
   "shared.toolkitTypeAvailability.unavailable": "This toolkit is not available on this deployment.",
-  "widgets.chat.plusChatButton.checkingAvailability": "Checking whether this toolkit can run…"
+  "widgets.chat.plusChatButton.checkingAvailability": "Checking whether this toolkit can run…",
+  "shared.sourceChip.sources": "Sources",
+  "shared.sourceChip.wiki": "Wiki page",
+  "shared.sourceChip.code": "Code",
+  "shared.sourceChip.document": "Document",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (no link: the source commit is not known)"
 }

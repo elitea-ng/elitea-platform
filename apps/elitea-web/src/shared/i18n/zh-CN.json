@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "概览",
   "deepwiki.version.button": "版本",
   "deepwiki.version.label": "版本：{{version}}",
-  "deepwiki.version.latest": "{{label}}（最新）"
+  "deepwiki.version.latest": "{{label}}（最新）",
+  "shared.sourceChip.sources": "来源",
+  "shared.sourceChip.wiki": "Wiki 页面",
+  "shared.sourceChip.code": "代码",
+  "shared.sourceChip.document": "文档",
+  "shared.sourceChip.aria": "{{kind}}：{{label}}",
+  "shared.sourceChip.noLink": "{{path}}（无链接：源提交未知）"
 }

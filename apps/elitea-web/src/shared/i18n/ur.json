@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "جائزہ",
   "deepwiki.version.button": "ورژن",
   "deepwiki.version.label": "ورژن: {{version}}",
-  "deepwiki.version.latest": "{{label}} (تازہ ترین)"
+  "deepwiki.version.latest": "{{label}} (تازہ ترین)",
+  "shared.sourceChip.sources": "ماخذ",
+  "shared.sourceChip.wiki": "ویکی صفحہ",
+  "shared.sourceChip.code": "کوڈ",
+  "shared.sourceChip.document": "دستاویز",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (کوئی لنک نہیں: ماخذ کا کمٹ معلوم نہیں)"
 }

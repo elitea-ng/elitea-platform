@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "نمای کلی",
   "deepwiki.version.button": "نسخه",
   "deepwiki.version.label": "نسخه: {{version}}",
-  "deepwiki.version.latest": "{{label}} (جدیدترین)"
+  "deepwiki.version.latest": "{{label}} (جدیدترین)",
+  "shared.sourceChip.sources": "منابع",
+  "shared.sourceChip.wiki": "صفحهٔ ویکی",
+  "shared.sourceChip.code": "کد",
+  "shared.sourceChip.document": "سند",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (پیوندی وجود ندارد: کامیت منبع مشخص نیست)"
 }

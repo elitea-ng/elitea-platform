@@ -11,19 +11,16 @@
  * A FILE CHIP is a label for now — `source › path`, the full path in its
  * tooltip — because there is no file viewer to open it in yet. It takes focus
  * so a keyboard user can read that tooltip too.
+ *
+ * The chips themselves are the shared source chip (issue 3993), the same one
+ * normal chat and the wiki chat draw.
  */
 import { useState } from 'react';
 
-import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import Tooltip from '@mui/material/Tooltip';
-
 import { t } from '@/shared/i18n';
+import { SourceChipList, type SourceChipModel } from '@/shared/ui/source-chip';
 
 import type { AskCitation } from '../model/useInventoryAsk';
-
-const rowSx = { display: 'flex', flexWrap: 'wrap', gap: 1 } as const;
-const chipSx = { maxWidth: '100%' } as const;
 
 type ChipState = 'resolving' | 'missing';
 
@@ -33,36 +30,32 @@ interface AskCitationsProps {
   readonly onOpenEntity: (entityId: string) => void;
 }
 
-interface EntityChipProps {
-  readonly name: string;
-  readonly state: ChipState | undefined;
-  readonly onOpen: (name: string) => void;
+function entityChip(name: string, state: ChipState | undefined, onOpen: (name: string) => void): SourceChipModel {
+  return {
+    id: `entity:${name}`,
+    kind: 'entity',
+    label: name,
+    disabled: state !== undefined,
+    ...(state === 'missing' ? { tooltip: t('inventory.ask.citationMissing', 'Not found in this graph') } : {}),
+    onClick: () => {
+      onOpen(name);
+    },
+    testId: 'inventory-ask-citation',
+    data: { 'citation-kind': 'entity', 'entity-name': name, 'citation-state': state ?? 'ready' },
+  };
 }
 
-function EntityChip({ name, state, onOpen }: EntityChipProps): React.JSX.Element {
-  const chip = (
-    <Chip
-      size="small"
-      variant="outlined"
-      label={name}
-      sx={chipSx}
-      disabled={state !== undefined}
-      data-testid="inventory-ask-citation"
-      data-citation-kind="entity"
-      data-entity-name={name}
-      data-citation-state={state ?? 'ready'}
-      onClick={() => {
-        onOpen(name);
-      }}
-    />
-  );
-  if (state !== 'missing') return chip;
-  // A disabled chip takes no pointer events, so the tooltip hangs on a span.
-  return (
-    <Tooltip title={t('inventory.ask.citationMissing', 'Not found in this graph')}>
-      <span>{chip}</span>
-    </Tooltip>
-  );
+function fileChip(citation: Extract<AskCitation, { kind: 'file' }>): SourceChipModel {
+  const label = `${citation.source} › ${citation.path}`;
+  return {
+    id: `file:${citation.source}:${citation.path}`,
+    kind: 'file',
+    label,
+    tooltip: citation.path,
+    ariaLabel: label,
+    testId: 'inventory-ask-citation',
+    data: { 'citation-kind': 'file' },
+  };
 }
 
 export function AskCitations({
@@ -86,31 +79,8 @@ export function AskCitations({
     });
   };
 
-  return (
-    <Box sx={rowSx} data-testid="inventory-ask-citations">
-      {citations.map((citation) =>
-        citation.kind === 'entity' ? (
-          <EntityChip
-            key={`entity:${citation.name}`}
-            name={citation.name}
-            state={states[citation.name]}
-            onOpen={open}
-          />
-        ) : (
-          <Tooltip key={`file:${citation.source}:${citation.path}`} title={citation.path}>
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`${citation.source} › ${citation.path}`}
-              sx={chipSx}
-              tabIndex={0}
-              aria-label={`${citation.source} › ${citation.path}`}
-              data-testid="inventory-ask-citation"
-              data-citation-kind="file"
-            />
-          </Tooltip>
-        ),
-      )}
-    </Box>
+  const sources = citations.map((citation) =>
+    citation.kind === 'entity' ? entityChip(citation.name, states[citation.name], open) : fileChip(citation),
   );
+  return <SourceChipList sources={sources} caption={false} testId="inventory-ask-citations" />;
 }

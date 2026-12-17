@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "Обзор",
   "deepwiki.version.button": "Версия",
   "deepwiki.version.label": "Версия: {{version}}",
-  "deepwiki.version.latest": "{{label}} (последняя)"
+  "deepwiki.version.latest": "{{label}} (последняя)",
+  "shared.sourceChip.sources": "Источники",
+  "shared.sourceChip.wiki": "Страница вики",
+  "shared.sourceChip.code": "Код",
+  "shared.sourceChip.document": "Документ",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (нет ссылки: коммит источника неизвестен)"
 }

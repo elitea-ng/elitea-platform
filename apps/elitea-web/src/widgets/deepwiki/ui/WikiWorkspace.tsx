@@ -309,6 +309,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         onClose={close}
         chatTarget={chatTarget}
         contextPages={ws.open?.pages ?? EMPTY_PAGES}
+        manifest={ws.open}
         editing={editing}
         onCloseEditor={() => {
           setEditing(null);

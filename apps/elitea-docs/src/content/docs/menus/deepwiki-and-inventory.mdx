@@ -77,7 +77,7 @@ The tools the agent sees are the ones you selected in the toolkit, with the desc
 
 **What the model reads.** The answer comes back as text that the model treats as untrusted content, like any other tool result. A long answer is cut and marked as cut.
 
-**Sources in the answer.** When an answer cites wiki pages or code, the chat shows the sources as chips under it: a wiki page chip opens that page and section in DeepWiki, and a code chip opens the exact lines on the code host, at the commit the wiki was built from. A code chip without a known commit is shown without a link. Inventory Ask and the DeepWiki chat use the same chips.
+**Sources in the answer.** When an answer cites wiki pages or code, the chat shows the sources as chips under it. A wiki page chip shows `Page › Section` and opens that page and section in DeepWiki. A code chip shows `path · L45–120`. In the DeepWiki chat it opens those lines on the code host, at the commit of the wiki version you are reading. Elsewhere the commit is not known, so the chip is a label, never a link to lines that may have moved. Inventory Ask shows its entity and file chips with the same component.
 
 **Limits.**
 

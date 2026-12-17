@@ -5146,5 +5146,11 @@
   "deepwiki.tree.overview": "Огляд",
   "deepwiki.version.button": "Версія",
   "deepwiki.version.label": "Версія: {{version}}",
-  "deepwiki.version.latest": "{{label}} (остання)"
+  "deepwiki.version.latest": "{{label}} (остання)",
+  "shared.sourceChip.sources": "Джерела",
+  "shared.sourceChip.wiki": "Сторінка вікі",
+  "shared.sourceChip.code": "Код",
+  "shared.sourceChip.document": "Документ",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (немає посилання: коміт джерела невідомий)"
 }
