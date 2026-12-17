@@ -46,9 +46,7 @@
  */
 import { useMemo, useState } from 'react';
 
-import { keepPreviousData } from '@tanstack/react-query';
-
-import { useListToolkitInstances } from '@/shared/api/generated/toolkits/toolkits';
+import { getListToolkitInstancesQueryKey, useListToolkitInstances } from '@/shared/api/generated/toolkits/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 
 const PAGE_SIZE = 100;
@@ -141,10 +139,17 @@ export function useToolkitParticipants(params: UseToolkitParticipantsParams): To
     // id still cleared a `!== undefined` gate and issued
     // `GET /elitea_core/tools/prompt_lib/?limit=100&offset=0`, a 404 on
     // every "+"-menu open.
-    // `keepPreviousData`: while a typed search is in flight the last answer
+    // While a typed search is in flight the last answer of the SAME project
     // stays on screen (narrowed by the client filter) instead of blinking to
-    // "No items found".
-    { query: { enabled: enabled && projectId !== undefined && projectId !== '', placeholderData: keepPreviousData } },
+    // "No items found". Another project's rows are never kept: they could be
+    // picked as this project's participants.
+    {
+      query: {
+        enabled: enabled && projectId !== undefined && projectId !== '',
+        placeholderData: (previous, previousQuery) =>
+          previousQuery?.queryKey[0] === getListToolkitInstancesQueryKey(projectId ?? '')[0] ? previous : undefined,
+      },
+    },
   );
 
   return useMemo<ToolkitParticipantsResult>(() => {

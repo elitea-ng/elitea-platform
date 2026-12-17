@@ -46,6 +46,13 @@ describe('skipped capabilities notice', () => {
     expect(notice).not.toHaveTextContent('index_data');
   });
 
+  it('reads a reloaded reply’s calls from its persisted trace', () => {
+    const indexData = { kind: 'tool', name: 'any-bucket.index_data', type: 'artifact', reason_code: 'unsupported_tool_selection', reason: 'not a chat tool' };
+    const persistedTrace = { projectId: '1', conversationId: '2', messageGroupId: 3, failed: false, steps: [{ kind: 'tool_call', tool_name: 'index_data' }] };
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, persistedTrace, skippedCapabilities: { items: [indexData] } }} messageId={base.id} />);
+    expect(screen.getByTestId('skipped-capabilities-notice')).toHaveTextContent('Tool any-bucket.index_data');
+  });
+
   it('is restored from the persisted message after a reload', () => {
     const [restored] = convertMessagesToChatHistory([{
       id: 1, uuid: base.id, role: 'assistant', content: 'Done.', is_streaming: false, created_at: '',

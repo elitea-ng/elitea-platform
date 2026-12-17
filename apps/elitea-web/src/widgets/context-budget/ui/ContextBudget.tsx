@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -79,18 +79,30 @@ function readDetailsOpen(): boolean {
   return createStorage('local').getJSON(DETAILS_OPEN_KEY, (raw) => (typeof raw === 'boolean' ? raw : undefined)) ?? false;
 }
 
+/** Every mounted panel in this tab; another tab reaches them through the `storage` event. */
+const detailsListeners = new Set<() => void>();
+
+function subscribeDetailsOpen(listener: () => void): () => void {
+  detailsListeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    detailsListeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+
 /**
  * #3939: the card starts compact (header, token line and bar), as the
  * reference's footer widget did, and opens its breakdown on request. The
- * choice is remembered in this browser for the signed-in reader, so the card
- * stays as they left it across conversations and reloads.
+ * choice is remembered in this browser for the signed-in reader, and every
+ * mounted panel, in this tab or another, follows it.
  */
 function useDetailsOpen(): { readonly open: boolean; readonly toggle: () => void } {
-  const [open, setOpen] = useState(readDetailsOpen);
+  const open = useSyncExternalStore(subscribeDetailsOpen, readDetailsOpen, () => false);
   const toggle = useCallback(() => {
-    createStorage('local').setJSON(DETAILS_OPEN_KEY, !open);
-    setOpen(!open);
-  }, [open]);
+    createStorage('local').setJSON(DETAILS_OPEN_KEY, !readDetailsOpen());
+    for (const listener of detailsListeners) listener();
+  }, []);
   return { open, toggle };
 }
 

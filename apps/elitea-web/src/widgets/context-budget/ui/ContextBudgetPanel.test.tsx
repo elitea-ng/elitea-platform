@@ -81,6 +81,18 @@ describe('ContextBudgetPanel', () => {
     expect(queryByTestId('context-budget-stat-messages')).toBeNull();
   });
 
+  it('keeps a compaction notice visible while folded', () => {
+    const compacting = statsFrom({ runtime_context: { active: true, measurement: {
+      version: 1, phase: 'compacting', budget_mode: 'balanced', total_tokens: 128000, reserved_output_tokens: 4096, safety_margin_tokens: 1024,
+    } } });
+    const { getByText, queryByTestId } = renderWithTheme(
+      <ContextBudgetPanel stats={compacting} expanded={false} onToggleExpanded={() => {}} />,
+    );
+
+    expect(getByText('Compacting context…')).toBeInTheDocument();
+    expect(queryByTestId('context-budget-details')).toBeNull();
+  });
+
   it('offers no fold control where the card cannot be folded', () => {
     const { queryByTestId } = renderWithTheme(<ContextBudgetPanel stats={statsFrom()} />);
 

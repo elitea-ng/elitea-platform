@@ -171,6 +171,8 @@ export function ContextBudgetPanel({ stats, onEdit, expanded = true, onToggleExp
         {stats.usageAvailable && <ProgressBar percentage={barPercentage} isHigh={stats.isHighUtilization} />}
       </Box>
 
+      {/* A compaction in progress or interrupted is state, not breakdown: it shows folded too. */}
+      {!expanded && <ContextPhaseNotice stats={stats} />}
       {expanded && <ContextBudgetDetails stats={stats} />}
     </Box>
   );

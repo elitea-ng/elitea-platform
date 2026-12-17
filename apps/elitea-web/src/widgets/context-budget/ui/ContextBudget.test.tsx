@@ -79,6 +79,15 @@ describe('ContextBudget', () => {
     expect(screen.queryByTestId('context-budget-details')).not.toBeInTheDocument();
   });
 
+  it('keeps two mounted panels on one choice', async () => {
+    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/*`, () => HttpResponse.json(STATUS_BODY)));
+    const user = userEvent.setup();
+    renderWithTheme(wrap(<><ContextBudget conversationId="42" projectId="7" /><ContextBudget conversationId="43" projectId="7" /></>));
+    await waitFor(() => expect(screen.getAllByTestId('context-budget-toggle')).toHaveLength(2));
+    await user.click(screen.getAllByTestId('context-budget-toggle')[0]!);
+    for (const toggle of screen.getAllByTestId('context-budget-toggle')) expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('remembers an opened breakdown for the next conversation it shows', async () => {
     server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/*`, () => HttpResponse.json(STATUS_BODY)));
     const user = userEvent.setup();

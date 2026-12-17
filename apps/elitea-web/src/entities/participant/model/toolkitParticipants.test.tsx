@@ -122,6 +122,28 @@ describe('useToolkitParticipants', () => {
     expect(offsets).not.toContain('jira@100');
   });
 
+  it('never shows another project’s toolkits while the new project loads', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.use(
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, () => HttpResponse.json({ rows: [toolkitRow({ id: 'tk-7', name: 'Seven' })], total: 1 })),
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/9`, async () => {
+        await gate;
+        return HttpResponse.json({ rows: [], total: 0 });
+      }),
+    );
+    const { wrapper } = createWrapper();
+    const { result, rerender } = renderHook(({ projectId }) => useToolkitParticipants({ projectId }), {
+      wrapper,
+      initialProps: { projectId: '7' },
+    });
+    await waitFor(() => expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-7']));
+    rerender({ projectId: '9' });
+    expect(result.current.toolkits).toEqual([]);
+    release();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
   it('sends no query parameter when the search is blank', async () => {
     const queries: boolean[] = [];
     server.use(

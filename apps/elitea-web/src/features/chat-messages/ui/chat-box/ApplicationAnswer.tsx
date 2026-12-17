@@ -37,7 +37,7 @@ import { deriveSubAgentTypeByName } from '../../lib/approvalBuckets';
 import { messageNodeRecoveryBinding } from '../../lib/nodeRecoveryBinding';
 import { NodeRecoveryNotice } from './NodeRecoveryNotice';
 import { SkippedCapabilitiesNotice } from './SkippedCapabilitiesNotice';
-import { skippedCapabilitiesOf, withoutUncalledTools } from '../../lib/skippedCapabilities';
+import { calledToolsOf, skippedCapabilitiesOf, withoutUncalledTools } from '../../lib/skippedCapabilities';
 import { GroundingIndicator } from './GroundingIndicator';
 import { AnswerMarkers, StepLimitNotice } from './UnattendedMarkers';
 import { stoppedAtStepLimit } from '../../lib/unattendedMarks';
@@ -139,8 +139,8 @@ export function ApplicationAnswer({
     [responseMetadata, persistedGrounding],
   );
   const skippedCapabilities = useMemo(
-    () => withoutUncalledTools(skippedCapabilitiesOf({ responseMetadata, skippedCapabilities: persistedSkipped }), toolActions),
-    [responseMetadata, persistedSkipped, toolActions],
+    () => withoutUncalledTools(skippedCapabilitiesOf({ responseMetadata, skippedCapabilities: persistedSkipped }), calledToolsOf(toolActions, answer.persistedTrace)),
+    [responseMetadata, persistedSkipped, toolActions, answer.persistedTrace],
   );
   const items = useMemo(() => readAnswerItems(answer.messageItems), [answer.messageItems]);
   const hasAnswerAttachments = useMemo(
