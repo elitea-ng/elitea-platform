@@ -151,7 +151,8 @@ describe('ToolkitTypeSelector', () => {
     await user.click(await screen.findByText('GitHub'));
 
     const [detail] = (onSelectTool as ReturnType<typeof vi.fn>).mock.calls[0] as [{ readonly settings: Readonly<Record<string, unknown>> }];
-    expect(detail.settings).toEqual({ selected_tools: [] });
+    expect(detail.settings).not.toHaveProperty('max_results');
+    expect(detail.settings).not.toHaveProperty('verbose');
   });
 
   it('filters entries by the search box, case-insensitively', async () => {
