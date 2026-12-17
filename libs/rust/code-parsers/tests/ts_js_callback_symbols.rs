@@ -6323,3 +6323,253 @@ export namespace Util {
         );
     }
 }
+
+#[test]
+fn ts_qualified_type_ambiguous_short_name_no_link_and_unambiguous_links() {
+    let one_ts = r"
+export class D {
+  go() {}
+}
+export namespace N {
+  export class D {
+    go() {}
+  }
+}
+";
+    let use_ts = r#"
+import { N } from "./one";
+export function f(d: N.D) {
+  d.go();
+}
+"#;
+    let ambig = parse_repo(
+        "typescript",
+        &[("one.ts", one_ts), ("use.ts", use_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let f_calls: Vec<_> = ambig["use.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls && r.source_symbol == "use.f")
+        .collect();
+    assert_eq!(f_calls.len(), 1, "{f_calls:#?}");
+    assert!(
+        f_calls[0].target_file.is_none()
+            && f_calls[0].annotations.get("local") == Some(&json!(true))
+            && !f_calls[0].annotations.contains_key("receiver_type")
+            && f_calls[0].target_symbol != "one.D.go"
+            && f_calls[0].target_symbol != "one.N.D.go",
+        "ambiguous qualified type must have no link: {f_calls:#?}"
+    );
+
+    let solo_ts = r"
+export namespace N {
+  export class D {
+    go() {}
+  }
+}
+";
+    let use_solo_ts = r#"
+import { N } from "./solo";
+export function g(d: N.D) {
+  d.go();
+}
+"#;
+    let unambig = parse_repo(
+        "typescript",
+        &[("solo.ts", solo_ts), ("use_solo.ts", use_solo_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let g_calls: Vec<_> = unambig["use_solo.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "use_solo.g"
+        })
+        .collect();
+    assert!(
+        g_calls.iter().any(|r| {
+            r.target_file.as_deref() == Some("solo.ts")
+                && r.target_symbol == "solo.N.D.go"
+                && r.annotations.get("local") != Some(&json!(true))
+        }),
+        "unambiguous qualified type must still link: {g_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_interface_const_pair_shadowed_no_link_and_unambiguous_links() {
+    let lib_ts = r"
+export interface A {
+  go(): void;
+}
+export interface Oth {
+  other(): void;
+}
+declare function mk(): any;
+export const A: Oth = mk();
+{
+  const A: A = mk();
+}
+export function sameFile() {
+  A.go();
+}
+";
+    let use_shadowed_ts = r#"
+import { A } from "./lib";
+export function run() {
+  A.go();
+}
+"#;
+    let untyped_ts = r"
+export interface A {
+  go(): void;
+}
+declare function mk(): any;
+export const A = mk();
+{
+  const A: A = mk();
+}
+export function run() {
+  A.go();
+}
+";
+    let multi_ts = r"
+export interface A {
+  go(): void;
+}
+export interface Oth {
+  other(): void;
+}
+declare function mk(): any;
+export const A: A = mk();
+{
+  const A: Oth = mk();
+}
+";
+    let use_multi_ts = r#"
+import { A } from "./multi";
+export function run() {
+  A.go();
+}
+"#;
+    let clean_ts = r"
+export interface A {
+  go(): void;
+}
+declare function mk(): any;
+export const A: A = mk();
+export function sameFile() {
+  A.go();
+}
+";
+    let use_clean_ts = r#"
+import { A } from "./clean";
+export function run() {
+  A.go();
+}
+"#;
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("lib.ts", lib_ts),
+            ("use_shadowed.ts", use_shadowed_ts),
+            ("untyped.ts", untyped_ts),
+            ("multi.ts", multi_ts),
+            ("use_multi.ts", use_multi_ts),
+            ("clean.ts", clean_ts),
+            ("use_clean.ts", use_clean_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let use_shadowed_calls: Vec<_> = res["use_shadowed.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "use_shadowed.run"
+        })
+        .collect();
+    assert_eq!(use_shadowed_calls.len(), 1, "{use_shadowed_calls:#?}");
+    assert!(
+        use_shadowed_calls[0].target_file.is_none()
+            && use_shadowed_calls[0].target_symbol == "A.go"
+            && use_shadowed_calls[0].annotations.get("local") == Some(&json!(true)),
+        "cross-file shadowed interface+const pair must have no link: {use_shadowed_calls:#?}"
+    );
+
+    let lib_calls: Vec<_> = res["lib.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "lib.sameFile"
+        })
+        .collect();
+    assert_eq!(lib_calls.len(), 1, "{lib_calls:#?}");
+    assert!(
+        lib_calls[0].target_file.is_none() && lib_calls[0].target_symbol != "lib.A.go",
+        "same-file shadowed interface+const pair must not link to lib.A.go: {lib_calls:#?}"
+    );
+
+    let untyped_calls: Vec<_> = res["untyped.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "untyped.run"
+        })
+        .collect();
+    assert_eq!(untyped_calls.len(), 1, "{untyped_calls:#?}");
+    assert!(
+        untyped_calls[0].target_file.is_none()
+            && untyped_calls[0].target_symbol == "A.go"
+            && untyped_calls[0].annotations.get("local") == Some(&json!(true)),
+        "untyped top-level const + block self-typed const must have no link: {untyped_calls:#?}"
+    );
+
+    let use_multi_calls: Vec<_> = res["use_multi.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "use_multi.run"
+        })
+        .collect();
+    assert_eq!(use_multi_calls.len(), 1, "{use_multi_calls:#?}");
+    assert!(
+        use_multi_calls[0].target_file.is_none()
+            && use_multi_calls[0].target_symbol == "A.go"
+            && use_multi_calls[0].annotations.get("local") == Some(&json!(true)),
+        "duplicate const declarations in target file must suppress interface+const pair: {use_multi_calls:#?}"
+    );
+
+    let clean_same_calls: Vec<_> = res["clean.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "clean.sameFile"
+        })
+        .collect();
+    assert!(
+        clean_same_calls.iter().any(|r| {
+            r.target_file.is_none()
+                && r.target_symbol == "clean.A.go"
+                && r.annotations.get("local") != Some(&json!(true))
+        }),
+        "same-file unambiguous interface+const pair must still link: {clean_same_calls:#?}"
+    );
+
+    let use_clean_calls: Vec<_> = res["use_clean.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "use_clean.run"
+        })
+        .collect();
+    assert!(
+        use_clean_calls.iter().any(|r| {
+            r.target_file.as_deref() == Some("clean.ts")
+                && r.target_symbol == "clean.A.go"
+                && r.annotations.get("local") != Some(&json!(true))
+        }),
+        "cross-file unambiguous interface+const pair must still link: {use_clean_calls:#?}"
+    );
+}

@@ -156,7 +156,8 @@ pub(super) struct SymbolExtractor<'a> {
     pub(super) fn_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) fn_awaited_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) ns_member_facts: Vec<TsNsMemberFact>,
-    pub(super) self_typed_interface_consts: HashMap<String, bool>,
+    var_decl_counts: HashMap<String, usize>,
+    self_typed_interface_const_candidates: Vec<(String, String)>,
     scope_stack: Vec<String>,
     blocked_types: super::TsBlockedTypeScopes,
     current_decorators: Vec<Value>,
@@ -209,7 +210,8 @@ impl<'a> SymbolExtractor<'a> {
             fn_obj_returns: HashMap::new(),
             fn_awaited_obj_returns: HashMap::new(),
             ns_member_facts: Vec::new(),
-            self_typed_interface_consts: HashMap::new(),
+            var_decl_counts: HashMap::new(),
+            self_typed_interface_const_candidates: Vec::new(),
             scope_stack: Vec::new(),
             blocked_types: super::TsBlockedTypeScopes::default(),
             current_decorators: Vec::new(),
@@ -245,14 +247,32 @@ impl<'a> SymbolExtractor<'a> {
         var_name: &str,
         full_name: &str,
     ) {
-        if find_child(node, &["type_annotation"]).is_some_and(|ann| {
-            super::ts_single_named_type(ann, self.source, &super::TsBlockedTypeScopes::default())
+        if self.enhanced_graph
+            && self.fn_body_depth == 0
+            && self.local_block_depth == 0
+            && find_child(node, &["type_annotation"]).is_some_and(|ann| {
+                super::ts_single_named_type(
+                    ann,
+                    self.source,
+                    &super::TsBlockedTypeScopes::default(),
+                )
                 .as_deref()
-                == Some(var_name)
-        }) {
-            self.self_typed_interface_consts
-                .insert(full_name.to_owned(), true);
+                    == Some(var_name)
+            })
+        {
+            self.self_typed_interface_const_candidates
+                .push((full_name.to_owned(), var_name.to_owned()));
         }
+    }
+
+    pub(super) fn take_self_typed_interface_consts(&mut self) -> HashMap<String, bool> {
+        let mut out = HashMap::new();
+        for (full_name, var_name) in self.self_typed_interface_const_candidates.drain(..) {
+            if self.var_decl_counts.get(&var_name).copied() == Some(1) {
+                out.insert(full_name, true);
+            }
+        }
+        out
     }
 
     fn record_direct_ns_member(&mut self, name: &str, full_name: &str, is_exported: bool) {
@@ -2229,32 +2249,43 @@ impl<'a> SymbolExtractor<'a> {
                 continue;
             }
             let lhs = declarator.child_by_field_name("name");
-            if let Some(lhs) = lhs
-                && lhs.kind() == "identifier"
-            {
-                let var_name = self.text(lhs);
-                let val_node = declarator.child_by_field_name("value");
-                if let Some(val) = val_node
-                    && let Some(callable) = self.unwrap_callable_initializer(val)
-                {
-                    let parent_symbol = self.parent_symbol();
-                    let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
-                    self.claimed_callables.insert(callable.id(), true);
-                    self.extract_arrow_function(
-                        declarator,
-                        callable,
-                        &var_name,
-                        &full_name,
-                        parent_symbol,
-                        is_exported,
-                    );
-                    continue;
-                }
-                if let Some(val) = val_node
-                    && let Some(obj_node) = Self::unwrap_object_expr(val)
-                    && !var_name.is_empty()
-                {
-                    self.claimed_object_names.insert(obj_node.id(), var_name);
+            if let Some(lhs) = lhs {
+                if lhs.kind() == "identifier" {
+                    let var_name = self.text(lhs);
+                    if !var_name.is_empty() {
+                        *self.var_decl_counts.entry(var_name.clone()).or_insert(0) += 1;
+                    }
+                    let val_node = declarator.child_by_field_name("value");
+                    if let Some(val) = val_node
+                        && let Some(callable) = self.unwrap_callable_initializer(val)
+                    {
+                        let parent_symbol = self.parent_symbol();
+                        let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
+                        self.claimed_callables.insert(callable.id(), true);
+                        self.extract_arrow_function(
+                            declarator,
+                            callable,
+                            &var_name,
+                            &full_name,
+                            parent_symbol,
+                            is_exported,
+                        );
+                        continue;
+                    }
+                    if let Some(val) = val_node
+                        && let Some(obj_node) = Self::unwrap_object_expr(val)
+                        && !var_name.is_empty()
+                    {
+                        self.claimed_object_names.insert(obj_node.id(), var_name);
+                    }
+                } else {
+                    let mut bound = Vec::new();
+                    self.collect_ts_pattern_idents(lhs, &mut bound);
+                    for nm in bound {
+                        if !nm.is_empty() {
+                            *self.var_decl_counts.entry(nm).or_insert(0) += 1;
+                        }
+                    }
                 }
             }
             if emit_non_callable {
