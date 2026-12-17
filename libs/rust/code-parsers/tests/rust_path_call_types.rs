@@ -6817,17 +6817,18 @@ fn step_zero_receivers_multi_layer_unwraps_aliases_and_shadowed_std_names() {
         Some("src/types.rs"),
         "h.r (&mut Val) on owned Holder must win at step 0 via Rule A"
     );
-    assert_eq!(
-        find_rel(
-            caller,
-            "alias_and_shadowed_string_resolve",
-            "Val.alias_fn",
-            RelationshipType::Calls
-        )
-        .target_file
-        .as_deref(),
-        Some("src/types.rs")
+    let alias_fn_rel = find_rel(
+        caller,
+        "alias_and_shadowed_string_resolve",
+        "ValAlias.alias_fn",
+        RelationshipType::Calls,
     );
+    assert_eq!(alias_fn_rel.target_file.as_deref(), Some("src/types.rs"));
+    assert_eq!(
+        alias_fn_rel.annotations.get("receiver_type"),
+        Some(&Value::String("Val".to_owned()))
+    );
+    assert_has_target_symbol(&out["src/types.rs"], "ValAlias.alias_fn");
     let g_calls: Vec<&Relationship> = caller
         .relationships
         .iter()
@@ -8015,4 +8016,846 @@ fn dispatch_visibility_and_step_zero_mutation_pins() {
         let rel = find_call(&out["src/mod_reexport_caller.rs"], fn_name, "s.custom");
         assert_eq!(rel.target_file, None, "{fn_name}: {rel:?}");
     }
+}
+
+fn assert_has_target_symbol(res: &ParseResult, expected: &str) {
+    assert!(
+        res.symbols
+            .iter()
+            .any(|s| s.full_name.as_deref() == Some(expected) || s.name == expected),
+        "missing symbol {expected} in {}; present: {:?}",
+        res.file_path,
+        res.symbols
+            .iter()
+            .map(|s| s.full_name.as_deref().unwrap_or(s.name.as_str()))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn rust_impl_on_type_alias_targets_alias_symbol_and_avoids_same_file_real_collision() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"alias_impl_targets\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod b;\npub mod caller;\n"),
+            (
+                "src/a.rs",
+                concat!(
+                    "use std::marker::PhantomData;\n",
+                    "pub struct Real;\n",
+                    "pub struct Gen<T = u8>(pub PhantomData<T>);\n",
+                    "pub type SmallGen = Gen<u8>;\n",
+                    "impl SmallGen {\n",
+                    "    pub fn alias_new() -> u8 { 1 }\n",
+                    "    pub fn alias_method(&self) -> u8 { 1 }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/b.rs",
+                concat!(
+                    "pub type Alias = crate::a::Real;\n",
+                    "impl Alias {\n",
+                    "    pub fn make() -> crate::a::Real { crate::a::Real }\n",
+                    "    pub fn work(&self) {}\n",
+                    "}\n",
+                    "pub struct Real;\n",
+                    "impl Real {\n",
+                    "    pub fn make() -> Real { Real }\n",
+                    "    pub fn work(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::a::{Gen, Real as CrateReal, SmallGen};\n",
+                    "use crate::b::Alias;\n",
+                    "pub fn call_alias_assoc_and_method(r: CrateReal) {\n",
+                    "    let _ = Alias::make();\n",
+                    "    let _ = CrateReal::make();\n",
+                    "    r.work();\n",
+                    "}\n",
+                    "pub fn call_generic_alias(g: &Gen<u8>) {\n",
+                    "    let _ = SmallGen::alias_new();\n",
+                    "    let _ = Gen::<u8>::alias_new();\n",
+                    "    g.alias_method();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let a_file = &out["src/a.rs"];
+    let b_file = &out["src/b.rs"];
+    let caller = &out["src/caller.rs"];
+    for (src_fn, tgt_sym, expected_file, expected_recv, tgt_res, expected_count) in [
+        (
+            "call_alias_assoc_and_method",
+            "Alias.make",
+            "src/b.rs",
+            "Real",
+            b_file,
+            2usize,
+        ),
+        (
+            "call_alias_assoc_and_method",
+            "Alias.work",
+            "src/b.rs",
+            "Real",
+            b_file,
+            1usize,
+        ),
+        (
+            "call_generic_alias",
+            "SmallGen.alias_new",
+            "src/a.rs",
+            "Gen",
+            a_file,
+            2usize,
+        ),
+        (
+            "call_generic_alias",
+            "SmallGen.alias_method",
+            "src/a.rs",
+            "Gen",
+            a_file,
+            1usize,
+        ),
+    ] {
+        assert_has_target_symbol(tgt_res, tgt_sym);
+        let matched: Vec<_> = caller
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.source_symbol == src_fn
+                    && r.relationship_type == RelationshipType::Calls
+                    && r.target_symbol == tgt_sym
+            })
+            .collect();
+        assert_eq!(
+            matched.len(),
+            expected_count,
+            "{src_fn} -> {tgt_sym}: {:?}",
+            caller.relationships
+        );
+        for rel in matched {
+            assert_eq!(rel.target_file.as_deref(), Some(expected_file), "{rel:?}");
+            assert_eq!(
+                rel.annotations.get("receiver_type"),
+                Some(&Value::String(expected_recv.to_owned())),
+                "{rel:?}"
+            );
+        }
+    }
+    assert!(
+        !caller.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && matches!(
+                    r.target_symbol.as_str(),
+                    "Real.make" | "Real.work" | "Gen.alias_new" | "Gen.alias_method"
+                )
+        }),
+        "calls to alias impls must emit alias owner symbols, not real type names: {:?}",
+        caller.relationships
+    );
+}
+
+#[derive(Copy, Clone)]
+enum AncestorGlobShape {
+    PrivateNames,
+    PrivateTraits,
+    PubUse,
+    ChildFiles,
+}
+
+fn measure_ancestor_glob_scale(shape: AncestorGlobShape, n: usize) -> (std::time::Duration, usize) {
+    let mut owned: Vec<(String, String)> = vec![(
+        "Cargo.toml".to_owned(),
+        "[package]\nname = \"anc_scale\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\next = \"0.1\"\n".to_owned(),
+    )];
+    match shape {
+        AncestorGlobShape::PrivateNames => {
+            let mut lib = String::from("pub struct S;\nimpl S { pub fn own(&self) {} }\n");
+            for i in 0..n {
+                let _ = writeln!(lib, "use ext::Item{i};");
+            }
+            for i in 0..n {
+                let _ = writeln!(
+                    lib,
+                    "pub mod c{i} {{ use super::*; pub fn f(s: &crate::S) {{ s.own(); }} }}"
+                );
+            }
+            owned.push(("src/lib.rs".to_owned(), lib));
+        }
+        AncestorGlobShape::PrivateTraits => {
+            let mut lib =
+                String::from("pub struct S;\nimpl S { pub fn tm0(&self) {} }\npub mod outside;\n");
+            for i in 0..n {
+                let _ = writeln!(lib, "trait Tr{i} {{ fn tm{i}(self); }}");
+            }
+            for i in 0..n {
+                let _ = writeln!(
+                    lib,
+                    "pub mod c{i} {{ use super::*; pub fn f(s: crate::S) {{ s.tm0(); }} }}"
+                );
+            }
+            owned.push(("src/lib.rs".to_owned(), lib));
+            owned.push((
+                "src/outside.rs".to_owned(),
+                "pub fn call_outside(s: crate::S) {\n    s.tm0();\n}\n".to_owned(),
+            ));
+        }
+        AncestorGlobShape::PubUse => {
+            let mut src_mod = String::new();
+            for i in 0..n {
+                let _ = writeln!(src_mod, "pub use ext::PubExt{i};");
+                let _ = writeln!(src_mod, "pub trait PT{i} {{ fn pm{i}(self); }}");
+            }
+            owned.push(("src/src_mod.rs".to_owned(), src_mod));
+            let mut lib = String::from(
+                "pub struct S;\nimpl S { pub fn pm0(&self) {} }\npub mod src_mod;\npub mod other { pub fn call_other(s: crate::S) { s.pm0(); } }\n",
+            );
+            for i in 0..n {
+                let _ = writeln!(
+                    lib,
+                    "pub mod c{i} {{ pub use crate::src_mod::*; pub fn f() {{}} }}"
+                );
+            }
+            lib.push_str(
+                "pub mod consumer { use super::c0::*; pub fn g(s: crate::S) { s.pm0(); } }\n",
+            );
+            owned.push(("src/lib.rs".to_owned(), lib));
+        }
+        AncestorGlobShape::ChildFiles => {
+            let mut lib =
+                String::from("pub struct S;\nimpl S { pub fn fm0(&self) {} }\npub mod outside;\n");
+            for i in 0..n {
+                let _ = writeln!(lib, "use ext::FExt{i};");
+                let _ = writeln!(lib, "trait FT{i} {{ fn fm{i}(self); }}");
+                let _ = writeln!(lib, "pub mod f{i};");
+            }
+            owned.push(("src/lib.rs".to_owned(), lib));
+            owned.push((
+                "src/outside.rs".to_owned(),
+                "pub fn call_outside(s: crate::S) {\n    s.fm0();\n}\n".to_owned(),
+            ));
+            for i in 0..n {
+                owned.push((
+                    format!("src/f{i}.rs"),
+                    "use super::*;\npub fn run(s: crate::S) {\n    s.fm0();\n}\n".to_owned(),
+                ));
+            }
+        }
+    }
+    let borrowed: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let started = Instant::now();
+    let out = parse_rust_repo(&borrowed, ParseOptions::ekg_v2());
+    let elapsed = started.elapsed();
+    let steps = elitea_code_parsers::rust_lang::last_link_work_steps();
+
+    let lib = &out["src/lib.rs"];
+    match shape {
+        AncestorGlobShape::PrivateNames => {
+            assert_eq!(
+                find_call(lib, "f", "S.own").target_file.as_deref(),
+                Some("src/lib.rs")
+            );
+        }
+        AncestorGlobShape::PrivateTraits => {
+            assert_eq!(find_call(lib, "f", "s.tm0").target_file, None);
+            assert_eq!(
+                find_call(&out["src/outside.rs"], "call_outside", "S.tm0")
+                    .target_file
+                    .as_deref(),
+                Some("src/lib.rs")
+            );
+        }
+        AncestorGlobShape::PubUse => {
+            assert_eq!(find_call(lib, "g", "s.pm0").target_file, None);
+            assert_eq!(
+                find_call(lib, "call_other", "S.pm0").target_file.as_deref(),
+                Some("src/lib.rs")
+            );
+        }
+        AncestorGlobShape::ChildFiles => {
+            assert_eq!(
+                find_call(&out["src/f0.rs"], "run", "s.fm0").target_file,
+                None
+            );
+            assert_eq!(
+                find_call(&out["src/outside.rs"], "call_outside", "S.fm0")
+                    .target_file
+                    .as_deref(),
+                Some("src/lib.rs")
+            );
+        }
+    }
+    (elapsed, steps)
+}
+
+fn assert_ancestor_glob_scales(shape: AncestorGlobShape, label: &str) {
+    let _ = measure_ancestor_glob_scale(shape, 20);
+    let (elapsed_500, steps_500) = measure_ancestor_glob_scale(shape, 500);
+    let (elapsed_2000, steps_2000) = measure_ancestor_glob_scale(shape, 2_000);
+    let step_ratio_x100 = (steps_2000.saturating_mul(100)) / steps_500.max(1);
+    assert!(
+        steps_500 > 0 && steps_2000 > steps_500,
+        "{label}: unexpected step counts s500={steps_500} s2000={steps_2000}"
+    );
+    assert!(
+        step_ratio_x100 <= 650,
+        "{label}: expected linear scaling from n=500 to n=2000 (ratio={step_ratio_x100}%, s500={steps_500}, s2000={steps_2000})"
+    );
+    let max_ms = if cfg!(debug_assertions) {
+        12_000
+    } else {
+        3_000
+    };
+    assert!(
+        elapsed_2000.as_millis() <= max_ms,
+        "{label}: n=2000 took {} ms (budget {max_ms} ms; n=500 took {} ms)",
+        elapsed_2000.as_millis(),
+        elapsed_500.as_millis()
+    );
+}
+
+#[test]
+fn rust_ancestor_glob_private_names_scale_linearly() {
+    assert_ancestor_glob_scales(AncestorGlobShape::PrivateNames, "private_names");
+}
+
+#[test]
+fn rust_ancestor_glob_private_traits_scale_linearly() {
+    assert_ancestor_glob_scales(AncestorGlobShape::PrivateTraits, "private_traits");
+}
+
+#[test]
+fn rust_ancestor_glob_pub_use_scale_linearly() {
+    assert_ancestor_glob_scales(AncestorGlobShape::PubUse, "pub_use");
+}
+
+#[test]
+fn rust_ancestor_glob_child_files_scale_linearly() {
+    assert_ancestor_glob_scales(AncestorGlobShape::ChildFiles, "child_files");
+}
+
+#[test]
+fn rust_arbitrary_ref_arc_self_receiver_only_matches_borrowed_arc() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"ref_arc_pin\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod defs;\npub mod caller;\n"),
+            (
+                "src/defs.rs",
+                concat!(
+                    "use std::sync::Arc;\n",
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn m(self: &Arc<Self>) {}\n",
+                    "}\n",
+                    "pub trait Tr {\n",
+                    "    fn m(self);\n",
+                    "}\n",
+                    "impl Tr for Arc<S> {\n",
+                    "    fn m(self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use std::sync::Arc;\n",
+                    "use crate::defs::{S, Tr};\n",
+                    "pub fn call_owned_arc(owned: Arc<S>) {\n",
+                    "    owned.m();\n",
+                    "}\n",
+                    "pub fn call_borrowed_arc(borrowed: &Arc<S>) {\n",
+                    "    borrowed.m();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    assert_eq!(
+        find_call(caller, "call_owned_arc", "owned.m").target_file,
+        None
+    );
+    let borrowed = find_call(caller, "call_borrowed_arc", "S.m");
+    assert_eq!(borrowed.target_file.as_deref(), Some("src/defs.rs"));
+    assert_eq!(
+        borrowed.annotations.get("receiver_type"),
+        Some(&Value::String("S".to_owned()))
+    );
+    assert_has_target_symbol(&out["src/defs.rs"], "S.m");
+}
+
+#[test]
+fn rust_wrapper_methods_do_not_dispatch_to_inner_type() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"wrapper_methods_pin\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod defs;\npub mod caller;\n"),
+            (
+                "src/defs.rs",
+                concat!(
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "    pub fn is_some(&self) {}\n",
+                    "    pub fn is_ok(&self) {}\n",
+                    "    pub fn unwrap(&self) {}\n",
+                    "    pub fn lock(&self) {}\n",
+                    "    pub fn borrow(&self) {}\n",
+                    "    pub fn clone(&self) {}\n",
+                    "    pub fn into_inner(&self) {}\n",
+                    "    pub fn ping(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use std::cell::RefCell;\n",
+                    "use std::sync::{Arc, Mutex};\n",
+                    "use crate::defs::S;\n",
+                    "fn get_opts() -> Vec<Option<S>> { todo!() }\n",
+                    "fn get_res() -> Vec<Result<S, ()>> { todo!() }\n",
+                    "fn get_locks() -> Vec<Mutex<S>> { todo!() }\n",
+                    "fn get_cells() -> Vec<RefCell<S>> { todo!() }\n",
+                    "pub fn option_result_lock_cell_unproven_layers() {\n",
+                    "    for o in get_opts() {\n",
+                    "        o.custom();\n",
+                    "        let _ = o.is_some();\n",
+                    "    }\n",
+                    "    for r in get_res() {\n",
+                    "        r.custom();\n",
+                    "        let _ = r.is_ok();\n",
+                    "    }\n",
+                    "    for m in get_locks() {\n",
+                    "        m.custom();\n",
+                    "        let _ = m.lock();\n",
+                    "    }\n",
+                    "    for c in get_cells() {\n",
+                    "        c.custom();\n",
+                    "        let _ = c.borrow();\n",
+                    "    }\n",
+                    "    for o in get_opts() {\n",
+                    "        o.unwrap().ping();\n",
+                    "    }\n",
+                    "}\n",
+                    "pub fn lock_result_guard_methods() {\n",
+                    "    for m in get_locks() {\n",
+                    "        let _ = m.lock().unwrap();\n",
+                    "        let _ = m.lock().is_ok();\n",
+                    "    }\n",
+                    "    for m in get_locks() {\n",
+                    "        m.lock().unwrap().ping();\n",
+                    "    }\n",
+                    "}\n",
+                    "pub fn smart_ptr_and_guard_blanket_methods(a: Arc<S>, b: Box<S>, m: Mutex<S>) {\n",
+                    "    let _ = a.clone();\n",
+                    "    let _ = b.clone();\n",
+                    "    let _ = a.into_inner();\n",
+                    "    let g = m.lock().unwrap();\n",
+                    "    let _ = g.clone();\n",
+                    "    a.ping();\n",
+                    "    b.ping();\n",
+                    "    g.ping();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let defs = &out["src/defs.rs"];
+    let caller = &out["src/caller.rs"];
+    assert_has_target_symbol(defs, "S.ping");
+
+    let assert_wrapper_fn =
+        |src_fn: &str, expected_unlinked_total: usize, expected_pings: usize| {
+            let calls: Vec<_> = caller
+                .relationships
+                .iter()
+                .filter(|r| {
+                    r.source_symbol == src_fn
+                        && r.relationship_type == RelationshipType::Calls
+                        && r.annotations.get("is_method_call") == Some(&Value::Bool(true))
+                })
+                .collect();
+            let linked_pings: Vec<_> = calls
+                .iter()
+                .copied()
+                .filter(|r| r.target_symbol == "S.ping")
+                .collect();
+            assert_eq!(linked_pings.len(), expected_pings, "{src_fn}: {calls:?}");
+            for rel in linked_pings {
+                assert_eq!(rel.target_file.as_deref(), Some("src/defs.rs"), "{rel:?}");
+                assert_eq!(
+                    rel.annotations.get("receiver_type"),
+                    Some(&Value::String("S".to_owned())),
+                    "{rel:?}"
+                );
+            }
+            let non_ping: Vec<_> = calls
+                .iter()
+                .copied()
+                .filter(|r| r.target_symbol != "S.ping")
+                .collect();
+            assert_eq!(
+                non_ping.len(),
+                expected_unlinked_total,
+                "{src_fn} non-ping calls: {calls:?}"
+            );
+            for rel in non_ping {
+                assert_eq!(
+                    rel.target_file, None,
+                    "{src_fn} wrapper call must stay unlinked: {rel:?}"
+                );
+            }
+        };
+
+    assert_wrapper_fn("option_result_lock_cell_unproven_layers", 9, 1);
+    assert_wrapper_fn("lock_result_guard_methods", 6, 1);
+    assert_wrapper_fn("smart_ptr_and_guard_blanket_methods", 6, 3);
+}
+
+#[test]
+fn rust_external_use_path_head_does_not_prove_non_trait_repo_wide() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"path_head_proof\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\next_dep = \"0.1\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod defs;\npub mod path_head_only;\npub mod caller_unknown;\npub mod strict_type_use;\npub mod caller_proven;\n",
+            ),
+            (
+                "src/defs.rs",
+                concat!(
+                    "use std::marker::PhantomData;\n",
+                    "pub trait Mk {}\n",
+                    "pub struct Con<T>(pub PhantomData<T>);\n",
+                    "impl<T: Mk> Con<T> {\n",
+                    "    pub fn act(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/path_head_only.rs",
+                concat!(
+                    "use ext_dep::MaybeTrait;\n",
+                    "pub fn use_head() {\n",
+                    "    let _ = MaybeTrait::make();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller_unknown.rs",
+                concat!(
+                    "use ext_dep::MaybeTrait;\n",
+                    "use crate::defs::Con;\n",
+                    "pub fn call_with_unproven(c: &Con<u8>) {\n",
+                    "    c.act();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/strict_type_use.rs",
+                concat!(
+                    "use ext_dep::ProvenType;\n",
+                    "pub fn takes(_: ProvenType) {}\n",
+                ),
+            ),
+            (
+                "src/caller_proven.rs",
+                concat!(
+                    "use ext_dep::ProvenType;\n",
+                    "use crate::defs::Con;\n",
+                    "pub fn call_with_proven(c: &Con<u8>) {\n",
+                    "    c.act();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_has_target_symbol(&out["src/defs.rs"], "Con.act");
+    assert_eq!(
+        find_call(&out["src/caller_unknown.rs"], "call_with_unproven", "c.act").target_file,
+        None
+    );
+    let proven_rel = find_call(&out["src/caller_proven.rs"], "call_with_proven", "Con.act");
+    assert_eq!(proven_rel.target_file.as_deref(), Some("src/defs.rs"));
+    assert_eq!(
+        proven_rel.annotations.get("receiver_type"),
+        Some(&Value::String("Con".to_owned()))
+    );
+}
+
+#[test]
+fn rust_generic_default_type_arg_matches_concrete_impl_map() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"default_type_arg\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod defs;\npub mod defs_u8;\npub mod defs_u16;\npub mod caller;\n",
+            ),
+            (
+                "src/defs.rs",
+                concat!(
+                    "use std::marker::PhantomData;\n",
+                    "pub struct Pair<T, U = u8>(pub PhantomData<(T, U)>);\n",
+                    "pub struct TwoArgs<T, U>(pub PhantomData<(T, U)>);\n",
+                ),
+            ),
+            (
+                "src/defs_u8.rs",
+                concat!(
+                    "use crate::defs::{Pair, TwoArgs};\n",
+                    "impl Pair<String, u8> {\n",
+                    "    pub fn run(&self) {}\n",
+                    "    pub fn make() -> u8 { 1 }\n",
+                    "}\n",
+                    "impl TwoArgs<String, u8> {\n",
+                    "    pub fn run(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/defs_u16.rs",
+                concat!(
+                    "use crate::defs::{Pair, TwoArgs};\n",
+                    "impl Pair<String, u16> {\n",
+                    "    pub fn run(&self) {}\n",
+                    "}\n",
+                    "impl TwoArgs<String, u16> {\n",
+                    "    pub fn run(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::defs::{Pair, TwoArgs};\n",
+                    "pub fn with_default_arg(p: &Pair<String>) {\n",
+                    "    p.run();\n",
+                    "    let _ = Pair::<String>::make();\n",
+                    "}\n",
+                    "pub fn with_explicit_u16(p: &Pair<String, u16>) {\n",
+                    "    p.run();\n",
+                    "}\n",
+                    "pub fn incomplete_args(x: &TwoArgs<String>) {\n",
+                    "    x.run();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    assert_has_target_symbol(&out["src/defs_u8.rs"], "Pair.run");
+    assert_has_target_symbol(&out["src/defs_u8.rs"], "Pair.make");
+    assert_has_target_symbol(&out["src/defs_u16.rs"], "Pair.run");
+
+    let def_run = find_call(caller, "with_default_arg", "Pair.run");
+    assert_eq!(def_run.target_file.as_deref(), Some("src/defs_u8.rs"));
+    assert_eq!(
+        def_run.annotations.get("receiver_type"),
+        Some(&Value::String("Pair".to_owned()))
+    );
+    let def_make = find_call(caller, "with_default_arg", "Pair.make");
+    assert_eq!(def_make.target_file.as_deref(), Some("src/defs_u8.rs"));
+    assert_eq!(
+        def_make.annotations.get("receiver_type"),
+        Some(&Value::String("Pair".to_owned()))
+    );
+
+    let u16_run = find_call(caller, "with_explicit_u16", "Pair.run");
+    assert_eq!(u16_run.target_file.as_deref(), Some("src/defs_u16.rs"));
+    assert_eq!(
+        u16_run.annotations.get("receiver_type"),
+        Some(&Value::String("Pair".to_owned()))
+    );
+
+    assert_eq!(
+        find_call(caller, "incomplete_args", "x.run").target_file,
+        None
+    );
+}
+
+#[test]
+fn rust_private_external_glob_chain_propagates_only_to_descendants() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"priv_ext_chain\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\next_dep = \"0.1\"\n",
+            ),
+            (
+                "src/lib.rs",
+                concat!(
+                    "use ext_dep::RootFileExt;\n",
+                    "pub mod defs;\n",
+                    "pub mod mid_file;\n",
+                    "pub mod sibling_file;\n",
+                    "pub mod root_priv {\n",
+                    "    use ext_dep::HiddenExt;\n",
+                    "    pub mod mid {\n",
+                    "        use super::*;\n",
+                    "        pub mod leaf {\n",
+                    "            use super::*;\n",
+                    "            pub fn in_grandchild(c: &crate::defs::Con<u8>) {\n",
+                    "                c.act();\n",
+                    "            }\n",
+                    "        }\n",
+                    "    }\n",
+                    "}\n",
+                    "pub mod sibling_pub_glob {\n",
+                    "    use crate::root_priv::mid::*;\n",
+                    "    pub fn cannot_see_private(c: &crate::defs::Con<u8>) {\n",
+                    "        c.act();\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/defs.rs",
+                concat!(
+                    "use std::marker::PhantomData;\n",
+                    "pub trait Mk {}\n",
+                    "pub struct Con<T>(pub PhantomData<T>);\n",
+                    "impl<T: Mk> Con<T> {\n",
+                    "    pub fn act(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            ("src/mid_file.rs", "use super::*;\npub mod leaf_file;\n"),
+            (
+                "src/mid_file/leaf_file.rs",
+                "use super::*;\npub fn in_grandchild_file(c: &crate::defs::Con<u8>) {\n    c.act();\n}\n",
+            ),
+            (
+                "src/sibling_file.rs",
+                "use crate::mid_file::*;\npub fn cannot_see_root_priv(c: &crate::defs::Con<u8>) {\n    c.act();\n}\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let lib = &out["src/lib.rs"];
+    assert_has_target_symbol(&out["src/defs.rs"], "Con.act");
+    assert_eq!(find_call(lib, "in_grandchild", "c.act").target_file, None);
+    assert_eq!(
+        find_call(
+            &out["src/mid_file/leaf_file.rs"],
+            "in_grandchild_file",
+            "c.act"
+        )
+        .target_file,
+        None
+    );
+
+    let sibling_inline = find_call(lib, "cannot_see_private", "Con.act");
+    assert_eq!(sibling_inline.target_file.as_deref(), Some("src/defs.rs"));
+    assert_eq!(
+        sibling_inline.annotations.get("receiver_type"),
+        Some(&Value::String("Con".to_owned()))
+    );
+
+    let sibling_file = find_call(
+        &out["src/sibling_file.rs"],
+        "cannot_see_root_priv",
+        "Con.act",
+    );
+    assert_eq!(sibling_file.target_file.as_deref(), Some("src/defs.rs"));
+    assert_eq!(
+        sibling_file.annotations.get("receiver_type"),
+        Some(&Value::String("Con".to_owned()))
+    );
+}
+
+#[test]
+fn rust_builtin_named_local_type_methods_are_filtered() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"builtin_name_filter\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod defs;\npub mod caller;\n"),
+            (
+                "src/defs.rs",
+                concat!(
+                    "pub struct String;\n",
+                    "pub use self::String as LocalString;\n",
+                    "impl LocalString {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "}\n",
+                    "pub trait Display {\n",
+                    "    fn render(&self);\n",
+                    "}\n",
+                    "pub struct CustomText;\n",
+                    "pub use self::CustomText as LocalText;\n",
+                    "impl LocalText {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::defs::{Display as LocalDisplay, LocalString, LocalText};\n",
+                    "pub fn call_builtin_named(a: &LocalString, d: &dyn LocalDisplay, ok: &LocalText) {\n",
+                    "    a.custom();\n",
+                    "    d.render();\n",
+                    "    ok.custom();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    assert_eq!(
+        find_call(caller, "call_builtin_named", "a.custom").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_builtin_named", "d.render").target_file,
+        None
+    );
+    let ok_rel = find_call(caller, "call_builtin_named", "LocalText.custom");
+    assert_eq!(ok_rel.target_file.as_deref(), Some("src/defs.rs"));
+    assert_eq!(
+        ok_rel.annotations.get("receiver_type"),
+        Some(&Value::String("CustomText".to_owned()))
+    );
+    assert_has_target_symbol(&out["src/defs.rs"], "LocalText.custom");
 }
