@@ -15,7 +15,7 @@
 //! The tools and their argument schemas come from the platform's listing, not
 //! from this crate: a provider that adds a tool to its descriptor serves it
 //! here with no worker change. The result is untrusted content: the tools are
-//! admitted through [`admit_materialized_toolset`], whose wrapper records the
+//! admitted through `admit_materialized_toolset`, whose wrapper records the
 //! read (ADR-0043 decision 4), and the model facade envelopes it (ADR-0058).
 
 use std::sync::Arc;
@@ -309,7 +309,7 @@ fn refusal_detail(body: &[u8]) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `text` cut to [`MAX_ANSWER_BYTES`] on a character boundary.
+/// `text` cut to `MAX_ANSWER_BYTES` on a character boundary.
 fn bounded_answer(text: &str) -> (String, bool) {
     if text.len() <= MAX_ANSWER_BYTES {
         return (text.to_owned(), false);
