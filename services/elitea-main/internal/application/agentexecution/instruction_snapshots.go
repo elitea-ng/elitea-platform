@@ -51,6 +51,9 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 		skill["revision"] = currentInstructionRevision(content)
 		skill["scope"] = scope
 	}
+	if err := service.freezeAttachedSkillTrust(ctx, request.ProjectID, skills); err != nil {
+		return err
+	}
 	if version["agent_type"] == "pipeline" || request.Delegated {
 		return nil
 	}
@@ -81,6 +84,79 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 	version["project_context"] = map[string]any{
 		"id": snapshot.Id, "revision": snapshot.Revision, "scope": snapshot.Scope,
 		"content": snapshot.Content, "activation_description": snapshot.ActivationDescription,
+	}
+	return nil
+}
+
+// CurrentSkillVersionTrust is the trust of one skill version's text
+// (ADR-0051 amendment 1, A1.6): Untrusted when it was forked from another
+// project and this project has not trusted its current revision.
+type CurrentSkillVersionTrust struct {
+	Untrusted          bool
+	PublisherProjectID int64
+}
+
+// CurrentSkillVersionTrustResolver reads the trust of skill versions by id in
+// one project. It reads lineage and trust records only, never the text a
+// caller may see, so it applies no folder rule and needs no caller in ctx (a
+// nested child is frozen with none). A version id it does not answer is one
+// it could not find.
+type CurrentSkillVersionTrustResolver interface {
+	ResolveSkillVersionTrust(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error)
+}
+
+// freezeAttachedSkillTrust states the trust of every skill the version
+// attaches (#3966). The worker reads a skill snapshot that names a version and
+// states no trust as untrusted (fail closed), so a version's own skill must
+// say "trusted" or the model gets its text as quoted data and ignores it. The
+// version's skills are the project's own unless their text was forked from
+// another project and not trusted here; a version that could not be found is
+// untrusted. Any trust the stored version carried is never an authority.
+func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
+	ctx context.Context,
+	projectID int32,
+	skills []map[string]any,
+) error {
+	for _, skill := range skills {
+		delete(skill, "trust")
+		delete(skill, "publisher_project_id")
+	}
+	if service.skillTrust == nil || len(skills) == 0 {
+		return nil
+	}
+	versionIDs := make([]int64, 0, len(skills))
+	for _, skill := range skills {
+		if id, ok := positiveCurrentAgentJSONInteger(skill["skill_version_id"]); ok {
+			versionIDs = append(versionIDs, id)
+		}
+	}
+	var trust map[int64]CurrentSkillVersionTrust
+	if len(versionIDs) > 0 {
+		var err error
+		trust, err = service.skillTrust.ResolveSkillVersionTrust(ctx, int64(projectID), versionIDs)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return unsupportedStartBecause("skill trust resolution", err)
+		}
+	}
+	for _, skill := range skills {
+		id, versioned := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
+		if !versioned {
+			// No version, no text the worker applies.
+			skill["trust"] = "trusted"
+			continue
+		}
+		known, found := trust[id]
+		if found && !known.Untrusted {
+			skill["trust"] = "trusted"
+			continue
+		}
+		skill["trust"] = "untrusted"
+		if known.PublisherProjectID > 0 {
+			skill["publisher_project_id"] = known.PublisherProjectID
+		}
 	}
 	return nil
 }

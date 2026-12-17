@@ -1029,3 +1029,47 @@ async fn list_skills_query_reads_descriptions_and_hides_untrusted_text() {
     assert_eq!(answer["skills"][0]["name"], "Skill001");
     assert!(answer.get("truncated").is_none());
 }
+
+/// #3967: a model asks in its own words. The words of the query are matched
+/// one by one against the name, the hint and a trusted description, so a
+/// hyphenated name and a reworded request still find the skill, best match
+/// first; a skill that matches no word is left out.
+#[tokio::test]
+async fn list_skills_query_matches_the_words_of_the_request() {
+    let mut haiku = catalogue_skill(
+        1,
+        "Sea haiku writer. Use when the user asks for a poem about the sea or the ocean.",
+    );
+    haiku.name = "qa5-j17-haiku-poet".to_owned();
+    let mut ledger = catalogue_skill(2, "Month-end ledger reconciliation.");
+    ledger.name = "ledger-close".to_owned();
+    let mut foreign = catalogue_skill(3, "Sea shanty poem writer");
+    foreign.name = "shanty".to_owned();
+    foreign.untrusted = true;
+    let tool = ListSkillsTool::new(list_context(vec![ledger, haiku, foreign]));
+
+    for query in [
+        "sea poem",
+        "haiku poet",
+        "Write me a short poem about the sea.",
+    ] {
+        let answer = tool
+            .execute(tool_ctx("c-list-words"), json!({ "query": query }))
+            .await
+            .unwrap();
+        assert_eq!(answer["count"], 1, "{query}: {answer}");
+        assert_eq!(answer["skills"][0]["name"], "qa5-j17-haiku-poet", "{query}");
+    }
+
+    // The skill's whole name in the request ranks it first.
+    let answer = tool
+        .execute(
+            tool_ctx("c-list-name"),
+            json!({"query": "Use the project skill qa5-j17-haiku-poet to close the ledger"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 2, "{answer}");
+    assert_eq!(answer["skills"][0]["name"], "qa5-j17-haiku-poet");
+    assert_eq!(answer["skills"][1]["name"], "ledger-close");
+}

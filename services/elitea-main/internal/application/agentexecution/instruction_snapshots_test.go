@@ -137,3 +137,69 @@ func TestCurrentInstructionSnapshotsRequireSource(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, service)
 }
+
+type skillVersionTrustStub struct {
+	trust     map[int64]CurrentSkillVersionTrust
+	err       error
+	projectID int64
+	asked     []int64
+}
+
+func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error) {
+	s.projectID, s.asked = projectID, versionIDs
+	return s.trust, s.err
+}
+
+// #3966: the worker reads a versioned skill that states no trust as untrusted
+// and gives the model its text as quoted data. The freeze states the trust of
+// every skill the version attaches: the project's own text is trusted under
+// any version name, forked text the project has not trusted is not, and a
+// version the resolver could not find is not. A stored "trust" is never taken.
+func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
+	resolver := &skillVersionTrustStub{trust: map[int64]CurrentSkillVersionTrust{
+		4: {},
+		6: {Untrusted: true, PublisherProjectID: 2},
+	}}
+	service := &CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}
+	service = service.WithSkillTrust(resolver)
+	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","skills":[
+		{"skill_id":3,"skill_version_id":4,"name":"Own","instructions":"Own steps","trust":"untrusted"},
+		{"skill_id":5,"skill_version_id":6,"name":"Forked","instructions":"Forked steps","trust":"trusted"},
+		{"skill_id":7,"skill_version_id":8,"name":"Gone","instructions":"Gone steps"},
+		{"skill_id":9,"skill_version_id":null,"name":"Unpinned","instructions":""}]}`))
+	require.NoError(t, err)
+	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
+		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
+	require.Equal(t, int64(7), resolver.projectID)
+	require.Equal(t, []int64{4, 6, 8}, resolver.asked)
+	skills, ok := currentAttachedSkillObjects(version["skills"])
+	require.True(t, ok)
+	require.Equal(t, "trusted", skills[0]["trust"], "a version made in the project is its own")
+	require.NotContains(t, skills[0], "publisher_project_id")
+	require.Equal(t, "untrusted", skills[1]["trust"], "a stored trust is not an authority")
+	require.Equal(t, int64(2), skills[1]["publisher_project_id"])
+	require.Equal(t, "untrusted", skills[2]["trust"], "a version that was not found fails closed")
+	require.Equal(t, "trusted", skills[3]["trust"])
+
+	// The projection the start builds carries the stated trust into the
+	// worker's attached skills and skill items.
+	encoded, err := json.Marshal(version)
+	require.NoError(t, err)
+	projection, err := projectCurrentApplicationSkills("go", encoded, nil)
+	require.NoError(t, err)
+	var attached []map[string]any
+	require.NoError(t, json.Unmarshal(projection.attached, &attached))
+	require.Equal(t, "trusted", attached[0]["trust"])
+	require.Equal(t, "untrusted", attached[1]["trust"])
+	require.Equal(t, "trusted", projection.items[0].GetTrustState())
+	require.Equal(t, "untrusted", projection.items[1].GetTrustState())
+}
+
+func TestCurrentInstructionSnapshotSkillTrustFailure(t *testing.T) {
+	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).
+		WithSkillTrust(&skillVersionTrustStub{err: errors.New("database unavailable")})
+	version, err := decodeCurrentApplicationVersion([]byte(`{"skills":[{"skill_id":3,"skill_version_id":4,"name":"Own","instructions":"Own steps"}]}`))
+	require.NoError(t, err)
+	err = service.freezeCurrentInstructionSnapshots(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: 7}, version)
+	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
+}

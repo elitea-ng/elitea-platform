@@ -1506,12 +1506,24 @@ impl Tool for ListSkillsTool {
             .and_then(|v| usize::try_from(v).ok())
             .map_or(MAX_LIST_SKILLS_LIMIT, |v| v.clamp(1, MAX_LIST_SKILLS_LIMIT));
 
+        // The best match first (#3967); a skill that matches nothing of the
+        // query is left out. With no query every skill matches equally, so
+        // the stable sort keeps the turn's order.
+        let mut ranked: Vec<(usize, &ResolvedSkillSnapshot)> = self
+            .ctx
+            .skills
+            .iter()
+            .filter(|skill| !skill.disable_model_invocation)
+            .filter_map(|skill| {
+                let score = query.as_deref().map_or(1, |q| list_query_score(skill, q));
+                (score > 0).then_some((score, skill))
+            })
+            .collect();
+        ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+
         let mut seen_names = BTreeSet::new();
         let mut items = ListedSkills::new(limit);
-        for skill in &self.ctx.skills {
-            if skill.disable_model_invocation || !list_query_matches(skill, query.as_deref()) {
-                continue;
-            }
+        for (_, skill) in ranked {
             let lower = skill.name.trim().to_ascii_lowercase();
             if !seen_names.insert(lower) {
                 continue;
@@ -1528,16 +1540,53 @@ impl Tool for ListSkillsTool {
     }
 }
 
-/// Whether an admitted skill matches the `list_skills` query: its name, its
-/// argument hint or (a trusted skill's) description.
-fn list_query_matches(skill: &ResolvedSkillSnapshot, query: Option<&str>) -> bool {
-    let Some(q) = query else {
-        return true;
+/// Query words too common to tell one skill from another.
+const LIST_QUERY_STOP_WORDS: &[&str] = &[
+    "about", "and", "for", "from", "please", "project", "skill", "skills", "that", "the", "this",
+    "use", "using", "with",
+];
+
+/// How well an admitted skill matches the `list_skills` query (0: not at
+/// all). It reads the skill's name, its argument hint and (a trusted skill's)
+/// description. The whole query found there, or the skill's name found in the
+/// query, is the best match. Otherwise the score is how many of the query's
+/// words are found: a model asks in its own words ("sea poem", "haiku poet"),
+/// so asking for the query as one exact phrase left out the skill it was
+/// looking for (#3967). Words are split at anything that is not a letter or a
+/// digit, so a hyphenated name matches the words it is made of.
+fn list_query_score(skill: &ResolvedSkillSnapshot, query: &str) -> usize {
+    let name = skill.name.trim().to_lowercase();
+    let mut text = name.clone();
+    if let Some(hint) = skill.argument_hint.as_deref() {
+        text.push(' ');
+        text.push_str(&hint.to_lowercase());
+    }
+    if !skill.untrusted {
+        text.push(' ');
+        text.push_str(&skill.description.to_lowercase());
+    }
+    let query = query.trim().to_lowercase();
+    if text.contains(&query) || (!name.is_empty() && query.contains(&name)) {
+        return usize::MAX;
+    }
+    let words = |value: &str| -> String {
+        value
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+            .collect()
     };
-    let contains = |text: &str| text.to_ascii_lowercase().contains(q);
-    contains(&skill.name)
-        || skill.argument_hint.as_deref().is_some_and(contains)
-        || (!skill.untrusted && contains(&skill.description))
+    let haystack = format!(" {} ", words(&text));
+    let mut terms: Vec<String> = words(&query)
+        .split_whitespace()
+        .filter(|term| term.chars().count() >= 3 && !LIST_QUERY_STOP_WORDS.contains(term))
+        .map(str::to_owned)
+        .collect();
+    terms.sort_unstable();
+    terms.dedup();
+    terms
+        .iter()
+        .filter(|term| haystack.contains(term.as_str()))
+        .count()
 }
 
 /// One admitted skill as `list_skills` shows it. An untrusted skill's
