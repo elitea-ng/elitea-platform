@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "ذخیره",
   "features.toolkits.testToolPane.resultJobId": "شناسه کار:",
   "features.toolkits.testToolPane.resultOk": "ابزار اجرا شد و برگرداند:",
+  "features.toolkits.testToolPane.clearResult": "پاک کردن نتیجه",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} ثانیه رفت و برگشت)",
   "features.toolkits.testToolPane.resultTruncated": "نتیجه برای نمایش کامل بیش از حد بزرگ بود.",
   "features.toolkits.testToolPane.running": "در حال اجرای ابزار…",
   "pages.admin.platformModels.field.credentialRequired": "الزامی. مدلی بدون ارائه‌دهنده در پذیرش شکست می‌خورد، بنابراین اینجا فهرست می‌شود و به هیچ‌کس ارائه نمی‌شود.",
@@ -5271,5 +5273,13 @@
   "deepwiki.slots.free": "{{free}} از {{total}} جایگاه تولید آزاد است",
   "deepwiki.generation.pages": "{{done}} از {{total}} صفحه",
   "deepwiki.generation.stopped": "تولید متوقف شد",
+  "entities.toolkit.toolList.authorizationFailed": "فهرست ابزارها دریافت نشد، چون اعتبارنامه‌های جعبه‌ابزار رد شد. آن‌ها را بررسی کنید یا دوباره وارد شوید.",
+  "entities.toolkit.toolList.busy": "پلتفرم مشغول است و نتوانست ابزارهای این جعبه‌ابزار را فهرست کند. کمی بعد دوباره تلاش کنید.",
+  "entities.toolkit.toolList.discoveryFailed": "فهرست ابزارها دریافت نشد: سرور جعبه‌ابزار یا سرویسی که اجرا به آن نیاز دارد پاسخ نداد. نشانی URL سرور و روشن بودن سرور را بررسی کنید و دوباره تلاش کنید.",
+  "entities.toolkit.toolList.discoveryTimeout": "فهرست ابزارها به‌موقع دریافت نشد. دوباره تلاش کنید؛ اگر ادامه داشت، بررسی کنید که سرور روشن باشد.",
+  "entities.toolkit.toolList.invalidSettings": "با تنظیمات ذخیره‌شدهٔ جعبه‌ابزار نمی‌توان ابزارهای آن را فهرست کرد. تنظیمات را بررسی کنید و جعبه‌ابزار را دوباره ذخیره کنید.",
+  "entities.toolkit.toolList.mcpUrlMissing": "این MCP نشانی URL سرور ندارد. نشانی را در پیکربندی اضافه و ذخیره کنید.",
+  "entities.toolkit.toolList.supportRef": "شمارهٔ پیگیری پشتیبانی: {{ref}}",
+  "entities.toolkit.toolList.unsupported": "کارگزار این استقرار نمی‌تواند ابزارهای این جعبه‌ابزار را فهرست کند.",
   "mcps.connection.loginFailed": "اتصال به سرور MCP ممکن نشد: {{message}}"
 }

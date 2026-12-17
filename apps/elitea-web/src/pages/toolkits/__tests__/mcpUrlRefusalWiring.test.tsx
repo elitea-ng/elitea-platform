@@ -21,7 +21,9 @@ import { CreateToolkit } from '../CreateToolkit';
 import { renderToolkitsRoute } from './testRouter';
 
 /** The sentence `settings_validation.go`'s `refuseMissingMCPURL` sends. */
-const MISSING_URL = 'Enter the URL of the MCP server.';
+const SERVER_SENTENCE = 'Enter the URL of the MCP server.';
+/** What the form shows for `missing_url`: the tool-list banner's sentence for the same condition (issue 3954). */
+const MISSING_URL = 'This MCP has no server URL. Add the URL in the configuration and save.';
 
 const MCP_SCHEMA = {
   title: 'mcp',
@@ -61,7 +63,7 @@ describe('issue 3950: a Remote MCP saved without a URL', () => {
           {
             error: 'the MCP needs a server URL',
             valid: false,
-            settings_errors: [{ loc: ['settings', 'url'], msg: MISSING_URL, type: 'value_error', code: 'missing_url' }],
+            settings_errors: [{ loc: ['settings', 'url'], msg: SERVER_SENTENCE, type: 'value_error', code: 'missing_url' }],
           },
           { status: 400 },
         );

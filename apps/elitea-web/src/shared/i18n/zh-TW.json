@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "儲存",
   "features.toolkits.testToolPane.resultJobId": "作業 ID：",
   "features.toolkits.testToolPane.resultOk": "該工具已執行並返回：",
+  "features.toolkits.testToolPane.clearResult": "清除結果",
+  "features.toolkits.testToolPane.runSummary": "{{tool}}（往返 {{seconds}} 秒）",
   "features.toolkits.testToolPane.resultTruncated": "結果過大，無法完整顯示。",
   "features.toolkits.testToolPane.running": "正在執行工具…",
   "pages.admin.platformModels.field.credentialRequired": "必填。沒有提供方的模型無法通過准入，因此會被列在此處，但不會為任何人提供服務。",
@@ -5271,5 +5273,13 @@
   "deepwiki.slots.free": "{{total}} 個產生槽位中有 {{free}} 個空閒",
   "deepwiki.generation.pages": "{{done}} / {{total}} 頁",
   "deepwiki.generation.stopped": "已停止產生",
+  "entities.toolkit.toolList.authorizationFailed": "工具包的憑證遭拒，無法列出工具。請檢查憑證或重新登入。",
+  "entities.toolkit.toolList.busy": "平台忙碌中，無法列出此工具包的工具。請稍後再試。",
+  "entities.toolkit.toolList.discoveryFailed": "無法列出工具：工具包的伺服器或執行所需的服務沒有回應。請檢查伺服器 URL 以及伺服器是否正在執行，然後再試一次。",
+  "entities.toolkit.toolList.discoveryTimeout": "未能及時列出工具。請再試一次；如果問題持續，請檢查伺服器是否正在執行。",
+  "entities.toolkit.toolList.invalidSettings": "無法使用工具包已儲存的設定列出其工具。請檢查設定並重新儲存工具包。",
+  "entities.toolkit.toolList.mcpUrlMissing": "此 MCP 沒有伺服器 URL。請在設定中新增 URL 並儲存。",
+  "entities.toolkit.toolList.supportRef": "支援參考編號：{{ref}}",
+  "entities.toolkit.toolList.unsupported": "此部署的 worker 無法列出此工具包的工具。",
   "mcps.connection.loginFailed": "無法連線到 MCP 伺服器：{{message}}"
 }

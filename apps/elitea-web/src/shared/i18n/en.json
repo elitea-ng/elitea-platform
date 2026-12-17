@@ -4225,6 +4225,8 @@
   "widgets.contextBudget.edit.save": "Save",
   "features.toolkits.testToolPane.resultJobId": "Job id:",
   "features.toolkits.testToolPane.resultOk": "The tool ran and returned:",
+  "features.toolkits.testToolPane.clearResult": "Clear the result",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s round trip)",
   "features.toolkits.testToolPane.resultTruncated": "The result was too large to show in full.",
   "features.toolkits.testToolPane.running": "Running the tool…",
   "pages.admin.platformModels.field.credentialRequired": "Required. A model with no provider fails admission, so it would be listed here and served to nobody.",
@@ -9700,5 +9702,13 @@
   "deepwiki.page.generationFailed": "This page could not be generated: {{reason}}",
   "deepwiki.page.generationFailedUnknown": "no reason was recorded",
   "deepwiki.generation.stopped": "Generation stopped",
+  "entities.toolkit.toolList.authorizationFailed": "The tools could not be listed because the toolkit's credentials were refused. Check them or log in again.",
+  "entities.toolkit.toolList.busy": "The platform is busy and could not list this toolkit's tools. Try again in a moment.",
+  "entities.toolkit.toolList.discoveryFailed": "The tools could not be listed: the toolkit's server, or a service the run needs, did not answer. Check the server URL and that the server is running, then try again.",
+  "entities.toolkit.toolList.discoveryTimeout": "The tools could not be listed in time. Try again; if it persists, check that the server is running.",
+  "entities.toolkit.toolList.invalidSettings": "The toolkit's saved settings could not be used to list its tools. Check the settings and save the toolkit again.",
+  "entities.toolkit.toolList.mcpUrlMissing": "This MCP has no server URL. Add the URL in the configuration and save.",
+  "entities.toolkit.toolList.supportRef": "Support reference: {{ref}}",
+  "entities.toolkit.toolList.unsupported": "This deployment's worker cannot list the tools of this toolkit.",
   "mcps.connection.loginFailed": "Could not connect to the MCP server: {{message}}"
 }

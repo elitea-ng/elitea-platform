@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Salvar",
   "features.toolkits.testToolPane.resultJobId": "ID do job:",
   "features.toolkits.testToolPane.resultOk": "A ferramenta foi executada e retornou:",
+  "features.toolkits.testToolPane.clearResult": "Limpar o resultado",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s de ida e volta)",
   "features.toolkits.testToolPane.resultTruncated": "O resultado era grande demais para ser exibido por inteiro.",
   "features.toolkits.testToolPane.running": "Executando a ferramenta…",
   "pages.admin.platformModels.field.credentialRequired": "Obrigatório. Um modelo sem provedor falha na admissão, então seria listado aqui e servido a ninguém.",
@@ -5271,5 +5273,13 @@
   "deepwiki.slots.free": "{{free}} de {{total}} slots de geração livres",
   "deepwiki.generation.pages": "{{done}} de {{total}} páginas",
   "deepwiki.generation.stopped": "Geração interrompida",
+  "entities.toolkit.toolList.authorizationFailed": "Não foi possível listar as ferramentas porque as credenciais do toolkit foram recusadas. Verifique-as ou entre novamente.",
+  "entities.toolkit.toolList.busy": "A plataforma está ocupada e não conseguiu listar as ferramentas deste toolkit. Tente novamente em instantes.",
+  "entities.toolkit.toolList.discoveryFailed": "Não foi possível listar as ferramentas: o servidor do toolkit, ou um serviço de que a execução precisa, não respondeu. Verifique a URL do servidor e se o servidor está em execução e tente novamente.",
+  "entities.toolkit.toolList.discoveryTimeout": "Não foi possível listar as ferramentas a tempo. Tente novamente; se persistir, verifique se o servidor está em execução.",
+  "entities.toolkit.toolList.invalidSettings": "As configurações salvas do toolkit não permitiram listar suas ferramentas. Verifique as configurações e salve o toolkit novamente.",
+  "entities.toolkit.toolList.mcpUrlMissing": "Este MCP não tem URL de servidor. Adicione a URL na configuração e salve.",
+  "entities.toolkit.toolList.supportRef": "Referência de suporte: {{ref}}",
+  "entities.toolkit.toolList.unsupported": "O worker desta implantação não consegue listar as ferramentas deste toolkit.",
   "mcps.connection.loginFailed": "Não foi possível conectar ao servidor MCP: {{message}}"
 }

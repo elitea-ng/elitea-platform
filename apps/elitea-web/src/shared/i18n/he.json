@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "שמירה",
   "features.toolkits.testToolPane.resultJobId": "מזהה עבודה:",
   "features.toolkits.testToolPane.resultOk": "הכלי רץ והחזיר:",
+  "features.toolkits.testToolPane.clearResult": "ניקוי התוצאה",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} שנ׳ הלוך ושוב)",
   "features.toolkits.testToolPane.resultTruncated": "התוצאה הייתה גדולה מדי להצגה מלאה.",
   "features.toolkits.testToolPane.running": "מריץ את הכלי…",
   "pages.admin.platformModels.field.credentialRequired": "חובה. מודל ללא ספק נכשל בקבלה, ולכן היה רשום כאן ולא מוגש לאיש.",
@@ -5271,5 +5273,13 @@
   "deepwiki.slots.free": "{{free}} מתוך {{total}} משבצות יצירה פנויות",
   "deepwiki.generation.pages": "{{done}} מתוך {{total}} דפים",
   "deepwiki.generation.stopped": "היצירה נעצרה",
+  "entities.toolkit.toolList.authorizationFailed": "לא ניתן היה להציג את רשימת הכלים כי פרטי הגישה של ערכת הכלים נדחו. בדקו אותם או התחברו מחדש.",
+  "entities.toolkit.toolList.busy": "הפלטפורמה עמוסה ולא הצליחה להציג את הכלים של ערכת הכלים הזו. נסו שוב בעוד רגע.",
+  "entities.toolkit.toolList.discoveryFailed": "לא ניתן היה להציג את רשימת הכלים: השרת של ערכת הכלים, או שירות שההרצה צריכה, לא ענה. בדקו את כתובת ה-URL של השרת ושהשרת פועל, ונסו שוב.",
+  "entities.toolkit.toolList.discoveryTimeout": "לא ניתן היה להציג את רשימת הכלים בזמן. נסו שוב; אם זה נמשך, בדקו שהשרת פועל.",
+  "entities.toolkit.toolList.invalidSettings": "לא ניתן היה להשתמש בהגדרות השמורות של ערכת הכלים כדי להציג את הכלים שלה. בדקו את ההגדרות ושמרו את ערכת הכלים שוב.",
+  "entities.toolkit.toolList.mcpUrlMissing": "ל-MCP הזה אין כתובת URL של שרת. הוסיפו את הכתובת בתצורה ושמרו.",
+  "entities.toolkit.toolList.supportRef": "מספר אסמכתה לתמיכה: {{ref}}",
+  "entities.toolkit.toolList.unsupported": "ה-worker של הפריסה הזו לא יכול להציג את הכלים של ערכת הכלים הזו.",
   "mcps.connection.loginFailed": "לא ניתן להתחבר לשרת ה-MCP: {{message}}"
 }

@@ -72,3 +72,46 @@ describe('useToolkitTools discovery-off classification', () => {
     expect(result.current.isDiscoveryDisabled).toBe(false);
   });
 });
+
+// Issue 3954: a read the server refused for a stated reason says what to fix,
+// in the client's own (translated) words, with the support reference.
+describe('useToolkitTools discovery failure', () => {
+  it('names a known reason in the client\'s words, with the support reference, and offers a retry', async () => {
+    server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, reason: 'discovery_failed', error: 'server words', support_ref: 'sr-0123456789abcdef' }, { status: 503 })));
+
+    const { result } = renderTools();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.failure?.message).toMatch(/^The tools could not be listed: the toolkit's server/);
+    expect(result.current.failure?.message).toContain('Support reference: sr-0123456789abcdef');
+    expect(result.current.failure?.retryable).toBe(true);
+    expect(result.current.isDiscoveryDisabled).toBe(false);
+  });
+
+  it('offers no retry where the saved settings must change first', async () => {
+    server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, reason: 'mcp_url_missing', error: 'x' }, { status: 422 })));
+
+    const { result } = renderTools();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.failure).toEqual({ message: 'This MCP has no server URL. Add the URL in the configuration and save.', retryable: false });
+  });
+
+  it('falls back to the server sentence for a reason it does not know', async () => {
+    server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, reason: 'something_new', error: 'The server says why.' }, { status: 422 })));
+
+    const { result } = renderTools();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.failure).toEqual({ message: 'The server says why.', retryable: true });
+  });
+
+  it('carries no failure for a server fault, which names no reason', async () => {
+    server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, error: 'Something went wrong.', support_ref: 'sr-1' }, { status: 500 })));
+
+    const { result } = renderTools();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.failure).toBeUndefined();
+  });
+});

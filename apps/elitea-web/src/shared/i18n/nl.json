@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Opslaan",
   "features.toolkits.testToolPane.resultJobId": "Job-ID:",
   "features.toolkits.testToolPane.resultOk": "De tool is uitgevoerd en gaf terug:",
+  "features.toolkits.testToolPane.clearResult": "Resultaat wissen",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s heen en terug)",
   "features.toolkits.testToolPane.resultTruncated": "Het resultaat was te groot om volledig te tonen.",
   "features.toolkits.testToolPane.running": "De tool uitvoeren…",
   "pages.admin.platformModels.field.credentialRequired": "Vereist. Een model zonder provider faalt bij toelating, dus het zou hier worden vermeld en aan niemand geserveerd.",
@@ -5271,5 +5273,13 @@
   "deepwiki.slots.free": "{{free}} van {{total}} generatieslots vrij",
   "deepwiki.generation.pages": "{{done}} van {{total}} pagina's",
   "deepwiki.generation.stopped": "Genereren gestopt",
+  "entities.toolkit.toolList.authorizationFailed": "De tools konden niet worden opgesomd omdat de inloggegevens van de toolkit zijn geweigerd. Controleer ze of meld u opnieuw aan.",
+  "entities.toolkit.toolList.busy": "Het platform is bezet en kon de tools van deze toolkit niet opsommen. Probeer het zo opnieuw.",
+  "entities.toolkit.toolList.discoveryFailed": "De tools konden niet worden opgesomd: de server van de toolkit, of een dienst die de uitvoering nodig heeft, antwoordde niet. Controleer de server-URL en of de server draait, en probeer het opnieuw.",
+  "entities.toolkit.toolList.discoveryTimeout": "De tools konden niet op tijd worden opgesomd. Probeer het opnieuw; blijft het zo, controleer dan of de server draait.",
+  "entities.toolkit.toolList.invalidSettings": "Met de opgeslagen instellingen van de toolkit konden de tools niet worden opgesomd. Controleer de instellingen en sla de toolkit opnieuw op.",
+  "entities.toolkit.toolList.mcpUrlMissing": "Deze MCP heeft geen server-URL. Voeg de URL toe in de configuratie en sla op.",
+  "entities.toolkit.toolList.supportRef": "Ondersteuningsreferentie: {{ref}}",
+  "entities.toolkit.toolList.unsupported": "De worker van deze installatie kan de tools van deze toolkit niet opsommen.",
   "mcps.connection.loginFailed": "Kan geen verbinding maken met de MCP-server: {{message}}"
 }

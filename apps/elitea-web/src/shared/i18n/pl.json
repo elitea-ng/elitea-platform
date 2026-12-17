@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Zapisz",
   "features.toolkits.testToolPane.resultJobId": "ID zadania:",
   "features.toolkits.testToolPane.resultOk": "Narzędzie zostało uruchomione i zwróciło:",
+  "features.toolkits.testToolPane.clearResult": "Wyczyść wynik",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s w obie strony)",
   "features.toolkits.testToolPane.resultTruncated": "Wynik był zbyt duży, aby pokazać go w całości.",
   "features.toolkits.testToolPane.running": "Uruchamianie narzędzia…",
   "pages.admin.platformModels.field.credentialRequired": "Wymagane. Model bez dostawcy nie przechodzi dopuszczenia, więc byłby tu wymieniony i nikomu nie obsługiwany.",
@@ -5271,5 +5273,13 @@
   "deepwiki.slots.free": "Wolne sloty generowania: {{free}} z {{total}}",
   "deepwiki.generation.pages": "{{done}} z {{total}} stron",
   "deepwiki.generation.stopped": "Generowanie zatrzymane",
+  "entities.toolkit.toolList.authorizationFailed": "Nie udało się wyświetlić narzędzi, ponieważ dane uwierzytelniające zestawu narzędzi zostały odrzucone. Sprawdź je lub zaloguj się ponownie.",
+  "entities.toolkit.toolList.busy": "Platforma jest zajęta i nie mogła wyświetlić narzędzi tego zestawu. Spróbuj ponownie za chwilę.",
+  "entities.toolkit.toolList.discoveryFailed": "Nie udało się wyświetlić narzędzi: serwer zestawu narzędzi lub usługa potrzebna do uruchomienia nie odpowiedziała. Sprawdź adres URL serwera i czy serwer działa, a następnie spróbuj ponownie.",
+  "entities.toolkit.toolList.discoveryTimeout": "Nie udało się wyświetlić narzędzi na czas. Spróbuj ponownie; jeśli problem się powtarza, sprawdź, czy serwer działa.",
+  "entities.toolkit.toolList.invalidSettings": "Zapisane ustawienia zestawu narzędzi nie pozwoliły wyświetlić jego narzędzi. Sprawdź ustawienia i zapisz zestaw ponownie.",
+  "entities.toolkit.toolList.mcpUrlMissing": "Ten MCP nie ma adresu URL serwera. Dodaj adres URL w konfiguracji i zapisz.",
+  "entities.toolkit.toolList.supportRef": "Numer referencyjny wsparcia: {{ref}}",
+  "entities.toolkit.toolList.unsupported": "Worker tego wdrożenia nie może wyświetlić narzędzi tego zestawu.",
   "mcps.connection.loginFailed": "Nie można połączyć się z serwerem MCP: {{message}}"
 }

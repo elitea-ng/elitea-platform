@@ -15,6 +15,11 @@
  * wrong", which is the difference between a fixable configuration and a
  * mystery.
  *
+ * Issue 3955 (v1 parity): a settled run is headed by the tool's name and how
+ * long it took, and one click clears it. A result that is one string wrapped
+ * in an object (an MCP tool answers `{"output": "…"}`) is shown as that
+ * string, so its line breaks read as line breaks and not as `\n`.
+ *
  * The timeout branch keeps the JOB ID. A bounded wait that expired is not a
  * failed run — the run is still going, server-side — and the id is the only
  * handle anyone has on it afterwards.
@@ -23,6 +28,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
@@ -35,9 +41,20 @@ import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 
 import type { TestToolkitToolOutcome } from '../../api/toolkitTestRun';
 
+/** The run an outcome answers: the tool that was called and how long the call took. */
+export interface TestToolRunSummary {
+  readonly toolName: string;
+  /** The round trip of the request this page made, admission and queueing included; absent for a result read by polling. */
+  readonly durationMs?: number | undefined;
+}
+
 export interface TestToolResultPanelProps {
   readonly outcome: TestToolkitToolOutcome | undefined;
   readonly isRunning: boolean;
+  /** The settled run's tool and duration; absent for an outcome recovered after a reload. */
+  readonly run?: TestToolRunSummary | undefined;
+  /** Clears the result. Absent: no clear button. */
+  readonly onClear?: (() => void) | undefined;
 }
 
 /**
@@ -51,6 +68,8 @@ export interface TestToolResultPanelProps {
 function formatToolResult(result: unknown): string {
   if (typeof result === 'string') return result;
   if (result === undefined) return '';
+  const wrapped = singleStringField(result);
+  if (wrapped !== undefined) return wrapped;
   try {
     const text = JSON.stringify(result, null, 2);
     // `JSON.stringify` answers `undefined` (not a string) for a function or a
@@ -63,6 +82,58 @@ function formatToolResult(result: unknown): string {
     // non-JSON value has to be rendered some other way.
     return Object.prototype.toString.call(result);
   }
+}
+
+/** The keys a tool wraps its text answer in; any other single field is data and stays JSON. */
+const TEXT_WRAPPER_KEYS: ReadonlySet<string> = new Set(['output', 'result', 'content', 'text']);
+
+/** The string of an object whose only field is a text wrapper (`{"output": "…"}`), else `undefined`. */
+function singleStringField(result: unknown): string | undefined {
+  if (typeof result !== 'object' || result === null || Array.isArray(result)) return undefined;
+  const entries = Object.entries(result);
+  if (entries.length !== 1) return undefined;
+  const [key, value] = entries[0] as [string, unknown];
+  return TEXT_WRAPPER_KEYS.has(key) && typeof value === 'string' ? value : undefined;
+}
+
+/** "resolve-library-id (3.86 s round trip)": the tool and, when this page timed it, the request's round trip. */
+function runSummaryText(run: TestToolRunSummary): string {
+  if (run.durationMs === undefined) return run.toolName;
+  const seconds = (run.durationMs / 1000).toFixed(2);
+  return t('features.toolkits.testToolPane.runSummary', '{{tool}} ({{seconds}} s round trip)', { tool: run.toolName, seconds });
+}
+
+function RunSummary({ run, onClear }: { readonly run: TestToolRunSummary | undefined; readonly onClear: (() => void) | undefined }): ReactNode {
+  if (run === undefined && onClear === undefined) return null;
+  const clearLabel = t('features.toolkits.testToolPane.clearResult', 'Clear the result');
+  return (
+    <Box sx={okHeaderSx}>
+      {run !== undefined && (
+        <Typography
+          variant="labelMedium"
+          data-testid="test-tool-result-summary"
+        >
+          {runSummaryText(run)}
+        </Typography>
+      )}
+      {onClear !== undefined && (
+        <Tooltip
+          title={clearLabel}
+          placement="top"
+        >
+          <IconButton
+            aria-label={clearLabel}
+            size="small"
+            onClick={onClear}
+            sx={clearButtonSx}
+            data-testid="test-tool-result-clear"
+          >
+            <DeleteSweepOutlinedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
+    </Box>
+  );
 }
 
 /** The one `status` string each outcome carries, for the DOM and for a journey to read. */
@@ -189,7 +260,7 @@ function IndexStartedBody({ taskId, busy }: { readonly taskId: string; readonly 
   );
 }
 
-export function TestToolResultPanel({ outcome, isRunning }: TestToolResultPanelProps): ReactNode {
+export function TestToolResultPanel({ outcome, isRunning, run, onClear }: TestToolResultPanelProps): ReactNode {
   if (isRunning) {
     return (
       <Box
@@ -213,6 +284,10 @@ export function TestToolResultPanel({ outcome, isRunning }: TestToolResultPanelP
       // the platform already gives that meaning to.
       component="output"
     >
+      <RunSummary
+        run={run}
+        onClear={onClear}
+      />
       {outcome.kind === 'indexStarted' || outcome.kind === 'indexBusy' ? <IndexStartedBody taskId={outcome.taskId} busy={outcome.kind === 'indexBusy'} /> : <OutcomeBody outcome={outcome} />}
     </Box>
   );
@@ -231,6 +306,7 @@ const containerSx: SxProps<Theme> = (theme) => ({
 
 const okHeaderSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 };
 const copyRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5 };
+const clearButtonSx: SxProps<Theme> = { marginLeft: 'auto' };
 
 const payloadSx: SxProps<Theme> = (theme) => ({
   margin: 0,

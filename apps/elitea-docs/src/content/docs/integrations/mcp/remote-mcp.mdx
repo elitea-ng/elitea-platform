@@ -19,7 +19,7 @@ In the left navigation, open **Toolkits**, then select **New**, and choose **Rem
 <Step title="Enter the server URL">
 Enter the remote server's streamable HTTP endpoint (usually ending in `/mcp`) and save. A same-origin redirect, such as `/mcp` to `/mcp/`, is followed; a redirect to another host is not.
 
-The URL is required. **Save** stays available on the empty form, so you can see what is missing: a save with no URL creates nothing and shows **Enter the URL of the MCP server.** under **URL**.
+The URL is required. **Save** stays available on the empty form, so you can see what is missing: a save with no URL creates nothing and shows **This MCP has no server URL. Add the URL in the configuration and save.** under **URL**. An MCP saved without a URL before this check shows the same sentence above the form, in place of its tool list.
 
 The form starts with the values a save stores: **Timeout** 300 seconds (1 to 3600), **Enable Caching** on, **Cache TTL** 300 seconds (60 to 3600) and **Verify TLS Certificates** on. Hover the info icon beside a field for what it does.
 </Step>
@@ -27,7 +27,7 @@ The form starts with the values a save stores: **Timeout** 300 seconds (1 to 360
 If the server requires OAuth, Elitea opens an authorization dialog — automatically, either now or the first time an agent tries to call one of its tools. Servers that support Dynamic Client Registration need nothing from you beyond clicking **Authorize**; a server that doesn't asks for a **Client ID** and **Client Secret** first. The flow uses PKCE or OIDC depending on what the server advertises, and you can choose to remember the credentials for the session.
 </Step>
 <Step title="Sync tools">
-Once authorized, Elitea calls the remote server's `tools/list` and shows the tools it offers. Attach the toolkit to an agent or pipeline the same way as any other toolkit.
+Once authorized, Elitea calls the remote server's `tools/list` and shows the tools it offers. Attach the toolkit to an agent or pipeline the same way as any other toolkit. A saved Remote MCP lists its tools when you open its page; select **Load Tools** to read them again.
 </Step>
 </Steps>
 
@@ -41,6 +41,20 @@ Remote MCP is a built-in Elitea type, not part of the toolkit catalogue. The wor
 
 <Note>
 The deprecated HTTP+SSE transport is not supported. A URL ending in `/sse` that the server refuses (many providers have retired these endpoints) fails with a message naming the endpoint and suggesting its `/mcp` replacement; point the toolkit at that `/mcp` URL instead.
+</Note>
+
+<Note>
+When the tools cannot be loaded, the message says what to check:
+
+- **The MCP server could not be reached from this deployment**: the host name does not resolve, or the host or port is one this deployment does not connect to (a private or internal address, or a port it does not open). Check the host name and port in the URL.
+- **The server refused the connection**: nothing listens on that port. Check the port and that the server is running.
+- **The secure connection failed**: the server's TLS certificate is not trusted or does not match the host name.
+- **The MCP server did not answer with TLS**: the URL starts with `https` but its port serves plain HTTP. Check the scheme and the port.
+- **The server did not answer within N seconds**: the server is slow or unreachable; check it, or raise **Timeout**.
+- **HTTP 404**: there is no MCP endpoint at that path; it usually ends in `/mcp`. Other HTTP statuses are named too, for example 403 for refused credentials.
+- **This MCP has no server URL**: add the URL and save.
+
+When the page reads the tool list of a saved MCP and the MCP's server cannot be reached, the banner above the form and the **Test Settings** tool picker show the same kind of sentence, with **Retry**. An MCP with no server URL says so and offers no **Retry**: add the URL and save. The message ends with a support reference to give an administrator when the cause is on the platform's side.
 </Note>
 
 <Note>

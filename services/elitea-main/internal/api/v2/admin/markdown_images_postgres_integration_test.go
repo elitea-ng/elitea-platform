@@ -63,7 +63,8 @@ func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 		t.Fatalf("a refused save wrote events %q", events)
 	}
 
-	// Switching on narrows: one event, no weakening mark.
+	// The first save of a host widens: a section never saved is allowlist
+	// with no host (issue 3938), so a listed host is new coverage.
 	if code := save(map[string]any{"mode": "allowlist", "hosts": []any{"images.example.com"}}); code != http.StatusOK {
 		t.Fatalf("switch on: status %d", code)
 	}
@@ -81,7 +82,7 @@ func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 		t.Fatalf("switch off: status %d", code)
 	}
 	want := []string{
-		"user:7 key:hosts,key:mode,mode:allowlist",
+		"user:7 key:hosts,key:mode,mode:allowlist,control_disabled:markdown_images_widened",
 		"user:7 key:hosts,mode:allowlist,control_disabled:markdown_images_widened",
 		"user:7 key:hosts,mode:allowlist",
 		"user:7 key:mode,mode:open,control_disabled:markdown_images_widened",
