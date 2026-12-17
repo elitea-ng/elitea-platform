@@ -175,9 +175,6 @@ func sourcesError(err error) (int, string) {
 	case errors.Is(err, material.ErrEgressRefused):
 		return http.StatusForbidden,
 			"This deployment may not clone from that repository host."
-	case errors.Is(err, material.ErrModelNotAvailable):
-		return http.StatusBadRequest,
-			"Model not available: the chosen llm_model is not in this project's model catalogue."
 	case errors.Is(err, material.ErrSourceRefused), errors.Is(err, material.ErrRejected):
 		return http.StatusBadRequest,
 			"The invocation named a source this facade cannot expand."

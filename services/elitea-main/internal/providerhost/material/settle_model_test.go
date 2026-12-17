@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -208,5 +210,19 @@ func TestTheCarriedCatalogueChecksTheChosenModel(t *testing.T) {
 	body := `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"llm_model":"chosen"}}`
 	if _, _, err := rewrite(context.Background(), strings.NewReader(body), 7, 3); !errors.Is(err, ErrSourceUnavailable) {
 		t.Fatalf("err = %v, want ErrSourceUnavailable", err)
+	}
+}
+
+// Every facade answers a refused model alike: the shared mapping runs before
+// the facade's own, which still maps everything else.
+func TestTheSharedStatusMapsARefusedModelBeforeTheFacade(t *testing.T) {
+	own := func(error) (int, string) { return http.StatusServiceUnavailable, "own" }
+	refused := fmt.Errorf("%w: %q", ErrModelNotAvailable, "elsewhere")
+	if status, message := Status(refused, own); status != http.StatusBadRequest ||
+		!strings.HasPrefix(message, "Model not available") {
+		t.Fatalf("refused model = (%d, %q)", status, message)
+	}
+	if status, message := Status(ErrRejected, own); status != http.StatusServiceUnavailable || message != "own" {
+		t.Fatalf("other error = (%d, %q), want the facade's own", status, message)
 	}
 }

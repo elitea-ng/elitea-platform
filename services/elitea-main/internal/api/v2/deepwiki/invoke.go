@@ -149,9 +149,6 @@ func invokeError(err error) (int, string) {
 	case errors.Is(err, ErrToolkitNotResolvable):
 		return http.StatusBadRequest,
 			"The requested code toolkit is not a repository configuration in this project."
-	case errors.Is(err, material.ErrModelNotAvailable):
-		return http.StatusBadRequest,
-			"Model not available: the chosen llm_model is not in this project's model catalogue."
 	case errors.Is(err, ErrInvokeRejected):
 		return http.StatusBadRequest, "The invocation request could not be read."
 	default:
