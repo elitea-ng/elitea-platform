@@ -1,9 +1,13 @@
+import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
+
 import { getAgentDisabledReason } from './agentNesting.helpers';
 import { getAttachmentRefName, isApplicationTool } from './pipelineToolUsage.helpers';
+import { PICKER_KINDS } from './toolPicker.constants';
 import type {
   ApplicationListRow,
   GetToolkitNameFn,
   PickerItem,
+  PickerKind,
   PickerToolEntry,
   ToolkitListRow,
 } from './toolPicker.types';
@@ -93,6 +97,41 @@ export function buildToolkitPickerItems({
     });
 
   return [...pinned, ...listed];
+}
+
+/**
+ * #3998 (the pipeline half of #3982): a toolkit or MCP whose TYPE the agent
+ * worker cannot run is listed disabled with the type catalogue's reason, so a
+ * node cannot bind it and have the run skip it. The catalogue is the server's
+ * one answer (`shared/lib/toolkitTypeAvailability.ts`); nothing here names a
+ * type, so a type the worker snapshot learns loses the mark on its own.
+ *
+ * `isKept` leaves a row selectable (the multi-picker's toggle takes a picked
+ * one off). A row already disabled keeps its own reason.
+ */
+export function markUnavailableToolkitItems<TItem extends PickerItem<PickerToolEntry | ToolkitListRow>>(
+  items: readonly TItem[],
+  toolkitTypeSchemas: Readonly<Record<string, unknown>> | undefined,
+  isKept: (item: TItem) => boolean = () => false,
+): TItem[] {
+  return items.map((item) => {
+    if (item.disabledReason !== '' || isKept(item)) return item;
+    const reason = toolkitTypeUnavailableReason(toolkitTypeSchemas, item.source.type);
+    return reason === undefined ? item : { ...item, disabledReason: reason };
+  });
+}
+
+/**
+ * #3998: why the agent worker will skip a pipeline attachment, for the banner on its card, or
+ * `undefined` when it will run. An agent or pipeline attachment has no toolkit type to ask about.
+ */
+export function attachmentUnavailableReason(
+  toolkitTypeSchemas: Readonly<Record<string, unknown>> | undefined,
+  kind: PickerKind,
+  toolkitType: string | undefined,
+): string | undefined {
+  if (kind === PICKER_KINDS.agent || kind === PICKER_KINDS.pipeline) return undefined;
+  return toolkitTypeUnavailableReason(toolkitTypeSchemas, toolkitType);
 }
 
 export interface BuildApplicationPickerItemsParams {

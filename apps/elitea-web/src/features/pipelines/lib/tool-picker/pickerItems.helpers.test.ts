@@ -5,8 +5,10 @@ import {
   DUPLICATE_APPLICATION_NAME_REASON,
   DUPLICATE_NAME_REASON,
   INTERRUPT_REASON,
+  attachmentUnavailableReason,
   buildApplicationPickerItems,
   buildToolkitPickerItems,
+  markUnavailableToolkitItems,
 } from './pickerItems.helpers';
 
 describe('pickerItems.helpers', () => {
@@ -81,6 +83,42 @@ describe('pickerItems.helpers', () => {
       expect(items[3]?.disabledReason).toBe(INTERRUPT_REASON('InterruptPipe'));
       expect(items[4]?.disabledReason).toBe(DUPLICATE_APPLICATION_NAME_REASON('PinnedAgent'));
       expect(items[5]?.disabledReason).toBe('');
+    });
+  });
+
+  // Issue 3998: the type catalogue's worker verdict, applied to pipeline picker rows.
+  describe('markUnavailableToolkitItems / attachmentUnavailableReason', () => {
+    const catalogue = {
+      wikis_query: { metadata: { hidden: true, unavailable: true, unavailable_reason: 'Not on this worker.' } },
+      github: { metadata: { label: 'GitHub' } },
+    };
+    const items = buildToolkitPickerItems({
+      rows: [
+        { id: 1, type: 'wikis_query', name: 'Docs wiki', toolkit_name: 'docs' },
+        { id: 2, type: 'github', name: 'Repo', toolkit_name: 'repo' },
+        { id: 3, type: 'wikis_query', name: 'Dup', toolkit_name: 'repo' },
+      ],
+    });
+
+    it('disables a row whose type is unavailable, keeps another reason, and leaves a kept row alone', () => {
+      expect(markUnavailableToolkitItems(items, catalogue).map((item) => item.disabledReason)).toEqual([
+        'Not on this worker.',
+        '',
+        DUPLICATE_NAME_REASON('repo'),
+      ]);
+      expect(markUnavailableToolkitItems(items, catalogue, (item) => item.id === 1)[0]?.disabledReason).toBe('');
+    });
+
+    it('marks nothing before the catalogue answers', () => {
+      expect(markUnavailableToolkitItems(items, undefined).map((item) => item.disabledReason)).toEqual(['', '', DUPLICATE_NAME_REASON('repo')]);
+    });
+
+    it('gives a toolkit or MCP attachment the reason, never an agent or pipeline', () => {
+      expect(attachmentUnavailableReason(catalogue, 'toolkit', 'wikis_query')).toBe('Not on this worker.');
+      expect(attachmentUnavailableReason(catalogue, 'mcp', 'wikis_query')).toBe('Not on this worker.');
+      expect(attachmentUnavailableReason(catalogue, 'toolkit', 'github')).toBeUndefined();
+      expect(attachmentUnavailableReason(catalogue, 'agent', 'wikis_query')).toBeUndefined();
+      expect(attachmentUnavailableReason(catalogue, 'pipeline', 'wikis_query')).toBeUndefined();
     });
   });
 });

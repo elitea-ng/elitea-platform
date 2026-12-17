@@ -8,7 +8,7 @@ import { FlowEditorContext } from '../../lib/flow-editor/flowEditorContext';
 import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetToolkitNameFromSchema';
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
-import { buildToolkitPickerItems } from '../../lib/tool-picker/pickerItems.helpers';
+import { buildToolkitPickerItems, markUnavailableToolkitItems } from '../../lib/tool-picker/pickerItems.helpers';
 import {
   collectToolReferences,
   getAttachmentRefName,
@@ -153,8 +153,9 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
     [yamlJsonObject],
   );
 
+  // #3998: a toolkit whose type the agent worker cannot run is listed disabled with the reason.
   const items = useMemo(
-    () =>
+    () => markUnavailableToolkitItems(
       attachedOnly
         ? buildAttachedToolkitPickerItems({
             attachedTools,
@@ -171,7 +172,9 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
             getToolkitName: getToolkitNameFromSchema,
             getLabel: getToolkitDisplayName,
           }),
-    [attachedOnly, attachedTools, getToolkitNameFromSchema, list.rows, search, usedNames],
+      toolkitTypeSchemas,
+    ),
+    [attachedOnly, attachedTools, getToolkitNameFromSchema, list.rows, search, toolkitTypeSchemas, usedNames],
   );
 
   const selectedTool = useMemo(

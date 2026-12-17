@@ -11,7 +11,7 @@ import { FlowEditorContext } from '../../lib/flow-editor/flowEditorContext';
 import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetToolkitNameFromSchema';
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
-import { buildToolkitPickerItems } from '../../lib/tool-picker/pickerItems.helpers';
+import { buildToolkitPickerItems, markUnavailableToolkitItems } from '../../lib/tool-picker/pickerItems.helpers';
 import {
   collectToolReferences,
   getReferencedNames,
@@ -41,6 +41,8 @@ import { PickerTrigger } from './PickerTrigger';
 
 const CREATE_TOOLKIT_ROUTE = '/toolkits/create';
 const CREATE_MCP_ROUTE = '/mcps/create';
+/** A stable empty selection, so a picker with no value does not rebuild its rows every render. */
+const NO_VALUE: readonly string[] = [];
 
 const chipSx: SxProps<Theme> = (theme: Theme) => ({
   maxWidth: '100%',
@@ -162,7 +164,7 @@ function resolveMultiContext(
 export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPicker({
   label,
   tooltip,
-  value = [],
+  value = NO_VALUE,
   onAdd,
   onRemove,
   onClear,
@@ -200,8 +202,11 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
       const filteredAttached = (attachedTools ?? []).filter(
         (tool) => !isApplicationTool(tool) && isMcpAttachment(tool) === mcp,
       );
+      // #3998: a toolkit whose type the agent worker cannot run is listed disabled with the
+      // reason; one the node already picked stays toggleable, so it can be taken off.
+      const isPicked = (item: PickerItem<PickerToolEntry | ToolkitListRow>) => value.includes(item.name);
       if (attachedOnly) {
-        return buildAttachedToolkitPickerItems({
+        const attached = buildAttachedToolkitPickerItems({
           attachedTools: filteredAttached,
           usedNames,
           query: search,
@@ -209,8 +214,9 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
           getLabel: getToolkitDisplayName,
           mcp,
         });
+        return markUnavailableToolkitItems(attached, toolkitTypeSchemas, isPicked);
       }
-      return buildToolkitPickerItems({
+      const listed = buildToolkitPickerItems({
         rows,
         attachedTools: filteredAttached,
         usedNames,
@@ -218,8 +224,9 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
         getToolkitName: getToolkitNameFromSchema,
         getLabel: getToolkitDisplayName,
       }).map((item) => ({ ...item, mcp }));
+      return markUnavailableToolkitItems(listed, toolkitTypeSchemas, isPicked);
     },
-    [attachedOnly, attachedTools, getToolkitNameFromSchema, search, usedNames],
+    [attachedOnly, attachedTools, getToolkitNameFromSchema, search, toolkitTypeSchemas, usedNames, value],
   );
 
   const groups = useMemo<PickerGroup<PickerItem<PickerToolEntry | ToolkitListRow>>[]>(
