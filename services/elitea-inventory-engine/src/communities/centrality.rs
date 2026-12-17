@@ -4,7 +4,10 @@
 //!
 //! Every measure is computed on the WHOLE graph, once (Python's "pre-compute
 //! global centrality arrays once"); a community's centroids read their
-//! members' entries.
+//! members' entries. Betweenness is exact in every connected component of
+//! up to [`BETWEENNESS_PIVOTS`] vertices and estimated from that many
+//! sources in a larger one (#3980): exact Brandes grows as `V·E` and took
+//! over an hour on a 54k-entity graph.
 //!
 //! igraph semantics kept, because they change the numbers:
 //!
@@ -43,6 +46,22 @@ const PAGERANK_MAX_ITERATIONS: usize = 10_000;
 /// igraph's `IGRAPH_SHORTEST_PATH_EPSILON`: two path lengths this close
 /// (relatively) are equal.
 const PATH_EPSILON: f64 = 1e-10;
+
+/// Shortest-path sources per connected component above which betweenness
+/// is estimated rather than exact ([`Undirected::betweenness_from`]).
+pub(crate) const BETWEENNESS_PIVOTS: usize = 256;
+
+/// Betweenness scores, and the work spent on them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Betweenness {
+    /// By vertex.
+    pub(crate) scores: Vec<f64>,
+    /// Shortest-path sources walked.
+    pub(crate) sources: usize,
+    /// Heap pops plus incidence entries scanned: the work, which a test
+    /// bounds ([`BETWEENNESS_PIVOTS`] `· (V + 2E)` and change).
+    pub(crate) steps: u64,
+}
 
 /// An undirected weighted multigraph on vertices `0..vertices`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -120,8 +139,31 @@ impl Undirected {
 
     /// `Graph.betweenness(weights=[1 / w for each edge])` (Brandes over
     /// Dijkstra), with a non-positive weight read as length 1 as Python
-    /// does.
+    /// does; estimated from [`BETWEENNESS_PIVOTS`] sources in a connected
+    /// component larger than that ([`Self::betweenness_from`]).
     pub(crate) fn betweenness(&self) -> Vec<f64> {
+        self.betweenness_from(BETWEENNESS_PIVOTS).scores
+    }
+
+    /// Betweenness with at most `pivots` shortest-path sources per
+    /// connected component (#3980).
+    ///
+    /// A component of `pivots` vertices or fewer is computed exactly, every
+    /// vertex a source, in vertex order: the numbers are igraph's, to the
+    /// bit (each vertex sums the same contributions in the same order as a
+    /// pass over every source would). A larger component takes `pivots`
+    /// sources spread evenly over its vertices (in vertex order, so a
+    /// re-run of the same graph picks the same ones) and scales their sum
+    /// by `size / pivots`: Brandes and Pich's estimator, unbiased for the
+    /// exact value. Exact Brandes is `O(V·E log V)`: on a 54k-entity graph
+    /// it ran for over an hour and grew with every source added, while
+    /// betweenness is only a fifth of a centroid's score, compared within
+    /// its community. Here the work is at most `pivots · (V + 2E)` heap
+    /// steps: linear in the graph.
+    ///
+    /// Each source resets only the vertices it reached, not every vertex
+    /// of the graph (the `O(V²)` floor of the plain loop).
+    pub(crate) fn betweenness_from(&self, pivots: usize) -> Betweenness {
         let n = self.vertices;
         let mut adjacency: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
         for &(u, v, weight) in &self.edges {
@@ -134,72 +176,98 @@ impl Undirected {
             adjacency[v].push((u, length));
         }
         let mut score = vec![0.0; n];
+        let mut steps = 0_u64;
+        let mut sources = 0_usize;
         let mut distance = vec![f64::INFINITY; n];
         let mut paths = vec![0.0_f64; n];
         let mut predecessors: Vec<Vec<usize>> = vec![Vec::new(); n];
         let mut settled = vec![false; n];
         let mut dependency = vec![0.0_f64; n];
         let mut order = Vec::with_capacity(n);
-        for source in 0..n {
-            distance.fill(f64::INFINITY);
-            paths.fill(0.0);
-            settled.fill(false);
-            dependency.fill(0.0);
-            for list in &mut predecessors {
-                list.clear();
-            }
-            order.clear();
-            distance[source] = 0.0;
-            paths[source] = 1.0;
-            let mut queue = BinaryHeap::new();
-            queue.push(Pending {
-                distance: 0.0,
-                vertex: source,
-            });
-            while let Some(Pending { vertex, .. }) = queue.pop() {
-                if settled[vertex] {
-                    continue;
-                }
-                settled[vertex] = true;
-                order.push(vertex);
-                for &(other, length) in &adjacency[vertex] {
-                    if settled[other] {
+        for component in components(&adjacency) {
+            let size = component.len();
+            let (chosen, scale): (Vec<usize>, f64) = if size <= pivots.max(1) {
+                (component, 1.0)
+            } else {
+                let pivots = pivots.max(1);
+                let count = |value: usize| f64::from(u32::try_from(value).unwrap_or(u32::MAX));
+                let scale = count(size) / count(pivots);
+                (
+                    (0..pivots)
+                        .map(|step| component[step * size / pivots])
+                        .collect(),
+                    scale,
+                )
+            };
+            for source in chosen {
+                sources += 1;
+                distance[source] = 0.0;
+                paths[source] = 1.0;
+                let mut queue = BinaryHeap::new();
+                queue.push(Pending {
+                    distance: 0.0,
+                    vertex: source,
+                });
+                while let Some(Pending { vertex, .. }) = queue.pop() {
+                    steps += 1;
+                    if settled[vertex] {
                         continue;
                     }
-                    let candidate = distance[vertex] + length;
-                    match compare(candidate, distance[other]) {
-                        Ordering::Less => {
-                            distance[other] = candidate;
-                            paths[other] = paths[vertex];
-                            predecessors[other].clear();
-                            predecessors[other].push(vertex);
-                            queue.push(Pending {
-                                distance: candidate,
-                                vertex: other,
-                            });
+                    settled[vertex] = true;
+                    order.push(vertex);
+                    for &(other, length) in &adjacency[vertex] {
+                        steps += 1;
+                        if settled[other] {
+                            continue;
                         }
-                        Ordering::Equal => {
-                            paths[other] += paths[vertex];
-                            predecessors[other].push(vertex);
+                        let candidate = distance[vertex] + length;
+                        match compare(candidate, distance[other]) {
+                            Ordering::Less => {
+                                distance[other] = candidate;
+                                paths[other] = paths[vertex];
+                                predecessors[other].clear();
+                                predecessors[other].push(vertex);
+                                queue.push(Pending {
+                                    distance: candidate,
+                                    vertex: other,
+                                });
+                            }
+                            Ordering::Equal => {
+                                paths[other] += paths[vertex];
+                                predecessors[other].push(vertex);
+                            }
+                            Ordering::Greater => {}
                         }
-                        Ordering::Greater => {}
                     }
                 }
-            }
-            for &vertex in order.iter().rev() {
-                for &predecessor in &predecessors[vertex] {
-                    dependency[predecessor] +=
-                        paths[predecessor] / paths[vertex] * (1.0 + dependency[vertex]);
+                for &vertex in order.iter().rev() {
+                    for &predecessor in &predecessors[vertex] {
+                        dependency[predecessor] +=
+                            paths[predecessor] / paths[vertex] * (1.0 + dependency[vertex]);
+                    }
+                    if vertex != source {
+                        score[vertex] += dependency[vertex] * scale;
+                    }
                 }
-                if vertex != source {
-                    score[vertex] += dependency[vertex];
+                // Every vertex the source reached was settled: reset those.
+                for &vertex in &order {
+                    distance[vertex] = f64::INFINITY;
+                    paths[vertex] = 0.0;
+                    settled[vertex] = false;
+                    dependency[vertex] = 0.0;
+                    predecessors[vertex].clear();
                 }
+                order.clear();
             }
         }
         for value in &mut score {
             *value /= 2.0;
         }
-        score
+        Betweenness {
+            scores: score,
+            sources,
+            steps,
+        }
     }
 
     /// `Graph.modularity(membership, weights="weight", resolution=γ)`:
@@ -229,6 +297,34 @@ impl Undirected {
         }
         modularity / (2.0 * total)
     }
+}
+
+/// The connected components of `adjacency`, each in vertex order, ordered
+/// by their first vertex.
+fn components(adjacency: &[Vec<(usize, f64)>]) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; adjacency.len()];
+    let mut components = Vec::new();
+    let mut stack = Vec::new();
+    for start in 0..adjacency.len() {
+        if seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        stack.push(start);
+        let mut component = Vec::new();
+        while let Some(vertex) = stack.pop() {
+            component.push(vertex);
+            for &(other, _) in &adjacency[vertex] {
+                if !seen[other] {
+                    seen[other] = true;
+                    stack.push(other);
+                }
+            }
+        }
+        component.sort_unstable();
+        components.push(component);
+    }
+    components
 }
 
 /// `igraph_cmp_epsilon`: `a` against `b`, equal within a relative epsilon.

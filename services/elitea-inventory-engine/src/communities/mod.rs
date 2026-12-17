@@ -37,7 +37,10 @@ mod labels;
 #[cfg(test)]
 mod tests;
 
-pub use labels::{label_and_summarize, label_and_summarize_with};
+pub use labels::{
+    ANSWERS_KEY, Labelled, label_and_summarize, label_and_summarize_reusing,
+    label_and_summarize_with,
+};
 
 use crate::graph::Graph;
 use centrality::Undirected;
@@ -45,7 +48,6 @@ use elitea_engine_core::pyvalue::py_str;
 use elitea_graph_algos::leiden::{LeidenRequest, partition};
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
 
 /// The Leiden seed. Python's igraph run was unseeded (igraph's global
 /// RNG); a fixed seed makes a re-run of the same graph the same.
@@ -272,6 +274,7 @@ pub fn detect(graph: &Graph, resolution: f64) -> Option<Value> {
     for (vertex, community) in membership.iter().enumerate() {
         groups[*community].push(vertex);
     }
+    let mut stats = stats(graph, &index, &membership, &groups);
     let mut communities = Map::new();
     for (number, members) in groups.iter().enumerate() {
         if members.is_empty() {
@@ -279,7 +282,7 @@ pub fn detect(graph: &Graph, resolution: f64) -> Option<Value> {
         }
         let member_ids: Vec<&str> = members.iter().map(|&vertex| ids[vertex]).collect();
         let centroids = centroids(graph, members, &member_ids, &measures);
-        let stats = stats(graph, &member_ids);
+        let stats = std::mem::take(&mut stats[number]);
         let types = dominant_types(graph, &member_ids);
         let layers = dominant_layers(graph, &member_ids);
         let label = auto_label(graph, &member_ids, &centroids, &types, &layers);
@@ -393,50 +396,66 @@ fn centroids(
         .collect()
 }
 
-/// `_compute_stats`: over the members' OUTGOING edges (an edge's own
-/// `weight` when it has one, else its relation type's), the share of
-/// weight that stays inside, and the internal edge density (directed).
+/// `_compute_stats` of every community (by number, as `groups`): over
+/// the members' OUTGOING edges (an edge's own `weight` when it has one,
+/// else its relation type's), the share of weight that stays inside, and
+/// the internal edge density (directed).
+///
+/// One pass over the edges for all communities (#3980): Python walked
+/// every edge once per community, `O(C·E)`. Each community still sums its
+/// edges in edge order, so the numbers are the same.
 #[allow(clippy::cast_precision_loss, reason = "edge and member counts")]
-fn stats(graph: &Graph, member_ids: &[&str]) -> Value {
-    let members: HashSet<&str> = member_ids.iter().copied().collect();
-    let size = members.len();
-    if size <= 1 {
-        return json!({"size": size, "density": 0.0, "cohesion": 0.0});
-    }
-    let mut internal_edges = 0_usize;
-    let mut internal_weight = 0.0;
-    let mut total_weight = 0.0;
+fn stats(
+    graph: &Graph,
+    index: &IndexMap<&str, usize>,
+    membership: &[usize],
+    groups: &[Vec<usize>],
+) -> Vec<Value> {
+    let community_of = |id: &str| index.get(id).map(|&vertex| membership[vertex]);
+    let mut internal_edges = vec![0_usize; groups.len()];
+    let mut internal_weight = vec![0.0_f64; groups.len()];
+    let mut total_weight = vec![0.0_f64; groups.len()];
     for (source, target, edge) in graph.edges() {
-        if !members.contains(source) {
+        let Some(community) = community_of(source) else {
             continue;
-        }
+        };
         let weight = edge
             .get("weight")
             .and_then(Value::as_f64)
             .unwrap_or_else(|| edge_weight(relation_of(edge)));
-        total_weight += weight;
-        if members.contains(target) {
-            internal_edges += 1;
-            internal_weight += weight;
+        total_weight[community] += weight;
+        if community_of(target) == Some(community) {
+            internal_edges[community] += 1;
+            internal_weight[community] += weight;
         }
     }
-    let possible = size * (size - 1);
-    let density = if possible > 0 {
-        internal_edges as f64 / possible as f64
-    } else {
-        0.0
-    };
-    let cohesion = if total_weight > 0.0 {
-        internal_weight / total_weight
-    } else {
-        0.0
-    };
-    json!({
-        "size": size,
-        "density": round4(density),
-        "cohesion": round4(cohesion),
-        "internal_edges": internal_edges,
-    })
+    groups
+        .iter()
+        .enumerate()
+        .map(|(community, members)| {
+            let size = members.len();
+            if size <= 1 {
+                return json!({"size": size, "density": 0.0, "cohesion": 0.0});
+            }
+            let possible = size * (size - 1);
+            let density = if possible > 0 {
+                internal_edges[community] as f64 / possible as f64
+            } else {
+                0.0
+            };
+            let cohesion = if total_weight[community] > 0.0 {
+                internal_weight[community] / total_weight[community]
+            } else {
+                0.0
+            };
+            json!({
+                "size": size,
+                "density": round4(density),
+                "cohesion": round4(cohesion),
+                "internal_edges": internal_edges[community],
+            })
+        })
+        .collect()
 }
 
 /// `_get_dominant_types`: the top 3 architectural types (or, with none,

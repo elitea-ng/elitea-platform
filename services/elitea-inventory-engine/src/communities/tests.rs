@@ -259,3 +259,84 @@ fn labels_are_cleaned_as_python_cleans_them() {
     let long = "word ".repeat(30);
     assert_eq!(clean(&long), "word ".repeat(16));
 }
+
+/// A ring of `size` vertices with a chord every 7, weights cycling 1–3,
+/// starting at vertex `first`.
+fn ring(first: usize, size: usize) -> Vec<(usize, usize, f64)> {
+    let mut edges = Vec::new();
+    for step in 0..size {
+        let weight = [1.0, 2.0, 3.0][step % 3];
+        edges.push((first + step, first + (step + 1) % size, weight));
+        if step % 7 == 0 {
+            edges.push((first + step, first + (step + size / 2) % size, 1.0));
+        }
+    }
+    edges
+}
+
+// #3980: a component no larger than the pivot count is computed exactly,
+// to the bit, whatever else the graph holds.
+#[test]
+fn betweenness_is_exact_in_components_up_to_the_pivot_count() {
+    let mut edges = ring(0, 40);
+    edges.extend(ring(40, 12));
+    edges.push((52, 53, 2.0));
+    let graph = Undirected {
+        vertices: 55,
+        edges,
+    };
+    let exact = graph.betweenness_from(usize::MAX);
+    let bounded = graph.betweenness_from(40);
+    assert_eq!(bounded.scores, exact.scores);
+    assert_eq!(bounded.sources, 55);
+    // Vertex 54 has no edge: a component of one, betweenness 0.
+    assert!(close(exact.scores[54], 0.0, 0.0));
+
+    // The 40-vertex ring over 8 pivots: the small components stay exact,
+    // the ring is an estimate on the exact value's scale.
+    let sampled = graph.betweenness_from(8);
+    assert_eq!(sampled.sources, 8 + 12 + 2 + 1);
+    assert_eq!(sampled.scores[40..], exact.scores[40..]);
+    let total = |scores: &[f64]| scores[..40].iter().sum::<f64>();
+    let ratio = total(&sampled.scores) / total(&exact.scores);
+    assert!((0.5..2.0).contains(&ratio), "{ratio}");
+}
+
+// #3980: the work of betweenness is bounded by the pivot count times the
+// graph, so doubling an untouched part of the graph doubles it at most.
+// Exact Brandes walked from every vertex: quadratic or worse.
+#[test]
+fn betweenness_work_grows_linearly_with_the_graph() {
+    let pivots = 32;
+    let work = |size: usize| {
+        let graph = Undirected {
+            vertices: size,
+            edges: ring(0, size),
+        };
+        let edges = u64::try_from(graph.edges.len()).unwrap();
+        let measured = graph.betweenness_from(pivots);
+        // One heap pop per push (≤ 1 + 2E) and 2E incidence entries a
+        // source.
+        assert!(measured.sources <= pivots);
+        assert!(
+            measured.steps <= u64::try_from(measured.sources).unwrap() * (1 + 4 * edges),
+            "{} steps for {} edges",
+            measured.steps,
+            edges
+        );
+        measured.steps
+    };
+    let (small, large) = (work(2_000), work(4_000));
+    // Linear: about twice the work for twice the graph (exact Brandes
+    // would be four times or more).
+    assert!(large <= small * 5 / 2, "{small} → {large}");
+
+    // The default pivot count bounds a 3,000-vertex component too: the old
+    // pass took 3,000 sources.
+    let graph = Undirected {
+        vertices: 3_000,
+        edges: ring(0, 3_000),
+    };
+    let measured = graph.betweenness_from(centrality::BETWEENNESS_PIVOTS);
+    assert_eq!(measured.sources, centrality::BETWEENNESS_PIVOTS);
+}

@@ -1,6 +1,11 @@
 //! `generate_labels` and `generate_summaries`: a model names and describes
 //! each community, from its centroids, their relationships and the other
 //! architectural members.
+//!
+//! A community whose prompts are the ones an earlier run asked, to the
+//! byte, keeps that run's label and summary instead of asking again
+//! ([`label_and_summarize_reusing`], #3980): a run that adds one source no
+//! longer relabels every community of the graph.
 
 use super::is_architectural;
 use crate::extract::{Answer, Tuning};
@@ -336,7 +341,7 @@ where
     Ok(answers)
 }
 
-/// [`label_and_summarize_with`] over a [`crate::extract::Model`].
+/// [`label_and_summarize_reusing`] over a [`crate::extract::Model`].
 ///
 /// # Errors
 ///
@@ -345,39 +350,30 @@ pub async fn label_and_summarize(
     model: &crate::extract::Model,
     community_data: &mut Value,
     graph: &Graph,
+    earlier: &Map<String, Value>,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Result<(usize, usize), EngineError> {
-    label_and_summarize_with(
+) -> Result<Labelled, EngineError> {
+    label_and_summarize_reusing(
         |prompt| {
             let model = model.clone();
             Box::pin(async move { model.ask(prompt).await })
         },
         community_data,
         graph,
+        earlier,
         tuning,
         stop,
     )
     .await
 }
 
-/// `generate_labels` then `generate_summaries` over `community_data` (as
-/// [`detect`](super::detect) produced it), asking `ask` — a
-/// [`Model`](crate::extract::Model)'s call — one prompt per community,
-/// `min(tuning.parallel_files, communities)` at once (ingestion's
-/// `max_parallel_extractions`). Each call is made once; `tuning`'s
-/// attempts are not used, as Python's `llm_callable` was not retried here.
-///
-/// A label answer replaces the heuristic label when it is not empty after
-/// clean-up; a failed call keeps it. Summaries are asked after every label
-/// is in, so their prompts carry the new labels; a summary is the trimmed
-/// answer, `null` for a failed call. Returns `(labels set, summaries set)`.
+/// [`label_and_summarize_reusing`] with nothing to reuse. Returns `(labels
+/// set, summaries set)`.
 ///
 /// # Errors
 ///
-/// [`EngineError::cancelled`] once `stop` is requested (or a call reports
-/// it), or a refusal that ends the run ([`crate::extract::halting`]);
-/// `community_data` then holds what was set before.
+/// See [`label_and_summarize_reusing`].
 pub async fn label_and_summarize_with<F>(
     ask: F,
     community_data: &mut Value,
@@ -388,54 +384,191 @@ pub async fn label_and_summarize_with<F>(
 where
     F: Fn(String) -> Answer,
 {
+    let labelled =
+        label_and_summarize_reusing(ask, community_data, graph, &Map::new(), tuning, stop).await?;
+    Ok((labelled.labels, labelled.summaries))
+}
+
+/// The graph metadata key of the labels and summaries a run's prompts
+/// got ([`Labelled::answers`]), which the next run reuses.
+pub const ANSWERS_KEY: &str = "community_label_answers";
+
+/// What [`label_and_summarize_reusing`] set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Labelled {
+    /// Communities given a label (asked or reused).
+    pub labels: usize,
+    /// Communities given a summary (asked or reused).
+    pub summaries: usize,
+    /// Communities that kept an earlier run's answers without a call.
+    pub reused: usize,
+    /// Per community labelled and summarised, its prompts' digest → its
+    /// `{"label", "summary"}`: what the next run passes as `earlier`.
+    pub answers: Map<String, Value>,
+}
+
+/// The digest of one community's prompts: its label prompt and its summary
+/// prompt (with the heuristic label, as detection left it).
+fn prompts_digest(graph: &Graph, incidence: &Incidence<'_>, community: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let mut hasher = Sha256::new();
+    hasher.update(label_prompt(graph, incidence, community).as_bytes());
+    hasher.update([0]);
+    hasher.update(summary_prompt(graph, incidence, community).as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// An earlier answer: `(label, summary)`, both set.
+fn earlier_answer(earlier: &Map<String, Value>, digest: &str) -> Option<(String, String)> {
+    let answer = earlier.get(digest)?;
+    let label = answer.get("label")?.as_str().filter(|l| !l.is_empty())?;
+    let summary = answer.get("summary")?.as_str()?;
+    Some((label.to_owned(), summary.to_owned()))
+}
+
+/// `generate_labels` then `generate_summaries` over `community_data` (as
+/// [`detect`](super::detect) produced it), asking `ask` — a
+/// [`Model`](crate::extract::Model)'s call — one prompt per community,
+/// `min(tuning.parallel_files, communities)` at once (ingestion's
+/// `max_parallel_extractions`). Each call is made once; `tuning`'s
+/// attempts are not used, as Python's `llm_callable` was not retried here.
+///
+/// A community whose prompts digest to an entry of `earlier` (an earlier
+/// run's [`Labelled::answers`]) takes that label and summary and is not
+/// asked: the same prompts, so the same question.
+///
+/// A label answer replaces the heuristic label when it is not empty after
+/// clean-up; a failed call keeps it. Summaries are asked after every label
+/// is in, so their prompts carry the new labels; a summary is the trimmed
+/// answer, `null` for a failed call.
+///
+/// # Errors
+///
+/// [`EngineError::cancelled`] once `stop` is requested (or a call reports
+/// it), or a refusal that ends the run ([`crate::extract::halting`]);
+/// `community_data` then holds what was set before.
+pub async fn label_and_summarize_reusing<F>(
+    ask: F,
+    community_data: &mut Value,
+    graph: &Graph,
+    earlier: &Map<String, Value>,
+    tuning: Tuning,
+    stop: &StopSignal,
+) -> Result<Labelled, EngineError>
+where
+    F: Fn(String) -> Answer,
+{
     let Some(communities) = community_data
         .get_mut("communities")
         .and_then(Value::as_object_mut)
         .filter(|communities| !communities.is_empty())
     else {
-        return Ok((0, 0));
+        return Ok(Labelled::default());
     };
     let incidence = Incidence::new(graph);
-    let workers = tuning.parallel_files.min(communities.len());
-
-    let prompts = communities
+    let digests: Vec<String> = communities
         .values()
-        .map(|community| label_prompt(graph, &incidence, community))
+        .map(|community| prompts_digest(graph, &incidence, community))
         .collect();
-    let answers = ask_all(&ask, prompts, workers, stop, "label").await?;
-    let mut labels = 0;
-    for (community, answer) in communities.values_mut().zip(answers) {
-        let Some(label) = answer.map(|raw| clean_label(&raw)) else {
+    let mut labelled = Labelled::default();
+    // Per community: whether it is asked (no earlier answer).
+    let mut asked = Vec::with_capacity(digests.len());
+    // Per community: whether its label is the model's (asked or reused).
+    let mut answered = vec![false; digests.len()];
+    for ((community, digest), answered) in communities
+        .values_mut()
+        .zip(&digests)
+        .zip(answered.iter_mut())
+    {
+        let reuse = earlier_answer(earlier, digest);
+        asked.push(reuse.is_none());
+        *answered = reuse.is_some();
+        if let (Some((label, summary)), Some(fields)) = (reuse, community.as_object_mut()) {
+            fields.insert("label".to_owned(), Value::String(label));
+            fields.insert("summary".to_owned(), Value::String(summary));
+            labelled.labels += 1;
+            labelled.summaries += 1;
+            labelled.reused += 1;
+        }
+    }
+    let to_ask = asked.iter().filter(|asked| **asked).count();
+    if to_ask > 0 {
+        let workers = tuning.parallel_files.min(to_ask);
+        let prompts = communities
+            .values()
+            .zip(&asked)
+            .filter(|(_, asked)| **asked)
+            .map(|(community, _)| label_prompt(graph, &incidence, community))
+            .collect();
+        let answers = ask_all(&ask, prompts, workers, stop, "label").await?;
+        let targets = communities
+            .values_mut()
+            .zip(answered.iter_mut())
+            .zip(&asked)
+            .filter(|(_, asked)| **asked);
+        for (((community, answered), _), answer) in targets.zip(answers) {
+            let Some(label) = answer.map(|raw| clean_label(&raw)) else {
+                continue;
+            };
+            if label.is_empty() {
+                continue;
+            }
+            if let Some(fields) = community.as_object_mut() {
+                fields.insert("label".to_owned(), Value::String(label));
+                labelled.labels += 1;
+                *answered = true;
+            }
+        }
+
+        let prompts = communities
+            .values()
+            .zip(&asked)
+            .filter(|(_, asked)| **asked)
+            .map(|(community, _)| summary_prompt(graph, &incidence, community))
+            .collect();
+        let answers = ask_all(&ask, prompts, workers, stop, "summary").await?;
+        let targets = communities
+            .values_mut()
+            .zip(&asked)
+            .filter(|(_, asked)| **asked);
+        for ((community, _), answer) in targets.zip(answers) {
+            let summary = answer.map(|text| pystr::strip(&text).to_owned());
+            if summary.is_some() {
+                labelled.summaries += 1;
+            }
+            if let Some(fields) = community.as_object_mut() {
+                fields.insert(
+                    "summary".to_owned(),
+                    summary.map_or(Value::Null, Value::String),
+                );
+            }
+        }
+    }
+    // What the next run reuses: each community labelled AND summarised by
+    // the model (a failed call is asked again next time).
+    // A label the model did not give is the heuristic one: not kept.
+    let kept = communities
+        .values()
+        .zip(digests)
+        .zip(answered)
+        .filter(|(_, answered)| *answered);
+    for ((community, digest), _) in kept {
+        let summary = community.get("summary").and_then(Value::as_str);
+        let label = community.get("label").and_then(Value::as_str);
+        let (Some(summary), Some(label)) = (summary, label) else {
             continue;
         };
-        if label.is_empty() {
-            continue;
-        }
-        if let Some(fields) = community.as_object_mut() {
-            fields.insert("label".to_owned(), Value::String(label));
-            labels += 1;
-        }
+        labelled.answers.insert(
+            digest,
+            serde_json::json!({"label": label, "summary": summary}),
+        );
     }
-
-    let prompts = communities
-        .values()
-        .map(|community| summary_prompt(graph, &incidence, community))
-        .collect();
-    let answers = ask_all(&ask, prompts, workers, stop, "summary").await?;
-    let mut summaries = 0;
-    for (community, answer) in communities.values_mut().zip(answers) {
-        let summary = answer.map(|text| pystr::strip(&text).to_owned());
-        if summary.is_some() {
-            summaries += 1;
-        }
-        if let Some(fields) = community.as_object_mut() {
-            fields.insert(
-                "summary".to_owned(),
-                summary.map_or(Value::Null, Value::String),
-            );
-        }
-    }
-    Ok((labels, summaries))
+    Ok(labelled)
 }
 
 #[cfg(test)]

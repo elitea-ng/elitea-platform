@@ -919,6 +919,9 @@ fn shift_lines(item: &mut Map<String, Value>, start_line: usize) {
 /// `RelationExtractor.build_entity_id_lookup` + `resolve_entity_id`.
 pub struct IdResolver {
     lookup: HashMap<String, String>,
+    /// `(snake name, id, its words of three characters or more)`: the
+    /// words are split once here, not once per entity per reference
+    /// resolved (#3980).
     by_name: Vec<(String, String, HashSet<String>)>,
 }
 
@@ -954,7 +957,11 @@ impl IdResolver {
                 let typed = format!("{kind}:{snake_name}");
                 lookup.insert(typed.to_lowercase(), id.to_owned());
                 lookup.insert(typed, id.to_owned());
-                let words: HashSet<String> = snake_name.split('_').map(str::to_owned).collect();
+                let words: HashSet<String> = snake_name
+                    .split('_')
+                    .filter(|w| w.chars().count() >= 3)
+                    .map(str::to_owned)
+                    .collect();
                 // A dict: a later entity of the same snake name replaces
                 // the earlier one in place.
                 if let Some(&at) = name_position.get(&snake_name) {
@@ -994,21 +1001,20 @@ impl IdResolver {
         }
         let mut best = None;
         let mut best_score = 0;
-        for (name, id, name_words) in &self.by_name {
-            if reference_snake.chars().count() >= 10
+        let long_reference = reference_snake.chars().count() >= 10;
+        for (name, id, significant) in &self.by_name {
+            if long_reference
                 && (name.contains(&reference_snake) || reference_snake.contains(name.as_str()))
             {
                 return Some(id.clone());
             }
-            let significant: HashSet<&str> = name_words
-                .iter()
-                .map(String::as_str)
-                .filter(|w| w.chars().count() >= 3)
-                .collect();
             if significant.is_empty() {
                 continue;
             }
-            let overlap = words.intersection(&significant).count();
+            let overlap = words
+                .iter()
+                .filter(|word| significant.contains(**word))
+                .count();
             let min_words = words.len().min(significant.len());
             #[allow(clippy::cast_precision_loss)]
             let enough = overlap as f64 >= min_words as f64 * 0.5;
