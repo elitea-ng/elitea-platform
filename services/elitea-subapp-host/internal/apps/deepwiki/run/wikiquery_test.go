@@ -42,7 +42,9 @@ type fakeStore struct {
 	undeletable map[string]bool
 	listErr     error
 	deleted     []string
-	uploaded    []string
+	// largestBatch is the most keys one DeleteBatch call named.
+	largestBatch int
+	uploaded     []string
 }
 
 func newStore(objects map[string]string) *fakeStore {
@@ -93,6 +95,7 @@ func (s *fakeStore) DeleteBatch(_ context.Context, _ string, keys []string) ([]s
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.largestBatch = max(s.largestBatch, len(keys))
 	var deleted []string
 	var failed []artifacts.Failure
 	for _, key := range keys {

@@ -5126,7 +5126,6 @@
   "shared.ui.markdown.copyCode": "نسخ الشيفرة",
   "inventory.ask.citationMissing": "غير موجود في هذا الرسم البياني",
   "deepwiki.delete.allVersions": "يؤدي هذا إلى حذف كل إصدارات هذا الويكي وكل صفحاته، وليس الإصدار المفتوح فقط.",
-  "deepwiki.version.note": "يحدد الإصدار الالتزام والوقت المعروضين أعلاه. يأتي نص الصفحات من أحدث عملية إنشاء إلى أن تحتفظ الإصدارات بصفحاتها الخاصة.",
   "deepwiki.header.ask": "اسأل",
   "deepwiki.header.copyLink": "نسخ الرابط",
   "deepwiki.header.generate": "إنشاء",

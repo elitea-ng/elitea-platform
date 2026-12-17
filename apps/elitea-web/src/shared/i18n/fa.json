@@ -5126,7 +5126,6 @@
   "shared.ui.markdown.copyCode": "کپی کد",
   "inventory.ask.citationMissing": "در این گراف یافت نشد",
   "deepwiki.delete.allVersions": "با این کار همه نسخه‌های این ویکی و همه صفحه‌های آن حذف می‌شوند، نه فقط نسخه باز.",
-  "deepwiki.version.note": "نسخه، کامیت و زمان نمایش‌داده‌شده در بالا را تعیین می‌کند. متن صفحه‌ها از جدیدترین تولید است تا زمانی که نسخه‌ها صفحه‌های خود را نگه دارند.",
   "deepwiki.header.ask": "پرسیدن",
   "deepwiki.header.copyLink": "کپی پیوند",
   "deepwiki.header.generate": "تولید",

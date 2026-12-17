@@ -44,6 +44,38 @@ describe('framesFromPoll', () => {
     expect(frames.map((f) => f.content)).toEqual(['real']);
   });
 
+  it('a page_progress event reads as "x of y pages", with the counts in the metadata (#3985)', () => {
+    const progress = (data: Record<string, unknown>) => JSON.stringify({ event: 'page_progress', data });
+    const frames = framesFromPoll(
+      {
+        status: 'InProgress',
+        custom_events: [
+          { data: { message: progress({ pages_total: 24, pages_done: 0, pages_failed: 0 }) } },
+          { data: { message: progress({ pages_total: 24, pages_done: 12, pages_failed: 0, page_title: 'Request flow' }) } },
+          { data: { message: progress({ pages_total: 24, pages_done: 13, pages_failed: 1, page_title: 'Storage' }) } },
+        ],
+      },
+      CONTEXT,
+    );
+    expect(frames.map((f) => f.response_metadata?.message)).toEqual([
+      '0 of 24 pages',
+      '12 of 24 pages: Request flow',
+      '13 of 24 pages (1 failed): Storage',
+    ]);
+    expect(frames[1]?.response_metadata?.page_progress).toEqual({ total: 24, done: 12, failed: 0, title: 'Request flow' });
+    expect(frames.every((f) => f.type === GenerationFrameType.AgentThinkingStep)).toBe(true);
+  });
+
+  it('a line that only looks like page progress stays a plain step', () => {
+    const lines = ['{"event": "page_progress", "data": null}', '{"event": "page_progress"', '{"event": "page_progress", "data": {"pages_total": -1, "pages_done": 0, "pages_failed": 0}}'];
+    const frames = framesFromPoll(
+      { status: 'InProgress', custom_events: lines.map((message) => ({ data: { message } })) },
+      CONTEXT,
+    );
+    expect(frames.map((f) => f.content)).toEqual(lines);
+    expect(frames.every((f) => f.response_metadata?.message === undefined)).toBe(true);
+  });
+
   it('a drained running poll produces nothing', () => {
     expect(framesFromPoll({ status: 'InProgress' }, CONTEXT)).toEqual([]);
   });

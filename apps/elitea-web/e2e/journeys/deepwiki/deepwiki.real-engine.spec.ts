@@ -3,6 +3,7 @@ import {
   SEEDED,
   listKeys,
   openDeepWiki,
+  treePage,
   openGenerationPanel,
   pickHeaderMenu,
   readObject,
@@ -158,15 +159,23 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   const manifest = await readObject(page, manifests[0] as string);
   expect(manifest.status).toBe(200);
   const parsed = JSON.parse(manifest.text) as {
+    schema_version?: number;
     wiki_id?: string;
+    wiki_version_id?: string;
     wiki_title?: string;
     repository?: string;
     branch?: string;
     commit_hash?: string | null;
-    pages?: string[];
+    pages?: { key?: string; kind?: string; title?: string; status?: string }[];
   };
   expect(parsed.wiki_id).toBe(WIKI_ID);
+  // Version 3 (#3985): the pages are objects, and every one is under this
+  // version's own folder, so a later generation cannot overwrite them.
+  expect(parsed.schema_version).toBe(3);
   expect(parsed.pages?.length).toBe(pages.length);
+  const versionPages = `${WIKI_ID}/versions/${parsed.wiki_version_id ?? ''}/wiki_pages/`;
+  expect(pages.every((key) => key.startsWith(versionPages)), `every page is under ${versionPages}`).toBe(true);
+  expect((parsed.pages ?? []).map((entry) => entry.key).sort()).toEqual([...pages].sort());
 
   const first = await readObject(page, pages[0] as string);
   expect(first.status).toBe(200);
@@ -221,8 +230,10 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
     expect(pageFiles, 'no page of the stub canned structure').not.toContain(canned);
   }
 
-  const readmeKey = `${WIKI_ID}/wiki_pages/README.md`;
+  const readmeKey = `${versionPages}README.md`;
   expect(pages).toContain(readmeKey);
+  const readmeEntry = (parsed.pages ?? []).find((entry) => entry.key === readmeKey);
+  expect(readmeEntry?.kind).toBe('index');
   const readme = await readObject(page, readmeKey);
   expect(readme.status).toBe(200);
   expect(readme.text).toContain(`# ${wikiTitle}`);
@@ -231,12 +242,15 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   // README index, whose heading is the title derived from the analysed
   // repository, renders as markdown.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  // The list shows each page under its file name; the manifest entry (the
-  // engine's absolute key) is the secondary line.
-  const openLabel = (readmeKey.split('/').pop() ?? '').replace(/\.md$/i, '');
-  const entry = page.getByRole('button', { name: new RegExp(`^${openLabel}\\b`) }).first();
-  await expect(entry).toBeVisible({ timeout: 30_000 });
+  // The page tree (issue 3984) lists the README as the Overview, with the
+  // deep-link id of its path under `wiki_pages/` — the same id whether the
+  // key is version 2's or version 3's `versions/{id}/` one. Found the way
+  // DWIKI-020 finds a page: the tree row by its page id.
+  expect(readmeEntry?.title, 'the README carries a title').toBe('Overview');
+  const entry = treePage(page, 'README');
+  await expect(entry).toHaveAccessibleName('Overview', { timeout: 30_000 });
   await entry.click();
+  await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', 'README');
   await expect(page.getByTestId('wiki-page-error')).toHaveCount(0);
   await expect(page.getByTestId('wiki-page-content')).toBeVisible({
     timeout: 30_000,

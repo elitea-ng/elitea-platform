@@ -5126,7 +5126,6 @@
   "shared.ui.markdown.copyCode": "複製程式碼",
   "inventory.ask.citationMissing": "在此圖中找不到",
   "deepwiki.delete.allVersions": "這會刪除此 Wiki 的所有版本及其全部頁面，而不只是目前開啟的版本。",
-  "deepwiki.version.note": "版本決定上方顯示的提交和時間。在各版本保存自己的頁面之前，頁面內文來自最新一次產生。",
   "deepwiki.header.ask": "提問",
   "deepwiki.header.copyLink": "複製連結",
   "deepwiki.header.generate": "產生",

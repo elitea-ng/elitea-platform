@@ -32,6 +32,27 @@ export interface RepositoryMatchInfo {
   hasBranch: boolean;
 }
 
+/**
+ * One `pages[]` entry of a version-3 manifest (#3985). Version 2 lists the
+ * object keys only; version 3 lists objects that describe each page, with
+ * the key under `key` — under `{wiki_id}/versions/{wiki_version_id}/`, so
+ * each version reads its own page bodies.
+ */
+interface WikiManifestPage {
+  key: string;
+  /** `index` is the README the engine writes first. */
+  kind?: 'index' | 'page';
+  title?: string;
+  /** The section's folder slug; empty for the README. */
+  section?: string;
+  section_title?: string;
+  order?: number;
+  status?: 'ok' | 'failed';
+  /** Why the page failed; only on a failed page. */
+  error?: string;
+  key_files?: string[];
+}
+
 /** A generated wiki's manifest, as the provider writes it. */
 export interface WikiManifest {
   schema_version?: number;
@@ -46,12 +67,13 @@ export interface WikiManifest {
   repository?: string;
   branch?: string;
   /**
-   * The page keys, as manifest v2 writes them. Manifest v3 (issue 3985)
-   * writes objects with a `key`, title, section, order and status instead;
-   * the page tree reads both (`features/wiki-browser`'s `buildWikiTree`).
+   * Object keys (`schema_version` 2) or page descriptions (3, issue 3985):
+   * `features/wiki-browser`'s `manifestPages` and page tree (`buildWikiTree`) read both.
    */
-  pages?: string[];
+  pages?: (string | WikiManifestPage)[];
   provider_type?: string;
+  /** Version 3: the sections, in reading order. */
+  sections?: { section: string; title: string; order: number }[];
   /** The commit the wiki was generated at; what pins a source link to exact lines. */
   commit_hash?: string | null;
 }

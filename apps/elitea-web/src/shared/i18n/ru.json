@@ -5126,7 +5126,6 @@
   "shared.ui.markdown.copyCode": "Копировать код",
   "inventory.ask.citationMissing": "Не найдено в этом графе",
   "deepwiki.delete.allVersions": "Будут удалены все версии этой вики и все её страницы, а не только открытая версия.",
-  "deepwiki.version.note": "Версия задаёт коммит и время, показанные выше. Текст страниц берётся из последней генерации, пока версии не хранят собственные страницы.",
   "deepwiki.header.ask": "Спросить",
   "deepwiki.header.copyLink": "Копировать ссылку",
   "deepwiki.header.generate": "Сгенерировать",

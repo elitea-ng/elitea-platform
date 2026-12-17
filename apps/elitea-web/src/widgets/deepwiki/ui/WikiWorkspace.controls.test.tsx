@@ -200,6 +200,29 @@ describe('WikiWorkspace header actions', () => {
     expect(drawer).toBeVisible();
   });
 
+  it('offers the pages of the open version as chat context, by title, without a failed one (#3985)', async () => {
+    // `run.md` is an empty object: the engine's record of a page it failed.
+    server.use(
+      http.get(`${BASE}/artifacts/objects/:projectId/:bucket`, () =>
+        HttpResponse.json({
+          objects: [
+            { key: manifestKey(OLD), size_bytes: 10 },
+            { key: manifestKey(NEW), size_bytes: 10 },
+            ...PAGES.map((key) => ({ key, size_bytes: key.endsWith('run.md') ? 0 : 10 })),
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Ask about this repository' }));
+    await user.click(await screen.findByRole('button', { name: 'Attach wiki pages' }));
+    const options = await screen.findAllByTestId('wiki-chat-context-option');
+    const labels = options.map((option) => option.textContent ?? '');
+    expect(labels.some((label) => label.startsWith('Deploy'))).toBe(true);
+    expect(labels.some((label) => label.includes('run.md'))).toBe(false);
+  });
+
   it('opens the page editor from the reader with the page it shows', async () => {
     const user = userEvent.setup();
     show();

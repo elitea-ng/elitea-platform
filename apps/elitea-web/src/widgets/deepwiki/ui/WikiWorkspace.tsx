@@ -21,7 +21,7 @@
  * different empty states, the remembered version, and a generation resumed
  * after a reload.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -238,6 +238,13 @@ function headerActions({ ws, hasToolkit, canSettings, canAsk, narrow, show, togg
 export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const { projectId, toolkitId, settings, toolkit } = props;
   const ws = useWikiWorkspace(props);
+  // The pages a question can attach, titled as the tree shows them. A FAILED
+  // page is left out (#3985): its object is empty, so attaching it would
+  // ground an answer in a page it never saw. Memoised: the picker keys on it.
+  const contextPages = useMemo(
+    () => ws.tree.order.filter((page) => !page.failed).map((page) => ({ id: page.key, title: page.title })),
+    [ws.tree],
+  );
   const narrow = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
   const compact = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -313,7 +320,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         overlay={overlay}
         onClose={close}
         chatTarget={chatTarget}
-        contextPages={ws.open?.pages ?? EMPTY_PAGES}
+        contextPages={contextPages}
         editing={editing}
         onCloseEditor={() => {
           setEditing(null);
@@ -326,7 +333,6 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   );
 }
 
-const EMPTY_PAGES: string[] = [];
 
 /** Unknown (`undefined`) until the listing loads, see `WikiGenerationPanel`'s `hasWiki`. */
 function hasWikiOf(ws: Workspace): boolean | undefined {

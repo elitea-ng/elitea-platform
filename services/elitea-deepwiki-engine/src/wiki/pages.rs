@@ -24,6 +24,7 @@ use super::spec::{PageSpec, PageStatus, WikiPage, WikiStructureSpec};
 use crate::errors::EngineError;
 use crate::llm::{ChatClient, ChatMessage, ChatRequest};
 use crate::runner::StopSignal;
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinSet;
@@ -252,6 +253,31 @@ type PageResult = Result<(WikiPage, Option<String>), EngineError>;
 /// Progress lines (`invocation_thinking`).
 pub type Thinking = Arc<dyn Fn(String) + Send + Sync>;
 
+/// The start of a failed page's error line: `{prefix}{title}: {message}`.
+const PAGE_FAILED_PREFIX: &str = "Page generation failed for ";
+
+/// The page-count event (#3985): `{"event": "page_progress", "data":
+/// {"pages_total", "pages_done", "pages_failed", "page_title"}}`, sent as
+/// a progress line, the shape `todo_update` uses. `pages_done` counts
+/// failed pages too; `page_title` is the page that just finished, absent
+/// on the first event (none yet). A reader shows "x of y pages".
+#[must_use]
+pub fn page_progress_event(
+    total: usize,
+    done: usize,
+    failed: usize,
+    title: Option<&str>,
+) -> String {
+    let mut data = Map::new();
+    data.insert("pages_total".into(), json!(total));
+    data.insert("pages_done".into(), json!(done));
+    data.insert("pages_failed".into(), json!(failed));
+    if let Some(title) = title {
+        data.insert("page_title".into(), json!(title));
+    }
+    crate::pyjson::dumps(&json!({"event": "page_progress", "data": Value::Object(data)}))
+}
+
 /// Everything the fan-out shares between pages.
 pub struct PageGenerator<S: PageSearch + 'static> {
     pub retrieval: RetrievalContext<S>,
@@ -266,6 +292,10 @@ pub struct PageGenerator<S: PageSearch + 'static> {
 pub struct GeneratedPages {
     pub pages: Vec<WikiPage>,
     pub errors: Vec<String>,
+    /// Each failed page's error message, by page id: what the manifest
+    /// records for it. Carried by id, not recovered from `errors`, because
+    /// a page title may itself contain ": " or prefix another title.
+    pub page_errors: HashMap<String, String>,
 }
 
 impl<S: PageSearch + 'static> PageGenerator<S> {
@@ -282,6 +312,7 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
         page: PageSpec,
         repo_context: Arc<String>,
     ) -> Result<(WikiPage, Option<String>), EngineError> {
+        // The second element is a failed page's error message.
         self.think(format!(
             "I am on phase page_generation\nDrafting page: {}\nReasoning: Converting structural intent into detailed narrative leveraging repository signals.\nNext: Retrieve relevant symbols/files then invoke LLM.",
             page.page_name
@@ -302,10 +333,6 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
                     "I am on phase page_generation\nPage failed: {}\nError: {}",
                     page.page_name, error.message
                 ));
-                let line = format!(
-                    "Page generation failed for {}: {}",
-                    page.page_name, error.message
-                );
                 Ok((
                     WikiPage {
                         page_id,
@@ -313,7 +340,7 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
                         content: String::new(),
                         status: PageStatus::Failed,
                     },
-                    Some(line),
+                    Some(error.message),
                 ))
             }
         }
@@ -415,6 +442,9 @@ pub async fn generate_pages<S: PageSearch + 'static>(
         "I am on phase page_generation\nPlanning {} pages for parallel drafting\nReasoning: Concurrency reduces end-to-end latency while leveraging shared repo analysis.\nNext: Draft each page with targeted context retrieval.",
         work.len()
     ));
+    let total = work.len();
+    generator.think(page_progress_event(total, 0, 0, None));
+    let (mut done_count, mut failed_count) = (0, 0);
     let repo_context = Arc::new(repo_context.to_owned());
     let mut slots: Vec<Option<(WikiPage, Option<String>)>> = vec![None; work.len()];
     let mut tasks: JoinSet<(usize, PageResult)> = JoinSet::new();
@@ -447,7 +477,19 @@ pub async fn generate_pages<S: PageSearch + 'static>(
             )
         })?;
         match result {
-            Ok(done) => slots[slot] = Some(done),
+            Ok(done) => {
+                done_count += 1;
+                if done.0.status == PageStatus::Failed {
+                    failed_count += 1;
+                }
+                generator.think(page_progress_event(
+                    total,
+                    done_count,
+                    failed_count,
+                    Some(done.0.title.as_str()),
+                ));
+                slots[slot] = Some(done);
+            }
             Err(error) => {
                 tasks.abort_all();
                 return Err(error);
@@ -458,17 +500,67 @@ pub async fn generate_pages<S: PageSearch + 'static>(
     if generator.stop.is_requested() {
         return Err(EngineError::cancelled());
     }
+    Ok(gather(slots.into_iter().flatten()))
+}
+
+/// The drafted pages, in order, with each failed page's error line and its
+/// message by page id.
+fn gather(drafted: impl IntoIterator<Item = (WikiPage, Option<String>)>) -> GeneratedPages {
     let mut generated = GeneratedPages::default();
-    for (page, error) in slots.into_iter().flatten() {
+    for (page, error) in drafted {
+        if let Some(message) = error {
+            generated
+                .errors
+                .push(format!("{PAGE_FAILED_PREFIX}{}: {message}", page.title));
+            generated.page_errors.insert(page.page_id.clone(), message);
+        }
         generated.pages.push(page);
-        generated.errors.extend(error);
     }
-    Ok(generated)
+    generated
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn drafted(page_id: &str, title: &str, error: Option<&str>) -> (WikiPage, Option<String>) {
+        let status = if error.is_some() {
+            PageStatus::Failed
+        } else {
+            PageStatus::Completed
+        };
+        (
+            WikiPage {
+                page_id: page_id.to_owned(),
+                title: title.to_owned(),
+                content: String::new(),
+                status,
+            },
+            error.map(str::to_owned),
+        )
+    }
+
+    /// A failed page's message is kept by page id (#3985), so titles that
+    /// prefix one another or hold ": " cannot take each other's error.
+    #[test]
+    fn a_failed_pages_error_is_kept_by_its_page_id() {
+        let generated = gather([
+            drafted("p1", "Setup", Some("timeout")),
+            drafted("p2", "Setup: guide", Some("model refused")),
+            drafted("p3", "Overview", None),
+        ]);
+        assert_eq!(generated.pages.len(), 3);
+        assert_eq!(generated.page_errors["p1"], "timeout");
+        assert_eq!(generated.page_errors["p2"], "model refused");
+        assert!(!generated.page_errors.contains_key("p3"));
+        assert_eq!(
+            generated.errors,
+            [
+                "Page generation failed for Setup: timeout",
+                "Page generation failed for Setup: guide: model refused",
+            ]
+        );
+    }
     use crate::wiki::spec::SectionSpec;
 
     /// ADR-0058 E1.7b (#2648): the overview, the fallback content and the

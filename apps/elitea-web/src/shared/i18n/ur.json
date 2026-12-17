@@ -5126,7 +5126,6 @@
   "shared.ui.markdown.copyCode": "کوڈ کاپی کریں",
   "inventory.ask.citationMissing": "اس گراف میں نہیں ملا",
   "deepwiki.delete.allVersions": "اس سے اس ویکی کے تمام ورژن اور اس کے تمام صفحات حذف ہو جاتے ہیں، صرف کھلا ہوا ورژن نہیں۔",
-  "deepwiki.version.note": "ورژن اوپر دکھایا گیا کمٹ اور وقت طے کرتا ہے۔ جب تک ورژن اپنے صفحات محفوظ نہیں کرتے، صفحات کا متن تازہ ترین تیاری سے آتا ہے۔",
   "deepwiki.header.ask": "پوچھیں",
   "deepwiki.header.copyLink": "لنک کاپی کریں",
   "deepwiki.header.generate": "تیار کریں",

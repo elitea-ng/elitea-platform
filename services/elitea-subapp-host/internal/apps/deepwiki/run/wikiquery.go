@@ -270,7 +270,7 @@ func (q *wikiQuery) deleteWiki(ctx context.Context, arguments map[string]any, tc
 		return nil, err
 	}
 
-	deleted, failed, err := store.DeleteBatch(ctx, DefaultBucket, keys)
+	deleted, failed, err := DeleteInBatches(ctx, store, DefaultBucket, keys)
 	if err != nil {
 		return nil, spi.Failf(spi.KindRuntime, "Deleting wiki '%s' failed: %v", wikiID, err)
 	}
