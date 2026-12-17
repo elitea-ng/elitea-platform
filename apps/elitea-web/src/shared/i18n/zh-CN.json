@@ -1924,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "新建应用程序",
   "pages.toolkits.createToolkit.titleMcp": "新建 MCP",
   "pages.toolkits.createToolkit.titleToolkit": "新建工具包",
-  "pages.toolkits.editToolkit.cancel": "取消",
   "pages.toolkits.editToolkit.configurationTab": "配置",
   "pages.toolkits.editToolkit.copyLink": "复制链接",
   "pages.toolkits.editToolkit.copyLinkCopied": "已复制！",

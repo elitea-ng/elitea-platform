@@ -247,7 +247,8 @@ test.describe('JRNY-018 — MCP OAuth callback round trip', () => {
     const ownName = `${AUTOTEST_PREFIX}j18-list-${testInfo.project.name}`;
     const createResp = await page.request.post(
       `${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`,
-      { data: { name: ownName, type: 'mcp', description: 'JRNY-018 list fixture' } },
+      // A Remote MCP needs a URL to be saved at all (#3950).
+      { data: { name: ownName, type: 'mcp', description: 'JRNY-018 list fixture', settings: { url: 'https://example.invalid/mcp' } } },
     );
     expect(
       createResp.status(),
@@ -405,7 +406,7 @@ test.describe('JRNY-018 — MCP OAuth callback round trip', () => {
     const name = `${AUTOTEST_PREFIX}j18-oauth-mcp`;
     const createResp = await page.request.post(
       `${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`,
-      { data: { name, type: 'mcp', description: 'JRNY-018 OAuth round trip fixture' } },
+      { data: { name, type: 'mcp', description: 'JRNY-018 OAuth round trip fixture', settings: { url: 'https://example.invalid/mcp' } } },
     );
     expect(
       createResp.status(),

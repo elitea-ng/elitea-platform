@@ -1,10 +1,11 @@
-import { act, waitFor } from '@testing-library/react';
+import { act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ToolEvents } from '@/entities/toolkit';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { server } from '@/test/setup';
 
 import { renderWithRouterSocketAndProject } from '../../../__tests__/testUtils';
@@ -12,6 +13,9 @@ import { eventEmitter } from '@/shared/lib/eventEmitter';
 
 import type { ToolkitFormEditDetail, ToolkitFormProps, ToolkitValidationInjected } from './ToolkitForm';
 import { ToolkitForm } from './ToolkitForm';
+
+// The Raw Json view mounts a real CodeMirror editor.
+installCodeMirrorTestPolyfills();
 
 const TOOLKIT_TYPES_URL = '/api/v2/elitea_core/toolkits/prompt_lib/:projectId';
 const CONFIGURATIONS_LIST_URL = '/api/v2/configurations/configurations/:projectId';
@@ -86,6 +90,34 @@ describe('ToolkitForm', () => {
     await waitFor(() => expect(getByText('JSON')).toBeInTheDocument());
     expect(getByRole('button', { name: 'Form' })).toBeInTheDocument();
     expect(getByRole('button', { name: 'Raw Json' })).toBeInTheDocument();
+  });
+
+  /*
+   * #3951. The Raw Json view of a schema-typed toolkit (a Remote MCP) read
+   * `description` from `settings.description`, which no toolkit has, so the
+   * description was missing from Raw Json while the Form view showed it.
+   */
+  it('issue 3951: Raw Json shows the toolkit description, and the name and description the create page keeps in formValues', async () => {
+    // A typed schema, as the Remote MCP's is: its Raw Json is the toggle's
+    // view, not the untyped-schema editor.
+    mockToolkitFormEndpoints({ 'typed-type': { type: 'object', title: 'typed-type', properties: { url: { type: 'string', title: 'URL' } } } });
+    const user = userEvent.setup();
+    const rawJson = async (container: HTMLElement): Promise<Element | null> => {
+      await user.click(await within(container).findByRole('button', { name: 'Raw Json' }));
+      return container.querySelector('.cm-content');
+    };
+
+    const saved: ToolkitFormEditDetail = { type: 'typed-type', name: 'Saved MCP', description: 'SAVED DESCRIPTION', settings: { url: 'https://example.invalid/mcp' } };
+    const edit = renderWithRouterSocketAndProject(<ToolkitForm {...baseProps({ editToolDetail: saved, formValues: saved, formInitialValues: saved })} />, 'proj-1');
+    expect(await rawJson(edit.container)).toHaveTextContent('SAVED DESCRIPTION');
+    edit.unmount();
+
+    const creating: ToolkitFormEditDetail = { type: 'typed-type', settings: { url: 'https://example.invalid/mcp' } };
+    const formValues = { type: 'typed-type', name: 'New MCP', description: 'TYPED DESCRIPTION' };
+    const create = renderWithRouterSocketAndProject(<ToolkitForm {...baseProps({ editToolDetail: creating, formValues, formInitialValues: formValues, isEditing: false })} />, 'proj-1');
+    const content = await rawJson(create.container);
+    expect(content).toHaveTextContent('TYPED DESCRIPTION');
+    expect(content).toHaveTextContent('New MCP');
   });
 
   it('hideOperationButtons unmounts ToolkitsOperationButtons: a ToolkitsUpdateToolkit event no longer reaches onSave', async () => {

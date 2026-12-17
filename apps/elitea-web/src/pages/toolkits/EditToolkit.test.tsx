@@ -482,6 +482,41 @@ describe('EditToolkit', () => {
   });
 
   /*
+   * #3953. Discard reset `editToolDetail`, which reverts the Form view, but
+   * Raw Json seeds its editor text once, on mount, so the discarded edit
+   * stayed on screen there. The page now remounts the form's view on
+   * Discard. The control is also named Discard, as in v1.
+   */
+  it('issue 3953: Discard reverts the Raw Json view to the saved toolkit', async () => {
+    server.use(
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ description: 'SAVED DESCRIPTION' })], total: 1 })),
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
+    );
+    const user = userEvent.setup();
+
+    const { container } = renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    await screen.findByText('My GitHub');
+    await waitFor(() => expect(getCodeMirrorContent(container)).toHaveTextContent('SAVED DESCRIPTION'));
+
+    await user.click(getCodeMirrorContent(container));
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('{"name":"My GitHub-ZZ","description":"SAVED DESCRIPTION","settings":{},"type":"github"}');
+    await waitFor(() => expect(getCodeMirrorContent(container)).toHaveTextContent('My GitHub-ZZ'));
+
+    const discard = screen.getByTestId('toolkit-cancel-button');
+    expect(discard).toHaveTextContent('Discard');
+    await waitFor(() => expect(discard).toBeEnabled());
+    await user.click(discard);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
+
+    // The editor is a new instance after the remount: read it again.
+    await waitFor(() => expect(getCodeMirrorContent(container)).not.toHaveTextContent('-ZZ'));
+    expect(getCodeMirrorContent(container)).toHaveTextContent('My GitHub');
+    expect(getCodeMirrorContent(container)).toHaveTextContent('SAVED DESCRIPTION');
+  });
+
+  /*
    * elitea_issues: 5722 — PRODUCT GAP. `useToolkitSaveControls.onSaveSuccess`
    * takes no argument and only clears the dirty flag (`onSaved()`); nothing
    * on this screen re-fetches or invalidates the `useListToolkitInstances`
@@ -525,7 +560,7 @@ describe('EditToolkit', () => {
     await waitFor(() => expect(content).toHaveTextContent('SECOND UNSAVED EDIT'));
 
     await user.click(screen.getByTestId('toolkit-cancel-button'));
-    await user.click(await screen.findByRole('button', { name: 'Discard' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
 
     // Expected: the first save's own value survives. Actual: the screen
     // reverts all the way back to the row this page fetched before either

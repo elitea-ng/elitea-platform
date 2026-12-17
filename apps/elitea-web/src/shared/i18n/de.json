@@ -1924,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Neue Anwendung",
   "pages.toolkits.createToolkit.titleMcp": "Neues MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Neues Toolkit",
-  "pages.toolkits.editToolkit.cancel": "Abbrechen",
   "pages.toolkits.editToolkit.configurationTab": "Konfiguration",
   "pages.toolkits.editToolkit.copyLink": "Link kopieren",
   "pages.toolkits.editToolkit.copyLinkCopied": "Kopiert!",
