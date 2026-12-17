@@ -12,7 +12,8 @@
 //!   `resolve_wiki`, `search_wiki`, `read_wiki_page` and `search_code` in
 //!   this process,
 //!   over PostgreSQL; the index deletions
-//!   (`delete_wiki_index`, `delete_project_wikis`, [`maintenance`]) the same.
+//!   (`delete_wiki_index`, `delete_project_wikis`, [`maintenance`]) and the
+//!   section index sync (`sync_wiki_sections`) the same.
 
 pub mod fixture;
 pub mod maintenance;
@@ -37,6 +38,9 @@ pub const ENGINE_TOOLS: [&str; 9] = [
     // The index deletions (ADR-0031 phase D0, issue #1243).
     "delete_wiki_index",
     "delete_project_wikis",
+    // The section index sync of a page edit and of a wiki generated before
+    // the index (issue #4013); the host calls it before a question.
+    "sync_wiki_sections",
 ];
 
 /// Reader-selected wiki pages (`context_paths`) and their pinned version.

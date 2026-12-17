@@ -51,6 +51,7 @@ pub mod migrate;
 pub mod rows;
 pub mod scope;
 pub mod search;
+pub mod section_sync;
 pub mod sections;
 pub mod text;
 pub mod topology;

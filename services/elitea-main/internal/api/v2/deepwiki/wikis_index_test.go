@@ -3,7 +3,6 @@ package deepwiki_test
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"testing"
 	"time"
 
@@ -55,29 +54,25 @@ func indexCall(t *testing.T, rewriter *deepwiki.InvokeRewriter, tool string) (ma
 	return parameters, grant.Bearer
 }
 
-// #4015: an ordinary run's index searches (search_wiki, search_code) mint a
-// short-lived grant for the query embedding and never open the vault, so
-// they rank by meaning as before; read_wiki_page needs neither. Before, every
-// wikis_query invoke decrypted the wiki's code-toolkit credential. ask keeps
-// both the credential and the grant.
-func TestIndexSearchesMintAnEmbeddingGrantAndOpenNoVault(t *testing.T) {
+// #4015: an ordinary run's index reads mint a short-lived grant (the
+// searches embed their query with it, and the host's section sync reads the
+// wiki's pages with it) and never open the vault. Before, every wikis_query
+// invoke decrypted the wiki's code-toolkit credential. ask keeps both the
+// credential and the grant.
+func TestIndexReadsMintAGrantAndOpenNoVault(t *testing.T) {
 	rewriter, unsecreter, minter := indexRewriter(t)
 	for _, tool := range deepwiki.WikiIndexTools {
 		parameters, bearer := indexCall(t, rewriter, tool)
-		embeds := slices.Contains(deepwiki.WikiEmbeddingTools, tool)
 		settings, _ := parameters["llm_settings"].(map[string]any)
-		if embeds && (bearer == "" || settings["api_key"] != bearer) {
-			t.Errorf("%s: want the facade's callback block for the embedding, got %v", tool, settings)
-		}
-		if !embeds && (bearer != "" || settings != nil) {
-			t.Errorf("%s: a read that embeds nothing got a grant", tool)
+		if bearer == "" || settings["api_key"] != bearer {
+			t.Errorf("%s: want the facade's callback block, got %v", tool, settings)
 		}
 	}
 	if unsecreter.opens != 0 {
 		t.Fatalf("index reads opened the vault %d time(s)", unsecreter.opens)
 	}
-	if len(minter.minted) != len(deepwiki.WikiEmbeddingTools) {
-		t.Fatalf("minted %d grants, want one per index search", len(minter.minted))
+	if len(minter.minted) != len(deepwiki.WikiIndexTools) {
+		t.Fatalf("minted %d grants, want one per index read", len(minter.minted))
 	}
 	if _, _, err := rewriter.For("wikis_query", "ask")(context.Background(),
 		body(t, map[string]any{"wikis_toolkit": 9001}, map[string]any{"question": "?"}), 7, 3); err != nil {
@@ -89,15 +84,18 @@ func TestIndexSearchesMintAnEmbeddingGrantAndOpenNoVault(t *testing.T) {
 }
 
 // #4015 (ADR-0039 A1.6): the facade a governed run is served on mints no
-// grant for any index read, search included (keyword ranking), and opens no
-// vault.
+// grant for any index read and opens no vault. Its llm_settings names the
+// path's project only (the host's project fallback) and carries no bearer and
+// no base, so it reaches no model and no artifact transport, and the host's
+// section sync does not run.
 func TestAGovernedFacadesIndexReadsMintNothing(t *testing.T) {
 	rewriter, unsecreter, minter := indexRewriter(t)
 	rewriter.WithoutCallbacksForTest()
 	for _, tool := range deepwiki.WikiIndexTools {
 		parameters, bearer := indexCall(t, rewriter, tool)
-		if bearer != "" || parameters["llm_settings"] != nil {
-			t.Errorf("%s minted a grant on a governed facade", tool)
+		settings, _ := parameters["llm_settings"].(map[string]any)
+		if bearer != "" || len(settings) != 1 || settings["organization"] != "7" {
+			t.Errorf("%s: want the project-only block and no grant, got %v", tool, settings)
 		}
 	}
 	if unsecreter.opens != 0 || len(minter.minted) != 0 {

@@ -127,17 +127,23 @@ func (rw ReferenceRewriter) Rewrite(
 		}
 	}
 	if rw.NoCallback {
-		return Unsettled(envelope)
+		return Unsettled(envelope, projectID)
 	}
 	return Settle(ctx, envelope, rw.Minter, rw.Reasoning, rw.Provider, rw.CallbackBase, rw.Lifetime, projectID, userID)
 }
 
 // Unsettled encodes the body of a call that gets no callback block: no grant
-// is minted, and the caller's llm_settings is dropped from the toolkit
-// parameters and from the tool's own arguments.
-func Unsettled(envelope *Envelope) ([]byte, Grant, error) {
-	delete(envelope.Parameters(), "llm_settings")
+// is minted, and the caller's llm_settings is dropped from the tool's own
+// arguments and replaced at the toolkit level by the facade's project-only
+// block. A provider host with no identity secret reads the project from
+// `organization` (the host's documented fallback; the facade writes it from
+// the path it authorised, as CallbackSettings does); with no `api_base` and
+// no `api_key` the block reaches no model and no artifact transport.
+func Unsettled(envelope *Envelope, projectID int64) ([]byte, Grant, error) {
 	if err := envelope.DropToolParameter("llm_settings"); err != nil {
+		return nil, Grant{}, err
+	}
+	if err := envelope.Set("llm_settings", map[string]any{"organization": fmt.Sprintf("%d", projectID)}); err != nil {
 		return nil, Grant{}, err
 	}
 	rewritten, err := envelope.Encode()

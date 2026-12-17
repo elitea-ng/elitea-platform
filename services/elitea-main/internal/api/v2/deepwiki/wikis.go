@@ -55,11 +55,6 @@ var (
 	// invoke expands no credential, for every run. `ask`, `deep_research`
 	// and any tool not named here keep the full expansion.
 	WikiIndexTools = []string{"search_wiki", "read_wiki_page", "search_code"}
-	// WikiEmbeddingTools are the index reads that embed their query, so they
-	// keep a callback grant for the model gateway's embeddings, unless the
-	// facade is composed without model callbacks (a governed run's, where
-	// they search by keywords).
-	WikiEmbeddingTools = []string{"search_wiki", "search_code"}
 )
 
 // AdmittedWikisToolkitTypes are the toolkit types a `wikis_toolkit` id may
@@ -89,7 +84,11 @@ func (rw *InvokeRewriter) For(toolkitName, toolName string) material.Rewriter {
 	case slices.Contains(WikiQueryToolkits, toolkitName):
 		return rw.bucketQuery.Rewrite
 	case slices.Contains(WikisQueryToolkits, toolkitName) && slices.Contains(WikiIndexTools, toolName):
-		if rw.noCallbacks || !slices.Contains(WikiEmbeddingTools, toolName) {
+		// On an ordinary run every index read keeps a short-lived grant: the
+		// searches embed their query with it, and the host's section sync
+		// (#4013) reads the wiki's pages from the bucket with it before
+		// search_wiki and read_wiki_page. A governed run's facade mints none.
+		if rw.noCallbacks {
 			return rw.wikisIndexRead.Rewrite
 		}
 		return rw.wikisIndexEmbed.Rewrite
