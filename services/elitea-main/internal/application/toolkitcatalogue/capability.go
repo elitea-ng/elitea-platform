@@ -157,6 +157,30 @@ var rustNativeToolTypes = []string{
 	"zephyr_squad",
 }
 
+// The provider toolkit types the Rust worker runs through the provider bridge
+// (#3992): `materialize.rs` dispatches them to its `provider` family, which
+// calls elitea-main's provider facades over InternalToolService. They are not
+// native families (no tool runs in the worker), but they are dispatched, so
+// the drift check counts them with rustNativeToolTypes, and the facade wiring
+// in cmd/elitea-main names its types from these constants.
+const (
+	ProviderToolTypeWikisQuery      = "wikis_query"
+	ProviderToolTypeInventorySearch = "inventory_search"
+)
+
+// ProviderBridgeToolTypes are the provider-bridge types, the ONE list: the
+// capability verdicts, the drift check against the materialiser and the
+// facade routing test read it.
+func ProviderBridgeToolTypes() []string {
+	return []string{ProviderToolTypeInventorySearch, ProviderToolTypeWikisQuery}
+}
+
+// rustDispatchedToolTypes is every type the materialiser dispatches: the
+// native families and the provider bridge.
+func rustDispatchedToolTypes() []string {
+	return append(append([]string(nil), rustNativeToolTypes...), ProviderBridgeToolTypes()...)
+}
+
 // importKeyToToolkitType maps the SDK/worker spelling to the CATALOGUE key,
 // which is the Pydantic schema title.
 //
@@ -183,6 +207,12 @@ type PinnedWorkerCapabilities struct{}
 // ToolkitCapability resolves one catalogue type.
 func (PinnedWorkerCapabilities) ToolkitCapability(toolkitType string) Capability {
 	key := strings.TrimSpace(toolkitType)
+	if catalogueKeys(ProviderBridgeToolTypes())[key] {
+		return Capability{
+			ToolkitType: key, Rust: true, Verdict: VerdictSupported,
+			Reason: "the Rust worker runs this type through the provider bridge, on the provider's facade",
+		}
+	}
 	return capabilityVerdict(key, rustNativeTypes()[key])
 }
 
@@ -226,7 +256,7 @@ func catalogueKeys(importKeys []string) map[string]bool {
 // sorted. Tests and the drift check read it; nothing on the request path does.
 func CapabilityTypes() []string {
 	seen := map[string]bool{}
-	for key := range rustNativeTypes() {
+	for key := range catalogueKeys(rustDispatchedToolTypes()) {
 		seen[key] = true
 	}
 	types := make([]string, 0, len(seen))

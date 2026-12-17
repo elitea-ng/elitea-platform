@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "遠端",
   "widgets.entityFolders.createdNotice": "資料夾「{{name}}」已建立。",
   "widgets.entityFolders.movedNotice": "「{{name}}」已移至「{{folder}}」。",
-  "widgets.entityFolders.removedNotice": "「{{name}}」已從「{{folder}}」移除。"
+  "widgets.entityFolders.removedNotice": "「{{name}}」已從「{{folder}}」移除。",
+  "shared.sourceChip.sources": "來源",
+  "shared.sourceChip.wiki": "Wiki 頁面",
+  "shared.sourceChip.code": "程式碼",
+  "shared.sourceChip.document": "文件",
+  "shared.sourceChip.aria": "{{kind}}：{{label}}",
+  "shared.sourceChip.noLink": "{{path}}（無連結：來源提交未知）"
 }

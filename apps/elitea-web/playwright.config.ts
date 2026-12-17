@@ -161,7 +161,7 @@ export const E2E_TIMEZONE = process.env['E2E_TZ'] ?? 'UTC';
  * under production Form authentication.
  */
 const PROVIDER_BACKED_JOURNEYS =
-  /journeys\/deepwiki\/deepwiki\.(generation|chat|admission|wiki-query|folder-source)\.spec\.ts/;
+  /journeys\/deepwiki\/deepwiki\.(generation|chat|admission|wiki-query|folder-source|agent-tools)\.spec\.ts/;
 
 /*
  * The admission journey (DWIKI-013) needs a stack that composes a PUBLIC
@@ -181,6 +181,14 @@ const ADMISSION_JOURNEY = /journeys\/deepwiki\/deepwiki\.admission\.spec\.ts/;
  * broken family rather than as a stack that has no facade.
  */
 const WIKI_QUERY_JOURNEY = /journeys\/deepwiki\/deepwiki\.wiki-query\.spec\.ts/;
+
+/*
+ * The agent journey (DWIKI-016) needs the Rust worker, the mock model AND the
+ * DeepWiki facade on one stack: an agent's `wikis_query` toolkit runs through
+ * the provider bridge (#3992). Only the standalone stack has all three, so it
+ * runs in the `deepwiki-stack` project only.
+ */
+const AGENT_TOOLS_JOURNEY = /journeys\/deepwiki\/deepwiki\.agent-tools\.spec\.ts/;
 
 /*
  * The real-engine journey (DWIKI-014) drives the native analysis engine —
@@ -600,6 +608,7 @@ export default defineConfig({
         ADMISSION_JOURNEY,
         REAL_ENGINE_JOURNEY,
         WIKI_QUERY_JOURNEY,
+        AGENT_TOOLS_JOURNEY,
         SUPPORT_JOURNEY,
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,
@@ -624,6 +633,7 @@ export default defineConfig({
         ADMISSION_JOURNEY,
         REAL_ENGINE_JOURNEY,
         WIKI_QUERY_JOURNEY,
+        AGENT_TOOLS_JOURNEY,
         SUPPORT_JOURNEY,
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,

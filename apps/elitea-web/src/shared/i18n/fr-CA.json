@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "Distant",
   "widgets.entityFolders.createdNotice": "Le dossier « {{name}} » a été créé.",
   "widgets.entityFolders.movedNotice": "« {{name}} » a été déplacé vers « {{folder}} ».",
-  "widgets.entityFolders.removedNotice": "« {{name}} » a été retiré de « {{folder}} »."
+  "widgets.entityFolders.removedNotice": "« {{name}} » a été retiré de « {{folder}} ».",
+  "shared.sourceChip.sources": "Sources",
+  "shared.sourceChip.wiki": "Page wiki",
+  "shared.sourceChip.code": "Code",
+  "shared.sourceChip.document": "Document",
+  "shared.sourceChip.aria": "{{kind}} : {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (pas de lien : le commit source est inconnu)"
 }

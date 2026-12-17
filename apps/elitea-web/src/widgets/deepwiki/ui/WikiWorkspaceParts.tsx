@@ -6,7 +6,7 @@
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { ToolkitSettings } from '@/entities/wiki';
+import type { ToolkitSettings, WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
@@ -87,6 +87,8 @@ interface WorkspaceDrawersProps {
   readonly chatTarget: WikiChatTarget | null;
   /** The open version's pages a question can attach: failed pages left out, titled. */
   readonly contextPages: readonly { readonly id: string; readonly title?: string | undefined }[];
+  /** The open wiki version; the chat's code chips link at its commit. */
+  readonly manifest: WikiManifest | undefined;
   readonly editing: { readonly pageKey: string; readonly markdown: string } | null;
   readonly onCloseEditor: () => void;
   /** The editor saved the page (the reader shows when it was edited). */
@@ -132,6 +134,7 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           onClose={onClose}
           target={chatTarget}
           contextPages={props.contextPages}
+          manifest={props.manifest}
           draft={props.chatDraft}
         />
       )}

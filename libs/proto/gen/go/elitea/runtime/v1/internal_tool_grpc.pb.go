@@ -26,6 +26,8 @@ const (
 	InternalToolService_DescribeCapability_FullMethodName   = "/elitea.runtime.v1.InternalToolService/DescribeCapability"
 	InternalToolService_AdmitDelegatedLaunch_FullMethodName = "/elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch"
 	InternalToolService_ReadSkillFile_FullMethodName        = "/elitea.runtime.v1.InternalToolService/ReadSkillFile"
+	InternalToolService_ListProviderTools_FullMethodName    = "/elitea.runtime.v1.InternalToolService/ListProviderTools"
+	InternalToolService_InvokeProviderTool_FullMethodName   = "/elitea.runtime.v1.InternalToolService/InvokeProviderTool"
 )
 
 // InternalToolServiceClient is the client API for InternalToolService service.
@@ -87,6 +89,25 @@ type InternalToolServiceClient interface {
 	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
 	// (never reads mutable head).
 	ReadSkillFile(ctx context.Context, in *ReadSkillFileRequestV1, opts ...grpc.CallOption) (*ReadSkillFileResponseV1, error)
+	// ListProviderTools lists the tools of one saved PROVIDER toolkit (a
+	// DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
+	// agent-facing toolkit) as the caller may use them: the toolkit row is read
+	// as the caller in project_id (it must belong to that project), and the
+	// tools and their argument schemas are the type catalogue's for that toolkit
+	// type after the deployment's type policy and guardrails. The worker builds
+	// the agent's tools from this answer (#3992).
+	ListProviderTools(ctx context.Context, in *ProviderToolListRequestV1, opts ...grpc.CallOption) (*ProviderToolListResponseV1, error)
+	// InvokeProviderTool runs one tool of a saved provider toolkit AS THE
+	// CALLER, through the provider's own facade route in process (the route the
+	// web app calls): the facade's authentication, per-project permission,
+	// provider admission, reference expansion, egress checks and callback grant
+	// (minted for project_id, which is what bills the provider's model spend to
+	// the conversation's project). The worker never sees a credential. Progress
+	// frames while the invocation runs, then one result frame. A refusal of the
+	// toolkit read or the invoke is a gRPC status with the
+	// `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
+	// the provider's invocation (#3992).
+	InvokeProviderTool(ctx context.Context, in *ProviderToolInvokeRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ProviderToolInvokeFrameV1], error)
 }
 
 type internalToolServiceClient struct {
@@ -185,6 +206,35 @@ func (c *internalToolServiceClient) ReadSkillFile(ctx context.Context, in *ReadS
 	return out, nil
 }
 
+func (c *internalToolServiceClient) ListProviderTools(ctx context.Context, in *ProviderToolListRequestV1, opts ...grpc.CallOption) (*ProviderToolListResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ProviderToolListResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_ListProviderTools_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *internalToolServiceClient) InvokeProviderTool(ctx context.Context, in *ProviderToolInvokeRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ProviderToolInvokeFrameV1], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &InternalToolService_ServiceDesc.Streams[2], InternalToolService_InvokeProviderTool_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ProviderToolInvokeRequestV1, ProviderToolInvokeFrameV1]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type InternalToolService_InvokeProviderToolClient = grpc.ServerStreamingClient[ProviderToolInvokeFrameV1]
+
 // InternalToolServiceServer is the server API for InternalToolService service.
 // All implementations must embed UnimplementedInternalToolServiceServer
 // for forward compatibility.
@@ -244,6 +294,25 @@ type InternalToolServiceServer interface {
 	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
 	// (never reads mutable head).
 	ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error)
+	// ListProviderTools lists the tools of one saved PROVIDER toolkit (a
+	// DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
+	// agent-facing toolkit) as the caller may use them: the toolkit row is read
+	// as the caller in project_id (it must belong to that project), and the
+	// tools and their argument schemas are the type catalogue's for that toolkit
+	// type after the deployment's type policy and guardrails. The worker builds
+	// the agent's tools from this answer (#3992).
+	ListProviderTools(context.Context, *ProviderToolListRequestV1) (*ProviderToolListResponseV1, error)
+	// InvokeProviderTool runs one tool of a saved provider toolkit AS THE
+	// CALLER, through the provider's own facade route in process (the route the
+	// web app calls): the facade's authentication, per-project permission,
+	// provider admission, reference expansion, egress checks and callback grant
+	// (minted for project_id, which is what bills the provider's model spend to
+	// the conversation's project). The worker never sees a credential. Progress
+	// frames while the invocation runs, then one result frame. A refusal of the
+	// toolkit read or the invoke is a gRPC status with the
+	// `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
+	// the provider's invocation (#3992).
+	InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error
 	mustEmbedUnimplementedInternalToolServiceServer()
 }
 
@@ -274,6 +343,12 @@ func (UnimplementedInternalToolServiceServer) AdmitDelegatedLaunch(context.Conte
 }
 func (UnimplementedInternalToolServiceServer) ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReadSkillFile not implemented")
+}
+func (UnimplementedInternalToolServiceServer) ListProviderTools(context.Context, *ProviderToolListRequestV1) (*ProviderToolListResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListProviderTools not implemented")
+}
+func (UnimplementedInternalToolServiceServer) InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error {
+	return status.Errorf(codes.Unimplemented, "method InvokeProviderTool not implemented")
 }
 func (UnimplementedInternalToolServiceServer) mustEmbedUnimplementedInternalToolServiceServer() {}
 func (UnimplementedInternalToolServiceServer) testEmbeddedByValue()                             {}
@@ -408,6 +483,35 @@ func _InternalToolService_ReadSkillFile_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalToolService_ListProviderTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProviderToolListRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).ListProviderTools(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_ListProviderTools_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).ListProviderTools(ctx, req.(*ProviderToolListRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InternalToolService_InvokeProviderTool_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ProviderToolInvokeRequestV1)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(InternalToolServiceServer).InvokeProviderTool(m, &grpc.GenericServerStream[ProviderToolInvokeRequestV1, ProviderToolInvokeFrameV1]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type InternalToolService_InvokeProviderToolServer = grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]
+
 // InternalToolService_ServiceDesc is the grpc.ServiceDesc for InternalToolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -435,6 +539,10 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ReadSkillFile",
 			Handler:    _InternalToolService_ReadSkillFile_Handler,
 		},
+		{
+			MethodName: "ListProviderTools",
+			Handler:    _InternalToolService_ListProviderTools_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -445,6 +553,11 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "InvokeToolkit",
 			Handler:       _InternalToolService_InvokeToolkit_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "InvokeProviderTool",
+			Handler:       _InternalToolService_InvokeProviderTool_Handler,
 			ServerStreams: true,
 		},
 	},

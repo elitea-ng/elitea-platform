@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "Віддалений",
   "widgets.entityFolders.createdNotice": "Папку «{{name}}» створено.",
   "widgets.entityFolders.movedNotice": "«{{name}}» переміщено до «{{folder}}».",
-  "widgets.entityFolders.removedNotice": "«{{name}}» вилучено з «{{folder}}»."
+  "widgets.entityFolders.removedNotice": "«{{name}}» вилучено з «{{folder}}».",
+  "shared.sourceChip.sources": "Джерела",
+  "shared.sourceChip.wiki": "Сторінка вікі",
+  "shared.sourceChip.code": "Код",
+  "shared.sourceChip.document": "Документ",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (немає посилання: коміт джерела невідомий)"
 }

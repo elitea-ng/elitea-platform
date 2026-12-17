@@ -708,6 +708,32 @@ pub(crate) struct PipelineNativeAgentAssembler {
 }
 
 impl PipelineNativeAgentAssembler {
+    /// The claim's context for a pipeline whose only need of one is a
+    /// provider toolkit (#3992), or `None` when it cannot be had here: no
+    /// platform client, a refused redemption, or a handed-off thread (ADR-0034
+    /// Phase 1 runs direct agents only there). `None` leaves the bridge
+    /// unlent, so the provider family leaves only its own toolkit out with
+    /// its reason instead of failing the whole pipeline.
+    async fn provider_context(
+        &self,
+        runtime_context: &ClaimBoundRuntimeContextAuthority,
+    ) -> Option<Arc<ClaimScopedEliteaContext>> {
+        let platform = self.platform.as_ref()?;
+        match platform.redeem_elitea_context(runtime_context).await {
+            Ok(context) if context.workspace().is_none() => Some(Arc::new(context)),
+            Ok(_) => {
+                tracing::info!(
+                    "provider toolkits are left out: the thread is handed off to a workspace"
+                );
+                None
+            }
+            Err(error) => {
+                tracing::warn!(%error, "provider toolkits are left out: the claim was not redeemed");
+                None
+            }
+        }
+    }
+
     #[cfg(not(test))]
     #[allow(clippy::unused_self)] // The test build reads its own flag.
     const fn fanout_composition(&self) -> super::session::FanoutComposition {
@@ -1057,6 +1083,10 @@ impl PipelineNativeAgentAssembler {
         let has_web = self.web_runtime.is_some()
             && self.model_facade.is_some()
             && super::ordinary::snapshot_carries_web_family(&toolsets);
+        // A provider toolkit's node runs through the bridge as the claim's
+        // actor (#3992).
+        let has_provider = self.model_facade.is_some()
+            && super::provider_bridge::snapshot_carries_provider_family(&toolsets);
         let context = if has_llm_nodes
             || has_application_nodes
             || calls_index_tool
@@ -1077,6 +1107,11 @@ impl PipelineNativeAgentAssembler {
                 return Err(super::workspace::workspace_run_unavailable());
             }
             Some(Arc::new(context))
+        } else if has_provider {
+            // A provider toolkit alone never fails the pipeline: without a
+            // redeemed claim the bridge is not lent, and the family leaves
+            // only its own toolkit out with the reason it names.
+            self.provider_context(runtime_context).await
         } else {
             None
         };
@@ -1150,6 +1185,15 @@ impl PipelineNativeAgentAssembler {
         ) {
             (Some(authority), Some(web), Some(facade), Some(context)) if has_web => {
                 Some(authority.with_web(web.host(facade, context, None)))
+            }
+            (artifacts, ..) => artifacts,
+        };
+        let artifacts = match (artifacts, self.model_facade.as_ref(), context.as_ref()) {
+            (Some(authority), Some(facade), Some(context)) if has_provider => {
+                match super::provider_bridge::provider_tool_host(facade, context) {
+                    Some(host) => Some(authority.with_provider_tools(host)),
+                    None => Some(authority),
+                }
             }
             (artifacts, ..) => artifacts,
         };

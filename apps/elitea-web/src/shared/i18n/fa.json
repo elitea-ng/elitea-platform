@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "راه دور",
   "widgets.entityFolders.createdNotice": "پوشه «{{name}}» ایجاد شد.",
   "widgets.entityFolders.movedNotice": "«{{name}}» به «{{folder}}» منتقل شد.",
-  "widgets.entityFolders.removedNotice": "«{{name}}» از «{{folder}}» برداشته شد."
+  "widgets.entityFolders.removedNotice": "«{{name}}» از «{{folder}}» برداشته شد.",
+  "shared.sourceChip.sources": "منابع",
+  "shared.sourceChip.wiki": "صفحهٔ ویکی",
+  "shared.sourceChip.code": "کد",
+  "shared.sourceChip.document": "سند",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (پیوندی وجود ندارد: کامیت منبع مشخص نیست)"
 }
