@@ -144,4 +144,16 @@ describe('FormFieldset', () => {
     expect(style.flexDirection).toBe('column');
     expect(style.gap).toBe(step(1));
   });
+
+  it('spaces the legend itself, since the group gap does not reach a rendered legend', () => {
+    renderWithTheme(
+      <FormFieldset legend="Quiet hours">
+        <input aria-label="From" />
+      </FormFieldset>,
+    );
+    const legend = getComputedStyle(screen.getByText('Quiet hours'));
+    expect(legend.marginBottom).toBe(step(1));
+    expect(legend.paddingLeft).toBe('0px');
+    expect(legend.paddingRight).toBe('0px');
+  });
 });
