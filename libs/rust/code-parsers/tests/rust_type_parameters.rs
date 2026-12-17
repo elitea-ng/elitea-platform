@@ -380,7 +380,24 @@ where
     assert_const_params(def_doc, "RawSlot", SymbolType::Struct, &[]);
 }
 
+const LIB_RS_PATH_BYTES: usize = "src/lib.rs".len() * 2;
+const ANNOTATION_ARRAY_ELEM_BYTES: usize = 96;
+
 fn assert_budget_boundary(
+    prefix_src: &str,
+    expected_symbols: usize,
+    charged_metadata_bytes: usize,
+) {
+    assert_budget_boundary_at_path(
+        "src/lib.rs",
+        prefix_src,
+        expected_symbols,
+        charged_metadata_bytes,
+    );
+}
+
+fn assert_budget_boundary_at_path(
+    path: &str,
     prefix_src: &str,
     expected_symbols: usize,
     charged_metadata_bytes: usize,
@@ -399,17 +416,13 @@ fn assert_budget_boundary(
         "0".repeat(exact_pad_len + 1)
     );
 
-    let ok_res = parse_repo("rust", &[("src/lib.rs", &at_limit)], ParseOptions::ekg_v2());
-    let ok_doc = &ok_res["src/lib.rs"];
+    let ok_res = parse_repo("rust", &[(path, &at_limit)], ParseOptions::ekg_v2());
+    let ok_doc = &ok_res[path];
     assert!(ok_doc.errors.is_empty(), "{:?}", ok_doc.errors);
     assert_eq!(ok_doc.symbols.len(), expected_symbols);
 
-    let err_res = parse_repo(
-        "rust",
-        &[("src/lib.rs", &over_limit)],
-        ParseOptions::ekg_v2(),
-    );
-    let err_doc = &err_res["src/lib.rs"];
+    let err_res = parse_repo("rust", &[(path, &over_limit)], ParseOptions::ekg_v2());
+    let err_doc = &err_res[path];
     assert_eq!(err_doc.symbols.len(), 0);
     assert_eq!(err_doc.errors.len(), 1);
     assert!(
@@ -420,7 +433,12 @@ fn assert_budget_boundary(
 }
 
 fn defines_edges_charge(count: usize, owner: &str, member_len: usize, member_type: &str) -> usize {
-    count * (owner.len() + (owner.len() + 1 + member_len) + member_type.len() + 128)
+    count
+        * (owner.len()
+            + (owner.len() + 1 + member_len)
+            + member_type.len()
+            + LIB_RS_PATH_BYTES
+            + 128)
 }
 
 fn assert_assoc_items_budget(
@@ -555,7 +573,8 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
     // Implementation edge generics are charged alongside the impl target.
     let impl_edge_src = format!("impl<T: {long_bound}> Repo for S {{}}");
     let impl_edge_charge = 1 + long_bound.len() + PAIR_OVERHEAD;
-    let impl_rel_edge_charge = 1 + "Repo".len() + "Repo".len() + 1 + "trait".len() + 128;
+    let impl_rel_edge_charge =
+        1 + "Repo".len() + "Repo".len() + 1 + "trait".len() + LIB_RS_PATH_BYTES + 128;
     assert_budget_boundary(&impl_edge_src, 1, impl_edge_charge + impl_rel_edge_charge);
 
     // Repeating for<...> binders in where clauses charge bound text while building.
@@ -572,7 +591,8 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
         .map(|i| format!("for<{binder_lt}> B{i:03}").len())
         .sum::<usize>()
         + (BINDER_TERMS - 1) * 3;
-    let binder_edge_charge = BINDER_TERMS * ("binder_budget".len() + 4 + "where_bound".len() + 128);
+    let binder_edge_charge =
+        BINDER_TERMS * ("binder_budget".len() + 4 + "where_bound".len() + LIB_RS_PATH_BYTES + 128);
     let binder_charge =
         binder_src.len() + 1 + expected_binder_bound_len + PAIR_OVERHEAD + binder_edge_charge;
     assert_budget_boundary(&binder_src, 2, binder_charge);
@@ -603,6 +623,7 @@ fn rust_repeated_inherited_parameters_are_counted_in_output_budget() {
             + "RepeatedHolder.r000".len()
             + "method".len()
             + "inherent".len()
+            + LIB_RS_PATH_BYTES
             + 128);
     let repeated_charge = repeated_method_bytes
         + REPEAT_METHODS * (2 * param_charge_per_copy + own_t_charge)
@@ -631,13 +652,76 @@ fn rust_function_parameter_bounds_are_counted_in_output_budget() {
         .sum::<usize>()
         + (FN_BOUND_TERMS - 1) * 3;
     let fn_bound_edge_charge = FN_BOUND_TERMS
-        * ("fn_param_bounds".len() + 4 + "generic_bound".len() + long_param_name.len() + 128);
+        * ("fn_param_bounds".len()
+            + 4
+            + "generic_bound".len()
+            + long_param_name.len()
+            + LIB_RS_PATH_BYTES
+            + 128);
     let fn_bounds_charge = fn_bounds_src.len()
         + long_param_name.len()
         + fn_bounds_str_len
         + PAIR_OVERHEAD
         + fn_bound_edge_charge;
     assert_budget_boundary(&fn_bounds_src, 2, fn_bounds_charge);
+}
+
+fn check_derive_path_and_cfg_budget_edges() {
+    use std::fmt::Write;
+
+    const EDGE_FIXED_BYTES: usize = 128;
+    const EDGE_TERMS: usize = 64;
+
+    // Derive annotation lists count list element overhead and string bytes per Annotates edge.
+    let mut derive_names = String::new();
+    for i in 0..EDGE_TERMS {
+        if i > 0 {
+            derive_names.push_str(", ");
+        }
+        let _ = write!(derive_names, "D{i:02}");
+    }
+    let derive_decl = "pub struct DeriveHolder;";
+    let derive_src = format!("#[derive({derive_names})]\n{derive_decl}");
+    let derive_list_bytes = EDGE_TERMS * (ANNOTATION_ARRAY_ELEM_BYTES + 3);
+    let derive_edge_charge = EDGE_TERMS
+        * (3 + "DeriveHolder".len() + derive_list_bytes + LIB_RS_PATH_BYTES + EDGE_FIXED_BYTES);
+    assert_budget_boundary(&derive_src, 2, derive_decl.len() + derive_edge_charge);
+
+    // Long file paths count twice per edge (source_file and target_file).
+    let long_path = format!("src/{}/lib.rs", "d".repeat(600));
+    let long_path_bytes = long_path.len() * 2;
+    let mut path_super_src = "pub trait PathOwner: ".to_owned();
+    for i in 0..EDGE_TERMS {
+        if i > 0 {
+            path_super_src.push_str(" + ");
+        }
+        let _ = write!(path_super_src, "T{i:02}");
+    }
+    path_super_src.push_str(" {}");
+    let path_super_edge_charge =
+        EDGE_TERMS * ("PathOwner".len() + 3 + long_path_bytes + EDGE_FIXED_BYTES);
+    assert_budget_boundary_at_path(
+        &long_path,
+        &path_super_src,
+        2,
+        path_super_src.len() + path_super_edge_charge,
+    );
+
+    // Active cfg predicates count their byte length once per emitted edge.
+    let long_feat = "f".repeat(20_000);
+    let cfg_pred = format!("feature = \"{long_feat}\"");
+    let mut cfg_decl = "pub trait CfgOwner: ".to_owned();
+    for i in 0..EDGE_TERMS {
+        if i > 0 {
+            cfg_decl.push_str(" + ");
+        }
+        let _ = write!(cfg_decl, "T{i:02}");
+    }
+    cfg_decl.push_str(" {}");
+    let cfg_src = format!("#[cfg({cfg_pred})]\n{cfg_decl}");
+    let cfg_edge_charge =
+        EDGE_TERMS * ("CfgOwner".len() + 3 + cfg_pred.len() + LIB_RS_PATH_BYTES + EDGE_FIXED_BYTES);
+    assert_budget_boundary(&cfg_src, 2, cfg_decl.len() + cfg_edge_charge);
 }
 
 #[test]
@@ -649,7 +733,7 @@ fn rust_edges_are_counted_in_output_budget_across_all_shapes() {
 
     let long_owner = "S".repeat(16_000);
 
-    // Trait supertrait Inheritance edges count owner, target, and fixed edge overhead.
+    // Trait supertrait Inheritance edges count owner, target, path, and fixed edge overhead.
     let mut super_src = format!("pub trait {long_owner}: ");
     for i in 0..EDGE_TERMS {
         if i > 0 {
@@ -658,8 +742,11 @@ fn rust_edges_are_counted_in_output_budget_across_all_shapes() {
         let _ = write!(super_src, "T{i:02}");
     }
     super_src.push_str(" {}");
-    let super_edge_charge = EDGE_TERMS * (long_owner.len() + 3 + EDGE_FIXED_BYTES);
+    let super_edge_charge =
+        EDGE_TERMS * (long_owner.len() + 3 + LIB_RS_PATH_BYTES + EDGE_FIXED_BYTES);
     assert_budget_boundary(&super_src, 2, super_src.len() + super_edge_charge);
+
+    check_derive_path_and_cfg_budget_edges();
 
     // Struct fields Defines edges count owner, qualified target, member_type annotation, and fixed overhead.
     let mut field_src = format!("pub struct {long_owner} {{\n");
@@ -714,12 +801,19 @@ fn rust_edges_are_counted_in_output_budget_across_all_shapes() {
     }
     huge_dyn.push_str(") {}");
 
+    let mut huge_derive = "#[derive(D0".to_owned();
+    for i in 1..3_000 {
+        let _ = write!(huge_derive, ",D{i}");
+    }
+    huge_derive.push_str(")]\npub struct HugeDerive;");
+
     for (label, src) in [
         ("struct_fields", huge_struct.as_str()),
         ("enum_variants", huge_enum.as_str()),
         ("trait_supertraits", huge_trait.as_str()),
         ("fn_calls", huge_calls.as_str()),
         ("fn_dyn_params", huge_dyn.as_str()),
+        ("struct_derives", huge_derive.as_str()),
     ] {
         assert_shape_overflows(label, src);
     }
