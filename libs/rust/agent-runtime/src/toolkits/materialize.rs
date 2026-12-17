@@ -639,7 +639,7 @@ async fn materialize_with_refusals(
                     left_out.push(LeftOutToolkit::new(reference, skip));
                 }
                 (RefusalPolicy::LeaveOutUnusable, ToolkitSkip::Setting(setting))
-                    if setting.is_invalid_configuration() =>
+                    if setting.leaves_only_its_toolkit_out() =>
                 {
                     left_out.push(LeftOutToolkit::new(reference, skip));
                 }
@@ -668,7 +668,9 @@ async fn materialize_with_refusals(
 ///
 /// A toolkit whose stored settings or credential its family cannot use
 /// (`UnsupportedSetting::is_invalid_configuration`, for example a Jira
-/// toolkit saved with no credential) is left out and returned in
+/// toolkit saved with no credential), or a provider toolkit this run cannot
+/// use (#3992, `UnsupportedSetting::leaves_only_its_toolkit_out`), is left
+/// out and returned in
 /// `left_out`, so the caller names it on the root's notice as #3578 does
 /// for an ordinary turn. Every other refused setting (plain HTTP,
 /// `verify_ssl=false`, a reserved header, a toolkit a governed run cannot
@@ -1590,9 +1592,9 @@ fn materialize_browser(
 }
 
 /// A provider toolkit (#3992) through the bridge the host lends. A path that
-/// lends none leaves it out as unsupported, as every runtime did before the
-/// bridge. A refusal or an unreachable bridge leaves this one toolkit out and
-/// names it; it never fails the turn.
+/// lends none (a nested agent or pipeline, the desktop's local agent), a
+/// refusal and an unreachable bridge each leave this one toolkit out and name
+/// it with the reason; none fails the turn.
 async fn materialize_provider(
     reference: &FrozenToolReference<'_>,
     name: &str,
@@ -1602,16 +1604,20 @@ async fn materialize_provider(
 ) -> Result<Arc<dyn Toolset>, ToolsetMaterializationError> {
     let host = artifacts
         .and_then(ArtifactToolAuthority::provider_tools)
-        .ok_or_else(unsupported_toolkit)?;
+        .ok_or(ToolsetMaterializationError::refused(
+            UnsupportedSetting::ProviderToolkitNotLent,
+        ))?;
     let toolkit_id = reference.tool_id().ok_or_else(invalid_configuration)?;
-    let toolset = provider::build_provider_toolset(
+    // Boxed: the listing RPC's future is large, and inline it would grow
+    // every run that materializes toolkits (`clippy::large_futures`).
+    let toolset = Box::pin(provider::build_provider_toolset(
         host,
         name,
         reference.tool_type(),
         toolkit_id,
         settings,
         policy,
-    )
+    ))
     .await
     .map_err(|failure| {
         ToolsetMaterializationError::refused(match failure {
@@ -3067,6 +3073,43 @@ mod materialize_matrix_tests {
         assert_eq!(error.refusal_reason(), Some(reason));
     }
 
+    /// #3992: a nested agent or pipeline has no provider bridge; its
+    /// provider toolkit is left out and named with the reason, and the rest
+    /// of the build goes on (never a failed turn, never a silent drop).
+    #[tokio::test]
+    async fn a_nested_caller_names_a_provider_toolkit_it_cannot_reach() {
+        use super::materialize_configured_toolsets_leaving_out_unusable;
+        use crate::toolkits::families::UnsupportedSetting;
+        let policy = policy();
+        let version = json!({"tools": [
+            {"id": 41, "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}}
+        ]});
+        let snapshot =
+            FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                .expect("snapshot")
+                .apply_policy(&policy);
+        let materialized = materialize_configured_toolsets_leaving_out_unusable(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+            None,
+            IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+            None,
+        )
+        .await
+        .expect("a provider toolkit without the bridge does not fail a nested build");
+        assert!(materialized.toolsets.is_empty());
+        assert_eq!(materialized.left_out.len(), 1);
+        let toolkit = &materialized.left_out[0];
+        assert_eq!(toolkit.toolkit_name(), "team-wiki");
+        assert_eq!(toolkit.toolkit_type(), "wikis_query");
+        assert_eq!(toolkit.reason_code(), "unsupported_setting");
+        assert_eq!(
+            toolkit.reason(),
+            UnsupportedSetting::ProviderToolkitNotLent.reason()
+        );
+    }
+
     /// #3598: a caller with no notice of its own (a nested agent, a saved
     /// pipeline, a pipeline root) leaves a toolkit without its credential out
     /// and gets it back to name, while a deliberately refused setting still
@@ -3203,11 +3246,12 @@ mod materialize_matrix_tests {
         );
     }
 
-    /// #3992: a provider toolkit on a path that lends no bridge is left out
-    /// as unsupported (as before the bridge), never a failed turn.
+    /// #3992: a provider toolkit on a path that lends no bridge is refused
+    /// with a reason that names why, which every leaving-out path reports.
     #[tokio::test]
     async fn a_provider_toolkit_without_the_bridge_is_unsupported() {
         use super::ToolsetMaterializationErrorCode;
+        use crate::toolkits::families::UnsupportedSetting;
         let policy = policy();
         for tool_type in ["wikis_query", "inventory_search"] {
             let version = json!({"tools": [{"id": 41, "type": tool_type, "toolkit_name": "kit", "settings": {}}]});
@@ -3233,7 +3277,11 @@ mod materialize_matrix_tests {
                 ToolsetMaterializationErrorCode::UnsupportedToolkit,
                 "{tool_type}"
             );
-            assert_eq!(error.refusal_reason(), None, "{tool_type}");
+            assert_eq!(
+                error.refusal_reason(),
+                Some(UnsupportedSetting::ProviderToolkitNotLent.reason()),
+                "{tool_type}"
+            );
         }
     }
 

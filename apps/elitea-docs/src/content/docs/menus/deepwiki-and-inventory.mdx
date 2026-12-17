@@ -71,7 +71,7 @@ DeepWiki and Inventory publish toolkits for agents and chats: **wikis_query** (a
 
 The tools the agent sees are the ones you selected in the toolkit, with the descriptions and arguments the provider declares. A tool the provider adds later shows up on its own.
 
-**Whose access is used.** A call runs as the person whose conversation it is, in the conversation's project, with the same checks the `/deepwiki` and `/inventory` pages apply: that person must be able to open the toolkit and use the provider's app in that project. If they cannot, the toolkit is left out of the run and the conversation says why. The toolkit's settings and the credentials it uses stay on the platform: the agent runner and the model never receive them.
+**Whose access is used.** A call runs as the person whose conversation it is, in the conversation's project, with the same checks the `/deepwiki` and `/inventory` pages apply: that person must be able to open the toolkit and use the provider's app in that project. For **wikis_query** that means the permission to generate DeepWiki wikis in the project, the same one the DeepWiki page needs to ask a question; for **inventory_search**, the permission to run Inventory tools. An agent never gets more access to a wiki or a graph than its user has on those pages. If they cannot, the toolkit is left out of the run and the conversation says why. The toolkit's settings and the credentials it uses stay on the platform: the agent runner and the model never receive them.
 
 **Cost.** Model use by the provider (the wiki's model answering **ask**, or Inventory's model for **investigate**) is charged to the conversation's project, as it is on the provider's own page.
 

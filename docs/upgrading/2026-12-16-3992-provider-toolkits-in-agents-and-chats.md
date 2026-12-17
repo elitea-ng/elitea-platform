@@ -14,7 +14,11 @@ listener (`elitea.runtime.v1.InternalToolService`, two new RPCs:
 identity and the run's own credential. elitea-main reads the toolkit as the
 run's user, in the conversation's project, then runs the provider's existing
 facade route in process: the same permission, provider admission, egress
-check and toolkit expansion the `/deepwiki` and `/inventory` pages use. The
+check and toolkit expansion the `/deepwiki` and `/inventory` pages use. For
+`wikis_query` that is `models.applications.deepwiki.generate` (the DeepWiki
+invoke route's permission; asking a wiki needs it on the web too), and for
+`inventory_search` `models.applications.inventory.invoke`. The bridge is never
+looser than the web. The
 provider's model use is charged to the conversation's project. Toolkit
 settings and credentials stay in elitea-main; the worker sends only the
 toolkit id, the tool name and the model's arguments. The tool list and

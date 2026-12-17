@@ -15,14 +15,26 @@ interface ToolActionLike {
   readonly content?: unknown;
 }
 
-function objectOf(raw: unknown): Record<string, unknown> | undefined {
-  let value = raw;
-  for (let depth = 0; depth < 3 && typeof value === 'string'; depth += 1) {
+/** `text` as JSON, or the one JSON object it wraps (a tool result inside an `<untrusted …>` envelope). */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start < 0 || end <= start) return undefined;
     try {
-      value = JSON.parse(value) as unknown;
+      return JSON.parse(text.slice(start, end + 1)) as unknown;
     } catch {
       return undefined;
     }
+  }
+}
+
+function objectOf(raw: unknown): Record<string, unknown> | undefined {
+  let value = raw;
+  for (let depth = 0; depth < 3 && typeof value === 'string'; depth += 1) {
+    value = parsed(value);
   }
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }

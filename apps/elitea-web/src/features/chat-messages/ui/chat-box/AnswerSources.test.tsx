@@ -35,6 +35,15 @@ describe('AnswerSources', () => {
     expect(screen.getByLabelText('Wiki page: overview').closest('a')?.getAttribute('href')).toBe('/deepwiki/9?page=overview');
   });
 
+  it('reads a tool output inside an untrusted-content envelope', () => {
+    show('<wiki_page: overview#setup>', [
+      { toolOutputs: `<untrusted source="tool:ask" provenance="tool">\n${WIKI_OUTPUT}\n</untrusted>` },
+    ]);
+    expect(screen.getByLabelText('Wiki page: overview › setup').closest('a')?.getAttribute('href')).toBe(
+      '/deepwiki/41?page=overview#setup',
+    );
+  });
+
   it('ignores a toolkit id from a tool that is not wikis_query: the wiki chip is a label', () => {
     show('<wiki_page: overview>', [{ toolOutputs: JSON.stringify({ toolkit_id: '5', toolkit_type: 'inventory_search' }) }, { toolOutputs: 'not json' }]);
     expect(screen.getByLabelText('Wiki page: overview').closest('a')).toBeNull();

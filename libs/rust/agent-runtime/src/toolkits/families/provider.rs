@@ -155,7 +155,7 @@ fn provider_tools(
 ) -> Result<Vec<Arc<dyn Tool>>, ProviderListingFailure> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::with_capacity(listing.tools.len());
     for tool in &listing.tools {
-        if !selected.is_empty() && !selected.iter().any(|name| *name == tool.name) {
+        if !selected.is_empty() && !selected.contains(&tool.name) {
             continue;
         }
         let schema: Value = serde_json::from_slice(&tool.input_schema)
