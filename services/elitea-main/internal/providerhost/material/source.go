@@ -191,6 +191,10 @@ type SourceRewriter struct {
 	// Reasoning, when set, adds the model's catalogue reasoning control to
 	// the callback block (SettleReasoning). Nil keeps the block as before.
 	Reasoning ModelReasoning
+	// ExpandedField, when set, is where the recorded tool's rewrite puts
+	// every source of the invoking toolkit, expanded, for the engine's own
+	// file reads (#3974; setExpandedSources). Empty expands none.
+	ExpandedField string
 }
 
 // Rewrite reads the body and returns the one to forward, plus the grant it

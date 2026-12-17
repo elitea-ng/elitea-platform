@@ -43,7 +43,7 @@ use checkpoint::Checkpoints;
 use elitea_content_source::ContentSource;
 use elitea_content_source::git::GitSource;
 use elitea_engine_core::errors::{EngineError, ErrorType};
-use elitea_engine_core::stream::Context;
+use elitea_engine_core::stream::{Context, StopSignal};
 use elitea_inventory_core::ingest as core;
 use elitea_inventory_core::store::GraphStore as _;
 use elitea_repo_ingest::IngestSettings;
@@ -500,8 +500,10 @@ pub async fn model_relations(
     })
 }
 
-/// Where one run clones, removed when the run ends.
-struct JobScratch(PathBuf);
+/// Where one run (or one investigation's checkout) clones, removed when it
+/// drops.
+#[derive(Debug)]
+pub struct JobScratch(PathBuf);
 
 impl Drop for JobScratch {
     fn drop(&mut self) {
@@ -781,9 +783,24 @@ async fn clone(
     source: &Source,
     context: &Context,
 ) -> Result<(JobScratch, elitea_repo_ingest::ClonedRepository), EngineError> {
+    context.thinking(format!("[fetch] Cloning {}", source.active_branch()));
+    let cloned = clone_stopping(settings, repo_config, key, source, &context.stop_signal()).await?;
+    context.checkpoint()?;
+    Ok(cloned)
+}
+
+/// The clone of [`clone`], stopped by `stop`: a GitHub App source's
+/// installation token (#3886), the allowlist and the clone limits, into a
+/// scratch directory the returned guard removes.
+async fn clone_stopping(
+    settings: &IngestSettings,
+    repo_config: &serde_json::Value,
+    key: GraphKey,
+    source: &Source,
+    stop: &StopSignal,
+) -> Result<(JobScratch, elitea_repo_ingest::ClonedRepository), EngineError> {
     // A GitHub App source clones with an installation token (#3886); a stop
     // ends the wait for GitHub.
-    let stop = context.stop_signal();
     let prepared = source::github_app::clone_config(
         source,
         repo_config,
@@ -809,19 +826,40 @@ async fn clone(
     let cancel = Arc::new(AtomicBool::new(false));
     let watcher = {
         let cancel = Arc::clone(&cancel);
-        let stop = context.stop_signal();
+        let stop = stop.clone();
         tokio::spawn(async move {
             stop.stopped().await;
             cancel.store(true, Ordering::Release);
         })
     };
-    context.thinking(format!("[fetch] Cloning {}", source.active_branch()));
     let cloned =
         elitea_repo_ingest::ingest(config.repo_config(), settings, &scratch.0, cancel).await;
     watcher.abort();
     let cloned = cloned.map_err(|error| config.explain(error))?;
-    context.checkpoint()?;
+    if stop.is_requested() {
+        return Err(EngineError::cancelled());
+    }
     Ok((scratch, cloned))
+}
+
+/// A checkout of `source` for one investigation's file reads (#3974): the
+/// clone a run makes, through the same credential path (a GitHub App's
+/// installation token included), allowlist and limits. The returned guard
+/// removes the checkout when it drops; nothing of it outlives the
+/// investigation.
+///
+/// # Errors
+///
+/// The source maps to no clone, or the clone is refused or fails; a stop.
+pub async fn checkout(
+    settings: &IngestSettings,
+    source: &Source,
+    key: GraphKey,
+    stop: &StopSignal,
+) -> Result<(JobScratch, PathBuf), EngineError> {
+    let repo_config = source.repo_config()?;
+    let (scratch, cloned) = clone_stopping(settings, &repo_config, key, source, stop).await?;
+    Ok((scratch, cloned.path))
 }
 
 /// What earlier attempts of `source` already extracted (#3907), for a run

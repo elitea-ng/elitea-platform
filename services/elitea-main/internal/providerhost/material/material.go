@@ -114,6 +114,30 @@ func (e *Envelope) Set(key string, value any) error {
 	return nil
 }
 
+// DropToolParameter removes one key from the TOOL's own arguments. The host
+// merges those over the configuration's, so a value only the facade may write
+// must be dropped there as well as set at the configuration level.
+func (e *Envelope) DropToolParameter(key string) error {
+	encoded, ok := e.root["parameters"]
+	if !ok || IsNull(encoded) {
+		return nil
+	}
+	tool := map[string]json.RawMessage{}
+	if err := json.Unmarshal(encoded, &tool); err != nil {
+		return fmt.Errorf("%w: parameters is not an object", ErrRejected)
+	}
+	if _, present := tool[key]; !present {
+		return nil
+	}
+	delete(tool, key)
+	rewritten, err := json.Marshal(tool)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrRejected, err)
+	}
+	e.root["parameters"] = rewritten
+	return nil
+}
+
 // Encode re-assembles the body to forward.
 func (e *Envelope) Encode() ([]byte, error) {
 	for _, step := range []struct {

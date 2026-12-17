@@ -281,6 +281,10 @@ impl NativeRunner {
                     .await
             }
             "remove_source_entities" => self.remove_source(key, params).await,
+            "get_entity_content" if params.contains_key(crate::files::EXPANDED_SOURCES) => {
+                self.entity_content(key, params, &caller_of(arguments), context)
+                    .await
+            }
             "smart_normalize_types" => self.smart_normalize(key, params, context).await,
             "import_graph" => self.import_graph(key, params, context).await,
             "export_graph" => self.export_graph(key, params, context).await,
@@ -813,22 +817,87 @@ impl NativeRunner {
             &settings,
             key.project_id,
         );
+        // The sources' files (#3974): every source the facade expanded,
+        // checked out on first read and removed when this call returns.
+        let files = self.source_files(key, params, caller, &view, &stop);
         let embed = self.ranker(&view, &settings, key, &stop);
         let model = self.chat_model(&settings, &stop);
-        let result = agent::investigate(
-            &question,
-            view,
-            &model,
-            &toolkits,
-            &call_source,
-            embed.as_ref(),
-            &stop,
-        )
-        .await?;
+        let reach = agent::Reach {
+            toolkits,
+            call_source,
+            files: files.map(Arc::new),
+        };
+        let result =
+            agent::investigate(&question, view, &model, &reach, embed.as_ref(), &stop).await?;
         Ok(crate::retrieval::answer(agent::report(
             &result,
             json_format(params),
         )))
+    }
+
+    /// The sources the call carries (`expanded_sources`, #3974), read on
+    /// demand: each is cloned the first time it is read, through the path a
+    /// run clones with, into a scratch directory removed when the returned
+    /// value drops. `None` when the call carries no source.
+    fn source_files(
+        &self,
+        key: GraphKey,
+        params: &Map<String, Value>,
+        caller: &elitea_content_source::Caller,
+        view: &crate::retrieval::view::GraphView,
+        stop: &StopSignal,
+    ) -> Option<crate::files::SourceFiles> {
+        let (ingest, stop) = (self.settings.ingest.clone(), stop.clone());
+        let opener: crate::files::Opener = Arc::new(move |source: Source| {
+            let (ingest, stop) = (ingest.clone(), stop.clone());
+            Box::pin(async move {
+                let (scratch, root) = ingest::checkout(&ingest, &source, key, &stop).await?;
+                crate::files::Checkout::open(root, source.active_branch(), scratch).await
+            })
+        });
+        crate::files::SourceFiles::from_params(
+            params,
+            &self.settings.source_types,
+            opener,
+            caller.clone(),
+            view,
+            crate::files::Limits::default(),
+        )
+    }
+
+    /// `get_entity_content` with the sources' files (#3974): the entity's
+    /// cited lines, read with the source's credential. A call that carries
+    /// no source answers the location only (the shared handler).
+    async fn entity_content(
+        &self,
+        key: GraphKey,
+        params: &Map<String, Value>,
+        caller: &elitea_content_source::Caller,
+        context: &Context,
+    ) -> Result<Value, EngineError> {
+        let stored = self
+            .views
+            .view(key)
+            .await
+            .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?
+            .unwrap_or_default();
+        let view = stored.for_caller(caller).map_or(stored, Arc::new);
+        let stop = context.stop_signal();
+        let Some(files) = self.source_files(key, params, caller, &view, &stop) else {
+            return self
+                .read("get_entity_content", "inventory", key, params, caller)
+                .await;
+        };
+        let name = text_param(params, &["entity_name"]).unwrap_or_default();
+        let answer = tokio::select! {
+            answer = files.entity_content(&view, name) => answer,
+            () = stop.stopped() => Err(EngineError::cancelled()),
+        };
+        match answer {
+            Ok(text) => Ok(crate::retrieval::answer(text)),
+            Err(error) if error == EngineError::cancelled() => Err(error),
+            Err(error) => Ok(crate::retrieval::answer(error.message)),
+        }
     }
 
     /// A read tool over the graph's current view (an empty graph when the

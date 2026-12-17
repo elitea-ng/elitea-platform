@@ -1517,6 +1517,7 @@ dependencies = [
  "elitea-pg-migrate",
  "elitea-platform-rpc",
  "elitea-repo-ingest",
+ "elitea-untrusted-envelope",
  "elitea-vector-index",
  "futures-util",
  "indexmap",
@@ -1644,6 +1645,14 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-opentelemetry",
+]
+
+[[package]]
+name = "elitea-untrusted-envelope"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "serde_json",
 ]
 
 [[package]]

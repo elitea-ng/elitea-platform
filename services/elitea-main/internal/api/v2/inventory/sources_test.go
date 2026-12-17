@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -1095,4 +1096,105 @@ func writeKey(t *testing.T, path string, key *ecdsa.PrivateKey) {
 		t.Fatal(err)
 	}
 	writePEM(t, path, "EC PRIVATE KEY", der)
+}
+
+// #3974: investigate's sources arrive EXPANDED, for the engine to read their
+// files itself. The list is the toolkit's own (the row, not the client's
+// `sources`), each source is projected exactly as run_ingestion's is, a
+// source the facade refuses is listed with the reason and nothing of its
+// settings, the caller's own `expanded_sources` never crosses, and neither
+// the decrypted credential nor the list reaches a log line.
+func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
+	settings := &countingSettings{}
+	minter, grants := &recordingMinter{}, &recordingGrants{}
+	bodies, cfg := provider(t, http.StatusOK)
+	var logs strings.Builder
+	built, err := inventory.NewRoute(cfg, authConfig(),
+		permissions(inventory.ReadPermission, inventory.InvokePermission),
+		sourcesRecording(t, settings, minter, grants, config()), nil,
+		slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if err != nil {
+		t.Fatalf("compose the Inventory route: %v", err)
+	}
+	response := post(built, investigatePath,
+		`{"configuration":{"application_id":7,"parameters":{"sources":[999],`+
+			`"expanded_sources":[{"type":"github","repository":"acme/secret"}]}},`+
+			`"parameters":{"question":"who refunds?",`+
+			`"expanded_sources":[{"type":"github","github_configuration":{"access_token":"attacker"}}]}}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if len(*bodies) != 1 {
+		t.Fatalf("want one forwarded body, got %v", *bodies)
+	}
+	var forwarded struct {
+		Configuration struct {
+			Parameters map[string]json.RawMessage `json:"parameters"`
+		} `json:"configuration"`
+		Parameters map[string]json.RawMessage `json:"parameters"`
+	}
+	if err := json.Unmarshal([]byte((*bodies)[0]), &forwarded); err != nil {
+		t.Fatalf("the forwarded body is not JSON: %v", err)
+	}
+	if _, ok := forwarded.Parameters[inventory.ExpandedSourcesField]; ok {
+		t.Errorf("the caller's tool-level expanded_sources crossed the hop: %s", (*bodies)[0])
+	}
+	var expanded []map[string]any
+	if err := json.Unmarshal(forwarded.Configuration.Parameters[inventory.ExpandedSourcesField], &expanded); err != nil {
+		t.Fatalf("no expanded_sources list: %v (%s)", err, (*bodies)[0])
+	}
+	if len(expanded) != 2 {
+		t.Fatalf("want github 101 and ado 103 (gitlab has no projection, 999 is the client's), got %v", expanded)
+	}
+	github, ado := expanded[0], expanded[1]
+	configuration, _ := github["github_configuration"].(map[string]any)
+	if github["toolkit_id"] != float64(githubRow) || github["name"] != "acme-widgets" ||
+		github["repository"] != "acme/widgets" || configuration["access_token"] != "ghp_decrypted_secret" {
+		t.Errorf("the github source is not the run_ingestion projection: %v", github)
+	}
+	// The toolkit's per-source configuration applies, as for a run.
+	if github["file_patterns"] != "**/*.go" || github["branch"] != "develop" {
+		t.Errorf("source_configs did not apply: %v", github)
+	}
+	if _, leaked := github["pgvector_configuration"]; leaked {
+		t.Errorf("a field outside the projection crossed: %v", github)
+	}
+	if ado["toolkit_id"] != float64(adoRow) || ado["name"] != "internal" || ado["type"] != "ado_repos" ||
+		!strings.Contains(fmt.Sprint(ado["error"]), "repository host") || ado["ado_configuration"] != nil {
+		t.Errorf("the refused ado source is not named with its reason only: %v", ado)
+	}
+	if _, decrypts := settings.counts(); decrypts != 1 {
+		t.Errorf("want one decrypt (github; the ado host is refused first), got %d", decrypts)
+	}
+	for _, secret := range []string{"ghp_decrypted_secret", "ado_decrypted_secret", "expanded_sources"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("a log line carries %q: %s", secret, logs.String())
+		}
+	}
+	if recorded := grants.snapshot(); len(recorded) != 1 ||
+		!slices.Equal(recorded[0].SourceToolkitIDs, []int32{githubRow, adoRow}) {
+		t.Errorf("the recorded grant changed: %v", recorded)
+	}
+}
+
+// A model outside the catalogue is refused before any source is decrypted.
+func TestARefusedModelOpensNoVaultForInvestigate(t *testing.T) {
+	settings := &countingSettings{}
+	minter, grants := &recordingMinter{}, &recordingGrants{}
+	bodies, cfg := provider(t, http.StatusOK)
+	built, err := inventory.NewRoute(cfg, authConfig(),
+		permissions(inventory.ReadPermission, inventory.InvokePermission),
+		sourcesRecording(t, settings, minter, grants, config()), nil,
+		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
+	if err != nil {
+		t.Fatalf("compose the Inventory route: %v", err)
+	}
+	response := post(built, investigatePath,
+		`{"configuration":{"application_id":7},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("want 400, got %d: %s", response.Code, response.Body.String())
+	}
+	if _, decrypts := settings.counts(); decrypts != 0 || len(*bodies) != 0 {
+		t.Errorf("a refused model decrypted %d source(s) / forwarded %v", decrypts, *bodies)
+	}
 }

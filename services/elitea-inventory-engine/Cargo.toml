@@ -36,6 +36,9 @@ elitea-conversation = { path = "../../libs/rust/conversation" }
 elitea-model-client = { path = "../../libs/rust/model-client" }
 elitea-pg-migrate = { path = "../../libs/rust/pg-migrate" }
 elitea-repo-ingest = { path = "../../libs/rust/repo-ingest" }
+# investigate's file reads go to the model in the untrusted envelope
+# (ADR-0058 decision 3, #3974), the writer DeepWiki's engine uses.
+elitea-untrusted-envelope = { path = "../../libs/rust/untrusted-envelope" }
 # A GitHub App source's clone credential (#3886): the connectors' GitHub
 # client mints the installation token (#3855), over reqwest 0.13 like the
 # rest of this engine.

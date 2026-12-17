@@ -86,12 +86,16 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 			return nil, Grant{}, err
 		}
 		project, projectOK := NarrowRowID(projectID)
-		if _, userOK := NarrowRowID(userID); !projectOK || !userOK {
+		user, userOK := NarrowRowID(userID)
+		if !projectOK || !userOK {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
 				ErrSourceRefused, projectID, userID)
 		}
 		owner, sources, err := rw.grantSources(ctx, envelope, project)
 		if err != nil {
+			return nil, Grant{}, err
+		}
+		if err := rw.setExpandedSources(ctx, envelope, projectID, project, user, owner, sources); err != nil {
 			return nil, Grant{}, err
 		}
 		// The token after the reads, as everywhere: a refused read leaves no
@@ -115,6 +119,69 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 			return nil, grant, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
 		}
 		return rewritten, grant, nil
+	}
+}
+
+// setExpandedSources writes ExpandedField (#3974): every source the grant
+// names, expanded for the engine's own file reads, or an empty list. Only the
+// facade writes it: a caller's copy in the tool's arguments is dropped, and
+// the configuration's is overwritten. A source that cannot be expanded is
+// listed with the reason (never the underlying error, which may name a
+// configuration detail), so the engine can say why it cannot read it; one
+// refused source does not refuse the question. The model is checked first,
+// so a refused model opens no vault.
+func (rw SourceRewriter) setExpandedSources(
+	ctx context.Context, envelope *Envelope, projectID int64, project, user, owner int32, sources []int32,
+) error {
+	if rw.ExpandedField == "" {
+		return nil
+	}
+	if err := envelope.DropToolParameter(rw.ExpandedField); err != nil {
+		return err
+	}
+	expanded := []map[string]any{}
+	if owner != 0 && len(sources) > 0 {
+		if _, err := SettleModel(ctx, envelope, availabilityFor(rw.Reasoning, rw.Minter), projectID); err != nil {
+			return err
+		}
+		for _, id := range sources {
+			source, ownerSettings, err := rw.Expander.Expand(ctx, project, user, owner, id)
+			if err != nil {
+				expanded = append(expanded, rw.refusedSource(ctx, project, id, err))
+				continue
+			}
+			if rw.Decorate != nil {
+				rw.Decorate(source, ownerSettings, nil, id)
+			}
+			expanded = append(expanded, source)
+		}
+	}
+	return envelope.Set(rw.ExpandedField, expanded)
+}
+
+// refusedSource is a source the engine is told it cannot read, and why.
+func (rw SourceRewriter) refusedSource(ctx context.Context, project, id int32, err error) map[string]any {
+	entry := map[string]any{"toolkit_id": id, "error": expandRefusal(err)}
+	if row, getErr := rw.Expander.Toolkits.Get(ctx, project, id); getErr == nil {
+		entry["type"] = row.Type
+		if row.Name != nil {
+			entry["name"] = *row.Name
+		}
+	}
+	return entry
+}
+
+// expandRefusal names a refused expansion without its error text.
+func expandRefusal(err error) string {
+	switch {
+	case errors.Is(err, ErrEgressRefused):
+		return "this deployment may not reach that repository host (the Git host allowlist refuses it)"
+	case errors.Is(err, ErrSourceNotAdmitted):
+		return "it is not one of this Inventory toolkit's sources"
+	case errors.Is(err, ErrSourceRefused):
+		return "this deployment does not allow this source type to be read"
+	default:
+		return "its credentials could not be resolved"
 	}
 }
 
