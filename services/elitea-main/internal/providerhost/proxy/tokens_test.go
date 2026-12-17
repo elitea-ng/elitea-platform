@@ -54,14 +54,15 @@ func TestAnInvokeRelaysTheProvidersTokenStream(t *testing.T) {
 		_, _ = w.Write([]byte(`{"invocation_id":"invocation_a","status":"Started"}`))
 	})
 	bus := &frameBus{}
-	hop := build(t, cfg).WithTokenRelay(tokenstream.New(bus, nil, tokenstream.WithFlushEvery(time.Millisecond)))
+	hop := build(t, cfg).WithTokenRelay(tokenstream.New(bus, nil, tokenstream.WithFlushEvery(time.Millisecond)), "ask")
 
-	invoke := func(userID string) *httptest.ResponseRecorder {
+	invokeTool := func(tool, userID string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost, "/api/v2/x", strings.NewReader(`{"parameters":{}}`))
-		hop.Forward(recorder, request, spi.InvokePath("Kit", "ask"), "7", userID)
+		hop.Forward(recorder, request, spi.InvokePath("Kit", tool), "7", userID)
 		return recorder
 	}
+	invoke := func(userID string) *httptest.ResponseRecorder { return invokeTool("ask", userID) }
 	if got := invoke("11"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "invocation_a") {
 		t.Fatalf("the acceptance %d %q", got.Code, got.Body.String())
 	}
@@ -86,12 +87,14 @@ func TestAnInvokeRelaysTheProvidersTokenStream(t *testing.T) {
 	}
 
 	invoke("service-token")
+	// A tool that writes no answer holds no relay slot (code review).
+	invokeTool("generate_wiki", "13")
 	unrelayed := build(t, cfg)
 	recorder := httptest.NewRecorder()
 	unrelayed.Forward(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/x", strings.NewReader(`{}`)), spi.InvokePath("Kit", "ask"), "7", "12")
 	mu.Lock()
 	defer mu.Unlock()
-	if !asked["11"] || asked["service-token"] || asked["12"] {
+	if !asked["11"] || asked["service-token"] || asked["12"] || asked["13"] {
 		t.Fatalf("stream_tokens asked for %v; want only the relayed, addressable caller", asked)
 	}
 }

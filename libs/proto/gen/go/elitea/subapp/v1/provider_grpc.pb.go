@@ -88,7 +88,8 @@ type ProviderServiceClient interface {
 	// only, and only the replica that runs the invocation has it: a caller
 	// that loses it reads the answer through GetInvocation. A token stream
 	// the host cannot keep up with is cut short, never given a gap: the
-	// fragments it carried are always a prefix of the answer.
+	// fragments it carried are a prefix of the answer, and the stream ends
+	// WITHOUT the terminal event, as a broken one would.
 	//
 	// An unknown toolkit or tool is accepted and terminates as
 	// resource_not_found, as the HTTP surface did (the fixtures record it).
@@ -244,7 +245,8 @@ type ProviderServiceServer interface {
 	// only, and only the replica that runs the invocation has it: a caller
 	// that loses it reads the answer through GetInvocation. A token stream
 	// the host cannot keep up with is cut short, never given a gap: the
-	// fragments it carried are always a prefix of the answer.
+	// fragments it carried are a prefix of the answer, and the stream ends
+	// WITHOUT the terminal event, as a broken one would.
 	//
 	// An unknown toolkit or tool is accepted and terminates as
 	// resource_not_found, as the HTTP surface did (the fixtures record it).

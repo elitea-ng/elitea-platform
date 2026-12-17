@@ -50,7 +50,8 @@ const (
 	// EventEnd closes an invocation's frames, once: {invocation_id, seq,
 	// status, complete, tokens_in?, tokens_out?, duration_ms?, audience}.
 	// `complete` is false when the provider's stream broke before the
-	// invocation ended (the browser then reads the rest through the poll).
+	// invocation ended, or the host cut it short (the browser then reads the
+	// rest through the poll).
 	EventEnd = "provider_token_end"
 )
 
@@ -178,12 +179,17 @@ func (r *Relay) Run(ctx context.Context, target Target, recv Recv) {
 		ticker  = time.NewTicker(r.flushEvery)
 	)
 	defer ticker.Stop()
+	// Detached: the last frames go out even when the stream's own lifetime
+	// is what ended it. A frame that was not published keeps its seq, so a
+	// failure is never read as a lost frame.
+	detached := context.WithoutCancel(ctx)
 	flush := func() {
 		if pending == "" {
 			return
 		}
-		r.publish(ctx, target, EventToken, map[string]any{"seq": seq, "text": pending})
-		seq++
+		if r.publish(detached, target, EventToken, map[string]any{"seq": seq, "text": pending}) {
+			seq++
+		}
 		pending = ""
 	}
 	end := func(status string, complete bool) {
@@ -194,9 +200,7 @@ func (r *Relay) Run(ctx context.Context, target Target, recv Recv) {
 			frame["tokens_out"] = usage.GetTokensOut()
 			frame["duration_ms"] = usage.GetDurationMs()
 		}
-		// Detached: the end frame goes out even when the stream's own
-		// lifetime is what ended it.
-		r.publish(context.WithoutCancel(ctx), target, EventEnd, frame)
+		r.publish(detached, target, EventEnd, frame)
 	}
 	for {
 		select {
@@ -232,11 +236,14 @@ func (r *Relay) Run(ctx context.Context, target Target, recv Recv) {
 	}
 }
 
-// publish sends one frame to the invoking user's audience.
-func (r *Relay) publish(ctx context.Context, target Target, eventType string, frame map[string]any) {
+// publish sends one frame to the invoking user's audience; false when the
+// bus refused it.
+func (r *Relay) publish(ctx context.Context, target Target, eventType string, frame map[string]any) bool {
 	frame["invocation_id"] = target.InvocationID
 	frame["audience"] = []int64{target.UserID}
 	if err := r.bus.Publish(ctx, events.ProviderTokensChannel(target.ProjectID), eventType, frame); err != nil {
 		r.logger.Debug("a provider token frame was not published", "type", eventType, "invocation", target.InvocationID, "error", err)
+		return false
 	}
+	return true
 }

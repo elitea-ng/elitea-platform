@@ -4,6 +4,10 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc"
+
+	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 )
 
 // A tap that falls a whole buffer behind is CUT, never given a gap: what it
@@ -133,5 +137,42 @@ func TestARefusedInvocationEndsItsTap(t *testing.T) {
 	}
 	if tap.Status() != "Error" {
 		t.Fatalf("status %q", tap.Status())
+	}
+}
+
+type recordingStream struct {
+	grpc.ServerStream
+	ctx  context.Context
+	sent []*subappv1.InvokeEvent
+}
+
+func (s *recordingStream) Context() context.Context { return s.ctx }
+func (s *recordingStream) Send(event *subappv1.InvokeEvent) error {
+	s.sent = append(s.sent, event)
+	return nil
+}
+
+// A cut tap carried a prefix only: its stream ends WITHOUT the terminal
+// event, as a broken one would, so no reader takes the prefix for the whole
+// answer (code review of #3975). An uncut one ends with it.
+func TestACutTokenStreamEndsWithoutTheTerminalEvent(t *testing.T) {
+	for _, cut := range []bool{true, false} {
+		tap := NewTokenTap(1)
+		tap.offer(TapEvent{Text: "prefix"})
+		if cut {
+			tap.offer(TapEvent{Text: "lost"})
+		}
+		tap.finish(map[string]any{"status": "Completed"})
+		stream := &recordingStream{ctx: context.Background()}
+		if err := (&providerService{}).streamTokens(stream, tap, "invocation_x"); err != nil {
+			t.Fatal(err)
+		}
+		last := stream.sent[len(stream.sent)-1]
+		if last.GetTerminal() == cut {
+			t.Fatalf("cut=%v: the stream ended with %+v", cut, last)
+		}
+		if stream.sent[0].GetToken().GetText() != "prefix" {
+			t.Fatalf("cut=%v: the prefix was not sent: %+v", cut, stream.sent)
+		}
 	}
 }

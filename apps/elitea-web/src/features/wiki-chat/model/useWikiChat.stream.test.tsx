@@ -87,6 +87,60 @@ describe('useWikiChat: the token stream (issue 3975)', () => {
     });
   });
 
+  it('holds a second turn\'s first frames until its invoke answers (code review)', async () => {
+    const polls: ChatInvocationPoll[] = [];
+    let release: (id: string) => void = () => undefined;
+    let turn = 0;
+    const options: WikiChatOptions = {
+      ...harness(polls),
+      invoke: () => {
+        turn += 1;
+        if (turn === 1) return Promise.resolve('invocation-1');
+        return new Promise<string>((resolve) => {
+          release = resolve;
+        });
+      },
+    };
+    const { result } = renderHook(() => useWikiChat(options));
+    act(() => {
+      result.current.send('first?');
+    });
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(1);
+    });
+    polls.push({ status: 'Completed', result: 'First.' });
+    await waitFor(() => {
+      expect(result.current.state.isLoading).toBe(false);
+    });
+
+    act(() => {
+      result.current.send('second?');
+    });
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(1);
+    });
+    // The second run's first frame beats its invoke's answer.
+    act(() => {
+      registry.emit('provider_token', JSON.stringify({ invocation_id: 'invocation-2', seq: 0, text: 'Second ' }));
+    });
+    act(() => {
+      release('invocation-2');
+    });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('Second ');
+    });
+    act(() => {
+      registry.emit('provider_token', JSON.stringify({ invocation_id: 'invocation-2', seq: 1, text: 'answer.' }));
+    });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('Second answer.');
+    });
+    polls.push({ status: 'Completed', result: 'Second answer.' });
+    await waitFor(() => {
+      expect(result.current.state.isLoading).toBe(false);
+    });
+  });
+
   it('follows nothing without a project, and the poll alone carries the answer', async () => {
     const polls: ChatInvocationPoll[] = [{ status: 'InProgress', custom_events: [fragment('Polled.')] }];
     const { streamProjectId: _ignored, ...options } = harness(polls);

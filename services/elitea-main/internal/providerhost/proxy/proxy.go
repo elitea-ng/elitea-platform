@@ -65,14 +65,25 @@ type Proxy struct {
 	// invoking user's browser (issue #3975). Nil: no invoke asks the
 	// provider for a token stream, and the browser polls, as before.
 	tokens *tokenstream.Relay
+	// answerTools are the tools whose invoke asks for a token stream: the
+	// ones that write an answer. Any other tool (a generation, an index, an
+	// admin tool) would hold a relay slot for its whole run and stream
+	// nothing.
+	answerTools map[string]bool
 }
 
-// WithTokenRelay has every invoke through this hop ask the provider for its
-// answer as it is written, and relay it (tokenstream). The composition root
-// sets it when the live-update plane is on. Call it before the hop serves.
-func (p *Proxy) WithTokenRelay(relay *tokenstream.Relay) *Proxy {
-	if p != nil {
-		p.tokens = relay
+// WithTokenRelay has an invoke of one of answerTools through this hop ask the
+// provider for its answer as it is written, and relay it (tokenstream). The
+// composition root sets it when the live-update plane is on, naming the
+// provider's answer tools. Call it before the hop serves.
+func (p *Proxy) WithTokenRelay(relay *tokenstream.Relay, answerTools ...string) *Proxy {
+	if p == nil {
+		return p
+	}
+	p.tokens = relay
+	p.answerTools = make(map[string]bool, len(answerTools))
+	for _, tool := range answerTools {
+		p.answerTools[tool] = true
 	}
 	return p
 }
@@ -292,7 +303,7 @@ func (p *Proxy) invoke(
 	call spiCall, raw []byte, providerPath, projectID, userID string,
 ) {
 	uid, addressable := tokenstream.UserID(userID)
-	streaming := addressable && p.tokens.Acquire()
+	streaming := addressable && p.answerTools[call.tool] && p.tokens.Acquire()
 	var ctx context.Context
 	var cancel context.CancelFunc
 	if streaming {

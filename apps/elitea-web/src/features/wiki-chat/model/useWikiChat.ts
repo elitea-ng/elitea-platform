@@ -172,6 +172,9 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
       { question: trimmed, capability, blockId, streamId, messageId },
     );
     mergeRef.current = createAnswerMerge();
+    // The previous turn's id goes now: until the new one arrives the token
+    // stream must HOLD this turn's frames, not drop them as another run's.
+    setInvocationId(null);
     setState(opened);
 
     void invoke({ toolName: toolNameFor(capability), question: trimmed, history, capability, streamId, messageId })

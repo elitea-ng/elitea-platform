@@ -188,3 +188,49 @@ func TestUserIDNamesOnlyAPositiveUser(t *testing.T) {
 		t.Fatal("no relay admitted a stream")
 	}
 }
+
+type refusingBus struct {
+	recordingBus
+	refuse int
+}
+
+func (b *refusingBus) Publish(ctx context.Context, channel, eventType string, payload any) error {
+	b.mu.Lock()
+	refused := b.refuse > 0
+	if refused {
+		b.refuse--
+	}
+	b.mu.Unlock()
+	if refused {
+		return errors.New("bus refused")
+	}
+	return b.recordingBus.Publish(ctx, channel, eventType, payload)
+}
+
+// A frame the bus refused keeps its seq: the next frame does not look like
+// it followed a lost one (code review of #3975). The last frames go out even
+// when the stream's context has ended.
+func TestARefusedFrameKeepsItsSeqAndAnEndedStreamStillFlushes(t *testing.T) {
+	bus := &refusingBus{refuse: 1}
+	relay := tokenstream.New(bus, nil, tokenstream.WithFlushEvery(time.Hour))
+	relay.Acquire()
+	ctx, cancel := context.WithCancel(context.Background())
+	gate := make(chan struct{})
+	calls := 0
+	relay.Run(ctx, target, func() (*subappv1.InvokeEvent, error) {
+		calls++
+		switch calls {
+		case 1:
+			return token("refused "), nil
+		case 2:
+			cancel()
+			<-gate
+		}
+		return nil, context.Canceled
+	})
+	close(gate)
+	frames := bus.all()
+	if len(frames) != 1 || frames[0].eventType != tokenstream.EventEnd || frames[0].frame["seq"] != float64(0) {
+		t.Fatalf("frames %+v", frames)
+	}
+}

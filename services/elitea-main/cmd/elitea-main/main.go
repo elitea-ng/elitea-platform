@@ -2151,7 +2151,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if hopErr != nil {
 			return fmt.Errorf("build the Inventory facade: %w", hopErr)
 		}
-		inventoryHop.WithTokenRelay(providerTokens)
+		// Only investigate writes an answer (#3975).
+		inventoryHop.WithTokenRelay(providerTokens, "investigate")
 		// The registrar starts FIRST: it is what learns the provider's own
 		// name, and the gate the route carries reads that name per request.
 		inventoryConfig.Admission = providerAdmissionGate(logger, pool,
@@ -2296,7 +2297,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if hopErr != nil {
 			return fmt.Errorf("compose DeepWiki facade: %w", hopErr)
 		}
-		deepwikiHop.WithTokenRelay(providerTokens)
+		// Only the wiki chat's ask streams its answer (#3975).
+		deepwikiHop.WithTokenRelay(providerTokens, "ask")
 		deepwikiConfig.Admission = providerAdmissionGate(logger, pool,
 			currentConfigurationsConfig.PublicProjectID, admissionPosture,
 			startProviderRegistrar(ctx, logger, pool, currentConfigurationsConfig.PublicProjectID,

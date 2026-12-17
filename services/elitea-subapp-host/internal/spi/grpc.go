@@ -245,6 +245,12 @@ func (p *providerService) streamTokens(stream grpc.ServerStreamingServer[subappv
 					drained = true
 				}
 			}
+			if tap.Cut() {
+				// A cut stream carried a prefix of the answer only: it ends
+				// without the terminal event, as a broken stream would, so
+				// no reader takes the prefix for the whole answer.
+				return nil
+			}
 			return stream.Send(&subappv1.InvokeEvent{InvocationId: id, Status: tap.Status(), Terminal: true})
 		case <-ctx.Done():
 			tap.Detach()
