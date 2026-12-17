@@ -1087,7 +1087,10 @@ async fn list_skills_query_matches_whole_words_only() {
     let tool = ListSkillsTool::new(list_context(vec![go, research, agenda]));
 
     let answer = tool
-        .execute(tool_ctx("c-list-whole"), json!({"query": "help me improve my agenda"}))
+        .execute(
+            tool_ctx("c-list-whole"),
+            json!({"query": "help me improve my agenda"}),
+        )
         .await
         .unwrap();
     assert_eq!(answer["count"], 1, "{answer}");

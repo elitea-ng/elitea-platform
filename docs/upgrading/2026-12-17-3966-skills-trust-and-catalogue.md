@@ -12,8 +12,10 @@
   the project, under any version name, is `trusted`; a version forked from
   another project whose text the project has not trusted (and whose publisher
   is not a trusted publisher) is `untrusted`, as before; a version that cannot
-  be found is `untrusted`. A `trust` value stored on the version is never
-  taken. The read uses lineage and trust rows only, so it needs no signed-in
+  be found is `untrusted`. A fork's trust is judged on the text that is frozen,
+  so trusting a later edit never covers older text. An entry that names no
+  version gets no `trust`, and the worker's own rule decides it. A `trust`
+  value stored on the version is never taken. The read uses lineage and trust rows only, so it needs no signed-in
   caller and also covers a nested sub-agent's version.
 - **#3967.** A turn whose skills come from the skill catalogue (ADR-0050
   amendment 3) now carries one fixed line in its instructions that tells the
@@ -21,10 +23,13 @@
   answers a request a skill may fit. The catalogue itself is still not in the
   instructions. `list_skills` with a `query` now matches the words of the query
   (split at anything that is not a letter or a digit, words of three or more
-  characters, a few common words left out) against a skill's name, argument
-  hint and a trusted skill's description, and answers the best matches first.
-  A skill whose name is in the query, or whose text holds the whole query, comes
-  first. Before, the whole query had to appear as one exact phrase, so "sea
+  characters, a few common words left out) against the words of a skill's
+  name, argument hint and a trusted skill's description; a query word matches a
+  word that begins with it ("write" finds "writer", "sea" does not find
+  "research"). The best matches come first: a skill whose whole name is in the
+  query, or whose text holds the whole query as whole words, comes first. The
+  line is left out when every catalogue skill is marked to be invoked by a
+  person only. Before, the whole query had to appear as one exact phrase, so "sea
   poem" or "haiku poet" missed a skill named `haiku-poet` that is "for a poem
   about the sea".
 

@@ -397,9 +397,7 @@ fn a_turn_with_a_catalogue_tells_the_model_to_look() {
         ..InstructionPlan::default()
     };
     only_person.add_skills(&[person_only]).unwrap();
-    let hidden = only_person
-        .render_for_test(None, "scope".into())
-        .unwrap();
+    let hidden = only_person.render_for_test(None, "scope".into()).unwrap();
     assert!(!hidden.contains(CATALOGUE_HINT), "{hidden}");
 
     plan.active.insert("skill:7:version:107".to_owned());

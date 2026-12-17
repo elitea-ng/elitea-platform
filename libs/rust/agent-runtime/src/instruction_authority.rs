@@ -899,15 +899,11 @@ impl InstructionState {
                 );
             }
         }
-        if self
-            .catalog
-            .values()
-            .any(|source| {
-                source.is_from_catalogue()
-                    && !source.disable_model_invocation
-                    && !self.active.contains(&source.id)
-            })
-        {
+        if self.catalog.values().any(|source| {
+            source.is_from_catalogue()
+                && !source.disable_model_invocation
+                && !self.active.contains(&source.id)
+        }) {
             text.push_str(CATALOGUE_HINT);
         }
         text

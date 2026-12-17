@@ -1559,7 +1559,10 @@ fn query_words(value: &str) -> Vec<String> {
 
 /// Whether `needle` occurs in `haystack` as a run of whole words.
 fn contains_words(haystack: &[String], needle: &[String]) -> bool {
-    !needle.is_empty() && haystack.windows(needle.len()).any(|window| window == needle)
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
 }
 
 /// How well an admitted skill matches the `list_skills` query (0: not at
@@ -1586,9 +1589,7 @@ fn list_query_score(skill: &ResolvedSkillSnapshot, query: &str) -> usize {
     }
     let mut terms: Vec<&String> = query
         .iter()
-        .filter(|term| {
-            term.chars().count() >= 3 && !LIST_QUERY_STOP_WORDS.contains(&term.as_str())
-        })
+        .filter(|term| term.chars().count() >= 3 && !LIST_QUERY_STOP_WORDS.contains(&term.as_str()))
         .collect();
     terms.sort_unstable();
     terms.dedup();
