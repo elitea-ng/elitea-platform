@@ -386,6 +386,22 @@ test("playwright install is refused on a routed job: the image bakes the browser
   assert.match(check(model({ schedule: [] }, routedJob({ steps: [{ uses: "actions/setup-node@v7" }, { run: "npx playwright install --with-deps chromium" }] }))).errors.join(), /playwright install/);
 });
 
+test("a service image named through mirror.gcr.io is the same kind of service (#4000)", () => {
+  const mirrored = {
+    postgres: pg({ image: poolEmptyImage("mirror.gcr.io/library/postgres:18") }),
+    nats: { image: poolEmptyImage("mirror.gcr.io/library/nats:2.12.0-alpine"), command: "-js -m 8222", ports: ["4222:4222", "8222:8222"] },
+    qdrant: { image: poolEmptyImage("mirror.gcr.io/qdrant/qdrant:v1.19.2"), ports: ["6334:6334"] },
+  };
+  const bare = {
+    postgres: pg(),
+    nats: { image: poolEmptyImage("nats:2.12.0-alpine"), command: "-js -m 8222", ports: ["4222:4222", "8222:8222"] },
+    qdrant: { image: poolEmptyImage("qdrant/qdrant:v1.19.2"), ports: ["6334:6334"] },
+  };
+  const inputs = { postgres: "true", "postgres-version": "18", nats: "true", "nats-version": "2.12.0", "nats-args": "-js", qdrant: "true", "qdrant-version": "v1.19.2", "qdrant-http-port": "6333", "qdrant-grpc-port": "6334" };
+  assert.deepEqual(servicesErrors(servicesJob(mirrored, inputs)), servicesErrors(servicesJob(bare, inputs)));
+  assert.doesNotMatch(servicesErrors(servicesJob(mirrored, inputs)), /no counterpart/);
+});
+
 test("docker, podman, kind, sudo, apt and systemctl steps are refused", () => {
   for (const run of [
     "docker compose up -d",

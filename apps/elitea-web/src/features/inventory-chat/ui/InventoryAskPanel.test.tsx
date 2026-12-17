@@ -238,4 +238,25 @@ describe('InventoryAskPanel', () => {
     renderWithProviders(<InventoryAskPanel {...props({ error: 'No graph is loaded.' })} />);
     expect(screen.getByText('No graph is loaded.')).toBeVisible();
   });
+
+  it('shows a resumed failed turn as an error, and disables Clear while a question runs', () => {
+    renderWithProviders(
+      <InventoryAskPanel
+        {...props({
+          turns: [{ question: 'Who refunds?', answer: 'The model refused.', citations: [], failed: true }],
+          pendingQuestion: 'And approvals?',
+        })}
+      />,
+    );
+    expect(screen.getByText('The model refused.')).toBeVisible();
+    expect(screen.queryByTestId('inventory-ask-answer')).toBeNull();
+    expect(screen.getByTestId('inventory-ask-clear')).toBeDisabled();
+  });
+  it('shows the sessions menu before there is a transcript, still without Clear', () => {
+    renderWithProviders(
+      <InventoryAskPanel {...props({ sessions: <span data-testid="sessions-slot">Earlier</span> })} />,
+    );
+    expect(screen.getByTestId('sessions-slot')).toBeVisible();
+    expect(screen.queryByTestId('inventory-ask-clear')).toBeNull();
+  });
 });

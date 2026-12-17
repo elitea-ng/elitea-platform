@@ -136,11 +136,13 @@ const portMap = (ports) =>
     return { container: parts.at(-1).replace(/\/(tcp|udp)$/, ""), host: parts.length > 1 ? parts.at(-2) : parts.at(-1) };
   });
 
-// Per kind of service: how to recognise its image, and what the action's inputs must say about it.
+// Per kind of service: how to recognise its image, and what the action's inputs must say about it. A Docker
+// Hub image is named through mirror.gcr.io (check-dockerhub-mirror.mjs), so the official ones carry
+// `mirror.gcr.io/library/` and the others `mirror.gcr.io/`; the bare names still read the same.
 const SERVICE_KINDS = [
   {
     kind: "postgres",
-    image: /^postgres:(\d+)/,
+    image: /^(?:mirror\.gcr\.io\/library\/)?postgres:(\d+)/,
     expect(svc, version) {
       const out = [["postgres-version", version]];
       const p = portMap(svc.ports).find((m) => m.container === "5432");
@@ -161,7 +163,7 @@ const SERVICE_KINDS = [
   },
   {
     kind: "nats",
-    image: /^nats:(\d+\.\d+\.\d+)/,
+    image: /^(?:mirror\.gcr\.io\/library\/)?nats:(\d+\.\d+\.\d+)/,
     expect(svc, version) {
       const ports = portMap(svc.ports);
       return [
@@ -177,7 +179,7 @@ const SERVICE_KINDS = [
   },
   {
     kind: "qdrant",
-    image: /^qdrant\/qdrant:(v[\d.]+)/,
+    image: /^(?:mirror\.gcr\.io\/)?qdrant\/qdrant:(v[\d.]+)/,
     expect(svc, version) {
       const ports = portMap(svc.ports);
       return [

@@ -108,7 +108,7 @@ func recordingProvider(t *testing.T) (*[]recordedRequest, facade.Config) {
 // resolver.
 func route(t *testing.T, cfg facade.Config, granted ...string) *inventory.Route {
 	t.Helper()
-	built, err := inventory.NewRoute(cfg, authConfig(), permissions(granted...), nil, silent())
+	built, err := inventory.NewRoute(cfg, authConfig(), permissions(granted...), nil, nil, silent())
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestWithHopForwardsOverTheGivenHop(t *testing.T) {
 	elsewhere := cfg
 	elsewhere.Target = "127.0.0.1:1"
 	built, err := inventory.NewRoute(elsewhere, authConfig(),
-		permissions(inventory.ReadPermission), nil, silent(), proxy.WithHop(hop))
+		permissions(inventory.ReadPermission), nil, nil, silent(), proxy.WithHop(hop))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestAFacadeThatCannotAuthenticateIsNotComposed(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			built, err := inventory.NewRoute(cfg, testCase.auth, testCase.permissions, nil, silent())
+			built, err := inventory.NewRoute(cfg, testCase.auth, testCase.permissions, nil, nil, silent())
 			if err == nil || built != nil {
 				t.Fatalf("composed anyway: %v %v", built, err)
 			}
@@ -412,7 +412,7 @@ func TestAnUnusableTransportRefusesToCompose(t *testing.T) {
 	for name, break_ := range cases {
 		t.Run(name, func(t *testing.T) {
 			built, err := inventory.NewRoute(break_(working), authConfig(),
-				permissions(inventory.ReadPermission), nil, silent())
+				permissions(inventory.ReadPermission), nil, nil, silent())
 			if err == nil || built != nil {
 				t.Fatalf("composed anyway: %v %v", built, err)
 			}

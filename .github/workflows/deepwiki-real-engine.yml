@@ -121,6 +121,8 @@ jobs:
           # The engine, main, web and worker images all build from repo-root
           # context, and the stack scripts read git metadata.
           fetch-depth: 0
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
 
       - uses: actions/setup-node@v7
         with:
@@ -154,6 +156,12 @@ jobs:
           # The builder image from the org's own mirror (mirror-buildkit.yml), by
           # digest: no anonymous Docker Hub pull per job.
           driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+          # Every docker.io pull the builder makes (each FROM, the # syntax=
+          # frontend) goes through mirror.gcr.io, not anonymous Docker Hub
+          # (#4000).
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Pre-pull the pinned Playwright container
         # Bounded and NON-FATAL: a single attempt here is purely an overlap

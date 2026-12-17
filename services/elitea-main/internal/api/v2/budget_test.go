@@ -74,9 +74,15 @@ var facadeBudgets = map[string]budget{
 	// DeepWiki's: any provider that indexes a directory can name one. What is
 	// DeepWiki's is the decision that its `Wikis` toolkit may, and a wiki
 	// query may not. That decision is the line.
-	"deepwiki": {files: 9, lines: 739,
+	//
+	// THE RECORDER FOLLOWED WHEN A SECOND CALLER ARRIVED (issue 3973). The
+	// Inventory Ask panel saves its conversations the same way, so what the
+	// paragraph above kept here — the header wrapper, the observer, the tee
+	// wiring — is providerhost/chathistory now, driven by a Spec of data.
+	// DeepWiki keeps its two header names and its tool-to-agent map: 739 → 610.
+	"deepwiki": {files: 9, lines: 610,
 		why: "the first facade, which predates providerhost/* and owns its own mTLS proxy " +
-			"type, plus the wiki chat's transcript recorder (its shared half is in providerhost/run)"},
+			"type (its chat recorder is providerhost/chathistory)"},
 }
 
 func TestAFacadeStaysInsideTheADR0012Budget(t *testing.T) {

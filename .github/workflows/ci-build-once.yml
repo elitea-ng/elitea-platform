@@ -259,6 +259,8 @@ jobs:
             mount-writer: "false"
     steps: &build-once-steps
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       # Retried: one DNS timeout on ghcr.io must not fail the job (#3626).
       - uses: ./.github/actions/ghcr-login
         with:
@@ -412,6 +414,8 @@ jobs:
     permissions: *build-once-permissions
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - name: Publish the code runner images once, by content address
         uses: ./.github/actions/code-runner-images
         with:

@@ -5162,8 +5162,8 @@ export const getListConversationsUrl = (
  * (`entity_name=toolkit`) — internal/api/v2/conversations/handler.go's
  * List, registered at router.go's models.chat.conversations.list route.
  *
- * Hidden (support/DeepWiki) conversations are excluded unless
- * hidden=only. mine=true narrows to the CALLER's own conversations;
+ * Hidden (support, DeepWiki and Inventory Ask) conversations are
+ * excluded unless hidden=only. mine=true narrows to the CALLER's own conversations;
  * with no resolvable caller it answers an empty page rather than
  * everybody's — see the handler's own comment on why that is a safety
  * property, not a convenience.

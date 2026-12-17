@@ -106,7 +106,8 @@ class EditorLifecycleGateTests(unittest.TestCase):
         for text in (
             # The image is empty on eng-runner (check-runner-routing.mjs poolEmptyImage),
             # where native-services starts the same PostgreSQL 18 on the same port.
-            "&& 'postgres:18' || '' }}", "POSTGRES_DB: elitea_it_editor_lifecycle_20261002",
+            # Hosted, it is Docker Hub's postgres:18 named through mirror.gcr.io (#4000).
+            "&& 'mirror.gcr.io/library/postgres:18' || '' }}", "POSTGRES_DB: elitea_it_editor_lifecycle_20261002",
             'postgres-port: "15444"', "postgres-db: elitea_it_editor_lifecycle_20261002",
             # 30, not 10: sized for a cold -race build after a Go toolchain bump (#3567).
             "127.0.0.1:15444:5432", "timeout-minutes: 30", 'ELITEA_REQUIRE_EDITOR_POSTGRES_TEST: "true"',
