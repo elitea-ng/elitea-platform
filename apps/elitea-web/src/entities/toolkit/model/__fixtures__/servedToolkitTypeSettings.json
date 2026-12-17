@@ -2633,6 +2633,7 @@
       },
       "client_secret": {
         "format": "password",
+        "secret": true,
         "title": "Client Secret",
         "type": "string",
         "writeOnly": true

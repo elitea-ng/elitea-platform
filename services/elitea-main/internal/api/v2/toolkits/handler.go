@@ -396,9 +396,12 @@ var toolkitTypeSchemas = map[string]map[string]any{
 				"type": "string", "title": "Client ID", "default": nil,
 				"description": "Optional OAuth client identifier. Leave it empty for dynamic registration.",
 			},
+			// `secret: true` is what moves the value into the project vault on
+			// save (builtInSecretProperties); this entry wins over the
+			// projection's, so it must say so itself (#4043).
 			"client_secret": map[string]any{
 				"type": "string", "title": "Client Secret", "default": nil,
-				"format": "password", "writeOnly": true,
+				"format": "password", "writeOnly": true, "secret": true,
 			},
 			"scopes": map[string]any{
 				"type": "array", "title": "Scopes", "default": nil,

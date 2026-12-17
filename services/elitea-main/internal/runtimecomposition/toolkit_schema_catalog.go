@@ -299,6 +299,7 @@ func (s *CurrentToolkitSchemaSnapshot) findBuiltIn(
 		return configurationapp.CurrentToolkitSchema{}, currentToolkitSchemaSnapshotEntry{}, false,
 			ErrCurrentToolkitSchemaSnapshotInvalid
 	}
+	properties = withMCPSecretSettings(toolkitType, properties)
 	return configurationapp.CurrentToolkitSchema{Properties: properties}, entry, true, nil
 }
 

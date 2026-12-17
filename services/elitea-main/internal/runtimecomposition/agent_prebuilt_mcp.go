@@ -123,6 +123,9 @@ func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 	if err != nil {
 		return configurationapp.CurrentToolkitSchema{}, false, err
 	}
+	// client_secret is a reserved parameter name, so the operator's schema
+	// never declares it; the toolkit's own value is still a secret (#4043).
+	properties = withMCPSecretSettings(toolkitType, properties)
 	return configurationapp.CurrentToolkitSchema{Properties: properties}, true, nil
 }
 
