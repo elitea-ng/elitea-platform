@@ -250,7 +250,8 @@ test.describe('DeepWiki generation', () => {
     await expect(peek.locator('[data-testid="wiki-peek-line"][data-cited]')).toHaveCount(3);
     await expect(peek.getByTestId('wiki-peek-open')).toHaveAttribute('href', /\/blob\/[0-9a-f]{40}\/src\/storage\.py#L3-L5$/);
     await peek.getByTestId('wiki-peek-close').click();
-    await expect(peek.getByTestId('wiki-peek-path')).toHaveCount(0);
+    await expect(peek.getByTestId('wiki-peek-line')).toHaveCount(0);
+    await expect(peek.getByTestId('wiki-peek-path')).toBeHidden();
   });
 
   test('DWIKI-027: one page is regenerated in place, with its progress in the card', async ({ page }, info) => {
