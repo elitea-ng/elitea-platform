@@ -34,6 +34,9 @@ surface.
 /new                     agent picker: sheet
 /notifications           pushed from the bell
 /projects, /workspaces   project and workspace switchers: sheets with detents (shipped)
+/wikis                   Settings › Wikis: the project's DeepWikis, read only (§8a, shipped)
+/wiki/[toolkitId]        one wiki: version chips and the page tree (§8a, shipped)
+/wiki/[toolkitId]/page   one page: ?page=<tree id>&version=<id>&slug=<heading> (§8a, shipped)
 ```
 
 The lock gate (`LockGate`) and the privacy cover sit above everything, unchanged in
@@ -290,6 +293,14 @@ G ──────────────────────────
   (`react-native-keyboard-controller`).
 - **Dark:** user bubbles are `#5B2541` with white text, and agent bubbles `#221F28` with
   no border.
+- **Under a finished answer** (#4044, #4016): "Some tools were not available in this reply"
+  (a glass card, the toolkit, its type and the reason, as on web; a single left-out tool only
+  when the reply called it), then a **Sources** row: a chip per `<wiki_page>`,
+  `<code_source>` and `<document_source>` marker and per Inventory entity an
+  `inventory_search` call cited. A wiki chip opens `/wiki/[toolkitId]/page` when the answer
+  queried one wiki; an entity chip opens the web app's Inventory searched for it; anything
+  else is a label. The participants sheet shows, under a toolkit's row, why it cannot run
+  (#4010): the newest answer's reason, or "Credential … is not found.".
 - **As built** (`feat/redesign-chat`, design-system.md §10): the approval card closes the
   transcript inline; the header keeps Export and Participants as bar buttons (the "⋯" menu and
   the avatar title are not built); dictation's listening state is the voice-orb card above the
@@ -405,6 +416,24 @@ G ──────────────────────────
   the host or name, and it never comes from the pack's free-text fields.
 - **Android:** M3 list items, with switches on the trailing edge and section headers in
   `accent` labelSmall (M3 style).
+
+## 8a. Wikis (`/wikis`, `/wiki/[toolkitId]`, `/wiki/[toolkitId]/page`)
+
+DeepWiki reading (#3994 L9), from a **Wikis** row in Settings (client contract 1.65 and a
+project). Read only and online only: generating, editing and the wiki chat stay on web.
+
+- **Wikis:** one row per wiki toolkit of the project (`listToolkitInstances` with
+  `type=wikis`). Empty state: "No wikis yet".
+- **Wiki:** **Version** chips, newest first, the newest "Latest · Dec 16, 14:02 · 1a2b3c4d";
+  then the tree read from the manifest (version 3 titles, sections and order; version 2 keys):
+  Overview, then a section per group. A failed page has a warning glyph and says so. The
+  versions are the bucket's manifests that belong to the toolkit's repository, by the same
+  filter as web (`@elitea/client-core/wiki`).
+- **Page:** the title, then the Markdown. Citation markers become links (code lines on the
+  code host at the wiki's commit, through the confirm-then-browser rule; a wiki page in the
+  app) or code spans when no commit pins them. A `mermaid` block shows its source in a card
+  with **View in the web app** (the app has no diagram renderer). **Previous** / **Next**
+  walk the tree.
 
 ## 9. Workspaces & projects (`/workspace` sheet), and lock
 

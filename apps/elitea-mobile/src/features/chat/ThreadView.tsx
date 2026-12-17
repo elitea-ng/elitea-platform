@@ -65,6 +65,7 @@ import { queryKeys } from '@/api/queries/keys';
 import { addAgentParticipant, participantErrorText } from '@/api/queries/participants';
 import type { PickResult } from '@/features/chat/Composer';
 import { ParticipantsSheet } from '@/features/chat/ParticipantsSheet';
+import { useToolkitIssues } from '@/api/queries/toolkitIssues';
 import type { Suggestion, SuggestionState } from '@/features/chat/SuggestionStrip';
 import { TargetChip } from '@/features/chat/TargetChip';
 import { addressWithChosen, canAddressAgents } from '@/features/chat/peoplePick';
@@ -120,7 +121,7 @@ import { CloudExecutorNotice } from '@/features/localWork/CloudExecutorNotice';
 import { lastAnswerRanOnDesktop } from '@/features/localWork/model';
 import { useLocalWork } from '@/features/localWork/useLocalWork';
 import { useGuardrailNotices, type TurnGuardrailNotices } from '@/features/chat/useGuardrailNotices';
-import { useSelfUserId } from '@/state/selfIdentity';
+import { usePersonalProjectId, useSelfUserId } from '@/state/selfIdentity';
 import { useSession } from '@/state/session';
 import { useOutboxItems } from '@/sync/appOutbox';
 import { isOfflineCopy } from '@/sync/offlineReads';
@@ -738,6 +739,10 @@ export function ThreadView({
     }
   };
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const personalProjectId = usePersonalProjectId();
+  // #4010: why an attached toolkit cannot run, read while the participants sheet is open.
+  const newestReply = [...messages].reverse().find((m) => m.role === 'assistant' && !m.isStreaming);
+  const toolkitIssues = useToolkitIssues(projectId, detail?.participants ?? [], newestReply?.skippedCapabilities, personalProjectId, peopleOpen && online && !isOfflineCopy(detail));
   // Export (1.3, allow_share_out): the whole transcript to the share sheet.
   const canExport = contract13 && policy.allow_share_out && online && !isOfflineCopy(detail) && conversationNumericId !== null && projectId !== null;
   const [exporting, setExporting] = useState(false);
@@ -922,6 +927,7 @@ export function ThreadView({
           projectId={projectId}
           conversationId={conversationNumericId}
           participants={detail?.participants ?? []}
+          toolkitIssues={toolkitIssues}
           selfUserId={me}
           offline={!online}
           canAddAgent={agentsCanJoin(detail)}
@@ -1014,6 +1020,7 @@ export function ThreadView({
                           }
                           onOpenTool={setOpenStep}
                           projectId={projectId}
+                          online={online && !isOfflineCopy(detail)}
                           showNotices={message.failure !== undefined && (message.runId === undefined || message.runId !== live?.execution?.executionId)}
                           onActions={() => setActionsFor({ message, dislike: false })}
                           avatar={message.role === 'assistant' ? avatarFor(message.authorParticipantId, message.author) : undefined}

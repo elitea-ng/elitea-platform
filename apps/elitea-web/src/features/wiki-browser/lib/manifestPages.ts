@@ -1,58 +1,6 @@
 /**
- * A manifest's pages, the same shape whichever schema wrote it (#3985).
- *
- * VERSION 3 describes each page: its key under
- * `{wiki_id}/versions/{wiki_version_id}/wiki_pages/…` (each version keeps its
- * own bodies), its title, section, reading order and whether it failed.
- * VERSION 2 lists object keys only, and they are the unversioned
- * `{wiki_id}/wiki_pages/…` objects every older generation overwrote; the
- * title is then the file name, which is what the reader showed before.
- * (Sections and order are for the page tree, `buildWikiTree`, which reads the v3
- * entries.) An entry this reader cannot use (no key) is dropped rather
- * than shown as a page that cannot load.
+ * Moved to `@elitea/client-core/wiki` (libs/ts/client-core/src/wiki) so the
+ * mobile reader (#3994 L9, #4016) reads wikis by the same rules; this file
+ * keeps the slice's import path and its tests.
  */
-import type { WikiManifest } from '@/entities/wiki';
-
-/** A version-3 page description: the manifest's `pages` entries that are not bare keys. */
-type WikiManifestPage = Exclude<NonNullable<WikiManifest['pages']>[number], string>;
-
-/** One page of a wiki version, whichever schema listed it. */
-interface WikiPageEntry {
-  /** The manifest's own entry for the page: the key to read and save. */
-  readonly key: string;
-  readonly title: string;
-  readonly failed: boolean;
-  readonly error: string | undefined;
-}
-
-/** The label a version-2 key is shown under: its file name without `.md`. */
-function fileLabel(key: string): string {
-  const last = key.split('/').pop() ?? key;
-  return last.replace(/\.md$/i, '');
-}
-
-function fromKey(key: string): WikiPageEntry {
-  return { key, title: fileLabel(key), failed: false, error: undefined };
-}
-
-function fromDescription(page: WikiManifestPage): WikiPageEntry {
-  return {
-    key: page.key,
-    title: page.title !== undefined && page.title !== '' ? page.title : fileLabel(page.key),
-    failed: page.status === 'failed',
-    error: page.error,
-  };
-}
-
-/** The pages of `manifest`, in the manifest's order. */
-export function manifestPages(manifest: WikiManifest): WikiPageEntry[] {
-  const entries: WikiPageEntry[] = [];
-  for (const page of manifest.pages ?? []) {
-    if (typeof page === 'string') {
-      if (page !== '') entries.push(fromKey(page));
-    } else if (typeof page.key === 'string' && page.key !== '') {
-      entries.push(fromDescription(page));
-    }
-  }
-  return entries;
-}
+export { manifestPages } from '@elitea/client-core/wiki';
