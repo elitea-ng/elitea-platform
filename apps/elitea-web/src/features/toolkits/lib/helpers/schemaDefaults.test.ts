@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { scalarSchemaDefaults } from './schemaDefaults';
+import { newToolkitSettingsDefaults, scalarSchemaDefaults } from './schemaDefaults';
 
 describe('scalarSchemaDefaults', () => {
   it('keeps boolean and number defaults, including false and 0', () => {
@@ -41,5 +41,19 @@ describe('scalarSchemaDefaults', () => {
 
   it('answers nothing for a schema with no properties', () => {
     expect(scalarSchemaDefaults(undefined)).toEqual({});
+  });
+});
+
+describe('newToolkitSettingsDefaults', () => {
+  const properties = { timeout: { type: 'integer', default: 300 }, retries: { type: 'integer', default: 0 } };
+
+  it('seeds the Remote MCP and the pre-built MCP types', () => {
+    expect(newToolkitSettingsDefaults('mcp', properties)).toEqual({ timeout: 300, retries: 0 });
+    expect(newToolkitSettingsDefaults('mcp_github', properties)).toEqual({ timeout: 300, retries: 0 });
+  });
+
+  it('seeds no other toolkit type, whose form reads a filled field as input', () => {
+    expect(newToolkitSettingsDefaults('jira', properties)).toEqual({});
+    expect(newToolkitSettingsDefaults('github', properties)).toEqual({});
   });
 });

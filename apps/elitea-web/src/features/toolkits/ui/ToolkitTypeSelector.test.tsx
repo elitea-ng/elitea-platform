@@ -139,6 +139,21 @@ describe('ToolkitTypeSelector', () => {
     expect(detail.settings).toEqual({ timeout: 300, enable_caching: true, cache_ttl: 300, ssl_verify: true, selected_tools: [] });
   });
 
+  it('issue 3951: does not seed a non-MCP toolkit, whose form reads a filled field as input', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
+        HttpResponse.json({ github: { type: 'object', metadata: { label: 'GitHub' }, properties: { max_results: { type: 'integer', default: 0 }, verbose: { type: 'boolean', default: true } } } }),
+      ),
+    );
+    const user = userEvent.setup();
+    const { onSelectTool } = renderSelector();
+
+    await user.click(await screen.findByText('GitHub'));
+
+    const [detail] = (onSelectTool as ReturnType<typeof vi.fn>).mock.calls[0] as [{ readonly settings: Readonly<Record<string, unknown>> }];
+    expect(detail.settings).toEqual({ selected_tools: [] });
+  });
+
   it('filters entries by the search box, case-insensitively', async () => {
     server.use(
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } }, jira: { metadata: { label: 'Jira' } } })),

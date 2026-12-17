@@ -13,6 +13,12 @@
  * Only booleans and numbers. A text default is a placeholder or a pre-built
  * server's own URL, which the server resolves itself, and filling one in would
  * send it as if the user had typed it.
+ *
+ * Only MCP types (`mcp` and the pre-built `mcp_<server>`). Other toolkit forms
+ * read a filled-in field as the user's input: the required-field check counts
+ * a `0` as missing, and a sectioned schema picks its required subsection by
+ * which fields hold a value, so a prefilled default could move that choice
+ * (B3 review).
  */
 
 interface SchemaDefaultBranch {
@@ -46,6 +52,15 @@ function scalarDefault(property: SchemaDefaultProperty): boolean | number | unde
   if (type === 'boolean' && typeof value === 'boolean') return value;
   if ((type === 'integer' || type === 'number') && typeof value === 'number' && Number.isFinite(value)) return value;
   return undefined;
+}
+
+function isMcpToolkitType(toolType: string): boolean {
+  return toolType === 'mcp' || toolType.startsWith('mcp_');
+}
+
+/** The settings a new toolkit of `toolType` starts from: the scalar defaults for an MCP type, none for any other. */
+export function newToolkitSettingsDefaults(toolType: string, properties: Readonly<Record<string, unknown>> | undefined): Readonly<Record<string, boolean | number>> {
+  return isMcpToolkitType(toolType) ? scalarSchemaDefaults(properties) : {};
 }
 
 export function scalarSchemaDefaults(properties: Readonly<Record<string, unknown>> | undefined): Readonly<Record<string, boolean | number>> {
