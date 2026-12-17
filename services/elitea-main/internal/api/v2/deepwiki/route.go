@@ -13,7 +13,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/routes"
-	"github.com/go-chi/chi/v5"
 )
 
 // Facade paths, matching api/openapi/v2.yaml.
@@ -116,13 +115,10 @@ func NewRoute(
 		RewriteFor: rewriter.For,
 		Rewrite:    rewriter.Rewrite,
 		Forward:    proxy.Forward,
-		Path: func(r *http.Request) string {
-			return providerInvokePath(
-				chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
-		},
-		Minter: minter,
-		Status: invokeError,
-		Logger: logger,
+		Path:       material.RouteInvokePath,
+		Minter:     minter,
+		Status:     invokeError,
+		Logger:     logger,
 	}.Serve
 
 	// guard, the project accessor and the id rule all come from

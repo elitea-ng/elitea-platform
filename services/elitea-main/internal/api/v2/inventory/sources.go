@@ -35,8 +35,6 @@ import (
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/spi"
-	"github.com/go-chi/chi/v5"
 )
 
 // Env names. Spelled out, because the env-drift gate and the chart are both
@@ -219,12 +217,9 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 		// call no model. They are rewritten, never forwarded plainly, so a
 		// caller-sent expanded_sources cannot reach the engine through them.
 		// Their permission is the route's InvokePermission, Ask's.
-		RewriteFor: s.ToolRewriteFor("investigate", GrantTools, nil, SearchFamilyReadTools),
-		Forward:    forward,
-		Path: func(r *http.Request) string {
-			return spi.InvokePath(
-				chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
-		},
+		RewriteFor:  s.ToolRewriteFor("investigate", GrantTools, nil, SearchFamilyReadTools),
+		Forward:     forward,
+		Path:        material.RouteInvokePath,
 		Minter:      s.Minter,
 		Status:      sourcesError,
 		Logger:      logger,

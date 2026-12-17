@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/spi"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -404,4 +405,11 @@ func Status(err error, own func(error) (int, string)) (int, string) {
 			"Model not available: the chosen llm_model is not in this project's model catalogue."
 	}
 	return own(err)
+}
+
+// RouteInvokePath is the provider's SPI invoke path for the facade route a
+// request matched, from its {toolkit_name} and {tool_name}: where both
+// facades forward an invoke.
+func RouteInvokePath(r *http.Request) string {
+	return spi.InvokePath(chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
 }
