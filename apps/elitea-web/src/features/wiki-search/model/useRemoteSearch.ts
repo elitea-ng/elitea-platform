@@ -75,6 +75,23 @@ function latencyOf(sections: Answer<unknown>, symbols: Answer<unknown>): number 
   return sections === undefined || symbols === undefined ? undefined : Math.max(sections.ms, symbols.ms);
 }
 
+type Query<T> = ReturnType<typeof useRemoteQuery<T>>;
+
+/** What the palette shows from the two answers; symbols only where the source offers them. */
+function answer(sections: Query<readonly ServerSectionHit[]>, symbols: Query<readonly WikiSymbolHit[]>, withSymbols: boolean) {
+  const hits: RemoteHits = {
+    sections: sections.data?.hits ?? NO_SECTIONS,
+    symbols: withSymbols ? (symbols.data?.hits ?? NO_SYMBOLS) : NO_SYMBOLS,
+  };
+  const last = withSymbols ? symbols : sections;
+  const fresh = !sections.isPlaceholderData && !last.isPlaceholderData;
+  return {
+    hits,
+    searching: sections.isFetching || symbols.isFetching,
+    latencyMs: fresh ? latencyOf(sections.data, last.data) : undefined,
+  };
+}
+
 export function useRemoteSearch(source: RemoteSearchSource | undefined, active: boolean, text: string) {
   const query = text.trim();
   // The server is asked for the SETTLED query only: one typed past is never
@@ -83,14 +100,8 @@ export function useRemoteSearch(source: RemoteSearchSource | undefined, active: 
   const settled = useDebounce(query, DEBOUNCE_MS);
   const shown = source !== undefined && active && query.length >= MIN_CHARS;
   const enabled = shown && settled.length >= MIN_CHARS;
+  const withSymbols = source?.symbols ?? false;
   const sections = useRemoteQuery('sections', source, settled, enabled, searchSections);
-  const symbols = useRemoteQuery('symbols', source, settled, enabled && source?.symbols === true, searchSymbols);
-  if (!shown) return { hits: NO_HITS, searching: false, latencyMs: undefined };
-  const hits: RemoteHits = { sections: sections.data?.hits ?? NO_SECTIONS, symbols: source.symbols ? (symbols.data?.hits ?? NO_SYMBOLS) : NO_SYMBOLS };
-  const fresh = !sections.isPlaceholderData && (!source.symbols || !symbols.isPlaceholderData);
-  return {
-    hits,
-    searching: sections.isFetching || symbols.isFetching,
-    latencyMs: fresh ? latencyOf(sections.data, source.symbols ? symbols.data : sections.data) : undefined,
-  };
+  const symbols = useRemoteQuery('symbols', source, settled, enabled && withSymbols, searchSymbols);
+  return shown ? answer(sections, symbols, withSymbols) : { hits: NO_HITS, searching: false, latencyMs: undefined };
 }

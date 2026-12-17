@@ -288,7 +288,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
       toolkitId,
       settings,
       manifest: ws.open,
-      latest: ws.open !== undefined && ws.versions[0]?.wiki === ws.open,
+      latest: isLatest(ws),
     },
     chatTarget === null
       ? undefined
@@ -382,6 +382,11 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
 /** Over a wiki only: with no wiki the hero holds the one Generate. */
 function HeaderGenerate({ run, compact }: { readonly run: GenerationRun; readonly compact: boolean }) {
   return run.hasWiki === true ? <WikiGenerateButton run={run} compact={compact} /> : null;
+}
+
+/** The open version is the newest: the only one the server's search index holds. */
+function isLatest(ws: Workspace): boolean {
+  return ws.open !== undefined && ws.versions[0]?.wiki === ws.open;
 }
 
 function hasWikiOf(ws: Workspace): boolean | undefined {
