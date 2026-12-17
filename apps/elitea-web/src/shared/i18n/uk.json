@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "Цей MCP не має URL сервера. Додайте URL у конфігурації та збережіть.",
   "entities.toolkit.toolList.supportRef": "Номер звернення до підтримки: {{ref}}",
   "entities.toolkit.toolList.unsupported": "Воркер цього розгортання не може отримати список інструментів цього набору.",
-  "mcps.connection.loginFailed": "Не вдалося підключитися до сервера MCP: {{message}}"
+  "mcps.connection.loginFailed": "Не вдалося підключитися до сервера MCP: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "Не вдалося видалити MCP.",
+  "pages.toolkits.deleteFailedToolkit": "Не вдалося видалити набір інструментів.",
+  "pages.toolkits.deletedNoticeMcp": "MCP «{{name}}» видалено.",
+  "pages.toolkits.deletedNoticeToolkit": "Набір інструментів «{{name}}» видалено.",
+  "pages.toolkits.toolkits.typeRemote": "Віддалений",
+  "widgets.entityFolders.createdNotice": "Папку «{{name}}» створено.",
+  "widgets.entityFolders.movedNotice": "«{{name}}» переміщено до «{{folder}}».",
+  "widgets.entityFolders.removedNotice": "«{{name}}» вилучено з «{{folder}}»."
 }

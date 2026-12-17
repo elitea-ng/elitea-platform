@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "اس MCP کا کوئی سرور URL نہیں ہے۔ کنفیگریشن میں URL شامل کریں اور محفوظ کریں۔",
   "entities.toolkit.toolList.supportRef": "سپورٹ حوالہ: {{ref}}",
   "entities.toolkit.toolList.unsupported": "اس ڈیپلائمنٹ کا ورکر اس ٹول کٹ کے ٹولز کی فہرست نہیں بنا سکتا۔",
-  "mcps.connection.loginFailed": "MCP سرور سے رابطہ نہیں ہو سکا: {{message}}"
+  "mcps.connection.loginFailed": "MCP سرور سے رابطہ نہیں ہو سکا: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "MCP حذف نہیں ہو سکا۔",
+  "pages.toolkits.deleteFailedToolkit": "ٹول کٹ حذف نہیں ہو سکی۔",
+  "pages.toolkits.deletedNoticeMcp": "MCP \"{{name}}\" حذف کر دیا گیا۔",
+  "pages.toolkits.deletedNoticeToolkit": "ٹول کٹ \"{{name}}\" حذف کر دی گئی۔",
+  "pages.toolkits.toolkits.typeRemote": "ریموٹ",
+  "widgets.entityFolders.createdNotice": "فولڈر \"{{name}}\" بنا دیا گیا۔",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" کو \"{{folder}}\" میں منتقل کر دیا گیا۔",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" کو \"{{folder}}\" سے ہٹا دیا گیا۔"
 }

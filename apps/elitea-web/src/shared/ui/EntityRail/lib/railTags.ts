@@ -23,7 +23,10 @@
  */
 export interface RailTag {
   readonly id: string | number;
+  /** What a selection holds and the filter sends. */
   readonly name: string;
+  /** What the chip shows, when it differs from `name` (a toolkit type's display word, issue 3956). */
+  readonly label?: string;
 }
 
 export function sortTagsSelectedFirst<T extends RailTag>(

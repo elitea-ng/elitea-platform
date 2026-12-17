@@ -5,13 +5,14 @@ import { EntityFolderPanel, MoveSelectionControl } from '@/widgets/entity-folder
 import { EntityListSidebar, ListSelectionSection, type PageToolbarPrimaryAction } from '@/widgets/page-header';
 import type { usePermissionSet } from '@/widgets/sidebar';
 
+import { toolkitTypeLabel } from '../lib/toolkitListRows';
 import { toolkitsCopy } from '../lib/toolkitsCopy';
 import type { useToolkitSelection } from '../lib/useToolkitSelection';
 
 import { ToolkitsFiltersBody } from './ToolkitsFilters';
 
 interface ToolkitsSidebarTypes {
-  readonly tagList: readonly { readonly id: number; readonly name: string }[];
+  readonly tagList: readonly { readonly id: number; readonly name: string; readonly label?: string }[];
   readonly selected: readonly string[];
   readonly onSelect: (typeName: string) => void;
   readonly onClear: () => void;
@@ -47,7 +48,7 @@ export function ToolkitsSidebar({ isMCP, projectId, isPublic, canDelete, permiss
       searchPlaceholder={copy.searchPlaceholder}
       newAction={createAction}
       viewToggle={false}
-      extraChips={types.selected.map((type) => ({ id: `type-${type}`, label: t('pages.toolkits.toolkits.typeChip', 'Type: {{type}}', { type }), onRemove: () => types.onSelect(type) }))}
+      extraChips={types.selected.map((type) => ({ id: `type-${type}`, label: t('pages.toolkits.toolkits.typeChip', 'Type: {{type}}', { type: toolkitTypeLabel(type) }), onRemove: () => types.onSelect(type) }))}
       onClearExtra={types.onClear}
       folders={
         <EntityFolderPanel

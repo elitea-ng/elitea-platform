@@ -130,7 +130,7 @@ export function RailTagsPanelView({ tags, selectedTags, onToggleTag, onClearTags
           sorted.map((tag) => (
             <Chip
               key={tag.id}
-              label={tag.name}
+              label={tag.label ?? tag.name}
               clickable
               aria-pressed={selectedTags.includes(tag.name)}
               onClick={handleClick(tag.name)}

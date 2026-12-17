@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "Ten MCP nie ma adresu URL serwera. Dodaj adres URL w konfiguracji i zapisz.",
   "entities.toolkit.toolList.supportRef": "Numer referencyjny wsparcia: {{ref}}",
   "entities.toolkit.toolList.unsupported": "Worker tego wdrożenia nie może wyświetlić narzędzi tego zestawu.",
-  "mcps.connection.loginFailed": "Nie można połączyć się z serwerem MCP: {{message}}"
+  "mcps.connection.loginFailed": "Nie można połączyć się z serwerem MCP: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "Nie można usunąć MCP.",
+  "pages.toolkits.deleteFailedToolkit": "Nie można usunąć zestawu narzędzi.",
+  "pages.toolkits.deletedNoticeMcp": "MCP „{{name}}” został usunięty.",
+  "pages.toolkits.deletedNoticeToolkit": "Zestaw narzędzi „{{name}}” został usunięty.",
+  "pages.toolkits.toolkits.typeRemote": "Zdalny",
+  "widgets.entityFolders.createdNotice": "Folder „{{name}}” został utworzony.",
+  "widgets.entityFolders.movedNotice": "„{{name}}” przeniesiono do „{{folder}}”.",
+  "widgets.entityFolders.removedNotice": "„{{name}}” usunięto z „{{folder}}”."
 }

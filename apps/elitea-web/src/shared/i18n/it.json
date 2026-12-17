@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "Questo MCP non ha un URL del server. Aggiungi l'URL nella configurazione e salva.",
   "entities.toolkit.toolList.supportRef": "Riferimento per il supporto: {{ref}}",
   "entities.toolkit.toolList.unsupported": "Il worker di questa installazione non può elencare gli strumenti di questo toolkit.",
-  "mcps.connection.loginFailed": "Impossibile connettersi al server MCP: {{message}}"
+  "mcps.connection.loginFailed": "Impossibile connettersi al server MCP: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "Impossibile eliminare l'MCP.",
+  "pages.toolkits.deleteFailedToolkit": "Impossibile eliminare il toolkit.",
+  "pages.toolkits.deletedNoticeMcp": "L'MCP \"{{name}}\" è stato eliminato.",
+  "pages.toolkits.deletedNoticeToolkit": "Il toolkit \"{{name}}\" è stato eliminato.",
+  "pages.toolkits.toolkits.typeRemote": "Remoto",
+  "widgets.entityFolders.createdNotice": "La cartella \"{{name}}\" è stata creata.",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" è stato spostato in \"{{folder}}\".",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" è stato rimosso da \"{{folder}}\"."
 }

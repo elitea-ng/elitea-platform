@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "この MCP にはサーバー URL がありません。構成で URL を追加して保存してください。",
   "entities.toolkit.toolList.supportRef": "サポート参照番号: {{ref}}",
   "entities.toolkit.toolList.unsupported": "このデプロイメントのワーカーは、このツールキットのツールを一覧表示できません。",
-  "mcps.connection.loginFailed": "MCP サーバーに接続できませんでした: {{message}}"
+  "mcps.connection.loginFailed": "MCP サーバーに接続できませんでした: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "MCP を削除できませんでした。",
+  "pages.toolkits.deleteFailedToolkit": "ツールキットを削除できませんでした。",
+  "pages.toolkits.deletedNoticeMcp": "MCP「{{name}}」を削除しました。",
+  "pages.toolkits.deletedNoticeToolkit": "ツールキット「{{name}}」を削除しました。",
+  "pages.toolkits.toolkits.typeRemote": "リモート",
+  "widgets.entityFolders.createdNotice": "フォルダー「{{name}}」を作成しました。",
+  "widgets.entityFolders.movedNotice": "「{{name}}」を「{{folder}}」に移動しました。",
+  "widgets.entityFolders.removedNotice": "「{{name}}」を「{{folder}}」から外しました。"
 }

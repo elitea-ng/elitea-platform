@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+
+import { pinnedFirst, toolkitTypeLabel, toTypeTagList } from './toolkitListRows';
+
+describe('toolkitTypeLabel (issue 3956)', () => {
+  it('reads a Remote MCP, stored as type "mcp", as Remote', () => {
+    expect(toolkitTypeLabel('mcp')).toBe('Remote');
+  });
+
+  it('reads every other type as itself', () => {
+    expect(toolkitTypeLabel('github')).toBe('github');
+    expect(toolkitTypeLabel('mcp_context7')).toBe('mcp_context7');
+  });
+});
+
+describe('toTypeTagList', () => {
+  it('keeps the raw type as what the filter sends and the display word as the label', () => {
+    expect(toTypeTagList(['mcp', 'github', 'mcp'])).toEqual([
+      { id: 1, name: 'github', label: 'github' },
+      { id: 2, name: 'mcp', label: 'Remote' },
+    ]);
+  });
+});
+
+describe('pinnedFirst (issue 3957)', () => {
+  const rows = [{ id: '11' }, { id: '12' }, { id: '13' }, { id: '14' }];
+
+  it('moves the pinned rows to the front, each group in the order served', () => {
+    expect(pinnedFirst(rows, [14, 12]).map((row) => row.id)).toEqual(['12', '14', '11', '13']);
+  });
+
+  it('leaves the order alone with no pins, or before the pins have loaded', () => {
+    expect(pinnedFirst(rows, [])).toBe(rows);
+    expect(pinnedFirst(rows, undefined)).toBe(rows);
+  });
+
+  it('ignores a pin of a row that is not loaded', () => {
+    expect(pinnedFirst(rows, [99]).map((row) => row.id)).toEqual(['11', '12', '13', '14']);
+  });
+});

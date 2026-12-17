@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "Deze MCP heeft geen server-URL. Voeg de URL toe in de configuratie en sla op.",
   "entities.toolkit.toolList.supportRef": "Ondersteuningsreferentie: {{ref}}",
   "entities.toolkit.toolList.unsupported": "De worker van deze installatie kan de tools van deze toolkit niet opsommen.",
-  "mcps.connection.loginFailed": "Kan geen verbinding maken met de MCP-server: {{message}}"
+  "mcps.connection.loginFailed": "Kan geen verbinding maken met de MCP-server: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "De MCP kon niet worden verwijderd.",
+  "pages.toolkits.deleteFailedToolkit": "De toolkit kon niet worden verwijderd.",
+  "pages.toolkits.deletedNoticeMcp": "De MCP \"{{name}}\" is verwijderd.",
+  "pages.toolkits.deletedNoticeToolkit": "De toolkit \"{{name}}\" is verwijderd.",
+  "pages.toolkits.toolkits.typeRemote": "Extern",
+  "widgets.entityFolders.createdNotice": "Map \"{{name}}\" is aangemaakt.",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" is verplaatst naar \"{{folder}}\".",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" is verwijderd uit \"{{folder}}\"."
 }

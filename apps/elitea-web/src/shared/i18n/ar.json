@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "لا يحتوي MCP هذا على عنوان URL للخادم. أضف العنوان في الإعدادات واحفظ.",
   "entities.toolkit.toolList.supportRef": "مرجع الدعم: {{ref}}",
   "entities.toolkit.toolList.unsupported": "لا يستطيع العامل في هذا النشر سرد أدوات مجموعة الأدوات هذه.",
-  "mcps.connection.loginFailed": "تعذّر الاتصال بخادم MCP: {{message}}"
+  "mcps.connection.loginFailed": "تعذّر الاتصال بخادم MCP: {{message}}",
+  "pages.toolkits.deleteFailedMcp": "تعذّر حذف MCP.",
+  "pages.toolkits.deleteFailedToolkit": "تعذّر حذف مجموعة الأدوات.",
+  "pages.toolkits.deletedNoticeMcp": "تم حذف MCP \"{{name}}\".",
+  "pages.toolkits.deletedNoticeToolkit": "تم حذف مجموعة الأدوات \"{{name}}\".",
+  "pages.toolkits.toolkits.typeRemote": "بعيد",
+  "widgets.entityFolders.createdNotice": "تم إنشاء المجلد \"{{name}}\".",
+  "widgets.entityFolders.movedNotice": "تم نقل \"{{name}}\" إلى \"{{folder}}\".",
+  "widgets.entityFolders.removedNotice": "تمت إزالة \"{{name}}\" من \"{{folder}}\"."
 }

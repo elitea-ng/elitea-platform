@@ -5281,5 +5281,13 @@
   "entities.toolkit.toolList.mcpUrlMissing": "此 MCP 没有服务器 URL。请在配置中添加 URL 并保存。",
   "entities.toolkit.toolList.supportRef": "支持参考编号：{{ref}}",
   "entities.toolkit.toolList.unsupported": "此部署的 worker 无法列出此工具包的工具。",
-  "mcps.connection.loginFailed": "无法连接到 MCP 服务器：{{message}}"
+  "mcps.connection.loginFailed": "无法连接到 MCP 服务器：{{message}}",
+  "pages.toolkits.deleteFailedMcp": "无法删除 MCP。",
+  "pages.toolkits.deleteFailedToolkit": "无法删除工具包。",
+  "pages.toolkits.deletedNoticeMcp": "MCP“{{name}}”已删除。",
+  "pages.toolkits.deletedNoticeToolkit": "工具包“{{name}}”已删除。",
+  "pages.toolkits.toolkits.typeRemote": "远程",
+  "widgets.entityFolders.createdNotice": "文件夹“{{name}}”已创建。",
+  "widgets.entityFolders.movedNotice": "“{{name}}”已移至“{{folder}}”。",
+  "widgets.entityFolders.removedNotice": "“{{name}}”已从“{{folder}}”中移除。"
 }
