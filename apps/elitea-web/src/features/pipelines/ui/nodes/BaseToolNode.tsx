@@ -177,12 +177,13 @@ interface ToolFunctionSelectProps {
   readonly catalogueReadFailed: boolean;
   /** The catalogue read failed because this deployment turned tool discovery off (#440). */
   readonly catalogueDiscoveryDisabled: boolean;
+  readonly catalogueFailure: { readonly message: string; readonly retryable: boolean } | undefined;
   /** The toolkit type schema read failed (#440) — it supplies the tool list of a statically-declared type. */
   readonly typeSchemasReadFailed: boolean;
   readonly onRetry: () => void;
 }
 
-function ToolFunctionSelect({ nodeType, functionOptions, selectedTool, onChangeTool, onClearTool, disabled, catalogueReadFailed, catalogueDiscoveryDisabled, typeSchemasReadFailed, onRetry }: ToolFunctionSelectProps): ReactNode {
+function ToolFunctionSelect({ nodeType, functionOptions, selectedTool, onChangeTool, onClearTool, disabled, catalogueReadFailed, catalogueDiscoveryDisabled, catalogueFailure, typeSchemasReadFailed, onRetry }: ToolFunctionSelectProps): ReactNode {
   if (functionOptions.length > 0) {
     const toolLabel = t('pipelines.flowEditor.baseToolNode.toolLabel', 'Tool');
     return (
@@ -204,6 +205,7 @@ function ToolFunctionSelect({ nodeType, functionOptions, selectedTool, onChangeT
       <ToolListError
         onRetry={onRetry}
         discoveryDisabled={catalogueDiscoveryDisabled && !typeSchemasReadFailed}
+        failure={typeSchemasReadFailed ? undefined : catalogueFailure}
       />
     );
   }
@@ -250,6 +252,7 @@ export const BaseToolNode = memo(function BaseToolNode(props: BaseToolNodeProps)
     dynamicToolNames,
     dynamicToolsReadFailed,
     dynamicToolsDiscoveryDisabled,
+    dynamicToolsFailure,
     retryDynamicToolsRead,
     inputMappings,
     defaultValues,
@@ -366,6 +369,7 @@ export const BaseToolNode = memo(function BaseToolNode(props: BaseToolNodeProps)
           disabled={isDisabled}
           catalogueReadFailed={dynamicToolsReadFailed}
           catalogueDiscoveryDisabled={dynamicToolsDiscoveryDisabled}
+          catalogueFailure={dynamicToolsFailure}
           typeSchemasReadFailed={typeSchemasReadFailed}
           onRetry={onRetryToolList}
         />

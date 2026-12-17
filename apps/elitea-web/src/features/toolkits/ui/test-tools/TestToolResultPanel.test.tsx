@@ -147,6 +147,17 @@ describe('TestToolResultPanel', () => {
     expect(screen.getByTestId('test-tool-result-payload').textContent).toContain('"status": "ok"');
   });
 
+  // Only a text wrapper is unwrapped: any other single string field is data.
+  it('keeps a single field that is not a text wrapper as JSON', () => {
+    renderOutcome({ kind: 'ok', result: { error: 'forbidden' }, truncated: false });
+    expect(screen.getByTestId('test-tool-result-payload').textContent).toContain('"error": "forbidden"');
+  });
+
+  it('names the tool alone for a result read by polling, which this page did not time', () => {
+    renderPanel(<TestToolResultPanel outcome={{ kind: 'ok', result: 'done', truncated: false }} isRunning={false} run={{ toolName: 'resolve-library-id' }} />);
+    expect(screen.getByTestId('test-tool-result-summary')).toHaveTextContent(/^resolve-library-id$/);
+  });
+
   // Issue 3955: the result names the tool and how long it took, as v1 did.
   it('heads a settled run with the tool name and its duration', () => {
     renderPanel(
@@ -156,7 +167,7 @@ describe('TestToolResultPanel', () => {
         run={{ toolName: 'resolve-library-id', durationMs: 3859 }}
       />,
     );
-    expect(screen.getByTestId('test-tool-result-summary')).toHaveTextContent('resolve-library-id (3.86 s)');
+    expect(screen.getByTestId('test-tool-result-summary')).toHaveTextContent('resolve-library-id (3.86 s round trip)');
   });
 
   it('shows no summary for a result it has no run for', () => {

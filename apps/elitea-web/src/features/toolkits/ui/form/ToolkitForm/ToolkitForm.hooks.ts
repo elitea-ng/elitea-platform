@@ -29,7 +29,7 @@ export interface ToolkitFormState {
   /** A read that feeds the "Tools" section failed (#440). Show it; an empty section must not stand for it. */
   readonly toolListReadFailed: boolean;
   readonly toolListDiscoveryDisabled: boolean;
-  readonly toolListErrorMessage?: string | undefined;
+  readonly toolListFailure?: { readonly message: string; readonly retryable: boolean } | undefined;
   /** Runs both reads again. */
   readonly retryToolListRead: () => void;
   readonly hasErrors: boolean;
@@ -69,7 +69,7 @@ export function useToolkitFormState(props: ResolvedToolkitFormProps): ToolkitFor
     isTeamProject,
     slots,
   } = props;
-  const { view, setView, onManualViewChange, isValidSchema, effectiveToolSchema, toolListReadFailed, toolListDiscoveryDisabled, toolListErrorMessage, retryToolListRead, hasErrors, mergedToolErrors, editField, setToolErrors, showValidation, configurationErrors, setConfigurationErrors, configurationName, setConfigurationName, configuration, setConfiguration, toolType, ToolComponent } = core;
+  const { view, setView, onManualViewChange, isValidSchema, effectiveToolSchema, toolListReadFailed, toolListDiscoveryDisabled, toolListFailure, retryToolListRead, hasErrors, mergedToolErrors, editField, setToolErrors, showValidation, configurationErrors, setConfigurationErrors, configurationName, setConfigurationName, configuration, setConfiguration, toolType, ToolComponent } = core;
   const { isCreatingConfiguration, isTestingConnection, onCreateConfiguration, onTestConnection, onRevertCredentials, shouldShowDisabledConfigFields, onCredentialReload, isLoading } = config;
   const renderCredentialLikeField = useCredentialLikeFieldSlot(projectId, slots?.renderCredentialPicker);
 
@@ -149,7 +149,7 @@ export function useToolkitFormState(props: ResolvedToolkitFormProps): ToolkitFor
     effectiveToolSchema,
     toolListReadFailed,
     toolListDiscoveryDisabled,
-    toolListErrorMessage,
+    toolListFailure,
     retryToolListRead,
     hasErrors,
     configuration,

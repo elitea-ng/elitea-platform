@@ -44,7 +44,8 @@ import type { TestToolkitToolOutcome } from '../../api/toolkitTestRun';
 /** The run an outcome answers: the tool that was called and how long the call took. */
 export interface TestToolRunSummary {
   readonly toolName: string;
-  readonly durationMs: number;
+  /** The round trip of the request this page made, admission and queueing included; absent for a result read by polling. */
+  readonly durationMs?: number | undefined;
 }
 
 export interface TestToolResultPanelProps {
@@ -83,17 +84,23 @@ function formatToolResult(result: unknown): string {
   }
 }
 
-/** The string of an object whose only field is a string (`{"output": "…"}`), else `undefined`. */
+/** The keys a tool wraps its text answer in; any other single field is data and stays JSON. */
+const TEXT_WRAPPER_KEYS: ReadonlySet<string> = new Set(['output', 'result', 'content', 'text']);
+
+/** The string of an object whose only field is a text wrapper (`{"output": "…"}`), else `undefined`. */
 function singleStringField(result: unknown): string | undefined {
   if (typeof result !== 'object' || result === null || Array.isArray(result)) return undefined;
-  const values = Object.values(result);
-  return values.length === 1 && typeof values[0] === 'string' ? values[0] : undefined;
+  const entries = Object.entries(result);
+  if (entries.length !== 1) return undefined;
+  const [key, value] = entries[0] as [string, unknown];
+  return TEXT_WRAPPER_KEYS.has(key) && typeof value === 'string' ? value : undefined;
 }
 
-/** "resolve-library-id (3.86 s)": the tool and the call's duration in seconds. */
+/** "resolve-library-id (3.86 s round trip)": the tool and, when this page timed it, the request's round trip. */
 function runSummaryText(run: TestToolRunSummary): string {
+  if (run.durationMs === undefined) return run.toolName;
   const seconds = (run.durationMs / 1000).toFixed(2);
-  return t('features.toolkits.testToolPane.runSummary', '{{tool}} ({{seconds}} s)', { tool: run.toolName, seconds });
+  return t('features.toolkits.testToolPane.runSummary', '{{tool}} ({{seconds}} s round trip)', { tool: run.toolName, seconds });
 }
 
 function RunSummary({ run, onClear }: { readonly run: TestToolRunSummary | undefined; readonly onClear: (() => void) | undefined }): ReactNode {

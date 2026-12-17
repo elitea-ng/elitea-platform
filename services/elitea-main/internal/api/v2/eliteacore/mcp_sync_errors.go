@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,9 +21,16 @@ import (
 const mcpDiscoveryGenericFailure = "MCP tool discovery failed"
 
 // mcpUnreachableHostMessage is the one sentence for a host name that does not
-// resolve AND for one the egress guard refuses (see below).
-const mcpUnreachableHostMessage = "The MCP server's host name could not be reached: it does not resolve to an " +
-	"address this deployment can connect to. Check the server host name in the URL."
+// resolve AND for any destination the egress guard refuses (an internal
+// address, a port it does not open): see below.
+const mcpUnreachableHostMessage = "The MCP server could not be reached from this deployment: its host name " +
+	"does not resolve, or the host or port is not one this deployment connects to. Check the host name and " +
+	"port in the URL."
+
+// mcpNotTLSMessage is a server that did not answer the TLS handshake with TLS
+// at all: an https URL pointed at a plain-HTTP port.
+const mcpNotTLSMessage = "The MCP server did not answer with TLS. Check the scheme and the port in the URL: " +
+	"an https URL must name a port that serves HTTPS."
 
 // mcpDiscoveryFailureMessage is the sentence Load Tools shows for a failed
 // discovery (issue 3954). It names what went wrong and what to check, as the
@@ -57,10 +65,17 @@ func mcpDiscoveryFailureMessage(err error, timeout time.Duration) string {
 // mcpTransportFailureMessage names a failure to reach the server, or "".
 func mcpTransportFailureMessage(err error, timeout time.Duration) string {
 	var dnsErr *net.DNSError
-	if errors.Is(err, egress.ErrDestinationRefused) || errors.As(err, &dnsErr) {
+	unresolved := errors.As(err, &dnsErr) && !dnsErr.IsTimeout
+	if errors.Is(err, egress.ErrDestinationRefused) || unresolved {
 		// A name that does not resolve and a name that resolves only to an
 		// address the platform never connects to read the same (see above).
 		return mcpUnreachableHostMessage
+	}
+	// net/http replaces the handshake's RecordHeaderError with this fixed
+	// error text when the answer was plain HTTP, so the text is matched too.
+	var record tls.RecordHeaderError
+	if errors.As(err, &record) || strings.Contains(err.Error(), "server gave HTTP response to HTTPS client") {
+		return mcpNotTLSMessage
 	}
 	if mcpTLSFailure(err) {
 		return "The secure connection to the MCP server failed: its TLS certificate is not trusted or does not " +
@@ -85,9 +100,8 @@ func mcpTLSFailure(err error) bool {
 	var unknownAuthority x509.UnknownAuthorityError
 	var hostname x509.HostnameError
 	var invalid x509.CertificateInvalidError
-	var record tls.RecordHeaderError
 	return errors.As(err, &verification) || errors.As(err, &unknownAuthority) || errors.As(err, &hostname) ||
-		errors.As(err, &invalid) || errors.As(err, &record)
+		errors.As(err, &invalid)
 }
 
 func mcpServerStatusMessage(status int) string {

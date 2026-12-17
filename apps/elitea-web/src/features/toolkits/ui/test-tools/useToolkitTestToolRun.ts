@@ -18,9 +18,12 @@
  * not ask for last. A monotonically increasing token records which press is
  * current; an outcome that arrives for an older one is dropped.
  *
- * `run` names the tool the settled outcome answers and how long the call took
- * (issue 3955), timed here around the request. A press, a reset and a
- * recovered outcome clear it: only a call this page made has a duration.
+ * `lastRun` names the tool a result answers and, for a request this page saw
+ * settle, its round trip (issue 3955): admission and queueing included, so it
+ * is labelled a round trip, not the tool's own run time. A result read by
+ * polling after the bounded wait names the tool with no duration; one
+ * recovered after a reload names neither. It is set only for a result the
+ * tool produced (`ok`, `toolError`): a refusal ran nothing.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -51,9 +54,9 @@ export interface UseToolkitTestToolRunResult {
 }
 
 /** The summary of a call that settled; none for one still running or waiting for authorization, whose duration is not the tool's. */
-function settledRun(settled: TestToolkitToolOutcome, toolName: string, startedAt: number): TestToolRunSummary | undefined {
-  if (settled.kind === 'timeout' || settled.kind === 'authorizationRequired') return undefined;
-  return { toolName, durationMs: performance.now() - startedAt };
+function settledRun(settled: TestToolkitToolOutcome, toolName: string, startedAt?: number): TestToolRunSummary | undefined {
+  if (settled.kind !== 'ok' && settled.kind !== 'toolError') return undefined;
+  return startedAt === undefined ? { toolName } : { toolName, durationMs: performance.now() - startedAt };
 }
 
 export function useToolkitTestToolRun({ projectId, toolkitId }: UseToolkitTestToolRunParams): UseToolkitTestToolRunResult {
@@ -94,6 +97,8 @@ export function useToolkitTestToolRun({ projectId, toolkitId }: UseToolkitTestTo
         rememberToolkitTestOutcome(projectId, toolkitId, result);
         if (result.kind !== 'timeout') {
           setIsRunning(false);
+          const polled = pendingRef.current;
+          setLastRun(polled ? settledRun(result, polled.toolName) : undefined);
           if (result.kind !== 'authorizationRequired') pendingRef.current = undefined;
         }
       });

@@ -4045,7 +4045,7 @@
   "features.toolkits.testToolPane.resultJobId": "ID de la tâche :",
   "features.toolkits.testToolPane.resultOk": "L’outil s’est exécuté et a retourné :",
   "features.toolkits.testToolPane.clearResult": "Effacer le résultat",
-  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s aller-retour)",
   "features.toolkits.testToolPane.resultTruncated": "Le résultat était trop volumineux pour être affiché en entier.",
   "features.toolkits.testToolPane.running": "Exécution de l’outil…",
   "pages.admin.platformModels.field.credentialRequired": "Obligatoire. Un modèle sans fournisseur échoue à l’admission; il serait donc listé ici sans être servi à personne.",
@@ -5272,5 +5272,13 @@
   "deepwiki.search.title": "Rechercher dans ce wiki",
   "deepwiki.slots.free": "{{free}} créneaux de génération libres sur {{total}}",
   "deepwiki.generation.pages": "{{done}} pages sur {{total}}",
-  "deepwiki.generation.stopped": "Génération arrêtée"
+  "deepwiki.generation.stopped": "Génération arrêtée",
+  "entities.toolkit.toolList.authorizationFailed": "Les outils n'ont pas pu être listés, car les identifiants du toolkit ont été refusés. Vérifiez-les ou reconnectez-vous.",
+  "entities.toolkit.toolList.busy": "La plateforme est occupée et n'a pas pu lister les outils de ce toolkit. Réessayez dans un instant.",
+  "entities.toolkit.toolList.discoveryFailed": "Les outils n'ont pas pu être listés : le serveur du toolkit, ou un service nécessaire à l'exécution, n'a pas répondu. Vérifiez l'URL du serveur et que le serveur est démarré, puis réessayez.",
+  "entities.toolkit.toolList.discoveryTimeout": "Les outils n'ont pas pu être listés à temps. Réessayez ; si le problème persiste, vérifiez que le serveur est démarré.",
+  "entities.toolkit.toolList.invalidSettings": "Les paramètres enregistrés du toolkit n'ont pas permis de lister ses outils. Vérifiez les paramètres et enregistrez de nouveau le toolkit.",
+  "entities.toolkit.toolList.mcpUrlMissing": "Ce MCP n'a pas d'URL de serveur. Ajoutez l'URL dans la configuration et enregistrez.",
+  "entities.toolkit.toolList.supportRef": "Référence de support : {{ref}}",
+  "entities.toolkit.toolList.unsupported": "Le worker de ce déploiement ne peut pas lister les outils de ce toolkit."
 }

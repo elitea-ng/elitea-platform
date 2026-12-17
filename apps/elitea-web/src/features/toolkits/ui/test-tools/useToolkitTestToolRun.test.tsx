@@ -119,6 +119,7 @@ describe('useToolkitTestToolRun', () => {
     });
 
     expect(result.current.outcome).toEqual({ kind: 'toolError', message: 'the repository does not exist' });
+    expect(result.current.lastRun).toMatchObject({ toolName: 'list_branches_in_repo' });
   });
 
   it('keeps the job id of a run that outlived the bounded wait', async () => {
@@ -208,6 +209,8 @@ it('retrieves the recovered result without a second submission', async () => {
   await waitFor(() => { expect(result.current.outcome).toMatchObject({ kind: 'ok', result: 'recovered' }); }, { timeout: 7000 });
   expect(submissions).toBe(1);
   expect(reads).toBe(2);
+  // A polled result names its tool; this page did not see it settle, so no duration.
+  expect(result.current.lastRun).toEqual({ toolName: 'slow_tool' });
 }, testTimeout(10000));
 
 

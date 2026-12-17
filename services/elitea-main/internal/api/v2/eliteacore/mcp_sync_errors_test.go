@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,6 +60,12 @@ func TestMCPSyncToolsNamesTheCauseOfAFailedDiscovery(t *testing.T) {
 		client := &http.Client{Transport: &http.Transport{}}
 		require.Contains(t, syncFailure(t, client, `{"url":"`+server.URL+`/mcp"}`), "TLS certificate")
 	})
+	t.Run("https to a plain-HTTP port", func(t *testing.T) {
+		plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+		t.Cleanup(plain.Close)
+		url := "https://" + strings.TrimPrefix(plain.URL, "http://") + "/mcp"
+		require.Equal(t, mcpNotTLSMessage, syncFailure(t, &http.Client{Transport: &http.Transport{}}, `{"url":"`+url+`"}`))
+	})
 	t.Run("refused connection", func(t *testing.T) {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		require.NoError(t, err)
@@ -83,6 +91,13 @@ func TestMCPSyncToolsNamesTheCauseOfAFailedDiscovery(t *testing.T) {
 		}}).DialContext}}
 		require.Equal(t, mcpUnreachableHostMessage, syncFailure(t, client, `{"url":"https://nonexistent.invalid/mcp"}`))
 	})
+}
+
+// A DNS lookup that timed out is a timeout, not a name that does not resolve.
+func TestMCPDiscoveryFailureMessageReadsADNSTimeoutAsATimeout(t *testing.T) {
+	err := &url.Error{Op: "Post", URL: "https://slow.example/mcp", Err: &net.OpError{Op: "dial", Net: "tcp",
+		Err: &net.DNSError{Err: "i/o timeout", Name: "slow.example", IsTimeout: true}}}
+	require.Contains(t, mcpDiscoveryFailureMessage(err, 5*time.Second), "did not answer within 5 seconds")
 }
 
 // A cause this file cannot name keeps the old sentence and never relays the

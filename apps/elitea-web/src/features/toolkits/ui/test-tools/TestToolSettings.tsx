@@ -184,7 +184,7 @@ interface ToolPickerProps {
   readonly readFailed: boolean;
   /** `readFailed` is only because this deployment turned tool discovery off: no retry. */
   readonly discoveryDisabled: boolean;
-  readonly errorMessage: string | undefined; // the server's sentence for the failed read (issue 3954)
+  readonly failure: { readonly message: string; readonly retryable: boolean } | undefined; // the server's reason for the failed read (issue 3954)
   readonly onRetry: () => void;
   readonly value: string;
   readonly options: readonly SingleSelectOption[];
@@ -199,13 +199,13 @@ interface ToolPickerProps {
  * no tools; it must never stand in for a failure. Split into its own
  * component to keep `TestToolSettings` under the §3.5 complexity budget.
  */
-function ToolPicker({ dynamicTierActive, readFailed, discoveryDisabled, errorMessage, onRetry, value, options, onSelect, onClear }: ToolPickerProps): ReactNode {
+function ToolPicker({ dynamicTierActive, readFailed, discoveryDisabled, failure, onRetry, value, options, onSelect, onClear }: ToolPickerProps): ReactNode {
   if (dynamicTierActive && readFailed) {
     return (
       <ToolListError
         onRetry={onRetry}
         discoveryDisabled={discoveryDisabled}
-        {...(errorMessage === undefined ? {} : { message: errorMessage })}
+        failure={failure}
       />
     );
   }
@@ -338,7 +338,7 @@ export function TestToolSettings(props: TestToolSettingsProps): ReactNode {
             dynamicTierActive={usesDynamicTier}
             readFailed={toolListReadFailed(dynamicTools, schemasReadFailed)}
             discoveryDisabled={dynamicTools.isDiscoveryDisabled && !schemasReadFailed}
-            errorMessage={dynamicTools.errorMessage}
+            failure={dynamicTools.failure}
             onRetry={onRetryToolList}
             value={selectedTool ?? ''}
             options={allToolsOptions}

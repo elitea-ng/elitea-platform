@@ -87,8 +87,8 @@ interface ToolCatalogueRead {
   readonly readFailed: boolean;
   /** `readFailed` because this deployment turned tool discovery off, and nothing else failed. A retry cannot help. */
   readonly discoveryDisabled: boolean;
-  /** The server's sentence for the failed catalogue read (issue 3954), when nothing else failed. */
-  readonly errorMessage: string | undefined;
+  /** The server's reason for the failed catalogue read (issue 3954), when nothing else failed. */
+  readonly failure: { readonly message: string; readonly retryable: boolean } | undefined;
   readonly retry: () => void;
 }
 
@@ -142,7 +142,7 @@ function useToolCatalogueRead(args: ToolCatalogueReadArgs): ToolCatalogueRead {
     toolNames: dynamicTools.toolNames,
     readFailed: (dynamicTools.isError || schemasReadFailed) && nothingToShow,
     discoveryDisabled: dynamicTools.isDiscoveryDisabled && !schemasReadFailed && nothingToShow,
-    errorMessage: schemasReadFailed ? undefined : dynamicTools.errorMessage,
+    failure: schemasReadFailed ? undefined : dynamicTools.failure,
     retry,
   };
 }
@@ -171,8 +171,8 @@ export interface CoreState {
   readonly toolListReadFailed: boolean;
   /** `toolListReadFailed` is only because tool discovery is turned off (no retry). */
   readonly toolListDiscoveryDisabled: boolean;
-  /** The server's sentence for the failed tool-list read (issue 3954), or `undefined` for the generic one. */
-  readonly toolListErrorMessage?: string | undefined;
+  /** The server's reason for the failed tool-list read (issue 3954), or `undefined` for the generic sentence. */
+  readonly toolListFailure?: { readonly message: string; readonly retryable: boolean } | undefined;
   /** Runs both reads again. */
   readonly retryToolListRead: () => void;
   readonly ToolComponent: ToolFormComponent | undefined;
@@ -320,7 +320,7 @@ export function useToolkitFormCore(props: ResolvedToolkitFormProps): CoreState {
     effectiveToolSchema,
     toolListReadFailed: toolCatalogue.readFailed,
     toolListDiscoveryDisabled: toolCatalogue.discoveryDisabled,
-    toolListErrorMessage: toolCatalogue.errorMessage,
+    toolListFailure: toolCatalogue.failure,
     retryToolListRead: toolCatalogue.retry,
     ToolComponent,
     isValidSchema,

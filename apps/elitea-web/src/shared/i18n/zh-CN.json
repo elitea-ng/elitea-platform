@@ -4045,7 +4045,7 @@
   "features.toolkits.testToolPane.resultJobId": "作业 ID：",
   "features.toolkits.testToolPane.resultOk": "该工具已运行并返回：",
   "features.toolkits.testToolPane.clearResult": "清除结果",
-  "features.toolkits.testToolPane.runSummary": "{{tool}}（{{seconds}} 秒）",
+  "features.toolkits.testToolPane.runSummary": "{{tool}}（往返 {{seconds}} 秒）",
   "features.toolkits.testToolPane.resultTruncated": "结果过大，无法完整显示。",
   "features.toolkits.testToolPane.running": "正在运行工具…",
   "pages.admin.platformModels.field.credentialRequired": "必填。没有提供方的模型无法通过准入，因此会被列在此处，但不会为任何人提供服务。",
@@ -5272,5 +5272,13 @@
   "deepwiki.search.title": "搜索此 Wiki",
   "deepwiki.slots.free": "{{total}} 个生成槽位中有 {{free}} 个空闲",
   "deepwiki.generation.pages": "{{done}} / {{total}} 页",
-  "deepwiki.generation.stopped": "已停止生成"
+  "deepwiki.generation.stopped": "已停止生成",
+  "entities.toolkit.toolList.authorizationFailed": "工具包的凭据被拒绝，无法列出工具。请检查凭据或重新登录。",
+  "entities.toolkit.toolList.busy": "平台繁忙，无法列出此工具包的工具。请稍后重试。",
+  "entities.toolkit.toolList.discoveryFailed": "无法列出工具：工具包的服务器或运行所需的服务没有响应。请检查服务器 URL 以及服务器是否正在运行，然后重试。",
+  "entities.toolkit.toolList.discoveryTimeout": "未能及时列出工具。请重试；如果问题持续，请检查服务器是否正在运行。",
+  "entities.toolkit.toolList.invalidSettings": "无法使用工具包已保存的设置列出其工具。请检查设置并重新保存工具包。",
+  "entities.toolkit.toolList.mcpUrlMissing": "此 MCP 没有服务器 URL。请在配置中添加 URL 并保存。",
+  "entities.toolkit.toolList.supportRef": "支持参考编号：{{ref}}",
+  "entities.toolkit.toolList.unsupported": "此部署的 worker 无法列出此工具包的工具。"
 }

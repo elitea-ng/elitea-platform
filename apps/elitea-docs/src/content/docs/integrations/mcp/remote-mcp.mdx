@@ -42,14 +42,15 @@ The deprecated HTTP+SSE transport is not supported. A URL ending in `/sse` that 
 <Note>
 When the tools cannot be loaded, the message says what to check:
 
-- **The host name could not be reached**: the name does not resolve, or it resolves only to an address this deployment does not connect to (a private or internal address). Check the host name in the URL.
+- **The MCP server could not be reached from this deployment**: the host name does not resolve, or the host or port is one this deployment does not connect to (a private or internal address, or a port it does not open). Check the host name and port in the URL.
 - **The server refused the connection**: nothing listens on that port. Check the port and that the server is running.
 - **The secure connection failed**: the server's TLS certificate is not trusted or does not match the host name.
+- **The MCP server did not answer with TLS**: the URL starts with `https` but its port serves plain HTTP. Check the scheme and the port.
 - **The server did not answer within N seconds**: the server is slow or unreachable; check it, or raise **Timeout**.
 - **HTTP 404**: there is no MCP endpoint at that path; it usually ends in `/mcp`. Other HTTP statuses are named too, for example 403 for refused credentials.
 - **This MCP has no server URL**: add the URL and save.
 
-When the page reads the tool list of a saved MCP and the MCP's server cannot be reached, the banner above the form and the **Test Settings** tool picker show the same kind of sentence, with **Retry**.
+When the page reads the tool list of a saved MCP and the MCP's server cannot be reached, the banner above the form and the **Test Settings** tool picker show the same kind of sentence, with **Retry**. An MCP with no server URL says so and offers no **Retry**: add the URL and save. The message ends with a support reference to give an administrator when the cause is on the platform's side.
 </Note>
 
 <Note>

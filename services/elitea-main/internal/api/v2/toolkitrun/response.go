@@ -315,7 +315,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if status, reason, sentence, refused := discoveryRefusal(err); refused {
-		writeJSON(w, status, map[string]any{"ok": false, "reason": reason, "error": sentence})
+		writeDiscoveryRefusal(w, r, err, status, reason, sentence)
 		return
 	}
 	var pending *toolkitcalltoolapp.PendingRun
@@ -382,6 +382,26 @@ const (
 	ReasonDiscoveryBusy         = "discovery_busy"
 )
 
+// writeDiscoveryRefusal answers a reasoned tool-list refusal. It is logged
+// once with the request's support reference, which the body and the header
+// carry too: a worker code such as DEPENDENCY_UNAVAILABLE can come from the
+// platform's side of the run as well as from the toolkit's server, and the
+// reference is how an operator finds which (review of PR 4050).
+func writeDiscoveryRefusal(w http.ResponseWriter, r *http.Request, err error, status int, reason, sentence string) {
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	ref := faults.SupportRef(ctx)
+	slog.WarnContext(ctx, "toolkit tool list refused", "reason", reason, "status", status, "support_ref", ref, "err", err)
+	body := map[string]any{"ok": false, "reason": reason, "error": sentence}
+	if ref != "" {
+		w.Header().Set(httperr.SupportRefHeader, ref)
+		body["support_ref"] = ref
+	}
+	writeJSON(w, status, body)
+}
+
 // discoveryRefusal classifies a tool-list read that failed for a stated
 // reason (issue 3954). The page that opens a toolkit reads its tool list
 // without a click, and a 500 with "the tool list did not load" told the
@@ -403,16 +423,18 @@ func discoveryRefusal(err error) (status int, reason, sentence string, ok bool) 
 	switch failure.Code {
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE:
 		return http.StatusServiceUnavailable, ReasonDiscoveryFailed,
-			"The toolkit's server could not be reached or did not answer, so its tools could not be listed. " +
-				"Check the server URL and that the server is running, then try again.", true
+			"The toolkit's tools could not be listed: its server, or a service the platform needs for the run, " +
+				"did not answer. Check the server URL and that the server is running, then try again; if it " +
+				"persists, give an administrator the support reference.", true
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEADLINE_EXCEEDED:
 		return http.StatusServiceUnavailable, ReasonDiscoveryTimeout,
-			"The toolkit's server did not answer in time, so its tools could not be listed. Try again; " +
-				"if it persists, check that the server is running.", true
+			"The toolkit's tools could not be listed in time. Try again; if it persists, check that the " +
+				"server is running and give an administrator the support reference.", true
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INVALID_INPUT:
 		return http.StatusUnprocessableEntity, ReasonInvalidToolkitSetting,
 			"The toolkit's saved settings could not be used to list its tools. Check the settings " +
-				"(for an MCP, the server URL) and save the toolkit again.", true
+				"(for an MCP, the server URL) and save the toolkit again; if they are right, give an " +
+				"administrator the support reference.", true
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_AUTHENTICATION_FAILED,
 		runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_AUTHORIZATION_FAILED:
 		return http.StatusForbidden, ReasonAuthorizationFailed,
