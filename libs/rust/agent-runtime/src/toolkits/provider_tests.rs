@@ -224,7 +224,7 @@ async fn a_call_with_no_result_is_a_tool_error_not_a_silent_drop() {
         .execute(context(), json!({"query": "q"}))
         .await
         .expect_err("no result");
-    assert!(!error.message.is_empty());
+    assert_ne!(error.message, "");
 }
 
 #[tokio::test]

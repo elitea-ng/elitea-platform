@@ -93,7 +93,7 @@ export function SourceChipList({ sources, caption = true, testId = 'source-chip-
   return (
     <Box sx={rowSx} data-testid={testId}>
       {caption && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall" sx={(theme) => ({ color: theme.vars.palette.role.text })}>
           {t('shared.sourceChip.sources', 'Sources')}
         </Typography>
       )}

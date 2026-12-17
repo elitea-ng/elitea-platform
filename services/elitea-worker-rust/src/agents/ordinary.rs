@@ -285,9 +285,7 @@ impl OrdinaryNativeAgentAssembler {
             start,
             workspace,
             browser,
-        } = self
-            .prepare_runner_inputs(redeemed, tool_policy, false)
-            .await?;
+        } = Box::pin(self.prepare_runner_inputs(redeemed, tool_policy, false)).await?;
         let assembled = match start {
             AdmittedNativeStart::IdleCompaction(_) => {
                 tracing::Span::current().record("tool_execution_mode", "idle_compaction");
@@ -1934,9 +1932,7 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
             mode,
             sessions,
             ..
-        } = self
-            .prepare_runner_inputs(redeemed, tool_policy, true)
-            .await?;
+        } = Box::pin(self.prepare_runner_inputs(redeemed, tool_policy, true)).await?;
         super::session::assemble_ordinary_native_from_checkpoint(
             model, plan, runtime, mode, sessions,
         )
