@@ -166,6 +166,197 @@ async fn a_non_streaming_ask_sends_only_the_final_answer_as_a_token() {
     assert!(model.bodies().iter().all(|b| b["stream"] == json!(false)));
 }
 
+/// The replay index with one wiki page's sections (issue #3991).
+fn wiki_index() -> elitea_deepwiki_engine::ask::store::ReplayIndex {
+    use elitea_deepwiki_engine::ask::store::SectionRecord;
+    let page = "# Notes service\n\nKeeps notes.\n\n## Storage\n\nNotes are persisted in a PostgreSQL table.\n\n## Search\n\nA trigram index answers lookups.\n";
+    let mut index = common::replay_index();
+    index.sections = elitea_deepwiki_engine::wiki::sections::split_page(
+        "acme--notes--main/wiki_pages/overview.md",
+        page,
+    )
+    .into_iter()
+    .map(|s| SectionRecord {
+        section_id: s.id(),
+        wiki_version_id: "v1".into(),
+        page_key: s.page_key,
+        page_title: s.page_title,
+        ordinal: s.ordinal,
+        slug: s.slug,
+        heading: s.heading,
+        heading_path: s.heading_path,
+        level: s.level,
+        markdown: s.markdown,
+    })
+    .collect();
+    index
+}
+
+/// Issue #3991: with no page attached, the ask reaches the wiki through
+/// its tools, reads the section enveloped as untrusted tool output, and
+/// answers with the section's marker.
+#[tokio::test]
+async fn the_ask_finds_wiki_sections_without_attached_pages() {
+    let marker = "<wiki_page: acme--notes--main/wiki_pages/overview.md#storage>";
+    let script = json!([
+        {"content": "", "tool_calls": [call("c1", "search_wiki", json!({"query": "how are notes persisted"}))]},
+        {"content": "", "tool_calls": [call("c2", "read_wiki_page", json!({"page_key": "acme--notes--main/wiki_pages/overview.md#storage"}))]},
+        {"content": format!("Notes live in a PostgreSQL table {marker}.")},
+    ]);
+    let spec = ask::ask_spec(
+        &request(),
+        None,
+        "gpt-4o",
+        false,
+        false,
+        Limits::default(),
+        clock(),
+    )
+    .expect("spec");
+    // The wiki tools are offered first, and the prompt asks for markers.
+    let offered: Vec<&str> = spec.tools.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(offered[..2], ["search_wiki", "read_wiki_page"]);
+    let model = common::ScriptedModel::new(&script);
+    let (context, _receiver, _) = common::context();
+    let result = ask::run_agent(
+        &spec,
+        &request(),
+        &model,
+        &wiki_index(),
+        &Embedder::None,
+        &context,
+    )
+    .await
+    .expect("runs");
+    assert!(result["answer"].as_str().expect("answer").contains(marker));
+    let bodies = model.bodies();
+    assert!(
+        bodies[0]["messages"][0]["content"]
+            .as_str()
+            .expect("system")
+            .contains("<wiki_page: page_key#slug>")
+    );
+    let tool_text = |body: &Value| -> String {
+        body["messages"]
+            .as_array()
+            .expect("messages")
+            .iter()
+            .rev()
+            .find(|m| m["role"] == "tool")
+            .and_then(|m| m["content"].as_str())
+            .expect("a tool message")
+            .to_owned()
+    };
+    let searched = tool_text(&bodies[1]);
+    assert!(searched.contains(marker), "{searched}");
+    assert!(
+        searched.contains("Notes service \u{203a} Storage"),
+        "{searched}"
+    );
+    let read = tool_text(&bodies[2]);
+    assert!(
+        read.contains(&format!("## Wiki section {marker}")),
+        "{read}"
+    );
+    assert!(read.contains("PostgreSQL table"), "{read}");
+    // Wiki text is untrusted tool output (ADR-0058): enveloped, like code.
+    for text in [&searched, &read] {
+        assert!(text.contains("<untrusted"), "{text}");
+    }
+    // Nothing was attached: the user message carries no selected page.
+    let user = bodies[0]["messages"][1]["content"].as_str().expect("user");
+    assert!(!user.contains("overview.md"), "{user}");
+}
+
+/// A wiki generated before the section index answers the wiki tools with
+/// [`agent::NO_WIKI_INDEX`], and those calls cost no `ask` budget.
+#[tokio::test]
+async fn a_wiki_without_sections_answers_the_wiki_tools_for_free() {
+    let script = json!([
+        {"content": "", "tool_calls": [call("c1", "search_wiki", json!({"query": "notes"}))]},
+        {"content": "", "tool_calls": [call("c2", "think", json!({"reflection": "x"}))]},
+        {"content": "From the code."},
+    ]);
+    let limits = Limits {
+        ask_tool_calls: 1,
+        ..Limits::default()
+    };
+    let spec =
+        ask::ask_spec(&request(), None, "gpt-4o", false, false, limits, clock()).expect("spec");
+    let model = common::ScriptedModel::new(&script);
+    let (context, _receiver, _) = common::context();
+    ask::run_agent(
+        &spec,
+        &request(),
+        &model,
+        &common::replay_index(),
+        &Embedder::None,
+        &context,
+    )
+    .await
+    .expect("runs");
+    let bodies = model.bodies();
+    let tools: Vec<String> = bodies[2]["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().expect("text").to_owned())
+        .collect();
+    assert_eq!(tools.len(), 2);
+    assert!(tools[0].contains(agent::NO_WIKI_INDEX), "{}", tools[0]);
+    // The one budgeted call is still there for the code tools.
+    assert!(!tools[1].contains(ASK_BUDGET_SPENT), "{}", tools[1]);
+}
+
+/// A page key may hold a `#`; a marker body is split at its last `#` only
+/// when the whole key is not a page.
+#[tokio::test]
+async fn a_page_key_with_a_hash_is_read_whole_first() {
+    use elitea_deepwiki_engine::ask::wiki_tools::WikiTools;
+    let mut index = wiki_index();
+    let extra = elitea_deepwiki_engine::wiki::sections::split_page(
+        "w/versions/v1/wiki_pages/c#-guide.md",
+        "# C# guide\n\nText.\n\n## Setup\n\nRun it.\n",
+    );
+    index.sections.extend(extra.into_iter().map(|s| {
+        elitea_deepwiki_engine::ask::store::SectionRecord {
+            section_id: s.id(),
+            wiki_version_id: "v1".into(),
+            page_key: s.page_key,
+            page_title: s.page_title,
+            ordinal: s.ordinal,
+            slug: s.slug,
+            heading: s.heading,
+            heading_path: s.heading_path,
+            level: s.level,
+            markdown: s.markdown,
+        }
+    }));
+    let stop = StopSignal::default();
+    let tools = WikiTools {
+        store: &index,
+        embedder: &Embedder::None,
+        stop: &stop,
+    };
+    let whole = tools
+        .read("w/versions/v1/wiki_pages/c#-guide.md", None)
+        .await
+        .expect("read");
+    assert!(
+        whole.starts_with("## Wiki page <wiki_page: w/versions/v1/wiki_pages/c#-guide.md>"),
+        "{whole}"
+    );
+    let one = tools
+        .read("w/versions/v1/wiki_pages/c#-guide.md#setup", None)
+        .await
+        .expect("read");
+    assert!(
+        one.starts_with("## Wiki section <wiki_page: w/versions/v1/wiki_pages/c#-guide.md#setup>"),
+        "{one}"
+    );
+}
+
 #[tokio::test]
 async fn todos_are_normalised_and_sent_when_they_change() {
     let todos = json!([

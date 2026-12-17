@@ -129,6 +129,8 @@ impl FixtureRunner {
             "ask" => ask(&arguments)?,
             "deep_research" => deep_research(&arguments)?,
             "resolve_wiki" => resolve_wiki(&arguments)?,
+            "search_wiki" => search_wiki(&arguments)?,
+            "read_wiki_page" => read_wiki_page(&arguments)?,
             // The fixture holds no index, so there is nothing to delete.
             "delete_wiki_index" => serde_json::json!({
                 "success": true,
@@ -328,6 +330,40 @@ fn deep_research(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
             "# Research report ({research_type})\n\nQuestion: {}\n\nFindings: fixture.\n",
             py_str(question)
         ),
+    }))
+}
+
+/// The fixture's one wiki page, in the section form the native index gives.
+const FIXTURE_PAGE_KEY: &str = "wiki_pages/overview/getting-started.md";
+
+/// `search_wiki` over the fixture's one page: one hit naming the marker an
+/// answer cites (issue #3991).
+fn search_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let query = py_str(required("search_wiki", arguments, "query")?);
+    let marker = format!("<wiki_page: {FIXTURE_PAGE_KEY}#getting-started>");
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": format!("Found 1 wiki sections for: {query}\n\n1. {marker} \u{2014} Getting started (score 1.0000)\n   Fixture section."),
+        "results": [{
+            "page_key": FIXTURE_PAGE_KEY,
+            "slug": "getting-started",
+            "title": "Getting started",
+            "heading_path": ["Getting started"],
+            "snippet": "Fixture section.",
+            "score": 1.0,
+            "marker": marker,
+        }],
+    }))
+}
+
+/// `read_wiki_page` of the fixture's one page.
+fn read_wiki_page(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let page_key = py_str(required("read_wiki_page", arguments, "page_key")?);
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": format!("## Wiki page <wiki_page: {page_key}> \u{2014} Getting started\n\n# Getting started\n\nFixture section.\n"),
     }))
 }
 

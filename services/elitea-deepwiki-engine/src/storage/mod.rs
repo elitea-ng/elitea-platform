@@ -26,6 +26,9 @@
 //! * [`dense`] is where the dense vectors are: Qdrant behind elitea-vector
 //!   (ADR-0031 D1-D3). PostgreSQL holds no vector and needs no `vector`
 //!   extension (migration 0008).
+//! * [`sections`] is the wiki page section index the grounded ask searches
+//!   (migration 0011, issue #3991): staged by a build, published with it,
+//!   read by `search_wiki` and `read_wiki_page`.
 //! * [`scope`] is the tenancy key: every index row belongs to one
 //!   platform project, and every reader and build is made with one
 //!   ([`ProjectScope`], [`WikiKey`]; migration 0005).
@@ -48,6 +51,7 @@ pub mod migrate;
 pub mod rows;
 pub mod scope;
 pub mod search;
+pub mod sections;
 pub mod text;
 pub mod topology;
 

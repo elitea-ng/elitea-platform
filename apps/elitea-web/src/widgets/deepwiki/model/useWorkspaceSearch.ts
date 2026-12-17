@@ -1,0 +1,137 @@
+/**
+ * The workspace's side of the wiki search (issue 3988): ⌘K and the header's
+ * Search open the palette over the open version's pages; a result opens its
+ * page at its heading, which flashes, with the searched words highlighted
+ * until the next navigation; the Ask row hands the query to the wiki chat.
+ *
+ * SCOPE. The palette opened from inside the page being read is scoped to
+ * that page: its Ask attaches the page (the scope chip itself lands with C1,
+ * issue 3990). "Inside" is where focus is; with nothing focused (a click on
+ * the page's text focuses nothing), it is where the last click landed.
+ * Opened anywhere else, Ask is about the whole wiki.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import type { WikiTree, WikiTreePage } from '@/features/wiki-browser';
+import { useSearchShortcut, type SearchPage, type WikiSearchTarget } from '@/features/wiki-search';
+import { t } from '@/shared/i18n';
+
+import type { ReaderJump } from '../lib/readerJump';
+import { READER_ATTRIBUTE } from '../lib/readerJump';
+
+/** What the workspace needs to know to search and to jump. */
+export interface SearchWorkspace {
+  readonly projectId: string;
+  readonly wikiId: string | undefined;
+  readonly versionId: string | undefined;
+  readonly tree: WikiTree;
+  readonly activePage: WikiTreePage | null;
+  readonly slug: string | null;
+  readonly openPage: (page: WikiTreePage, slug?: string | null) => void;
+}
+
+/** A question for the wiki chat: the text to prefill, and the page to attach when scoped. */
+export interface ChatDraft {
+  readonly text: string;
+  readonly pageKey: string | null;
+  readonly nonce: number;
+}
+
+interface Jump extends ReaderJump {
+  readonly pageId: string;
+  readonly slug: string | null;
+}
+
+function isInReader(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(`[${READER_ATTRIBUTE}]`) !== null;
+}
+
+/**
+ * Whether ⌘K came from inside the page being read: focus there, or, with
+ * nothing focused, the last click there.
+ */
+function useInReader(): (target: EventTarget | null) => boolean {
+  const lastClickInReader = useRef(false);
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) => {
+      lastClickInReader.current = isInReader(event.target);
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
+  return useCallback((target) => {
+    const nothingFocused = target === null || target === document.body || target === document.documentElement;
+    return nothingFocused ? lastClickInReader.current : isInReader(target);
+  }, []);
+}
+
+function searchPages(tree: WikiTree): SearchPage[] {
+  const sections = new Map(tree.sections.map((section) => [section.id, section.title]));
+  return tree.order.map((page) => ({
+    id: page.id,
+    key: page.key,
+    title: page.overview ? t('deepwiki.tree.overview', 'Overview') : page.title,
+    sectionTitle: page.sectionId === null ? '' : (sections.get(page.sectionId) ?? ''),
+    failed: page.failed,
+  }));
+}
+
+/** `onAsk` is undefined where the wiki has no chat: the palette then offers no Ask. */
+export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraft) => void) | undefined) {
+  const [open, setOpen] = useState(false);
+  const [scoped, setScoped] = useState(false);
+  const [jump, setJump] = useState<Jump | null>(null);
+  const available = ws.wikiId !== undefined;
+  const inReader = useInReader();
+  useSearchShortcut((event) => {
+    // From the host's menu there is no key event: focus says where the user is.
+    setScoped(inReader(event === null ? document.activeElement : event.target));
+    setOpen(true);
+  }, available);
+
+  const pages = useMemo(() => searchPages(ws.tree), [ws.tree]);
+  const source = useMemo(
+    () => ({ projectId: ws.projectId, wikiId: ws.wikiId ?? '', versionKey: ws.versionId ?? '', pages }),
+    [ws.projectId, ws.wikiId, ws.versionId, pages],
+  );
+  const scopePage = scoped ? ws.activePage : null;
+  const { openPage } = ws;
+  const onOpenResult = useCallback(
+    (target: WikiSearchTarget) => {
+      const page = ws.tree.order.find((candidate) => candidate.id === target.pageId);
+      if (page === undefined) return;
+      openPage(page, target.slug);
+      setJump({ pageId: page.id, slug: target.slug, words: target.words, nonce: Date.now() });
+    },
+    [ws.tree, openPage],
+  );
+  // The jump holds while the reader stays where it landed; any navigation ends it.
+  const here = jump !== null && ws.activePage?.id === jump.pageId && ws.slug === jump.slug;
+
+  return {
+    available,
+    openSearch: () => {
+      setScoped(false);
+      setOpen(true);
+    },
+    readerJump: here ? { nonce: jump.nonce, words: jump.words } : undefined,
+    palette: {
+      open,
+      onClose: () => {
+        setOpen(false);
+      },
+      source,
+      // The title the tree shows (the README is "Overview").
+      scopeTitle: scopePage === null ? null : (pages.find((page) => page.id === scopePage.id)?.title ?? scopePage.title),
+      onOpenResult,
+      onAsk:
+        onAsk === undefined
+          ? undefined
+          : (query: string) => {
+              onAsk({ text: query, pageKey: scopePage?.key ?? null, nonce: Date.now() });
+            },
+    },
+  };
+}

@@ -4,7 +4,9 @@ Each tool has its own description — read it. Below are cost/strategy hints onl
 
 | Tool | Cost | When to use |
 |------|------|-------------|
-| `search_symbols` | Cheap | First step — discover classes, functions, modules |
+| `search_wiki` | Cheap | First for overview, architecture, setup and "how does X work" questions |
+| `read_wiki_page` | Medium | The 1-3 wiki pages or sections a search pointed to |
+| `search_symbols` | Cheap | Discover classes, functions, modules |
 | `get_relationships` | Medium | After finding key symbols — see callers, callees, inheritance |
 | `get_code` | **Expensive** | Only 2-4 key symbols — reads full source |
 | `search_docs` | Medium | README / config / architecture questions only |

@@ -1,10 +1,9 @@
 /**
- * The DeepWiki workspace's surfaces around the reader (issue 3984): the
- * generation panel under the header, the page tree's drawer on narrow
- * screens, and the drawers and dialogs over the workspace.
+ * The DeepWiki workspace's surfaces around the reader (issue 3984): the left
+ * rail with its generation card (issue 3989), the page tree's drawer on
+ * narrow screens, and the drawers and dialogs over the workspace.
  */
 import Box from '@mui/material/Box';
-import Collapse from '@mui/material/Collapse';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { ToolkitSettings, WikiManifest } from '@/entities/wiki';
@@ -12,15 +11,45 @@ import { t } from '@/shared/i18n';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import type { WikiChatTarget } from '../api/wikiChatApi';
+import type { ChatDraft } from '../model/useWorkspaceSearch';
 import { WikiChatDrawer } from './WikiChatDrawer';
-import { WikiGenerationPanel } from './WikiGenerationPanel';
 import { WikiPageEditor } from './WikiPageEditor';
 import { WikiSettingsDrawer } from './WikiSettingsDrawer';
 
 /** The one surface open over the workspace at a time. The page editor is apart: it holds a page. */
 export type Overlay = 'chat' | 'settings' | 'delete' | 'tree' | null;
 
-const panelSx: SxProps<Theme> = { paddingX: 3, paddingBottom: 2 };
+const railSx: SxProps<Theme> = {
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: 0,
+  borderRightWidth: '0.0625rem',
+  borderRightStyle: 'solid',
+  borderRightColor: 'role.border',
+};
+const treeSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', paddingY: 2, paddingX: 1.5 };
+const footerSx: SxProps<Theme> = { flexShrink: 0, paddingX: 1.5, paddingBottom: 1.5 };
+
+/**
+ * The left rail: the page tree, scrolling on its own, and under it the
+ * running generation's card, which stays in view however long the tree is.
+ */
+export function TreeRail({
+  footer,
+  children,
+}: {
+  readonly footer: React.ReactNode;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <Box sx={railSx} data-testid="wiki-rail">
+      <Box sx={treeSx}>{children}</Box>
+      <Box sx={footerSx} data-testid="wiki-rail-footer">
+        {footer}
+      </Box>
+    </Box>
+  );
+}
 
 /** Below 900px the page tree is a drawer, opened from the header. */
 export function TreeDrawer({
@@ -48,35 +77,6 @@ export function TreeDrawer({
   );
 }
 
-interface GenerationAreaProps {
-  readonly projectId: string;
-  readonly toolkitId: string | undefined;
-  readonly settings: ToolkitSettings | undefined;
-  readonly hasWiki: boolean | undefined;
-  readonly open: boolean;
-}
-
-/**
- * The generation panel under the header, behind the Generate button. COLLAPSED,
- * not unmounted: a run resumed after a reload keeps polling while it is closed.
- */
-export function GenerationArea({
-  projectId,
-  toolkitId,
-  settings,
-  hasWiki,
-  open,
-}: GenerationAreaProps): React.JSX.Element | null {
-  if (toolkitId === undefined || settings === undefined) return null;
-  return (
-    <Collapse in={open}>
-      <Box sx={panelSx}>
-        <WikiGenerationPanel projectId={projectId} toolkitId={toolkitId} settings={settings} hasWiki={hasWiki} />
-      </Box>
-    </Collapse>
-  );
-}
-
 interface WorkspaceDrawersProps {
   readonly projectId: string;
   readonly toolkitId: string | undefined;
@@ -93,6 +93,8 @@ interface WorkspaceDrawersProps {
   readonly onCloseEditor: () => void;
   /** The editor saved the page (the reader shows when it was edited). */
   readonly onSaved?: ((pageKey: string) => void) | undefined;
+  /** A question the wiki search handed to the chat (issue 3988). */
+  readonly chatDraft: ChatDraft | null;
 }
 
 /**
@@ -133,6 +135,7 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           target={chatTarget}
           contextPages={props.contextPages}
           manifest={props.manifest}
+          draft={props.chatDraft}
         />
       )}
     </>

@@ -19,7 +19,14 @@ import (
 // SidecarTools are the tools the Python sidecar runs itself: the three that
 // need the analysis engine, plus the wiki resolver, which needs a model.
 // Everything else is refused at the door, as the fixture table does.
-var SidecarTools = []string{"generate_wiki", "ask", "deep_research", ResolveWikiTool, DeleteWikiIndexTool, DeleteProjectWikisTool}
+var SidecarTools = []string{"generate_wiki", "ask", "deep_research", SearchWikiTool, ReadWikiPageTool, ResolveWikiTool, DeleteWikiIndexTool, DeleteProjectWikisTool}
+
+// The wiki section tools (issue #3991): the engine reads the section index
+// its publish wrote, for the query toolkit and for the ask agents.
+const (
+	SearchWikiTool   = "search_wiki"
+	ReadWikiPageTool = "read_wiki_page"
+)
 
 // EngineTools are the tools a wired engine runner SERVES — the admission
 // table's whole tool set (deepwiki.go), which until the wiki_query family
@@ -30,7 +37,7 @@ var SidecarTools = []string{"generate_wiki", "ask", "deep_research", ResolveWiki
 // Note ResolveWikiTool is deliberately NOT here: it is an internal step of
 // resolve_and_ask / resolve_and_deep_research, not a tool any toolkit
 // advertises, so it is reachable through those two and not on its own.
-var EngineTools = append([]string{"generate_wiki", "ask", "deep_research"}, WikiQueryToolNames...)
+var EngineTools = append([]string{"generate_wiki", "ask", "deep_research", SearchWikiTool, ReadWikiPageTool}, WikiQueryToolNames...)
 
 // EngineLabel names the engine in the messages a caller reads.
 const EngineLabel = "DeepWiki"

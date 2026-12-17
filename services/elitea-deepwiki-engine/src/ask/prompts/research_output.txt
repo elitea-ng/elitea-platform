@@ -21,15 +21,16 @@ Do not write the final report to `/final_report.md` by default.
 ## Key Findings
 
 ### Finding 1: [Title]
-[Explanation with code evidence]
-**Code:** `file/path.py:lines`
+[Explanation with evidence, each claim cited inline:
+<code_source: file/path.py:Lx-Ly> or <wiki_page: page_key#slug>]
 
 ### Finding 2: [Title]
 ...
 
 ## Recommendations
 [If applicable]
-
-## Files Examined
-- `/path/file.py` - [what was found]
 ```
+
+Cite every source inline with its marker (`<code_source: path:Lx-Ly>` for code,
+`<wiki_page: page_key#slug>` for a wiki section, copied from the tool). No [N]
+citations, no "Files Examined" or "Sources" list, no marker in a heading.

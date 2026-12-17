@@ -380,6 +380,65 @@
           "tool_result_type": "String",
           "sync_invocation_supported": true,
           "async_invocation_supported": true
+        },
+        {
+          "name": "search_wiki",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What to look for in the wiki"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of sections to return (1 to 20)",
+              "default": 8
+            }
+          },
+          "description": "Search the referenced wiki's pages, split into heading sections, by keywords and meaning. Returns the best sections with a snippet and the marker that cites each one (<wiki_page: page_key#slug>). The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "read_wiki_page",
+          "args_schema": {
+            "page_key": {
+              "type": "String",
+              "required": true,
+              "description": "The page key a search_wiki result named; a marker body (page_key#slug) reads that section"
+            },
+            "section": {
+              "type": "String",
+              "required": false,
+              "description": "Optional section slug, to read only that section"
+            }
+          },
+          "description": "Read one page of the referenced wiki, or one section of it, as markdown (bounded in size). Take the page_key from a search_wiki result.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
         }
       ],
       "toolkit_metadata": {

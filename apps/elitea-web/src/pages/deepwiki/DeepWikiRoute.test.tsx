@@ -230,28 +230,37 @@ describe('DeepWiki header', () => {
     );
   });
 
-  it('opens and closes the generation panel from Generate', async () => {
+  it('offers Regenerate, with the options in the ▾ popover, and no generation panel', async () => {
     const user = userEvent.setup();
     show('/');
     await screen.findByTestId('wiki-header-meta');
-    const toggle = screen.getByTestId('wiki-generate-toggle');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('wiki-generate')).toBeVisible();
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // A wiki exists: the primary is Regenerate. Nothing generation-shaped is
+    // on the page until asked for (issue 3989).
+    await waitFor(() => {
+      expect(screen.getByTestId('wiki-generate')).toHaveTextContent('Regenerate');
+    });
+    expect(screen.queryByTestId('wiki-generation-status')).toBeNull();
+    const options = screen.getByTestId('wiki-generate-options');
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+    await user.click(options);
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+    const popover = await screen.findByTestId('wiki-generate-popover');
+    expect(within(popover).getByRole('group', { name: 'Planner' })).toBeInTheDocument();
+    expect(within(popover).getByText('Skip tests')).toBeInTheDocument();
+    expect(within(popover).getByTestId('wiki-slots')).toBeInTheDocument();
   });
 });
 
 describe('DeepWiki states', () => {
-  it('with no wiki, shows the empty state and opens the generation panel by itself', async () => {
+  it('with no wiki, shows the hero: the empty state and one Generate', async () => {
     serveBucket([]);
     show('/');
     expect(await screen.findByText(/No wiki has been generated/)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByTestId('wiki-generate-toggle')).toHaveAttribute('aria-expanded', 'true');
-    });
+    const hero = screen.getByTestId('wiki-hero');
+    expect(hero).toHaveAttribute('data-state', 'empty');
+    expect(within(hero).getByTestId('wiki-generate')).toHaveTextContent('Generate wiki');
+    // ONE primary Generate: the header has none while the hero is up.
+    expect(screen.getAllByTestId('wiki-generate')).toHaveLength(1);
     expect(screen.queryByRole('tree')).toBeNull();
   });
 

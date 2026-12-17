@@ -60,6 +60,11 @@ export interface WikiChatDrawerProps {
   readonly manifest?: WikiManifest | undefined;
   /** A fresh identifier. Injected so a test can make ids predictable. */
   readonly newId?: () => string;
+  /**
+   * A question handed over from the wiki search (issue 3988): prefilled in the
+   * box, with its page attached when the search was scoped to one.
+   */
+  readonly draft?: { readonly text: string; readonly pageKey: string | null; readonly nonce: number } | null;
 }
 
 export const WikiChatDrawer = memo(function WikiChatDrawer({
@@ -69,6 +74,7 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
   contextPages,
   manifest,
   newId,
+  draft,
 }: WikiChatDrawerProps) {
   /**
    * The attachment lives HERE, not in the conversation state.
@@ -80,6 +86,13 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
    * the control on screen says it will do.
    */
   const [contextPaths, setContextPaths] = useState<readonly string[]>([]);
+  // A page-scoped hand-over attaches its page; a whole-wiki one leaves the
+  // attachments as the user set them.
+  const [handedOver, setHandedOver] = useState<number | undefined>(undefined);
+  if (draft?.nonce !== undefined && draft.nonce !== handedOver) {
+    setHandedOver(draft.nonce);
+    if (draft.pageKey !== null) setContextPaths([draft.pageKey]);
+  }
   // Same reasoning and the same lifecycle as `contextPaths` above: a
   // property of the next question rather than of the controller, so it
   // survives on screen exactly as the wiki-page picker's selection does
@@ -220,10 +233,10 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
         mode={chat.state.mode}
         onModeChange={chat.setMode}
         onSend={chat.send}
-        onRegenerate={chat.regenerate}
+        onRegenerate={canRegenerate ? chat.regenerate : undefined}
         onClear={history.startNewConversation}
         isLoading={chat.state.isLoading}
-        canRegenerate={canRegenerate}
+        draft={draft}
         contextPages={contextPages ?? []}
         contextPaths={contextPaths}
         onContextPathsChange={onContextPathsChange}

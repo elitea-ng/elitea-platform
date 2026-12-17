@@ -1,4 +1,4 @@
-import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
+import type { ChangeEvent, KeyboardEvent, ReactNode, Ref } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import SearchIcon from '@mui/icons-material/Search';
@@ -27,6 +27,8 @@ export interface SimpleSearchBarProps {
   'data-testid'?: string;
   /** The accessible name of the input. The placeholder is not a label: it disappears as soon as the user types. */
   'aria-label'?: string;
+  /** The input element, for a caller that owns a reason to focus it (a command palette). */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 const containerSx = (theme: Theme) => ({
@@ -105,6 +107,7 @@ export function SimpleSearchBar({
   sx,
   'data-testid': dataTestId,
   'aria-label': ariaLabel,
+  inputRef,
 }: SimpleSearchBarProps): ReactNode {
   const [draft, setDraft] = useState(value);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -187,6 +190,7 @@ export function SimpleSearchBar({
         onKeyDown={handleKeyDown}
         placeholder={placeholder ?? t('shared.ui.simpleSearchBar.placeholder', 'Search...')}
         sx={inputSx}
+        {...(inputRef === undefined ? {} : { inputRef })}
         inputProps={{
           ...(dataTestId !== undefined ? { 'data-testid': dataTestId } : {}),
           ...(ariaLabel !== undefined ? { 'aria-label': ariaLabel } : {}),

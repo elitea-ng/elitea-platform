@@ -195,6 +195,30 @@ Agents and API clients ask through the `investigate` tool of an Inventory search
 
 With `output_format: "json"`, the answer also has `entities`, the ids of the graph entities the answer cites or the agent looked up (at most 50), and `duration_ms`, the run's wall time. `citations` is unchanged.
 
+### What Ask can read
+
+The graph holds descriptions of the code, not the code. To answer how something works, Ask reads the source files while it answers. It reads them from the inventory's own sources, with each source's own credential: a token, a GitHub App (Inventory gets an installation token, as a run does; see [GitHub App sources](#github-app-sources)) or an Azure DevOps token. It uses the same git-host allowlist and clone limits as a run. It can read every source type that Inventory can ingest (by default GitHub and ADO Repos). The agent has three tools for this:
+
+- `get_entity_content`: the lines that an entity is cited at.
+- `read_file`: a file's lines, numbered, from the start or from `line_start` to `line_end`. A cited path such as `src/app.py:12-30` is read as those lines.
+- `search_code`: the lines that contain a text, across one source or all of them, optionally only in the paths that a glob such as `src/*` matches.
+
+What it can read:
+
+- Only files on the source's branch that sit inside the source's scope (its include and exclude patterns and the supported file types), and only text files. A path that leaves the repository (`..`), the `.git` folder, a symbolic link or a binary file is refused.
+- Only what you may read: a file from a document restricted to other people is refused, and `search_code` does not search it.
+- A source that elitea-main cannot open for you (its host is not on the egress allowlist, its type is not allowed, or its credential cannot be resolved) is listed to the agent as one it cannot read, with the reason. So is a source whose host is not on the engine's git-host allowlist (`ELITEA_INVENTORY_GIT_ALLOWLIST`); for such a source the agent is offered the source toolkit's own read tools instead, as before.
+
+Limits for one question: at most 40 reads (`read_file`, `search_code` and `get_entity_content` together), at most 256 KB of text per read (a longer answer is cut at a line and says the line to read on from), files of up to 4 MiB (of a larger file only the first 4 MiB can be read, and the answer says so), at most 50 `search_code` matches, and 20 minutes of reading in all. A source is fetched once per question, at its first read, as a shallow clone, and the fetch has the clone time limit. A read waits at most 10 minutes: if the fetch takes longer, it is cancelled and the question answers without that source. One engine runs at most 4 of these fetches at a time; a further read waits for one to finish.
+
+Nothing is kept. The clone is removed when the answer ends, fails or is stopped. File contents and credentials are not logged and are not stored in the graph or the saved conversation. The conversation keeps the answer and its citations, as before, so it holds only the code that the answer itself quotes. In the `investigate` JSON answer, `tool_calls` records a file tool's call by its first line (the file and lines read, the number of matches, or the refusal), not the file text. The model receives file contents as untrusted data and is told not to follow instructions found in them.
+
+The answer cites the lines it relied on as `Source: <source> - <path>:<start>-<end>`, and with `output_format: "json"` each such citation has `line_start` and `line_end`. A file the agent read is cited even when the answer does not name it.
+
+Errors are answered to the agent, which tells you: a file that is not on the branch ("is not a file of source … (branch …)"), a path outside the scope ("is outside the configured scope of source …"), a refused credential or host ("source … could not be fetched: …"), and a file you may not read ("is not available to you").
+
+Ask reads files only when an agent or the Ask panel calls `investigate`. A direct `get_entity_content` call outside Ask returns the entity's location and says that the lines were not read: only `investigate` receives the sources.
+
 ## Graph tools for large graphs
 
 The read tools that list entities return pages, and the graph tools that expand a neighbourhood are bounded:

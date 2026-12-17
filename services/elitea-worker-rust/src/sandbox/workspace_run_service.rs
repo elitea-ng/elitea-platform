@@ -547,6 +547,11 @@ pub(crate) mod fake {
         pub(crate) root: Mutex<Option<tempfile::TempDir>>,
         /// Serve sessions that ended (stdin closed or the exec dropped).
         pub(crate) serves_ended: Arc<std::sync::atomic::AtomicUsize>,
+        /// Hold a serve exec until an unpack exec has started: the service
+        /// starts each exec on its own task, so the two may begin in
+        /// either order, and this forces the one a test would rarely see.
+        pub(crate) serve_after_unpack: std::sync::atomic::AtomicBool,
+        unpack_started: tokio::sync::Notify,
     }
 
     struct CountOnDrop(Arc<std::sync::atomic::AtomicUsize>);
@@ -614,7 +619,17 @@ pub(crate) mod fake {
             stdin: &mut (dyn AsyncRead + Unpin + Send),
             stdout: &mut (dyn AsyncWrite + Unpin + Send),
         ) -> Result<ExecExit, BackendError> {
+            if argv[1] == "serve"
+                && self
+                    .serve_after_unpack
+                    .load(std::sync::atomic::Ordering::SeqCst)
+            {
+                self.unpack_started.notified().await;
+            }
             self.argv_seen.lock().unwrap().push(argv.to_vec());
+            if argv[1] == "unpack" {
+                self.unpack_started.notify_one();
+            }
             let dir = self.dir(name).ok_or(BackendError::NotFound)?;
             match argv[1].as_str() {
                 "unpack" => {

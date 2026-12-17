@@ -65,9 +65,20 @@ function show(explorer: GraphExplorer) {
   return actions;
 }
 
-async function ready(): Promise<FakeCore> {
+/**
+ * The instance once it has DRAWN the graph: every node `ids` names is on it,
+ * as in `features/inventory-graph`'s canvas test.
+ *
+ * `data-ready` is not enough. It flips when the instance exists (its events
+ * are bound by then), but the nodes, the first layout and the stylesheet come
+ * in the passive effects after that commit. A busy runner's Scheduler yields
+ * between the two, `waitFor`'s MutationObserver sees `data-ready` first, and a
+ * tap on node `a` then finds no node `a` (issue 4025).
+ */
+async function ready(ids: readonly string[]): Promise<FakeCore> {
   await waitFor(() => {
     expect(screen.getByTestId('inventory-graph-canvas')).toHaveAttribute('data-ready', 'true');
+    expect([...(cytoscapeDouble.created[0]?.elementsById.keys() ?? [])]).toEqual(expect.arrayContaining([...ids]));
   });
   const core = cytoscapeDouble.created[0];
   if (core === undefined) throw new Error('no instance');
@@ -78,7 +89,7 @@ describe('GraphCanvasArea', () => {
   it('drives the canvas from the toolbar', async () => {
     const explorer = explorerOf({ nodes: [node('a')] });
     show(explorer);
-    const core = await ready();
+    const core = await ready(['a']);
     const layoutsBefore = core.layouts.length;
 
     await userEvent.click(screen.getByTestId('inventory-graph-zoom-in'));
@@ -103,7 +114,7 @@ describe('GraphCanvasArea', () => {
       names.push(this.download);
     });
     show(explorerOf({ nodes: [node('a')] }));
-    await ready();
+    await ready(['a']);
 
     await userEvent.click(screen.getByTestId('inventory-graph-export'));
     expect(created).toHaveBeenCalledWith(expect.any(Blob));
@@ -113,7 +124,7 @@ describe('GraphCanvasArea', () => {
   it('expands a double-clicked node by the Filters depth', async () => {
     const explorer = explorerOf({ nodes: [node('a')] });
     show(explorer);
-    const core = await ready();
+    const core = await ready(['a']);
     act(() => {
       core.emit('dbltap', 'a');
     });
@@ -123,7 +134,7 @@ describe('GraphCanvasArea', () => {
   it('opens the node menu on a right-click, and each item reaches its action for that node', async () => {
     const explorer = explorerOf({ nodes: [node('a')] });
     const actions = show(explorer);
-    const core = await ready();
+    const core = await ready(['a']);
     const open = async () => {
       act(() => {
         core.emit('cxttap', 'a', { x: 5, y: 6 });
@@ -151,7 +162,7 @@ describe('GraphCanvasArea', () => {
 
   it('reports a node tapped on the canvas as the selection', async () => {
     const actions = show(explorerOf({ nodes: [node('a')] }));
-    const core = await ready();
+    const core = await ready(['a']);
     act(() => {
       core.emit('tap', 'a');
     });

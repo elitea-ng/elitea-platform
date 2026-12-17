@@ -25,10 +25,14 @@
 //!   legacy single `citation` key, which no v1 graph has, so they answered
 //!   "has no file citation" / `unknown`. The legacy key is still read first;
 //!   without it the first of `citations` is. The engine has no source access
-//!   (v1 configured no `base_directory` and no source toolkits), so
-//!   `get_entity_content` answers Python's "Could not retrieve content"
-//!   message with the cited location — what v1 answered for an entity it
-//!   could locate.
+//!   (v1 configured no `base_directory` and no source toolkits).
+//! * **D8 — `get_entity_content` says what it did (#3974).** Python answered
+//!   "Could not retrieve content … The file may not be accessible locally"
+//!   for every entity it could locate. This shared handler has no reader of
+//!   a source's files, so it answers the cited location and says the lines
+//!   were not read ([`NOT_READ`]); the engine reads them with the source's
+//!   credential ([`entity_location`] gives it the span), as the desktop's
+//!   index reads them from the folder.
 //! * **D4 — an id is accepted where a name is expected.** The web client
 //!   sends entity ids; Python resolved names only (`find_all_entities_by_name`)
 //!   and answered "not found". Where no entity has the given name and a node
@@ -710,43 +714,100 @@ fn relations_section(view: &GraphView, primary: &Entity) -> String {
 
 // ---------------------------------------------------- get_entity_content
 
-/// `_tool_get_entity_content` → `InventoryRetrievalApiWrapper.get_entity_content`
-/// (D3, D4).
-fn get_entity_content(view: &GraphView, params: &Map<String, Value>) -> String {
-    let name = str_param(params, "entity_name", "");
-    let id = ids_named(view, &name)
+/// Where an entity's content is (#3974): the source its citation names, the
+/// file and the cited lines. `line_start` / `line_end` are `None` where the
+/// citation gives none (or 0).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityLocation {
+    /// The citation's `source_toolkit` (empty when it names none).
+    pub source: String,
+    pub file_path: String,
+    pub line_start: Option<u64>,
+    pub line_end: Option<u64>,
+    /// `path`, `path:start` or `path:start-end`, as the answers print it.
+    pub text: String,
+}
+
+/// The location `get_entity_content` reads: the entity (by name, `Name
+/// (type)`, id, then the best search hit) and its citation.
+///
+/// # Errors
+///
+/// The answer for an entity that cannot be found, or that cites no file.
+pub fn entity_location(view: &GraphView, name: &str) -> Result<EntityLocation, String> {
+    let id = ids_named(view, name)
         .first()
         .map(|id| (*id).to_owned())
         .or_else(|| {
-            let candidate = pystr::strip(&name);
+            let candidate = pystr::strip(name);
             view.node(candidate).map(|_| candidate.to_owned())
         })
         .or_else(|| {
-            search(view, &name, 1, SearchFilters::default())
+            search(view, name, 1, SearchFilters::default())
                 .into_iter()
                 .next()
                 .map(|hit| hit.id)
         });
     let Some(node) = id.and_then(|id| entity(view, &id)) else {
-        return format!("Entity '{name}' not found");
+        return Err(format!("Entity '{name}' not found"));
     };
     let Some(citation) =
         location_citation(&node).filter(|c| c.get("file_path").is_some_and(py_truthy))
     else {
-        return format!("Entity '{name}' has no file citation");
+        return Err(format!("Entity '{name}' has no file citation"));
     };
-    let mut location = get_display(citation, "file_path");
+    let line = |key: &str| {
+        citation
+            .get(key)
+            .filter(|v| py_truthy(v))
+            .and_then(|v| match v {
+                Value::Number(n) => n.as_u64(),
+                Value::String(s) => s.trim().parse().ok(),
+                _ => None,
+            })
+    };
+    let mut text = get_display(citation, "file_path");
     if let Some(start) = citation.get("line_start").filter(|v| py_truthy(v)) {
-        location += &format!(":{}", py_display(start));
+        text += &format!(":{}", py_display(start));
         if let Some(end) = citation.get("line_end").filter(|v| py_truthy(v)) {
-            location += &format!("-{}", py_display(end));
+            text += &format!("-{}", py_display(end));
         }
     }
-    format!(
-        "Could not retrieve content for '{name}'\nLocation: {location}\nSource: {}\n\nThe file may not be accessible locally. Ensure base_directory is set or the source toolkit is available.",
-        get_display_or(citation, "source_toolkit", "filesystem")
-    )
+    Ok(EntityLocation {
+        source: citation
+            .get("source_toolkit")
+            .filter(|v| py_truthy(v))
+            .map(py_display)
+            .unwrap_or_default(),
+        file_path: get_display(citation, "file_path"),
+        line_start: line("line_start"),
+        line_end: line("line_end"),
+        text,
+    })
 }
+
+/// `_tool_get_entity_content` → `InventoryRetrievalApiWrapper.get_entity_content`
+/// (D3, D4, D8). Without a reader of the source's files (this shared handler
+/// has none) it answers the location and says the file was not read; the
+/// engine and the desktop index answer it from the file itself.
+fn get_entity_content(view: &GraphView, params: &Map<String, Value>) -> String {
+    let name = str_param(params, "entity_name", "");
+    match entity_location(view, &name) {
+        Err(message) => message,
+        Ok(location) => format!(
+            "The content of '{name}' was not read\nLocation: {}\nSource: {}\n\n{NOT_READ}",
+            location.text,
+            if location.source.is_empty() {
+                "filesystem"
+            } else {
+                &location.source
+            }
+        ),
+    }
+}
+
+/// Why the shared handler answers a location only (D8).
+pub const NOT_READ: &str = "This call has no access to the source's files, so the cited lines were not read. Ask (investigate) reads them with the source's own credential.";
 
 // ------------------------------------------------------- impact_analysis
 

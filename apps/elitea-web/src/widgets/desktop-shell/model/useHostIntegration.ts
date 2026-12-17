@@ -7,14 +7,38 @@
  * bar owns ⌘K/⌘N/⌘O/⌘,/⌘\/⌘⌥\/⌘[/⌘] and sends them as `app://command`; the
  * page then binds none of them (both would fire). Without a host (a browser
  * tab, an older app) the page binds them itself.
+ *
+ * A ROUTE MAY CLAIM ⌘K (`shared/lib/shortcutClaims`): the DeepWiki page does,
+ * for its search. Both paths — the key and the host's command — then hand ⌘K
+ * to the claim and the palette stays shut. Decided here, so it does not
+ * depend on listener order. The sidebar's palette button is not the chord and
+ * still opens the palette.
  */
 import { useEffect } from 'react';
 
 import { BROWSER_PLATFORM, type AppCommand, type AppIpc } from '@/shared/desktop/appEvents';
+import { claimedShortcut } from '@/shared/lib/shortcutClaims';
 
 import { actionForAppCommand, actionForShortcut, type ShellAction } from '../lib/shellActions';
 import { useDesktopLayout } from './desktopLayout.store';
 import { readPersistedLayout, writePersistedLayout } from './desktopLayoutPersistence';
+
+/**
+ * Hands ⌘K to a route that claimed it; true when it did. `event` is null for
+ * the host's menu command. A key some other handler already took is not
+ * handed on again, but the palette still stays shut.
+ */
+function handedToClaim(action: ShellAction, event: KeyboardEvent | null): boolean {
+  if (action.type !== 'command_palette') return false;
+  const claim = claimedShortcut('mod+k');
+  if (claim === undefined) return false;
+  if (event === null) claim(null);
+  else if (!event.defaultPrevented) {
+    event.preventDefault();
+    claim(event);
+  }
+  return true;
+}
 
 export function useHostIntegration(run: (action: ShellAction) => void, appIpc: AppIpc | undefined): void {
   const hostMenu = useDesktopLayout((state) => state.hostMenu);
@@ -55,7 +79,7 @@ export function useHostIntegration(run: (action: ShellAction) => void, appIpc: A
     let disposed = false;
     const handle = (command: AppCommand): void => {
       const action = actionForAppCommand(command);
-      if (action !== undefined) run(action);
+      if (action !== undefined && !handedToClaim(action, null)) run(action);
     };
     appIpc
       .onCommand(handle)
@@ -82,7 +106,7 @@ export function useHostIntegration(run: (action: ShellAction) => void, appIpc: A
     if (hostMenu) return undefined;
     const onKey = (event: KeyboardEvent): void => {
       const action = actionForShortcut(event);
-      if (action === undefined) return;
+      if (action === undefined || handedToClaim(action, event)) return;
       event.preventDefault();
       run(action);
     };
