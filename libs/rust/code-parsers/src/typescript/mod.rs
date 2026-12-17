@@ -1917,6 +1917,7 @@ struct TsImportBinding {
     local_name: String,
     imported_name: String,
     is_namespace: bool,
+    ts_namespace_only: bool,
     target_file: usize,
     resolved_symbol: String,
 }
@@ -1933,12 +1934,6 @@ enum TsExportRes {
 enum TsBindingEntry {
     Resolved(TsImportBinding),
     Ambiguous,
-}
-
-enum TsTypeDeclRes {
-    Found(usize, String),
-    AmbiguousQualified,
-    Missing,
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -2104,8 +2099,7 @@ fn resolve_cross_file_enhanced(
     let mut file_nested_bare_targets: Vec<HashMap<String, bool>> =
         vec![HashMap::new(); files.len()];
     let mut file_type_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
-    let mut file_type_short_fulls: Vec<HashMap<String, Option<String>>> =
-        vec![HashMap::new(); files.len()];
+    let mut file_ts_ns_only_fulls: Vec<HashMap<String, bool>> = vec![HashMap::new(); files.len()];
     let mut file_non_static_class_members: Vec<HashMap<String, bool>> =
         vec![HashMap::new(); files.len()];
     let mut file_static_or_ns_members: Vec<HashMap<String, bool>> =
@@ -2135,10 +2129,20 @@ fn resolve_cross_file_enhanced(
         let mut class_full_names: HashMap<&str, bool> = HashMap::new();
         let mut enum_full_names: HashMap<&str, bool> = HashMap::new();
         let mut interface_full_names: HashMap<&str, bool> = HashMap::new();
+        let mut non_ns_exported_fulls: HashMap<&str, bool> = HashMap::new();
         for sym in &result.symbols {
             let Some(full) = sym.full_name.as_deref() else {
                 continue;
             };
+            if sym.symbol_type != SymbolType::Namespace
+                && sym
+                    .metadata
+                    .get("is_exported")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            {
+                non_ns_exported_fulls.insert(full, true);
+            }
             match sym.symbol_type {
                 SymbolType::Namespace => {
                     namespace_full_names.insert(full, true);
@@ -2303,21 +2307,16 @@ fn resolve_cross_file_enhanced(
                 file_type_locals[idx]
                     .entry(stripped.clone())
                     .or_insert_with(|| full.to_owned());
-                match file_type_short_fulls[idx].entry(sym.name.clone()) {
-                    std::collections::hash_map::Entry::Vacant(v) => {
-                        v.insert(Some(full.to_owned()));
-                    }
-                    std::collections::hash_map::Entry::Occupied(mut o) => {
-                        if o.get().as_deref() != Some(full) {
-                            o.insert(None);
-                        }
-                    }
-                }
             }
             if is_exported {
                 file_exported_locals[idx]
                     .entry(stripped)
                     .or_insert_with(|| full.to_owned());
+                if sym.symbol_type == SymbolType::Namespace
+                    && !non_ns_exported_fulls.contains_key(full)
+                {
+                    file_ts_ns_only_fulls[idx].insert(full.to_owned(), true);
+                }
             }
         }
         for rel in &result.relationships {
@@ -2459,6 +2458,7 @@ fn resolve_cross_file_enhanced(
                         local_name: local_name.clone(),
                         imported_name,
                         is_namespace: true,
+                        ts_namespace_only: false,
                         target_file: init_file,
                         resolved_symbol: local_name,
                     }),
@@ -2470,12 +2470,15 @@ fn resolve_cross_file_enhanced(
                         if final_file != idx {
                             rel.target_file = Some(files[final_file].clone());
                         }
+                        let ts_namespace_only =
+                            file_ts_ns_only_fulls[final_file].contains_key(&resolved_sym);
                         per_file_bindings[idx].insert(
                             local_name.clone(),
                             TsBindingEntry::Resolved(TsImportBinding {
                                 local_name,
                                 imported_name,
                                 is_namespace: false,
+                                ts_namespace_only,
                                 target_file: final_file,
                                 resolved_symbol: resolved_sym,
                             }),
@@ -2491,6 +2494,7 @@ fn resolve_cross_file_enhanced(
                                 local_name: local_name.clone(),
                                 imported_name,
                                 is_namespace: true,
+                                ts_namespace_only: false,
                                 target_file: final_file,
                                 resolved_symbol: local_name,
                             }),
@@ -2556,7 +2560,9 @@ fn resolve_cross_file_enhanced(
             let same_file_map = if type_only_rel { type_locals } else { locals };
             let raw = rel.target_symbol.as_str();
             if let Some((head, tail)) = raw.split_once('.') {
-                match bindings.get(head) {
+                match bindings.get(head).filter(
+                    |entry| !matches!(entry, TsBindingEntry::Resolved(b) if b.ts_namespace_only),
+                ) {
                     Some(TsBindingEntry::Resolved(binding)) => {
                         if binding.is_namespace {
                             let (res, saw_incomplete) = resolve_export(binding.target_file, tail);
@@ -2810,7 +2816,7 @@ fn resolve_cross_file_enhanced(
         }
     }
 
-    let resolve_ts_type_decl_checked = |src_file: usize, type_name: &str| -> TsTypeDeclRes {
+    let resolve_ts_type_decl = |src_file: usize, type_name: &str| -> Option<(usize, String)> {
         if let Some((head, tail)) = type_name.split_once('.') {
             if let Some(TsBindingEntry::Resolved(binding)) = per_file_bindings[src_file].get(head) {
                 if binding.is_namespace {
@@ -2818,25 +2824,17 @@ fn resolve_cross_file_enhanced(
                         resolve_export(binding.target_file, tail)
                     {
                         let short = sym.rsplit('.').next().unwrap_or(tail).to_owned();
-                        if matches!(file_type_short_fulls[tf].get(&short), Some(None)) {
-                            return TsTypeDeclRes::AmbiguousQualified;
-                        }
-                        return TsTypeDeclRes::Found(tf, short);
+                        return Some((tf, short));
                     }
-                } else {
+                } else if !binding.ts_namespace_only {
                     let short = tail.rsplit('.').next().unwrap_or(tail).to_owned();
-                    if matches!(
-                        file_type_short_fulls[binding.target_file].get(&short),
-                        Some(None)
-                    ) {
-                        return TsTypeDeclRes::AmbiguousQualified;
-                    }
-                    return TsTypeDeclRes::Found(binding.target_file, short);
+                    return Some((binding.target_file, short));
                 }
             }
-            return TsTypeDeclRes::Missing;
+            return None;
         }
         if let Some(TsBindingEntry::Resolved(binding)) = per_file_bindings[src_file].get(type_name)
+            && !binding.ts_namespace_only
         {
             let short = binding
                 .resolved_symbol
@@ -2845,21 +2843,12 @@ fn resolve_cross_file_enhanced(
                 .filter(|s| !s.is_empty() && *s != "default")
                 .unwrap_or(type_name)
                 .to_owned();
-            return TsTypeDeclRes::Found(binding.target_file, short);
+            return Some((binding.target_file, short));
         }
-        match file_type_locals[src_file].get(type_name) {
-            Some(canon) => {
-                let short = canon.rsplit('.').next().unwrap_or(type_name).to_owned();
-                TsTypeDeclRes::Found(src_file, short)
-            }
-            None => TsTypeDeclRes::Missing,
-        }
-    };
-    let resolve_ts_type_decl = |src_file: usize, type_name: &str| -> Option<(usize, String)> {
-        match resolve_ts_type_decl_checked(src_file, type_name) {
-            TsTypeDeclRes::Found(f, s) => Some((f, s)),
-            TsTypeDeclRes::AmbiguousQualified | TsTypeDeclRes::Missing => None,
-        }
+        file_type_locals[src_file].get(type_name).map(|canon| {
+            let short = canon.rsplit('.').next().unwrap_or(type_name).to_owned();
+            (src_file, short)
+        })
     };
 
     let lookup_ts_method = |def_file: usize,
@@ -3038,20 +3027,12 @@ fn resolve_cross_file_enhanced(
             };
 
             let raw = rel.target_symbol.clone();
-            let mut suppress_dot_fallback = false;
             let mut typed_recv: Option<(usize, String)> = if let Some(ref k) = inner_key {
                 call_sync_ret_by_span.get(k).cloned()
             } else if let Some(ref k) = inner_await_key {
                 call_await_ret_by_span.get(k).cloned()
             } else if let Some(rt) = rel.annotations.get("receiver_type").and_then(Value::as_str) {
-                match resolve_ts_type_decl_checked(idx, rt) {
-                    TsTypeDeclRes::Found(f, s) => Some((f, s)),
-                    TsTypeDeclRes::AmbiguousQualified => {
-                        suppress_dot_fallback = true;
-                        None
-                    }
-                    TsTypeDeclRes::Missing => None,
-                }
+                resolve_ts_type_decl(idx, rt)
             } else if let Some(ref csrc) = recv_call_src {
                 resolve_call_target_in(idx, &rel.source_symbol, csrc, &enclosing_ns).and_then(
                     |(cf, csym)| {
@@ -3233,10 +3214,6 @@ fn resolve_cross_file_enhanced(
                     }
                     resolved_fn = Some((m_file, full_meth));
                 }
-            } else if suppress_dot_fallback {
-                rel.annotations.remove("receiver_type");
-                rel.annotations
-                    .insert("local".to_owned(), Value::Bool(true));
             } else if shadowed_root {
                 rel.annotations
                     .insert("local".to_owned(), Value::Bool(true));
@@ -3253,11 +3230,16 @@ fn resolve_cross_file_enhanced(
                     };
                 let is_self_receiver =
                     rel.annotations.get("receiver").and_then(Value::as_str) == Some("this");
-                match if is_self_receiver {
+                let has_receiver_type = rel.annotations.contains_key("receiver_type");
+                let dot_binding = if is_self_receiver {
                     None
                 } else {
-                    bindings.get(head)
-                } {
+                    bindings.get(head).filter(|entry| {
+                        !(has_receiver_type
+                            && matches!(entry, TsBindingEntry::Resolved(b) if b.ts_namespace_only))
+                    })
+                };
+                match dot_binding {
                     Some(TsBindingEntry::Resolved(binding)) => {
                         if binding.is_namespace {
                             let (res, saw_incomplete) = resolve_export(binding.target_file, tail);

@@ -6325,7 +6325,7 @@ export namespace Util {
 }
 
 #[test]
-fn ts_qualified_type_ambiguous_short_name_no_link_and_unambiguous_links() {
+fn ts_qualified_type_namespace_no_link_and_star_import_links() {
     let one_ts = r"
 export class D {
   go() {}
@@ -6334,66 +6334,100 @@ export namespace N {
   export class D {
     go() {}
   }
+  export class E extends D {}
 }
-";
-    let use_ts = r#"
-import { N } from "./one";
-export function f(d: N.D) {
-  d.go();
-}
-"#;
-    let ambig = parse_repo(
-        "typescript",
-        &[("one.ts", one_ts), ("use.ts", use_ts)],
-        ParseOptions::ekg_v2(),
-    );
-    let f_calls: Vec<_> = ambig["use.ts"]
-        .relationships
-        .iter()
-        .filter(|r| r.relationship_type == RelationshipType::Calls && r.source_symbol == "use.f")
-        .collect();
-    assert_eq!(f_calls.len(), 1, "{f_calls:#?}");
-    assert!(
-        f_calls[0].target_file.is_none()
-            && f_calls[0].annotations.get("local") == Some(&json!(true))
-            && !f_calls[0].annotations.contains_key("receiver_type")
-            && f_calls[0].target_symbol != "one.D.go"
-            && f_calls[0].target_symbol != "one.N.D.go",
-        "ambiguous qualified type must have no link: {f_calls:#?}"
-    );
-
-    let solo_ts = r"
-export namespace N {
-  export class D {
+export namespace Solo {
+  export class S {
     go() {}
   }
 }
 ";
-    let use_solo_ts = r#"
-import { N } from "./solo";
-export function g(d: N.D) {
+    let other_ts = r"
+export class D {
+  go() {}
+}
+";
+    let alias_ns_ts = r#"
+import * as Ext from "./other";
+export class D {
+  go() {}
+}
+export namespace A {
+  export import D = Ext.D;
+}
+"#;
+    let use_ts = r#"
+import { N, Solo } from "./one";
+import { A } from "./alias_ns";
+import * as one from "./one";
+export function useNsDup(d: N.D) {
+  d.go();
+}
+export function useNsSolo(s: Solo.S) {
+  s.go();
+}
+export function useNsInherited(e: N.E) {
+  e.go();
+}
+export function useNsImportAlias(d: A.D) {
+  d.go();
+}
+export class Sub extends N.D {
+  m() {
+    this.go();
+  }
+}
+export function useStarImport(d: one.D) {
   d.go();
 }
 "#;
-    let unambig = parse_repo(
+    let res = parse_repo(
         "typescript",
-        &[("solo.ts", solo_ts), ("use_solo.ts", use_solo_ts)],
+        &[
+            ("one.ts", one_ts),
+            ("other.ts", other_ts),
+            ("alias_ns.ts", alias_ns_ts),
+            ("use.ts", use_ts),
+        ],
         ParseOptions::ekg_v2(),
     );
-    let g_calls: Vec<_> = unambig["use_solo.ts"]
-        .relationships
-        .iter()
-        .filter(|r| {
-            r.relationship_type == RelationshipType::Calls && r.source_symbol == "use_solo.g"
-        })
-        .collect();
+
+    let calls_in = |fn_sym: &str| -> Vec<_> {
+        res["use.ts"]
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Calls && r.source_symbol == fn_sym)
+            .collect()
+    };
+
+    for (fn_sym, expected_raw) in [
+        ("use.useNsDup", "N.D.go"),
+        ("use.useNsSolo", "Solo.S.go"),
+        ("use.useNsInherited", "N.E.go"),
+        ("use.useNsImportAlias", "A.D.go"),
+    ] {
+        let calls = calls_in(fn_sym);
+        assert_eq!(calls.len(), 1, "{fn_sym}: {calls:#?}");
+        assert!(
+            calls[0].target_file.is_none() && calls[0].target_symbol == expected_raw,
+            "{fn_sym} qualified namespace type must have no link (expected {expected_raw}): {calls:#?}"
+        );
+    }
+
+    let sub_calls = calls_in("use.Sub.m");
+    assert_eq!(sub_calls.len(), 1, "{sub_calls:#?}");
     assert!(
-        g_calls.iter().any(|r| {
-            r.target_file.as_deref() == Some("solo.ts")
-                && r.target_symbol == "solo.N.D.go"
-                && r.annotations.get("local") != Some(&json!(true))
-        }),
-        "unambiguous qualified type must still link: {g_calls:#?}"
+        sub_calls[0].target_file.is_none() && sub_calls[0].target_symbol != "one.D.go",
+        "subclass of qualified namespace type must not link to top-level one.D.go: {sub_calls:#?}"
+    );
+
+    let star_calls = calls_in("use.useStarImport");
+    assert_eq!(star_calls.len(), 1, "{star_calls:#?}");
+    assert!(
+        star_calls[0].target_file.as_deref() == Some("one.ts")
+            && star_calls[0].target_symbol == "one.D.go"
+            && star_calls[0].annotations.get("local") != Some(&json!(true)),
+        "namespace star import qualified type `one.D` must resolve: {star_calls:#?}"
     );
 }
 
