@@ -96,6 +96,36 @@ describe('pipeline toolkit pickers — toolkit types the agent worker cannot run
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 'docs_wiki');
   });
 
+  it('does not offer a row before the catalogue has answered', async () => {
+    serve(CATALOGUE);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/elitea_core/toolkits/prompt_lib/${PROJECT_ID}`, async () => {
+        await gate;
+        return HttpResponse.json(CATALOGUE);
+      }),
+    );
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const view = renderWithRouterAndProject(
+      <ProjectToolkitPicker onSelect={onSelect} pickerContext={{ projectId: PROJECT_ID }} data-testid="tk-picker" />,
+      PROJECT_ID,
+    );
+
+    await user.click(await view.findByTestId('tk-picker'));
+    await view.findByText('Repo');
+    expect(option(view.getAllByTestId('tk-picker-option'), 'Docs wiki')).toHaveAttribute('aria-disabled', 'true');
+    expect(option(view.getAllByTestId('tk-picker-option'), 'Repo')).toHaveAttribute('aria-disabled', 'true');
+    expect(onSelect).not.toHaveBeenCalled();
+
+    release();
+    await vi.waitFor(() => expect(option(view.getAllByTestId('tk-picker-option'), 'Repo')).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(option(view.getAllByTestId('tk-picker-option'), 'Docs wiki')).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('does not read a catalogue that failed to load as "unavailable"', async () => {
     serve(null);
     const user = userEvent.setup();
@@ -133,6 +163,8 @@ describe('pipeline toolkit pickers — toolkit types the agent worker cannot run
 
     const picked = option(view.getAllByTestId('multi-picker-option'), 'Old wiki');
     expect(picked).not.toHaveAttribute('aria-disabled', 'true');
+    // Still selectable, but not silent: the reason shows under its name.
+    expect(view.getByTestId('multi-picker-option-notice')).toHaveTextContent(REASON);
     await user.click(picked as HTMLElement);
     expect(onRemove).toHaveBeenCalledWith('old_wiki');
   });

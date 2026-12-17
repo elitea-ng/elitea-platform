@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "개요",
   "deepwiki.version.button": "버전",
   "deepwiki.version.label": "버전: {{version}}",
-  "deepwiki.version.latest": "{{label}} (최신)"
+  "deepwiki.version.latest": "{{label}} (최신)",
+  "pipelines.toolPicker.checkingAvailability": "이 툴킷을 실행할 수 있는지 확인하는 중…"
 }

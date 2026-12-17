@@ -100,17 +100,29 @@ describe('pickerItems.helpers', () => {
       ],
     });
 
-    it('disables a row whose type is unavailable, keeps another reason, and leaves a kept row alone', () => {
-      expect(markUnavailableToolkitItems(items, catalogue).map((item) => item.disabledReason)).toEqual([
+    const ready = { schemas: catalogue, pending: false };
+
+    it('disables a row whose type is unavailable, keeps another reason, and gives a kept row a notice', () => {
+      expect(markUnavailableToolkitItems(items, ready).map((item) => item.disabledReason)).toEqual([
         'Not on this worker.',
         '',
         DUPLICATE_NAME_REASON('repo'),
       ]);
-      expect(markUnavailableToolkitItems(items, catalogue, (item) => item.id === 1)[0]?.disabledReason).toBe('');
+      const kept = markUnavailableToolkitItems(items, ready, (item) => item.id === 1)[0];
+      expect(kept).toMatchObject({ disabledReason: '', notice: 'Not on this worker.' });
     });
 
-    it('marks nothing before the catalogue answers', () => {
-      expect(markUnavailableToolkitItems(items, undefined).map((item) => item.disabledReason)).toEqual(['', '', DUPLICATE_NAME_REASON('repo')]);
+    it('offers no unpicked row while the catalogue is loading, and keeps a picked one', () => {
+      const pending = markUnavailableToolkitItems(items, { schemas: undefined, pending: true }, (item) => item.id === 2);
+      expect(pending.map((item) => item.disabledReason)).toEqual([
+        'Checking whether this toolkit can run…',
+        '',
+        DUPLICATE_NAME_REASON('repo'),
+      ]);
+    });
+
+    it('marks nothing when the catalogue read failed', () => {
+      expect(markUnavailableToolkitItems(items, { schemas: undefined, pending: false }).map((item) => item.disabledReason)).toEqual(['', '', DUPLICATE_NAME_REASON('repo')]);
     });
 
     it('gives a toolkit or MCP attachment the reason, never an agent or pipeline', () => {

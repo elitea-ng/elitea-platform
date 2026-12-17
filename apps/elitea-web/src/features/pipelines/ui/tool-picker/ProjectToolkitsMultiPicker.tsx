@@ -177,7 +177,11 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
   const routeProjectId = useSelectedProjectId();
   const { yamlJsonObject, projectId, versionStatus, attachedTools, onMcpLoginClick } =
     resolveMultiContext(pickerContext, flowContext?.yamlJsonObject, routeProjectId);
-  const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
+  const { toolkitTypeSchemas, isPending: isCataloguePending } = useToolkitTypeSchemas(projectId);
+  const availability = useMemo(
+    () => ({ schemas: toolkitTypeSchemas, pending: isCataloguePending }),
+    [isCataloguePending, toolkitTypeSchemas],
+  );
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypeSchemas);
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const isMcpVisible = useIsMcpVisible();
@@ -214,7 +218,7 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
           getLabel: getToolkitDisplayName,
           mcp,
         });
-        return markUnavailableToolkitItems(attached, toolkitTypeSchemas, isPicked);
+        return markUnavailableToolkitItems(attached, availability, isPicked);
       }
       const listed = buildToolkitPickerItems({
         rows,
@@ -224,9 +228,9 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
         getToolkitName: getToolkitNameFromSchema,
         getLabel: getToolkitDisplayName,
       }).map((item) => ({ ...item, mcp }));
-      return markUnavailableToolkitItems(listed, toolkitTypeSchemas, isPicked);
+      return markUnavailableToolkitItems(listed, availability, isPicked);
     },
-    [attachedOnly, attachedTools, getToolkitNameFromSchema, search, toolkitTypeSchemas, usedNames, value],
+    [attachedOnly, attachedTools, availability, getToolkitNameFromSchema, search, usedNames, value],
   );
 
   const groups = useMemo<PickerGroup<PickerItem<PickerToolEntry | ToolkitListRow>>[]>(

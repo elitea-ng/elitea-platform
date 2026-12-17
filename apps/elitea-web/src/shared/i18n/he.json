@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "סקירה",
   "deepwiki.version.button": "גרסה",
   "deepwiki.version.label": "גרסה: {{version}}",
-  "deepwiki.version.latest": "{{label}} (האחרונה)"
+  "deepwiki.version.latest": "{{label}} (האחרונה)",
+  "pipelines.toolPicker.checkingAvailability": "בודק אם ניתן להריץ את ערכת הכלים הזו…"
 }

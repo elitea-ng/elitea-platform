@@ -135,7 +135,11 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
   const routeProjectId = useSelectedProjectId();
   const { yamlJsonObject, projectId, versionStatus, attachedToolsRaw, onMcpLoginClick } =
     resolveToolkitPickerContext(pickerContext, flowContext?.yamlJsonObject, routeProjectId);
-  const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
+  const { toolkitTypeSchemas, isPending: isCataloguePending } = useToolkitTypeSchemas(projectId);
+  const availability = useMemo(
+    () => ({ schemas: toolkitTypeSchemas, pending: isCataloguePending }),
+    [isCataloguePending, toolkitTypeSchemas],
+  );
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypeSchemas);
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const resolvedLabel = getToolkitPickerLabel(mcp, label);
@@ -172,9 +176,9 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
             getToolkitName: getToolkitNameFromSchema,
             getLabel: getToolkitDisplayName,
           }),
-      toolkitTypeSchemas,
+      availability,
     ),
-    [attachedOnly, attachedTools, getToolkitNameFromSchema, list.rows, search, toolkitTypeSchemas, usedNames],
+    [attachedOnly, attachedTools, availability, getToolkitNameFromSchema, list.rows, search, usedNames],
   );
 
   const selectedTool = useMemo(

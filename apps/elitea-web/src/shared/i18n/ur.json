@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "جائزہ",
   "deepwiki.version.button": "ورژن",
   "deepwiki.version.label": "ورژن: {{version}}",
-  "deepwiki.version.latest": "{{label}} (تازہ ترین)"
+  "deepwiki.version.latest": "{{label}} (تازہ ترین)",
+  "pipelines.toolPicker.checkingAvailability": "جانچ ہو رہی ہے کہ آیا یہ ٹول کٹ چل سکتی ہے…"
 }

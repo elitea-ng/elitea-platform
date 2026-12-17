@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "نمای کلی",
   "deepwiki.version.button": "نسخه",
   "deepwiki.version.label": "نسخه: {{version}}",
-  "deepwiki.version.latest": "{{label}} (جدیدترین)"
+  "deepwiki.version.latest": "{{label}} (جدیدترین)",
+  "pipelines.toolPicker.checkingAvailability": "در حال بررسی اینکه آیا این جعبه‌ابزار قابل اجراست…"
 }

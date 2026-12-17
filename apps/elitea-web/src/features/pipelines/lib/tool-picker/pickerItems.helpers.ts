@@ -1,3 +1,4 @@
+import { t } from '@/shared/i18n';
 import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 
 import { getAgentDisabledReason } from './agentNesting.helpers';
@@ -99,6 +100,14 @@ export function buildToolkitPickerItems({
   return [...pinned, ...listed];
 }
 
+/** What the pipeline pickers know of the type catalogue's worker verdict (#3998). */
+export interface ToolkitAvailability {
+  /** The catalogue, or `undefined` before it answers (or when its read failed). */
+  readonly schemas: Readonly<Record<string, unknown>> | undefined;
+  /** The catalogue read is still in flight: no row can be judged yet. */
+  readonly pending: boolean;
+}
+
 /**
  * #3998 (the pipeline half of #3982): a toolkit or MCP whose TYPE the agent
  * worker cannot run is listed disabled with the type catalogue's reason, so a
@@ -106,18 +115,28 @@ export function buildToolkitPickerItems({
  * one answer (`shared/lib/toolkitTypeAvailability.ts`); nothing here names a
  * type, so a type the worker snapshot learns loses the mark on its own.
  *
+ * Until the catalogue answers, a row is not offered either, so a fast click
+ * cannot bind a toolkit the answer would refuse. A failed read offers it: the
+ * server's verdict, not the client, is the gate.
+ *
  * `isKept` leaves a row selectable (the multi-picker's toggle takes a picked
- * one off). A row already disabled keeps its own reason.
+ * one off); it still carries the reason as a `notice`. A row already disabled
+ * keeps its own reason.
  */
 export function markUnavailableToolkitItems<TItem extends PickerItem<PickerToolEntry | ToolkitListRow>>(
   items: readonly TItem[],
-  toolkitTypeSchemas: Readonly<Record<string, unknown>> | undefined,
+  availability: ToolkitAvailability,
   isKept: (item: TItem) => boolean = () => false,
 ): TItem[] {
   return items.map((item) => {
-    if (item.disabledReason !== '' || isKept(item)) return item;
-    const reason = toolkitTypeUnavailableReason(toolkitTypeSchemas, item.source.type);
-    return reason === undefined ? item : { ...item, disabledReason: reason };
+    if (item.disabledReason !== '') return item;
+    const kept = isKept(item);
+    if (availability.pending) {
+      return kept ? item : { ...item, disabledReason: t('pipelines.toolPicker.checkingAvailability', 'Checking whether this toolkit can run…') };
+    }
+    const reason = toolkitTypeUnavailableReason(availability.schemas, item.source.type);
+    if (reason === undefined) return item;
+    return kept ? { ...item, notice: reason } : { ...item, disabledReason: reason };
   });
 }
 

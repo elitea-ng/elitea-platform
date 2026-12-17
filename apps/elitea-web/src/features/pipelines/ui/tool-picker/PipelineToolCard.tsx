@@ -332,13 +332,18 @@ export const PipelineToolCard = memo(function PipelineToolCard({
           </Box>
         ) : null}
       </Box>
-      <PipelineToolValidationBanner
-        tool={tool}
-        projectId={projectId}
-        validationOverride={validationOverride}
-        createCredentialHref={createCredentialHref}
-      />
-      {unavailableReason === undefined ? null : <BannerMessage message={unavailableReason} />}
+      {/* #3998: a toolkit the worker cannot run is skipped whatever its configuration, so that
+          banner takes the place of the misconfiguration one: one banner, the blocking reason. */}
+      {unavailableReason === undefined ? (
+        <PipelineToolValidationBanner
+          tool={tool}
+          projectId={projectId}
+          validationOverride={validationOverride}
+          createCredentialHref={createCredentialHref}
+        />
+      ) : (
+        <BannerMessage message={unavailableReason} />
+      )}
     </>
   );
 });

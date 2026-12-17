@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "Vue d’ensemble",
   "deepwiki.version.button": "Version",
   "deepwiki.version.label": "Version : {{version}}",
-  "deepwiki.version.latest": "{{label}} (Dernière)"
+  "deepwiki.version.latest": "{{label}} (Dernière)",
+  "pipelines.toolPicker.checkingAvailability": "Vérification de la possibilité d’exécuter cette boîte à outils…"
 }

@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "概覽",
   "deepwiki.version.button": "版本",
   "deepwiki.version.label": "版本：{{version}}",
-  "deepwiki.version.latest": "{{label}}（最新）"
+  "deepwiki.version.latest": "{{label}}（最新）",
+  "pipelines.toolPicker.checkingAvailability": "正在檢查此工具包能否執行…"
 }

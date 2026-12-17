@@ -5146,5 +5146,6 @@
   "deepwiki.tree.overview": "نظرة عامة",
   "deepwiki.version.button": "الإصدار",
   "deepwiki.version.label": "الإصدار: {{version}}",
-  "deepwiki.version.latest": "{{label}} (الأحدث)"
+  "deepwiki.version.latest": "{{label}} (الأحدث)",
+  "pipelines.toolPicker.checkingAvailability": "جارٍ التحقق مما إذا كان يمكن تشغيل مجموعة الأدوات هذه…"
 }
