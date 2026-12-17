@@ -280,6 +280,18 @@
               "required": false,
               "description": "Output format: 'text' or 'json' (includes edges for visualization)",
               "default": "text"
+            },
+            "offset": {
+              "type": "Integer",
+              "required": false,
+              "description": "Skip this many matches before the page (JSON form). Pages are stable within one graph revision, which the answer reports",
+              "default": 0
+            },
+            "sort": {
+              "type": "String",
+              "required": false,
+              "description": "Order: name, type, degree (most edges first) or score (relevance to the query). Every order ends in the entity id. Empty keeps the tool's own order: score for a query, graph order for a list",
+              "default": ""
             }
           },
           "tool_result_type": "String",
@@ -511,6 +523,18 @@
               "required": false,
               "description": "Output format: 'text' or 'json'",
               "default": "text"
+            },
+            "offset": {
+              "type": "Integer",
+              "required": false,
+              "description": "Skip this many matches before the page (JSON form). Pages are stable within one graph revision, which the answer reports",
+              "default": 0
+            },
+            "sort": {
+              "type": "String",
+              "required": false,
+              "description": "Order: name, type, degree (most edges first) or score (relevance to the query). Every order ends in the entity id. Empty keeps the tool's own order: score for a query, graph order for a list",
+              "default": ""
             }
           },
           "tool_result_type": "String",
@@ -542,6 +566,18 @@
               "required": false,
               "description": "Output format: 'text' or 'json'",
               "default": "text"
+            },
+            "offset": {
+              "type": "Integer",
+              "required": false,
+              "description": "Skip this many matches before the page (JSON form). Pages are stable within one graph revision, which the answer reports",
+              "default": 0
+            },
+            "sort": {
+              "type": "String",
+              "required": false,
+              "description": "Order: name, type, degree (most edges first) or score (relevance to the query). Every order ends in the entity id. Empty keeps the tool's own order: score for a query, graph order for a list",
+              "default": ""
             }
           },
           "tool_result_type": "String",
@@ -573,6 +609,18 @@
               "required": false,
               "description": "Output format: 'text' or 'json'",
               "default": "text"
+            },
+            "offset": {
+              "type": "Integer",
+              "required": false,
+              "description": "Skip this many matches before the page (JSON form). Pages are stable within one graph revision, which the answer reports",
+              "default": 0
+            },
+            "sort": {
+              "type": "String",
+              "required": false,
+              "description": "Order: name, type, degree (most edges first) or score (relevance to the query). Every order ends in the entity id. Empty keeps the tool's own order: score for a query, graph order for a list",
+              "default": ""
             }
           },
           "tool_result_type": "String",
@@ -694,6 +742,12 @@
               "required": false,
               "description": "'json' or 'text'",
               "default": "json"
+            },
+            "max_nodes": {
+              "type": "Integer",
+              "required": false,
+              "description": "Most entities to return; larger values are clamped to 2000",
+              "default": 500
             }
           },
           "tool_result_type": "String",
@@ -714,6 +768,70 @@
               "required": false,
               "description": "Number of hops to expand (1, 2 or 3); values outside that range are clamped",
               "default": 1
+            },
+            "output_format": {
+              "type": "String",
+              "required": false,
+              "description": "'json' or 'text'",
+              "default": "json"
+            }
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "get_subgraph",
+          "description": "Get a bounded neighbourhood of the graph for display: the entities within depth hops of the seeds (or of a search's hits), nearest and most connected first, at most max_nodes of them, with the edges between them. Reports whether the result was cut and how many entities were reachable.",
+          "args_schema": {
+            "seeds": {
+              "type": "JSON",
+              "required": false,
+              "description": "Entity ids to start from",
+              "default": []
+            },
+            "query": {
+              "type": "String",
+              "required": false,
+              "description": "Start from the entities this search finds, when no seeds are given"
+            },
+            "top_k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Most search hits to start from",
+              "default": 10
+            },
+            "depth": {
+              "type": "Integer",
+              "required": false,
+              "description": "Hops to walk (1, 2 or 3); values outside that range are clamped",
+              "default": 1
+            },
+            "max_nodes": {
+              "type": "Integer",
+              "required": false,
+              "description": "Most entities to return; larger values are clamped to 2000",
+              "default": 500
+            },
+            "entity_types": {
+              "type": "String",
+              "required": false,
+              "description": "Comma-separated entity types to keep (e.g., 'class,function')"
+            },
+            "layers": {
+              "type": "String",
+              "required": false,
+              "description": "Comma-separated layers to keep (e.g., 'code,data')"
+            },
+            "relation_types": {
+              "type": "String",
+              "required": false,
+              "description": "Comma-separated relation types to walk (e.g., 'calls,uses')"
+            },
+            "source_toolkit": {
+              "type": "String",
+              "required": false,
+              "description": "Keep only entities cited by this source toolkit"
             },
             "output_format": {
               "type": "String",
@@ -1116,6 +1234,17 @@
               "required": false,
               "description": "Response format: 'text' (default) or 'json'",
               "default": "text"
+            },
+            "history": {
+              "type": "JSON",
+              "required": false,
+              "description": "The conversation before the question, oldest first: a list of {\"role\": \"user\" or \"assistant\", \"content\": text}. The last 10 turns are kept, each cut to 8 KB",
+              "default": []
+            },
+            "llm_model": {
+              "type": "String",
+              "required": false,
+              "description": "The model to answer with, instead of the toolkit's llm_model. It must be in the project's model catalogue, or the call is refused"
             }
           },
           "tool_result_type": "String",

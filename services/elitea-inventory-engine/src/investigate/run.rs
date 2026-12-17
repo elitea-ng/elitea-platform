@@ -25,7 +25,8 @@
 
 use super::{
     ChatModel, Embed, Investigation, LIMIT_MESSAGE, Offered, Question, SourceCall, SourceToolkit,
-    citations_in, graph_call, investigate_asset, local_call, offered_tools, record,
+    Turn, citations_in, entity_ids, graph_call, investigate_asset, local_call, offered_tools,
+    record,
 };
 use crate::extract::assets::render;
 use crate::retrieval::view::GraphView;
@@ -47,7 +48,7 @@ use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 /// The app, user and agent names of the in-memory session.
@@ -148,6 +149,29 @@ fn texts(parts: &[Part]) -> String {
 }
 
 impl Mirror {
+    /// A mirror that starts with the conversation before the question
+    /// (#3970), oldest first: the model reads it ahead of the question, and
+    /// it counts toward the summarisation threshold like any other turn.
+    fn seeded(history: &[Turn]) -> Self {
+        Self {
+            messages: history
+                .iter()
+                .map(|turn| {
+                    if turn.user {
+                        Msg::User(turn.content.clone())
+                    } else {
+                        Msg::Ai {
+                            content: turn.content.clone(),
+                            calls: Vec::new(),
+                            total_tokens: None,
+                        }
+                    }
+                })
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     /// Take in adk's contents past what was seen.
     fn take_in(&mut self, contents: &[Content]) {
         for content in contents.iter().skip(self.seen) {
@@ -339,6 +363,8 @@ struct Reading {
     /// Calls by id, waiting for their result: name and arguments.
     pending: HashMap<String, (String, Option<Map<String, Value>>)>,
     answer: Option<String>,
+    /// The entities the agent's tools were asked about (`entity_name`).
+    asked: Vec<String>,
 }
 
 impl Reading {
@@ -355,6 +381,14 @@ impl Reading {
         for part in parts {
             match part {
                 Part::FunctionCall { name, args, id, .. } => {
+                    if let Some(entity) = args
+                        .get("entity_name")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|entity| !entity.is_empty())
+                    {
+                        self.asked.push(entity.to_owned());
+                    }
                     self.pending.insert(
                         id.clone().unwrap_or_default(),
                         (name.clone(), args.as_object().cloned()),
@@ -404,6 +438,7 @@ pub async fn investigate(
     embed: Option<&Embed>,
     stop: &StopSignal,
 ) -> Result<Investigation, EngineError> {
+    let started = Instant::now();
     let template = investigate_asset()["system_prompt"]
         .as_str()
         .unwrap_or_default();
@@ -428,7 +463,7 @@ pub async fn investigate(
     );
     let rounds = Arc::new(AtomicUsize::new(0));
     let limited = Arc::new(AtomicBool::new(false));
-    let mirror = Arc::new(tokio::sync::Mutex::new(Mirror::default()));
+    let mirror = Arc::new(tokio::sync::Mutex::new(Mirror::seeded(&question.history)));
     let mut builder = LlmAgentBuilder::new(USER)
         .model(Arc::new(gateway))
         .tool_execution_strategy(ToolExecutionStrategy::Sequential)
@@ -481,15 +516,28 @@ pub async fn investigate(
     };
     let outcome = drive(&runner, session.id(), question, stop).await;
     watcher.abort();
-    let (mut result, answer) = outcome?;
+    let (mut result, answer, asked) = outcome?;
     if limited.load(Ordering::SeqCst) {
         LIMIT_MESSAGE.clone_into(&mut result.answer);
     } else if let Some(answer) = answer {
         result.citations = citations_in(&answer);
         result.answer = answer;
     }
+    // What the answer cites first, then what the tools were asked about.
+    let names: Vec<String> = result
+        .citations
+        .iter()
+        .filter_map(|citation| citation["entity_name"].as_str().map(str::to_owned))
+        .chain(asked)
+        .collect();
+    result.entities = entity_ids(&ground.view, &names);
+    result.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(result)
 }
+
+/// What a run's events said: the record, the final answer, and the
+/// entities its tools were asked about.
+type Driven = (Investigation, Option<String>, Vec<String>);
 
 /// Run the agent and read its events: the record and the final answer.
 async fn drive(
@@ -497,7 +545,7 @@ async fn drive(
     session_id: &str,
     question: &Question,
     stop: &StopSignal,
-) -> Result<(Investigation, Option<String>), EngineError> {
+) -> Result<Driven, EngineError> {
     let mut result = Investigation::default();
     let mut reading = Reading::default();
     let started = runner
@@ -511,7 +559,7 @@ async fn drive(
         Ok(events) => events,
         Err(error) => {
             result.error = Some(error.message);
-            return Ok((result, None));
+            return Ok((result, None, Vec::new()));
         }
     };
     while let Some(item) = events.next().await {
@@ -522,7 +570,7 @@ async fn drive(
                     return Err(EngineError::cancelled());
                 }
                 result.error = Some(engine_error(&error).message);
-                return Ok((result, None));
+                return Ok((result, None, reading.asked));
             }
         }
     }
@@ -530,7 +578,7 @@ async fn drive(
     if stop.is_requested() {
         return Err(EngineError::cancelled());
     }
-    Ok((result, reading.answer))
+    Ok((result, reading.answer, reading.asked))
 }
 
 #[cfg(test)]

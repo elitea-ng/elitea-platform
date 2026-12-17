@@ -1,0 +1,70 @@
+{
+  "_comment": "get_subgraph (#3970) from code:place-order, one hop, at most three nodes. The seed first, then its neighbours by hop, then degree (most edges first), then id: code:checkout-service (2 edges) and code:payment-client (2 edges) before code:order-model (1 edge), which the cap cuts. Only the two edges between returned nodes, in relation-list order, in the native engine's edge shape (type, properties).",
+  "tool": "get_subgraph",
+  "params": {
+    "seeds": [
+      "code:place-order"
+    ],
+    "depth": 1,
+    "max_nodes": 3,
+    "output_format": "json"
+  },
+  "expected": {
+    "nodes": [
+      {
+        "id": "code:place-order",
+        "name": "place_order",
+        "type": "function",
+        "layer": "application",
+        "source_toolkit": "code",
+        "file_path": "src/checkout/service.py"
+      },
+      {
+        "id": "code:checkout-service",
+        "name": "CheckoutService",
+        "type": "class",
+        "layer": "application",
+        "source_toolkit": "code",
+        "file_path": "src/checkout/service.py"
+      },
+      {
+        "id": "code:payment-client",
+        "name": "PaymentClient",
+        "type": "class",
+        "layer": "infrastructure",
+        "source_toolkit": "code",
+        "file_path": "src/payments/client.py"
+      }
+    ],
+    "edges": [
+      {
+        "source": "code:checkout-service",
+        "target": "code:place-order",
+        "type": "defines",
+        "properties": {}
+      },
+      {
+        "source": "code:place-order",
+        "target": "code:payment-client",
+        "type": "calls",
+        "properties": {}
+      }
+    ],
+    "hops": {
+      "code:place-order": 0,
+      "code:checkout-service": 1,
+      "code:payment-client": 1
+    },
+    "seeds": [
+      "code:place-order"
+    ],
+    "dropped_seeds": [],
+    "missing": [],
+    "max_nodes": 3,
+    "truncated": true,
+    "reachable_total": 4,
+    "total_nodes": 3,
+    "total_edges": 2,
+    "revision": 0
+  }
+}

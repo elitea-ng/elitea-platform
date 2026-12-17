@@ -156,6 +156,10 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
             "question": "How are refunds handled?",
             "llm_model": "chat-model",
             "entity_types": "class, service",
+            "history": [
+                {"role": "user", "content": "What handles payments?"},
+                {"role": "assistant", "content": "The payment gateway."}
+            ],
             "llm_settings": {"api_base": format!("http://127.0.0.1:{port}/llm/v1"), "api_key": "callback-bearer", "organization": "7"},
             "output_format": "json"
         }
@@ -182,6 +186,9 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
         result["citations"],
         json!([{"source_toolkit": "repo", "file_path": "docs/refunds.md"}, {"entity_name": "RefundService"}])
     );
+    // #3970: the cited entity by id, and the run's wall time.
+    assert_eq!(result["entities"], json!(["r1"]));
+    assert!(result["duration_ms"].is_u64(), "{result}");
 
     let platform = platform.calls();
     assert_eq!(platform.len(), 1);
@@ -206,6 +213,27 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
         "{system}"
     );
     assert!(system.contains("Entity types: class, service"));
+    // #3970: the earlier turns reach the model ahead of the question.
+    let conversation: Vec<(&str, &str)> = first["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .skip(1)
+        .map(|m| {
+            (
+                m["role"].as_str().unwrap_or_default(),
+                m["content"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        conversation,
+        [
+            ("user", "What handles payments?"),
+            ("assistant", "The payment gateway."),
+            ("user", "How are refunds handled?"),
+        ]
+    );
     let offered: Vec<&str> = first["tools"]
         .as_array()
         .into_iter()

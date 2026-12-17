@@ -6,10 +6,12 @@
 pub mod admin_tools;
 pub mod community_tools;
 pub mod inventory_tools;
+pub mod paging;
 pub mod pattern;
 pub mod query;
 pub mod search_tools;
 pub mod semantic;
+pub mod subgraph;
 pub mod view;
 
 use crate::store::{GraphKey, GraphStore};

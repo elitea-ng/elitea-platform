@@ -316,3 +316,56 @@ func TestAGrantReadsAtMostTheCapOfSourceToolkits(t *testing.T) {
 		t.Fatalf("granted %d sources, want the first 64", got)
 	}
 }
+
+// catalogueMinter is a minter whose carried catalogue has one model.
+type catalogueMinter struct{ fakeMinter }
+
+func (catalogueMinter) ModelReasoning(context.Context, int64, string) (material.Reasoning, error) {
+	return material.Reasoning{}, nil
+}
+
+func (catalogueMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+	return model == "chosen", nil
+}
+
+// #3970: investigate's recorded grant settles the model as every rewrite
+// does — the configured one without a tool argument, the chosen one when the
+// catalogue has it — and a refused model records no grant.
+func TestTheInvestigateGrantSettlesTheChosenModel(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tool      string
+		wantModel string
+		wantErr   error
+	}{
+		"configured": {tool: `{}`, wantModel: "toolkit-model"},
+		"chosen":     {tool: `{"llm_model":"chosen"}`, wantModel: "chosen"},
+		"refused":    {tool: `{"llm_model":"other"}`, wantErr: material.ErrModelNotAvailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			grants := &recordingGrants{}
+			rewriter := material.SourceRewriter{
+				Provider: "inventory", Minter: catalogueMinter{}, CallbackBase: "http://cb", Lifetime: time.Minute,
+				OwnerField: "application_id", Grants: grants,
+				Expander: material.Expander{
+					Toolkits: &countingToolkits{}, SourcesField: "sources", Allowed: []string{"github"},
+					Kinds: map[string]material.Kind{"github": {}},
+				},
+			}
+			rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
+			body := `{"configuration":{"application_id":101,"parameters":{"llm_model":"toolkit-model"}},"parameters":` + tc.tool + `}`
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 42, 11)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || grants.grant.TokenUUID != "" {
+					t.Fatalf("err = %v, grant %+v; want %v and no grant", err, grants.grant, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(rewritten), `"model_name":"`+tc.wantModel+`"`) {
+				t.Fatalf("llm_settings does not name %s: %s", tc.wantModel, rewritten)
+			}
+		})
+	}
+}
