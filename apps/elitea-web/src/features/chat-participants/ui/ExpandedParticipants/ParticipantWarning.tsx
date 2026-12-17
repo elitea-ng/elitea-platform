@@ -25,6 +25,8 @@ export interface ParticipantWarningProps {
   isPublishedAgentGone?: boolean;
   isVersionUnavailable?: boolean;
   hasMisconfigurationErrors?: boolean;
+  /** #4029: why it is misconfigured; replaces the generic sentence before "Check the …". */
+  misconfigurationReason?: string;
   shouldDisableThisItem?: boolean;
   mcpIsDisconnected?: boolean;
   someToolsAreUnavailable?: boolean;
@@ -154,12 +156,13 @@ function resolveConfigIssues(
   participant: Record<string, unknown> | undefined,
   isToolkitParticipant: boolean | undefined,
   handleEditClick: ((event: React.MouseEvent) => void) | undefined,
+  reason?: string,
 ): ReactNode {
   if (handleEditClick) {
     const typeText = getParticipantTypeText(participant, isToolkitParticipant);
     return (
       <>
-        {t('chat-participants.warning.misconfiguredPrefix', 'Misconfiguration errors found. ')}
+        {reason === undefined ? t('chat-participants.warning.misconfiguredPrefix', 'Misconfiguration errors found. ') : `${reason} `}
         <Typography component="span" sx={{ cursor: 'pointer', color: 'primary.main', textDecoration: 'underline' }} onClick={handleEditClick}>
           {t('chat-participants.warning.checkThe', `Check the ${typeText}`, { type: typeText })}
         </Typography>
@@ -167,7 +170,7 @@ function resolveConfigIssues(
       </>
     );
   }
-  return t('chat-participants.warning.misconfigured', 'Misconfiguration errors found.');
+  return reason ?? t('chat-participants.warning.misconfigured', 'Misconfiguration errors found.');
 }
 
 function resolveToolsUnavailable(): ReactNode {
@@ -225,6 +228,7 @@ function getWarningText(props: ParticipantWarningProps): ReactNode {
     spOAuthLoggedOut,
     spConfig,
     hasMisconfigurationErrors,
+    misconfigurationReason,
     someToolsAreUnavailable,
     blockedToolkitNames,
     shouldDisableThisItem,
@@ -237,7 +241,7 @@ function getWarningText(props: ParticipantWarningProps): ReactNode {
   if (isSkippedContainer) return resolveSkippedContainer();
   if (isPublishedAgentGone) return resolvePublishedAgentGone();
   if (isVersionUnavailable) return resolveVersionUnavailable();
-  if (hasMisconfigurationErrors) return resolveConfigIssues(participant, isToolkitParticipant, handleEditClick);
+  if (hasMisconfigurationErrors) return resolveConfigIssues(participant, isToolkitParticipant, handleEditClick, misconfigurationReason);
   if (shouldDisableThisItem) return resolveCannotBeAdded(participant);
 
   // MCP checks — extract combined condition to avoid && in if

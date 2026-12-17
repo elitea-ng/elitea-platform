@@ -66,6 +66,9 @@ pub enum FrozenToolKind {
 /// `Clone` implementation and cannot outlive the admitted request.
 pub struct FrozenToolSnapshot<'a> {
     references: Vec<FrozenToolReference<'a>>,
+    /// Toolkits Main froze as left out (#4028, `unavailable_reason`): never
+    /// materialized, only named on the run's notice.
+    left_out: Vec<FrozenToolReference<'a>>,
 }
 
 /// Frozen references after whole-toolkit deployment policy is applied.
@@ -74,6 +77,7 @@ pub struct FrozenToolSnapshot<'a> {
 /// when concrete ADK tool identities exist.
 pub struct AdmittedToolSnapshot<'a> {
     references: Vec<FrozenToolReference<'a>>,
+    left_out: Vec<FrozenToolReference<'a>>,
 }
 
 impl<'a> FrozenToolSnapshot<'a> {
@@ -81,12 +85,18 @@ impl<'a> FrozenToolSnapshot<'a> {
     /// Nested applications are a separate external capability and cannot be
     /// smuggled through the direct toolkit command.
     pub fn from_toolkit(toolkit: &'a Value) -> Result<Self, FrozenToolSnapshotError> {
+        // A direct run names one toolkit to run: Main never sends one it
+        // left out, and there is nothing to run without it.
+        if left_out_reason(toolkit)?.is_some() {
+            return Err(invalid_input());
+        }
         let reference = parse_reference(toolkit)?;
         if reference.kind() == FrozenToolKind::Application {
             return Err(invalid_input());
         }
         Ok(Self {
             references: vec![reference],
+            left_out: Vec::new(),
         })
     }
 
@@ -98,24 +108,7 @@ impl<'a> FrozenToolSnapshot<'a> {
     pub fn from_request(
         request: &'a AgentExecutionRequest,
     ) -> Result<Self, FrozenToolSnapshotError> {
-        let source = authoritative_tools(request)?;
-        if source.len() > MAX_FROZEN_TOOL_REFERENCES {
-            return Err(resource_exhausted());
-        }
-
-        let mut toolkit_ids = HashSet::with_capacity(source.len());
-        let mut references = Vec::with_capacity(source.len());
-        for value in source {
-            let reference = parse_reference(value)?;
-            if reference
-                .tool_id()
-                .is_some_and(|tool_id| !toolkit_ids.insert(tool_id))
-            {
-                continue;
-            }
-            references.push(reference);
-        }
-        Ok(Self { references })
+        Self::from_values(authoritative_tools(request)?)
     }
 
     /// Validate a nested application's already-frozen tool list.
@@ -126,22 +119,40 @@ impl<'a> FrozenToolSnapshot<'a> {
             .get("tools")
             .and_then(Value::as_array)
             .ok_or_else(invalid_input)?;
+        Self::from_values(source)
+    }
+
+    /// Parse a frozen tool list: the first entry of a toolkit id wins, and an
+    /// entry Main marked as left out is kept apart from the ones to build.
+    fn from_values(source: &'a [Value]) -> Result<Self, FrozenToolSnapshotError> {
         if source.len() > MAX_FROZEN_TOOL_REFERENCES {
             return Err(resource_exhausted());
         }
         let mut toolkit_ids = HashSet::with_capacity(source.len());
         let mut references = Vec::with_capacity(source.len());
+        let mut left_out = Vec::new();
         for value in source {
+            let marked = left_out_reason(value)?.is_some();
             let reference = parse_reference(value)?;
+            if marked && reference.kind() == FrozenToolKind::Application {
+                return Err(invalid_input());
+            }
             if reference
                 .tool_id()
                 .is_some_and(|tool_id| !toolkit_ids.insert(tool_id))
             {
                 continue;
             }
-            references.push(reference);
+            if marked {
+                left_out.push(reference);
+            } else {
+                references.push(reference);
+            }
         }
-        Ok(Self { references })
+        Ok(Self {
+            references,
+            left_out,
+        })
     }
 
     #[must_use]
@@ -157,11 +168,15 @@ impl<'a> FrozenToolSnapshot<'a> {
     /// Remove blocked toolkit families before credentials or clients exist.
     #[must_use]
     pub fn apply_policy(mut self, policy: &ToolAdmissionPolicy) -> AdmittedToolSnapshot<'a> {
-        self.references.retain(|reference| {
+        let allowed = |reference: &FrozenToolReference<'_>| {
             policy.toolkit_decision(reference.tool_type()) == ToolAdmissionDecision::Allowed
-        });
+        };
+        self.references.retain(allowed);
+        // A blocked family is not named either: it was never offered.
+        self.left_out.retain(allowed);
         AdmittedToolSnapshot {
             references: self.references,
+            left_out: self.left_out,
         }
     }
 
@@ -185,6 +200,13 @@ impl<'a> AdmittedToolSnapshot<'a> {
         self.references.iter()
     }
 
+    /// The toolkits Main left out of the run (#4028): their credential was
+    /// deleted or is not shared with the person running it. They are never
+    /// built; the materializer names them on the run's notice.
+    pub fn left_out(&self) -> impl ExactSizeIterator<Item = &FrozenToolReference<'a>> {
+        self.left_out.iter()
+    }
+
     /// Retain only the toolkits the run principal may use (ADR-0044
     /// Amendment 1, `own ∩ P` at the root): a toolkit row the principal may
     /// not use, or whose credential reference it may not use, never reaches
@@ -197,6 +219,9 @@ impl<'a> AdmittedToolSnapshot<'a> {
             reference.kind() == FrozenToolKind::Application
                 || principal.admits_reference(reference.tool_id(), reference.settings())
         });
+        self.left_out.retain(|reference| {
+            principal.admits_reference(reference.tool_id(), reference.settings())
+        });
         self
     }
 
@@ -208,6 +233,8 @@ impl<'a> AdmittedToolSnapshot<'a> {
     #[must_use]
     pub fn retain_toolkit_names(mut self, aliases: &std::collections::BTreeSet<String>) -> Self {
         self.references
+            .retain(|reference| aliases.contains(reference.toolkit_name()));
+        self.left_out
             .retain(|reference| aliases.contains(reference.toolkit_name()));
         self
     }
@@ -364,6 +391,33 @@ fn authoritative_tools(
             }
             Ok(&request.payload.tools)
         }
+    }
+}
+
+/// The frozen-entry key Main writes on a toolkit it left out (#4028); keep it
+/// aligned with elitea-main's `agentexecution.FrozenToolkitUnavailableReasonKey`.
+const UNAVAILABLE_REASON_KEY: &str = "unavailable_reason";
+
+/// Why Main left a frozen toolkit out of the run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FrozenLeftOutReason {
+    /// The toolkit's credential was deleted or is not shared with the
+    /// person running the turn.
+    CredentialUnavailable,
+}
+
+/// The reason Main marked a frozen entry with, if any. An unknown reason
+/// fails closed: Main and the worker ship together.
+fn left_out_reason(value: &Value) -> Result<Option<FrozenLeftOutReason>, FrozenToolSnapshotError> {
+    match value
+        .as_object()
+        .and_then(|tool| tool.get(UNAVAILABLE_REASON_KEY))
+    {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(reason)) if reason == "credential_unavailable" => {
+            Ok(Some(FrozenLeftOutReason::CredentialUnavailable))
+        }
+        Some(_) => Err(invalid_input()),
     }
 }
 

@@ -55,6 +55,8 @@ export interface AttentionCardProps extends CardBaseProps {
   leadSlot?: React.ReactNode;
   /** #3982: the type catalogue's reason the agent worker will skip this toolkit. */
   unavailableToolkitReason?: string | undefined;
+  /** #4029: why the participant is misconfigured (a toolkit whose credential is gone). */
+  misconfigurationReason?: string | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -135,6 +137,7 @@ export function renderAttentionCard({
   handleEditClick, isToolkitParticipant, participant, onEdit, onDelete,
   disabledEdit, showEditButton, hasRemoteMcpLoggedIn, isHovering,
   mcpLoginSlot, mcpLogoutSlot, sharepointLoginSlot, leadSlot, unavailableToolkitReason,
+  misconfigurationReason,
 }: AttentionCardProps): React.ReactElement {
   return (
     <Box
@@ -182,6 +185,7 @@ export function renderAttentionCard({
             isPublishedAgentGone={isPublishedAgentGone}
             isVersionUnavailable={isVersionUnavailable}
             hasMisconfigurationErrors={hasMisconfigurationErrors}
+            misconfigurationReason={misconfigurationReason}
             shouldDisableThisItem={shouldDisableThisItem}
             mcpIsDisconnected={mcpIsDisconnected}
             someToolsAreUnavailable={someToolsAreUnavailable}

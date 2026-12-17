@@ -1,0 +1,132 @@
+/**
+ * #4029: a toolkit participant whose credential was deleted looked exactly
+ * like a working one in the chat's Participants panel. Nothing ever lit the
+ * misconfiguration warning: `getParticipantStatus` answered `EMPTY_STATUS`
+ * for every participant. The toolkit row now says which credential is gone
+ * and links to the toolkit; a toolkit whose credential exists stays plain.
+ *
+ * Served at the network boundary (MSW) as the server serves it: the
+ * toolkit's own record (its settings name the credential by title) and the
+ * project's credential list.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from '@mui/material/styles';
+import { render, screen } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+
+import { server } from '../../../test/setup';
+
+import { ParticipantDetailsProvider } from '../lib/context/ParticipantDetailsContext';
+import { credentialChecks } from '../lib/hooks/useToolkitCredentialIssues';
+
+import { Participants } from './Participants';
+
+const BASE = '/api/v2';
+const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+
+function toolkitRow(id: number, name: string): Record<string, unknown> {
+  return {
+    id: id + 100,
+    entity_name: 'toolkit',
+    entity_meta: { id, project_id: 1, name },
+    entity_settings: { toolkit_type: 'github' },
+    meta: { name },
+  };
+}
+
+function toolkitRecord(id: number, name: string, credentialTitle: string): Record<string, unknown> {
+  return {
+    id,
+    name,
+    type: 'github',
+    settings: { github_configuration: { elitea_title: credentialTitle, private: false }, repository: 'o/r' },
+  };
+}
+
+function serve(credentialTitles: readonly string[]): void {
+  server.use(
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '1', name: 'Reader', personal_project_id: 9 })),
+    http.get(`${BASE}/elitea_core/toolkits/prompt_lib/1`, () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
+    http.get(`${BASE}/elitea_core/tools/prompt_lib/1`, () =>
+      HttpResponse.json({
+        rows: [toolkitRecord(3, 'broken-github', 'qa_gone'), toolkitRecord(4, 'working-github', 'qa_kept')],
+        total: 2,
+      }),
+    ),
+    http.get(`${BASE}/configurations/configurations/1`, () =>
+      HttpResponse.json({
+        items: credentialTitles.map((title, index) => ({ id: index + 1, type: 'github', elitea_title: title })),
+        total: credentialTitles.length,
+        shared: { items: [], total: 0 },
+      }),
+    ),
+  );
+}
+
+function renderPanel(rows: readonly Record<string, unknown>[]): void {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <ParticipantDetailsProvider participants={rows as never}>
+          <Participants participants={rows as never} onEditParticipant={() => {}} />
+        </ParticipantDetailsProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('Participants panel — a toolkit whose credential was deleted (#4029)', () => {
+  beforeEach(() => {
+    configureGeneratedClient({ baseUrl: BASE });
+  });
+
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  it('names the missing credential on the broken toolkit only, with a link to the toolkit', async () => {
+    serve(['qa_kept']);
+    renderPanel([toolkitRow(3, 'broken-github'), toolkitRow(4, 'working-github')]);
+
+    expect(await screen.findByText(/Credential qa_gone is not found\./)).toBeInTheDocument();
+    expect(screen.getByText(/Check the toolkit/)).toBeInTheDocument();
+    expect(screen.queryByText(/Credential qa_kept is not found/)).not.toBeInTheDocument();
+  });
+
+  it('shows no warning once the credential exists', async () => {
+    serve(['qa_kept', 'qa_gone']);
+    renderPanel([toolkitRow(3, 'broken-github')]);
+
+    expect(await screen.findByText('broken-github')).toBeInTheDocument();
+    // Let the credential read settle before asserting the absence.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(screen.queryByText(/is not found/)).not.toBeInTheDocument();
+  });
+});
+
+describe('credentialChecks', () => {
+  const participant = (settings: unknown, entityName = 'toolkit') => ({
+    key: 'toolkit::3::1',
+    projectId: '1',
+    details: { settings } as Record<string, unknown>,
+    entityName,
+  });
+
+  it('asks the toolkit project for a project credential and the personal project for a private one', () => {
+    expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: false } })], '9')[0]?.lookupProjectId).toBe('1');
+    expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: true } })], '9')[0]?.lookupProjectId).toBe('9');
+  });
+
+  it('checks nothing it cannot ask about: no reference, no personal project, not a toolkit', () => {
+    expect(credentialChecks([participant({ repository: 'o/r' })], '9')).toEqual([]);
+    expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: true } })], undefined)).toEqual([]);
+    expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a' } }, 'application')], '9')).toEqual([]);
+  });
+});

@@ -52,6 +52,8 @@ export interface ParticipantItemProps {
   resolveToolkitIcon?: Parameters<typeof useParticipantEntityIcon>[0]['resolveToolkitIcon'];
   // Status flags from ParticipantDetailsContext
   hasMisconfigurationErrors?: boolean;
+  /** #4029: why it is misconfigured (a toolkit whose credential is gone). */
+  misconfigurationReason?: string;
   someToolsAreUnavailable?: boolean;
   blockedToolkitNames?: string[];
   isPublishedAgentGone?: boolean;
@@ -125,6 +127,7 @@ const ParticipantItem = memo((props: ParticipantItemProps): React.ReactElement |
     mcpLogoutSlot,
     sharepointLoginSlot,
     hasMisconfigurationErrors,
+    misconfigurationReason,
     someToolsAreUnavailable,
     blockedToolkitNames,
     isPublishedAgentGone,
@@ -269,6 +272,7 @@ const ParticipantItem = memo((props: ParticipantItemProps): React.ReactElement |
       handleEditClick, isToolkitParticipant, participant, onEdit, onDelete,
       disabledEdit, showEditButton, hasRemoteMcpLoggedIn, isHovering,
       mcpLoginSlot, mcpLogoutSlot, sharepointLoginSlot, leadSlot, unavailableToolkitReason,
+      misconfigurationReason,
     })
     : renderNormalCard({
       isActive, collapsed, displayName, iconNode, entitySettings, versionName, isBeingEdited,

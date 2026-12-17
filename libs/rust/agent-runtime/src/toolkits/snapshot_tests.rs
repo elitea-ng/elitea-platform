@@ -378,3 +378,63 @@ fn missing_saved_id_requires_the_exact_internal_builder_contract() {
         );
     }
 }
+
+fn left_out_tool(id: u64, tool_type: &str, toolkit_name: &str, reason: &Value) -> Value {
+    json!({
+        "id": id,
+        "type": tool_type,
+        "name": toolkit_name,
+        "toolkit_name": toolkit_name,
+        "settings": {},
+        "unavailable_reason": reason
+    })
+}
+
+/// #4028: a toolkit Main left out for its credential is kept apart from the
+/// references to build, on both chat paths, and named by `left_out`.
+#[test]
+fn a_toolkit_main_left_out_is_kept_apart_from_the_references_to_build() {
+    for kind in [AgentExecutionKind::Adhoc, AgentExecutionKind::Application] {
+        let request = request(
+            kind,
+            vec![
+                configured_tool(19, "artifact", "files"),
+                left_out_tool(20, "github", "broken", &json!("credential_unavailable")),
+            ],
+        );
+        let snapshot = FrozenToolSnapshot::from_request(&request).expect("snapshot");
+        let built = snapshot
+            .iter()
+            .map(FrozenToolReference::toolkit_name)
+            .collect::<Vec<_>>();
+        assert_eq!(built, ["files"]);
+        let admitted = snapshot.apply_policy(
+            &super::policy::ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+                .expect("policy"),
+        );
+        let left_out = admitted
+            .left_out()
+            .map(|reference| (reference.toolkit_name(), reference.tool_type()))
+            .collect::<Vec<_>>();
+        assert_eq!(left_out, [("broken", "github")]);
+    }
+}
+
+#[test]
+fn an_unknown_left_out_reason_or_a_left_out_direct_toolkit_fails_closed() {
+    for reason in [json!("something_else"), json!(true)] {
+        let request = request(
+            AgentExecutionKind::Adhoc,
+            vec![left_out_tool(20, "github", "broken", &reason)],
+        );
+        let Err(error) = FrozenToolSnapshot::from_request(&request) else {
+            panic!("an unknown reason must not be read as no reason");
+        };
+        assert_eq!(error.code(), FrozenToolSnapshotErrorCode::InvalidInput);
+    }
+    let direct = left_out_tool(20, "github", "broken", &json!("credential_unavailable"));
+    let Err(error) = FrozenToolSnapshot::from_toolkit(&direct) else {
+        panic!("a direct run has nothing to run without its toolkit");
+    };
+    assert_eq!(error.code(), FrozenToolSnapshotErrorCode::InvalidInput);
+}
