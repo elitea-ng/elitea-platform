@@ -59,7 +59,10 @@ func TestMarkdownImageSettingsFromValues(t *testing.T) {
 		values Values
 		want   MarkdownImageSettings
 	}{
-		{"never saved", Values{}, MarkdownImageSettings{Mode: MarkdownImagesOpen, Hosts: []string{}}},
+		// Issue 3938: a deployment that never saved the section is allowlist,
+		// like a fresh install, not open.
+		{"never saved", Values{}, MarkdownImageSettings{Mode: MarkdownImagesAllowlist, Hosts: []string{}}},
+		{"hosts with no mode", Values{"hosts": []any{"a.example.com"}}, MarkdownImageSettings{Mode: MarkdownImagesAllowlist, Hosts: []string{"a.example.com"}}},
 		{"open", Values{"mode": "open", "hosts": []any{"a.example.com"}}, MarkdownImageSettings{Mode: MarkdownImagesOpen, Hosts: []string{"a.example.com"}}},
 		{"fresh install", Values{"mode": "allowlist", "hosts": []any{}}, MarkdownImageSettings{Mode: MarkdownImagesAllowlist, Hosts: []string{}}},
 		// A hand-written row that misspells the mode narrows.
@@ -84,7 +87,7 @@ func TestEffectiveMarkdownImageHosts(t *testing.T) {
 	if got := EffectiveMarkdownImageHosts(MarkdownImageSettings{Mode: MarkdownImagesAllowlist}, nil); got == nil || len(got) != 0 {
 		t.Errorf("an empty allowlist answers %#v, want an empty, non-nil list", got)
 	}
-	if got := EffectiveMarkdownImageHosts(DefaultMarkdownImageSettings(), artifacts); len(got) != 0 {
+	if got := EffectiveMarkdownImageHosts(MarkdownImageSettings{Mode: MarkdownImagesOpen, Hosts: []string{"a.example.com"}}, artifacts); len(got) != 0 {
 		t.Errorf("open answers %q, want no host: the list does not apply", got)
 	}
 }
@@ -103,10 +106,13 @@ func TestMarkdownImagesWidened(t *testing.T) {
 		{"replace a host", fresh, map[string]any{"hosts": []any{"b.example.com"}}, true},
 		{"remove a host", fresh, map[string]any{"hosts": []any{}}, false},
 		{"same list", fresh, map[string]any{"mode": "allowlist", "hosts": []any{"A.example.com"}}, false},
-		{"switch on", Values{}, map[string]any{"mode": "allowlist", "hosts": []any{"a.example.com"}}, false},
+		// Issue 3938: never saved is allowlist with no host, so the first
+		// save of a host or of open widens it.
+		{"never saved, keep allowlist with no host", Values{}, map[string]any{"mode": "allowlist", "hosts": []any{}}, false},
+		{"never saved, add a host", Values{}, map[string]any{"mode": "allowlist", "hosts": []any{"a.example.com"}}, true},
 		{"edit an open list", Values{"mode": "open"}, map[string]any{"hosts": []any{"b.example.com"}}, false},
-		// An upgrade has no row: it is open already, so nothing widens.
-		{"open stays open", Values{}, map[string]any{"mode": "open"}, false},
+		{"never saved, switch off", Values{}, map[string]any{"mode": "open"}, true},
+		{"open stays open", Values{"mode": "open"}, map[string]any{"mode": "open"}, false},
 		// Coverage, not text.
 		{"wildcard to a host under it", Values{"mode": "allowlist", "hosts": []any{"*.example.com"}},
 			map[string]any{"hosts": []any{"images.example.com"}}, false},

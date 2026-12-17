@@ -176,7 +176,7 @@ interface ToolkitFormViewProps {
 /** The JSX-only render — every value it reads is already resolved by `useToolkitFormState`/the caller's own prop defaults, so this stays a thin, low-complexity template. */
 function ToolkitFormView({ props, state }: ToolkitFormViewProps): ReactNode {
   const { editToolDetail, onChangeToolDetail, isEditing, isToolDirty, hasNotSavedCredentials, isViewToggleVisible, hideOperationButtons, updateKey, sx, formValues, formInitialValues, onResetForm, isTeamProject, onSave, onSaveSuccess, onSaveError, onConfigurationCreated, projectId } = props;
-  const { isLoading, view, setView, onManualViewChange, isValidSchema, effectiveToolSchema, toolListReadFailed, toolListDiscoveryDisabled, retryToolListRead, hasErrors, configuration, isCreatingConfiguration, isTestingConnection, onCreateConfiguration, onTestConnection, onRevertCredentials, setShowValidation, editField, setToolErrors, ToolComponent, toolComponentProps } = state;
+  const { isLoading, view, setView, onManualViewChange, isValidSchema, effectiveToolSchema, toolListReadFailed, toolListDiscoveryDisabled, toolListErrorMessage, retryToolListRead, hasErrors, configuration, isCreatingConfiguration, isTestingConnection, onCreateConfiguration, onTestConnection, onRevertCredentials, setShowValidation, editField, setToolErrors, ToolComponent, toolComponentProps } = state;
 
   if (isLoading) {
     return (
@@ -196,6 +196,7 @@ function ToolkitFormView({ props, state }: ToolkitFormViewProps): ReactNode {
           onRetry={retryToolListRead}
           testId="toolkit-form-tool-list-error"
           discoveryDisabled={toolListDiscoveryDisabled}
+          {...(toolListErrorMessage === undefined ? {} : { message: toolListErrorMessage })}
         />
       )}
       {showFormViewToggle && (

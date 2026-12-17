@@ -28,7 +28,7 @@ func WithMarkdownImagesLoader(load func(context.Context) (platformconfig.Markdow
 // markdownImages is the mode and the effective host list the platform
 // settings route publishes (ADR-0058 E3.13, issue 2658): the configured
 // hosts plus the artifact hosts in allowlist mode, no host in open mode. A
-// deployment that never saved the section is open. A store that cannot be
+// deployment that never saved the section is allowlist (issue 3938). A store that cannot be
 // read answers allowlist with the artifact hosts only: a database fault never
 // opens the control, and the client still loads images from the deployment's
 // own origin.

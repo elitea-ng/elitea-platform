@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Salvar",
   "features.toolkits.testToolPane.resultJobId": "ID do job:",
   "features.toolkits.testToolPane.resultOk": "A ferramenta foi executada e retornou:",
+  "features.toolkits.testToolPane.clearResult": "Limpar o resultado",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "O resultado era grande demais para ser exibido por inteiro.",
   "features.toolkits.testToolPane.running": "Executando a ferramenta…",
   "pages.admin.platformModels.field.credentialRequired": "Obrigatório. Um modelo sem provedor falha na admissão, então seria listado aqui e servido a ninguém.",

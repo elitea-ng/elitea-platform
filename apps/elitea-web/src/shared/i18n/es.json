@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Guardar",
   "features.toolkits.testToolPane.resultJobId": "ID del trabajo:",
   "features.toolkits.testToolPane.resultOk": "La herramienta se ejecutó y devolvió:",
+  "features.toolkits.testToolPane.clearResult": "Borrar el resultado",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "El resultado era demasiado grande para mostrarse completo.",
   "features.toolkits.testToolPane.running": "Ejecutando la herramienta…",
   "pages.admin.platformModels.field.credentialRequired": "Obligatorio. Un modelo sin proveedor no supera la admisión, por lo que se listaría aquí y no se serviría a nadie.",

@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Speichern",
   "features.toolkits.testToolPane.resultJobId": "Job-ID:",
   "features.toolkits.testToolPane.resultOk": "Das Tool wurde ausgeführt und lieferte:",
+  "features.toolkits.testToolPane.clearResult": "Ergebnis löschen",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "Das Ergebnis war zu groß, um vollständig angezeigt zu werden.",
   "features.toolkits.testToolPane.running": "Tool wird ausgeführt…",
   "pages.admin.platformModels.field.credentialRequired": "Erforderlich. Ein Modell ohne Anbieter besteht die Zulassung nicht, würde hier aufgelistet und niemandem bereitgestellt.",

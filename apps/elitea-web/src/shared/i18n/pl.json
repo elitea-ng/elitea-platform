@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Zapisz",
   "features.toolkits.testToolPane.resultJobId": "ID zadania:",
   "features.toolkits.testToolPane.resultOk": "Narzędzie zostało uruchomione i zwróciło:",
+  "features.toolkits.testToolPane.clearResult": "Wyczyść wynik",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "Wynik był zbyt duży, aby pokazać go w całości.",
   "features.toolkits.testToolPane.running": "Uruchamianie narzędzia…",
   "pages.admin.platformModels.field.credentialRequired": "Wymagane. Model bez dostawcy nie przechodzi dopuszczenia, więc byłby tu wymieniony i nikomu nie obsługiwany.",

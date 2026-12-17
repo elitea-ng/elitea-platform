@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Enregistrer",
   "features.toolkits.testToolPane.resultJobId": "ID du job :",
   "features.toolkits.testToolPane.resultOk": "L’outil s’est exécuté et a renvoyé :",
+  "features.toolkits.testToolPane.clearResult": "Effacer le résultat",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "Le résultat était trop volumineux pour être affiché en entier.",
   "features.toolkits.testToolPane.running": "Exécution de l’outil…",
   "pages.admin.platformModels.field.credentialRequired": "Obligatoire. Un modèle sans fournisseur échoue à l’admission ; il serait donc listé ici et servi à personne.",

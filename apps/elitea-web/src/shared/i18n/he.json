@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "שמירה",
   "features.toolkits.testToolPane.resultJobId": "מזהה עבודה:",
   "features.toolkits.testToolPane.resultOk": "הכלי רץ והחזיר:",
+  "features.toolkits.testToolPane.clearResult": "ניקוי התוצאה",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} שנ׳)",
   "features.toolkits.testToolPane.resultTruncated": "התוצאה הייתה גדולה מדי להצגה מלאה.",
   "features.toolkits.testToolPane.running": "מריץ את הכלי…",
   "pages.admin.platformModels.field.credentialRequired": "חובה. מודל ללא ספק נכשל בקבלה, ולכן היה רשום כאן ולא מוגש לאיש.",

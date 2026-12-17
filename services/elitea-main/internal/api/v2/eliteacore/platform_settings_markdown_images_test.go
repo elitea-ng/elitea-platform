@@ -34,15 +34,16 @@ func loader(settings platformconfig.MarkdownImageSettings, err error) eliteacore
 
 // TestPlatformSettingsPublishesTheMarkdownImageHostList (ADR-0058 E3.13,
 // issue 2658): the effective list is the configured hosts plus the artifact
-// hosts in allowlist mode; a deployment with no row is open with no host.
+// hosts in allowlist mode; a deployment with no row is allowlist (issue 3938).
 func TestPlatformSettingsPublishesTheMarkdownImageHostList(t *testing.T) {
 	artifacts := eliteacore.WithArtifactImageHosts([]string{"bucket.s3.eu-west-1.amazonaws.com"})
 
-	t.Run("no row is open", func(t *testing.T) {
-		// No store at all: the section was never saved.
+	t.Run("no row is allowlist", func(t *testing.T) {
+		// No store at all: the section was never saved. Issue 3938: this was
+		// open, and outside images loaded on an upgraded deployment.
 		mode, hosts := markdownImagesOf(t, eliteacore.NewHandler(nil, artifacts))
-		if mode != "open" || len(hosts) != 0 {
-			t.Fatalf("mode %v hosts %v, want open and no host", mode, hosts)
+		if mode != "allowlist" || !reflect.DeepEqual(hosts, []any{"bucket.s3.eu-west-1.amazonaws.com"}) {
+			t.Fatalf("mode %v hosts %v, want allowlist with the artifact hosts only", mode, hosts)
 		}
 	})
 

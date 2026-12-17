@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "حفظ",
   "features.toolkits.testToolPane.resultJobId": "معرّف المهمة:",
   "features.toolkits.testToolPane.resultOk": "عملت الأداة وأرجعت:",
+  "features.toolkits.testToolPane.clearResult": "مسح النتيجة",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} ث)",
   "features.toolkits.testToolPane.resultTruncated": "كانت النتيجة أكبر من أن تُعرض كاملة.",
   "features.toolkits.testToolPane.running": "جارٍ تشغيل الأداة…",
   "pages.admin.platformModels.field.credentialRequired": "مطلوب. النموذج بلا مزوّد يفشل في القبول، لذلك سيُدرج هنا ولا يُخدَّم لأحد.",

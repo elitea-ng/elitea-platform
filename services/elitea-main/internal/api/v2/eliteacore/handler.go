@@ -5597,16 +5597,12 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 		}
 		// The stated cause is the remote server's, not this service's, so it is
 		// reported as a failed discovery rather than a fault here. The web
-		// client renders `error` directly. A retired `/sse` endpoint gets an
-		// actionable message naming the `/mcp` replacement (#6688).
-		message := "MCP tool discovery failed"
-		var retired *mcpregistry.RetiredSSEEndpoint
-		if errors.As(err, &retired) {
-			message = retired.Message()
-		}
+		// client renders `error` directly, so it names what to fix: a host
+		// that does not resolve, a refused connection, a wrong path, a retired
+		// `/sse` endpoint (#6688; issue 3954).
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":    false,
-			"error":      message,
+			"error":      mcpDiscoveryFailureMessage(err, timeout),
 			"server_url": endpoint.String(),
 		})
 		return

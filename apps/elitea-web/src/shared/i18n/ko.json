@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "저장",
   "features.toolkits.testToolPane.resultJobId": "작업 ID:",
   "features.toolkits.testToolPane.resultOk": "도구가 실행되어 다음을 반환했습니다:",
+  "features.toolkits.testToolPane.clearResult": "결과 지우기",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}}초)",
   "features.toolkits.testToolPane.resultTruncated": "결과가 너무 커서 전체를 표시할 수 없습니다.",
   "features.toolkits.testToolPane.running": "도구를 실행하는 중…",
   "pages.admin.platformModels.field.credentialRequired": "필수입니다. 공급자가 없는 모델은 승인에 실패하므로 여기에 나열되지만 누구에게도 제공되지 않습니다.",

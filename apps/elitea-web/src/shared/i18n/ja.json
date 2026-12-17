@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "保存",
   "features.toolkits.testToolPane.resultJobId": "ジョブ ID:",
   "features.toolkits.testToolPane.resultOk": "ツールが実行され、次の結果が返されました:",
+  "features.toolkits.testToolPane.clearResult": "結果をクリア",
+  "features.toolkits.testToolPane.runSummary": "{{tool}}（{{seconds}} 秒）",
   "features.toolkits.testToolPane.resultTruncated": "結果が大きすぎて全体を表示できませんでした。",
   "features.toolkits.testToolPane.running": "ツールを実行中…",
   "pages.admin.platformModels.field.credentialRequired": "必須です。プロバイダーのないモデルは受け入れに失敗するため、ここに一覧表示されても誰にも提供されません。",

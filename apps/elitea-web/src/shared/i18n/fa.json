@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "ذخیره",
   "features.toolkits.testToolPane.resultJobId": "شناسه کار:",
   "features.toolkits.testToolPane.resultOk": "ابزار اجرا شد و برگرداند:",
+  "features.toolkits.testToolPane.clearResult": "پاک کردن نتیجه",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} ثانیه)",
   "features.toolkits.testToolPane.resultTruncated": "نتیجه برای نمایش کامل بیش از حد بزرگ بود.",
   "features.toolkits.testToolPane.running": "در حال اجرای ابزار…",
   "pages.admin.platformModels.field.credentialRequired": "الزامی. مدلی بدون ارائه‌دهنده در پذیرش شکست می‌خورد، بنابراین اینجا فهرست می‌شود و به هیچ‌کس ارائه نمی‌شود.",

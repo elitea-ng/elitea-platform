@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "保存",
   "features.toolkits.testToolPane.resultJobId": "作业 ID：",
   "features.toolkits.testToolPane.resultOk": "该工具已运行并返回：",
+  "features.toolkits.testToolPane.clearResult": "清除结果",
+  "features.toolkits.testToolPane.runSummary": "{{tool}}（{{seconds}} 秒）",
   "features.toolkits.testToolPane.resultTruncated": "结果过大，无法完整显示。",
   "features.toolkits.testToolPane.running": "正在运行工具…",
   "pages.admin.platformModels.field.credentialRequired": "必填。没有提供方的模型无法通过准入，因此会被列在此处，但不会为任何人提供服务。",

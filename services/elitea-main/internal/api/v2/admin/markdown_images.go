@@ -34,8 +34,8 @@ func markdownImagesSection() map[string]any {
 		"description": "Which hosts the web and desktop clients load an image from when an answer or a message " +
 			"shows one in markdown. An image address in model output can carry data out: the browser fetches it " +
 			"with no click. Allowlist loads images only from this deployment's own address, the hosts below and the " +
-			"object store's public host; any other image shows as a link. Open loads images from any host. New " +
-			"installs start with Allowlist and no hosts; an upgraded deployment keeps Open until you change it. " +
+			"object store's public host; any other image shows as a link. Open loads images from any host. A " +
+			"deployment that never saved this section uses Allowlist with no hosts, on a new install and an upgrade alike. " +
 			"The mobile app never loads a remote image from an answer, whatever this says.",
 		"order":          10,
 		"icon":           "image",
@@ -45,7 +45,7 @@ func markdownImagesSection() map[string]any {
 				"key":         platformconfig.KeyMarkdownImagesMode,
 				"type":        "string",
 				"title":       "Mode",
-				"description": "allowlist or open. A deployment that never saved this section is open.",
+				"description": "allowlist or open. A deployment that never saved this section is allowlist.",
 				"section":     section,
 				"default":     string(defaults.Mode),
 				"enum": []string{

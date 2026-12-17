@@ -163,6 +163,18 @@ describe('TestToolSettings', () => {
       expect(screen.queryByLabelText('Tool')).not.toBeInTheDocument();
     });
 
+    // Issue 3954: a refusal with a reason says what to fix, and keeps the retry.
+    it('shows the server’s sentence for a tool list it could not read from the toolkit’s server', async () => {
+      const sentence = "The toolkit's server could not be reached or did not answer, so its tools could not be listed.";
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ ok: false, reason: 'discovery_failed', error: sentence }, { status: 503 })));
+
+      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+
+      expect(await screen.findByText(sentence)).toBeInTheDocument();
+      expect(screen.queryByText('The tool list did not load. Try again.')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
     it('keeps the generic message and the retry when the toolkit schema read fails too', async () => {
       server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ error: 'schemas unavailable' }, { status: 500 })));
       server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ error: 'toolkit discovery unavailable' }, { status: 503 })));

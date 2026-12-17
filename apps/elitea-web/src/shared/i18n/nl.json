@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Opslaan",
   "features.toolkits.testToolPane.resultJobId": "Job-ID:",
   "features.toolkits.testToolPane.resultOk": "De tool is uitgevoerd en gaf terug:",
+  "features.toolkits.testToolPane.clearResult": "Resultaat wissen",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "Het resultaat was te groot om volledig te tonen.",
   "features.toolkits.testToolPane.running": "De tool uitvoeren…",
   "pages.admin.platformModels.field.credentialRequired": "Vereist. Een model zonder provider faalt bij toelating, dus het zou hier worden vermeld en aan niemand geserveerd.",

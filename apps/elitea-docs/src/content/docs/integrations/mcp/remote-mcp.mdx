@@ -23,7 +23,7 @@ Enter the remote server's streamable HTTP endpoint (usually ending in `/mcp`) an
 If the server requires OAuth, Elitea opens an authorization dialog — automatically, either now or the first time an agent tries to call one of its tools. Servers that support Dynamic Client Registration need nothing from you beyond clicking **Authorize**; a server that doesn't asks for a **Client ID** and **Client Secret** first. The flow uses PKCE or OIDC depending on what the server advertises, and you can choose to remember the credentials for the session.
 </Step>
 <Step title="Sync tools">
-Once authorized, Elitea calls the remote server's `tools/list` and shows the tools it offers. Attach the toolkit to an agent or pipeline the same way as any other toolkit.
+Once authorized, Elitea calls the remote server's `tools/list` and shows the tools it offers. Attach the toolkit to an agent or pipeline the same way as any other toolkit. A saved Remote MCP lists its tools when you open its page; select **Load Tools** to read them again.
 </Step>
 </Steps>
 
@@ -37,6 +37,19 @@ Remote MCP is a built-in Elitea type, not part of the toolkit catalogue. The wor
 
 <Note>
 The deprecated HTTP+SSE transport is not supported. A URL ending in `/sse` that the server refuses (many providers have retired these endpoints) fails with a message naming the endpoint and suggesting its `/mcp` replacement; point the toolkit at that `/mcp` URL instead.
+</Note>
+
+<Note>
+When the tools cannot be loaded, the message says what to check:
+
+- **The host name could not be reached**: the name does not resolve, or it resolves only to an address this deployment does not connect to (a private or internal address). Check the host name in the URL.
+- **The server refused the connection**: nothing listens on that port. Check the port and that the server is running.
+- **The secure connection failed**: the server's TLS certificate is not trusted or does not match the host name.
+- **The server did not answer within N seconds**: the server is slow or unreachable; check it, or raise **Timeout**.
+- **HTTP 404**: there is no MCP endpoint at that path; it usually ends in `/mcp`. Other HTTP statuses are named too, for example 403 for refused credentials.
+- **This MCP has no server URL**: add the URL and save.
+
+When the page reads the tool list of a saved MCP and the MCP's server cannot be reached, the banner above the form and the **Test Settings** tool picker show the same kind of sentence, with **Retry**.
 </Note>
 
 <Note>

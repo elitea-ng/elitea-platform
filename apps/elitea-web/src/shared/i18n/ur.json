@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "محفوظ کریں",
   "features.toolkits.testToolPane.resultJobId": "جاب ID:",
   "features.toolkits.testToolPane.resultOk": "ٹول چلا اور واپس کیا:",
+  "features.toolkits.testToolPane.clearResult": "نتیجہ صاف کریں",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} سیکنڈ)",
   "features.toolkits.testToolPane.resultTruncated": "نتیجہ مکمل دکھانے کے لیے بہت بڑا تھا۔",
   "features.toolkits.testToolPane.running": "ٹول چل رہا ہے…",
   "pages.admin.platformModels.field.credentialRequired": "ضروری۔ بغیر فراہم کنندہ کا ماڈل داخلے میں ناکام ہوتا ہے، اس لیے وہ یہاں درج ہوگا اور کسی کو فراہم نہیں کیا جائے گا۔",

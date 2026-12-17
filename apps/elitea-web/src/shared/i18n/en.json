@@ -4225,6 +4225,8 @@
   "widgets.contextBudget.edit.save": "Save",
   "features.toolkits.testToolPane.resultJobId": "Job id:",
   "features.toolkits.testToolPane.resultOk": "The tool ran and returned:",
+  "features.toolkits.testToolPane.clearResult": "Clear the result",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "The result was too large to show in full.",
   "features.toolkits.testToolPane.running": "Running the tool…",
   "pages.admin.platformModels.field.credentialRequired": "Required. A model with no provider fails admission, so it would be listed here and served to nobody.",

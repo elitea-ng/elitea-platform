@@ -41,9 +41,11 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
+	toolkitdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 )
 
 // UseCase is the seam both handlers hold. A nil one means this deployment
@@ -312,6 +314,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, status, body)
 		return
 	}
+	if status, reason, sentence, refused := discoveryRefusal(err); refused {
+		writeJSON(w, status, map[string]any{"ok": false, "reason": reason, "error": sentence})
+		return
+	}
 	var pending *toolkitcalltoolapp.PendingRun
 	if refusal, refused := executionapp.AsDispatchRefusal(err); refused {
 		// Main refused to prepare the command (a worker egress allowlist
@@ -365,6 +371,61 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
 			faults.Unexpected(err), httperr.KeepOKFalse())
 	}
+}
+
+// Reasons a tool list is not answered (issue 3954).
+const (
+	ReasonMCPURLMissing         = "mcp_url_missing"
+	ReasonDiscoveryFailed       = "discovery_failed"
+	ReasonDiscoveryTimeout      = "discovery_timeout"
+	ReasonInvalidToolkitSetting = "invalid_toolkit_settings"
+	ReasonDiscoveryBusy         = "discovery_busy"
+)
+
+// discoveryRefusal classifies a tool-list read that failed for a stated
+// reason (issue 3954). The page that opens a toolkit reads its tool list
+// without a click, and a 500 with "the tool list did not load" told the
+// person neither what was wrong nor what to fix. A worker failure whose code
+// is a statement about the toolkit's server or settings gets its own status
+// and a sentence that says what to check; an internal or unknown failure
+// stays a 500 with the support reference. Every status here is one the
+// published contract already lists for the route (403, 422, 503), so no
+// client meets a status it does not expect.
+func discoveryRefusal(err error) (status int, reason, sentence string, ok bool) {
+	if errors.Is(err, toolkitdiscoveryapp.ErrMCPURLMissing) {
+		return http.StatusUnprocessableEntity, ReasonMCPURLMissing,
+			"This MCP has no server URL, so its tools cannot be listed. Add the URL in the configuration and save.", true
+	}
+	var failure *toolkitdiscoveryapp.RuntimeFailure
+	if !errors.As(err, &failure) {
+		return 0, "", "", false
+	}
+	switch failure.Code {
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE:
+		return http.StatusServiceUnavailable, ReasonDiscoveryFailed,
+			"The toolkit's server could not be reached or did not answer, so its tools could not be listed. " +
+				"Check the server URL and that the server is running, then try again.", true
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEADLINE_EXCEEDED:
+		return http.StatusServiceUnavailable, ReasonDiscoveryTimeout,
+			"The toolkit's server did not answer in time, so its tools could not be listed. Try again; " +
+				"if it persists, check that the server is running.", true
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INVALID_INPUT:
+		return http.StatusUnprocessableEntity, ReasonInvalidToolkitSetting,
+			"The toolkit's saved settings could not be used to list its tools. Check the settings " +
+				"(for an MCP, the server URL) and save the toolkit again.", true
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_AUTHENTICATION_FAILED,
+		runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_AUTHORIZATION_FAILED:
+		return http.StatusForbidden, ReasonAuthorizationFailed,
+			"The toolkit's tools could not be listed because its credentials were refused. Check the " +
+				"toolkit's credentials or log in again; if it persists, ask an administrator.", true
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_UNSUPPORTED_CAPABILITY:
+		return http.StatusUnprocessableEntity, ReasonUnsupportedTool,
+			"This deployment's worker cannot list the tools of this toolkit.", true
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_RESOURCE_EXHAUSTED:
+		return http.StatusServiceUnavailable, ReasonDiscoveryBusy,
+			"The platform is busy and could not list this toolkit's tools. Try again in a moment.", true
+	}
+	return 0, "", "", false
 }
 
 // WriteUnavailable is the answer where no runtime is composed. The body is

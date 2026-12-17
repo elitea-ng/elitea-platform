@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Salva",
   "features.toolkits.testToolPane.resultJobId": "ID del job:",
   "features.toolkits.testToolPane.resultOk": "Lo strumento è stato eseguito e ha restituito:",
+  "features.toolkits.testToolPane.clearResult": "Cancella il risultato",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} s)",
   "features.toolkits.testToolPane.resultTruncated": "Il risultato era troppo grande per essere mostrato per intero.",
   "features.toolkits.testToolPane.running": "Esecuzione dello strumento…",
   "pages.admin.platformModels.field.credentialRequired": "Obbligatorio. Un modello senza provider non supera l’ammissione, quindi sarebbe elencato qui e servito a nessuno.",

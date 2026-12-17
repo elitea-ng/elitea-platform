@@ -83,6 +83,20 @@ async function fetchBody<T>(url: string, options?: RequestInit): Promise<T> {
  */
 const TOOLKIT_DISCOVERY_DISABLED_ERROR = 'toolkit discovery unavailable';
 
+/**
+ * The server's sentence for a tool-list read it refused for a stated reason
+ * (issue 3954): the toolkit's server could not be reached, did not answer in
+ * time, the MCP has no URL. Such a body carries a `reason` beside `error`; a
+ * 500 carries neither and keeps the generic "did not load" sentence.
+ */
+function discoveryErrorMessage(error: unknown): string | undefined {
+  if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http') return undefined;
+  const { body } = error.failure;
+  if (typeof body !== 'object' || body === null) return undefined;
+  const { reason, error: sentence } = body as { readonly reason?: unknown; readonly error?: unknown };
+  return typeof reason === 'string' && typeof sentence === 'string' && sentence !== '' ? sentence : undefined;
+}
+
 function isToolkitDiscoveryDisabled(error: unknown): boolean {
   if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http' || error.failure.status !== 503) return false;
   const { body } = error.failure;
@@ -143,6 +157,8 @@ export interface UseToolkitToolsResult {
   readonly isError: boolean;
   /** The read failed because this deployment turned tool discovery off. Retrying cannot help, so show it without a retry. */
   readonly isDiscoveryDisabled: boolean;
+  /** The server's own sentence for a read it refused for a stated reason (issue 3954); `undefined` otherwise. */
+  readonly errorMessage: string | undefined;
   /** The read ran, succeeded, and the toolkit offers no tools. Distinct from `isError`. */
   readonly isEmpty: boolean;
   readonly refetch: () => void;
@@ -211,6 +227,7 @@ export function useToolkitTools(params: UseToolkitToolsParams): UseToolkitToolsR
     isFetching: query.isFetching,
     isError: query.isError,
     isDiscoveryDisabled: isToolkitDiscoveryDisabled(query.error),
+    errorMessage: discoveryErrorMessage(query.error),
     isEmpty: discoveryIsEmpty(query.isSuccess, tools, query.data),
     refetch,
   };

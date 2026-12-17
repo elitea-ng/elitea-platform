@@ -1,0 +1,40 @@
+# Toolkit tool lists and MCP Load Tools: failures say why (#3954)
+
+**What changed.**
+
+- `GET /api/v2/elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id}`
+  answered `500` for every discovery the worker settled as failed. It now
+  answers a status and a `reason` that say what failed, with `error` as a
+  sentence for the person reading it:
+
+  | Status | `reason` | When |
+  | --- | --- | --- |
+  | 422 | `mcp_url_missing` | A Remote MCP (`mcp`) whose saved settings have no server URL. No worker job is started. |
+  | 503 | `discovery_failed` | The toolkit's server could not be reached or did not answer. |
+  | 503 | `discovery_timeout` | The discovery ran out of time. |
+  | 422 | `invalid_toolkit_settings` | The worker refused the saved settings. |
+  | 403 | `authorization_failed` | The toolkit's credentials were refused. |
+  | 422 | `unsupported_tool` | This deployment's worker cannot list the toolkit's tools. |
+  | 503 | `discovery_busy` | The platform had no capacity for the run. |
+
+  The body keeps `ok: false`. An internal or unrecognised failure is still a
+  `500` with a support reference. Every status above was already listed for
+  the route in the published contract.
+
+- `POST /api/v2/elitea_core/mcp_sync_tools/prompt_lib/{project_id}` (**Load
+  Tools**) still answers `200` with `success: false` on a failed discovery,
+  but `error` now names the cause instead of always saying `MCP tool discovery
+  failed`: a host name that does not resolve or is not a permitted
+  destination (one sentence for both, so the answer reveals nothing about
+  internal names), a refused connection, a TLS certificate that is not
+  trusted, no answer within the timeout, or the HTTP status the MCP server
+  answered (for example 404 for a wrong path). A cause the server cannot name
+  keeps the old sentence. The cause's own text is never relayed.
+
+**Who is affected.** A client that matched the exact `500` of
+`toolkit_available_tools`, or the exact `MCP tool discovery failed` string,
+sees the new statuses and sentences. The web, desktop and mobile apps need no
+change: the web and desktop apps show the sentence in the tool-list banner,
+and the mobile app treats 403, 422 and 503 as "no tool list" as before.
+
+No migration, configuration or contract version change.

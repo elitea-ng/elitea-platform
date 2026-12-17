@@ -72,3 +72,27 @@ describe('useToolkitTools discovery-off classification', () => {
     expect(result.current.isDiscoveryDisabled).toBe(false);
   });
 });
+
+// Issue 3954: a read the server refused for a stated reason carries its
+// sentence, so the picker says what to fix instead of "did not load".
+describe('useToolkitTools discovery failure sentence', () => {
+  it('carries the sentence of a reasoned refusal', async () => {
+    const sentence = "The toolkit's server could not be reached or did not answer, so its tools could not be listed.";
+    server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, reason: 'discovery_failed', error: sentence }, { status: 503 })));
+
+    const { result } = renderTools();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.errorMessage).toBe(sentence);
+    expect(result.current.isDiscoveryDisabled).toBe(false);
+  });
+
+  it('carries no sentence for a server fault, which names no reason', async () => {
+    server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, error: 'Something went wrong.', support_ref: 'sr-1' }, { status: 500 })));
+
+    const { result } = renderTools();
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.errorMessage).toBeUndefined();
+  });
+});

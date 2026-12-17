@@ -206,14 +206,16 @@ func TestMarkdownImagesDefaultIsWrittenOnAFreshInstallOnly(t *testing.T) {
 			if got := markdownImagesRows(t, pool); !slices.Equal(got, tc.want) {
 				t.Fatalf("rows = %q, want %q", got, tc.want)
 			}
-			// What Main applies: allowlist only on the fresh install.
+			// What Main applies: allowlist with no host whether or not the
+			// migration wrote the rows (issue 3938: a deployment that never
+			// saved the section is allowlist too). Only a saved open opens.
 			settings, err := platformconfig.LoadMarkdownImageSettings(ctx, pool)
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantMode := platformconfig.MarkdownImagesOpen
-			if tc.name == "fresh database" {
-				wantMode = platformconfig.MarkdownImagesAllowlist
+			wantMode := platformconfig.MarkdownImagesAllowlist
+			if tc.name == "an existing row" {
+				wantMode = platformconfig.MarkdownImagesOpen
 			}
 			if settings.Mode != wantMode || len(settings.Hosts) != 0 {
 				t.Fatalf("settings = %+v, want mode %s and no host", settings, wantMode)

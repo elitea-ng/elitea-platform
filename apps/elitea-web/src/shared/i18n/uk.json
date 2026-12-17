@@ -4044,6 +4044,8 @@
   "widgets.contextBudget.edit.save": "Зберегти",
   "features.toolkits.testToolPane.resultJobId": "ID завдання:",
   "features.toolkits.testToolPane.resultOk": "Інструмент виконався й повернув:",
+  "features.toolkits.testToolPane.clearResult": "Очистити результат",
+  "features.toolkits.testToolPane.runSummary": "{{tool}} ({{seconds}} с)",
   "features.toolkits.testToolPane.resultTruncated": "Результат завеликий для повного показу.",
   "features.toolkits.testToolPane.running": "Запуск інструмента…",
   "pages.admin.platformModels.field.credentialRequired": "Обов’язково. Модель без провайдера не проходить допуск, тому її було б тут указано, і вона нікому не обслуговувалася б.",
