@@ -244,6 +244,80 @@
           "tool_result_type": "String",
           "sync_invocation_supported": true,
           "async_invocation_supported": true
+        },
+        {
+          "name": "read_source",
+          "args_schema": {
+            "path": {
+              "type": "String",
+              "required": true,
+              "description": "The file's path in the repository; a citation form (path:L12-L30) carries its line range"
+            },
+            "start_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "First line to read (from 1)"
+            },
+            "end_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "Last line to read"
+            },
+            "context_lines": {
+              "type": "Integer",
+              "required": false,
+              "description": "Lines to add on each side of the range (at most 200)",
+              "default": 0
+            },
+            "commit_hash": {
+              "type": "String",
+              "required": false,
+              "description": "The commit to read at; the wiki's own commit when omitted"
+            }
+          },
+          "description": "Read lines of one file of the wiki's repository at the commit the wiki was generated at (read on demand with the source toolkit's credential; nothing is stored). Use it to check the code a wiki page or a <code_source: path:Lx-Ly> citation points to.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "generate_page",
+          "args_schema": {
+            "page_key": {
+              "type": "String",
+              "required": true,
+              "description": "The page's key as the newest version's manifest lists it"
+            },
+            "wiki_version_id": {
+              "type": "String",
+              "required": true,
+              "description": "The version the page belongs to; only the newest version is accepted"
+            }
+          },
+          "description": "Write one page of the newest wiki version again (a failed or stale page), at the version's commit, and re-index its sections. The rest of the version is unchanged.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
         }
       ],
       "toolkit_metadata": {
@@ -426,6 +500,51 @@
             }
           },
           "description": "Read one page of the referenced wiki, or one section of it, as markdown (bounded in size). Take the page_key from a search_wiki result.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "read_source",
+          "args_schema": {
+            "path": {
+              "type": "String",
+              "required": true,
+              "description": "The file's path in the repository; a citation form (path:L12-L30) carries its line range"
+            },
+            "start_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "First line to read (from 1)"
+            },
+            "end_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "Last line to read"
+            },
+            "context_lines": {
+              "type": "Integer",
+              "required": false,
+              "description": "Lines to add on each side of the range (at most 200)",
+              "default": 0
+            },
+            "commit_hash": {
+              "type": "String",
+              "required": false,
+              "description": "The commit to read at; the wiki's own commit when omitted"
+            }
+          },
+          "description": "Read lines of one file of the wiki's repository at the commit the wiki was generated at (read on demand with the source toolkit's credential; nothing is stored). Use it to check the code a wiki page or a <code_source: path:Lx-Ly> citation points to.",
           "tool_metadata": {
             "result_composition": "single_object",
             "result_objects": [

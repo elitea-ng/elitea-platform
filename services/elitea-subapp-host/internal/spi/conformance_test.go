@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -521,7 +522,18 @@ func TestTheEchoApplicationWalksTheSamePath(t *testing.T) {
 func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	added := []string{"chat_history", "context_paths", "context_wiki_version_id"}
 	carrying := map[string]bool{"ask": true, "deep_research": true}
-	addedTools := map[string]bool{"search_wiki": true, "read_wiki_page": true}
+	// Issue #3994 added read_source (Wikis and wikis_query) and
+	// generate_page (Wikis): stripped and required the same way.
+	addedTools := map[string][]string{
+		"search_wiki":    {"wikis_query"},
+		"read_wiki_page": {"wikis_query"},
+		"read_source":    {"Wikis", "wikis_query"},
+		"generate_page":  {"Wikis"},
+	}
+	wanted := 0
+	for _, toolkits := range addedTools {
+		wanted += len(toolkits)
+	}
 
 	read := func(revision string) map[string]any {
 		var document map[string]any
@@ -546,11 +558,12 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 		kept := tools[:0]
 		for _, rawTool := range tools {
 			name, _ := rawTool.(map[string]any)["name"].(string)
-			if !addedTools[name] {
+			allowed, added := addedTools[name]
+			if !added {
 				kept = append(kept, rawTool)
 				continue
 			}
-			if toolkit["name"] != "wikis_query" {
+			if !slices.Contains(allowed, toolkit["name"].(string)) {
 				t.Fatalf("%s declares %s", toolkit["name"], name)
 			}
 			seenTools++
@@ -575,8 +588,8 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	if seen == 0 {
 		t.Fatal("legacy-v1 declares none of the new arguments")
 	}
-	if seenTools != len(addedTools) {
-		t.Fatalf("legacy-v1 declares %d of the %d wiki section tools", seenTools, len(addedTools))
+	if seenTools != wanted {
+		t.Fatalf("legacy-v1 declares %d of the %d added tools", seenTools, wanted)
 	}
 	stripped, _ := json.Marshal(v1)
 	original, _ := json.Marshal(v0)

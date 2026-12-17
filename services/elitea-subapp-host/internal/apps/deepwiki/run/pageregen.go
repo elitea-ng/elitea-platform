@@ -1,0 +1,236 @@
+package run
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
+)
+
+// One page of a wiki written again (#3994 L7) and one file read at the
+// wiki's commit (#3994 L1). Both are engine tools; generate_page needs the
+// version it rewrites a page of, which only this host can read (the bucket
+// is reached through the invocation's callback grant), so it is wrapped
+// here: the version is read before the engine runs, and the page's manifest
+// entry is updated after.
+const (
+	ReadSourceTool   = "read_source"
+	GeneratePageTool = "generate_page"
+)
+
+// repositoryContextName is where a generation uploads its overview
+// (ComposeResultObjects), which the page prompt reads.
+const repositoryContextName = "repository_context.txt"
+
+// GeneratePage wraps the engine's generate_page.
+//
+// Before: the page key names the wiki (its first path segment), which must
+// be the toolkit's own; the version must be the wiki's NEWEST (an older
+// version is history, and a page written into it would mix two runs); the
+// page must be listed in that version's manifest. Its planner id, the
+// version's plan (`plan_key`), its commit and the repository overview are
+// handed to the engine.
+//
+// After: the manifest is read again (a second regeneration may have landed
+// meanwhile) and only this page's entry is updated — its status, its error
+// removed, its suggested questions — and the page leaves `failed_pages`.
+// The updated manifest is returned as an artifact after the page, so the
+// upload lands the page first. A manifest that lists keys only (schema 1
+// and 2) has no entry to update and is left alone.
+func GeneratePage(transport ArtifactClientFactory, engine Tool) Tool {
+	return func(ctx context.Context, arguments map[string]any, tc *spi.Context) (map[string]any, error) {
+		if engine == nil {
+			return nil, spi.Failf(spi.KindRuntime, "this host has no engine to regenerate a page with")
+		}
+		store, why := artifactStore(transport, arguments)
+		if store == nil {
+			return nil, spi.Failf(spi.KindRuntime, "a page cannot be regenerated: %s", why)
+		}
+		pageKey := strings.TrimSpace(str(arguments["page_key"]))
+		version := strings.TrimSpace(str(arguments["wiki_version_id"]))
+		wikiID, _, nested := strings.Cut(pageKey, "/")
+		if !nested || wikiID == "" || version == "" {
+			return nil, spi.Failf(spi.KindValue, "generate_page needs page_key and wiki_version_id")
+		}
+		repoConfig := object(arguments["repo_config"])
+		if own := GeneratedWikiID(repoConfig, str(repoConfig["branch"])); own != "" && own != wikiID {
+			return nil, spi.Failf(spi.KindValue, "page %s is not a page of this toolkit's wiki %s", pageKey, own)
+		}
+		manifestKey, manifest, err := newestManifest(ctx, store, wikiID)
+		if err != nil {
+			return nil, err
+		}
+		if newest := str(manifest["wiki_version_id"]); newest != version {
+			return nil, spi.Failf(spi.KindValue,
+				"only a page of the newest wiki version (%s) can be regenerated; %s is an older version", newest, version)
+		}
+		entry, listed := manifestEntry(manifest, wikiID, pageKey)
+		if !listed {
+			return nil, spi.Failf(spi.KindNotFound, "page %s is not in version %s of the wiki", pageKey, version)
+		}
+		arguments["wiki_id"] = wikiID
+		arguments["page_id"] = str(entry["page_id"])
+		arguments["commit_hash"] = str(manifest["commit_hash"])
+		if planKey := str(manifest["plan_key"]); planKey != "" {
+			if plan, err := store.Download(ctx, DefaultBucket, planKey); err == nil {
+				arguments["plan"] = string(plan)
+			} else if isStop(err) {
+				return nil, err
+			}
+		}
+		if overview, err := store.Download(ctx, DefaultBucket, wikiID+"/"+repositoryContextName); err == nil {
+			arguments["repository_context"] = string(overview)
+		} else if isStop(err) {
+			return nil, err
+		}
+		if err := tc.Checkpoint(); err != nil {
+			return nil, err
+		}
+		result, err := engine(ctx, arguments, tc)
+		if err != nil || result == nil || !Truthy(result["success"]) {
+			return result, err
+		}
+		page := object(result["page"])
+		if page == nil {
+			return result, nil
+		}
+		// Read again: the manifest this run started from may be stale.
+		body, err := store.Download(ctx, DefaultBucket, manifestKey)
+		if err != nil {
+			if isStop(err) {
+				return nil, err
+			}
+			appendError(result, "The page was regenerated but the wiki's manifest could not be read to record it: "+err.Error())
+			return result, nil
+		}
+		var fresh map[string]any
+		if json.Unmarshal(body, &fresh) != nil {
+			return result, nil
+		}
+		if !PatchManifestPage(fresh, pageKey, page) {
+			return result, nil
+		}
+		encoded, _ := json.MarshalIndent(fresh, "", "  ")
+		artifactsList, _ := result["artifacts"].([]any)
+		result["artifacts"] = append(artifactsList, map[string]any{
+			"name": manifestKey, "type": "application/json", "data": string(encoded),
+		})
+		return result, nil
+	}
+}
+
+func isStop(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, spi.ErrCancelled)
+}
+
+func appendError(result map[string]any, message string) {
+	list, _ := result["errors"].([]any)
+	result["errors"] = append(list, message)
+}
+
+// artifactStore is the invocation's bucket store, or why there is none.
+func artifactStore(transport ArtifactClientFactory, arguments map[string]any) (artifacts.Store, string) {
+	llmSettings := object(arguments["llm_settings"])
+	if len(llmSettings) == 0 || transport == nil {
+		return nil, "the request carries no artifact transport"
+	}
+	client, err := transport(llmSettings)
+	if err != nil {
+		return nil, err.Error()
+	}
+	store, ok := client.(artifacts.Store)
+	if !ok || client == nil {
+		return nil, "the artifact transport cannot read objects"
+	}
+	return store, ""
+}
+
+// newestManifest is the key and body of the wiki's newest manifest.
+func newestManifest(ctx context.Context, store artifacts.Store, wikiID string) (string, map[string]any, error) {
+	objects, err := store.List(ctx, DefaultBucket, wikiID+"/")
+	if err != nil {
+		if isStop(err) {
+			return "", nil, err
+		}
+		return "", nil, spi.Failf(spi.KindRuntime, "the wiki's objects cannot be listed: %v", err)
+	}
+	var ids []string
+	versions := wikiVersions(wikiID, objects)
+	for id, version := range versions {
+		if len(version.manifests) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return "", nil, spi.Failf(spi.KindNotFound, "wiki %s has no manifest; generate it first", wikiID)
+	}
+	sort.Slice(ids, func(i, j int) bool { return newer(ids[i], ids[j]) })
+	key := versions[ids[0]].manifests[0]
+	body, err := store.Download(ctx, DefaultBucket, key)
+	if err != nil {
+		if isStop(err) {
+			return "", nil, err
+		}
+		return "", nil, spi.Failf(spi.KindRuntime, "the wiki's manifest cannot be read: %v", err)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(body, &manifest); err != nil {
+		return "", nil, spi.Failf(spi.KindRuntime, "the wiki's manifest is not JSON: %v", err)
+	}
+	if str(manifest["wiki_version_id"]) == "" {
+		manifest["wiki_version_id"] = ids[0]
+	}
+	return key, manifest, nil
+}
+
+// manifestEntry finds pageKey in the manifest's pages: a v3 object entry, or
+// a bare key (schema 1 and 2, which name no planner id, and may list the key
+// under the wiki id rather than with it).
+func manifestEntry(manifest map[string]any, wikiID, pageKey string) (map[string]any, bool) {
+	pages, _ := manifest["pages"].([]any)
+	for _, page := range pages {
+		if key, ok := page.(string); ok && (key == pageKey || wikiID+"/"+key == pageKey) {
+			return map[string]any{"key": key}, true
+		}
+		if entry := object(page); entry != nil && str(entry["key"]) == pageKey {
+			return entry, true
+		}
+	}
+	return nil, false
+}
+
+// PatchManifestPage records a regenerated page in a manifest: its entry's
+// status and suggested questions from the engine, its error removed, and the
+// page taken out of failed_pages. It reports whether anything changed.
+func PatchManifestPage(manifest map[string]any, pageKey string, page map[string]any) bool {
+	changed := false
+	pages, _ := manifest["pages"].([]any)
+	for _, raw := range pages {
+		entry := object(raw)
+		if entry == nil || str(entry["key"]) != pageKey {
+			continue
+		}
+		entry["status"] = firstTruthy(page["status"], "ok")
+		delete(entry, "error")
+		if questions, ok := page["suggested_questions"].([]any); ok {
+			entry["suggested_questions"] = questions
+		}
+		changed = true
+	}
+	if failed, ok := manifest["failed_pages"].([]any); ok {
+		kept := make([]any, 0, len(failed))
+		for _, raw := range failed {
+			if str(object(raw)["key"]) == pageKey {
+				changed = true
+				continue
+			}
+			kept = append(kept, raw)
+		}
+		manifest["failed_pages"] = kept
+	}
+	return changed
+}

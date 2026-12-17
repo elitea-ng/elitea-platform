@@ -1,0 +1,509 @@
+//! `read_source(path, start_line, end_line)` (#3994 L1): one file of the
+//! wiki's repository, at the commit the wiki was generated at, read on
+//! demand. The reader's code peek and an agent's `wikis_query` call it.
+//!
+//! * **The reader is Inventory's.** The path rules, the link and binary
+//!   checks, the numbering and the byte bounds are
+//!   [`elitea_repo_ingest::read`], the module Inventory Ask reads source
+//!   files with (#3974). Nothing is reimplemented here.
+//! * **The commit.** The caller's `commit_hash` (the manifest of the version
+//!   being read), else the commit the wiki's index records (`wikis`); the
+//!   repository is fetched AT that commit, by id, at depth 1
+//!   ([`elitea_repo_ingest::providers::CloneTarget::at_commit`]), so the
+//!   cited lines are the lines the page cites even after the branch moved.
+//!   A short or unknown commit reads the branch head and says which commit
+//!   it read.
+//! * **The credential.** The source toolkit's, in `repo_config`, as the
+//!   host expands it for every tool; the git allowlist admits the host
+//!   before it is used, as for a generation.
+//! * **Nothing is stored.** The checkout is a scratch directory removed when
+//!   the call ends (answered, failed or stopped); the file text goes back in
+//!   the result only, in the untrusted envelope for a model, and is never
+//!   logged.
+
+use crate::config::Settings;
+use crate::errors::{EngineError, ErrorType};
+use crate::ingest::{self, Admitted};
+use crate::runner::Context;
+use crate::storage::{ProjectScope, WikiKey};
+use elitea_repo_ingest::read::{normalize, numbered, read_text, split_line_suffix, window};
+use serde_json::{Map, Value, json};
+use sqlx::PgPool;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The tool's name.
+pub const READ_SOURCE: &str = "read_source";
+/// The most lines of context a caller may ask for on each side.
+pub const MAX_CONTEXT_LINES: usize = 200;
+/// The most lines one answer holds.
+pub const MAX_LINES: usize = 600;
+/// The most bytes of numbered text one answer holds.
+pub const MAX_BYTES: usize = 96 * 1024;
+/// The most bytes of one file that are read.
+pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+fn value_error(message: impl Into<String>) -> EngineError {
+    EngineError::new(ErrorType::Value, message.into())
+}
+
+/// What a call asks for, validated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceRequest {
+    /// The file, as the checkout keys it.
+    pub path: String,
+    pub start_line: Option<usize>,
+    pub end_line: Option<usize>,
+    /// Lines shown on each side of the range.
+    pub context_lines: usize,
+    /// The commit to read at, when the caller names it.
+    pub commit_hash: Option<String>,
+}
+
+fn line_number(arguments: &Map<String, Value>, key: &str) -> Result<Option<usize>, EngineError> {
+    match arguments.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .map(Some)
+            .ok_or_else(|| value_error(format!("{key} must be a positive line number"))),
+        Some(Value::String(text)) if text.trim().is_empty() => Ok(None),
+        Some(Value::String(text)) => text
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n > 0)
+            .map(Some)
+            .ok_or_else(|| value_error(format!("{key} must be a positive line number"))),
+        Some(_) => Err(value_error(format!("{key} must be a positive line number"))),
+    }
+}
+
+impl SourceRequest {
+    /// The request a call carries. A path may carry its range the way a
+    /// citation prints it (`src/app.py:12-30`, `src/app.py:L12-L30`).
+    ///
+    /// # Errors
+    ///
+    /// A `ValueError` for a missing or unusable path or line number.
+    pub fn parse(arguments: &Map<String, Value>) -> Result<Self, EngineError> {
+        let raw = arguments
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .replace(":L", ":")
+            .replace("-L", "-");
+        let mut start_line = line_number(arguments, "start_line")?;
+        let mut end_line = line_number(arguments, "end_line")?;
+        let path = match (start_line, split_line_suffix(&raw)) {
+            (None, Some((head, start, end))) => {
+                start_line = Some(start);
+                end_line = end.or(end_line);
+                head.to_owned()
+            }
+            _ => raw.clone(),
+        };
+        let path = normalize(&path)
+            .ok_or_else(|| value_error(format!("'{path}' is not a path inside the repository")))?;
+        let context_lines = line_number(arguments, "context_lines")?
+            .unwrap_or(0)
+            .min(MAX_CONTEXT_LINES);
+        let commit_hash = arguments
+            .get("commit_hash")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned);
+        if let (Some(start), Some(end)) = (start_line, end_line)
+            && end < start
+        {
+            return Err(value_error(format!(
+                "end_line {end} is before start_line {start}"
+            )));
+        }
+        Ok(Self {
+            path,
+            start_line,
+            end_line,
+            context_lines,
+            commit_hash,
+        })
+    }
+}
+
+/// The lines read: what the panel shows and the text a model reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLines {
+    pub path: String,
+    /// The commit read.
+    pub commit: String,
+    /// The range asked for (the citation's).
+    pub start_line: usize,
+    pub end_line: usize,
+    /// The lines returned, with the context.
+    pub first_line: usize,
+    pub last_line: usize,
+    pub total_lines: usize,
+    /// The file is larger than what is read of it, or the answer was cut.
+    pub truncated: bool,
+    pub lines: Vec<String>,
+}
+
+impl SourceLines {
+    /// The structured result the reader's panel reads.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "path": self.path,
+            "commit": self.commit,
+            "start_line": self.start_line,
+            "end_line": self.end_line,
+            "first_line": self.first_line,
+            "last_line": self.last_line,
+            "total_lines": self.total_lines,
+            "truncated": self.truncated,
+            "lines": self.lines,
+        })
+    }
+
+    /// The text a model reads: a header, then the numbered lines in the
+    /// untrusted envelope, then the citation to copy.
+    #[must_use]
+    pub fn model_text(&self) -> String {
+        // Numbered as Inventory's reader numbers (`read::numbered`); the
+        // lines are bounded already, so nothing is cut here.
+        let lines: Vec<&str> = self.lines.iter().map(String::as_str).collect();
+        let (body, _) = numbered(&lines, 1, lines.len(), usize::MAX);
+        let offset = self.first_line.saturating_sub(1);
+        let body =
+            body.lines()
+                .zip(1..)
+                .fold(String::new(), |mut out, (line, number): (&str, usize)| {
+                    let text = line.split_once('\t').map_or("", |(_, text)| text);
+                    let _ = writeln!(out, "{:>6}\t{text}", number + offset);
+                    out
+                });
+        let short = self.commit.get(..12).unwrap_or(&self.commit);
+        let mut out = format!(
+            "{} lines {}-{} of {} at commit {short}\n",
+            self.path, self.first_line, self.last_line, self.total_lines
+        );
+        out.push_str(&crate::untrusted::wrap(
+            crate::untrusted::Source::File,
+            Some(&self.path),
+            &body,
+        ));
+        if self.truncated {
+            out.push_str("\n[truncated: read a narrower range]");
+        }
+        let _ = write!(
+            out,
+            "\nCite it as: <code_source: {}:L{}-L{}>",
+            self.path, self.start_line, self.end_line
+        );
+        out
+    }
+}
+
+/// The lines of `request` in the checkout at `root` (read at `commit`).
+///
+/// # Errors
+///
+/// A missing, linked or binary file; a range outside it.
+pub fn read_lines(
+    root: &Path,
+    commit: &str,
+    request: &SourceRequest,
+) -> Result<SourceLines, EngineError> {
+    let (text, cut_file) = read_text(root, &request.path, MAX_FILE_BYTES)?;
+    let all: Vec<&str> = text.lines().collect();
+    let total = all.len();
+    if total == 0 {
+        return Err(EngineError::new(
+            ErrorType::FileNotFound,
+            format!("'{}' is empty", request.path),
+        ));
+    }
+    let (start, end) = window(
+        &request.path,
+        total,
+        request.start_line,
+        request.end_line,
+        cut_file,
+        MAX_FILE_BYTES,
+    )?;
+    let first = start.saturating_sub(request.context_lines).max(1);
+    let wanted_last = end.saturating_add(request.context_lines).min(total);
+    let last = wanted_last.min(first + MAX_LINES - 1);
+    let mut lines = Vec::with_capacity(last + 1 - first);
+    let mut bytes = 0;
+    let mut shown = first.saturating_sub(1);
+    for line in &all[first - 1..last] {
+        bytes += line.len() + 1;
+        if bytes > MAX_BYTES && !lines.is_empty() {
+            break;
+        }
+        lines.push(elitea_repo_ingest::read::cut(line, MAX_BYTES).to_owned());
+        shown += 1;
+    }
+    Ok(SourceLines {
+        path: request.path.clone(),
+        commit: commit.to_owned(),
+        start_line: start,
+        end_line: end.min(shown.max(start)),
+        first_line: first,
+        last_line: shown,
+        total_lines: total,
+        truncated: cut_file || shown < wanted_last,
+        lines,
+    })
+}
+
+/// The commit the wiki's index records, if any.
+async fn indexed_commit(pool: &PgPool, key: &WikiKey) -> Option<String> {
+    sqlx::query_scalar::<_, Option<String>>(
+        "SELECT commit_hash FROM wikis WHERE project_id = $1 AND wiki_id = $2",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .flatten()
+    .filter(|c| !c.trim().is_empty())
+}
+
+/// Removes the call's scratch directory however the call ends.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `read_source`.
+///
+/// # Errors
+///
+/// A refused argument set or source, a clone that fails, a file that cannot
+/// be read, or the stop line.
+pub async fn run(
+    arguments: &Map<String, Value>,
+    settings: &Settings,
+    pool: &PgPool,
+    context: &Context,
+) -> Result<Value, EngineError> {
+    let request = SourceRequest::parse(arguments)?;
+    let repo_config = arguments.get("repo_config").cloned().unwrap_or(Value::Null);
+    let admitted = match ingest::admit_source(&repo_config, &settings.ingest.git_allowlist)? {
+        Admitted::Git(admitted) => admitted,
+        Admitted::Artifact(_) => {
+            return Err(value_error(
+                "this wiki's source is an artifact folder; read_source reads a git repository",
+            ));
+        }
+    };
+    let commit = match &request.commit_hash {
+        Some(commit) => Some(commit.clone()),
+        None => match crate::ask::parse_wiki(arguments) {
+            Ok((wiki_id, _)) => {
+                let project = ProjectScope::from_arguments(arguments)?;
+                indexed_commit(pool, &WikiKey::new(project, wiki_id)).await
+            }
+            Err(_) => None,
+        },
+    };
+    // A full id pins the read; anything else reads the branch head.
+    let admitted = match commit.as_deref() {
+        Some(commit) => match admitted.at_commit(commit) {
+            Ok(pinned) => pinned,
+            Err(_) => ingest::admit(&repo_config, &settings.ingest.git_allowlist)?,
+        },
+        None => admitted,
+    };
+    context.checkpoint()?;
+    context.thinking(format!(
+        "Reading {} at {}",
+        request.path,
+        admitted.target().revision().map_or_else(
+            || admitted.target().branch().to_owned(),
+            |c| c.get(..12).unwrap_or(c).to_owned()
+        )
+    ));
+    let directory = settings
+        .ingest
+        .scratch_path
+        .join(format!("peek-{}", uuid_like()));
+    let scratch = Scratch(directory.clone());
+    let cancel = Arc::new(AtomicBool::new(false));
+    let stop = context.stop_signal();
+    let flag = Arc::clone(&cancel);
+    let watcher = tokio::spawn(async move {
+        stop.stopped().await;
+        flag.store(true, Ordering::Release);
+    });
+    let cloned =
+        ingest::ingest_admitted(admitted, settings.ingest.limits, &directory, cancel).await;
+    watcher.abort();
+    context.checkpoint()?;
+    let cloned = cloned?;
+    let commit = cloned.identity.commit().to_owned();
+    let root = cloned.path.clone();
+    let read = tokio::task::spawn_blocking(move || read_lines(&root, &commit, &request))
+        .await
+        .map_err(|_| EngineError::new(ErrorType::Runtime, "the read stopped unexpectedly"))?;
+    drop(scratch);
+    let lines = read?;
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": lines.model_text(),
+        "source": lines.to_json(),
+    }))
+}
+
+/// A name for a scratch directory no other call uses.
+fn uuid_like() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    format!(
+        "{}-{nanos}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(value: &Value) -> Map<String, Value> {
+        value.as_object().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn a_citation_path_carries_its_range() {
+        let parsed = SourceRequest::parse(&args(&json!({"path": "./src/app.py:L12-L30"})));
+        assert_eq!(
+            parsed.ok(),
+            Some(SourceRequest {
+                path: "src/app.py".into(),
+                start_line: Some(12),
+                end_line: Some(30),
+                context_lines: 0,
+                commit_hash: None,
+            })
+        );
+        let parsed = SourceRequest::parse(&args(&json!({
+            "path": "src/app.py", "start_line": "3", "end_line": 4, "context_lines": 999,
+            "commit_hash": " abc ",
+        })));
+        assert_eq!(
+            parsed
+                .as_ref()
+                .map(|r| (r.start_line, r.end_line, r.context_lines))
+                .ok(),
+            Some((Some(3), Some(4), MAX_CONTEXT_LINES))
+        );
+        assert_eq!(
+            parsed.ok().and_then(|r| r.commit_hash).as_deref(),
+            Some("abc")
+        );
+    }
+
+    #[test]
+    fn unusable_requests_are_refused() {
+        for refused in [
+            json!({"path": "../etc/passwd"}),
+            json!({"path": ".git/config"}),
+            json!({}),
+            json!({"path": "a.py", "start_line": 0}),
+            json!({"path": "a.py", "start_line": -2}),
+            json!({"path": "a.py", "start_line": 9, "end_line": 3}),
+        ] {
+            assert!(SourceRequest::parse(&args(&refused)).is_err(), "{refused}");
+        }
+    }
+
+    fn tree(name: &str, text: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("dw-read-source-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/app.py"), text).unwrap();
+        root
+    }
+
+    #[test]
+    fn the_range_comes_with_its_context_clamped_to_the_file() {
+        let text = (1..=50).fold(String::new(), |mut text, n| {
+            let _ = writeln!(text, "line {n}");
+            text
+        });
+        let root = tree("context", &text);
+        let request = SourceRequest {
+            path: "src/app.py".into(),
+            start_line: Some(5),
+            end_line: Some(7),
+            context_lines: 20,
+            commit_hash: None,
+        };
+        let read = read_lines(&root, "c0ffee", &request).unwrap();
+        assert_eq!((read.first_line, read.last_line), (1, 27));
+        assert_eq!(
+            (read.start_line, read.end_line, read.total_lines),
+            (5, 7, 50)
+        );
+        assert_eq!(read.lines.first().map(String::as_str), Some("line 1"));
+        assert_eq!(read.lines.last().map(String::as_str), Some("line 27"));
+        assert!(!read.truncated);
+        let text = read.model_text();
+        assert!(
+            text.starts_with("src/app.py lines 1-27 of 50 at commit c0ffee\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("<untrusted source=\"deepwiki:file\""),
+            "{text}"
+        );
+        assert!(text.contains("     5\tline 5\n"), "{text}");
+        assert!(
+            text.ends_with("Cite it as: <code_source: src/app.py:L5-L7>"),
+            "{text}"
+        );
+        assert_eq!(read.to_json()["lines"].as_array().map(Vec::len), Some(27));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_range_past_the_end_or_a_missing_file_is_refused() {
+        let root = tree("refused", "a\nb\n");
+        let past = SourceRequest {
+            path: "src/app.py".into(),
+            start_line: Some(9),
+            end_line: None,
+            context_lines: 0,
+            commit_hash: None,
+        };
+        assert!(read_lines(&root, "c", &past).is_err());
+        let missing = SourceRequest {
+            path: "src/none.py".into(),
+            ..past
+        };
+        assert!(
+            read_lines(&root, "c", &missing)
+                .is_err_and(|e| e.error_type == ErrorType::FileNotFound)
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

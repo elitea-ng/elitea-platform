@@ -52,6 +52,7 @@ import { DeleteWikiDialog } from './DeleteWikiDialog';
 import type { ReaderJump } from '../lib/readerJump';
 import { GenerationConfirm, WikiGenerateButton } from './WikiGenerateButton';
 import { WikiGenerationCard } from './WikiGenerationCard';
+import { WikiReaderActions } from './WikiReaderActions';
 import { WikiReaderFrame } from './WikiReaderFrame';
 import { WikiHero, WikiRestricted } from './WikiReaderStates';
 import { WikiWorkspaceHeader } from './WikiWorkspaceHeader';
@@ -321,23 +322,25 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         onSelectVersion={ws.selectVersion}
         actions={{ ...actions, compact, generate: <HeaderGenerate run={run} compact={compact} /> }}
       />
-      <Box sx={bodySx}>
-        {narrow || ws.open === undefined ? null : <TreeRail footer={card}>{tree}</TreeRail>}
-        <ReaderColumn
-          projectId={projectId}
-          ws={ws}
-          fullWidth={ws.open === undefined && !narrow}
-          deleteOpen={ui.overlay === 'delete'}
-          onCloseDelete={close}
-          onOpen={openPage}
-          onEdit={(pageKey, markdown) => {
-            ui.setEditing({ pageKey, markdown });
-          }}
-          edited={ui.edited}
-          generation={{ run, source: generationSourceLabel(settings, props.identity), inline: narrow }}
-          jump={search.readerJump}
-        />
-      </Box>
+      <WikiReaderActions projectId={projectId} settings={settings} wiki={ws.open} newest={isNewestOpen(ws)} run={run}>
+        <Box sx={bodySx}>
+          {narrow || ws.open === undefined ? null : <TreeRail footer={card}>{tree}</TreeRail>}
+          <ReaderColumn
+            projectId={projectId}
+            ws={ws}
+            fullWidth={ws.open === undefined && !narrow}
+            deleteOpen={ui.overlay === 'delete'}
+            onCloseDelete={close}
+            onOpen={openPage}
+            onEdit={(pageKey, markdown) => {
+              ui.setEditing({ pageKey, markdown });
+            }}
+            edited={ui.edited}
+            generation={{ run, source: generationSourceLabel(settings, props.identity), inline: narrow }}
+            jump={search.readerJump}
+          />
+        </Box>
+      </WikiReaderActions>
       {narrow ? (
         <TreeDrawer open={ui.overlay === 'tree'} onClose={close}>
           {tree}
@@ -361,6 +364,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
           ui.setEdited({ pageKey, at: new Date() });
         }}
         chatDraft={ui.chatDraft}
+        activePageKey={activePageKeyOf(ws)}
       />
       <WikiSearchPalette {...search.palette} />
       <GenerationConfirm run={run} />
@@ -368,13 +372,21 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   );
 }
 
-
-/** Unknown (`undefined`) until the listing loads: Generate then waits, see `useGenerationRun`. */
 /** Over a wiki only: with no wiki the hero holds the one Generate. */
 function HeaderGenerate({ run, compact }: { readonly run: GenerationRun; readonly compact: boolean }) {
   return run.hasWiki === true ? <WikiGenerateButton run={run} compact={compact} /> : null;
 }
 
+/** The open version is the wiki's newest: only its pages can be regenerated (issue 3994 L7). */
+function isNewestOpen(ws: Workspace): boolean {
+  return ws.versions[0]?.id === ws.selectedVersionId;
+}
+
+function activePageKeyOf(ws: Workspace): string | null {
+  return ws.activePage?.key ?? null;
+}
+
+/** Unknown (`undefined`) until the listing loads: Generate then waits, see `useGenerationRun`. */
 function hasWikiOf(ws: Workspace): boolean | undefined {
   return ws.data === undefined ? undefined : ws.open !== undefined;
 }

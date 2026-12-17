@@ -95,6 +95,8 @@ interface WorkspaceDrawersProps {
   readonly onSaved?: ((pageKey: string) => void) | undefined;
   /** A question the wiki search handed to the chat (issue 3988). */
   readonly chatDraft: ChatDraft | null;
+  /** The page being read, whose suggested questions the chat offers (issue 3994 L5). */
+  readonly activePageKey?: string | null | undefined;
 }
 
 /**
@@ -136,6 +138,7 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           contextPages={props.contextPages}
           manifest={props.manifest}
           draft={props.chatDraft}
+          activePageKey={props.activePageKey}
         />
       )}
     </>

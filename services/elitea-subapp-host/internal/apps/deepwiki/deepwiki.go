@@ -15,6 +15,10 @@
 //	                          and never declared by the legacy plugin
 //	search_wiki,              wikis_query's wiki section tools (issue #3991)
 //	read_wiki_page
+//	read_source               one file at the wiki's commit, on Wikis and
+//	                          wikis_query (issue #3994 L1)
+//	generate_page             one page of the newest version written
+//	                          again, on Wikis (issue #3994 L7)
 //
 // It is generated, not hand-edited: conformance/provider/tools/
 // build_descriptor_v1.py derives it from legacy-v0 and writes both this
@@ -68,14 +72,17 @@ var Toolkits = spi.Toolkits{
 		{
 			Name:    "main",
 			Aliases: []string{"WikiBuilderToolkit", "deepwiki", "Deepwiki", "wiki", "DeepWikiToolkit", "DeepWiki", "Wiki", "wikis", "Wikis"},
-			Tools:   []string{"generate_wiki", "ask", "deep_research"},
+			// read_source (#3994 L1) feeds the reader's code peek;
+			// generate_page (#3994 L7) writes one page again.
+			Tools: []string{"generate_wiki", "ask", "deep_research", "read_source", "generate_page"},
 		},
 		{
 			Name:    "query",
 			Aliases: []string{"wikis_query", "deepwiki_query", "DeepwikiQuery", "deepwiki-query"},
 			// search_wiki and read_wiki_page (issue #3991) read the wiki's
 			// section index directly, without a model.
-			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page"},
+			// read_source (#3994 L1) reads a cited file at the wiki's commit.
+			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page", "read_source"},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "deepwiki_query",
 		},

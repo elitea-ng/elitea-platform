@@ -34,9 +34,11 @@ Select **Generate wiki**. Choose a planner mode (**Agentic** or **Clustering**) 
 
 Once generated, browse the page tree, open **Edit page** to hand-correct a page (diagrams that fail to render offer a one-click fix you can accept or discard), and use **Delete wiki** to remove generated pages.
 
+Select a code citation chip to open the **code peek**, a side panel with the cited lines of the file at the wiki's commit (with 20 lines around them on request, a link to the code host, and copy). On the newest version, **Regenerate this page** writes one failed or stale page again at the version's commit, and re-indexes its sections; the rest of the version is unchanged.
+
 ## Ask about the wiki
 
-Select **Ask about this repository** to open the chat drawer. Every question and answer is saved server-side as you go, so closing the drawer or reloading the page does not lose the conversation — reopening it picks the same session back up, and your next question still carries the earlier turns as context. Use the history icon in the drawer's header to see this toolkit's past conversations, resume one, or delete one you no longer need. **Clear the conversation** starts a fresh session rather than erasing the old one — the previous conversation stays in the history list.
+Select **Ask about this repository** to open the chat drawer. An empty chat offers the questions the generation wrote for the page you are reading. Every question and answer is saved server-side as you go, so closing the drawer or reloading the page does not lose the conversation — reopening it picks the same session back up, and your next question still carries the earlier turns as context. Use the history icon in the drawer's header to see this toolkit's past conversations, resume one, or delete one you no longer need. **Clear the conversation** starts a fresh session rather than erasing the old one — the previous conversation stays in the history list.
 
 You can attach two kinds of context to a question:
 
@@ -60,18 +62,19 @@ Only the newest generation of a wiki is indexed this way. A wiki generated befor
 
 ### Wiki tools for API callers
 
-The `wikis_query` toolkit has two more tools besides `ask` and `deep_research`. Both read the section index directly, without a model:
+The `wikis_query` toolkit has three more tools besides `ask` and `deep_research`. None calls a model: the first two read the section index, `read_source` reads the repository:
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
 | `search_wiki` | `query` (required), `k` (1 to 20, default 8) | The best sections, each with its marker, title, heading path and a short snippet |
 | `read_wiki_page` | `page_key` (required), `section` (a slug, optional) | The page's or the section's markdown, cut at 24,000 characters with a visible marker |
+| `read_source` | `path` (required; `path:L12-L30` carries its range), `start_line`, `end_line`, `context_lines` (0 to 200), `commit_hash` | The lines of a repository file, numbered, read at the wiki's commit (or `commit_hash`) with the source toolkit's credential; nothing is stored |
 
 `page_key` can also be a whole marker body, `page_key#slug`, to read one section. Agents, chats and pipelines can call these tools too, through a **wikis_query** toolkit (see below).
 
 ## Use a wiki from agents and chats
 
-Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki** and **read_wiki_page**, as selected in the toolkit) as the person in the conversation. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
+Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki**, **read_wiki_page** and **read_source**, as selected in the toolkit) as the person in the conversation. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
 
 ## Common issues
 

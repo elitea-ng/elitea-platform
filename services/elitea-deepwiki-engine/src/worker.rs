@@ -63,6 +63,9 @@ const NO_CORE: rustix::process::Rlimit = rustix::process::Rlimit {
 /// What the parent sends. `Debug` names the argument keys only: their
 /// values carry credentials (`repo_config`, `llm_settings`).
 struct WorkerRequest {
+    /// `generate_wiki`, or `generate_page` (#3994 L7); a request without
+    /// one is a generation (a parent of the previous release).
+    tool: String,
     arguments: Map<String, Value>,
     scratch: PathBuf,
     boot_id: Option<String>,
@@ -71,6 +74,7 @@ struct WorkerRequest {
 impl std::fmt::Debug for WorkerRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WorkerRequest")
+            .field("tool", &self.tool)
             .field(
                 "arguments",
                 &self
@@ -105,7 +109,12 @@ fn parse_request(line: &[u8]) -> Result<WorkerRequest, EngineError> {
         Some(Value::String(id)) if !id.is_empty() => Some(id),
         _ => None,
     };
+    let tool = match request.remove("tool") {
+        Some(Value::String(tool)) if !tool.is_empty() => tool,
+        _ => "generate_wiki".to_owned(),
+    };
     Ok(WorkerRequest {
+        tool,
         arguments,
         scratch: PathBuf::from(scratch),
         boot_id,
@@ -227,7 +236,12 @@ pub async fn run(settings: &Settings) -> ExitCode {
         on_build: &on_build,
         on_publishing: &on_publishing,
     };
-    let outcome = generate::generate_wiki(&request.arguments, settings, &context, &job).await;
+    let outcome = if request.tool == generate::page::GENERATE_PAGE {
+        generate::page::generate_page(&request.arguments, settings, &context, &job).await
+    } else {
+        generate::generate_wiki(&request.arguments, settings, &context, &job).await
+    };
+    let tool = request.tool.clone();
     drop(request);
     // Progress first, the last line last.
     drop(context);
@@ -241,8 +255,9 @@ pub async fn run(settings: &Settings) -> ExitCode {
         Ok(result) => json!({ "result": result }),
         Err(error) => {
             tracing::warn!(
+                tool = %tool,
                 error_type = error.error_type.wire_name(),
-                "generate_wiki failed"
+                "the worker's tool failed"
             );
             error.to_line()
         }
@@ -315,6 +330,10 @@ mod tests {
         assert_eq!(parsed.scratch, PathBuf::from("/s/job-1"));
         assert_eq!(parsed.boot_id.as_deref(), Some("b"));
         assert_eq!(parsed.arguments.get("query"), Some(&json!("q")));
+        // No tool: a generation, as a parent of the previous release sends.
+        assert_eq!(parsed.tool, "generate_wiki");
+        let page = parse_request(br#"{"tool": "generate_page", "arguments": {}, "scratch": "/s"}"#);
+        assert_eq!(page.map(|p| p.tool).ok().as_deref(), Some("generate_page"));
         for bad in [
             &b"[]"[..],
             br#"{"scratch": "/s"}"#,

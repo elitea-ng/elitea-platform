@@ -48,6 +48,7 @@ mod copy;
 pub mod delete;
 pub mod dense;
 pub mod migrate;
+pub mod page;
 pub mod rows;
 pub mod scope;
 pub mod search;

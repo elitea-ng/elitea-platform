@@ -29,11 +29,13 @@ import { isThinkingBlock, useWikiChat } from '@/features/wiki-chat';
 
 import { pollWikiChat, startWikiChat, type WikiChatTarget } from '../api/wikiChatApi';
 import { createWikiChatStorage, createWikiConversationKey, readLocalWikiMessages } from '../lib/chatStorage';
+import { pageSuggestedQuestions } from '../lib/suggestedQuestions';
 import { useWikiChatHistory } from '../model/useWikiChatHistory';
 import { ResearchTodosPanel } from './ResearchTodosPanel';
 import { WikiChatComposer, type WikiChatComposerProps } from './WikiChatComposer';
 import { WikiChatMessages } from './WikiChatMessages';
 import { WikiChatSessions } from './WikiChatSessions';
+import { WikiSuggestedQuestions } from './WikiSuggestedQuestions';
 import type { WikiFileAttachment } from './WikiFileAttach';
 
 /**
@@ -65,6 +67,8 @@ export interface WikiChatDrawerProps {
    * box, with its page attached when the search was scoped to one.
    */
   readonly draft?: { readonly text: string; readonly pageKey: string | null; readonly nonce: number } | null;
+  /** The page being read: its engine-written questions are offered (issue 3994 L5). */
+  readonly activePageKey?: string | null | undefined;
 }
 
 export const WikiChatDrawer = memo(function WikiChatDrawer({
@@ -75,6 +79,7 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
   manifest,
   newId,
   draft,
+  activePageKey,
 }: WikiChatDrawerProps) {
   /**
    * The attachment lives HERE, not in the conversation state.
@@ -210,6 +215,7 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
               'Ask a question about this repository, or switch to Research for a longer investigation.',
             )}
           </Typography>
+          <WikiSuggestedQuestions questions={pageSuggestedQuestions(manifest, activePageKey)} onAsk={chat.send} />
         </Box>
       ) : (
         <WikiChatMessages

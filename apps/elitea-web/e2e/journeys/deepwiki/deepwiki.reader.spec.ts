@@ -73,9 +73,11 @@ test.describe('DeepWiki reader', () => {
     await expect(page.getByTestId('wiki-code-source')).toContainText('internal/api/router.go · L20–28');
 
     // The first chip: `Router` (L12-L40) in router.go, at the wiki's commit.
+    // A plain click opens the code peek (issue 3994 L1, DWIKI-026); a
+    // modified click is the browser's, and opens the code host.
     const chip = content.locator('a:has(> cite)').first();
     await expect(chip).toContainText('internal/api/router.go · L12–40');
-    const [popup] = await Promise.all([page.waitForEvent('popup'), chip.click()]);
+    const [popup] = await Promise.all([context.waitForEvent('page'), chip.click({ modifiers: ['ControlOrMeta'] })]);
     await expect(popup).toHaveURL(
       `https://github.com/acme/e2e-service/blob/${SEEDED.commit}/internal/api/router.go#L12-L40`,
     );

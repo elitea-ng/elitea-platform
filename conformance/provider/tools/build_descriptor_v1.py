@@ -27,6 +27,12 @@ TWO TOOLS, ON THE QUERY TOOLKIT (issue #3991). `wikis_query` gains
 the section index a generation publishes, without a model, and name every
 section by the marker an answer cites it with (`<wiki_page: page_key#slug>`).
 
+TWO TOOLS FOR #3994. `read_source` (L1) reads one file of the wiki's
+repository at the wiki's commit, on demand: on `Wikis` (the reader's code
+peek) and on `wikis_query` (agents), read-only on both. `generate_page`
+(L7) writes one page of the newest wiki version again: on `Wikis` only,
+the toolkit that generates.
+
 Generated rather than hand-edited so the diff against legacy-v0 is exactly
 these insertions and nothing else — a hand edit of a 17 KB document cannot
 be reviewed for what it did NOT change.
@@ -209,6 +215,78 @@ ADDED_TOOLS = [
 ]
 
 
+READ_SOURCE = _single_message(
+    "read_source",
+    "Read lines of one file of the wiki's repository at the commit the wiki "
+    "was generated at (read on demand with the source toolkit's credential; "
+    "nothing is stored). Use it to check the code a wiki page or a "
+    "<code_source: path:Lx-Ly> citation points to.",
+    _od(
+        [
+            (
+                "path",
+                _arg(
+                    "String",
+                    True,
+                    "The file's path in the repository; a citation form "
+                    "(path:L12-L30) carries its line range",
+                ),
+            ),
+            ("start_line", _arg("Integer", False, "First line to read (from 1)")),
+            ("end_line", _arg("Integer", False, "Last line to read")),
+            (
+                "context_lines",
+                _arg(
+                    "Integer",
+                    False,
+                    "Lines to add on each side of the range (at most 200)",
+                    0,
+                ),
+            ),
+            (
+                "commit_hash",
+                _arg(
+                    "String",
+                    False,
+                    "The commit to read at; the wiki's own commit when omitted",
+                ),
+            ),
+        ]
+    ),
+)
+
+GENERATE_PAGE = _single_message(
+    "generate_page",
+    "Write one page of the newest wiki version again (a failed or stale "
+    "page), at the version's commit, and re-index its sections. The rest of "
+    "the version is unchanged.",
+    _od(
+        [
+            (
+                "page_key",
+                _arg(
+                    "String",
+                    True,
+                    "The page's key as the newest version's manifest lists it",
+                ),
+            ),
+            (
+                "wiki_version_id",
+                _arg(
+                    "String",
+                    True,
+                    "The version the page belongs to; only the newest version "
+                    "is accepted",
+                ),
+            ),
+        ]
+    ),
+)
+
+#: The generating toolkit, which gains both #3994 tools.
+MAIN_TOOLKIT = "Wikis"
+
+
 def build() -> str:
     document = json.loads(V0.read_text(encoding="utf-8"), object_pairs_hook=collections.OrderedDict)
     for toolkit in document["provided_toolkits"]:
@@ -220,6 +298,9 @@ def build() -> str:
                 schema[name] = spec
         if toolkit.get("name") == QUERY_TOOLKIT:
             toolkit["provided_tools"].extend(ADDED_TOOLS)
+            toolkit["provided_tools"].append(READ_SOURCE)
+        if toolkit.get("name") == MAIN_TOOLKIT:
+            toolkit["provided_tools"].extend([READ_SOURCE, GENERATE_PAGE])
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 

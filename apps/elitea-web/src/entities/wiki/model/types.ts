@@ -51,6 +51,17 @@ interface WikiManifestPage {
   /** Why the page failed; only on a failed page. */
   error?: string;
   key_files?: string[];
+  /**
+   * The planner's id of the page, `"{section}#{page}"` (issue 3994 L7): what
+   * regenerating one page names. Absent from the README and from wikis
+   * generated before it.
+   */
+  page_id?: string;
+  /**
+   * Questions the engine wrote for the page from what the planner asked it to
+   * cover (issue 3994 L5); the wiki chat offers them. Absent on a failed page.
+   */
+  suggested_questions?: string[];
 }
 
 /** A generated wiki's manifest, as the provider writes it. */
@@ -76,6 +87,8 @@ export interface WikiManifest {
   sections?: { section: string; title: string; order: number }[];
   /** The commit the wiki was generated at; what pins a source link to exact lines. */
   commit_hash?: string | null;
+  /** The version's planner structure (issue 3994 L7); null when it kept none. */
+  plan_key?: string | null;
 }
 
 /** One object in an artifact bucket listing. */

@@ -42,6 +42,7 @@
 
 pub mod arguments;
 pub mod embed;
+pub mod page;
 
 use crate::config::Settings;
 use crate::errors::{EngineError, ErrorType};

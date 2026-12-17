@@ -24,6 +24,7 @@ pub mod pages;
 pub mod parity;
 pub mod prompts;
 pub mod pyregex;
+pub mod questions;
 pub mod ranker;
 pub mod repo_files;
 pub mod retrieve;

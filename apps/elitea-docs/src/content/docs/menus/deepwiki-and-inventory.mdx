@@ -54,7 +54,7 @@ If the wiki was generated from a source you cannot read, the page says **You can
 
 #### Reading a page
 
-**Source chips.** Where a page cites code, the file and its lines appear as a chip, for example `internal/api/router.go · L12–40 ↗`. Select the chip to open those exact lines on the code host (GitHub, GitLab, Bitbucket or Azure DevOps) in a new tab, at the commit the wiki was generated from, so the lines match the text even after the code has changed. A code block that was copied from a file shows its file and lines as a chip above it. When the wiki has no recorded commit, or the code host is not one of these four, the chip shows the file and lines without a link. Line ranges never appear in headings or in **On this page**.
+**Source chips.** Where a page cites code, the file and its lines appear as a chip, for example `internal/api/router.go · L12–40 ↗`. Select the chip to open the **code peek**: a side panel with that file read at the commit the wiki was generated from, the cited lines highlighted, so the lines match the text even after the code has changed. In the panel, **Show 20 lines around** adds the 20 lines before and after the range, **Open on code host** opens the same lines on GitHub, GitLab, Bitbucket or Azure DevOps in a new tab, and **Copy** copies the cited lines. The file is read when you open the panel, with the repository toolkit's credential, and nothing of it is stored. `Ctrl`-select (or `⌘`-select on a Mac) a chip to go straight to the code host. A wiki generated from an artifact folder has no code peek. A code block that was copied from a file shows its file and lines as a chip above it. When the wiki has no recorded commit, or the code host is not one of these four, the chip shows the file and lines without a link. Line ranges never appear in headings or in **On this page**.
 
 **Relevant source files.** Under the page title, **Relevant source files (N)** lists every file the page cites, once each. Select it to show the list.
 
@@ -63,6 +63,8 @@ If the wiki was generated from a source you cannot read, the page says **You can
 **Diagrams.** Each diagram has a toolbar: **−** and **+** zoom out and in (from 25% to 400%), the fit button returns the diagram to its full size in the frame, and the fullscreen button opens it in a window of its own with the same toolbar (press `Esc` to close it). Hold `Ctrl` (or `⌘` on a Mac) and scroll over a diagram to zoom around the pointer; scrolling without the key scrolls the page. Once zoomed in, drag the diagram to move it. If a diagram fails to draw, **Quick Fix** proposes a repair to review and accept, as before.
 
 **Editing.** The edit button (pencil) above every page opens the page editor, also on pages without headings; press `e` to open it from the keyboard. After you save, **Edited** and the time appear beside the button. A page that failed to generate says so, with the error when the generation recorded one, and can still be written from the editor.
+
+**Regenerate this page.** On the newest version of a wiki, the regenerate button beside the edit button (and **Regenerate this page** on a page that failed to generate) writes that one page again: the repository is read at the version's commit, the page is drafted the way a generation drafts it, and its sections are indexed again for the chat. The progress card shows **Regenerating page** and then **Page regenerated**, and the page reloads with its new text. The rest of the version does not change. It uses a generation slot while it runs, and it is not offered on an older version or while another run is in progress. A version generated before this change keeps no plan of its pages; regenerate the wiki to make its pages regenerable. A wiki generated from an artifact folder cannot regenerate one page.
 
 **Keyboard:**
 
@@ -91,6 +93,7 @@ The keys do nothing while you are typing in a field.
 
 - Browse generated wiki pages and architecture diagrams, page by page or from a shared link.
 - See when each generation ran and which commit it read, from **Version**.
+- Start from a suggested question: an empty chat offers up to three questions written for the page you are reading, from what the wiki's planner asked that page to cover. Select one to ask it.
 - Ask questions in the wiki chat drawer as a continuable, multi-turn session: it's saved server-side, survives closing the drawer and reloading the page, and each new question carries earlier turns as context.
 - Get answers grounded in the wiki itself: the chat searches the wiki's pages section by section before it reads the code, and cites the sections and code lines it used inline (`<wiki_page: …>`, `<code_source: …>`). See [How answers use the wiki](/integrations/apps/wikis#how-answers-use-the-wiki).
 - List, resume, or delete this toolkit's past wiki chat sessions from the drawer's history control.
@@ -121,7 +124,7 @@ Inventory builds a knowledge graph of your codebase — components, dependencies
 
 DeepWiki and Inventory publish toolkits for agents, chats and pipelines: **wikis_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Attach one to an agent, a pipeline node, or a chat as any other toolkit, from the toolkit picker, a pipeline node's toolkit picker, or the chat **+** menu. The agent can then call its tools:
 
-- **wikis_query**: **ask** (a short answer from the wiki), **deep_research** (a longer, multi-step report), **search_wiki** (the wiki sections that best match a query, each with its `<wiki_page: …>` marker) and **read_wiki_page** (a page or one section of it).
+- **wikis_query**: **ask** (a short answer from the wiki), **deep_research** (a longer, multi-step report), **search_wiki** (the wiki sections that best match a query, each with its `<wiki_page: …>` marker), **read_wiki_page** (a page or one section of it) and **read_source** (lines of a repository file at the wiki's commit, for checking a `<code_source: …>` citation).
 - **inventory_search**: **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph**, **list_entity_types**, and **investigate** (a multi-step answer over the graph, as Inventory's Ask panel gives).
 
 The tools the agent sees are the ones you selected in the toolkit, with the descriptions and arguments the provider declares. A tool the provider adds later shows up on its own.

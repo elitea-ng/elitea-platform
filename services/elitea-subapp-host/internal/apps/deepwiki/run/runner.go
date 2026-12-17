@@ -210,13 +210,15 @@ var _ spi.Labeler = (*Runner)(nil)
 var _ spi.SlotHolder = (*Runner)(nil)
 
 // HoldsSlot names the calls that take one of the generation slots: a wiki
-// generation (generate_wiki of a family other than query), the same test
+// generation (generate_wiki of a family other than query) and one page of a
+// wiki written again (generate_page, #3994 L7: it clones, parses and calls
+// the model as a generation does), the same test
 // Labels applies. A question, a page read or a deletion takes none. The
 // host admits a generation only while the fleet has a free slot, and the
 // slots report counts the generations, so the UI's can_start and the
 // admission agree.
 func (r *Runner) HoldsSlot(call spi.Invoke) bool {
-	return call.Tool == generateTool && call.Family.Name != "query"
+	return (call.Tool == generateTool || call.Tool == GeneratePageTool) && call.Family.Name != "query"
 }
 
 // Labels names the project and wiki a generation publishes into, for the
