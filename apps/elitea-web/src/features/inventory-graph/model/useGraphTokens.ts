@@ -10,9 +10,7 @@ import { useEffect, useState } from 'react';
 
 import { useColorScheme, useTheme } from '@mui/material/styles';
 
-import { COLOR_SCHEME_ATTRIBUTE } from '@/shared/brand';
-
-import { activeScheme, readGraphTokens, type GraphTokens } from '../lib/graphStyle';
+import { readGraphTokens, type GraphTokens } from '../lib/graphStyle';
 
 export function useGraphTokens(element: HTMLElement | null): GraphTokens | null {
   const theme = useTheme();
@@ -22,7 +20,7 @@ export function useGraphTokens(element: HTMLElement | null): GraphTokens | null 
   useEffect(() => {
     if (element === null) return undefined;
     const frame = requestAnimationFrame(() => {
-      setTokens(readGraphTokens(theme, element, activeScheme(COLOR_SCHEME_ATTRIBUTE)));
+      setTokens(readGraphTokens(theme, element));
     });
     return () => {
       cancelAnimationFrame(frame);

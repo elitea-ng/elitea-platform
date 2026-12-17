@@ -7,9 +7,11 @@ a `tab` in the URL wins.
 
 - **Graph** is a canvas (Cytoscape.js with the fcose layout): nodes shaped by
   type and coloured by layer, expanded hop by hop. The four layers with the
-  most entities (from `get_stats`) take the four theme colours (chart series
-  1, 2 and 4 and the success role, checked for contrast in light and dark);
-  further layers are drawn hollow as "other layers".
+  most entities (from `get_stats`) take four theme colours: the first four
+  distinct of the brand's primary, signal, success, warning and danger roles,
+  so a rebranded build colours them with its own palette (checked for
+  contrast in light and dark for the default brand); further layers are
+  drawn hollow as "other layers".
   It reads `get_subgraph` and `get_entities_by_ids`, at most 500 nodes by
   default and 2,000 at most. Beside it, an inspector with **Details**,
   **Filters** and **Nodes**; the Nodes list is the canvas's text alternative

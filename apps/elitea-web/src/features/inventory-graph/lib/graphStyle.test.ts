@@ -1,25 +1,23 @@
 /**
  * Node colours come from the theme (#3972), resolved to values a canvas can
- * paint: the four layer colours are a categorical set from the brand's chart
- * series and the success and warning roles for the active scheme, and every other colour
- * is a theme CSS variable read off the canvas element — so a brand or scheme
- * change repaints the graph, and no colour is written in this feature.
+ * paint: the four layer colours are the first four distinct theme roles of
+ * primary, signal, success, warning and danger, and every colour is a theme
+ * CSS variable read off the canvas element — so a brand or scheme change
+ * repaints the graph, and no colour (and no token file: the brand output
+ * scan forbids the default brand in a bundle) is written in this feature.
  *
  * The set is CHECKED, in both schemes: every colour stands out from the
  * canvas (3:1, WCAG 1.4.11) and from every other layer colour, and "other"
  * is hollow so it cannot equal a layer. No layer is the muted grey the shape
- * legend and the "other" outline are drawn in. The old set (chart series 1-4)
- * fails: violet is indigo's near twin, and slate IS that grey in the dark
- * scheme (the e2e graph baseline showed the infrastructure layer in it).
+ * legend and the "other" outline are drawn in. The checks run on the default
+ * brand's theme, built here as the app builds it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BRAND_TOKENS } from '@elitea/client-core/brand';
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
 
 import { rankLayers } from './graphEncoding';
 import {
-  activeScheme,
   graphStylesheet,
   layerPaint,
   layerPalette,
@@ -72,7 +70,6 @@ const SCHEMES = ['light', 'dark'] as const;
 
 afterEach(() => {
   vi.restoreAllMocks();
-  document.documentElement.removeAttribute('data-test-scheme');
 });
 
 /** A computed style that answers `values` and '' for any other variable. */
@@ -103,61 +100,64 @@ describe('resolveCssValue', () => {
   });
 });
 
-describe('activeScheme', () => {
-  it('reads the scheme attribute, light unless it says dark', () => {
-    expect(activeScheme('data-test-scheme')).toBe('light');
-    document.documentElement.setAttribute('data-test-scheme', 'dark');
-    expect(activeScheme('data-test-scheme')).toBe('dark');
-  });
-});
-
 describe('readGraphTokens', () => {
   const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-  it('takes the layer colours from the scheme shown, the success role resolved off the element', () => {
-    stubComputedStyle({ '--el-palette-role-success': 'resolved-success', '--el-palette-role-warning': 'resolved-warning' });
-    const light = readGraphTokens(theme, document.body, 'light');
-    const dark = readGraphTokens(theme, document.body, 'dark');
-    expect(light.layers).toEqual(layerPalette('light', 'resolved-success', 'resolved-warning'));
-    expect(dark.layers).toEqual(layerPalette('dark', 'resolved-success', 'resolved-warning'));
-    expect(light.layers).not.toEqual(dark.layers);
-    expect(light.layers).toHaveLength(4);
+  it('takes the layer colours from the theme roles resolved off the element, the first four distinct', () => {
+    stubComputedStyle({
+      '--el-palette-role-primary': 'one',
+      '--el-palette-role-signal': 'one',
+      '--el-palette-role-success': 'two',
+      '--el-palette-role-warning': 'three',
+      '--el-palette-role-danger': 'four',
+    });
+    expect(readGraphTokens(theme, document.body).layers).toEqual(['one', 'two', 'three', 'four']);
   });
 
-  it('resolves every other colour from a theme variable', () => {
+  it('resolves every colour from a theme variable', () => {
     const getPropertyValue = vi.fn().mockReturnValue('resolved');
     vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue } as unknown as CSSStyleDeclaration);
-    const tokens = readGraphTokens(theme, document.body, 'light');
+    const tokens = readGraphTokens(theme, document.body);
     expect(tokens.selected).toBe('resolved');
     expect(tokens.edge).toBe('resolved');
     for (const [name] of getPropertyValue.mock.calls as [string][]) expect(name).toMatch(/^--[a-z]+-palette-/);
   });
 });
 
+/** The default brand's role colours in `scheme`, from the theme the app builds. */
+function rolesOf(scheme: (typeof SCHEMES)[number]): Readonly<Record<string, string>> {
+  const theme = buildEliteaTheme(DEFAULT_BRAND_PACK) as unknown as {
+    colorSchemes: Record<string, { palette: { role: Record<string, string> } } | undefined>;
+  };
+  return theme.colorSchemes[scheme]?.palette.role ?? {};
+}
+
 describe('layerPalette', () => {
+  it('skips a role whose colour an earlier one already has, and stops at four', () => {
+    expect(layerPalette(['a', 'A', ' ', 'b', 'c', 'd', 'e'])).toEqual(['a', 'b', 'c', 'd']);
+  });
+
   for (const scheme of SCHEMES) {
-    const roles = BRAND_TOKENS.schemes[scheme];
-    const palette = layerPalette(scheme, roles.success, roles.warning);
+    const roles = rolesOf(scheme);
+    const role = (name: string) => roles[name] ?? '';
+    const palette = layerPalette(['primary', 'signal', 'success', 'warning', 'danger'].map(role));
+
+    it(`gives four colours in the default ${scheme} scheme`, () => {
+      expect(palette).toHaveLength(4);
+    });
 
     it(`keeps every ${scheme} layer colour apart from the muted grey of "other" and the shape legend`, () => {
-      for (const colour of palette) expect(distance(colour, roles.textMuted)).toBeGreaterThanOrEqual(MIN_DISTANCE);
+      for (const colour of palette) expect(distance(colour, role('textMuted'))).toBeGreaterThanOrEqual(MIN_DISTANCE);
     });
 
     it(`stands out from the ${scheme} canvas`, () => {
-      for (const colour of palette) expect(contrast(colour, roles.bg)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+      for (const colour of palette) expect(contrast(colour, role('bg'))).toBeGreaterThanOrEqual(MIN_CONTRAST);
     });
 
     it(`keeps every ${scheme} layer colour apart from every other`, () => {
       for (const [index, colour] of palette.entries()) {
         for (const other of palette.slice(index + 1)) expect(distance(colour, other)).toBeGreaterThanOrEqual(MIN_DISTANCE);
       }
-    });
-
-    it(`would have failed with the chart series alone in ${scheme} (the set this replaced)`, () => {
-      const series = BRAND_TOKENS.chart[scheme];
-      const [indigo = '', , violet = '', slate = ''] = series;
-      expect(distance(indigo, violet)).toBeLessThan(MIN_DISTANCE);
-      if (scheme === 'dark') expect(slate).toBe(roles.textMuted);
     });
   }
 });

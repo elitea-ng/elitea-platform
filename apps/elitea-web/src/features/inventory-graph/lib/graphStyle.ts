@@ -10,23 +10,19 @@
  * theme changes and re-applies the stylesheet, so switching light and dark,
  * or a new brand, re-colours the canvas without a reload.
  *
- * THE LAYER COLOURS are a categorical set of four, checked (graphStyle.test)
- * for contrast against the canvas in both schemes and for distance from each
- * other: chart series 1 and 2 (indigo, cyan or teal), the success role
- * (green) and the warning role (amber). Chart series 3 (violet) is left out:
- * it sits too close to indigo to tell two layers apart. Chart series 4
- * (slate) is left out too: it is the muted text colour the shape legend and
- * the "other" outline use, so a slate layer read as "no layer". The chart
- * series are
- * not theme variables, so they are read from the token file per scheme.
+ * THE LAYER COLOURS are theme roles, never the token file, so a rebranded
+ * build paints its own: the first four DISTINCT values of primary, signal,
+ * success, warning and danger, as the active scheme resolves them. In the
+ * default brand that is indigo, cyan, green and amber in the dark scheme,
+ * and indigo, green, amber and red in the light one (where signal IS
+ * primary). graphStyle.test checks the default brand's picks in both schemes
+ * for contrast against the canvas, distance from each other and distance
+ * from the muted grey the shape legend and the "other" outline use.
  *
- * "OTHER" IS HOLLOW: the canvas colour with a dashed muted outline. Slate
- * is the muted text colour in the dark scheme, so a grey fill for "other"
- * would be one of the layers.
+ * "OTHER" IS HOLLOW: the canvas colour with a dashed muted outline, so it
+ * cannot be read as one of the layers.
  */
 import type { Theme } from '@mui/material/styles';
-
-import { BRAND_TOKENS } from '@elitea/client-core/brand';
 
 import { LAYER_PALETTE_SIZE } from './graphEncoding';
 
@@ -72,25 +68,35 @@ export function resolveCssValue(expression: string, element: Element): string {
   return parts.fallback === '' ? '' : resolveCssValue(parts.fallback, element);
 }
 
-/** The scheme the document shows: the attribute the theme's selector reads. */
-export function activeScheme(attribute: string): 'light' | 'dark' {
-  return document.documentElement.getAttribute(attribute) === 'dark' ? 'dark' : 'light';
+/**
+ * The layer colours: the first `LAYER_PALETTE_SIZE` distinct, non-empty
+ * values among `candidates`, in order. A brand whose scheme gives two roles
+ * one colour (the default light scheme's signal is its primary) moves on to
+ * the next role instead of painting two layers alike.
+ */
+export function layerPalette(candidates: readonly string[]): readonly string[] {
+  const picked: string[] = [];
+  for (const colour of candidates) {
+    const value = colour.trim();
+    if (value !== '' && !picked.some((other) => other.toLowerCase() === value.toLowerCase())) picked.push(value);
+    if (picked.length === LAYER_PALETTE_SIZE) break;
+  }
+  return picked;
 }
 
-/** The categorical set for `scheme`, given the success and warning roles' values. */
-export function layerPalette(scheme: 'light' | 'dark', success: string, warning: string): readonly string[] {
-  const series = BRAND_TOKENS.chart[scheme];
-  const palette = [series[0], series[1], success, warning].map((colour) => colour ?? '');
-  return palette.slice(0, LAYER_PALETTE_SIZE);
-}
-
-/** Resolve every token for `element` in `scheme`. */
-export function readGraphTokens(theme: Theme, element: Element, scheme: 'light' | 'dark'): GraphTokens {
+/** Resolve every token for `element`, in the colour scheme it shows. */
+export function readGraphTokens(theme: Theme, element: Element): GraphTokens {
   // Each colour read through its full dotted path: the brand-pack check
   // (theme gate, check 7) finds the variables the tree uses by that path.
   const resolve = (expression: string) => resolveCssValue(expression, element);
   return {
-    layers: layerPalette(scheme, resolve(theme.vars.palette.role.success), resolve(theme.vars.palette.role.warning)),
+    layers: layerPalette([
+      resolve(theme.vars.palette.role.primary),
+      resolve(theme.vars.palette.role.signal),
+      resolve(theme.vars.palette.role.success),
+      resolve(theme.vars.palette.role.warning),
+      resolve(theme.vars.palette.role.danger),
+    ]),
     otherFill: resolve(theme.vars.palette.role.bg),
     otherOutline: resolve(theme.vars.palette.role.textMuted),
     // The text colour, not primary: primary is the first layer's fill, and a
