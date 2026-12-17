@@ -159,6 +159,45 @@ describe('DeepWikiAsk', () => {
     expect(sent[0]).toMatchObject({ llm_model: 'claude-sonnet', llm_settings: { model_name: 'claude-sonnet' } });
   });
 
+  it('keeps the answer on screen and learns the new conversation id when the listing lags it', async () => {
+    // The server files a new conversation after the answer has been served
+    // (internal/providerhost/chathistory), so the listing right after the
+    // answer may not have it yet. The page must neither wipe the answer with
+    // that empty listing nor give up on putting the id in the URL.
+    serveWiki();
+    let listings = 0;
+    server.use(
+      http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
+        HttpResponse.json({ status: 'Completed', result: 'Filed later.' }),
+      ),
+      http.get(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, () => {
+        listings += 1;
+        const key = window.localStorage.getItem('el.deepwiki.chat.conversation.7.42') ?? '';
+        // Before the question and right after the answer: nothing filed yet.
+        const rows = listings <= 2 ? [] : [{ id: 95, name: 'Fresh', meta: { wiki_chat_key: key } }];
+        return HttpResponse.json({ total: rows.length, rows });
+      }),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, () =>
+        // The row is there but the answer is not written yet.
+        HttpResponse.json({
+          message_groups: [{ message_items: [{ item_type: 'text_message', item_details: { content: 'q' } }] }],
+        }),
+      ),
+    );
+    const props = show();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Question'), 'q');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Filed later.')).toBeVisible();
+    await waitFor(
+      () => {
+        expect(props.onConversationChange).toHaveBeenCalledWith('95', { replace: true });
+      },
+      { timeout: 4000 },
+    );
+    expect(screen.getByText('Filed later.')).toBeVisible();
+  });
+
   it('resumes the conversation in the URL, and lists it as the open one', async () => {
     serveWiki([
       { id: 91, name: 'Router questions', key: 'key-91' },

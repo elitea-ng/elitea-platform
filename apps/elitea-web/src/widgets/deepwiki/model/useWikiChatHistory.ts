@@ -29,6 +29,10 @@ export interface WikiChatHistoryInput {
   readonly chat: WikiChatController;
 }
 
+/** How many listings a just-answered new conversation is looked for in, and the step between them. */
+const AFTER_TURN_ATTEMPTS = 5;
+const AFTER_TURN_DELAY_MS = 1000;
+
 export function useWikiChatHistory({ open, target, conversationKey, chat }: WikiChatHistoryInput) {
   /*
    * THE SERVER'S COPY OF THIS CONVERSATION.
@@ -99,13 +103,40 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
    * nothing is deleted before it has been replaced.
    */
   const hydrated = useRef<unknown>(null);
+  /*
+   * How many listings have been asked for since a turn finished in a
+   * conversation the server did not list yet (0: none pending). The server
+   * files the question after the invoke has answered and the answer after the
+   * terminal poll has (internal/providerhost/chathistory), so the listing
+   * that follows an answer can lag it: no row yet, or a row without the
+   * answer. Such a load must not replace the live transcript, which is
+   * ahead of it (issue 3990: DWIKI-032 lost the answer on screen and never
+   * learned the conversation's id). It is asked again, a little later, until
+   * the row is there.
+   */
+  const afterTurn = useRef(0);
   useEffect(() => {
-    if (!history.data || hydrated.current === history.data) return;
+    if (!history.data || hydrated.current === history.data) return undefined;
     hydrated.current = history.data;
+    if (afterTurn.current > 0) {
+      if (history.data.currentId !== undefined || afterTurn.current >= AFTER_TURN_ATTEMPTS) {
+        afterTurn.current = 0;
+        return undefined;
+      }
+      const attempt = afterTurn.current;
+      afterTurn.current += 1;
+      const timer = setTimeout(() => {
+        setHistoryEpoch((epoch) => epoch + 1);
+      }, AFTER_TURN_DELAY_MS * attempt);
+      return () => {
+        clearTimeout(timer);
+      };
+    }
     if (history.data.stored) {
       chat.hydrate(history.data.messages);
       forgetLocalWikiMessages(target.projectId, target.toolkitId);
     }
+    return undefined;
     // The controller is rebuilt every render; depending on it would re-run
     // this on every frame. The guard above is what makes it run once.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
@@ -128,6 +159,7 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
     const finished = wasLoading.current && !chat.state.isLoading;
     wasLoading.current = chat.state.isLoading;
     if (!finished || history.data?.currentId !== undefined) return;
+    afterTurn.current = 1;
     setHistoryEpoch((epoch) => epoch + 1);
   }, [chat.state.isLoading, history.data?.currentId]);
 
@@ -142,6 +174,7 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
   const startNewConversation = () => {
     conversationKey.renew();
     hydrated.current = null;
+    afterTurn.current = 0;
     forgetLocalWikiMessages(target.projectId, target.toolkitId);
     chat.clear();
     // A new epoch, not a new key in the query key: the reload must re-ask the
@@ -169,6 +202,7 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
     if (conversation.chatKey === undefined) return;
     conversationKey.adopt(conversation.chatKey);
     hydrated.current = null;
+    afterTurn.current = 0;
     chat.clear();
     setHistoryEpoch((epoch) => epoch + 1);
   };
