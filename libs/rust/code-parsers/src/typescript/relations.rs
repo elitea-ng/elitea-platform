@@ -27,6 +27,7 @@ use super::source::Source;
 use crate::model::{Range, Relationship, RelationshipType, Symbol, SymbolType};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use tree_sitter::Node;
 
 /// `self.ts_keywords`: never the target of a call or reference.
@@ -136,7 +137,14 @@ impl TsParentKind {
     }
 }
 
+#[derive(Default)]
+struct TsShadowFrame {
+    own: HashMap<String, bool>,
+    shared: Option<Rc<HashMap<String, bool>>>,
+}
+
 type TypeUndoFrame = Vec<(String, Option<String>)>;
+type VarDepthUndoFrame = Vec<(String, Option<usize>)>;
 type CallUndoFrame = Vec<(String, Option<(String, bool)>)>;
 type DestructuredCallUndoFrame = Vec<(String, Option<(String, bool, String)>)>;
 type TypePropUndoFrame = Vec<(String, Option<(String, String)>)>;
@@ -160,6 +168,7 @@ pub(super) struct RelationshipExtractor<'a> {
     /// Add each call's receiver ([`crate::ParseOptions::call_receivers`]).
     pub(super) call_receivers: bool,
     pub(super) enhanced_graph: bool,
+    reopened_ns: &'a super::TsReopenedNsMaps,
     fn_depth: usize,
     parent_kinds: Vec<TsParentKind>,
     claimed_callables: HashMap<usize, bool>,
@@ -171,6 +180,7 @@ pub(super) struct RelationshipExtractor<'a> {
     local_imported_iter_sources: HashMap<String, (String, bool)>,
     local_iterable_elem_types: HashMap<String, String>,
     local_map_value_types: HashMap<String, String>,
+    local_var_scope_depth: HashMap<String, usize>,
     type_undo: Vec<TypeUndoFrame>,
     call_undo: Vec<CallUndoFrame>,
     destructured_call_undo: Vec<DestructuredCallUndoFrame>,
@@ -179,8 +189,9 @@ pub(super) struct RelationshipExtractor<'a> {
     imported_iter_undo: Vec<CallUndoFrame>,
     iterable_elem_undo: Vec<TypeUndoFrame>,
     map_value_undo: Vec<TypeUndoFrame>,
+    var_depth_undo: Vec<VarDepthUndoFrame>,
     local_var_bindings: Vec<HashSet<String>>,
-    scoped_shadow_names: Vec<HashMap<String, bool>>,
+    scoped_shadow_names: Vec<TsShadowFrame>,
     blocked_types: super::TsBlockedTypeScopes,
     class_field_types: HashMap<(super::FieldOwnerKey, String), String>,
     type_props_by_owner: HashMap<String, HashMap<String, String>>,
@@ -188,6 +199,9 @@ pub(super) struct RelationshipExtractor<'a> {
     lexical_container_ids: Vec<usize>,
     active_ns_prefix: Vec<String>,
     saved_ns_prefixes: Vec<Vec<String>>,
+    enclosing_ns_scopes: Vec<(String, usize, usize)>,
+    class_rel_path_stack: Vec<String>,
+    this_is_static_stack: Vec<bool>,
 }
 
 impl<'a> RelationshipExtractor<'a> {
@@ -202,6 +216,7 @@ impl<'a> RelationshipExtractor<'a> {
         class_field_types: HashMap<(super::FieldOwnerKey, String), String>,
         type_prop_types: HashMap<(String, String), String>,
         imported_names: HashMap<String, bool>,
+        reopened_ns: &'a super::TsReopenedNsMaps,
     ) -> Self {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
@@ -250,6 +265,7 @@ impl<'a> RelationshipExtractor<'a> {
             visited: HashSet::new(),
             call_receivers: false,
             enhanced_graph,
+            reopened_ns,
             fn_depth: 0,
             parent_kinds: Vec::new(),
             claimed_callables: HashMap::new(),
@@ -261,6 +277,7 @@ impl<'a> RelationshipExtractor<'a> {
             local_imported_iter_sources: HashMap::new(),
             local_iterable_elem_types: HashMap::new(),
             local_map_value_types: HashMap::new(),
+            local_var_scope_depth: HashMap::new(),
             type_undo: Vec::new(),
             call_undo: Vec::new(),
             destructured_call_undo: Vec::new(),
@@ -269,6 +286,7 @@ impl<'a> RelationshipExtractor<'a> {
             imported_iter_undo: Vec::new(),
             iterable_elem_undo: Vec::new(),
             map_value_undo: Vec::new(),
+            var_depth_undo: Vec::new(),
             local_var_bindings: Vec::new(),
             scoped_shadow_names: Vec::new(),
             blocked_types: super::TsBlockedTypeScopes::default(),
@@ -278,6 +296,9 @@ impl<'a> RelationshipExtractor<'a> {
             lexical_container_ids: Vec::new(),
             active_ns_prefix: Vec::new(),
             saved_ns_prefixes: Vec::new(),
+            enclosing_ns_scopes: Vec::new(),
+            class_rel_path_stack: Vec::new(),
+            this_is_static_stack: Vec::new(),
         };
         extractor.refresh_state();
         extractor
@@ -285,6 +306,24 @@ impl<'a> RelationshipExtractor<'a> {
 
     fn current_container_id(&self) -> usize {
         self.lexical_container_ids.last().copied().unwrap_or(0)
+    }
+
+    fn enclosing_ns_annotation(&self) -> Option<Value> {
+        if !self.enhanced_graph || self.enclosing_ns_scopes.is_empty() {
+            return None;
+        }
+        let items = self
+            .enclosing_ns_scopes
+            .iter()
+            .map(|(path, cid, bid)| {
+                Value::Array(vec![
+                    Value::String(path.clone()),
+                    Value::from(*cid as u64),
+                    Value::from(*bid as u64),
+                ])
+            })
+            .collect();
+        Some(Value::Array(items))
     }
 
     fn push_undo_frame(&mut self) {
@@ -296,6 +335,7 @@ impl<'a> RelationshipExtractor<'a> {
         self.imported_iter_undo.push(Vec::new());
         self.iterable_elem_undo.push(Vec::new());
         self.map_value_undo.push(Vec::new());
+        self.var_depth_undo.push(Vec::new());
     }
 
     fn pop_undo_frame(&mut self) {
@@ -371,9 +411,28 @@ impl<'a> RelationshipExtractor<'a> {
                 }
             }
         }
+        if let Some(entries) = self.var_depth_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_var_scope_depth.insert(k, v);
+                } else {
+                    self.local_var_scope_depth.remove(&k);
+                }
+            }
+        }
+    }
+
+    fn record_local_var_depth(&mut self, key: String) {
+        let prev = self
+            .local_var_scope_depth
+            .insert(key.clone(), self.scoped_shadow_names.len());
+        if let Some(frame) = self.var_depth_undo.last_mut() {
+            frame.push((key, prev));
+        }
     }
 
     fn insert_local_var_type(&mut self, key: String, val: String) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_var_types.insert(key.clone(), val);
         if let Some(frame) = self.type_undo.last_mut() {
             frame.push((key, prev));
@@ -381,6 +440,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn insert_destructured_call_source(&mut self, key: String, val: (String, bool, String)) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_var_destructured_calls.insert(key.clone(), val);
         if let Some(frame) = self.destructured_call_undo.last_mut() {
             frame.push((key, prev));
@@ -388,6 +448,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn insert_local_type_prop(&mut self, key: String, val: (String, String)) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_var_type_props.insert(key.clone(), val);
         if let Some(frame) = self.type_prop_undo.last_mut() {
             frame.push((key, prev));
@@ -399,6 +460,7 @@ impl<'a> RelationshipExtractor<'a> {
         key: String,
         val: (String, String, bool, Option<String>),
     ) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_var_member_calls.insert(key.clone(), val);
         if let Some(frame) = self.member_call_undo.last_mut() {
             frame.push((key, prev));
@@ -406,6 +468,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn insert_imported_iter_source(&mut self, key: String, val: (String, bool)) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_imported_iter_sources.insert(key.clone(), val);
         if let Some(frame) = self.imported_iter_undo.last_mut() {
             frame.push((key, prev));
@@ -413,6 +476,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn insert_iterable_elem_type(&mut self, key: String, val: String) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_iterable_elem_types.insert(key.clone(), val);
         if let Some(frame) = self.iterable_elem_undo.last_mut() {
             frame.push((key, prev));
@@ -420,6 +484,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn insert_map_value_type(&mut self, key: String, val: String) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_map_value_types.insert(key.clone(), val);
         if let Some(frame) = self.map_value_undo.last_mut() {
             frame.push((key, prev));
@@ -467,13 +532,27 @@ impl<'a> RelationshipExtractor<'a> {
         {
             frame.push((key.to_owned(), Some(prev)));
         }
+        if let Some(prev) = self.local_var_scope_depth.remove(key)
+            && let Some(frame) = self.var_depth_undo.last_mut()
+        {
+            frame.push((key.to_owned(), Some(prev)));
+        }
     }
 
     fn is_shadowed_by_local(&self, name: &str) -> bool {
+        self.scoped_shadow_names.iter().rev().any(|f| {
+            f.own.contains_key(name) || f.shared.as_deref().is_some_and(|m| m.contains_key(name))
+        })
+    }
+
+    fn is_var_shadowed_by_shared(&self, name: &str) -> bool {
+        let Some(&d) = self.local_var_scope_depth.get(name) else {
+            return false;
+        };
         self.scoped_shadow_names
             .iter()
-            .rev()
-            .any(|s| s.contains_key(name))
+            .skip(d)
+            .any(|f| f.shared.as_deref().is_some_and(|m| m.contains_key(name)))
     }
 
     #[allow(clippy::too_many_lines)]
@@ -593,20 +672,16 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                 }
             }
-            "ambient_declaration" => {
-                let is_global = find_child(ch, &["property_identifier", "identifier"])
-                    .is_some_and(|n| self.text(n) == "global");
-                if !is_global {
-                    for inner in children(ch) {
-                        if inner.is_named() {
-                            self.collect_ts_decl_shadow_names(
-                                inner,
-                                include_block_decls,
-                                binding_names,
-                                shadow_only_names,
-                                container_names,
-                            );
-                        }
+            "ambient_declaration" if !super::is_declare_global(ch) => {
+                for inner in children(ch) {
+                    if inner.is_named() {
+                        self.collect_ts_decl_shadow_names(
+                            inner,
+                            include_block_decls,
+                            binding_names,
+                            shadow_only_names,
+                            container_names,
+                        );
                     }
                 }
             }
@@ -656,8 +731,8 @@ impl<'a> RelationshipExtractor<'a> {
         }
         for nm in container_names.into_iter().chain(shadow_only_names) {
             self.clear_local_var_inference(&nm);
-            if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                scope.insert(nm, true);
+            if let Some(frame) = self.scoped_shadow_names.last_mut() {
+                frame.own.insert(nm, true);
             }
         }
         for nm in var_binding_names {
@@ -665,13 +740,14 @@ impl<'a> RelationshipExtractor<'a> {
             if let Some(scope) = self.local_var_bindings.last_mut() {
                 scope.insert(nm.clone());
             }
-            if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                scope.insert(nm, true);
+            if let Some(frame) = self.scoped_shadow_names.last_mut() {
+                frame.own.insert(nm, true);
             }
         }
     }
 
     fn insert_local_call_source(&mut self, key: String, val: (String, bool)) {
+        self.record_local_var_depth(key.clone());
         let prev = self.local_var_call_sources.insert(key.clone(), val);
         if let Some(frame) = self.call_undo.last_mut() {
             frame.push((key, prev));
@@ -783,8 +859,8 @@ impl<'a> RelationshipExtractor<'a> {
         }
         for name in names {
             self.clear_local_var_inference(&name);
-            if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                scope.insert(name, true);
+            if let Some(frame) = self.scoped_shadow_names.last_mut() {
+                frame.own.insert(name, true);
             }
         }
     }
@@ -889,6 +965,13 @@ impl<'a> RelationshipExtractor<'a> {
         {
             annotations.insert("inside_function".to_owned(), Value::Bool(self.fn_depth > 0));
         }
+        if matches!(
+            rel_type,
+            RelationshipType::Calls | RelationshipType::References
+        ) && let Some(ns_val) = self.enclosing_ns_annotation()
+        {
+            annotations.insert("_enclosing_ns".to_owned(), ns_val);
+        }
         let mut rel = Relationship::new(self.source_name(source), target, rel_type, self.file_path);
         rel.source_range = Some(range(node));
         rel.annotations = annotations;
@@ -933,36 +1016,44 @@ impl<'a> RelationshipExtractor<'a> {
                 return;
             }
             "ambient_declaration" if self.enhanced_graph => {
-                let is_global = find_child(node, &["property_identifier", "identifier"])
-                    .is_some_and(|n| self.text(n) == "global");
-                if is_global && let Some(body) = find_child(node, &["statement_block"]) {
-                    self.scope_stack.push("global".to_owned());
-                    self.active_ns_prefix.push("global".to_owned());
+                if super::is_declare_global(node)
+                    && let Some(body) = find_child(node, &["statement_block"])
+                {
                     self.push_undo_frame();
                     self.blocked_types.push_local_types(body, self.source);
-                    self.refresh_state();
                     for child in children(body) {
                         self.visit(child);
                     }
                     self.blocked_types.pop();
                     self.pop_undo_frame();
-                    self.active_ns_prefix.pop();
-                    self.scope_stack.pop();
-                    self.refresh_state();
                     return;
                 }
+            }
+            "class_static_block" if self.enhanced_graph => {
+                self.this_is_static_stack.push(true);
+                for child in children(node) {
+                    self.visit(child);
+                }
+                self.this_is_static_stack.pop();
+                return;
             }
             "public_field_definition" if self.enhanced_graph => {
                 let is_static = super::symbols::has_modifier(node, "static")
                     || super::ast::has_child(node, "static");
                 let val_id = node.child_by_field_name("value").map(|v| v.id());
                 for child in children(node) {
-                    if !is_static && Some(child.id()) == val_id {
-                        self.fn_depth += 1;
-                        self.refresh_state();
+                    if Some(child.id()) == val_id {
+                        self.this_is_static_stack.push(is_static);
+                        if !is_static {
+                            self.fn_depth += 1;
+                            self.refresh_state();
+                        }
                         self.visit(child);
-                        self.fn_depth -= 1;
-                        self.refresh_state();
+                        if !is_static {
+                            self.fn_depth -= 1;
+                            self.refresh_state();
+                        }
+                        self.this_is_static_stack.pop();
                     } else {
                         self.visit(child);
                     }
@@ -988,17 +1079,21 @@ impl<'a> RelationshipExtractor<'a> {
                     self.blocked_types.push_single_local_type(nm);
                     self.push_undo_frame();
                     self.clear_local_var_inference(nm);
-                    self.scoped_shadow_names
-                        .push(HashMap::from([(nm.clone(), true)]));
+                    self.scoped_shadow_names.push(TsShadowFrame {
+                        own: HashMap::from([(nm.clone(), true)]),
+                        shared: None,
+                    });
                 }
                 self.class_scope_stack.push((
                     node.id(),
                     String::new(),
                     own_name.clone().unwrap_or_default(),
                 ));
+                self.class_rel_path_stack.push(String::new());
                 for child in children(node) {
                     self.visit(child);
                 }
+                self.class_rel_path_stack.pop();
                 self.class_scope_stack.pop();
                 if own_name.is_some() {
                     self.scoped_shadow_names.pop();
@@ -1161,7 +1256,10 @@ impl<'a> RelationshipExtractor<'a> {
                     None
                 };
                 self.local_var_bindings.push(block_bindings);
-                self.scoped_shadow_names.push(block_shadows);
+                self.scoped_shadow_names.push(TsShadowFrame {
+                    own: block_shadows,
+                    shared: None,
+                });
                 let pushed_local_types = matches!(node.kind(), "statement_block" | "switch_body");
                 if pushed_local_types {
                     self.lexical_container_ids.push(node.id());
@@ -1215,7 +1313,12 @@ impl<'a> RelationshipExtractor<'a> {
         }
     }
 
-    fn push_namespace_body_shadows(&mut self, body: Node<'_>) {
+    fn push_namespace_body_shadows(
+        &mut self,
+        body: Node<'_>,
+        shared_types: Option<Rc<HashMap<String, bool>>>,
+        shared_values: Option<Rc<HashMap<String, bool>>>,
+    ) {
         self.push_undo_frame();
         let mut block_bindings = HashSet::new();
         let mut block_shadows = HashMap::new();
@@ -1241,8 +1344,12 @@ impl<'a> RelationshipExtractor<'a> {
             block_shadows.insert(nm, true);
         }
         self.local_var_bindings.push(block_bindings);
-        self.scoped_shadow_names.push(block_shadows);
-        self.blocked_types.push_local_types(body, self.source);
+        self.scoped_shadow_names.push(TsShadowFrame {
+            own: block_shadows,
+            shared: shared_values,
+        });
+        self.blocked_types
+            .push_local_types_with_shared(body, self.source, shared_types);
     }
 
     fn pop_namespace_body_shadows(&mut self) {
@@ -1252,18 +1359,8 @@ impl<'a> RelationshipExtractor<'a> {
         self.pop_undo_frame();
     }
 
-    fn visit_namespace_scope(&mut self, node: Node<'_>) {
-        let Some(name_node) = node.child_by_field_name("name") else {
-            if let Some(body) = find_child(node, &["statement_block"]) {
-                self.push_namespace_body_shadows(body);
-                for child in children(body) {
-                    self.visit(child);
-                }
-                self.pop_namespace_body_shadows();
-            }
-            return;
-        };
-        let segs: Vec<String> = match name_node.kind() {
+    fn namespace_scope_segments(&self, name_node: Node<'_>) -> Vec<String> {
+        match name_node.kind() {
             "identifier" => {
                 let s = self.text(name_node);
                 if s.is_empty() { Vec::new() } else { vec![s] }
@@ -1273,23 +1370,34 @@ impl<'a> RelationshipExtractor<'a> {
                 super::symbols::collect_nested_ident_parts(self.source, name_node, &mut out);
                 out
             }
-            "string" => {
-                if let Some(frag) = find_child(name_node, &["string_fragment"]) {
-                    let clean = super::symbols::sanitize_module_segment(&self.text(frag));
-                    if clean.is_empty() {
-                        Vec::new()
-                    } else {
-                        vec![clean]
-                    }
-                } else {
-                    Vec::new()
-                }
-            }
+            "string" => find_child(name_node, &["string_fragment"])
+                .map(|frag| super::symbols::sanitize_module_segment(&self.text(frag)))
+                .filter(|clean| !clean.is_empty())
+                .map_or_else(Vec::new, |clean| vec![clean]),
             _ => Vec::new(),
-        };
+        }
+    }
+
+    fn current_enclosing_ns_path(&self) -> String {
+        let mut ns_scope = String::new();
+        for s in self.scope_stack.iter().skip(1) {
+            if !s.is_empty() {
+                if !ns_scope.is_empty() {
+                    ns_scope.push('.');
+                }
+                ns_scope.push_str(s);
+            }
+        }
+        ns_scope
+    }
+
+    fn visit_namespace_scope(&mut self, node: Node<'_>) {
+        let segs = node
+            .child_by_field_name("name")
+            .map_or_else(Vec::new, |n| self.namespace_scope_segments(n));
         if segs.is_empty() {
             if let Some(body) = find_child(node, &["statement_block"]) {
-                self.push_namespace_body_shadows(body);
+                self.push_namespace_body_shadows(body, None, None);
                 for child in children(body) {
                     self.visit(child);
                 }
@@ -1297,15 +1405,57 @@ impl<'a> RelationshipExtractor<'a> {
             }
             return;
         }
+        let cid = self.current_container_id();
+        let body_opt = find_child(node, &["statement_block"]);
+        let bid = body_opt.map_or(0, |b| b.id());
         let saved_len = self.scope_stack.len();
         let saved_ns_len = self.active_ns_prefix.len();
-        for seg in &segs {
+        let saved_enclosing_ns_len = self.enclosing_ns_scopes.len();
+        let last_seg = segs.len().saturating_sub(1);
+        let mut extra_type_frames = 0usize;
+        let mut extra_shadow_frames = 0usize;
+        for (i, seg) in segs.iter().enumerate() {
             self.scope_stack.push(seg.clone());
             self.active_ns_prefix.push(seg.clone());
+            if i < last_seg {
+                let prefix_path = self.active_ns_prefix.join(".");
+                if let Some(shared_types) = self
+                    .reopened_ns
+                    .exported_types
+                    .get(&(cid, prefix_path.clone()))
+                {
+                    self.blocked_types
+                        .push_shared_local_types(shared_types.clone());
+                    extra_type_frames += 1;
+                }
+                if let Some(shared_values) =
+                    self.reopened_ns.exported_values.get(&(cid, prefix_path))
+                {
+                    self.scoped_shadow_names.push(TsShadowFrame {
+                        own: HashMap::new(),
+                        shared: Some(shared_values.clone()),
+                    });
+                    extra_shadow_frames += 1;
+                }
+            }
+            let ns_scope = self.current_enclosing_ns_path();
+            let seg_bid = if i + 1 == segs.len() { bid } else { 0 };
+            self.enclosing_ns_scopes.push((ns_scope, cid, seg_bid));
         }
         self.refresh_state();
-        if let Some(body) = find_child(node, &["statement_block"]) {
-            self.push_namespace_body_shadows(body);
+        if let Some(body) = body_opt {
+            let ns_path = self.active_ns_prefix.join(".");
+            let shared_types = self
+                .reopened_ns
+                .exported_types
+                .get(&(cid, ns_path.clone()))
+                .cloned();
+            let shared_values = self
+                .reopened_ns
+                .exported_values
+                .get(&(cid, ns_path))
+                .cloned();
+            self.push_namespace_body_shadows(body, shared_types, shared_values);
             for child in children(body) {
                 self.visit(child);
             }
@@ -1314,6 +1464,13 @@ impl<'a> RelationshipExtractor<'a> {
             self.push_undo_frame();
             self.pop_undo_frame();
         }
+        for _ in 0..extra_shadow_frames {
+            self.scoped_shadow_names.pop();
+        }
+        for _ in 0..extra_type_frames {
+            self.blocked_types.pop();
+        }
+        self.enclosing_ns_scopes.truncate(saved_enclosing_ns_len);
         self.active_ns_prefix.truncate(saved_ns_len);
         self.scope_stack.truncate(saved_len);
         self.refresh_state();
@@ -1358,6 +1515,29 @@ impl<'a> RelationshipExtractor<'a> {
                 )
             };
             self.class_scope_stack.push(owner_key);
+            let rel_seg = if node.kind() == "class"
+                && let Some(sym_idx) = class_sym
+            {
+                self.symbols[sym_idx].name.clone()
+            } else {
+                name.clone()
+            };
+            let mut cls_rel = String::new();
+            for seg in self.scope_stack.iter().skip(1) {
+                if !seg.is_empty() {
+                    if !cls_rel.is_empty() {
+                        cls_rel.push('.');
+                    }
+                    cls_rel.push_str(seg);
+                }
+            }
+            if !rel_seg.is_empty() {
+                if !cls_rel.is_empty() {
+                    cls_rel.push('.');
+                }
+                cls_rel.push_str(&rel_seg);
+            }
+            self.class_rel_path_stack.push(cls_rel);
         }
         self.push_type_params(node);
         if self.enhanced_graph
@@ -1366,8 +1546,10 @@ impl<'a> RelationshipExtractor<'a> {
             self.blocked_types.push_single_local_type(nm);
             self.push_undo_frame();
             self.clear_local_var_inference(nm);
-            self.scoped_shadow_names
-                .push(HashMap::from([(nm.clone(), true)]));
+            self.scoped_shadow_names.push(TsShadowFrame {
+                own: HashMap::from([(nm.clone(), true)]),
+                shared: None,
+            });
         }
         self.scope_stack.push(name);
         self.refresh_state();
@@ -1389,6 +1571,7 @@ impl<'a> RelationshipExtractor<'a> {
         }
         self.pop_type_params();
         if is_class {
+            self.class_rel_path_stack.pop();
             self.class_scope_stack.pop();
         }
         self.refresh_state();
@@ -1422,7 +1605,14 @@ impl<'a> RelationshipExtractor<'a> {
         self.push_undo_frame();
         self.push_type_params(fn_node);
         self.local_var_bindings.push(HashSet::new());
-        self.scoped_shadow_names.push(HashMap::new());
+        self.scoped_shadow_names.push(TsShadowFrame::default());
+        let push_this_static = self.enhanced_graph && fn_node.kind() != "arrow_function";
+        if push_this_static {
+            let is_static_meth = fn_node.kind() == "method_definition"
+                && (super::symbols::has_modifier(fn_node, "static")
+                    || super::ast::has_child(fn_node, "static"));
+            self.this_is_static_stack.push(is_static_meth);
+        }
         self.seed_param_bindings(fn_node);
         let params = find_child(fn_node, &["formal_parameters"]);
         if let Some(owner) = ref_owner {
@@ -1459,6 +1649,9 @@ impl<'a> RelationshipExtractor<'a> {
                     self.visit(child);
                 }
             }
+        }
+        if push_this_static {
+            self.this_is_static_stack.pop();
         }
         self.fn_depth -= 1;
         self.scoped_shadow_names.pop();
@@ -1852,10 +2045,14 @@ impl<'a> RelationshipExtractor<'a> {
             "new_expression" => self.infer_new_expr_elem_or_map_type(val),
             "identifier" => {
                 let nm = self.text(val);
-                (
-                    self.local_iterable_elem_types.get(&nm).cloned(),
-                    self.local_map_value_types.get(&nm).cloned(),
-                )
+                if self.is_var_shadowed_by_shared(&nm) {
+                    (None, None)
+                } else {
+                    (
+                        self.local_iterable_elem_types.get(&nm).cloned(),
+                        self.local_map_value_types.get(&nm).cloned(),
+                    )
+                }
             }
             "call_expression" => {
                 let callee = val
@@ -1870,6 +2067,9 @@ impl<'a> RelationshipExtractor<'a> {
                     && matches!(self.text(prop).as_str(), "values" | "slice" | "filter")
                 {
                     let obj_name = self.text(obj);
+                    if self.is_var_shadowed_by_shared(&obj_name) {
+                        return (None, None);
+                    }
                     let elem = self
                         .local_map_value_types
                         .get(&obj_name)
@@ -1903,6 +2103,9 @@ impl<'a> RelationshipExtractor<'a> {
                     && !self.is_local_binding(&nm)
                 {
                     return Some((nm, false));
+                }
+                if self.is_var_shadowed_by_shared(&nm) {
+                    return None;
                 }
                 self.local_imported_iter_sources.get(&nm).cloned()
             }
@@ -2122,6 +2325,9 @@ impl<'a> RelationshipExtractor<'a> {
         }
         if obj.kind() == "identifier" {
             let obj_name = self.text(obj);
+            if self.is_var_shadowed_by_shared(&obj_name) {
+                return None;
+            }
             let owner_ty = self.local_var_types.get(&obj_name)?.clone();
             return Some((owner_ty, meth_name));
         }
@@ -2166,8 +2372,8 @@ impl<'a> RelationshipExtractor<'a> {
                 self.collect_ts_pattern_idents(lhs, &mut names);
                 for nm in names {
                     self.clear_local_var_inference(&nm);
-                    if let Some(scope) = self.scoped_shadow_names.last_mut() {
-                        scope.insert(nm, true);
+                    if let Some(frame) = self.scoped_shadow_names.last_mut() {
+                        frame.own.insert(nm, true);
                     }
                 }
             }
@@ -2331,8 +2537,9 @@ impl<'a> RelationshipExtractor<'a> {
                                     }
                                 } else if val.kind() == "identifier" {
                                     let rhs_name = self.text(val);
-                                    if let Some(owner_ty) =
-                                        self.local_var_types.get(&rhs_name).cloned()
+                                    if !self.is_var_shadowed_by_shared(&rhs_name)
+                                        && let Some(owner_ty) =
+                                            self.local_var_types.get(&rhs_name).cloned()
                                     {
                                         if let Some(props) = self.type_props_by_owner.get(&owner_ty)
                                         {
@@ -2555,13 +2762,20 @@ impl<'a> RelationshipExtractor<'a> {
                             })
                             .flatten();
                             if unwrapped_obj.kind() == "this" {
-                                if let Some(cls) = self
-                                    .class_scope_stack
-                                    .last()
-                                    .map(|k| k.2.as_str())
-                                    .filter(|c| !c.is_empty())
-                                {
-                                    out = format!("{cls}.{meth}");
+                                if let Some(cls_rel) = self.class_rel_path_stack.last() {
+                                    if cls_rel.is_empty() {
+                                        extra_anns.push(("_shadowed_root", "true".to_owned()));
+                                    } else {
+                                        out = format!("{cls_rel}.{meth}");
+                                        if self
+                                            .this_is_static_stack
+                                            .last()
+                                            .copied()
+                                            .unwrap_or(false)
+                                        {
+                                            extra_anns.push(("_this_in_static", "true".to_owned()));
+                                        }
+                                    }
                                 }
                             } else if let Some(field_name) = this_field
                                 && let Some(owner_key) = self.class_scope_stack.last()
@@ -2571,7 +2785,9 @@ impl<'a> RelationshipExtractor<'a> {
                                 resolved_recv_type = Some(ft.clone());
                                 out = format!("{ft}.{meth}");
                             } else if unwrapped_obj.kind() == "identifier" {
-                                if let Some(var_ty) = self.local_var_types.get(&chain) {
+                                if self.is_var_shadowed_by_shared(&chain) {
+                                    out = format!("{chain}.{meth}");
+                                } else if let Some(var_ty) = self.local_var_types.get(&chain) {
                                     resolved_recv_type = Some(var_ty.clone());
                                     out = format!("{var_ty}.{meth}");
                                 } else {
@@ -2698,10 +2914,13 @@ impl<'a> RelationshipExtractor<'a> {
                             break;
                         }
                     }
-                    if obj.kind() == "identifier"
-                        && let Some(obj_ty) = self.local_var_types.get(&self.text(obj)).cloned()
-                    {
-                        annotations.insert("receiver_type".to_owned(), Value::String(obj_ty));
+                    if obj.kind() == "identifier" {
+                        let obj_name = self.text(obj);
+                        if !self.is_var_shadowed_by_shared(&obj_name)
+                            && let Some(obj_ty) = self.local_var_types.get(&obj_name).cloned()
+                        {
+                            annotations.insert("receiver_type".to_owned(), Value::String(obj_ty));
+                        }
                     }
                 }
                 for (k, v) in extra_anns {

@@ -37,8 +37,16 @@ struct Index<'a> {
     reexports: &'a [Vec<JsReExport>],
     /// `declared_top`: per-file top-level `Class | Function | Constant | Variable` bare names.
     declared_top: Vec<HashSet<String>>,
+    declared_top_map: Vec<HashMap<String, bool>>,
     has_default_symbol: Vec<bool>,
     default_members: Vec<HashMap<String, bool>>,
+    declared_classes: Vec<HashMap<String, bool>>,
+    static_class_members: Vec<HashMap<String, bool>>,
+    non_static_class_members: Vec<HashMap<String, bool>>,
+    local_containers: Vec<HashMap<String, bool>>,
+    callable_members: Vec<HashMap<String, bool>>,
+    nested_class_names: Vec<HashMap<String, bool>>,
+    scope_parent: Vec<HashMap<String, String>>,
     /// `global_exports`: export name → `(file, entry)`, file order.
     global_exports: HashMap<&'a str, Vec<(usize, usize)>>,
     /// `per_file_method_index`: per file, class name → method names.
@@ -56,6 +64,54 @@ impl Index<'_> {
         self.methods[file]
             .get(class)
             .is_some_and(|m| m.contains(member))
+    }
+
+    fn is_instance_only_class_member(&self, file: usize, class_sym: &str, member: &str) -> bool {
+        let cls_name = if class_sym == super::visitor::DEFAULT_EXPORT {
+            "default"
+        } else {
+            class_sym
+        };
+        if cls_name.is_empty() {
+            return false;
+        }
+        let stem = file_stem(&self.files[file]);
+        let cls_full = format!("{stem}.{cls_name}");
+        if !self.declared_classes[file].contains_key(&cls_full) {
+            return false;
+        }
+        let mem_full = format!("{cls_full}.{member}");
+        self.non_static_class_members[file].contains_key(&mem_full)
+            && !self.static_class_members[file].contains_key(&mem_full)
+    }
+
+    fn has_valid_local_container_call(
+        &self,
+        file: usize,
+        source_symbol: &str,
+        root: &str,
+        member: &str,
+    ) -> bool {
+        let stem = file_stem(&self.files[file]);
+        let mut cur = source_symbol;
+        for _ in 0..64 {
+            if cur.is_empty() || cur == stem {
+                break;
+            }
+            let container = format!("{cur}.{root}");
+            if self.local_containers[file].contains_key(&container) {
+                let candidate = format!("{container}.{member}");
+                if self.declared_classes[file].contains_key(&container) {
+                    return self.static_class_members[file].contains_key(&candidate);
+                }
+                return self.callable_members[file].contains_key(&candidate);
+            }
+            let Some(parent) = self.scope_parent[file].get(cur) else {
+                break;
+            };
+            cur = parent.as_str();
+        }
+        false
     }
 }
 
@@ -119,32 +175,95 @@ pub(super) fn resolve_cross_file(
     let mut exports = Vec::with_capacity(outputs.len());
     let mut reexports = Vec::with_capacity(outputs.len());
     let mut exports_complete = Vec::with_capacity(outputs.len());
+    let mut scope_parent: Vec<HashMap<String, String>> = Vec::with_capacity(outputs.len());
     for output in outputs {
         results.push(output.result);
         imports.push(output.imports);
         exports.push(output.exports);
         reexports.push(output.reexports);
         exports_complete.push(output.exports_complete);
+        scope_parent.push(output.anon_scope_parents);
     }
 
     let mut declared_top: Vec<HashSet<String>> = Vec::with_capacity(results.len());
+    let mut declared_top_map: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
     let mut has_default_symbol: Vec<bool> = Vec::with_capacity(results.len());
     let mut default_members: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
-    for result in &results {
+    let mut declared_classes_all: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
+    let mut static_class_members: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
+    let mut non_static_class_members: Vec<HashMap<String, bool>> =
+        Vec::with_capacity(results.len());
+    let mut local_containers: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
+    let mut callable_members: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
+    let mut nested_class_names: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
+    for (file_idx, result) in results.iter().enumerate() {
         let stem = file_stem(&result.file_path);
         let prefix = format!("{stem}.");
         let default_parent = format!("{stem}.default");
         let mut names = HashSet::new();
+        let mut names_map = HashMap::new();
         let mut has_def = false;
         let mut def_members = HashMap::new();
+        let mut cls_map = HashMap::new();
+        let mut static_cls_map = HashMap::new();
+        let mut non_static_cls_map = HashMap::new();
+        let mut local_cont_map = HashMap::new();
+        let mut call_mem_map = HashMap::new();
+        let mut nested_cls_map = HashMap::new();
+        if enhanced_graph {
+            for symbol in &result.symbols {
+                if symbol.symbol_type == SymbolType::Class {
+                    let full = symbol.full_name.as_deref().unwrap_or(symbol.name.as_str());
+                    cls_map.insert(full.to_owned(), true);
+                }
+            }
+        }
         for symbol in &result.symbols {
             let is_anon_cb = symbol
                 .metadata
                 .get("anonymous_callback")
                 .and_then(Value::as_bool)
                 == Some(true);
+            if enhanced_graph
+                && let (Some(full), Some(parent)) = (
+                    symbol.full_name.as_deref().filter(|f| !f.is_empty()),
+                    symbol.parent_symbol.as_deref().filter(|p| !p.is_empty()),
+                )
+                && full != parent
+            {
+                scope_parent[file_idx].insert(full.to_owned(), parent.to_owned());
+            }
             if is_anon_cb {
                 continue;
+            }
+            if enhanced_graph {
+                let full = symbol.full_name.as_deref().unwrap_or(symbol.name.as_str());
+                if matches!(
+                    symbol.symbol_type,
+                    SymbolType::Method | SymbolType::Function
+                ) {
+                    call_mem_map.insert(full.to_owned(), true);
+                }
+                if let Some(parent) = symbol.parent_symbol.as_deref().filter(|p| !p.is_empty()) {
+                    if parent != stem.as_str()
+                        && matches!(
+                            symbol.symbol_type,
+                            SymbolType::Class | SymbolType::Function | SymbolType::Variable
+                        )
+                    {
+                        local_cont_map.insert(full.to_owned(), true);
+                        if symbol.symbol_type == SymbolType::Class {
+                            nested_cls_map.insert(symbol.name.clone(), true);
+                        }
+                    }
+                    if symbol.symbol_type == SymbolType::Method && cls_map.contains_key(parent) {
+                        if symbol.is_static {
+                            static_cls_map.insert(full.to_owned(), true);
+                        } else {
+                            non_static_cls_map.insert(full.to_owned(), true);
+                        }
+                    }
+                }
             }
             if enhanced_graph
                 && symbol.symbol_type == SymbolType::Method
@@ -168,11 +287,19 @@ pub(super) fn resolve_cross_file(
                     has_def = true;
                 }
                 names.insert(symbol.name.clone());
+                names_map.insert(symbol.name.clone(), true);
             }
         }
         declared_top.push(names);
+        declared_top_map.push(names_map);
         has_default_symbol.push(has_def);
         default_members.push(def_members);
+        declared_classes_all.push(cls_map);
+        static_class_members.push(static_cls_map);
+        non_static_class_members.push(non_static_cls_map);
+        local_containers.push(local_cont_map);
+        callable_members.push(call_mem_map);
+        nested_class_names.push(nested_cls_map);
     }
 
     let mut global_exports: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
@@ -255,8 +382,16 @@ pub(super) fn resolve_cross_file(
         imports_by_file: &imports,
         reexports: &reexports,
         declared_top,
+        declared_top_map,
         has_default_symbol,
         default_members,
+        declared_classes: declared_classes_all,
+        static_class_members,
+        non_static_class_members,
+        local_containers,
+        callable_members,
+        nested_class_names,
+        scope_parent,
         global_exports,
         methods,
         method_files,
@@ -625,6 +760,13 @@ fn apply_dotted_js_binding(
         ResolvedJsBinding::Symbol {
             file: tf, symbol, ..
         } => {
+            if index.enhanced_graph
+                && is_call
+                && index.is_instance_only_class_member(*tf, symbol, member)
+            {
+                annotate(rel, "local", true);
+                return;
+            }
             if *tf != file {
                 rel.target_file = Some(index.files[*tf].clone());
             }
@@ -945,6 +1087,35 @@ fn enhance(
     resolve_method_calls(file, result, bindings, index);
 }
 
+fn resolve_js_enhanced_method_guard(
+    index: &Index<'_>,
+    file: usize,
+    bindings: &IndexMap<String, ImportBinding>,
+    rel: &mut Relationship,
+    shadowed_root: bool,
+    target: (&str, &str),
+) -> bool {
+    let (root, member) = target;
+    if shadowed_root {
+        if !index.has_valid_local_container_call(file, &rel.source_symbol, root, member) {
+            annotate(rel, "local", true);
+        }
+        return true;
+    }
+    if bindings.contains_key(root) {
+        return true;
+    }
+    if !rel.annotations.contains_key("receiver_type")
+        && (index.is_instance_only_class_member(file, root, member)
+            || (!index.declared_top_map[file].contains_key(root)
+                && index.nested_class_names[file].contains_key(root)))
+    {
+        annotate(rel, "local", true);
+        return true;
+    }
+    false
+}
+
 /// The second pass of `_enhance_file_relationships`: dotted calls against
 /// the class → method index.
 ///
@@ -969,6 +1140,11 @@ fn resolve_method_calls(
     for rel in &mut result.relationships {
         let shadowed_root = rel.annotations.remove("_shadowed_root") == Some(Value::Bool(true));
         if rel.relationship_type != RelationshipType::Calls {
+            continue;
+        }
+        if index.enhanced_graph
+            && rel.annotations.get("local").and_then(Value::as_bool) == Some(true)
+        {
             continue;
         }
         let Some((root, member)) = rel.target_symbol.split_once('.') else {
@@ -1018,7 +1194,16 @@ fn resolve_method_calls(
                 }
             }
             _ => {
-                if index.enhanced_graph && (shadowed_root || bindings.contains_key(root.as_str())) {
+                if index.enhanced_graph
+                    && resolve_js_enhanced_method_guard(
+                        index,
+                        file,
+                        bindings,
+                        rel,
+                        shadowed_root,
+                        (&root, &member),
+                    )
+                {
                     continue;
                 }
                 if index.has_method(file, &root, &member) {
