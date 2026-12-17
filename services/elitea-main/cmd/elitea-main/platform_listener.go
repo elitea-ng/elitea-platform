@@ -12,6 +12,7 @@ import (
 
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/artifactgrpc"
@@ -256,15 +257,15 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 	return []internaltoolgrpc.ProviderFacade{
 		{
-			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{"wikis_query"},
+			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeWikisQuery},
 			// The wiki query tools answer from a generated wiki; none writes.
-			ReadOnlyTools: map[string][]string{"wikis_query": {"ask", "deep_research", "resolve_wiki"}},
+			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeWikisQuery: {"ask", "deep_research", "resolve_wiki"}},
 		},
 		{
-			InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{"inventory_search"},
+			InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeInventorySearch},
 			// The search family reads a built graph; building and editing a
 			// graph are the `inventory` family's, which agents do not get.
-			ReadOnlyTools: map[string][]string{"inventory_search": {
+			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeInventorySearch: {
 				"search_knowledge_graph", "get_entity_details", "get_related_entities",
 				"query_graph", "list_entity_types", "investigate",
 			}},

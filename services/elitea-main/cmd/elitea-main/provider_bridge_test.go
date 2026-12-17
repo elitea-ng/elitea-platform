@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 )
 
@@ -31,6 +32,16 @@ func TestAgentProviderTypesAreTheWorkerSnapshots(t *testing.T) {
 				t.Errorf("%s is routed to a provider facade but the worker snapshot does not list it", toolkitType)
 			}
 		}
+	}
+	// The routed types are exactly the catalogue's provider-bridge list, the
+	// one the materialiser drift check reads.
+	for _, toolkitType := range toolkitcatalogue.ProviderBridgeToolTypes() {
+		if !routed[toolkitType] {
+			t.Errorf("%s is a provider-bridge type but no facade routes it", toolkitType)
+		}
+	}
+	if len(routed) != len(toolkitcatalogue.ProviderBridgeToolTypes()) {
+		t.Errorf("routed %v, want exactly %v", routed, toolkitcatalogue.ProviderBridgeToolTypes())
 	}
 	for _, toolkitType := range []string{"wiki_query", "inventory", "wikis"} {
 		if routed[toolkitType] {
