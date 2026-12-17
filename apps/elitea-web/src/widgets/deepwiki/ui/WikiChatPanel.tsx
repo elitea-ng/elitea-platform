@@ -84,6 +84,7 @@ export function WikiChatPanel({
         onRegenerate={panel.canRegenerate ? chat.regenerate : undefined}
         onClear={history.startNewConversation}
         isLoading={chat.state.isLoading}
+        onStop={chat.stop}
         attach={attach}
         scope={scope}
         onClearScope={onClearScope}

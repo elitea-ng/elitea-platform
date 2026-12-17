@@ -160,6 +160,28 @@ describe('the docked chat hand-offs', () => {
     });
   });
 
+  it('stops a running answer: Stop cancels its invocation on the tool it was asked with', async () => {
+    const cancelled: string[] = [];
+    server.use(
+      http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
+        HttpResponse.json({ status: cancelled.length > 0 ? 'Stopped' : 'InProgress', result: 'Stopped by the reader.' }),
+      ),
+      http.delete(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, ({ params }) => {
+        cancelled.push(`${String(params['tool'])}/${String(params['invocation'])}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    open();
+    await ask('A long one');
+    const stop = await screen.findByTestId('wiki-chat-stop');
+    await userEvent.setup().click(stop);
+    await waitFor(() => {
+      expect(cancelled).toEqual(['ask/inv-1']);
+    });
+    // The run reports itself stopped and the turn settles: Send is back.
+    expect(await screen.findByRole('button', { name: 'Send' }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
   it('offers no expand button without a full-height page to go to', () => {
     open();
     expect(screen.queryByTestId('wiki-chat-expand')).toBeNull();

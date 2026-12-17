@@ -5305,5 +5305,6 @@
   "widgets.deepwiki.chat.scopeWiki": "כל הוויקי",
   "widgets.deepwiki.chat.scopeWikiHint": "התשובה מחפשת בכל דפי הוויקי הזה.",
   "widgets.deepwiki.chat.untitled": "שיחה ללא שם",
-  "widgets.deepwiki.chat.modelRefused": "המודל שנבחר אינו זמין בפרויקט הזה. בחר מודל אחר או השתמש בברירת המחדל של ערכת הכלים."
+  "widgets.deepwiki.chat.modelRefused": "המודל שנבחר אינו זמין בפרויקט הזה. בחר מודל אחר או השתמש בברירת המחדל של ערכת הכלים.",
+  "widgets.deepwiki.chat.stop": "עצירה"
 }

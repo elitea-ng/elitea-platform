@@ -37,6 +37,9 @@ a modal drawer, and has a page of its own:
   that is not there with 400, which the chat now explains ("choose another
   model, or use the toolkit default"). A remembered model the catalogue no
   longer lists is ignored, for Inventory Ask too, and the default answers.
+- While an answer runs, the composer's send button is **Stop**, which
+  cancels the invocation through the existing
+  `DELETE /deepwiki/invocations/…` route (as Inventory Ask's Stop does).
 - A resumed conversation now loads its newest 200 message groups rather than
   its oldest 200.
 

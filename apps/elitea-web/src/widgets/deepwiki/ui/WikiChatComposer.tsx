@@ -10,6 +10,7 @@ import { memo, useCallback, useState, type KeyboardEvent } from 'react';
 
 import IconButton from '@mui/material/IconButton';
 import SendIcon from '@mui/icons-material/Send';
+import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import Stack from '@mui/material/Stack';
@@ -50,6 +51,8 @@ export interface WikiChatComposerProps {
   readonly onRegenerate: (() => void) | undefined;
   readonly onClear: () => void;
   readonly isLoading: boolean;
+  /** Stop the running answer; the Send button becomes Stop while one runs. */
+  readonly onStop: () => void;
   readonly attach: WikiChatAttach;
   /** What the next question is about (issue 3990); the chip clears it. */
   readonly scope: WikiChatScope;
@@ -67,6 +70,7 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   onRegenerate,
   onClear,
   isLoading,
+  onStop,
   attach,
   scope,
   onClearScope,
@@ -187,14 +191,25 @@ export const WikiChatComposer = memo(function WikiChatComposer({
           label={t('widgets.deepwiki.chat.questionLabel', 'Question')}
           slotProps={{ htmlInput: { 'data-testid': 'wiki-chat-input' } }}
         />
-        <IconButton
-          color="primary"
-          onClick={send}
-          disabled={isLoading || question.trim() === ''}
-          aria-label={t('widgets.deepwiki.chat.send', 'Send')}
-        >
-          <SendIcon />
-        </IconButton>
+        {isLoading ? (
+          <IconButton
+            color="primary"
+            onClick={onStop}
+            aria-label={t('widgets.deepwiki.chat.stop', 'Stop')}
+            data-testid="wiki-chat-stop"
+          >
+            <StopCircleOutlinedIcon />
+          </IconButton>
+        ) : (
+          <IconButton
+            color="primary"
+            onClick={send}
+            disabled={question.trim() === ''}
+            aria-label={t('widgets.deepwiki.chat.send', 'Send')}
+          >
+            <SendIcon />
+          </IconButton>
+        )}
       </Stack>
     </Stack>
   );

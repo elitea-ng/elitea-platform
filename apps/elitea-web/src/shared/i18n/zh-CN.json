@@ -5305,5 +5305,6 @@
   "widgets.deepwiki.chat.scopeWiki": "整个 Wiki",
   "widgets.deepwiki.chat.scopeWikiHint": "回答会搜索此 Wiki 的所有页面。",
   "widgets.deepwiki.chat.untitled": "未命名对话",
-  "widgets.deepwiki.chat.modelRefused": "所选模型在此项目中不可用。请选择其他模型，或使用工具包默认模型。"
+  "widgets.deepwiki.chat.modelRefused": "所选模型在此项目中不可用。请选择其他模型，或使用工具包默认模型。",
+  "widgets.deepwiki.chat.stop": "停止"
 }

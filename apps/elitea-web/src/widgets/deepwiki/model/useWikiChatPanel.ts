@@ -14,9 +14,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { isThinkingBlock, useWikiChat } from '@/features/wiki-chat';
+import { isThinkingBlock, useWikiChat, type ChatCapability } from '@/features/wiki-chat';
 
-import { pollWikiChat, startWikiChat, type WikiChatTarget } from '../api/wikiChatApi';
+import { cancelWikiChat, pollWikiChat, startWikiChat, type WikiChatTarget } from '../api/wikiChatApi';
 import { createWikiChatStorage, createWikiConversationKey, readLocalWikiMessages } from '../lib/chatStorage';
 import type { WikiFileAttachment } from '../ui/WikiFileAttach';
 import { scopedAttachments, type WikiChatScope } from './chatScope';
@@ -33,6 +33,15 @@ export interface WikiChatPanelInput {
   readonly newId?: (() => string) | undefined;
 }
 
+
+/**
+ * The tool a running turn was asked with. Carried on the pending turn rather
+ * than recomputed from the mode: the mode can move while a turn is in flight,
+ * and polling or stopping the wrong tool's path is a 404.
+ */
+function pendingTool(capability: ChatCapability | null): string {
+  return capability === 'research' ? 'deep_research' : 'ask';
+}
 export function useWikiChatPanel({ open, target, scope, llmModel, newId }: WikiChatPanelInput) {
   /*
    * The attachments live HERE, not in the conversation state. They are a
@@ -76,10 +85,8 @@ export function useWikiChatPanel({ open, target, scope, llmModel, newId }: WikiC
   const chat = useWikiChat({
     invoke: (input) => startWikiChat(asking, input, conversationKey.read()),
     initialMessages: localMessages,
-    // The tool name is carried on the pending turn rather than recomputed
-    // from the mode: the mode can move while a turn is in flight.
-    poll: (invocationId) =>
-      pollWikiChat(target, chat.state.pendingCapability === 'research' ? 'deep_research' : 'ask', invocationId),
+    poll: (invocationId) => pollWikiChat(target, pendingTool(chat.state.pendingCapability), invocationId),
+    cancel: (invocationId) => cancelWikiChat(target, pendingTool(chat.state.pendingCapability), invocationId),
     storage,
     newId: mintId,
   });

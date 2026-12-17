@@ -5305,5 +5305,6 @@
   "widgets.deepwiki.chat.scopeWiki": "پوری وکی",
   "widgets.deepwiki.chat.scopeWikiHint": "جواب اس وکی کے تمام صفحات میں تلاش کرتا ہے۔",
   "widgets.deepwiki.chat.untitled": "بے عنوان گفتگو",
-  "widgets.deepwiki.chat.modelRefused": "منتخب ماڈل اس پروجیکٹ میں دستیاب نہیں۔ کوئی اور ماڈل منتخب کریں یا ٹول کٹ کا ڈیفالٹ استعمال کریں۔"
+  "widgets.deepwiki.chat.modelRefused": "منتخب ماڈل اس پروجیکٹ میں دستیاب نہیں۔ کوئی اور ماڈل منتخب کریں یا ٹول کٹ کا ڈیفالٹ استعمال کریں۔",
+  "widgets.deepwiki.chat.stop": "روکیں"
 }

@@ -5305,5 +5305,6 @@
   "widgets.deepwiki.chat.scopeWiki": "위키 전체",
   "widgets.deepwiki.chat.scopeWikiHint": "답변은 이 위키의 모든 페이지를 검색합니다.",
   "widgets.deepwiki.chat.untitled": "제목 없는 대화",
-  "widgets.deepwiki.chat.modelRefused": "선택한 모델은 이 프로젝트에서 사용할 수 없습니다. 다른 모델을 선택하거나 툴킷 기본값을 사용하세요."
+  "widgets.deepwiki.chat.modelRefused": "선택한 모델은 이 프로젝트에서 사용할 수 없습니다. 다른 모델을 선택하거나 툴킷 기본값을 사용하세요.",
+  "widgets.deepwiki.chat.stop": "중지"
 }

@@ -5305,5 +5305,6 @@
   "widgets.deepwiki.chat.scopeWiki": "Tutto il wiki",
   "widgets.deepwiki.chat.scopeWikiHint": "La risposta cerca in tutte le pagine di questo wiki.",
   "widgets.deepwiki.chat.untitled": "Conversazione senza titolo",
-  "widgets.deepwiki.chat.modelRefused": "Il modello scelto non è disponibile in questo progetto. Scegli un altro modello o usa il predefinito del toolkit."
+  "widgets.deepwiki.chat.modelRefused": "Il modello scelto non è disponibile in questo progetto. Scegli un altro modello o usa il predefinito del toolkit.",
+  "widgets.deepwiki.chat.stop": "Ferma"
 }

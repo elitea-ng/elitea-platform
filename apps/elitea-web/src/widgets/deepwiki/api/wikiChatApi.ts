@@ -14,6 +14,7 @@
  * `features/settings/api/ai-configuration/api.ts` is the pattern.
  */
 import {
+  cancelDeepWikiInvocation,
   getDeepWikiInvocation,
   invokeDeepWikiTool,
 } from '@/shared/api/generated/deepwiki/deepwiki';
@@ -188,6 +189,11 @@ export async function startWikiChat(
     unwrapBody(response),
     'The provider accepted the question but returned no invocation to follow.',
   );
+}
+
+/** Stop one running invocation (the composer's Stop, issue 3990). */
+export async function cancelWikiChat(target: WikiChatTarget, toolName: string, invocationId: string): Promise<void> {
+  await cancelDeepWikiInvocation(target.projectId, target.toolkitName, toolName, invocationId);
 }
 
 /** Poll one invocation. */
