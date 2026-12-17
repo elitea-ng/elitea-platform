@@ -29,9 +29,15 @@ import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
 
+/** One attachable page: its id as the manifest lists it, and its title when the manifest has one. */
+export interface WikiContextPage {
+  readonly id: string;
+  readonly title?: string | undefined;
+}
+
 export interface WikiContextPickerProps {
-  /** The open version's page ids, as the manifest lists them. */
-  readonly pages: readonly string[];
+  /** The open version's pages, as the manifest lists them. */
+  readonly pages: readonly WikiContextPage[];
   /** The ids currently attached, in the order they were chosen. */
   readonly selected: readonly string[];
   readonly onChange: (selected: readonly string[]) => void;
@@ -41,12 +47,15 @@ export interface WikiContextPickerProps {
 /**
  * The label for a page id.
  *
- * The manifest carries no titles — `WikiPageView` derives its heading the same
- * way. The section is kept because two sections routinely hold a page of the
- * same name ("overview/index.md", "api/index.md") and a bare leaf would show
- * the reader two identical rows.
+ * A version-3 manifest (#3985) carries titles, and the title is what the page
+ * browser shows, so it is used here too. A version-2 manifest carries none:
+ * the label is then derived from the id, keeping the section because two
+ * sections routinely hold a page of the same name ("overview/index.md",
+ * "api/index.md") and a bare leaf would show the reader two identical rows.
  */
-function pageLabel(pageId: string): string {
+function pageLabel(pageId: string, titles: ReadonlyMap<string, string>): string {
+  const title = titles.get(pageId);
+  if (title !== undefined && title !== '') return title;
   const parts = pageId.replace(/\.md$/, '').split('/');
   return parts.slice(-2).join(' / ') || pageId;
 }
@@ -60,6 +69,10 @@ export const WikiContextPicker = memo(function WikiContextPicker({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
   const chosen = useMemo(() => new Set(selected), [selected]);
+  const titles = useMemo(
+    () => new Map(pages.flatMap((page) => (page.title === undefined ? [] : [[page.id, page.title] as const]))),
+    [pages],
+  );
 
   const toggle = useCallback(
     (pageId: string) => {
@@ -109,7 +122,7 @@ export const WikiContextPicker = memo(function WikiContextPicker({
         // slot props without an index signature for data attributes. The
         // options carry their own, which is what a test actually clicks.
       >
-        {pages.map((pageId) => (
+        {pages.map(({ id: pageId }) => (
           <MenuItem
             key={pageId}
             onClick={() => {
@@ -118,7 +131,7 @@ export const WikiContextPicker = memo(function WikiContextPicker({
             data-testid="wiki-chat-context-option"
           >
             <BaseCheckbox size="small" checked={chosen.has(pageId)} tabIndex={-1} disableRipple />
-            <ListItemText primary={pageLabel(pageId)} secondary={pageId} />
+            <ListItemText primary={pageLabel(pageId, titles)} secondary={pageId} />
           </MenuItem>
         ))}
       </Menu>
@@ -132,7 +145,7 @@ export const WikiContextPicker = memo(function WikiContextPicker({
             <Chip
               key={pageId}
               size="small"
-              label={pageLabel(pageId)}
+              label={pageLabel(pageId, titles)}
               onDelete={
                 disabled
                   ? undefined

@@ -7,9 +7,9 @@
       "file": "page_content_v3_tone_adjusted.txt",
       "source": "services/elitea-deepwiki/src/elitea_deepwiki/engine/prompts/wiki_prompts_enhanced.py",
       "symbol": "ENHANCED_CONTENT_GENERATION_PROMPT_V3_TONE_ADJUSTED",
-      "sha256": "e1f2e78c7a4c77a586e59ca6726f3de1ee684150c98566e511ac8fe1fb5623fa",
-      "chars": 19299,
-      "amended": "2026-10-22: one sentence reworded (the legacy runtime's name -> 'a file-path-routed plugin framework mounts a route as'); no longer the Python value byte for byte"
+      "sha256": "fc84b78a1da5d64cac99aa76b358edc970f3023c83b77057878e590f41505691",
+      "chars": 19542,
+      "amended": "2026-10-22: one sentence reworded (the legacy runtime's name -> 'a file-path-routed plugin framework mounts a route as'); no longer the Python value byte for byte. 2026-12-16 (#3985): headings carry no line ranges or <code_source> markers (one sentence added under CLEAR MARKDOWN STRUCTURE; 'in body text' added to the citation rule); tests/fixtures/wiki/golden/ref/requests.jsonl carries the same two edits"
     },
     {
       "file": "target_audience_mixed.txt",

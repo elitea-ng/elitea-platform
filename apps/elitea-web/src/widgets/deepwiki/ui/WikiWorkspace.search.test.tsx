@@ -126,6 +126,59 @@ describe('search in the workspace', () => {
   });
 });
 
+describe('search over a version-3 wiki (issue 3985)', () => {
+  const V3 = `${WIKI_ID}/versions/v3/wiki_pages`;
+  const V3_MANIFEST: WikiManifest = {
+    schema_version: 3,
+    wiki_id: WIKI_ID,
+    wiki_title: 'Service Wiki',
+    wiki_version_id: 'v3',
+    repository: 'acme/svc',
+    branch: 'main',
+    sections: [{ section: 'ops', title: 'Operations', order: 1 }],
+    pages: [
+      { key: `${V3}/README.md`, kind: 'index', title: 'Overview', status: 'ok' },
+      { key: `${V3}/ops/deploy.md`, title: 'Shipping it', section: 'ops', section_title: 'Operations', order: 1, status: 'ok' },
+      { key: `${V3}/ops/broken.md`, title: 'Broken page', section: 'ops', section_title: 'Operations', order: 2, status: 'failed', error: 'timeout' },
+    ],
+  };
+  const V3_BODIES: Record<string, string> = {
+    [`${V3}/README.md`]: '# Service\n\nAn overview.\n',
+    [`${V3}/ops/deploy.md`]: '# Shipping it\n\n## Rollback\n\nRevert the canary first.\n',
+  };
+
+  it("reads the version's own page keys, skips a failed page, and titles results from the manifest", async () => {
+    const reads: string[] = [];
+    const manifestKey = `${WIKI_ID}/wiki_manifest_v3.json`;
+    server.use(
+      http.get(LIST, () =>
+        HttpResponse.json({
+          objects: [manifestKey, `${V3}/README.md`, `${V3}/ops/deploy.md`].map((key) => ({ key, size_bytes: 10 })),
+        }),
+      ),
+      http.get(`${LIST}/*`, ({ params }) => {
+        const key = String(params['0']);
+        if (key === manifestKey) return HttpResponse.json(V3_MANIFEST);
+        reads.push(key);
+        return HttpResponse.text(V3_BODIES[key] ?? '');
+      }),
+    );
+    const user = userEvent.setup();
+    show();
+    await screen.findByTestId('wiki-header-meta');
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const input = await screen.findByTestId('wiki-search-input');
+    await user.type(input, 'canary');
+    const hit = await screen.findByTestId('wiki-search-content-result');
+    expect(within(hit).getByTestId('wiki-search-path')).toHaveTextContent('Shipping it › Operations › Rollback');
+    expect(reads).not.toContain(`${V3}/ops/broken.md`);
+    expect(reads.every((key) => key.startsWith(`${V3}/`))).toBe(true);
+    await user.clear(input);
+    await user.type(input, 'shipping');
+    expect(await screen.findByTestId('wiki-search-page-result')).toHaveTextContent('Shipping it');
+  });
+});
+
 describe('generation in the workspace', () => {
   it('puts a running generation at the foot of the tree', async () => {
     createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });

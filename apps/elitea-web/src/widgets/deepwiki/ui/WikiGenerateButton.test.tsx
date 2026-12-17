@@ -91,6 +91,11 @@ function serveInvoke(onBody: (body: Record<string, unknown>) => void, id = 'inv-
   );
 }
 
+/** A `page_progress` line as the engine sends it (issue 3985). */
+const progress = (done: number, total: number, title: string) => ({
+  data: { message: JSON.stringify({ event: 'page_progress', data: { pages_total: total, pages_done: done, pages_failed: 0, page_title: title } }) },
+});
+
 beforeEach(() => {
   window.localStorage.clear();
   probeFetches = 0;
@@ -204,6 +209,25 @@ describe('a run', () => {
     // The settled card stays until closed.
     await user.click(screen.getByTestId('wiki-generation-close'));
     expect(screen.queryByTestId('wiki-generation-status')).toBeNull();
+  });
+
+  it('reads the engine\'s page_progress through the poller: "x of y pages" and the pages written', async () => {
+    const user = userEvent.setup();
+    serveSlots();
+    serveInvoke(() => undefined);
+    servePolls([
+      { status: 'InProgress', custom_events: [{ data: { message: 'Cloning' } }, progress(1, 3, 'Router')] },
+      { status: 'InProgress', custom_events: [progress(2, 3, 'Storage')] },
+    ]);
+    show();
+    await user.click(await screen.findByTestId('wiki-generate'));
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('wiki-generation-counts')).toHaveTextContent('2 of 3 pages');
+      },
+      { timeout: 10_000 },
+    );
+    expect(screen.getByTestId('wiki-generation-written')).toHaveTextContent('RouterStorage');
   });
 
   it('shows the step only when the engine sends no page counts', async () => {

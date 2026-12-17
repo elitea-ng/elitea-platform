@@ -74,7 +74,9 @@ function headline(run: GenerationRun, elapsed: string | null): string {
   if (run.status === 'completed') return t('deepwiki.generation.done', 'Wiki generated');
   if (run.status === 'error') return t('deepwiki.generation.failed', 'Generation failed');
   const parts = [t('deepwiki.generation.running', 'Generating')];
-  const step = run.message.trim();
+  // Once the engine counts pages, its latest step IS the count, shown on its
+  // own line below: the headline keeps to the state and the time.
+  const step = run.counts === null ? run.message.trim() : '';
   if (step !== '') parts.push(step);
   if (elapsed !== null) parts.push(elapsed);
   return parts.join(' · ');
@@ -84,7 +86,9 @@ function Counts({ run }: { readonly run: GenerationRun }): React.JSX.Element | n
   if (run.counts === null) return null;
   return (
     <Typography variant="bodySmall" data-testid="wiki-generation-counts">
-      {t('deepwiki.generation.pages', '{{done}} of {{total}} pages', { done: run.counts.done, total: run.counts.total })}
+      {run.counts.failed > 0
+        ? t('deepwiki.generation.pagesFailed', '{{done}} of {{total}} pages ({{failed}} failed)', run.counts)
+        : t('deepwiki.generation.pages', '{{done}} of {{total}} pages', run.counts)}
     </Typography>
   );
 }

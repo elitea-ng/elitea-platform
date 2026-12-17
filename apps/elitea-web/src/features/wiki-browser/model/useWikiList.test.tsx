@@ -22,6 +22,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { renderHookWithProviders } from '../__tests__/testUtils';
+import { manifestPages } from '../lib/manifestPages';
 import { useWikiList } from './useWikiList';
 
 const PROJECT = '1';
@@ -75,7 +76,7 @@ describe('the listing and the manifest agree', () => {
   // draft of this data listed two of the manifest's five pages).
   it('every page the manifest names is in the listing', () => {
     const listed = new Set(getListObjectsResponseMock().objects.map((o) => o.key));
-    expect((MANIFEST.pages ?? []).filter((page) => !listed.has(page))).toEqual([]);
+    expect(manifestPages(MANIFEST).map((page) => page.key).filter((page) => !listed.has(page))).toEqual([]);
   });
 
   it('no key speaks the legacy artifact path family', () => {

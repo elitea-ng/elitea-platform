@@ -71,8 +71,10 @@ var ContextTools = map[string]bool{"ask": true, "deep_research": true}
 // pageID is a page id's permitted shape: a SECOND gate, not the only one —
 // the id must also appear in the pinned manifest. It exists so a malformed
 // or hostile id never reaches the artifact client at all. No scheme, no
-// absolute path, no traversal, no empty segment, and it must be a wiki page.
-var pageID = regexp.MustCompile(`^wiki_pages(?:/[A-Za-z0-9._][A-Za-z0-9._-]*)+\.md$`)
+// absolute path, no traversal, no empty segment, and it must be a wiki page:
+// `wiki_pages/…` (a version-2 manifest) or `versions/{id}/wiki_pages/…`
+// (version 3, #3985, where each version keeps its own pages).
+var pageID = regexp.MustCompile(`^(?:versions/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}/)?wiki_pages(?:/[A-Za-z0-9._][A-Za-z0-9._-]*)+\.md$`)
 
 // versionID is part of an object key, so it is held to the same rule.
 var versionID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
@@ -80,6 +82,23 @@ var versionID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 // ManifestKey is the pinned version's manifest object key.
 func ManifestKey(wikiID, wikiVersionID string) string {
 	return wikiID + "/wiki_manifest_" + wikiVersionID + ".json"
+}
+
+// ManifestPageKey is one `pages[]` entry's object key: a version-2 entry is
+// the key itself, a version-3 entry an object whose `key` it is (#3985). ""
+// for an entry that is neither.
+func ManifestPageKey(entry json.RawMessage) string {
+	var key string
+	if json.Unmarshal(entry, &key) == nil {
+		return key
+	}
+	var page struct {
+		Key string `json:"key"`
+	}
+	if json.Unmarshal(entry, &page) == nil {
+		return page.Key
+	}
+	return ""
 }
 
 // NormalisePageID strips a leading `{wikiID}/`.
@@ -243,14 +262,16 @@ func ApplyContextPaths(ctx context.Context, tool string, params Params, transpor
 			"the wiki version %q is not available, so the selected pages cannot be pinned to it: %v", version, err)
 	}
 	var manifest struct {
-		Pages []string `json:"pages"`
+		Pages []json.RawMessage `json:"pages"`
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return nil, spi.Failf(spi.KindValue, "the manifest for wiki version %q is not readable: %v", version, err)
 	}
 	published := map[string]bool{}
 	for _, entry := range manifest.Pages {
-		published[NormalisePageID(wikiID, entry)] = true
+		if key := ManifestPageKey(entry); key != "" {
+			published[NormalisePageID(wikiID, key)] = true
+		}
 	}
 	var unknown []string
 	for _, page := range normalised {

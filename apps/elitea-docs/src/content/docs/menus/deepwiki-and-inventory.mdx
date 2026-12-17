@@ -17,7 +17,7 @@ DeepWiki generates a searchable, AI-authored wiki from a connected code reposito
 
 The workspace has three parts:
 
-- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one sets the commit, time and page list shown; page text is still the latest generation's until each version keeps its own pages. Your choice is remembered for the toolkit. **Search** finds pages and passages (see [Searching a wiki](#searching-a-wiki)), **Ask** opens the wiki chat, **Regenerate** generates the wiki again (see [Generating a wiki](#generating-a-wiki)), and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
+- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one shows that generation: its commit, time, page list and page text. Your choice is remembered for the toolkit. **Search** finds pages and passages (see [Searching a wiki](#searching-a-wiki)), **Ask** opens the wiki chat, **Regenerate** generates the wiki again (see [Generating a wiki](#generating-a-wiki)), and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
 - **Page tree.** On the left: **Overview** first, then each section with its pages, by title. A page that failed to generate is marked with a warning dot. While a generation runs, its progress sits at the foot of the tree. Type in **Filter pages** to narrow the tree; letters match in order, so `rqfl` finds "Request flow".
 - **Reader.** The page, with its section and title above it, and **Previous** and **Next** links below it in tree order.
 - **On this page.** On a screen 1200 px or wider, the page's sections (its second- and third-level headings) are listed on the right, and the section you are reading is highlighted as you scroll. On a narrower screen the same list opens from **On this page** above the page.
@@ -28,7 +28,7 @@ The workspace has three parts:
 
 #### Searching a wiki
 
-Press `⌘K` (`Ctrl+K` on Windows and Linux), or select **Search** in the header, to search the open version of the wiki. Results come in two groups:
+Press `⌘K` (`Ctrl+K` on Windows and Linux), or select **Search** in the header, to search the open version of the wiki. In the desktop app, `⌘K` opens this search while a DeepWiki page is open, and the command palette everywhere else (the palette button in the sidebar still opens the palette). Results come in two groups:
 
 - **Pages**: pages whose title (or section) matches what you type, letters in order, as in the page filter.
 - **In content**: passages that contain every word you type, the last one as the start of a word. Each shows where it sits (`Page › Section › Heading`) and the passage, with the words marked. Headings and titles rank first.
@@ -95,6 +95,9 @@ The keys do nothing while you are typing in a field.
 - List, resume, or delete this toolkit's past wiki chat sessions from the drawer's history control.
 - Attach context to a question — specific wiki pages, small text files from your own machine (Markdown, plain text, CSV, source code; a few hundred KB and up to five files per question), or both together.
 - Edit a generated page directly, or regenerate content for the connected repository.
+- Follow a generation as it runs: the progress line counts pages as they are written (for example, "12 of 24 pages").
+- Open an earlier version of the wiki. Each generation keeps its own pages, so an older version shows the pages as they were generated then, and editing a page changes only the version you are reading. Versions generated before this change share one set of pages. DeepWiki keeps the five newest versions of each wiki and removes older ones when a new generation finishes. Deleting a wiki removes every version.
+- See which pages failed. A page that could not be generated says so, with the reason, instead of showing as empty.
 
 ## Inventory
 

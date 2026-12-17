@@ -9564,7 +9564,6 @@
   "deepwiki.version.label": "Version: {{version}}",
   "deepwiki.version.latest": "{{label}} (Latest)",
   "deepwiki.delete.allVersions": "This deletes every version of this wiki and all its pages, not only the version that is open.",
-  "deepwiki.version.note": "A version sets the commit and time shown above. Page text is from the latest generation until versions keep their own pages.",
   "inventory.sources.resume": "Resume",
   "inventory.sources.resumeHint": "Runs the ingestion again. Any files the last run finished are reused, so only the others are sent to the model. A run that failed before reading files reuses nothing.",
   "shared.toolkitTypeAvailability.unavailable": "This toolkit is not available on this deployment.",
@@ -9696,5 +9695,8 @@
   "deepwiki.search.results": "Search results",
   "deepwiki.search.title": "Search this wiki",
   "deepwiki.slots.free": "{{free}} of {{total}} generation slots free",
-  "deepwiki.generation.pages": "{{done}} of {{total}} pages"
+  "deepwiki.generation.pages": "{{done}} of {{total}} pages",
+  "deepwiki.generation.pagesFailed": "{{done}} of {{total}} pages ({{failed}} failed)",
+  "deepwiki.page.generationFailed": "This page could not be generated: {{reason}}",
+  "deepwiki.page.generationFailedUnknown": "no reason was recorded"
 }

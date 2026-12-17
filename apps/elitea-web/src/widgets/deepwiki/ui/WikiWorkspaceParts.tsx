@@ -85,7 +85,8 @@ interface WorkspaceDrawersProps {
   readonly overlay: Overlay;
   readonly onClose: () => void;
   readonly chatTarget: WikiChatTarget | null;
-  readonly contextPages: readonly string[];
+  /** The open version's pages a question can attach: failed pages left out, titled. */
+  readonly contextPages: readonly { readonly id: string; readonly title?: string | undefined }[];
   readonly editing: { readonly pageKey: string; readonly markdown: string } | null;
   readonly onCloseEditor: () => void;
   /** The editor saved the page (the reader shows when it was edited). */

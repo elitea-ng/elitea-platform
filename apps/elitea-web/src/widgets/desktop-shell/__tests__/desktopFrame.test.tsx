@@ -3,6 +3,8 @@
  * the command palette, the host's `app://command`, the shortcut ownership
  * rule (host menu present → the page binds none), and the panes.
  */
+import { useState } from 'react';
+
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -10,6 +12,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppProviders } from '@/app/providers/AppProviders';
+import { useSearchShortcut } from '@/features/wiki-search';
 import { readThreads, recordThread, WorkspaceIpcProvider } from '@/features/workspace';
 import { HandoffIpcProvider, rememberThreadUuid } from '@/features/workspace-handoff';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -35,6 +38,18 @@ const PROJECTS = [
   { id: 7, name: 'Sales', suspended: false },
 ];
 
+/**
+ * What the DeepWiki route mounts for ⌘K (issue 3988): the wiki search's own
+ * shortcut hook, counting the times it opened the wiki's palette.
+ */
+function DeepWikiShortcutProbe(): React.JSX.Element {
+  const [opened, setOpened] = useState(0);
+  useSearchShortcut(() => {
+    setOpened((count) => count + 1);
+  }, true);
+  return <p data-testid="wiki-search-opened">{opened}</p>;
+}
+
 function mount(options: { appIpc?: AppIpc | null; path?: string; workspaces?: Workspace[]; nextOpen?: Workspace; handoffIpc?: FakeHandoffIpc; onSelectProject?: (id: string, name: string) => void; projects?: typeof PROJECTS; permissions?: ReadonlySet<string> } = {}) {
   const rootRoute = createRootRoute({
     component: () => (
@@ -53,6 +68,7 @@ function mount(options: { appIpc?: AppIpc | null; path?: string; workspaces?: Wo
       createRoute({ getParentRoute: () => rootRoute, path: '/apps', component: page('apps') }),
       createRoute({ getParentRoute: () => rootRoute, path: '/skills', component: page('skills') }),
       createRoute({ getParentRoute: () => rootRoute, path: '/chat', component: page('chat') }),
+      createRoute({ getParentRoute: () => rootRoute, path: '/deepwiki', component: DeepWikiShortcutProbe }),
     ]),
     history: createMemoryHistory({ initialEntries: [options.path ?? '/workspaces'] }),
   });
@@ -465,6 +481,44 @@ describe('DesktopFrame commands', () => {
 
     act(() => appIpc.emit({ id: 'toggle_sidebar' }));
     await waitFor(() => expect(screen.queryByTestId('desktop-sidebar')).toBeNull());
+  });
+
+  it('on the DeepWiki page ⌘K opens the wiki search, not the palette; elsewhere it is the palette again', async () => {
+    const { router } = mount({ appIpc: null, path: '/deepwiki' });
+    await screen.findByTestId('desktop-sidebar');
+    const opened = () => screen.getByTestId('wiki-search-opened').textContent;
+
+    // Mounted with the frame: the route's listener is registered first.
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(opened()).toBe('1');
+    expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
+
+    // Navigated to: the route's listener is registered after the shell's. Same outcome.
+    await act(() => router.navigate({ to: '/apps' }));
+    await act(() => router.navigate({ to: '/deepwiki' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(opened()).toBe('1');
+    expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
+
+    // Off the route the claim is released: ⌘K is the shell's.
+    await act(() => router.navigate({ to: '/apps' }));
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(await screen.findByRole('combobox', { name: 'Command palette' })).toBeInTheDocument();
+  });
+
+  it("with a host menu, its ⌘K command opens the DeepWiki search on that page, and the palette elsewhere", async () => {
+    const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);
+    const { router } = mount({ appIpc, path: '/deepwiki' });
+    await waitFor(() => expect(useDesktopLayout.getState().hostMenu).toBe(true));
+    await waitFor(() => expect(appIpc.subscriberCount()).toBe(1));
+
+    act(() => appIpc.emit({ id: 'command_palette' }));
+    expect(screen.getByTestId('wiki-search-opened')).toHaveTextContent('1');
+    expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
+
+    await act(() => router.navigate({ to: '/apps' }));
+    act(() => appIpc.emit({ id: 'command_palette' }));
+    expect(await screen.findByRole('combobox', { name: 'Command palette' })).toBeInTheDocument();
   });
 
   it('opens a folder the host was handed before the page listened (a dock drop at launch)', async () => {

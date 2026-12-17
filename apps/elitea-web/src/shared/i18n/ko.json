@@ -5123,7 +5123,6 @@
   "shared.ui.markdown.copyCode": "코드 복사",
   "inventory.ask.citationMissing": "이 그래프에서 찾을 수 없음",
   "deepwiki.delete.allVersions": "열려 있는 버전뿐 아니라 이 위키의 모든 버전과 모든 페이지가 삭제됩니다.",
-  "deepwiki.version.note": "버전은 위에 표시되는 커밋과 시간을 정합니다. 버전별로 페이지를 보관하기 전까지 페이지 본문은 최신 생성 결과입니다.",
   "deepwiki.header.ask": "질문",
   "deepwiki.header.copyLink": "링크 복사",
   "deepwiki.header.generated": "{{when}} 생성됨",

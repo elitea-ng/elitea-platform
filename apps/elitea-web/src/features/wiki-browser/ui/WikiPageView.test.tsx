@@ -9,6 +9,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
+import { manifestPages } from '../lib/manifestPages';
 import { WikiPageView } from './WikiPageView';
 
 const BASE = 'http://elitea.test/api/v2';
@@ -21,15 +22,40 @@ const WIKI: WikiManifest = {
   pages: ['wiki_pages/architecture/router.md', 'wiki_pages/architecture/storage.md'],
 };
 
-function show(wiki: WikiManifest = WIKI, page: string = wiki.pages?.[0] ?? '') {
+function show(
+  wiki: WikiManifest = WIKI,
+  page: string = manifestPages(wiki)[0]?.key ?? '',
+  renderContent?: (markdown: string, pageKey: string) => React.ReactNode,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiPageView projectId="7" wiki={wiki} page={page} />
+        <WikiPageView
+          projectId="7"
+          wiki={wiki}
+          page={page}
+          {...(renderContent === undefined ? {} : { renderContent })}
+        />
       </ThemeProvider>
     </QueryClientProvider>,
   );
+}
+
+/** A version-3 manifest of `version` (#3985): page objects, keys under the version. */
+function v3(version: string, status: 'ok' | 'failed' = 'ok'): WikiManifest {
+  const key = (page: string) => `acme--service--main/versions/${version}/wiki_pages/${page}`;
+  return {
+    schema_version: 3,
+    wiki_id: 'acme--service--main',
+    wiki_version_id: version,
+    pages: [
+      { key: key('architecture/router.md'), kind: 'page', title: 'Request router', status: 'ok' },
+      status === 'ok'
+        ? { key: key('architecture/storage.md'), kind: 'page', title: 'Storage layer', status }
+        : { key: key('architecture/storage.md'), kind: 'page', title: 'Storage layer', status, error: 'the model refused' },
+    ],
+  };
 }
 
 beforeEach(() => {
@@ -108,5 +134,46 @@ describe('WikiPageView', () => {
     show();
     expect(await screen.findByTestId('wiki-page-unreadable')).toBeVisible();
     expect(screen.queryByTestId('wiki-page-content')).toBeNull();
+  });
+
+  describe('version-3 manifests (#3985)', () => {
+    it('each version reads its OWN page bodies', async () => {
+      const bodies: Record<string, string> = {
+        'acme--service--main/versions/v1/wiki_pages/architecture/router.md': '# Router, version one',
+        'acme--service--main/versions/v2/wiki_pages/architecture/router.md': '# Router, version two',
+      };
+      server.use(http.get(OBJECT_ROUTE, ({ params }) => HttpResponse.text(bodies[String(params['0'])] ?? '')));
+
+      const older = show(v3('v1'));
+      expect(await screen.findByTestId('wiki-page-content')).toHaveTextContent('version one');
+      older.unmount();
+
+      show(v3('v2'));
+      expect(await screen.findByTestId('wiki-page-content')).toHaveTextContent('version two');
+    });
+
+    it('hands the page key OF THE VERSION being read to the renderer, which saves edits back to it', async () => {
+      server.use(http.get(OBJECT_ROUTE, () => HttpResponse.text('# Router')));
+      const keys: string[] = [];
+      show(v3('v1'), undefined, (markdown, pageKey) => {
+        keys.push(pageKey);
+        return markdown;
+      });
+      await screen.findByTestId('wiki-page-content');
+      expect(keys.at(-1)).toBe('acme--service--main/versions/v1/wiki_pages/architecture/router.md');
+    });
+
+    it('says a failed page failed, with its error, and does not read the empty object', async () => {
+      const asked: string[] = [];
+      server.use(
+        http.get(OBJECT_ROUTE, ({ params }) => {
+          asked.push(String(params['0']));
+          return HttpResponse.text('# Router');
+        }),
+      );
+      show(v3('v1', 'failed'), 'acme--service--main/versions/v1/wiki_pages/architecture/storage.md');
+      expect(await screen.findByTestId('wiki-page-failed')).toHaveTextContent('the model refused');
+      expect(asked.some((key) => key.endsWith('storage.md'))).toBe(false);
+    });
   });
 });

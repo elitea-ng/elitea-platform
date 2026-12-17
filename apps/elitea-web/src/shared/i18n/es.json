@@ -5123,7 +5123,6 @@
   "shared.ui.markdown.copyCode": "Copiar código",
   "inventory.ask.citationMissing": "No se encuentra en este grafo",
   "deepwiki.delete.allVersions": "Esto elimina todas las versiones de este wiki y todas sus páginas, no solo la versión abierta.",
-  "deepwiki.version.note": "Una versión fija el commit y la hora que se muestran arriba. El texto de las páginas es de la generación más reciente hasta que las versiones guarden sus propias páginas.",
   "deepwiki.header.ask": "Preguntar",
   "deepwiki.header.copyLink": "Copiar enlace",
   "deepwiki.header.generated": "Generado {{when}}",

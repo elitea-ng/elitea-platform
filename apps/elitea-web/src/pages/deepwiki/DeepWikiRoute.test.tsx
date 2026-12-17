@@ -185,7 +185,7 @@ describe('DeepWiki routing', () => {
 });
 
 describe('DeepWiki header', () => {
-  it('shows the open version in the meta line and lists every version with its note', async () => {
+  it('shows the open version in the meta line and lists every version', async () => {
     const user = userEvent.setup();
     show('/');
     const meta = await screen.findByTestId('wiki-header-meta');
@@ -200,7 +200,7 @@ describe('DeepWiki header', () => {
       expect.stringContaining('(Latest)'),
       expect.stringContaining('aaaaaaaa'),
     ]);
-    expect(screen.getByTestId('wiki-version-note')).toHaveTextContent(/Page text is from the latest generation/);
+    expect(screen.queryByTestId('wiki-version-note')).toBeNull();
 
     await user.click(options[1] as HTMLElement);
     await waitFor(() => {

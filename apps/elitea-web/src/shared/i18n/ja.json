@@ -5123,7 +5123,6 @@
   "shared.ui.markdown.copyCode": "コードをコピー",
   "inventory.ask.citationMissing": "このグラフには見つかりません",
   "deepwiki.delete.allVersions": "この Wiki のすべてのバージョンとすべてのページが削除されます。開いているバージョンだけではありません。",
-  "deepwiki.version.note": "バージョンは上に表示されるコミットと日時を切り替えます。バージョンごとのページが保存されるまで、ページ本文は最新の生成結果です。",
   "deepwiki.header.ask": "質問",
   "deepwiki.header.copyLink": "リンクをコピー",
   "deepwiki.header.generated": "{{when}}に生成",

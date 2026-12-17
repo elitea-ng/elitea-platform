@@ -62,10 +62,16 @@ describe('WikiGenerationCard', () => {
     expect(screen.queryByTestId('wiki-generation-written')).toBeNull();
   });
 
-  it('shows "x of y pages" and the written pages with ⟳ when counts arrive', () => {
-    show(run({ counts: { done: 12, total: 24, failed: 0 }, written: ['Router', 'Storage'] }));
+  it('shows "x of y pages" and the written pages with ⟳ when counts arrive, and keeps the count out of the headline', () => {
+    show(run({ message: '12 of 24 pages: Storage', counts: { done: 12, total: 24, failed: 0 }, written: ['Router', 'Storage'] }));
+    expect(screen.getByTestId('wiki-generation-headline')).toHaveTextContent('Generating · 1:01');
     expect(screen.getByTestId('wiki-generation-counts')).toHaveTextContent('12 of 24 pages');
     expect(screen.getByTestId('wiki-generation-written')).toHaveTextContent('RouterStorage');
+  });
+
+  it('counts failed pages', () => {
+    show(run({ counts: { done: 10, total: 24, failed: 2 } }));
+    expect(screen.getByTestId('wiki-generation-counts')).toHaveTextContent('10 of 24 pages (2 failed)');
   });
 
   it('renders nothing when no run is shown', () => {

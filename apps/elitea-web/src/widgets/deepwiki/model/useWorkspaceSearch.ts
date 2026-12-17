@@ -61,7 +61,8 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: (draft: ChatDraft
   const [jump, setJump] = useState<Jump | null>(null);
   const available = ws.wikiId !== undefined;
   useSearchShortcut((event) => {
-    setScoped(inReader(event.target));
+    // From the host's menu there is no key event: focus says where the user is.
+    setScoped(inReader(event === null ? document.activeElement : event.target));
     setOpen(true);
   }, available);
 

@@ -55,7 +55,11 @@ export function generationSourceLabel(
   return repository === '' ? null : { source: repository, branch };
 }
 
-/** A `page_progress` count as `framesFromPoll` reads it (issue 3985); absent before E1. */
+/**
+ * A `page_progress` count, as `framesFromPoll` puts it on a step's metadata
+ * (issue 3985). A run whose engine sends no counts (the e2e fixture runner)
+ * has none, and the card shows the step instead.
+ */
 export interface PageCounts {
   readonly done: number;
   readonly total: number;
@@ -70,8 +74,8 @@ function countsOf(step: StepLike): (PageCounts & { readonly title: string | unde
   const raw = step.metadata?.['page_progress'];
   if (typeof raw !== 'object' || raw === null) return null;
   const { done, total, failed, title } = raw as Record<string, unknown>;
-  if (typeof done !== 'number' || typeof total !== 'number') return null;
-  return { done, total, failed: typeof failed === 'number' ? failed : 0, title: typeof title === 'string' ? title : undefined };
+  if (typeof done !== 'number' || typeof total !== 'number' || typeof failed !== 'number') return null;
+  return { done, total, failed, title: typeof title === 'string' ? title : undefined };
 }
 
 /** The latest page counts of a run, and the pages it has written so far, in order. */

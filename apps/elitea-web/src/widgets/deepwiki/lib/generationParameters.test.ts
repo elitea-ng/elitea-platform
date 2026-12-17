@@ -9,7 +9,7 @@ describe('runPages', () => {
   it('reads the latest counts and every written page once, in order', () => {
     const steps = [
       step(),
-      step({ total: 3, done: 0, failed: 0 }),
+      step({ total: 3, done: 0, failed: 0, title: undefined }),
       step({ total: 3, done: 1, failed: 0, title: 'Router' }),
       step({ total: 3, done: 2, failed: 1, title: 'Storage' }),
       step({ total: 3, done: 2, failed: 1, title: 'Router' }),
@@ -17,8 +17,8 @@ describe('runPages', () => {
     expect(runPages(steps)).toEqual({ counts: { total: 3, done: 2, failed: 1 }, written: ['Router', 'Storage'] });
   });
 
-  it('has no counts before the engine sends them (pre-E1)', () => {
-    expect(runPages([step(), step('not an object'), step({ done: 'x', total: 3 })])).toEqual({ counts: null, written: [] });
+  it('has no counts when the engine sends none', () => {
+    expect(runPages([step(), step('not an object'), step({ done: 'x', total: 3, failed: 0 })])).toEqual({ counts: null, written: [] });
   });
 });
 

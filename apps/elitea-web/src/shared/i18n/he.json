@@ -5123,7 +5123,6 @@
   "shared.ui.markdown.copyCode": "העתקת קוד",
   "inventory.ask.citationMissing": "לא נמצא בגרף הזה",
   "deepwiki.delete.allVersions": "פעולה זו מוחקת את כל הגרסאות של הוויקי הזה ואת כל העמודים שלו, ולא רק את הגרסה הפתוחה.",
-  "deepwiki.version.note": "גרסה קובעת את הקומיט והזמן שמוצגים למעלה. טקסט העמודים לקוח מהיצירה האחרונה עד שגרסאות ישמרו עמודים משלהן.",
   "deepwiki.header.ask": "שאל",
   "deepwiki.header.copyLink": "העתק קישור",
   "deepwiki.header.generated": "נוצר {{when}}",
