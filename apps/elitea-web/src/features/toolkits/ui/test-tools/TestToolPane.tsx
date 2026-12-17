@@ -81,7 +81,7 @@ export function TestToolPane({ projectId, toolkitId, values, renderAuthorization
 
   const indexNameValidation = useIndexNameValidation();
   const { clearIndexNameError, indexNameError } = indexNameValidation;
-  const { outcome, isRunning, run, reset, authorize, skip, rememberAuthorization, getAuthorizationReference } = useToolkitTestToolRun({ projectId, toolkitId });
+  const { outcome, lastRun, isRunning, run, reset, authorize, skip, rememberAuthorization, getAuthorizationReference } = useToolkitTestToolRun({ projectId, toolkitId });
 
   const availableMcpTools = useMemo(() => mcpToolOptionsFromSettings(values.settings), [values.settings]);
   const {
@@ -196,6 +196,8 @@ export function TestToolPane({ projectId, toolkitId, values, renderAuthorization
       <TestToolResultPanel
         outcome={outcome}
         isRunning={isRunning}
+        run={lastRun}
+        onClear={reset}
       />
     </Box>
   );

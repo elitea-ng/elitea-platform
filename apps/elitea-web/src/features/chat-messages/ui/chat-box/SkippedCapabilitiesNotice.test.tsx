@@ -23,10 +23,34 @@ describe('skipped capabilities notice', () => {
     expect(notice).toHaveTextContent('4 more not shown.');
   });
 
-  it('names a left-out tool of a built toolkit', () => {
+  it('names a left-out tool of a built toolkit that the turn called', () => {
     const tool = { kind: 'tool', name: 'github.create_file', type: 'github', reason_code: 'unsupported_tool_selection', reason: 'this tool is not available on this worker yet, so it was left out' };
-    renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [tool] } } }} messageId={base.id} />);
+    const call = { type: 'tool', name: 'create_file', status: 'error', isError: true };
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [tool] } } }} toolActions={[call]} messageId={base.id} />);
     expect(screen.getByTestId('skipped-capabilities-notice')).toHaveTextContent('Tool github.create_file: this tool is not available on this worker yet, so it was left out.');
+  });
+
+  // #3931 (owner decision 2026-12-17): a reply that never called the left-out
+  // tool lost nothing, so it carries no notice for it. A whole toolkit left
+  // out is still named.
+  it('names no left-out tool the turn did not call, and still names a left-out toolkit', () => {
+    const indexData = { kind: 'tool', name: 'any-bucket.index_data', type: 'artifact', reason_code: 'unsupported_tool_selection', reason: "starting an index run is not a chat tool on this worker; use the toolkit's index action" };
+    const read = { type: 'tool', name: 'read_file', status: 'complete' };
+    const { unmount } = renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [indexData] } } }} toolActions={[read]} messageId={base.id} />);
+    expect(screen.queryByTestId('skipped-capabilities-notice')).not.toBeInTheDocument();
+    unmount();
+
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [indexData, skipped[0]] } } }} messageId={base.id} />);
+    const notice = screen.getByTestId('skipped-capabilities-notice');
+    expect(notice).toHaveTextContent('Toolkit wiki (confluence)');
+    expect(notice).not.toHaveTextContent('index_data');
+  });
+
+  it('reads a reloaded reply’s calls from its persisted trace', () => {
+    const indexData = { kind: 'tool', name: 'any-bucket.index_data', type: 'artifact', reason_code: 'unsupported_tool_selection', reason: 'not a chat tool' };
+    const persistedTrace = { projectId: '1', conversationId: '2', messageGroupId: 3, failed: false, steps: [{ kind: 'tool_call', tool_name: 'index_data' }] };
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, persistedTrace, skippedCapabilities: { items: [indexData] } }} messageId={base.id} />);
+    expect(screen.getByTestId('skipped-capabilities-notice')).toHaveTextContent('Tool any-bucket.index_data');
   });
 
   it('is restored from the persisted message after a reload', () => {

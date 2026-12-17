@@ -35,18 +35,18 @@
  * mapping CAN populate (id/name/description/type/settings/meta) is
  * populated; the rest simply isn't part of this local type.
  *
- * **Real, disclosed backend gap:** `ListToolkitInstancesParams` has no
- * `query`/search param and no `mcp`/`application`/`toolkit_type` filter —
- * `internal/api/v2/toolkits/handler.go:512-535` only ever reads
- * `limit`/`offset` off the query string (clamped to [1,100], default 20 —
- * NOTE(W2) on `ToolkitInstanceListResponse`). Unlike applications, this
- * endpoint's `limit`/`offset` ARE real, typed, and honoured, so `loadMore`
- * below genuinely fetches a next page; search/MCP-split are both
- * client-side over whatever page(s) have been fetched so far.
+ * **Search is sent to the server (#4031).** The endpoint honours `query` (a
+ * case-insensitive substring of the name or description) and `limit`/
+ * `offset` (clamped to [1,100]). A page holds at most 100 rows, so a search
+ * that only filtered the loaded page could not find a toolkit beyond the
+ * first 100 of a large project: the trimmed query now rides the request, and
+ * a new query starts again from the first page. The client-side name filter
+ * stays, so the previous page narrows at once while the new request is in
+ * flight. The MCP split is still client-side.
  */
 import { useMemo, useState } from 'react';
 
-import { useListToolkitInstances } from '@/shared/api/generated/toolkits/toolkits';
+import { getListToolkitInstancesQueryKey, useListToolkitInstances } from '@/shared/api/generated/toolkits/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 
 const PAGE_SIZE = 100;
@@ -124,11 +124,14 @@ export interface ToolkitParticipantsResult {
 export function useToolkitParticipants(params: UseToolkitParticipantsParams): ToolkitParticipantsResult {
   const { projectId, query, enabled = true } = params;
   const trimmedQuery = query?.trim().toLowerCase() ?? '';
-  const [offset, setOffset] = useState(0);
+  // The page offset belongs to the query it was reached with: a new search
+  // starts from the first page (#4031) without an effect to reset it.
+  const [page, setPage] = useState({ query: trimmedQuery, offset: 0 });
+  const offset = page.query === trimmedQuery ? page.offset : 0;
 
   const listQuery = useListToolkitInstances(
     projectId ?? '',
-    { limit: PAGE_SIZE, offset },
+    { limit: PAGE_SIZE, offset, ...(trimmedQuery === '' ? {} : { query: trimmedQuery }) },
     // Non-EMPTY, not merely non-`undefined`: `useParticipants` passes its
     // `publicProjectId` straight through here, and that value is
     // `String(import.meta.env.VITE_PUBLIC_PROJECT_ID ?? '')` — an empty
@@ -136,7 +139,17 @@ export function useToolkitParticipants(params: UseToolkitParticipantsParams): To
     // id still cleared a `!== undefined` gate and issued
     // `GET /elitea_core/tools/prompt_lib/?limit=100&offset=0`, a 404 on
     // every "+"-menu open.
-    { query: { enabled: enabled && projectId !== undefined && projectId !== '' } },
+    // While a typed search is in flight the last answer of the SAME project
+    // stays on screen (narrowed by the client filter) instead of blinking to
+    // "No items found". Another project's rows are never kept: they could be
+    // picked as this project's participants.
+    {
+      query: {
+        enabled: enabled && projectId !== undefined && projectId !== '',
+        placeholderData: (previous, previousQuery) =>
+          previousQuery?.queryKey[0] === getListToolkitInstancesQueryKey(projectId ?? '')[0] ? previous : undefined,
+      },
+    },
   );
 
   return useMemo<ToolkitParticipantsResult>(() => {
@@ -157,7 +170,7 @@ export function useToolkitParticipants(params: UseToolkitParticipantsParams): To
       isError: listQuery.isError,
       error: listQuery.error,
       loadMore: () => {
-        if (!listQuery.isFetching && hasMore) setOffset(offset + PAGE_SIZE);
+        if (!listQuery.isFetching && hasMore) setPage({ query: trimmedQuery, offset: offset + PAGE_SIZE });
       },
       hasMore,
     };

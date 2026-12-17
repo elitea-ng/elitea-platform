@@ -426,3 +426,34 @@ describe('PlusChatButton — refused attachments', () => {
     });
   });
 });
+
+/**
+ * #4031: the lists hold one page, so the typed search must reach the
+ * composition root, which sends it to the server. Before, the text stayed in
+ * this widget and filtered only the loaded page.
+ */
+describe('PlusChatButton — search reaches the composition root (#4031)', () => {
+  it('reports the open submenu and its search text, and the reset when the submenu closes', async () => {
+    const onSearch = vi.fn();
+    await renderPlusButton({
+      attachmentButtonRef: createRef<AttachmentButtonHandle | null>(),
+      onAttachFiles: vi.fn(),
+      entitySubmenus: { toolkits: [{ id: '1', name: 'Newest' }], onSearch },
+    });
+    act(() => {
+      screen.getByTestId('plus-menu-button').click();
+    });
+    await waitFor(() => expect(screen.getByTestId('plus-menu-toolkits')).toBeInTheDocument());
+    act(() => {
+      screen.getByTestId('plus-menu-toolkits').click();
+    });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Search...' })).toBeInTheDocument());
+    expect(onSearch).toHaveBeenLastCalledWith('toolkits', '');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search...' }), { target: { value: 'qa5-files-12101450' } });
+    expect(onSearch).toHaveBeenLastCalledWith('toolkits', 'qa5-files-12101450');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(onSearch).toHaveBeenLastCalledWith('', ''));
+  });
+});

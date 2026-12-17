@@ -266,3 +266,69 @@ fn parsing_is_deterministic() {
         serde_json::to_string(&second).ok()
     );
 }
+
+#[test]
+fn go_pkg_index_lookup_scales_linearly() {
+    use super::parse_with_pkg_steps;
+    use crate::input::Sources;
+    use std::collections::BTreeMap;
+    use std::fmt::Write as _;
+
+    const HANG_CEILING_MS: u128 = 15_000;
+
+    let measure = |n_pkgs: usize| -> usize {
+        let mut owned = BTreeMap::<String, Vec<u8>>::new();
+        let mut reps = String::new();
+        let mut imps = String::new();
+        for i in 0..n_pkgs {
+            let body = if i >= 3 {
+                format!(
+                    "package p{i}\nimport (\n    _ \"example.com/scale/p0\"\n    _ \"example.com/scale/p1\"\n    _ \"example.com/scale/p2\"\n)\nfunc F{i}() {{}}\n"
+                )
+            } else {
+                format!("package p{i}\nfunc F{i}() {{}}\n")
+            };
+            owned.insert(format!("p{i}/f.go"), body.into_bytes());
+            let _ = writeln!(reps, "    example.com/other{i} => ./other{i}");
+            let _ = writeln!(imps, "\"example.com/scale/p{i}\"");
+        }
+        owned.insert(
+            "go.mod".to_owned(),
+            format!("module example.com/scale\n\ngo 1.23\n\nreplace (\n{reps})\n").into_bytes(),
+        );
+        owned.insert(
+            "cmd/main.go".to_owned(),
+            format!("package main\nimport (\n{imps})\nfunc main() {{}}\n").into_bytes(),
+        );
+        let paths: Vec<String> = owned.keys().cloned().collect();
+        let borrowed: BTreeMap<String, &[u8]> = owned
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_slice()))
+            .collect();
+        let started = std::time::Instant::now();
+        let (out, steps) = parse_with_pkg_steps(&paths, Sources::MemoryOnly(&borrowed));
+        let elapsed_ms = started.elapsed().as_millis();
+        assert!(
+            elapsed_ms <= HANG_CEILING_MS,
+            "go_pkg_index {n_pkgs} exceeded hang ceiling: {elapsed_ms} ms"
+        );
+        let imp_count = out["cmd/main.go"]
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Imports)
+            .count();
+        assert_eq!(imp_count, n_pkgs);
+        steps
+    };
+
+    let steps_500 = measure(500);
+    let steps_2000 = measure(2000);
+    assert!(
+        steps_500 >= 2_000,
+        "expected step count across 500 packages >= 2000, got {steps_500}"
+    );
+    assert!(
+        steps_2000 * 10 >= steps_500 * 38 && steps_2000 * 10 <= steps_500 * 44,
+        "expected ~4x linear pkg_files steps from 500 to 2000 packages: steps_500={steps_500}, steps_2000={steps_2000}"
+    );
+}

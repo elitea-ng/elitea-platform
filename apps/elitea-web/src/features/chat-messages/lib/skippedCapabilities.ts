@@ -76,3 +76,98 @@ export function skippedCapabilitiesOf(message: Pick<ChatMessage, 'responseMetada
   const live = parseSkippedCapabilities(message.responseMetadata?.['skipped_capabilities']);
   return live.items.length > 0 ? live : parseSkippedCapabilities(message.skippedCapabilities);
 }
+
+/** One tool call of the turn, as this filter reads it. */
+export interface CalledTool {
+  /** The name the call was made with (the provider-facing name). */
+  readonly name: string;
+  /** The toolkit the worker bound the call to; absent for a call to a tool nobody serves. */
+  readonly toolkit?: string | undefined;
+}
+
+/** The worker's `sanitize_name` (`toolkits/tool_binding.rs`): runs of other characters become one `_`, ends trimmed, compared case-blind. */
+function sanitize(value: string): string {
+  return value.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^[_-]+|[_-]+$/g, '').toLowerCase();
+}
+
+/** The worker's `bounded_label` cut (`MAX_NOTICE_LABEL_BYTES`); a name this long may have lost its end. */
+const LABEL_BOUND_BYTES = 128;
+const LABEL_CUT_SLACK_BYTES = 4;
+
+/**
+ * The bare tool a call names. A unique tool keeps its name; a name another
+ * toolkit also serves is `<toolkit>__<tool>`, and a too-long one gains
+ * `__<8 hex digest>` (`collision_alias` / `shortened_unique_name`).
+ */
+function bareToolName(call: CalledTool): string {
+  let name = sanitize(call.name).replace(/__[0-9a-f]{8}$/, '');
+  const qualifier = call.toolkit ? sanitize(call.toolkit) : '';
+  if (qualifier && name.startsWith(`${qualifier}__`)) name = name.slice(qualifier.length + 2);
+  else if (!qualifier && name.includes('__')) name = name.slice(name.lastIndexOf('__') + 2);
+  return name;
+}
+
+/**
+ * Whether a call is an attempt at the left-out tool `entry` (`<toolkit>.<tool>`,
+ * cut to 128 bytes). A call the worker bound to a toolkit must name the same
+ * toolkit and tool: another toolkit's tool of the same name is not this one.
+ * A call bound to nothing (the model asked for a tool it was not offered,
+ * which is how a left-out tool gets called) matches on the tool alone.
+ * Compared in the worker's sanitized form, so a dotted tool name, an alias or
+ * a digest suffix still matches.
+ */
+function callMatches(entry: string, call: CalledTool): boolean {
+  const tool = bareToolName(call);
+  if (tool === '') return false;
+  const wanted = sanitize(entry);
+  if (!call.toolkit) return wanted === tool || wanted.endsWith(`_${tool}`);
+  const candidate = `${sanitize(call.toolkit)}_${tool}`;
+  if (candidate === wanted) return true;
+  const cut = new TextEncoder().encode(entry).length >= LABEL_BOUND_BYTES - LABEL_CUT_SLACK_BYTES;
+  return cut && candidate.startsWith(wanted);
+}
+
+/**
+ * #3931 (owner decision 2026-12-17): one tool left out of a toolkit that is
+ * otherwise served is named only when the turn actually called it. The model
+ * is never offered a left-out tool, so a reply that did not try it lost
+ * nothing, and the notice read as an error in a reply that worked ("Tool
+ * artifact.index_data …" under an answer that needed no index). A whole
+ * toolkit, a built-in capability or an attached agent left out is still
+ * always named: the agent ran without it.
+ */
+export function withoutUncalledTools(skipped: SkippedCapabilities, calls: readonly CalledTool[]): SkippedCapabilities {
+  if (!skipped.items.some((item) => item.kind === 'tool')) return skipped;
+  const items = skipped.items.filter((item) => item.kind !== 'tool' || calls.some((call) => callMatches(item.name, call)));
+  return items.length === skipped.items.length ? skipped : { items, more: skipped.more };
+}
+
+function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+function recordOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}
+
+/**
+ * The turn's tool calls: the live or rebuilt actions, and the persisted trace
+ * steps a reloaded reply may carry instead of actions.
+ */
+export function calledToolsOf(actions: readonly unknown[], persistedTrace: unknown): readonly CalledTool[] {
+  const calls: CalledTool[] = [];
+  for (const raw of actions) {
+    const action = recordOf(raw);
+    const name = textOf(action?.['name']);
+    if (!action || !name || (action['type'] !== undefined && action['type'] !== 'tool')) continue;
+    calls.push({ name, toolkit: textOf(recordOf(action['toolMeta'])?.['toolkit_name']) });
+  }
+  const steps = recordOf(persistedTrace)?.['steps'];
+  for (const raw of Array.isArray(steps) ? (steps as readonly unknown[]) : []) {
+    const step = recordOf(raw);
+    const name = textOf(step?.['tool_name']);
+    if (!step || !name || step['kind'] !== 'tool_call') continue;
+    calls.push({ name, toolkit: textOf(recordOf(recordOf(step['attrs'])?.['metadata'])?.['toolkit_name']) });
+  }
+  return calls;
+}

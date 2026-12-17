@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { toPlusMenuItem } from './usePlusMenuEntities';
+import { bucketQueries, toPlusMenuItem } from './usePlusMenuEntities';
 
 describe('toPlusMenuItem', () => {
   it('lifts the label and the wire id out of the candidate wrapper', () => {
@@ -53,5 +53,21 @@ describe('toPlusMenuItem', () => {
       project_id: '9',
       meta: { source: 'catalog', mcp: true },
     });
+  });
+});
+
+/** #4031: the open submenu's search becomes that one bucket's server query. */
+describe('bucketQueries', () => {
+  it('searches only the open submenu’s bucket, trimmed', () => {
+    expect(bucketQueries({ submenu: 'toolkits', query: ' qa5-files ' })).toEqual({ toolkitQuery: 'qa5-files' });
+    expect(bucketQueries({ submenu: 'mcps', query: 'git' })).toEqual({ mcpQuery: 'git' });
+    expect(bucketQueries({ submenu: 'agents', query: 'scribe' })).toEqual({ agentQuery: 'scribe' });
+    expect(bucketQueries({ submenu: 'pipelines', query: 'digest' })).toEqual({ pipelineQuery: 'digest' });
+  });
+
+  it('sends nothing for a blank search, a closed submenu or a submenu that lists no entities', () => {
+    expect(bucketQueries({ submenu: 'toolkits', query: '   ' })).toEqual({});
+    expect(bucketQueries({ submenu: '', query: '' })).toEqual({});
+    expect(bucketQueries({ submenu: 'skills', query: 'deploy' })).toEqual({});
   });
 });

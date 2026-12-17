@@ -11,6 +11,14 @@ describe('CONFIGURATION_VIEW_OPTIONS re-export', () => {
 });
 
 describe('parseValidationError', () => {
+  // #3950's save-time `missing_url` and issue 3954's discovery-time `mcp_url_missing` are one condition: one sentence.
+  it('words a Remote MCP saved with no URL as the tool-list banner does', () => {
+    expect(parseValidationError({ loc: ['settings', 'url'], msg: 'Enter the URL of the MCP server.', code: 'missing_url' })).toEqual({
+      fieldKey: 'url',
+      message: 'This MCP has no server URL. Add the URL in the configuration and save.',
+    });
+  });
+
   it('falls back to the raw msg keyed by loc[1] when the body is not structured JSON', () => {
     expect(parseValidationError({ msg: 'field is required', loc: ['settings', 'api_key'] })).toEqual({
       fieldKey: 'api_key',

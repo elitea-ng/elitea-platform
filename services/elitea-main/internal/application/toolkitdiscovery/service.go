@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -21,6 +22,63 @@ const PayloadTypeToolkitAvailableToolsResult = "TOOLKIT_AVAILABLE_TOOLS_RESULT"
 
 var ErrInvalidDiscovery = errors.New("invalid toolkit discovery request")
 var ErrRuntimeFailure = errors.New("toolkit discovery failed")
+
+// ErrMCPURLMissing refuses the discovery of a Remote MCP whose saved settings
+// name no server URL (issue 3954). Nothing is admitted: a worker job for it
+// can only fail, and the page that opens the MCP asked for its tools without
+// a click.
+var ErrMCPURLMissing = errors.New("toolkit discovery: the MCP has no server URL")
+
+// RuntimeFailure is a discovery the worker settled as failed. Code is the
+// worker's RuntimeErrorCodeV1 (UNSPECIFIED when the failure could not be
+// read), which says what kind of failure it was: the MCP server could not be
+// reached, the run ran out of time, the saved settings were refused. The HTTP
+// boundary turns it into a reasoned answer instead of a 500 (issue 3954). It
+// matches ErrRuntimeFailure.
+type RuntimeFailure struct {
+	Code runtimev1.RuntimeErrorCodeV1
+}
+
+func (e *RuntimeFailure) Error() string {
+	return ErrRuntimeFailure.Error() + ": " + e.Code.String()
+}
+
+// Is makes errors.Is(err, ErrRuntimeFailure) hold.
+func (e *RuntimeFailure) Is(target error) bool { return target == ErrRuntimeFailure }
+
+// payloadTypeRuntimeFailure is the failed settlement's payload type (shared
+// migration 0115).
+const payloadTypeRuntimeFailure = "RUNTIME_FAILURE"
+
+// settledFailure reads a failed settlement's code. A payload that does not
+// decode is a failure of unknown kind, never a success.
+func settledFailure(settlement Settlement) error {
+	failure := &RuntimeFailure{}
+	if settlement.PayloadType == payloadTypeRuntimeFailure {
+		var decoded runtimev1.RuntimeErrorV1
+		if proto.Unmarshal(settlement.Payload, &decoded) == nil {
+			failure.Code = decoded.GetCode()
+		}
+	}
+	return failure
+}
+
+// remoteMCPWithoutURL reports a Remote MCP (type `mcp`) whose saved settings
+// carry no server URL. A pre-built MCP (`mcp_*`) takes its URL from the
+// catalogue, so it is not judged here.
+func remoteMCPWithoutURL(inputs AuthoritativeInputs) bool {
+	if inputs.ToolkitType != "mcp" {
+		return false
+	}
+	var settings struct {
+		URL any `json:"url"`
+	}
+	if len(inputs.Settings) > 0 && json.Unmarshal(inputs.Settings, &settings) != nil {
+		return false
+	}
+	url, _ := settings.URL.(string)
+	return strings.TrimSpace(url) == ""
+}
 
 type Request struct {
 	ProjectID, ActorUserID, ToolkitID int64
@@ -116,6 +174,9 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 	if supported, _ := s.verdict.SupportsToolkitType(inputs.ToolkitType); !supported {
 		return Result{}, call.ErrUnsupportedToolkitType
 	}
+	if remoteMCPWithoutURL(inputs) {
+		return Result{}, ErrMCPURLMissing
+	}
 	id, err := s.newID()
 	if err != nil || id == "" {
 		return Result{}, errors.New("allocate toolkit discovery identity")
@@ -158,7 +219,7 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 		}
 		if found {
 			if settlement.PayloadType != PayloadTypeToolkitAvailableToolsResult || settlement.Outcome != executionapp.SettlementSucceeded {
-				return Result{}, ErrRuntimeFailure
+				return Result{}, settledFailure(settlement)
 			}
 			var reference runtimev1.ToolkitAvailableToolsResultV1
 			if proto.Unmarshal(settlement.Payload, &reference) != nil || reference.ResultArtifact == nil {
