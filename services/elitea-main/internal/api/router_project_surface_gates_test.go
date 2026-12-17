@@ -366,12 +366,22 @@ func assertSubscribedToOwnProject(t *testing.T, source closedEventSource, projec
 	t.Helper()
 	got := drainAsked(source)
 	sort.Strings(got)
-	// The project's live updates, canvas presence and handoff state events
-	// (ADR-0034), each on its own channel; the conversation activity frames
+	// The project's live updates, canvas presence, handoff state events
+	// (ADR-0034) and the provider token frames of its own invocations
+	// (#3975), each on its own channel; the conversation activity frames
 	// (client contract 1.12) only for a caller who may list conversations.
-	want := []string{fmt.Sprintf("project:%d:events", projectID), fmt.Sprintf("project:%d:presence", projectID), fmt.Sprintf("project:%d:workspace", projectID)}
+	// Every one is the path's project: none names another.
+	want := []string{
+		fmt.Sprintf("project:%d:events", projectID), fmt.Sprintf("project:%d:presence", projectID),
+		fmt.Sprintf("project:%d:provider_tokens", projectID), fmt.Sprintf("project:%d:workspace", projectID),
+	}
 	if canListConversations {
 		want = append([]string{fmt.Sprintf("project:%d:conversations", projectID)}, want...)
+	}
+	for _, channel := range got {
+		if !strings.HasPrefix(channel, fmt.Sprintf("project:%d:", projectID)) {
+			t.Fatalf("the admitted stream subscribed to %q, another project's channel", channel)
+		}
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the admitted stream subscribed to %q, want %q", got, want)
