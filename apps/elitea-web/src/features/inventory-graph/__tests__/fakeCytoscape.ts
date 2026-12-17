@@ -83,6 +83,12 @@ export class FakeCore {
   styleSheet: unknown = null;
   fits = 0;
   destroyed = false;
+  /**
+   * Fire `layoutstop` INSIDE `run()`, as Cytoscape does for a layout that is
+   * not animated (a fresh fcose, the grid fallback): the caller's callback
+   * runs before `run()` returns.
+   */
+  settleOnRun = false;
 
   elements(): Collection {
     return new Collection([...this.elementsById.values()]);
@@ -163,6 +169,7 @@ export class FakeCore {
     return {
       run: () => {
         record.running = true;
+        if (this.settleOnRun) record.settle();
       },
       stop: () => {
         record.stopped = true;

@@ -94,6 +94,20 @@ describe('GraphCanvas', () => {
     expect(core.layouts[1]?.options).toMatchObject({ randomize: false });
   });
 
+  it('draws a graph whose layout ends inside run(), as a non-animated layout does (issue 3972 regression)', async () => {
+    // A first load with no prior layout: Cytoscape fires `layoutstop` before
+    // `run()` returns. The callback read the run's handle before it was
+    // assigned, threw "Cannot access … before initialization" in the built
+    // bundle, and the error boundary took down the whole workspace (the
+    // canvas and the Ask panel with it).
+    cytoscapeDouble.settleOnRun = true;
+    show(graphOf(['a', 'b']));
+    const core = await ready();
+    expect(core.layouts).toHaveLength(1);
+    expect(screen.queryByTestId('inventory-graph-laying-out')).not.toBeInTheDocument();
+    expect([...core.elementsById.keys()].sort()).toEqual(['a', 'b']);
+  });
+
   it('clears the overlay when a running layout ends, though the graph changed meanwhile without new nodes (issue 3972 review)', async () => {
     const view = show(graphOf(['a', 'b']));
     const core = await ready();

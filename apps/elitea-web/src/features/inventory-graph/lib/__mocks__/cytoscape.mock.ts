@@ -22,11 +22,14 @@ export const cytoscapeDouble = {
   registered: [] as unknown[],
   failNextUse: false,
   failCreate: false,
+  /** Layouts of the next instances end inside `run()`, as a non-animated layout does. */
+  settleOnRun: false,
   reset(): void {
     this.created.length = 0;
     this.registered.length = 0;
     this.failNextUse = false;
     this.failCreate = false;
+    this.settleOnRun = false;
   },
 };
 
@@ -35,6 +38,7 @@ vi.mock('cytoscape', async () => {
   const factory = (): unknown => {
     if (cytoscapeDouble.failCreate) throw new Error('cytoscape could not start');
     const core = new Core();
+    core.settleOnRun = cytoscapeDouble.settleOnRun;
     cytoscapeDouble.created.push(core);
     return core;
   };

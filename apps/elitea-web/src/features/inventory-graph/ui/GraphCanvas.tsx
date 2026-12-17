@@ -154,18 +154,20 @@ export function GraphCanvas({
   // last, and only a layout's own end clears the overlay — a graph change
   // that adds no node (a highlight fading, a node hidden) leaves a running
   // layout alone, so the overlay cannot be left up by a cancelled run.
-  const layoutRun = useRef<{ readonly cancel: () => void } | null>(null);
+  const layoutRun = useRef<{ cancel: () => void } | null>(null);
   const startLayout = useCallback((instance: Core, options: LayoutOptions, after?: () => void) => {
     layoutRun.current?.cancel();
     setLaying(true);
-    const run = {
-      cancel: runLayout(instance, options, () => {
-        if (layoutRun.current === run) layoutRun.current = null;
-        setLaying(false);
-        after?.();
-      }),
-    };
+    // The handle exists, and is current, BEFORE the layout runs: a layout
+    // that is not animated ends inside `runLayout` (Cytoscape fires
+    // `layoutstop` from `run()`), so the end callback must find it there.
+    const run: { cancel: () => void } = { cancel: () => undefined };
     layoutRun.current = run;
+    run.cancel = runLayout(instance, options, () => {
+      if (layoutRun.current === run) layoutRun.current = null;
+      setLaying(false);
+      after?.();
+    });
   }, []);
 
   // Create on mount, destroy on unmount.

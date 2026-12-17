@@ -139,6 +139,16 @@ describe('runLayout', () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it('reports a layout that ended inside run(), and its cancel is then a no-op', () => {
+    const cy = new FakeCore();
+    cy.settleOnRun = true;
+    const onDone = vi.fn();
+    const cancel = runLayout(cy.asCore(), layoutOptions('fcose', false, true), onDone, 1000);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(false);
+    cancel();
+    expect(cy.layouts[0]?.stopped).toBe(false);
+  });
+
   it('falls back to a grid when the layout runs past its time', () => {
     vi.useFakeTimers();
     const cy = new FakeCore();
