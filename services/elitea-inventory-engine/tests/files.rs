@@ -14,6 +14,7 @@ use elitea_inventory_engine::investigate::{ChatModel, Question, Reach, investiga
 use elitea_inventory_engine::retrieval::view::GraphView;
 use elitea_model_client::chat::{ChatRequest, ChatResponse, ToolCall};
 use serde_json::{Map, Value, json};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -37,7 +38,7 @@ fn write(root: &Path, path: &str, bytes: &[u8]) {
 fn fixture_files() -> Vec<(&'static str, Vec<u8>)> {
     let mut refund = String::new();
     for n in 1..=40 {
-        refund.push_str(&format!("line {n} of refund\n"));
+        writeln!(refund, "line {n} of refund").expect("a String takes writes");
     }
     vec![
         ("src/refund.py", refund.into_bytes()),
@@ -495,7 +496,7 @@ fn a_call_without_sources_has_no_reader() {
 
 // ------------------------------------------------------------ investigate
 
-fn call(id: usize, name: &str, arguments: Value) -> ChatResponse {
+fn call(id: usize, name: &str, arguments: &Value) -> ChatResponse {
     ChatResponse {
         tool_calls: vec![ToolCall {
             id: format!("c{id}"),
@@ -525,14 +526,14 @@ fn reading_model(
                     0 => Ok(call(
                         0,
                         "read_file",
-                        json!({"source": "repo", "path": "src/refund.py", "line_start": 3, "line_end": 5}),
+                        &json!({"source": "repo", "path": "src/refund.py", "line_start": 3, "line_end": 5}),
                     )),
                     _ if fail => Err(EngineError::new(ErrorType::Runtime, "the gateway refused")),
                     _ if stop.is_some() => {
                         if let Some(stop) = stop {
                             stop.request();
                         }
-                        Ok(call(1, "list_entity_types", json!({})))
+                        Ok(call(1, "list_entity_types", &json!({})))
                     }
                     _ => Ok(ChatResponse {
                         content:
