@@ -462,7 +462,6 @@
   "chat-participants.warning.publishedAgentGone": "یہ شائع شدہ ایجنٹ ہٹا دیا گیا ہے۔",
   "chat-participants.warning.reconnect": "تاکہ دوبارہ منسلک ہوں۔",
   "chat-participants.warning.remoteMcpExpired": "ریموٹ MCP سیشن کی میعاد ختم ہو گئی۔",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "ریموٹ MCP سیشن کی میعاد ختم ہو گئی۔ ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth سیشن کی میعاد ختم ہو گئی۔",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth سیشن کی میعاد ختم ہو گئی۔ ",
   "chat-participants.warning.skippedContainer": "اس کی ذیلی ایجنٹ زنجیر تہہ داری کی حد (3 درجے) پر ہے، اس لیے یہ یہاں صرف فعال ایجنٹ کے طور پر چلتا ہے — چلانے کے لیے اسے منتخب کریں۔",
@@ -1925,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "نئی ایپلیکیشن",
   "pages.toolkits.createToolkit.titleMcp": "نیا MCP",
   "pages.toolkits.createToolkit.titleToolkit": "نئی ٹول کٹ",
-  "pages.toolkits.editToolkit.cancel": "منسوخ کریں",
   "pages.toolkits.editToolkit.configurationTab": "کنفیگریشن",
   "pages.toolkits.editToolkit.copyLink": "لنک کاپی کریں",
   "pages.toolkits.editToolkit.copyLinkCopied": "کاپی ہو گیا!",
@@ -5272,5 +5270,6 @@
   "deepwiki.search.title": "اس Wiki میں تلاش کریں",
   "deepwiki.slots.free": "{{total}} میں سے {{free}} جنریشن سلاٹس خالی ہیں",
   "deepwiki.generation.pages": "{{total}} میں سے {{done}} صفحات",
-  "deepwiki.generation.stopped": "جنریشن روک دی گئی"
+  "deepwiki.generation.stopped": "جنریشن روک دی گئی",
+  "mcps.connection.loginFailed": "MCP سرور سے رابطہ نہیں ہو سکا: {{message}}"
 }

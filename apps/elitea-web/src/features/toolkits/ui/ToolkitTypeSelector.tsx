@@ -17,6 +17,7 @@ import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 import { ToolkitTypeIcon } from '@/shared/ui/ToolkitTypeIcon';
 
 import { McpCategory } from '../lib/constants/mcp.constants';
+import { newToolkitSettingsDefaults } from '../lib/helpers/schemaDefaults';
 import { convertToolkitSchema } from '../lib/helpers/toolkitSchema.helpers';
 import { useIsMcpVisible } from '../api/useIsMcpVisible';
 import { useToolMenuItems } from '../lib/hooks/useToolMenuItems';
@@ -85,7 +86,8 @@ function resolveToolSelection(toolType: string, toolSchemas: ToolkitTypeSchemaMa
   const metadata = (schema.metadata as Readonly<Record<string, unknown>> | undefined) ?? {};
 
   const initialValues = (ToolInitialValues as Record<string, { readonly settings?: Readonly<Record<string, unknown>> }>)[toolType] ?? {};
-  const settings = { ...initialValues.settings, selected_tools: selectedTools };
+  // An MCP's own defaults first, so the form shows what a save stores (#3951).
+  const settings = { ...newToolkitSettingsDefaults(toolType, rawSchema?.properties), ...initialValues.settings, selected_tools: selectedTools };
 
   const detail: ToolkitTypeSelectorToolDetail = {
     ...initialValues,

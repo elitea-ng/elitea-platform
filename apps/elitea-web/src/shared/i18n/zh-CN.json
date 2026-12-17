@@ -462,7 +462,6 @@
   "chat-participants.warning.publishedAgentGone": "此已发布的智能体已被移除。",
   "chat-participants.warning.reconnect": "以重新连接。",
   "chat-participants.warning.remoteMcpExpired": "远程 MCP 会话已过期。",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "远程 MCP 会话已过期。 ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth 会话已过期。",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth 会话已过期。 ",
   "chat-participants.warning.skippedContainer": "其子智能体链已达嵌套上限（3 层），因此在此处只能作为活动智能体运行 — 请选择它来运行。",
@@ -1925,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "新建应用程序",
   "pages.toolkits.createToolkit.titleMcp": "新建 MCP",
   "pages.toolkits.createToolkit.titleToolkit": "新建工具包",
-  "pages.toolkits.editToolkit.cancel": "取消",
   "pages.toolkits.editToolkit.configurationTab": "配置",
   "pages.toolkits.editToolkit.copyLink": "复制链接",
   "pages.toolkits.editToolkit.copyLinkCopied": "已复制！",
@@ -5272,5 +5270,6 @@
   "deepwiki.search.title": "搜索此 Wiki",
   "deepwiki.slots.free": "{{total}} 个生成槽位中有 {{free}} 个空闲",
   "deepwiki.generation.pages": "{{done}} / {{total}} 页",
-  "deepwiki.generation.stopped": "已停止生成"
+  "deepwiki.generation.stopped": "已停止生成",
+  "mcps.connection.loginFailed": "无法连接到 MCP 服务器：{{message}}"
 }

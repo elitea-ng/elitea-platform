@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { McpConnection } from '@/entities/mcp';
 import { t } from '@/shared/i18n';
 import { capitalizeFirstChar } from '@/shared/lib/string';
 
@@ -19,7 +20,7 @@ import { InputMappingFields, type InputMappingFieldsProps } from '../settings/In
 import { NodeSettings } from '../settings/NodeSettings';
 import { InputSelect } from '../select/InputSelect';
 import { OutputSelect } from '../select/OutputSelect';
-import { PickerMcpStatus } from '../tool-picker/PickerMcpStatus';
+import { OfflineMcpStatus } from '../tool-picker/PickerMcpStatus';
 
 const mcpHintSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
@@ -33,12 +34,11 @@ const mcpHintSx: SxProps<Theme> = (theme: Theme) => ({
   boxSizing: 'border-box',
 });
 
-export function McpDisconnectedHint({ mcp }: { readonly mcp: PickerToolEntry | undefined }): ReactNode {
-  if (!mcp || mcp.online === true) return null;
+function McpDisconnectedHintBox({ mcp, loginAction }: { readonly mcp: PickerToolEntry; readonly loginAction: ReactNode }): ReactNode {
   const mcpName = mcp.name || 'MCP';
   return (
     <Box sx={mcpHintSx} data-testid="pipeline-mcp-node-disconnected-hint">
-      <PickerMcpStatus mcp={mcp} data-testid="pipeline-mcp-node-status" />
+      <OfflineMcpStatus mcp={mcp} slotLoginAction={loginAction} data-testid="pipeline-mcp-node-status" />
       <Typography variant="bodySmall">
         {t(
           'pipelines.toolPicker.mcpDisconnected',
@@ -47,6 +47,26 @@ export function McpDisconnectedHint({ mcp }: { readonly mcp: PickerToolEntry | u
         )}
       </Typography>
     </Box>
+  );
+}
+
+/**
+ * Issue 3961: the hint shows only for an MCP that is not connected in this
+ * browser, as `entities/mcp`'s `McpConnection` slot reports it (no grant, and
+ * no verified connection from a tools load), or one the server explicitly
+ * reports offline. The server reports `online: null` for every MCP, so the old
+ * `online !== true` test showed it for a connected MCP and for one that needs
+ * no login. While the state is unknown, it claims nothing.
+ */
+export function McpDisconnectedHint({ mcp, projectId }: { readonly mcp: PickerToolEntry | undefined; readonly projectId?: string | number | undefined }): ReactNode {
+  if (!mcp || mcp.online === true) return null;
+  return (
+    <McpConnection
+      mcp={mcp}
+      projectId={projectId}
+    >
+      {(state) => (mcp.online === false || state.isConnected === false ? <McpDisconnectedHintBox mcp={mcp} loginAction={state.loginAction} /> : null)}
+    </McpConnection>
   );
 }
 

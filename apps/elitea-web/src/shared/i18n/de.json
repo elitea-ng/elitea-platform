@@ -462,7 +462,6 @@
   "chat-participants.warning.publishedAgentGone": "Dieser veröffentlichte Agent wurde entfernt.",
   "chat-participants.warning.reconnect": "um die Verbindung wiederherzustellen.",
   "chat-participants.warning.remoteMcpExpired": "Remote-MCP-Sitzung abgelaufen.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Remote-MCP-Sitzung abgelaufen.",
   "chat-participants.warning.sharepointExpired": "SharePoint-OAuth-Sitzung abgelaufen.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint-OAuth-Sitzung abgelaufen.",
   "chat-participants.warning.skippedContainer": "Die Subagent-Kette hat die Verschachtelungsgrenze erreicht (3 Ebenen), daher läuft er hier nur als aktiver Agent — auswählen, um ihn auszuführen.",
@@ -1925,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Neue Anwendung",
   "pages.toolkits.createToolkit.titleMcp": "Neues MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Neues Toolkit",
-  "pages.toolkits.editToolkit.cancel": "Abbrechen",
   "pages.toolkits.editToolkit.configurationTab": "Konfiguration",
   "pages.toolkits.editToolkit.copyLink": "Link kopieren",
   "pages.toolkits.editToolkit.copyLinkCopied": "Kopiert!",
@@ -5272,5 +5270,6 @@
   "deepwiki.search.title": "Dieses Wiki durchsuchen",
   "deepwiki.slots.free": "{{free}} von {{total}} Generierungs-Slots frei",
   "deepwiki.generation.pages": "{{done}} von {{total}} Seiten",
-  "deepwiki.generation.stopped": "Generierung gestoppt"
+  "deepwiki.generation.stopped": "Generierung gestoppt",
+  "mcps.connection.loginFailed": "Verbindung zum MCP-Server nicht möglich: {{message}}"
 }

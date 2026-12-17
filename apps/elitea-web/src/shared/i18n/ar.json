@@ -462,7 +462,6 @@
   "chat-participants.warning.publishedAgentGone": "تمت إزالة هذا الوكيل المنشور.",
   "chat-participants.warning.reconnect": "لإعادة الاتصال.",
   "chat-participants.warning.remoteMcpExpired": "انتهت جلسة MCP البعيدة.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "انتهت جلسة MCP البعيدة. ",
   "chat-participants.warning.sharepointExpired": "انتهت جلسة OAuth الخاصة بـ SharePoint.",
   "chat-participants.warning.sharepointExpiredPrefix": "انتهت جلسة OAuth الخاصة بـ SharePoint. ",
   "chat-participants.warning.skippedContainer": "سلسلة وكلائه الفرعيين بلغت حد التداخل (3 مستويات)، لذلك يعمل هنا كوكيل نشط فقط — اختره لتشغيله.",
@@ -1925,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "تطبيق جديد",
   "pages.toolkits.createToolkit.titleMcp": "MCP جديد",
   "pages.toolkits.createToolkit.titleToolkit": "مجموعة أدوات جديدة",
-  "pages.toolkits.editToolkit.cancel": "إلغاء",
   "pages.toolkits.editToolkit.configurationTab": "التكوين",
   "pages.toolkits.editToolkit.copyLink": "نسخ الرابط",
   "pages.toolkits.editToolkit.copyLinkCopied": "تم النسخ!",
@@ -5272,5 +5270,6 @@
   "deepwiki.search.title": "ابحث في هذا الويكي",
   "deepwiki.slots.free": "{{free}} من {{total}} خانات إنشاء متاحة",
   "deepwiki.generation.pages": "{{done}} من {{total}} صفحات",
-  "deepwiki.generation.stopped": "تم إيقاف الإنشاء"
+  "deepwiki.generation.stopped": "تم إيقاف الإنشاء",
+  "mcps.connection.loginFailed": "تعذّر الاتصال بخادم MCP: {{message}}"
 }

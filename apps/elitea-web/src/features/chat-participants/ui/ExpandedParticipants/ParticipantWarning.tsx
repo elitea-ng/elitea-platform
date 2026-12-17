@@ -97,15 +97,19 @@ function resolveMcpDisconnected(participant: Record<string, unknown> | undefined
   );
 }
 
-function resolveRemoteMcpExpired(mcpLoginSlot: ReactNode | undefined): ReactNode {
+/**
+ * An MCP this browser holds no grant or verified connection for (issue 3959).
+ * With the login slot (the app's `McpConnection`, see
+ * `ParticipantMcpConnection.tsx`) it reads as v1 did: "… is disconnected.
+ * Reconnect it to use. Log in." — the slot is the real Log in link. It used to
+ * render a "Login" span whose click did nothing.
+ */
+function resolveRemoteMcpExpired(mcpLoginSlot: ReactNode | undefined, participant: Record<string, unknown> | undefined): ReactNode {
   if (mcpLoginSlot) {
     return (
       <>
-        {t('chat-participants.warning.remoteMcpExpiredPrefix', 'Remote MCP session expired. ')}
-        <Typography component="span" sx={{ cursor: 'pointer', color: 'primary.main', textDecoration: 'underline' }} onClick={() => {}}>
-          {t('chat-participants.warning.login', 'Login')}
-        </Typography>{' '}
-        {t('chat-participants.warning.reconnect', 'to reconnect.')}
+        {resolveMcpDisconnected(participant)}{' '}
+        {mcpLoginSlot}
       </>
     );
   }
@@ -251,7 +255,7 @@ function getWarningText(props: ParticipantWarningProps): ReactNode {
   if (blockedToolkitNames?.length) return resolveBlockedToolkitNames(blockedToolkitNames);
   if (someToolsAreUnavailable) return resolveToolsUnavailable();
   if (checkRemoteMcpLoggedOut(remoteMcpLoggedOut, isToolkitParticipant)) {
-    return resolveRemoteMcpExpired(mcpLoginSlot);
+    return resolveRemoteMcpExpired(mcpLoginSlot, participant);
   }
   if (checkSpOAuthExpired(spOAuthLoggedOut, spConfig)) {
     return resolveSpOAuthExpired(sharepointLoginSlot);

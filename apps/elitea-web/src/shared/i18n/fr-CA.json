@@ -462,7 +462,6 @@
   "chat-participants.warning.publishedAgentGone": "Cet agent publié a été retiré.",
   "chat-participants.warning.reconnect": "pour vous reconnecter.",
   "chat-participants.warning.remoteMcpExpired": "La session MCP distante a expiré.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "La session MCP distante a expiré. ",
   "chat-participants.warning.sharepointExpired": "La session OAuth SharePoint a expiré.",
   "chat-participants.warning.sharepointExpiredPrefix": "La session OAuth SharePoint a expiré. ",
   "chat-participants.warning.skippedContainer": "Sa chaîne de sous-agents a atteint la limite d’imbrication (3 niveaux); il ne s’exécute donc ici qu’en tant qu’agent actif — sélectionnez-le pour l’exécuter.",
@@ -1925,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Nouvelle application",
   "pages.toolkits.createToolkit.titleMcp": "Nouveau MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Nouvelle boîte à outils",
-  "pages.toolkits.editToolkit.cancel": "Annuler",
   "pages.toolkits.editToolkit.configurationTab": "Configuration",
   "pages.toolkits.editToolkit.copyLink": "Copier le lien",
   "pages.toolkits.editToolkit.copyLinkCopied": "Copié!",
@@ -5272,5 +5270,6 @@
   "deepwiki.search.title": "Rechercher dans ce wiki",
   "deepwiki.slots.free": "{{free}} créneaux de génération libres sur {{total}}",
   "deepwiki.generation.pages": "{{done}} pages sur {{total}}",
-  "deepwiki.generation.stopped": "Génération arrêtée"
+  "deepwiki.generation.stopped": "Génération arrêtée",
+  "mcps.connection.loginFailed": "Impossible de se connecter au serveur MCP : {{message}}"
 }

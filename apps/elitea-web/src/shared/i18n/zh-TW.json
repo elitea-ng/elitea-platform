@@ -462,7 +462,6 @@
   "chat-participants.warning.publishedAgentGone": "此已釋出的代理已被移除。",
   "chat-participants.warning.reconnect": "以重新連線。",
   "chat-participants.warning.remoteMcpExpired": "遠端 MCP 會話已過期。",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "遠端 MCP 會話已過期。 ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth 會話已過期。",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth 會話已過期。 ",
   "chat-participants.warning.skippedContainer": "其子代理鏈已達巢狀上限（3 層），因此在此處只能作為活動代理執行 — 請選擇它來執行。",
@@ -1925,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "新建應用程式",
   "pages.toolkits.createToolkit.titleMcp": "新建 MCP",
   "pages.toolkits.createToolkit.titleToolkit": "新建工具組",
-  "pages.toolkits.editToolkit.cancel": "取消",
   "pages.toolkits.editToolkit.configurationTab": "組態",
   "pages.toolkits.editToolkit.copyLink": "複製連結",
   "pages.toolkits.editToolkit.copyLinkCopied": "已複製！",
@@ -5272,5 +5270,6 @@
   "deepwiki.search.title": "搜尋此 Wiki",
   "deepwiki.slots.free": "{{total}} 個產生槽位中有 {{free}} 個空閒",
   "deepwiki.generation.pages": "{{done}} / {{total}} 頁",
-  "deepwiki.generation.stopped": "已停止產生"
+  "deepwiki.generation.stopped": "已停止產生",
+  "mcps.connection.loginFailed": "無法連線到 MCP 伺服器：{{message}}"
 }

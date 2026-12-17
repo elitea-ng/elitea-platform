@@ -1,7 +1,10 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
+import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { McpConnectionContext, type McpConnectionProps } from '@/entities/mcp';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -306,5 +309,84 @@ describe('issue 3721: a toolkit whose credential fails', () => {
 
     await waitFor(() => expect(screen.queryByText(AUTH_FAILED)).not.toBeInTheDocument());
     expect(state.calls).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/**
+ * Issue 3959: an attached MCP showed only its name, an orange status icon and
+ * the delete icon. `ToolCard` always had slots for the MCP's Log in and Log
+ * out; this row never filled them. It now fills them from `entities/mcp`'s
+ * connection slot (the app provides `features/mcps`' gate there).
+ */
+const MCP_TOOL: AgentToolAssociation = {
+  id: 'tool-4',
+  tool_id: 80,
+  type: 'mcp',
+  name: 'Context7',
+  settings: { url: 'https://mcp.example.com/mcp' },
+};
+
+function gateSaying(isConnected: boolean | undefined, seen: { mcp?: McpConnectionProps['mcp']; projectId?: McpConnectionProps['projectId'] } = {}): ComponentType<McpConnectionProps> {
+  return function FakeGate({ mcp, projectId, children }: McpConnectionProps) {
+    seen.mcp = mcp;
+    seen.projectId = projectId;
+    return children({
+      isConnected,
+      loginAction: isConnected === false ? <button type="button">Fake log in</button> : null,
+      logoutAction: isConnected === true ? <button type="button">Fake log out</button> : null,
+    });
+  };
+}
+
+function renderMcpRow(gate: ComponentType<McpConnectionProps> | null, tool: AgentToolAssociation = MCP_TOOL) {
+  return renderWithRouterAndProject(
+    <McpConnectionContext.Provider value={gate}>
+      <AgentToolRow
+        tool={tool}
+        index={0}
+        isDuplicate={false}
+        disabled={false}
+        viewMode="owner"
+        entity={{ applicationId: 42, versionId: 100, projectId: 'proj-1' }}
+        toolsState={{ tools: [tool], initialTools: [tool], dirty: false, onToolsChange: vi.fn(), onToolRemoved: vi.fn() }}
+      />
+    </McpConnectionContext.Provider>,
+    'proj-1',
+  );
+}
+
+describe('issue 3959: the MCP status and Log in on the agent Tools card', () => {
+  it('shows Log in on the card of an MCP that is not connected, and asks about this MCP in this project', async () => {
+    const seen: { mcp?: McpConnectionProps['mcp']; projectId?: McpConnectionProps['projectId'] } = {};
+    renderMcpRow(gateSaying(false, seen));
+
+    expect(await screen.findByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fake log out' })).not.toBeInTheDocument();
+    expect(seen.mcp?.settings?.url).toBe('https://mcp.example.com/mcp');
+    // The toolkit's id (`tool_id`), which the OAuth exchange names, not the attachment row's id.
+    expect(seen.mcp?.id).toBe(80);
+    expect(seen.projectId).toBe('proj-1');
+  });
+
+  it('shows Log out, and no Log in, on the card of a connected MCP', async () => {
+    renderMcpRow(gateSaying(true));
+
+    expect(await screen.findByRole('button', { name: 'Fake log out' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fake log in' })).not.toBeInTheDocument();
+  });
+
+  it('asks the slot about a pre-built MCP too', async () => {
+    renderMcpRow(gateSaying(false), { ...MCP_TOOL, id: 'tool-5', type: 'mcp_github', name: 'GitHub', settings: {} });
+
+    expect(await screen.findByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
+  });
+
+  it('does not ask the slot about a toolkit that is not an MCP', async () => {
+    const seen: { mcp?: McpConnectionProps['mcp'] } = {};
+    renderMcpRow(gateSaying(false, seen), GITHUB_TOOL);
+
+    expect(await screen.findByTestId('agent-toolkit-card')).toBeVisible();
+    expect(seen.mcp).toBeUndefined();
+    expect(screen.queryByRole('button', { name: 'Fake log in' })).not.toBeInTheDocument();
   });
 });
