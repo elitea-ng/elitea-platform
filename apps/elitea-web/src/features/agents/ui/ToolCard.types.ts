@@ -75,6 +75,12 @@ export interface ToolCardContext {
    * then, which made `isBlockedToolkit` structurally always false.
    */
   readonly blockedToolkitTypes?: readonly string[] | undefined;
+  /**
+   * The type catalogue's reason this toolkit's TYPE cannot run on the agent
+   * worker (#3982), or `undefined` when it can. Supplied by `AgentToolRow`;
+   * the attachment is kept, and the card says it will be skipped.
+   */
+  readonly unavailableReason?: string | undefined;
 }
 
 /** Not separately imported anywhere (structural field of `ToolCardProps.icon` only) — kept un-exported so knip does not flag it as a dead named export; a caller building a `ToolCardProps` value satisfies this shape structurally without needing to import it by name. */
