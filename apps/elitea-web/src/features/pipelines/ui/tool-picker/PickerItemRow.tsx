@@ -59,6 +59,8 @@ const checkSx: SxProps<Theme> = (theme: Theme) => ({
   '& svg': { width: '1rem', height: '1rem' },
 });
 
+const noticeSx: SxProps<Theme> = { color: 'role.warning' };
+
 const disabledWrapperSx: SxProps<Theme> = {
   display: 'block',
   width: '100%',
@@ -108,6 +110,11 @@ function PickerItemRowInner<TItem extends PickerItem = PickerItem>({
         {item.description ? (
           <Typography variant="bodySmall" color="text.primary" noWrap>
             {item.description}
+          </Typography>
+        ) : null}
+        {item.notice ? (
+          <Typography variant="bodySmall" sx={noticeSx} data-testid={testId ? `${testId}-notice` : undefined}>
+            {item.notice}
           </Typography>
         ) : null}
       </Box>

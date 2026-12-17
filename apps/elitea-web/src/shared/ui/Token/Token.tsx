@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
-import Typography from '@mui/material/Typography';
 import type { MarkedToken, Tokens } from 'marked';
 
 import { DefaultMarkdown } from '../DefaultMarkdown';
 import { CodeBlock } from './CodeBlock';
+import { Heading, type HeadingAnchor } from './Heading';
 import type { SpokenRange } from '../lib/spokenRange';
 import { renderParagraphToken, renderTextToken } from '../lib/SpokenHighlight';
 import { t } from '@/shared/i18n';
@@ -29,6 +29,12 @@ export interface TokenProps {
   startPos?: number | undefined;
   /** Give every fenced code block in this tree a copy button. Off by default. */
   copyableCode?: boolean;
+  /**
+   * The id (and copy link) of this token when it is a heading (issue 3986).
+   * Only `Markdown`'s `headingAnchors` sets it, on top-level headings; without
+   * it a heading renders exactly as before.
+   */
+  headingAnchor?: HeadingAnchor | undefined;
 }
 
 // The three-way split below (leaf-inline / simple-structural / container)
@@ -79,30 +85,6 @@ type ContainerToken = Extract<
   MarkedToken,
   { type: 'heading' | 'blockquote' | 'list' | 'list_item' | 'table' | 'paragraph' | 'text' }
 >;
-
-const HEADING_VARIANT = {
-  1: 'headingLarge',
-  2: 'headingMedium',
-} as const;
-
-/** Depth 3-6 collapse to `headingSmall` — the theme has three heading rungs, the baseline's CSS had six. */
-function headingVariant(depth: number): 'headingLarge' | 'headingMedium' | 'headingSmall' {
-  return HEADING_VARIANT[depth as 1 | 2] ?? 'headingSmall';
-}
-
-function headingTag(depth: number): 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' {
-  const clamped = Math.min(Math.max(Math.trunc(depth), 1), 6);
-  return `h${clamped}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
-}
-
-function headingSx(theme: Theme) {
-  return {
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-    paddingBottom: '0.4em',
-    marginTop: '1.2em',
-    marginBottom: '0.4em',
-  };
-}
 
 function tableCellSx(theme: Theme, align: 'center' | 'left' | 'right' | null) {
   return {
@@ -164,6 +146,7 @@ interface RenderContext {
   readonly copyableCode: boolean;
   readonly spokenRange: SpokenRange | undefined;
   readonly startPos: number | undefined;
+  readonly headingAnchor: HeadingAnchor | undefined;
 }
 
 /** heading/blockquote/list/list_item/table/paragraph/text — the cases that recurse into child tokens. */
@@ -172,17 +155,12 @@ function renderContainerToken(token: ContainerToken, context: RenderContext): Re
   switch (token.type) {
     case 'heading':
       return (
-        <Typography
-          component={headingTag(token.depth)}
-          variant={headingVariant(token.depth)}
-          sx={headingSx}
-        >
-          <DefaultMarkdown
-            markdown={token.text}
-            inline
-            renderHtml={renderHtml}
-          />
-        </Typography>
+        <Heading
+          depth={token.depth}
+          text={token.text}
+          renderHtml={renderHtml}
+          anchor={context.headingAnchor}
+        />
       );
 
     case 'blockquote':
@@ -357,6 +335,7 @@ export function Token({
   spokenRange,
   startPos,
   copyableCode = false,
+  headingAnchor,
 }: TokenProps): ReactNode {
   if (isLeafInlineToken(token)) {
     // Defensive fallback for the inline-only token kinds ('strong'/'em'/
@@ -378,5 +357,5 @@ export function Token({
   if (isSimpleStructuralToken(token)) {
     return renderSimpleToken(token, renderHtml, copyableCode);
   }
-  return renderContainerToken(token, { renderHtml, copyableCode, spokenRange, startPos });
+  return renderContainerToken(token, { renderHtml, copyableCode, spokenRange, startPos, headingAnchor });
 }

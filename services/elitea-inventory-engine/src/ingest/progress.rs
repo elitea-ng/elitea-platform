@@ -39,6 +39,8 @@ pub enum Phase {
     Extract,
     /// The model reads each file again for the relations between them.
     Relations,
+    /// The quality pass prunes self-loops and noisy `related_to` edges.
+    Quality,
     /// Community detection over the whole graph.
     Communities,
     /// The model labels and summarises the communities.
@@ -59,6 +61,7 @@ impl Phase {
             Self::Parse => "parse",
             Self::Extract => "extract",
             Self::Relations => "relations",
+            Self::Quality => "quality",
             Self::Communities => "communities",
             Self::Labels => "labels",
             Self::Embeddings => "embeddings",
@@ -74,6 +77,7 @@ impl Phase {
             Self::Parse => "Parsing code",
             Self::Extract => "Extracting entities",
             Self::Relations => "Extracting relations",
+            Self::Quality => "Checking graph quality",
             Self::Communities => "Detecting communities",
             Self::Labels => "Labelling communities",
             Self::Embeddings => "Generating embeddings",
@@ -120,6 +124,9 @@ struct State {
     started: Instant,
     phase: Phase,
     phase_started: Instant,
+    /// The seconds each step took so far, in the order they ran (#3980);
+    /// a step entered twice adds up.
+    phase_seconds: Vec<(Phase, Duration)>,
     files_total: usize,
     files_done: usize,
     /// Of `files_done`, those an earlier attempt's extraction checkpoint
@@ -148,6 +155,31 @@ impl Default for Progress {
     }
 }
 
+/// Add `took` to `phase`'s time.
+fn add_time(times: &mut Vec<(Phase, Duration)>, phase: Phase, took: Duration) {
+    match times.iter_mut().find(|(known, _)| *known == phase) {
+        Some((_, total)) => *total += took,
+        None => times.push((phase, took)),
+    }
+}
+
+/// The steps' seconds (tenths), the current step's so far included.
+fn seconds_by_phase(state: &State, now: Instant) -> Value {
+    let mut times = state.phase_seconds.clone();
+    add_time(
+        &mut times,
+        state.phase,
+        now.saturating_duration_since(state.phase_started),
+    );
+    let tenths = |took: Duration| (took.as_secs_f64() * 10.0).round() / 10.0;
+    Value::Object(
+        times
+            .into_iter()
+            .map(|(phase, took)| (phase.name().to_owned(), json!(tenths(took))))
+            .collect(),
+    )
+}
+
 /// A count as JSON's integer.
 fn count(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
@@ -163,6 +195,7 @@ impl Progress {
                 started: now,
                 phase: Phase::Clone,
                 phase_started: now,
+                phase_seconds: Vec::new(),
                 files_total: 0,
                 files_done: 0,
                 files_reused: 0,
@@ -198,8 +231,14 @@ impl Progress {
     /// file). The file counts start again.
     pub fn phase(&self, phase: Phase, files_total: usize) {
         let mut state = self.state();
+        let now = Instant::now();
+        let (previous, took) = (
+            state.phase,
+            now.saturating_duration_since(state.phase_started),
+        );
+        add_time(&mut state.phase_seconds, previous, took);
         state.phase = phase;
-        state.phase_started = Instant::now();
+        state.phase_started = now;
         state.files_total = files_total;
         state.files_done = 0;
         state.files_reused = 0;
@@ -266,6 +305,7 @@ impl Progress {
             "completion_tokens": completion_tokens,
             "elapsed_seconds": now.saturating_duration_since(state.started).as_secs(),
             "phase_elapsed_seconds": phase_elapsed.as_secs(),
+            "phase_seconds": seconds_by_phase(&state, now),
             "eta_seconds": eta(
                 phase_elapsed,
                 state.files_done - state.files_reused,
@@ -274,6 +314,13 @@ impl Progress {
                 .as_ref()
                 .map(Duration::as_secs),
         })
+    }
+
+    /// The seconds each step of the run took, the current one so far, in
+    /// the order they ran (#3980): `{"extract": 5110.2, "communities": …}`.
+    #[must_use]
+    pub fn phase_seconds(&self) -> Value {
+        seconds_by_phase(&self.state(), Instant::now())
     }
 
     /// The progress line (`sources.progress_message`).
@@ -413,6 +460,33 @@ mod tests {
         assert_eq!(snapshot["eta_seconds"], Value::Null);
         assert_eq!(snapshot["prompt_tokens"], json!(100));
         assert_eq!(progress.message(), "Detecting communities...");
+    }
+
+    // #3980: each step's time is in the snapshot, in run order, the current
+    // step's so far; a step entered twice adds up.
+    #[test]
+    fn the_snapshot_times_each_step() {
+        let progress = Progress::default();
+        progress.phase(Phase::Extract, 0);
+        progress.phase(Phase::Quality, 0);
+        progress.phase(Phase::Communities, 0);
+        progress.phase(Phase::Quality, 0);
+        let phase_started = progress.state().phase_started;
+        let snapshot = progress.snapshot_at(phase_started + Duration::from_millis(2_500));
+        let Value::Object(times) = &snapshot["phase_seconds"] else {
+            panic!("phase_seconds is an object: {snapshot}");
+        };
+        let names: Vec<&str> = times.keys().map(String::as_str).collect();
+        assert_eq!(names, ["clone", "extract", "quality", "communities"]);
+        // The current step (quality, again) counts its 2.5 s so far.
+        assert!(times["quality"].as_f64().unwrap() >= 2.5);
+        assert_eq!(
+            progress
+                .phase_seconds()
+                .as_object()
+                .map(serde_json::Map::len),
+            Some(4)
+        );
     }
 
     // A file a checkpoint answered (#3907) counts as done, but the time

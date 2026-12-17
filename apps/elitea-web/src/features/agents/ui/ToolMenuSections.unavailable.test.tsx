@@ -22,7 +22,7 @@ import { InstanceAddSection } from './ToolMenuSections';
  */
 
 const BASE = '/api/v2';
-const REASON = "Agents and chats cannot use this toolkit yet: this deployment's agent worker does not run toolkits from the wikis provider.";
+const REASON = "Agents, chats and pipelines can't use this toolkit yet: this deployment's agent worker does not run toolkits from the wikis provider.";
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const ROWS = [

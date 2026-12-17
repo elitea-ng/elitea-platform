@@ -4,7 +4,9 @@
 
 use elitea_engine_core::errors::{EngineError, ErrorType};
 use elitea_engine_core::stream::StopSignal;
-use elitea_inventory_engine::communities::{detect, label_and_summarize_with};
+use elitea_inventory_engine::communities::{
+    Earlier, detect, label_and_summarize_reusing, label_and_summarize_with,
+};
 use elitea_inventory_engine::extract::{Answer, Tuning};
 use elitea_inventory_engine::graph::Graph;
 use serde_json::{Value, json};
@@ -202,4 +204,105 @@ async fn a_stop_cancels_and_nothing_without_communities_is_asked() {
     .unwrap();
     assert_eq!(counts, (0, 0));
     assert!(seen.lock().unwrap().is_empty());
+}
+
+/// #3980: a community whose prompts an earlier run asked keeps that run's
+/// label and summary without a call; one whose label failed is asked again.
+#[tokio::test]
+async fn unchanged_communities_keep_their_answers_without_a_call() {
+    let graph = load(GRAPH);
+    let tuning = Tuning {
+        parallel_files: 1,
+        ..Tuning::default()
+    };
+    let mut first = detect(&graph, 1.0).unwrap();
+    let (ask, _) = scripted();
+    let earlier = label_and_summarize_reusing(
+        ask,
+        &mut first,
+        &graph,
+        Earlier {
+            answers: &serde_json::Map::new(),
+            model_key: "model-a",
+        },
+        tuning,
+        &StopSignal::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (earlier.labels, earlier.summaries, earlier.reused),
+        (1, 2, 0)
+    );
+    // Only the community the model labelled is kept: the other kept its
+    // heuristic label, which is no answer.
+    assert_eq!(earlier.answers.len(), 1);
+
+    let mut second = detect(&graph, 1.0).unwrap();
+    let (ask, seen) = scripted();
+    let again = label_and_summarize_reusing(
+        ask,
+        &mut second,
+        &graph,
+        Earlier {
+            answers: &earlier.answers,
+            model_key: "model-a",
+        },
+        tuning,
+        &StopSignal::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!((again.labels, again.summaries, again.reused), (1, 2, 1));
+    assert_eq!(second, first);
+    assert_same_data(&second, &expected()["labelled"]);
+    // community_1's label and summary only.
+    let prompts = seen.lock().unwrap().clone();
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts.iter().all(|p| !p.contains("- AuthService (class)")));
+    assert_eq!(again.answers, earlier.answers);
+
+    // A changed community is asked again: its prompts differ.
+    let mut changed = graph.clone();
+    let mut node = serde_json::Map::new();
+    node.insert("name".to_owned(), json!("AuthService"));
+    node.insert("type".to_owned(), json!("class"));
+    node.insert("docstring".to_owned(), json!("Now with refresh tokens."));
+    changed.insert_node("a_cls".to_owned(), node);
+    let mut third = detect(&changed, 1.0).unwrap();
+    let (ask, seen) = scripted();
+    let after = label_and_summarize_reusing(
+        ask,
+        &mut third,
+        &changed,
+        Earlier {
+            answers: &earlier.answers,
+            model_key: "model-a",
+        },
+        tuning,
+        &StopSignal::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(after.reused, 0);
+    assert_eq!(seen.lock().unwrap().len(), 4);
+
+    // Another model never reuses the first model's answers.
+    let mut other = detect(&graph, 1.0).unwrap();
+    let (ask, seen) = scripted();
+    let switched = label_and_summarize_reusing(
+        ask,
+        &mut other,
+        &graph,
+        Earlier {
+            answers: &earlier.answers,
+            model_key: "model-b",
+        },
+        tuning,
+        &StopSignal::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(switched.reused, 0);
+    assert_eq!(seen.lock().unwrap().len(), 4);
 }

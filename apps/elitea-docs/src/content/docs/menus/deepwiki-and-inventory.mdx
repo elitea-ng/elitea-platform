@@ -20,10 +20,23 @@ The workspace has three parts:
 - **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one sets the commit, time and page list shown; page text is still the latest generation's until each version keeps its own pages. Your choice is remembered for the toolkit. **Ask** opens the wiki chat, **Generate** shows the generation panel, and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
 - **Page tree.** On the left: **Overview** first, then each section with its pages, by title. A page that failed to generate is marked with a warning dot. Type in **Filter pages** to narrow the tree; letters match in order, so `rqfl` finds "Request flow".
 - **Reader.** The page, with its section and title above it, and **Previous** and **Next** links below it in tree order.
+- **On this page.** On a screen 1200 px or wider, the page's sections (its second- and third-level headings) are listed on the right, and the section you are reading is highlighted as you scroll. On a narrower screen the same list opens from **On this page** above the page.
 
 **Settings** open in a side panel beside the wiki, so you can keep reading while you change them. On a screen narrower than 900 px the tree moves into a panel you open with the **☰** button in the header.
 
-**Links.** The open page is part of the address (`?page=architecture/router`), and a heading can be added after `#` (`#request-flow`), so you can reload, bookmark or share the exact place. **Copy link** in the **⋮** menu copies the link to the open page.
+**Links.** The open page is part of the address (`?page=architecture/router`), and a heading can be added after `#` (`#request-flow`), so you can reload, bookmark or share the exact place. **Copy link** in the **⋮** menu copies the link to the open page. To link to one section, point at its heading and select the link icon beside it.
+
+#### Reading a page
+
+**Source chips.** Where a page cites code, the file and its lines appear as a chip, for example `internal/api/router.go · L12–40 ↗`. Select the chip to open those exact lines on the code host (GitHub, GitLab, Bitbucket or Azure DevOps) in a new tab, at the commit the wiki was generated from, so the lines match the text even after the code has changed. A code block that was copied from a file shows its file and lines as a chip above it. When the wiki has no recorded commit, or the code host is not one of these four, the chip shows the file and lines without a link. Line ranges never appear in headings or in **On this page**.
+
+**Relevant source files.** Under the page title, **Relevant source files (N)** lists every file the page cites, once each. Select it to show the list.
+
+**Code blocks** have a **Copy code** button.
+
+**Diagrams.** Each diagram has a toolbar: **−** and **+** zoom out and in (from 25% to 400%), the fit button returns the diagram to its full size in the frame, and the fullscreen button opens it in a window of its own with the same toolbar (press `Esc` to close it). Hold `Ctrl` (or `⌘` on a Mac) and scroll over a diagram to zoom around the pointer; scrolling without the key scrolls the page. Once zoomed in, drag the diagram to move it. If a diagram fails to draw, **Quick Fix** proposes a repair to review and accept, as before.
+
+**Editing.** The edit button (pencil) above every page opens the page editor, also on pages without headings; press `e` to open it from the keyboard. After you save, **Edited** and the time appear beside the button. A page that failed to generate says so, with the error when the generation recorded one, and can still be written from the editor.
 
 **Keyboard:**
 
@@ -34,6 +47,16 @@ The workspace has three parts:
 | `←` `→` | Collapse or expand a section; `←` on a page goes to its section |
 | `Enter` | Open the page under focus |
 | `[` `]` | Previous or next page |
+| `e` | Edit the open page |
+
+With a diagram selected (select it or move to it with `Tab`):
+
+| Key | Does |
+| --- | --- |
+| `+` `-` | Zoom in or out |
+| `0` | Fit the diagram |
+| `f` | Open the diagram fullscreen |
+| Arrow keys | Move the diagram |
 
 The keys do nothing while you are typing in a field.
 
@@ -62,15 +85,15 @@ Inventory builds a knowledge graph of your codebase — components, dependencies
 - Each Ask conversation is saved server-side and survives closing the panel and reloading the page. List, resume, or delete this inventory's earlier Ask conversations from the panel's history button.
 - Review ingestion statistics for each connected source.
 
-## Using DeepWiki and Inventory from agents and chats
+## Using DeepWiki and Inventory from agents, chats and pipelines
 
-DeepWiki and Inventory also publish toolkits meant for agents and chats: **wikis_query** and **wiki_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Agents and chats cannot use them yet, because the agent runner does not run them. Support is coming.
+DeepWiki and Inventory also publish toolkits meant for agents, chats and pipelines: **wikis_query** and **wiki_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Agents, chats and pipelines cannot use them yet, because the agent runner does not run them. Support is coming.
 
 Until then:
 
-- The toolkit picker in the agent editor and the chat **+** menu list these toolkits as unavailable, with the reason, and do not attach them.
+- The toolkit picker in the agent editor, the chat **+** menu and the toolkit pickers of pipeline nodes list these toolkits as unavailable, with the reason, and do not attach them.
 - On the **Toolkits** page their tiles are greyed out with the same reason.
-- An agent or chat that already has one attached keeps it. The agent editor and the chat participant list mark it unavailable, and you can still remove it there. A run leaves it out.
+- An agent, chat or pipeline that already has one attached keeps it. The agent editor, the chat participant list and the pipeline's **Tools** list mark it unavailable, and you can still remove it there. A run leaves it out.
 
 The same applies to agent toolkits from any other provider your administrator has added, and to any existing toolkit whose type the agent runner does not support.
 
@@ -80,7 +103,7 @@ The `/deepwiki` and `/inventory` pages and their chat panels are not affected an
 
 <AccordionGroup>
   <Accordion title="/deepwiki or /inventory shows an empty state">No toolkit of that type is configured yet in this project — configure one from [Applications](/menus/applications).</Accordion>
-  <Accordion title="An agent or chat shows a DeepWiki or Inventory toolkit as unavailable">Agents and chats cannot use these toolkits yet (see above). Use the `/deepwiki` or `/inventory` page instead.</Accordion>
+  <Accordion title="An agent, chat or pipeline shows a DeepWiki or Inventory toolkit as unavailable">Agents, chats and pipelines cannot use these toolkits yet (see above). Use the `/deepwiki` or `/inventory` page instead.</Accordion>
   <Accordion title="Generation or ingestion never completes">Confirm the underlying repository toolkit's credentials are still valid, and check for a completion notification.</Accordion>
 </AccordionGroup>
 

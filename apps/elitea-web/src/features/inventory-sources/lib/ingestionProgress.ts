@@ -18,6 +18,7 @@ const PHASES: Readonly<Record<string, () => string>> = {
   parse: () => t('inventory.progress.phase.parse', 'Parsing code'),
   extract: () => t('inventory.progress.phase.extract', 'Extracting entities'),
   relations: () => t('inventory.progress.phase.relations', 'Extracting relations'),
+  quality: () => t('inventory.progress.phase.quality', 'Checking graph quality'),
   communities: () => t('inventory.progress.phase.communities', 'Detecting communities'),
   labels: () => t('inventory.progress.phase.labels', 'Labelling communities'),
   embeddings: () => t('inventory.progress.phase.embeddings', 'Generating embeddings'),

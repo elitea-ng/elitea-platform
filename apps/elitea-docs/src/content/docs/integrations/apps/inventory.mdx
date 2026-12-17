@@ -61,8 +61,12 @@ The tools that name a source (`run_ingestion`, `delta_update` and `remove_source
 
 - the files that the run reads (new or changed since the last completed run) and the files the scope selects;
 - the size of their text;
-- the chunks that the run sends to the model;
+- the chunks that the run sends to the model. Prose documents (Markdown, reStructuredText, AsciiDoc, plain text, and PDF, Office and e-mail files) are cut into chunks of up to 4,000 characters; code and structured files (JSON, YAML, SQL, HTML, CSV and the like) into chunks of up to 1,000. A 40,000-character design document is about 11 chunks;
 - the most model calls that makes: two per chunk, and one per file for the relations.
+
+For each prose chunk, the model is asked for at most 10 significant entities (features, requirements, business rules, services, workflows, owners), not headings, section titles or generic terms. Expect tens of entities per document, not hundreds. Facts (decisions, requirements, definitions, dates, references, contacts) are extracted as before.
+
+A run reads only new and changed files, so a graph built before December 2026 keeps its denser document entities until those documents change. To re-extract a source's documents under the current rules, run a full rebuild of that source.
 
 No model is called to make the estimate, and the graph does not change. Unchanged files are not read again. Community labels and embeddings add calls that the estimate does not count.
 
@@ -74,7 +78,7 @@ An agent's `run_ingestion` call has the same guard. Above the threshold, the eng
 
 While a source is ingesting, the **Sources** tab shows a progress row under it. The row is updated every few seconds and shows:
 
-- the step: cloning, selecting files, parsing code, extracting entities, extracting relations, detecting communities, labelling communities, generating embeddings, or saving the graph;
+- the step: cloning, selecting files, parsing code, extracting entities, extracting relations, checking graph quality, detecting communities, labelling communities, generating embeddings, or saving the graph;
 - for the steps that read files one by one, the files done out of the files in the step, and how many failed. In a resumed run, the files an earlier run finished count as done from the start (see [Resume a stopped run](#resume-a-stopped-run));
 - on the later steps, how many files the model failed on so far in this run. The run still completes, and the next run reads those files again (see [Common issues](#common-issues));
 - the file being read now;
@@ -90,14 +94,14 @@ Agents and API clients read the same progress from the status tools with `output
 - `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at`, `invocation_id` and `stop_requested` (true once a stop was asked for and the run has not ended yet).
 - `get_sources_status` returns `progress` and `heartbeat_at` on each source.
 
-`progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds` and `eta_seconds` (null before the step's first file is done). It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
+`progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds`, `phase_seconds` (the seconds each step of the run took so far, in run order, the current step included, for example `{"extract": 5110.2, "relations": 640.5, "quality": 0.4, "communities": 12.8}`) and `eta_seconds` (null before the step's first file is done). When the run ends, `run_ingestion` reports the same step times: a **Steps** line in its text, and `phase_seconds` with `output_format: "json"`. It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
 
 ## One source per repository and branch
 
 To ingest another part of a repository that a source already reads on the same branch, widen that source's scope. Don't add a second source.
 
 - A run of the wider source reads only the files that the new patterns add. Files it already read and that did not change are skipped.
-- Every run also has fixed costs: a clone, loading and saving the graph, community detection over the whole graph, and a model label for every community. Two sources pay them twice.
+- Every run also has fixed costs: a clone, loading and saving the graph, and community detection over the whole graph, which grows in step with the graph's size. A community whose members and key entities did not change keeps its label without a model call, as long as the same model labels it; every other community is labelled again. Two sources pay these costs twice.
 - Only one run writes a graph at a time, so the runs of two sources cannot overlap.
 - A file that both sources select is read by the model twice, and its entities are cited by both.
 
@@ -113,17 +117,19 @@ A run commits the graph only when it completes. A run that fails, is stopped or 
 
 On a source whose last run shows Error, including an interrupted run ("Interrupted: ..."), select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. A run that failed before the model read any file (for example, the clone failed) has nothing to reuse, and Resume is then an ordinary run. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
 
-- A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again.
+- A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again. The document chunking and entity rules changed in December 2026 (#3980): what a stopped run kept before that upgrade is not reused, so its **Resume** reads those files again.
 - A file whose extraction failed in part (for example, the model timed out on one of its chunks after every retry) is never kept: the next run reads it again. A refusal that stops the run (an exhausted budget, a refused credential) keeps every file finished before it.
 - A completed run removes what was kept for the source, except for the files it records as failed (see the **Done** with a warning note below): the next run reads those again and reuses what was finished of them. What is kept for a source that is not run again is removed after 14 days.
 - A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run, and a full rebuild started after it begins afresh. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.
 - Deleting the Inventory toolkit, or removing a source's entities, removes what was kept for it.
 
-The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. Community labels and embeddings are made again by every run.
+The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. A community label is reused while the community's prompt and the model are unchanged, and an entity is embedded again only when its text changed.
 
 ## Browse the graph
 
 Filter entities by source, type and layer, and search by name. Select an entity to see its file location and its relations — incoming and outgoing edges to other entities. A source removed from the toolkit but still represented in the graph shows as "No longer configured — its entities are still in the graph," rather than disappearing silently.
+
+Each run groups the graph into communities and names each one after its key entities. The key entities are ranked by how central they are in the graph: PageRank, the weight of their relations, and how many shortest paths run through them. In a connected part of the graph with more than 256 entities, the shortest-path count is estimated from 256 starting entities, picked by a fixed hash of their ids, so community detection takes time in step with the graph's size. Adding a source keeps most of those starting entities, so the key entities of communities it does not touch rarely change. The same graph always gets the same communities and key entities.
 
 ## Ask about the inventory
 

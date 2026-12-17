@@ -798,7 +798,9 @@
         "libs/proto/elitea/runtime/v1/internal_tool.proto",
         "libs/proto/contracts/**",
         "services/elitea-subapp-host/internal/apps/inventory/descriptor.json",
-        ".github/workflows/ci-local-tools-macos.yml"
+        ".github/workflows/ci-local-tools-macos.yml",
+        ".github/actions/local-tools-macos-checks/**",
+        "scripts/ci/runner-acquired.mjs"
       ]
     },
     "desktop-package": {

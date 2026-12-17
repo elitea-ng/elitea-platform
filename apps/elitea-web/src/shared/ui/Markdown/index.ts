@@ -1,3 +1,3 @@
 export { Markdown } from './Markdown';
 /** @public */
-export type { MarkdownProps } from './Markdown';
+export type { MarkdownHeadingAnchors, MarkdownProps } from './Markdown';
