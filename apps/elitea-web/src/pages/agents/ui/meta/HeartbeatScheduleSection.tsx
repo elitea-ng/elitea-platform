@@ -8,33 +8,31 @@
  */
 import type { ReactNode } from 'react';
 
-import Box from '@mui/material/Box';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { FormFields, FormSection } from '@/shared/ui/form-section';
 
 import { MetaNumberField, MetaSelectField, MetaTextField, useMetaBlock, type MetaSectionProps } from './metaControls';
 import { HeartbeatQuietHours, HeartbeatWatchList } from './HeartbeatScheduleParts';
-import { metaFieldsSx, metaSectionSx } from './metaSection.styles';
 
 export function HeartbeatScheduleSection({ versionFields, disabled }: MetaSectionProps): ReactNode {
   const schedule = useMetaBlock(versionFields, 'proactivity');
   // An absent block is off; a present block without a mode is heartbeat (v2.yaml AgentProactivity).
   const mode = schedule.block !== null && schedule.get(['mode']) !== 'off' ? 'heartbeat' : 'off';
   return (
-    <Box component="section" sx={metaSectionSx} data-testid="agent-meta-heartbeat" aria-labelledby="agent-meta-heartbeat-title">
-      <Typography id="agent-meta-heartbeat-title" component="h3" variant="headingSmall">
-        {t('pages.agents.editApplication.meta.heartbeat.title', 'Heartbeat schedule')}
-      </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
-        {t(
-          'pages.agents.editApplication.meta.heartbeat.intro',
-          'Saved with the version; the heartbeat reads the published release. Turn the heartbeat on below once a release with this schedule is published.',
-        )}
-      </Typography>
-      <Box sx={metaFieldsSx}>
+    <FormSection
+      title={t('pages.agents.editApplication.meta.heartbeat.title', 'Heartbeat schedule')}
+      description={t(
+        'pages.agents.editApplication.meta.heartbeat.intro',
+        'Saved with the version; the heartbeat reads the published release. Turn the heartbeat on below once a release with this schedule is published.',
+      )}
+      headingLevel={3}
+      data-testid="agent-meta-heartbeat"
+    >
+      <FormFields>
         <TextField
           select
           label={t('pages.agents.editApplication.meta.heartbeat.mode', 'Mode')}
@@ -61,17 +59,17 @@ export function HeartbeatScheduleSection({ versionFields, disabled }: MetaSectio
           disabled={disabled}
           testId="agent-meta-heartbeat-act-target"
         />
-      </Box>
+      </FormFields>
       <HeartbeatQuietHours handle={schedule} disabled={disabled} />
       <HeartbeatWatchList handle={schedule} disabled={disabled} />
       <Typography component="h4" variant="labelMedium">
         {t('pages.agents.editApplication.meta.heartbeat.limits', 'Daily limits')}
       </Typography>
-      <Box sx={metaFieldsSx}>
+      <FormFields>
         <MetaNumberField handle={schedule} path={['limits', 'wakes_per_day']} label={t('pages.agents.editApplication.meta.heartbeat.wakes', 'Wakes per day')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 1, max: 96, fallback: 24 })} disabled={disabled} testId="agent-meta-heartbeat-wakes" />
         <MetaNumberField handle={schedule} path={['limits', 'acts_per_day']} label={t('pages.agents.editApplication.meta.heartbeat.acts', 'Acts per day')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 0, max: 96, fallback: 4 })} disabled={disabled} testId="agent-meta-heartbeat-acts" />
         <MetaNumberField handle={schedule} path={['limits', 'spend_per_day_usd']} label={t('pages.agents.editApplication.meta.heartbeat.spend', 'Spend per day (USD)')} helper={t('pages.agents.editApplication.meta.rangeDefault', 'From {{min}} to {{max}}. Default {{fallback}}.', { min: 0, max: 1000, fallback: 2 })} disabled={disabled} testId="agent-meta-heartbeat-spend" />
-      </Box>
-    </Box>
+      </FormFields>
+    </FormSection>
   );
 }

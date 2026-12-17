@@ -8,16 +8,13 @@
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-
 import { t } from '@/shared/i18n';
+import { FormFields, FormSection } from '@/shared/ui/form-section';
 
 import { RUN_CAP_KEYS, type RunCapKey, type TierRunCaps } from '../../lib/agentMetaBlocks';
 import type { EditApplicationVersionFieldsState } from '../../lib/useEditApplicationVersionFields';
 import { useTierRunCaps } from '../../lib/useTierRunCaps';
 import { MetaNumberField, useMetaBlock, type MetaSectionProps } from './metaControls';
-import { metaFieldsSx, metaSectionSx } from './metaSection.styles';
 
 /** One object for "no caps known", so the effect below does not re-run on every render. */
 const NO_TIER_CAPS: TierRunCaps = {};
@@ -56,16 +53,19 @@ export function RunCapsSection({ versionFields, disabled, projectId, application
   // The editor's Save gate validates against the same caps the fields show.
   useEffect(() => setTierRunCaps(caps ?? NO_TIER_CAPS), [caps, setTierRunCaps]);
   return (
-    <Box component="section" sx={metaSectionSx} data-testid="agent-meta-run-caps" aria-labelledby="agent-meta-run-caps-title">
-      <Typography id="agent-meta-run-caps-title" component="h3" variant="headingSmall">
-        {t('pages.agents.editApplication.meta.runCaps.title', 'Run caps')}
-      </Typography>
-      <Typography variant="bodySmall" color="text.secondary" data-testid="agent-meta-run-caps-tier">
-        {tier.data === undefined
-          ? t('pages.agents.editApplication.meta.runCaps.intro', 'Limits on one run of this agent. Each lowers the platform cap for the agent\'s risk tier.')
-          : t('pages.agents.editApplication.meta.runCaps.introTier', 'Limits on one run of this agent. Each lowers the platform cap for its risk tier, {{tier}}.', { tier: tier.data.tier })}
-      </Typography>
-      <Box sx={metaFieldsSx}>
+    <FormSection
+      title={t('pages.agents.editApplication.meta.runCaps.title', 'Run caps')}
+      description={
+        <span data-testid="agent-meta-run-caps-tier">
+          {tier.data === undefined
+            ? t('pages.agents.editApplication.meta.runCaps.intro', 'Limits on one run of this agent. Each lowers the platform cap for the agent\'s risk tier.')
+            : t('pages.agents.editApplication.meta.runCaps.introTier', 'Limits on one run of this agent. Each lowers the platform cap for its risk tier, {{tier}}.', { tier: tier.data.tier })}
+        </span>
+      }
+      headingLevel={3}
+      data-testid="agent-meta-run-caps"
+    >
+      <FormFields>
         {RUN_CAP_KEYS.map((key) => (
           <MetaNumberField
             key={key}
@@ -78,7 +78,7 @@ export function RunCapsSection({ versionFields, disabled, projectId, application
             testId={`agent-meta-run-caps-${key.replaceAll('_', '-')}`}
           />
         ))}
-      </Box>
-    </Box>
+      </FormFields>
+    </FormSection>
   );
 }
