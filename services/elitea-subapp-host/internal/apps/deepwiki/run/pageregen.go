@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
@@ -59,7 +60,7 @@ func GeneratePage(transport ArtifactClientFactory, engine Tool, lock KeyLock) To
 		if own := GeneratedWikiID(repoConfig, str(repoConfig["branch"])); own != "" && own != wikiID {
 			return nil, spi.Failf(spi.KindValue, "page %s is not a page of this toolkit's wiki %s", pageKey, own)
 		}
-		manifestKey, manifest, err := newestManifest(ctx, store, wikiID)
+		manifestKey, manifest, listed, err := newestManifest(ctx, store, wikiID)
 		if err != nil {
 			return nil, err
 		}
@@ -67,24 +68,36 @@ func GeneratePage(transport ArtifactClientFactory, engine Tool, lock KeyLock) To
 			return nil, spi.Failf(spi.KindValue,
 				"only a page of the newest wiki version (%s) can be regenerated; %s is an older version", newest, version)
 		}
-		entry, listed := manifestEntry(manifest, wikiID, pageKey)
-		if !listed {
+		entry, inManifest := manifestEntry(manifest, wikiID, pageKey)
+		if !inManifest {
 			return nil, spi.Failf(spi.KindNotFound, "page %s is not in version %s of the wiki", pageKey, version)
 		}
 		arguments["wiki_id"] = wikiID
 		arguments["page_id"] = str(entry["page_id"])
 		arguments["commit_hash"] = str(manifest["commit_hash"])
+		// A plan the manifest names must be read: without it the engine
+		// would refuse the page as "kept no plan", which is not the cause.
 		if planKey := str(manifest["plan_key"]); planKey != "" {
-			if plan, err := store.Download(ctx, DefaultBucket, planKey); err == nil {
-				arguments["plan"] = string(plan)
-			} else if isStop(err) {
-				return nil, err
+			plan, err := store.Download(ctx, DefaultBucket, planKey)
+			if err != nil {
+				if isStop(err) {
+					return nil, err
+				}
+				return nil, spi.Failf(spi.KindRuntime, "the version's plan %s could not be read: %v", planKey, err)
 			}
+			arguments["plan"] = string(plan)
 		}
-		if overview, err := store.Download(ctx, DefaultBucket, wikiID+"/"+repositoryContextName); err == nil {
+		// The overview is optional (a run may write none), but one that is
+		// there must be read: a page drafted without it would be worse.
+		if overviewKey := wikiID + "/" + repositoryContextName; listed[overviewKey] {
+			overview, err := store.Download(ctx, DefaultBucket, overviewKey)
+			if err != nil {
+				if isStop(err) {
+					return nil, err
+				}
+				return nil, spi.Failf(spi.KindRuntime, "the repository overview could not be read: %v", err)
+			}
 			arguments["repository_context"] = string(overview)
-		} else if isStop(err) {
-			return nil, err
 		}
 		if err := tc.Checkpoint(); err != nil {
 			return nil, err
@@ -115,12 +128,14 @@ func landPage(ctx context.Context, store artifacts.Store, lock KeyLock, result m
 		if artifact == nil || name != pageKey {
 			continue
 		}
-		if err := store.Upload(ctx, DefaultBucket, name, []byte(str(artifact["data"]))); err != nil {
+		if err := uploadWithRetry(ctx, store, name, []byte(str(artifact["data"]))); err != nil {
 			if isStop(err) {
 				return err
 			}
+			// The engine has already indexed the new text: say so, and that
+			// regenerating the page again brings the two back together.
 			result["success"] = false
-			result["error"] = "The page was regenerated but could not be uploaded: " + err.Error()
+			result["error"] = "The page was regenerated and indexed for wiki search, but it could not be saved, so the reader still shows the previous text. Regenerate the page again. " + err.Error()
 			return nil
 		}
 		artifact["_uploaded_directly"] = true
@@ -162,6 +177,27 @@ func landPage(ctx context.Context, store artifacts.Store, lock KeyLock, result m
 	return nil
 }
 
+// uploadAttempts is how often landPage tries to save the page: a page the
+// index already holds and the bucket does not is worth a few tries.
+const uploadAttempts = 3
+
+func uploadWithRetry(ctx context.Context, store artifacts.Store, name string, data []byte) error {
+	var err error
+	for attempt := range uploadAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt) * 500 * time.Millisecond):
+			}
+		}
+		if err = store.Upload(ctx, DefaultBucket, name, data); err == nil || isStop(err) {
+			return err
+		}
+	}
+	return err
+}
+
 // KeyLock holds a key for the fleet until the returned unlock is called
 // (spi.Manager.LockKey).
 type KeyLock func(ctx context.Context, key string) (unlock func(), err error)
@@ -192,16 +228,21 @@ func artifactStore(transport ArtifactClientFactory, arguments map[string]any) (a
 	return store, ""
 }
 
-// newestManifest is the key and body of the wiki's newest manifest.
-func newestManifest(ctx context.Context, store artifacts.Store, wikiID string) (string, map[string]any, error) {
+// newestManifest is the key and body of the wiki's newest manifest, and
+// the keys the wiki holds.
+func newestManifest(ctx context.Context, store artifacts.Store, wikiID string) (string, map[string]any, map[string]bool, error) {
 	objects, err := store.List(ctx, DefaultBucket, wikiID+"/")
 	if err != nil {
 		if isStop(err) {
-			return "", nil, err
+			return "", nil, nil, err
 		}
-		return "", nil, spi.Failf(spi.KindRuntime, "the wiki's objects cannot be listed: %v", err)
+		return "", nil, nil, spi.Failf(spi.KindRuntime, "the wiki's objects cannot be listed: %v", err)
 	}
 	var ids []string
+	listed := map[string]bool{}
+	for _, object := range objects {
+		listed[object.Key] = true
+	}
 	versions := wikiVersions(wikiID, objects)
 	for id, version := range versions {
 		if len(version.manifests) > 0 {
@@ -209,25 +250,25 @@ func newestManifest(ctx context.Context, store artifacts.Store, wikiID string) (
 		}
 	}
 	if len(ids) == 0 {
-		return "", nil, spi.Failf(spi.KindNotFound, "wiki %s has no manifest; generate it first", wikiID)
+		return "", nil, nil, spi.Failf(spi.KindNotFound, "wiki %s has no manifest; generate it first", wikiID)
 	}
 	sort.Slice(ids, func(i, j int) bool { return newer(ids[i], ids[j]) })
 	key := versions[ids[0]].manifests[0]
 	body, err := store.Download(ctx, DefaultBucket, key)
 	if err != nil {
 		if isStop(err) {
-			return "", nil, err
+			return "", nil, nil, err
 		}
-		return "", nil, spi.Failf(spi.KindRuntime, "the wiki's manifest cannot be read: %v", err)
+		return "", nil, nil, spi.Failf(spi.KindRuntime, "the wiki's manifest cannot be read: %v", err)
 	}
 	var manifest map[string]any
 	if err := json.Unmarshal(body, &manifest); err != nil {
-		return "", nil, spi.Failf(spi.KindRuntime, "the wiki's manifest is not JSON: %v", err)
+		return "", nil, nil, spi.Failf(spi.KindRuntime, "the wiki's manifest is not JSON: %v", err)
 	}
 	if str(manifest["wiki_version_id"]) == "" {
 		manifest["wiki_version_id"] = ids[0]
 	}
-	return key, manifest, nil
+	return key, manifest, listed, nil
 }
 
 // manifestEntry finds pageKey in the manifest's pages: a v3 object entry, or

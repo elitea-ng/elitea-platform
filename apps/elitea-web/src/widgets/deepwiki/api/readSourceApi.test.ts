@@ -4,7 +4,7 @@
  * chat API's tests do.
  */
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -98,6 +98,35 @@ describe('readSource', () => {
       ),
     );
     await expect(readSource(REQUEST)).rejects.toThrow("'src/none.py' cannot be read");
+  });
+
+  it('stops polling, and stops the read, once nobody waits for it', async () => {
+    let polls = 0;
+    const cancelled: string[] = [];
+    server.use(
+      http.post(`${BASE}/deepwiki/tools/:projectId/:toolkit/:tool/invoke`, () => HttpResponse.json({ invocation_id: 'peek-3' })),
+      http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () => {
+        polls += 1;
+        return HttpResponse.json({ status: 'InProgress' });
+      }),
+      http.delete(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, ({ params }) => {
+        cancelled.push(`${String(params['tool'])}/${String(params['invocation'])}`);
+        return HttpResponse.json({});
+      }),
+    );
+    const controller = new AbortController();
+    const reading = readSource(REQUEST, controller.signal);
+    await vi.waitFor(() => {
+      expect(polls).toBeGreaterThan(0);
+    });
+    controller.abort();
+    await expect(reading).rejects.toThrow(/aborted/);
+    const seen = polls;
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(polls).toBe(seen);
+    await vi.waitFor(() => {
+      expect(cancelled).toEqual(['read_source/peek-3']);
+    });
   });
 
   it('refuses a toolkit that names no repository', async () => {

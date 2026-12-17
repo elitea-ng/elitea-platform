@@ -3,6 +3,8 @@ package run_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -227,4 +229,49 @@ func TestReadSourceComposesTextThenLines(t *testing.T) {
 
 func transportFor(store *fakeStore) run.ArtifactClientFactory {
 	return func(map[string]any) (run.ArtifactClient, error) { return store, nil }
+}
+
+// A plan the manifest names and the bucket cannot give is a failure of its
+// own, not "this version keeps no plan".
+func TestGeneratePageReportsAnUnreadablePlan(t *testing.T) {
+	t.Parallel()
+	store := regenBucket()
+	delete(store.objects, regenWiki+"/versions/"+regenNewest+"/wiki_plan.json")
+	engine := func(context.Context, map[string]any, *spi.Context) (map[string]any, error) {
+		t.Error("the engine must not run")
+		return nil, nil
+	}
+	tool := run.GeneratePage(transportFor(store), engine, spi.NewLocalLocker().LockKey)
+	_, err := tool(context.Background(), regenArguments(regenPage(regenNewest), regenNewest), spi.PlatformContext("test"))
+	if spi.KindOf(err) != spi.KindRuntime || !strings.Contains(err.Error(), "plan") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// failingUploads refuses every upload: the page cannot be saved.
+type failingUploads struct{ *fakeStore }
+
+func (failingUploads) Upload(context.Context, string, string, []byte) error {
+	return errors.New("bucket unavailable")
+}
+
+func TestGeneratePageSaysTheIndexIsAheadWhenThePageCannotBeSaved(t *testing.T) {
+	t.Parallel()
+	store := failingUploads{regenBucket()}
+	engine := func(context.Context, map[string]any, *spi.Context) (map[string]any, error) {
+		return map[string]any{
+			"success":   true,
+			"artifacts": []any{map[string]any{"name": regenPage(regenNewest), "type": "text/markdown", "data": "# x\n"}},
+			"page":      map[string]any{"status": "ok"},
+		}, nil
+	}
+	transport := func(map[string]any) (run.ArtifactClient, error) { return store, nil }
+	result, err := run.GeneratePage(transport, engine, spi.NewLocalLocker().LockKey)(
+		context.Background(), regenArguments(regenPage(regenNewest), regenNewest), spi.PlatformContext("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result["success"] != false || !strings.Contains(str(result["error"]), "Regenerate the page again") {
+		t.Fatalf("%v", result)
+	}
 }

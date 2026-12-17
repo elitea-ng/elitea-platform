@@ -30,7 +30,7 @@ use crate::ingest::{self, Admitted};
 use crate::runner::Context;
 use crate::source_cache::{Checkout, CheckoutCache};
 use crate::storage::{ProjectScope, WikiKey};
-use elitea_repo_ingest::read::{normalize, numbered, read_text, split_line_suffix, window};
+use elitea_repo_ingest::read::{normalize, numbered, read_text, window};
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
 use std::fmt::Write as _;
@@ -67,25 +67,50 @@ pub struct SourceRequest {
     pub commit_hash: Option<String>,
 }
 
+/// A whole number argument: `None` when absent or empty, refused below
+/// `least` or when not a whole number.
+fn number(
+    arguments: &Map<String, Value>,
+    key: &str,
+    least: usize,
+) -> Result<Option<usize>, EngineError> {
+    let refused = || {
+        value_error(if least > 0 {
+            format!("{key} must be a positive line number")
+        } else {
+            format!("{key} must be a whole number of lines")
+        })
+    };
+    let parsed = match arguments.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(text)) if text.trim().is_empty() => return Ok(None),
+        Some(Value::Number(n)) => n.as_u64().and_then(|n| usize::try_from(n).ok()),
+        Some(Value::String(text)) => text.trim().parse::<usize>().ok(),
+        Some(_) => None,
+    };
+    parsed.filter(|n| *n >= least).map(Some).ok_or_else(refused)
+}
+
 fn line_number(arguments: &Map<String, Value>, key: &str) -> Result<Option<usize>, EngineError> {
-    match arguments.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n
-            .as_u64()
-            .and_then(|n| usize::try_from(n).ok())
-            .filter(|n| *n > 0)
-            .map(Some)
-            .ok_or_else(|| value_error(format!("{key} must be a positive line number"))),
-        Some(Value::String(text)) if text.trim().is_empty() => Ok(None),
-        Some(Value::String(text)) => text
-            .trim()
-            .parse::<usize>()
-            .ok()
-            .filter(|n| *n > 0)
-            .map(Some)
-            .ok_or_else(|| value_error(format!("{key} must be a positive line number"))),
-        Some(_) => Err(value_error(format!("{key} must be a positive line number"))),
-    }
+    number(arguments, key, 1)
+}
+
+/// `path:L12-L30` / `path:12-30` / `path:L7` as the path and its range; the
+/// `L` markers are read in the suffix only, so a file name holding `-L` or
+/// `:L` is never changed.
+fn citation_range(path: &str) -> Option<(&str, usize, Option<usize>)> {
+    let (head, tail) = path.rsplit_once(':')?;
+    let (start, end) = match tail.split_once('-') {
+        Some((start, end)) => (start, Some(end)),
+        None => (tail, None),
+    };
+    let line = |text: &str| text.strip_prefix('L').unwrap_or(text).parse::<usize>().ok();
+    let start = line(start)?;
+    let end = match end {
+        Some(end) => Some(line(end)?),
+        None => None,
+    };
+    (!head.is_empty()).then_some((head, start, end))
 }
 
 impl SourceRequest {
@@ -101,21 +126,22 @@ impl SourceRequest {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .trim()
-            .replace(":L", ":")
-            .replace("-L", "-");
+            .to_owned();
         let mut start_line = line_number(arguments, "start_line")?;
         let mut end_line = line_number(arguments, "end_line")?;
-        let path = match (start_line, split_line_suffix(&raw)) {
-            (None, Some((head, start, end))) => {
-                start_line = Some(start);
-                end_line = end.or(end_line);
+        // A citation's range is always taken off the path; explicit
+        // start_line / end_line win over it.
+        let path = match citation_range(&raw) {
+            Some((head, start, end)) => {
+                start_line = start_line.or(Some(start));
+                end_line = end_line.or(end);
                 head.to_owned()
             }
-            _ => raw.clone(),
+            None => raw.clone(),
         };
         let path = normalize(&path)
             .ok_or_else(|| value_error(format!("'{path}' is not a path inside the repository")))?;
-        let context_lines = line_number(arguments, "context_lines")?
+        let context_lines = number(arguments, "context_lines", 0)?
             .unwrap_or(0)
             .min(MAX_CONTEXT_LINES);
         let commit_hash = arguments
@@ -357,7 +383,14 @@ pub async fn run(
         .target()
         .revision()
         .zip(project)
-        .map(|(commit, project)| format!("{}|{}|{commit}", project.id(), admitted.target().url()));
+        .map(|(commit, project)| {
+            format!(
+                "{}|{}|{}|{commit}",
+                project.id(),
+                admitted.target().url(),
+                credential_fingerprint(&admitted)
+            )
+        });
     let checkout = if let Some(key) = cached {
         let cache = cache(settings);
         let folder = cache.folder();
@@ -384,6 +417,25 @@ pub async fn run(
         "data": lines.model_text(),
         "source": lines.to_json(),
     }))
+}
+
+/// A checkout is shared only between reads made with the same credential:
+/// the key carries a digest of the `Authorization` value (never the value),
+/// so a toolkit whose credential cannot fetch the repository is never served
+/// a tree another toolkit fetched.
+fn credential_fingerprint(admitted: &AdmittedTarget) -> String {
+    use sha2::{Digest, Sha256};
+    let Some(secret) = admitted.target().authorization() else {
+        return "anonymous".to_owned();
+    };
+    let digest = Sha256::digest(secret.expose().as_bytes());
+    digest
+        .iter()
+        .take(16)
+        .fold(String::with_capacity(32), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
 }
 
 /// The process's checkout cache, under the scratch path; created (and
@@ -478,6 +530,38 @@ mod tests {
         assert_eq!(
             parsed.ok().and_then(|r| r.commit_hash).as_deref(),
             Some("abc")
+        );
+    }
+
+    #[test]
+    fn a_file_name_holding_l_markers_is_kept_and_explicit_lines_win() {
+        let parsed = SourceRequest::parse(&args(&json!({"path": "src/Read-Lib.py:L3-L9"})));
+        assert_eq!(
+            parsed
+                .as_ref()
+                .map(|r| (r.path.as_str(), r.start_line, r.end_line))
+                .ok(),
+            Some(("src/Read-Lib.py", Some(3), Some(9)))
+        );
+        let plain = SourceRequest::parse(&args(&json!({"path": "docs/CI-Layout.md"})));
+        assert_eq!(
+            plain.map(|r| r.path).ok().as_deref(),
+            Some("docs/CI-Layout.md")
+        );
+        let both = SourceRequest::parse(&args(&json!({"path": "src/a.py:L3-L5", "start_line": 4})));
+        assert_eq!(
+            both.map(|r| (r.path, r.start_line, r.end_line)).ok(),
+            Some(("src/a.py".to_owned(), Some(4), Some(5)))
+        );
+    }
+
+    /// The host sends `context_lines: 0` when the caller names none.
+    #[test]
+    fn no_context_is_the_default_and_is_accepted() {
+        let parsed = SourceRequest::parse(&args(&json!({"path": "a.py", "context_lines": 0})));
+        assert_eq!(parsed.map(|r| r.context_lines).ok(), Some(0));
+        assert!(
+            SourceRequest::parse(&args(&json!({"path": "a.py", "context_lines": -1}))).is_err()
         );
     }
 

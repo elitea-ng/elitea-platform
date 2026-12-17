@@ -64,7 +64,7 @@ function show(onClose = vi.fn()) {
         <CodePeekPanel
           projectId={7}
           settings={{ code_toolkit: 42 }}
-          wiki={{ repository: 'acme/notes', provider_type: 'github', commit_hash: COMMIT }}
+          wiki={{ wiki_id: 'acme--notes--main', repository: 'acme/notes', provider_type: 'github', commit_hash: COMMIT }}
           citation={{ kind: 'file', source: 'code', path: 'src/storage.py', startLine: 3, endLine: 5 }}
           onClose={onClose}
         />

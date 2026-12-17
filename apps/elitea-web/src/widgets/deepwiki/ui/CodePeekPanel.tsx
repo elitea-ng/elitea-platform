@@ -26,7 +26,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 
-import type { ToolkitSettings } from '@/entities/wiki';
+import type { ToolkitSettings, WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
@@ -41,7 +41,8 @@ type FileCitation = Extract<WikiCitation, { kind: 'file' }>;
 export interface CodePeekPanelProps {
   readonly projectId: number;
   readonly settings: ToolkitSettings;
-  readonly wiki: CitationSource;
+  /** The open wiki version: its commit pins the read, its id keys it. */
+  readonly wiki: CitationSource & Pick<WikiManifest, 'wiki_id'>;
   /** The citation on show; null closes the panel. */
   readonly citation: FileCitation | null;
   readonly onClose: () => void;
@@ -182,7 +183,17 @@ function PeekBody({
 }: Omit<CodePeekPanelProps, 'citation' | 'onClose'> & { readonly citation: FileCitation }): React.JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const query = useQuery({
-    queryKey: ['deepwiki', 'peek', projectId, citation.path, citation.startLine, citation.endLine, wiki.commit_hash],
+    // Keyed by the wiki too: without a commit, two wikis' same path is two files.
+    queryKey: [
+      'deepwiki',
+      'peek',
+      projectId,
+      wiki.wiki_id,
+      citation.path,
+      citation.startLine,
+      citation.endLine,
+      wiki.commit_hash,
+    ],
     queryFn: ({ signal }) =>
       readSource(
         {
@@ -196,7 +207,8 @@ function PeekBody({
         signal,
       ),
     retry: false,
-    staleTime: Infinity,
+    // A commit's lines never change; a branch head's may.
+    staleTime: wiki.commit_hash ? Infinity : 0,
   });
   if (query.isPending)
     return (

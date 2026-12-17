@@ -10,7 +10,11 @@
  */
 import { invocationIdFrom, isTerminalPoll, terminalOutcome, type InvocationPoll } from '@/entities/provider-run';
 import type { ToolkitSettings } from '@/entities/wiki';
-import { getDeepWikiInvocation, invokeDeepWikiTool } from '@/shared/api/generated/deepwiki/deepwiki';
+import {
+  cancelDeepWikiInvocation,
+  getDeepWikiInvocation,
+  invokeDeepWikiTool,
+} from '@/shared/api/generated/deepwiki/deepwiki';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
@@ -73,14 +77,51 @@ export function sourceFileOf(result: string): SourceFile | null {
   return null;
 }
 
+function aborted(): DOMException {
+  return new DOMException('aborted', 'AbortError');
+}
+
 const pause = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
+    if (signal?.aborted) {
+      reject(aborted());
+      return;
+    }
+    const onAbort = () => {
       clearTimeout(timer);
-      reject(new DOMException('aborted', 'AbortError'));
-    });
+      reject(aborted());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
+
+/** A read nobody waits for any more is stopped, so its clone stops too. */
+function stopRead(projectId: number, id: string): void {
+  void cancelDeepWikiInvocation(projectId, WIKI_TOOLKIT_NAME, TOOL, id).catch(() => undefined);
+}
+
+/** The read's tool parameters: the range, its context and the commit. */
+function readParameters(request: SourceRequest): Record<string, unknown> {
+  return {
+    path: request.path,
+    ...(request.startLine === undefined ? {} : { start_line: request.startLine }),
+    ...(request.endLine === undefined ? {} : { end_line: request.endLine }),
+    context_lines: PEEK_CONTEXT_LINES,
+    ...(request.commitHash ? { commit_hash: request.commitHash } : {}),
+  };
+}
+
+/** The file a terminal poll carries, or the error it ends with. */
+function fileOf(poll: InvocationPoll | undefined): SourceFile {
+  const failed = t('deepwiki.peek.failed', 'The file could not be read.');
+  const outcome = terminalOutcome(poll, failed);
+  const file = outcome?.kind === 'completed' ? sourceFileOf(outcome.result) : null;
+  if (file !== null) return file;
+  throw new Error(outcome?.kind === 'failed' ? outcome.message : failed);
+}
 
 /** Read one cited range with its context. */
 export async function readSource(request: SourceRequest, signal?: AbortSignal): Promise<SourceFile> {
@@ -89,32 +130,24 @@ export async function readSource(request: SourceRequest, signal?: AbortSignal): 
     throw new Error(t('deepwiki.peek.noSource', 'The toolkit names no repository to read the file from.'));
   const response = await invokeDeepWikiTool(request.projectId, WIKI_TOOLKIT_NAME, TOOL, {
     configuration: { parameters },
-    parameters: {
-      path: request.path,
-      ...(request.startLine === undefined ? {} : { start_line: request.startLine }),
-      ...(request.endLine === undefined ? {} : { end_line: request.endLine }),
-      context_lines: PEEK_CONTEXT_LINES,
-      ...(request.commitHash ? { commit_hash: request.commitHash } : {}),
-    },
+    parameters: readParameters(request),
   });
   const id = invocationIdFrom(
     unwrapBody(response),
     t('deepwiki.peek.noInvocation', 'The provider returned no read to follow.'),
   );
-  for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
-    const poll = unwrapBody(await getDeepWikiInvocation(request.projectId, WIKI_TOOLKIT_NAME, TOOL, id)) as
-      InvocationPoll | undefined;
-    if (isTerminalPoll(poll)) {
-      const outcome = terminalOutcome(poll, t('deepwiki.peek.failed', 'The file could not be read.'));
-      if (outcome?.kind === 'completed') {
-        const file = sourceFileOf(outcome.result);
-        if (file !== null) return file;
-      }
-      throw new Error(
-        outcome?.kind === 'failed' ? outcome.message : t('deepwiki.peek.failed', 'The file could not be read.'),
-      );
+  try {
+    for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
+      if (signal?.aborted) throw aborted();
+      const poll = unwrapBody(await getDeepWikiInvocation(request.projectId, WIKI_TOOLKIT_NAME, TOOL, id)) as
+        | InvocationPoll
+        | undefined;
+      if (isTerminalPoll(poll)) return fileOf(poll);
+      await pause(POLL_MS, signal);
     }
-    await pause(POLL_MS, signal);
+  } catch (cause) {
+    if (signal?.aborted) stopRead(request.projectId, id);
+    throw cause;
   }
   throw new Error(t('deepwiki.peek.timeout', 'Reading the file took too long.'));
 }
