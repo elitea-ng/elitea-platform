@@ -21,7 +21,7 @@ import Tooltip from '@mui/material/Tooltip';
 import { t } from '@/shared/i18n';
 import type { ChatCapability } from '@/features/wiki-chat';
 
-import { WikiContextPicker } from './WikiContextPicker';
+import { WikiContextPicker, type WikiContextPage } from './WikiContextPicker';
 import { WikiFileAttach, type WikiFileAttachment } from './WikiFileAttach';
 
 export interface WikiChatComposerProps {
@@ -37,7 +37,7 @@ export interface WikiChatComposerProps {
    * (or a wiki with no pages) hides the control entirely rather than
    * offering a picker with nothing in it.
    */
-  readonly contextPages: readonly string[];
+  readonly contextPages: readonly WikiContextPage[];
   /** The ids attached to the NEXT question, in selection order. */
   readonly contextPaths: readonly string[];
   readonly onContextPathsChange: (selected: readonly string[]) => void;

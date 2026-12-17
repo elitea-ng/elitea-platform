@@ -419,8 +419,8 @@ pub fn split_page(page_key: &str, markdown: &str) -> Vec<WikiSection> {
 
 /// The published pages of a composed `generate_wiki` result: every
 /// markdown artifact, under the key it is uploaded at, and the version it
-/// belongs to. Whatever layout the composition gives the keys (flat or
-/// per version), the section keys are the uploaded ones.
+/// belongs to. The section keys are the uploaded ones, so they carry the
+/// version: `{wiki_id}/versions/{wiki_version_id}/wiki_pages/…`.
 #[must_use]
 pub fn sections_of_result(result: &Map<String, Value>) -> (Option<String>, Vec<WikiSection>) {
     let version = result
@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn fenced_code_never_splits_and_deep_headings_stay_inside() {
-        let sections = split_page("w/wiki_pages/registry.md", PAGE);
+        let sections = split_page("w/versions/v1/wiki_pages/registry.md", PAGE);
         let slugs: Vec<&str> = sections.iter().map(|s| s.slug.as_str()).collect();
         assert_eq!(
             slugs,
@@ -482,7 +482,7 @@ mod tests {
         );
         assert_eq!(
             sections[1].id(),
-            "w/wiki_pages/registry.md#registry",
+            "w/versions/v1/wiki_pages/registry.md#registry",
             "the id is the marker's body"
         );
         // Every heading counts for the slugs, H4 included.

@@ -34,6 +34,7 @@ use elitea_deepwiki_engine::server;
 use elitea_deepwiki_engine::storage::build::WikiRecord;
 use elitea_deepwiki_engine::storage::dense::{self, DenseIndex};
 use elitea_deepwiki_engine::storage::search::IndexReader;
+use elitea_deepwiki_engine::wiki::compose::MANIFEST_V3_KEYS;
 use elitea_deepwiki_engine::wiki::parity::stub_answer;
 use elitea_engine_sidecar::client::{EngineClient, event_json};
 use elitea_platform_rpc::pb::artifact_object_service_server::ArtifactObjectServiceServer;
@@ -692,17 +693,18 @@ async fn a_native_generation_publishes_the_wiki_it_returns() {
         .filter(|a| a["type"] == "text/markdown")
         .collect();
     assert!(pages.len() >= 2, "{} pages", pages.len());
+    // A run's pages are under its version (#3985).
+    let version_pages = format!("{wiki_id}/versions/{version}/wiki_pages/");
     assert!(
         pages
             .iter()
-            .any(|a| a["name"] == format!("{wiki_id}/wiki_pages/README.md").as_str())
+            .any(|a| a["name"] == format!("{version_pages}README.md").as_str())
     );
-    assert!(pages.iter().all(|a| {
-        a["name"]
-            .as_str()
-            .unwrap()
-            .starts_with(&format!("{wiki_id}/wiki_pages/"))
-    }));
+    assert!(
+        pages
+            .iter()
+            .all(|a| a["name"].as_str().unwrap().starts_with(&version_pages))
+    );
     assert!(artifacts.iter().any(|a| {
         a["name"]
             .as_str()
@@ -720,23 +722,36 @@ async fn a_native_generation_publishes_the_wiki_it_returns() {
     let manifest: Map<String, Value> =
         serde_json::from_str(manifest["data"].as_str().unwrap()).unwrap();
     let contract = fixture("wiki_manifest.json");
-    let expected: Vec<&String> = contract["body"]
+    let expected: Vec<&str> = contract["body"]
         .as_object()
         .unwrap()
         .keys()
-        .filter(|k| !OMITTED.contains(&k.as_str()))
+        .map(String::as_str)
+        .filter(|k| !OMITTED.contains(k))
+        .chain(MANIFEST_V3_KEYS)
         .collect();
-    assert_eq!(manifest.keys().collect::<Vec<_>>(), expected);
+    assert_eq!(
+        manifest.keys().map(String::as_str).collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(manifest["schema_version"], 3);
     assert_eq!(manifest["wiki_id"], wiki_id.as_str());
     assert_eq!(manifest["repository"], "acme/notes-service");
     let manifest_pages: Vec<&str> = manifest["pages"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|p| p.as_str().unwrap())
+        .map(|p| p["key"].as_str().unwrap())
         .collect();
     let page_names: Vec<&str> = pages.iter().map(|a| a["name"].as_str().unwrap()).collect();
     assert_eq!(manifest_pages, page_names);
+    assert!(
+        manifest["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["status"] == "ok" && p["title"].as_str().is_some_and(|t| !t.is_empty()))
+    );
 
     // The published index: the registry row the result names, the rows,
     // both BM25 branches, the vectors; no build left behind.

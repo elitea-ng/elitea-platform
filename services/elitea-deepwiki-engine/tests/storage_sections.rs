@@ -142,14 +142,17 @@ async fn a_deletion_removes_the_sections_of_its_project_only() {
     let (space, _store) = common::dense_space(&pool, "sections");
     let mine = common::key_in(1, "acme--notes--main");
     let theirs = common::key_in(2, "acme--notes--main");
-    publish(&space, &mine, &pages("w")).await;
-    publish(&space, &theirs, &pages("w")).await;
+    publish(&space, &mine, &pages("w/versions/v1")).await;
+    publish(&space, &theirs, &pages("w/versions/v1")).await;
     let deleted = delete::delete_wiki(&pool, &mine, &PublishSettings::default())
         .await
         .expect("delete");
-    assert_eq!(deleted.rows.sections, pages("w").len() as u64);
+    assert_eq!(deleted.rows.sections, pages("w/versions/v1").len() as u64);
     assert_eq!(section_ids(&pool, &mine).await, [] as [String; 0]);
-    assert_eq!(section_ids(&pool, &theirs).await.len(), pages("w").len());
+    assert_eq!(
+        section_ids(&pool, &theirs).await.len(),
+        pages("w/versions/v1").len()
+    );
     // An abandoned build's staged sections go with it.
     let build = staged(&space, &mine, &pages("x")).await;
     build.abandon().await.expect("abandon");
@@ -167,7 +170,7 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
     };
     let (space, store) = common::dense_space(&pool, "sections");
     let key = common::key_in(1, "acme--notes--main");
-    publish(&space, &key, &pages("w")).await;
+    publish(&space, &key, &pages("w/versions/v1")).await;
     publish(
         &space,
         &common::key_in(2, "acme--notes--main"),
@@ -185,7 +188,7 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
         .expect("search");
     assert_eq!(
         hits.first().map(|h| h.section.section_id.as_str()),
-        Some("w/wiki_pages/overview.md#search")
+        Some("w/versions/v1/wiki_pages/overview.md#search")
     );
     assert!(hits.iter().all(|h| h.section.page_key.starts_with("w/")));
 
@@ -197,7 +200,7 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
         .expect("search");
     assert_eq!(
         hits.first().map(|h| h.section.section_id.as_str()),
-        Some("w/wiki_pages/overview.md#storage")
+        Some("w/versions/v1/wiki_pages/overview.md#storage")
     );
 
     // elitea-vector down: the search is lexical, not a failure.
@@ -225,7 +228,7 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
 
     // A page, in page order; an unknown page is empty.
     let page = db
-        .page_sections("w/wiki_pages/overview.md")
+        .page_sections("w/versions/v1/wiki_pages/overview.md")
         .await
         .expect("page");
     let slugs: Vec<&str> = page.iter().map(|s| s.slug.as_str()).collect();
@@ -238,8 +241,14 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
     assert_eq!(
         listed,
         [
-            ("w/wiki_pages/overview.md".to_owned(), "Overview".to_owned()),
-            ("w/wiki_pages/setup.md".to_owned(), "Setup".to_owned()),
+            (
+                "w/versions/v1/wiki_pages/overview.md".to_owned(),
+                "Overview".to_owned()
+            ),
+            (
+                "w/versions/v1/wiki_pages/setup.md".to_owned(),
+                "Setup".to_owned()
+            ),
         ]
     );
 }
@@ -251,7 +260,7 @@ async fn section_vectors_must_name_staged_sections_of_the_builds_model() {
     };
     let (space, _store) = common::dense_space(&pool, "sections");
     let key = common::key("acme--notes--main");
-    let mut build = staged(&space, &key, &pages("w")).await;
+    let mut build = staged(&space, &key, &pages("w/versions/v1")).await;
     let refused = build
         .stage_section_vectors(common::TEST_MODEL, &[("w/nope.md#x".to_owned(), axis(0))])
         .await;
@@ -261,14 +270,20 @@ async fn section_vectors_must_name_staged_sections_of_the_builds_model() {
     let refused = build
         .stage_section_vectors(
             "another-model",
-            &[("w/wiki_pages/setup.md#setup".to_owned(), axis(0))],
+            &[(
+                "w/versions/v1/wiki_pages/setup.md#setup".to_owned(),
+                axis(0),
+            )],
         )
         .await;
     assert!(matches!(refused, Err(StorageError::Publish(_))));
     let refused = build
         .stage_section_vectors(
             common::TEST_MODEL,
-            &[("w/wiki_pages/setup.md#setup".to_owned(), vec![1.0; DIM + 1])],
+            &[(
+                "w/versions/v1/wiki_pages/setup.md#setup".to_owned(),
+                vec![1.0; DIM + 1],
+            )],
         )
         .await;
     assert!(matches!(refused, Err(StorageError::Publish(m)) if m.contains("dimensions")));

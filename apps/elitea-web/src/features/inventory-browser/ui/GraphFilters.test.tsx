@@ -1,14 +1,11 @@
 /**
- * The four controls that narrow the entity list.
+ * The three facets that narrow the entity list. (The search box moved to the
+ * workspace header, issue 3972: one search for the canvas and the list.)
  *
- * The search box SUBMITS; it does not filter as you type. Every keystroke here
- * is an INVOCATION on the provider — an engine call, not a cached GET — so a
- * typed word run live is eight runs of the graph matcher. If the draft ever
- * moves into the shared filter, the tests below are what notices: they type
- * without submitting and assert that nothing was raised.
- *
- * Each facet also keeps an "Any …" choice, which is what CLEARS it. Without an
+ * Each facet keeps an "Any …" choice, which is what CLEARS it. Without an
  * empty option a user who picks a type can never get back to the whole graph.
+ * Each option carries its count from `get_stats` (issue 3971), so a reader
+ * sees "class (3)" before choosing it.
  */
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,26 +20,17 @@ function show(overrides: Partial<React.ComponentProps<typeof GraphFilters>> = {}
   renderWithProviders(
     <GraphFilters
       filter={EMPTY_GRAPH_FILTER}
-      types={['class', 'function']}
-      layers={['application']}
+      types={[
+        { name: 'class', count: 3 },
+        { name: 'function', count: 1 },
+      ]}
+      layers={[{ name: 'application', count: 6 }]}
       sources={['code', 'docs']}
       onChange={onChange}
       {...overrides}
     />,
   );
   return onChange;
-}
-
-/**
- * The search box itself. The test id sits on MUI's FormControl root — a
- * TextField forwards an unknown prop there, not to the `<input>` — so the field
- * has to be reached through it.
- */
-function searchInput(): HTMLElement {
-  // The test id is on the INPUT itself, not on the MUI TextField wrapper: an
-  // unrecognised prop passed to TextField lands on the root FormControl div,
-  // which cannot be typed into and is never disabled.
-  return screen.getByTestId('inventory-search-input');
 }
 
 /** Open one facet's menu and click an option by its label. */
@@ -55,26 +43,10 @@ async function chooseFacet(
   const combobox = input.parentElement?.querySelector('[role="combobox"]');
   await user.click(combobox as HTMLElement);
   const listbox = await screen.findByRole('listbox');
-  await user.click(within(listbox).getByText(option));
+  await user.click(within(listbox).getByRole('option', { name: option }));
 }
 
 describe('GraphFilters', () => {
-  it('does NOT raise a filter while the query is being typed', async () => {
-    // A live query is one invocation per keystroke.
-    const user = userEvent.setup();
-    const onChange = show();
-    await user.type(searchInput(), 'checkout');
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('raises the trimmed query when the search is submitted', async () => {
-    const user = userEvent.setup();
-    const onChange = show();
-    await user.type(searchInput(), '  checkout  ');
-    await user.click(screen.getByTestId('inventory-search-submit'));
-    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_GRAPH_FILTER, query: 'checkout' });
-  });
-
   it('raises a chosen type without disturbing the rest of the filter', async () => {
     const user = userEvent.setup();
     const filter = { ...EMPTY_GRAPH_FILTER, query: 'checkout', sourceToolkit: 'code' };
@@ -109,8 +81,12 @@ describe('GraphFilters', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('opens with the query already in the box', () => {
-    show({ filter: { ...EMPTY_GRAPH_FILTER, query: 'checkout' } });
-    expect(searchInput()).toHaveValue('checkout');
+  it('shows each option with its count', async () => {
+    const user = userEvent.setup();
+    show();
+    const combobox = screen.getByTestId('inventory-filter-type').parentElement?.querySelector('[role="combobox"]');
+    await user.click(combobox as HTMLElement);
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).getByText('class (3)')).toBeInTheDocument();
   });
 });

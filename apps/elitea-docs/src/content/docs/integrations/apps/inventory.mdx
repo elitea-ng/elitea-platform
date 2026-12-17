@@ -127,19 +127,49 @@ The model's answer about a file's relations is kept too, and reused while the fi
 
 ## Browse the graph
 
-Filter entities by source, type and layer, and search by name. Select an entity to see its file location and its relations — incoming and outgoing edges to other entities. A source removed from the toolkit but still represented in the graph shows as "No longer configured — its entities are still in the graph," rather than disappearing silently.
+The workspace has four tabs: **Graph**, **Entities**, **Sources** and **Statistics**. It opens on **Graph** when the graph holds entities, and on **Sources** when it is empty. A link that names a tab opens that tab.
+
+### The Graph tab
+
+The Graph tab draws the graph as nodes and edges. Search in the header to put the entities that match on the canvas, with their neighbours. Open an entity from the **Entities** tab, a citation or a link to show its neighbourhood instead.
+
+- **Colour** shows the entity's layer, and **shape** shows its type (a code symbol, a file or module, a service or API, data, a product or domain, a document, and other types). The colours go to the graph's own layers, the layers with the most entities first: four layers get a colour each, and any further layers are drawn hollow, with a dashed outline, as **other layers**. A layer keeps its colour while you expand the canvas. The **Legend** lists the layers and types, with how many entities have each.
+- Select a node to open it in the inspector beside the canvas. Double-click a node, or right-click it and choose **Expand 1 hop** (2 or 3 hops), to add its neighbours. The right-click menu also has **Hide node**, **Open in list** and **Ask about this**.
+- The toolbar has **Zoom in**, **Zoom out**, **Fit to screen**, **Re-run layout**, the layout (**Force-directed**, **Tree** or **Concentric**), **Export as PNG** and **Clear the graph**. The canvas holds at most 500 nodes by default. Raise the node limit in the inspector's **Filters**, up to 2,000. When an expansion would go past the limit, the canvas keeps the nodes nearest to what you expanded, and the status line says **Limit reached**.
+- The status line under the canvas shows the nodes and edges on it, and whether the last read was cut. If the graph changed while you were expanding it (a run finished), a banner says the canvas mixes two versions of the graph; select **Refresh** to read it again.
+- The inspector has three tabs. **Details** shows the selected entity: its file, and its relations to other entities. **Filters** narrows the canvas by type, layer, source and relation, and sets the depth (1 to 3 hops) and the node limit. **Nodes** lists every node on the canvas by name.
+
+The **Nodes** list is the canvas in text. With the keyboard, Tab into it and use the arrow keys, Home and End to move through the nodes; each node you move to is selected on the canvas, and its **Expand one hop** button adds its neighbours. Screen readers announce the status line when it changes.
+
+On a narrow screen, the inspector opens as a drawer from **Details and filters**. On a phone, **Show list** and **Show graph** switch between the canvas and the Nodes list.
+
+### The Entities tab
+
+The **Entities** tab lists every entity in the graph, page by page, with its type, layer, file and number of edges. Filter by type, layer and source; each filter shows how many entities have each value. Search in the header to narrow the list by name. Sort by name, type or edges. The pager shows the total that match, and you can show 25, 50 or 100 rows per page. If the graph changes while you are paging (a run finished), a banner says so; select **Refresh** to start again from the first page.
+
+Select a row to see the entity's file location and its relations, incoming and outgoing. Each row also has **Open in the graph** and **Ask about** buttons. A source removed from the toolkit but still represented in the graph shows as "No longer configured — its entities are still in the graph," rather than disappearing silently.
+
+### Links to a view
+
+The tab, the search, the filters, the sort, the page, the page size, the open entity and the graph's seeds, depth and node limit are all in the page's URL. Reload the page, or select **Copy a link to this view** in the header and send the link, and the same view opens. The URL parameters are `tab`, `q`, `type`, `layer`, `source`, `sort`, `page`, `size`, `entity`, `seed`, `depth` and `limit`.
 
 Each run groups the graph into communities and names each one after its key entities. The key entities are ranked by how central they are in the graph: PageRank, the weight of their relations, and how many shortest paths run through them. In a connected part of the graph with more than 256 entities, the shortest-path count is estimated from 256 starting entities, picked by a fixed hash of their ids, so community detection takes time in step with the graph's size. Adding a source keeps most of those starting entities, so the key entities of communities it does not touch rarely change. The same graph always gets the same communities and key entities.
 
 ## Ask about the inventory
 
-Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge.
+Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge. On a wide screen the panel docks beside the workspace, so you can read an answer and the graph together; on a smaller screen it opens over the workspace.
+
+**Model.** The model picker at the top of the panel starts on **Default**, the Inventory toolkit's model, named in brackets. Choose any model in your project's model catalogue (the models the chat offers you) to answer with it instead. The choice is kept for this inventory until you close the browser tab. If the model is not available in the project, the panel says so and nothing runs: choose another model, or the default.
+
+**Follow-up questions.** The panel sends the conversation so far with each question (the last 10 questions and answers), so a follow-up such as "and how does it retry?" keeps its context. A question that is still being answered cannot be followed by another; select **Stop** first. Answers are shown when they are complete; they are not streamed word by word.
+
+**From the graph.** **Ask about this** on a node, or **Ask about** on an entity row, opens the panel with a question about that entity written for you to edit and send. When an answer arrives while the Graph tab is open, the entities it cites are added to the canvas and highlighted, so you can see how they connect. A resumed conversation does not change the canvas.
 
 Your question shows as its own bubble, above the answer. The answer is rendered as Markdown: headings, lists, bold text, tables, links and code. HTML written in an answer is not rendered. Each code block has a **Copy code** button that copies the code exactly as written; the button shows **Copied** for a moment after you use it.
 
 Under the answer, chips show what it cites:
 
-- An **entity** chip shows the entity's name. Select it to open that entity on the Graph tab. If the graph has no entity with that name, the chip is disabled and shows **Not found in this graph** instead.
+- An **entity** chip shows the entity's name. Select it to open that entity on the Graph tab, in the inspector. If the graph has no entity with that name, the chip is disabled and shows **Not found in this graph** instead.
 - A **file** chip shows the source and the file path, for example `code › src/checkout/service.py`. Hover over it to see the full path. File chips do not open anything yet.
 
 An answer that cites nothing shows no chips.

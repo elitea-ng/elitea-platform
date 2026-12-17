@@ -77,9 +77,19 @@ describe('useGraphFacets', () => {
     });
     // Ordered by count, which is the order `readBreakdown` imposes so the list
     // does not change between two identical graphs.
-    expect(result.current.types).toEqual(['class', 'document', 'function']);
-    expect(result.current.layers).toEqual(['application', 'documentation']);
+    // With the counts `get_stats` reported (issue 3971): a facet option reads "class (3)".
+    expect(result.current.types).toEqual([
+      { name: 'class', count: 3 },
+      { name: 'document', count: 2 },
+      { name: 'function', count: 1 },
+    ]);
+    expect(result.current.layers).toEqual([
+      { name: 'application', count: 4 },
+      { name: 'documentation', count: 2 },
+    ]);
     expect(result.current.sources).toEqual(['code', 'docs']);
+    // The node count decides whether the workspace opens on Graph (issue 3972).
+    expect(result.current.nodeCount).toBe(6);
   });
 
   it('shares ONE invocation with any other reader of get_stats', async () => {

@@ -117,6 +117,43 @@ export interface InventoryEntity {
   readonly layer: string;
   readonly sourceToolkit: string;
   readonly filePath: string;
+  /** How many edges touch it, when the provider reports it. */
+  readonly degree?: number;
+}
+
+/** One edge of a subgraph: two entity ids and the relation between them. */
+export interface InventoryEdge {
+  readonly source: string;
+  readonly target: string;
+  readonly type: string;
+}
+
+/**
+ * Where a page of a list sits (#3970). `total` is the matches before the page
+ * was cut, `revision` the graph's version the page was read at; both are
+ * null when the engine did not report them.
+ */
+export interface InventoryPageInfo {
+  readonly total: number | null;
+  readonly offset: number;
+  readonly limit: number | null;
+  readonly revision: number | null;
+}
+
+/**
+ * A bounded neighbourhood (`get_subgraph`) or the entities an answer cited
+ * (`get_entities_by_ids`): the nodes, the edges between them, and whether the
+ * engine cut the answer at its node limit.
+ */
+export interface InventorySubgraph {
+  readonly nodes: readonly InventoryEntity[];
+  readonly edges: readonly InventoryEdge[];
+  readonly truncated: boolean;
+  /** How many entities were within reach before the cut, or null. */
+  readonly reachableTotal: number | null;
+  readonly revision: number | null;
+  /** The engine's refusal (`get_subgraph` with neither seeds nor query), or ''. */
+  readonly error: string;
 }
 
 /** One edge seen from an entity: what it links to, under which relation. */

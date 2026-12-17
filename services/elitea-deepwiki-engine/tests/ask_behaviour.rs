@@ -316,7 +316,7 @@ async fn a_page_key_with_a_hash_is_read_whole_first() {
     use elitea_deepwiki_engine::ask::wiki_tools::WikiTools;
     let mut index = wiki_index();
     let extra = elitea_deepwiki_engine::wiki::sections::split_page(
-        "w/wiki_pages/c#-guide.md",
+        "w/versions/v1/wiki_pages/c#-guide.md",
         "# C# guide\n\nText.\n\n## Setup\n\nRun it.\n",
     );
     index.sections.extend(extra.into_iter().map(|s| {
@@ -340,19 +340,19 @@ async fn a_page_key_with_a_hash_is_read_whole_first() {
         stop: &stop,
     };
     let whole = tools
-        .read("w/wiki_pages/c#-guide.md", None)
+        .read("w/versions/v1/wiki_pages/c#-guide.md", None)
         .await
         .expect("read");
     assert!(
-        whole.starts_with("## Wiki page <wiki_page: w/wiki_pages/c#-guide.md>"),
+        whole.starts_with("## Wiki page <wiki_page: w/versions/v1/wiki_pages/c#-guide.md>"),
         "{whole}"
     );
     let one = tools
-        .read("w/wiki_pages/c#-guide.md#setup", None)
+        .read("w/versions/v1/wiki_pages/c#-guide.md#setup", None)
         .await
         .expect("read");
     assert!(
-        one.starts_with("## Wiki section <wiki_page: w/wiki_pages/c#-guide.md#setup>"),
+        one.starts_with("## Wiki section <wiki_page: w/versions/v1/wiki_pages/c#-guide.md#setup>"),
         "{one}"
     );
 }

@@ -45,7 +45,7 @@ func TestTheWikiSectionToolsNameTheWikiAsAskDoes(t *testing.T) {
 		"query":                    "how are notes stored",
 		"code_toolkit":             map[string]any{"github_configuration": map[string]any{}, "repository": "acme/notes"},
 		"repo_identifier_override": "acme/notes:main",
-		"page_key":                 "w/wiki_pages/overview.md",
+		"page_key":                 "w/versions/v1/wiki_pages/overview.md",
 		"section":                  "storage",
 	}
 	search := run.ArgumentsFor(run.SearchWikiTool, params)
@@ -55,7 +55,7 @@ func TestTheWikiSectionToolsNameTheWikiAsAskDoes(t *testing.T) {
 			t.Errorf("search_wiki[%s]: got %#v, want %#v", key, search[key], want)
 		}
 	}
-	for key, want := range map[string]any{"page_key": "w/wiki_pages/overview.md", "section": "storage"} {
+	for key, want := range map[string]any{"page_key": "w/versions/v1/wiki_pages/overview.md", "section": "storage"} {
 		if !jsonEqual(read[key], want) {
 			t.Errorf("read_wiki_page[%s]: got %#v, want %#v", key, read[key], want)
 		}
@@ -77,8 +77,8 @@ func TestTheWikiSectionToolsNameTheWikiAsAskDoes(t *testing.T) {
 func TestAWikiSectionResultIsOneResponse(t *testing.T) {
 	result := map[string]any{
 		"success": true, "object_type": "message",
-		"data":    "1. <wiki_page: w/wiki_pages/overview.md#storage> — Overview › Storage",
-		"results": []any{map[string]any{"page_key": "w/wiki_pages/overview.md"}},
+		"data":    "1. <wiki_page: w/versions/v1/wiki_pages/overview.md#storage> — Overview › Storage",
+		"results": []any{map[string]any{"page_key": "w/versions/v1/wiki_pages/overview.md"}},
 	}
 	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool} {
 		objects := run.ComposeResultObjects(tool, result)

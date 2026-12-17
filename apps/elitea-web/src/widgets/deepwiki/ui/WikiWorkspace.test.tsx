@@ -70,7 +70,9 @@ function serveBucket(): void {
         objects: [
           { key: `${WIKI_ID}/wiki_manifest_v1.json`, size_bytes: 10 },
           { key: STRUCTURE_KEY, size_bytes: 10 },
-          ...(MANIFEST.pages ?? []).map((key) => ({ key, size_bytes: (BODIES[key] ?? '').length })),
+          ...(MANIFEST.pages ?? [])
+            .filter((key): key is string => typeof key === 'string')
+            .map((key) => ({ key, size_bytes: (BODIES[key] ?? '').length })),
         ],
       }),
     ),

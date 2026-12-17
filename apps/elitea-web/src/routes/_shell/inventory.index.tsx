@@ -36,10 +36,14 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 
+import { INVENTORY_SEARCH } from '../-search/inventory';
 import { RouteError, RoutePending } from '../-ui/RouteStatus';
 import { InventoryToolkit } from '@/pages/inventory/InventoryToolkit';
+import { useInventoryRouteView } from '@/pages/inventory/useInventoryRouteView';
+
 
 export const Route = createFileRoute('/_shell/inventory/')({
+  validateSearch: INVENTORY_SEARCH,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: InventoryIndexRoute,
@@ -49,6 +53,7 @@ function InventoryIndexRoute(): React.JSX.Element | null {
   const projectId = useSelectedProjectStore((state) => state.project?.id ?? '');
   const query = useInventoryToolkits(projectId);
   const navigate = useNavigate();
+  const { search, onSearchChange } = useInventoryRouteView();
 
   if (!hasBackendCapability('inventory')) return null;
   if (query.isPending) return <RoutePending />;
@@ -84,7 +89,14 @@ function InventoryIndexRoute(): React.JSX.Element | null {
   }
 
   if (toolkits.length === 1 && toolkits[0]) {
-    return <InventoryToolkit projectId={projectId} toolkitId={toolkits[0].id} />;
+    return (
+      <InventoryToolkit
+        projectId={projectId}
+        toolkitId={toolkits[0].id}
+        search={search}
+        onSearchChange={onSearchChange}
+      />
+    );
   }
 
   return (
