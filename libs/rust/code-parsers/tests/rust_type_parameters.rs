@@ -419,6 +419,62 @@ fn assert_budget_boundary(
     );
 }
 
+fn defines_edges_charge(count: usize, owner: &str, member_len: usize, member_type: &str) -> usize {
+    count * (owner.len() + (owner.len() + 1 + member_len) + member_type.len() + 128)
+}
+
+fn assert_assoc_items_budget(
+    header: &str,
+    count: usize,
+    item_fmt: impl Fn(usize) -> String,
+    inherited_per_item: usize,
+    owner: &str,
+    member_type: &str,
+) {
+    use std::fmt::Write;
+    let mut src = format!("{header} {{\n");
+    let mut item_bytes = 0usize;
+    for i in 0..count {
+        let item = item_fmt(i);
+        item_bytes += item.len();
+        let _ = writeln!(src, "    {item}");
+    }
+    src.push('}');
+    assert_budget_boundary(
+        &src,
+        count + 1,
+        item_bytes
+            + count * inherited_per_item
+            + defines_edges_charge(count, owner, 4, member_type),
+    );
+}
+
+fn assert_shape_overflows(label: &str, src: &str) {
+    for (mode, opts) in [
+        ("ekg_v2", ParseOptions::ekg_v2()),
+        ("default", ParseOptions::default()),
+    ] {
+        let parsed = parse_repo("rust", &[("src/lib.rs", src)], opts);
+        let doc = &parsed["src/lib.rs"];
+        assert_eq!(
+            doc.symbols.len(),
+            0,
+            "{label} ({mode}) should clear symbols on budget overflow"
+        );
+        assert_eq!(
+            doc.errors.len(),
+            1,
+            "{label} ({mode}) should report output limit error: {:?}",
+            doc.errors
+        );
+        assert!(
+            doc.errors[0].contains("output limit exceeded"),
+            "{label} ({mode}) unexpected error: {:?}",
+            doc.errors
+        );
+    }
+}
+
 #[test]
 fn rust_copied_parameters_are_counted_in_output_budget() {
     use std::fmt::Write;
@@ -443,7 +499,10 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
     assert_budget_boundary(
         &trait_src,
         1 + METHOD_COUNT + 1,
-        trait_src.len() + method_src_bytes + total_param_charge,
+        trait_src.len()
+            + method_src_bytes
+            + total_param_charge
+            + defines_edges_charge(METHOD_COUNT, "BudgetTrait", 4, "method"),
     );
 
     // Const parameters are charged too.
@@ -461,64 +520,47 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
     assert_budget_boundary(
         &const_trait_src,
         1 + METHOD_COUNT + 1,
-        const_trait_src.len() + const_method_bytes + total_const_charge,
+        const_trait_src.len()
+            + const_method_bytes
+            + total_const_charge
+            + defines_edges_charge(METHOD_COUNT, "ConstBudgetTrait", 4, "method"),
     );
 
-    // Associated const items charge inherited type and const parameters.
-    let mut assoc_const_src = format!("impl<T: {long_bound}> AssocConstHolder<T> {{\n");
-    let mut assoc_const_bytes = 0usize;
-    for i in 0..METHOD_COUNT {
-        let item = format!("pub const C{i:03}: usize = 0;");
-        assoc_const_bytes += item.len();
-        let _ = writeln!(assoc_const_src, "    {item}");
-    }
-    assoc_const_src.push('}');
-    assert_budget_boundary(
-        &assoc_const_src,
-        METHOD_COUNT + 1,
-        assoc_const_bytes + METHOD_COUNT * param_charge_per_copy,
+    // Associated const & type items charge inherited parameters alongside their own generics.
+    assert_assoc_items_budget(
+        &format!("impl<T: {long_bound}> AssocConstHolder<T>"),
+        METHOD_COUNT,
+        |i| format!("pub const C{i:03}: usize = 0;"),
+        param_charge_per_copy,
+        "AssocConstHolder",
+        "constant",
     );
-
-    let mut assoc_const_ty_src =
-        format!("impl<const N: {long_const_ty}> AssocConstTyHolder<N> {{\n");
-    let mut assoc_const_ty_bytes = 0usize;
-    for i in 0..METHOD_COUNT {
-        let item = format!("pub const K{i:03}: usize = 0;");
-        assoc_const_ty_bytes += item.len();
-        let _ = writeln!(assoc_const_ty_src, "    {item}");
-    }
-    assoc_const_ty_src.push('}');
-    assert_budget_boundary(
-        &assoc_const_ty_src,
-        METHOD_COUNT + 1,
-        assoc_const_ty_bytes + METHOD_COUNT * const_charge_per_copy,
+    assert_assoc_items_budget(
+        &format!("impl<const N: {long_const_ty}> AssocConstTyHolder<N>"),
+        METHOD_COUNT,
+        |i| format!("pub const K{i:03}: usize = 0;"),
+        const_charge_per_copy,
+        "AssocConstTyHolder",
+        "constant",
     );
-
-    // Associated type items charge inherited parameters alongside their own generics.
-    let mut assoc_type_src = format!("impl<T: {long_bound}> AssocTypeHolder<T> {{\n");
-    let mut assoc_type_bytes = 0usize;
-    for i in 0..METHOD_COUNT {
-        let item = format!("pub type A{i:03} = u8;");
-        assoc_type_bytes += item.len();
-        let _ = writeln!(assoc_type_src, "    {item}");
-    }
-    assoc_type_src.push('}');
-    assert_budget_boundary(
-        &assoc_type_src,
-        METHOD_COUNT + 1,
-        assoc_type_bytes + METHOD_COUNT * param_charge_per_copy,
+    assert_assoc_items_budget(
+        &format!("impl<T: {long_bound}> AssocTypeHolder<T>"),
+        METHOD_COUNT,
+        |i| format!("pub type A{i:03} = u8;"),
+        param_charge_per_copy,
+        "AssocTypeHolder",
+        "type",
     );
 
     // Implementation edge generics are charged alongside the impl target.
     let impl_edge_src = format!("impl<T: {long_bound}> Repo for S {{}}");
     let impl_edge_charge = 1 + long_bound.len() + PAIR_OVERHEAD;
-    assert_budget_boundary(&impl_edge_src, 1, impl_edge_charge);
+    let impl_rel_edge_charge = 1 + "Repo".len() + "Repo".len() + 1 + "trait".len() + 128;
+    assert_budget_boundary(&impl_edge_src, 1, impl_edge_charge + impl_rel_edge_charge);
 
     // Repeating for<...> binders in where clauses charge bound text while building.
     let binder_lt = format!("'{}", "a".repeat(2_000));
-    let mut binder_src = String::from("pub fn binder_budget<T>() where for<");
-    binder_src.push_str(&binder_lt);
-    binder_src.push_str("> T: ");
+    let mut binder_src = format!("pub fn binder_budget<T>() where for<{binder_lt}> T: ");
     for i in 0..BINDER_TERMS {
         if i > 0 {
             binder_src.push_str(" + ");
@@ -556,8 +598,15 @@ fn rust_repeated_inherited_parameters_are_counted_in_output_budget() {
     }
     repeated_src.push('}');
     let own_t_charge = 1 + PAIR_OVERHEAD;
-    let repeated_charge =
-        repeated_method_bytes + REPEAT_METHODS * (2 * param_charge_per_copy + own_t_charge);
+    let repeated_edge_charge = REPEAT_METHODS
+        * ("RepeatedHolder".len()
+            + "RepeatedHolder.r000".len()
+            + "method".len()
+            + "inherent".len()
+            + 128);
+    let repeated_charge = repeated_method_bytes
+        + REPEAT_METHODS * (2 * param_charge_per_copy + own_t_charge)
+        + repeated_edge_charge;
     assert_budget_boundary(&repeated_src, REPEAT_METHODS + 1, repeated_charge);
 }
 
@@ -589,4 +638,89 @@ fn rust_function_parameter_bounds_are_counted_in_output_budget() {
         + PAIR_OVERHEAD
         + fn_bound_edge_charge;
     assert_budget_boundary(&fn_bounds_src, 2, fn_bounds_charge);
+}
+
+#[test]
+fn rust_edges_are_counted_in_output_budget_across_all_shapes() {
+    use std::fmt::Write;
+
+    const EDGE_FIXED_BYTES: usize = 128;
+    const EDGE_TERMS: usize = 64;
+
+    let long_owner = "S".repeat(16_000);
+
+    // Trait supertrait Inheritance edges count owner, target, and fixed edge overhead.
+    let mut super_src = format!("pub trait {long_owner}: ");
+    for i in 0..EDGE_TERMS {
+        if i > 0 {
+            super_src.push_str(" + ");
+        }
+        let _ = write!(super_src, "T{i:02}");
+    }
+    super_src.push_str(" {}");
+    let super_edge_charge = EDGE_TERMS * (long_owner.len() + 3 + EDGE_FIXED_BYTES);
+    assert_budget_boundary(&super_src, 2, super_src.len() + super_edge_charge);
+
+    // Struct fields Defines edges count owner, qualified target, member_type annotation, and fixed overhead.
+    let mut field_src = format!("pub struct {long_owner} {{\n");
+    let mut field_decl_bytes = 0usize;
+    for i in 0..EDGE_TERMS {
+        let decl = format!("pub f{i:02}: u8");
+        field_decl_bytes += decl.len();
+        let _ = writeln!(field_src, "    {decl},");
+    }
+    field_src.push('}');
+    assert_budget_boundary(
+        &field_src,
+        1 + EDGE_TERMS + 1,
+        field_src.len()
+            + field_decl_bytes
+            + defines_edges_charge(EDGE_TERMS, &long_owner, 3, "field"),
+    );
+
+    // All five 60k-character-owner shapes exceed the default 256 MiB output budget cleanly.
+    let huge_owner = "O".repeat(60_000);
+
+    let mut huge_struct = format!("pub struct {huge_owner} {{\n");
+    for i in 0..7_000 {
+        let _ = writeln!(huge_struct, "    f{i}: u8,");
+    }
+    huge_struct.push('}');
+
+    let mut huge_enum = format!("pub enum {huge_owner} {{\n");
+    for i in 0..7_000 {
+        let _ = writeln!(huge_enum, "    V{i},");
+    }
+    huge_enum.push('}');
+
+    let mut huge_trait = format!("pub trait {huge_owner}: T0");
+    for i in 1..25_000 {
+        let _ = write!(huge_trait, "+T{i}");
+    }
+    huge_trait.push_str(" {}");
+
+    let mut huge_calls = format!("pub fn {huge_owner}() {{\n");
+    for i in 0..12_000 {
+        let _ = writeln!(huge_calls, "    c{i}();");
+    }
+    huge_calls.push('}');
+
+    let mut huge_dyn = format!("pub fn {huge_owner}(");
+    for i in 0..7_000 {
+        if i > 0 {
+            huge_dyn.push(',');
+        }
+        let _ = write!(huge_dyn, "p{i}:&dyn T{i}");
+    }
+    huge_dyn.push_str(") {}");
+
+    for (label, src) in [
+        ("struct_fields", huge_struct.as_str()),
+        ("enum_variants", huge_enum.as_str()),
+        ("trait_supertraits", huge_trait.as_str()),
+        ("fn_calls", huge_calls.as_str()),
+        ("fn_dyn_params", huge_dyn.as_str()),
+    ] {
+        assert_shape_overflows(label, src);
+    }
 }

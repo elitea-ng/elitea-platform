@@ -1306,6 +1306,9 @@ impl Visitor<'_> {
     /// and `impl T` (dispatch `static`; `impl Fn(…)` is cut at `(`), then
     /// every child.
     fn trait_references(&mut self, node: Node<'_>, source: &str) {
+        if crate::limits::is_exceeded() {
+            return;
+        }
         match node.kind() {
             "dynamic_type" => {
                 let trait_node = child_of_kind(node, "type_identifier")
@@ -1328,6 +1331,9 @@ impl Visitor<'_> {
             _ => {}
         }
         for child in children(node) {
+            if crate::limits::is_exceeded() {
+                return;
+            }
             self.trait_references(child, source);
         }
     }
@@ -1430,16 +1436,6 @@ impl Visitor<'_> {
                 _ => None,
             };
             if let Some(trait_name) = trait_name.filter(|t| !is_builtin_type(t)) {
-                const BOUND_REFERENCE_BYTES: usize = 128;
-                let edge_bytes = source
-                    .len()
-                    .saturating_add(trait_name.len())
-                    .saturating_add(dispatch.len())
-                    .saturating_add(type_param.len())
-                    .saturating_add(BOUND_REFERENCE_BYTES);
-                if !crate::limits::charge(edge_bytes) {
-                    return;
-                }
                 let annotations = object([
                     ("dispatch", Value::String(dispatch.to_owned())),
                     ("type_param", Value::String(type_param.to_owned())),
@@ -1451,6 +1447,9 @@ impl Visitor<'_> {
                     child,
                     annotations,
                 );
+                if crate::limits::is_exceeded() {
+                    return;
+                }
             }
         }
     }
@@ -4042,6 +4041,9 @@ impl Visitor<'_> {
             let needs_save = block_can_mutate_current_locals(node);
             let saved = needs_save.then(|| self.save_local_env());
             for child in children(node) {
+                if crate::limits::is_exceeded() {
+                    break;
+                }
                 self.walk_body(child, source);
             }
             if let Some(saved) = saved {
@@ -4054,6 +4056,9 @@ impl Visitor<'_> {
 
     /// `_walk_body`.
     pub(super) fn walk_body(&mut self, node: Node<'_>, source: &str) {
+        if crate::limits::is_exceeded() {
+            return;
+        }
         match node.kind() {
             "let_declaration" if self.enhanced_graph => {
                 self.walk_let_declaration(node, source);
@@ -4104,6 +4109,9 @@ impl Visitor<'_> {
             "loop_expression" if self.enhanced_graph => {
                 let saved = self.save_local_env();
                 for child in children(node) {
+                    if crate::limits::is_exceeded() {
+                        break;
+                    }
                     self.walk_body(child, source);
                 }
                 self.restore_local_env(saved);
@@ -4119,6 +4127,9 @@ impl Visitor<'_> {
                         self.walk_body(block, source);
                     } else {
                         for child in children(node) {
+                            if crate::limits::is_exceeded() {
+                                break;
+                            }
                             if child.kind() != "closure_parameters" {
                                 self.walk_body(child, source);
                             }
@@ -4137,6 +4148,9 @@ impl Visitor<'_> {
             _ => {}
         }
         for child in children(node) {
+            if crate::limits::is_exceeded() {
+                return;
+            }
             self.walk_body(child, source);
         }
     }
