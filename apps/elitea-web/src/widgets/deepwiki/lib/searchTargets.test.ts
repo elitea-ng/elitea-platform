@@ -1,0 +1,56 @@
+/**
+ * What the palette's server searches read and what a symbol opens (issue 3994
+ * L3/L4): the wiki toolkit, its models and the open version's pin; the code
+ * host at the wiki's commit.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { WikiManifest } from '@/entities/wiki';
+
+import { openSymbol, remoteSearchSource, symbolLink } from './searchTargets';
+
+const OPEN: WikiManifest = {
+  wiki_id: 'acme--svc--main',
+  repository: 'acme/svc',
+  provider_type: 'github',
+  commit_hash: '0123456789abcdef0123456789abcdef01234567',
+  canonical_repo_identifier: 'acme/svc:main:01234567',
+};
+const HIT = { name: 'Router', kind: 'class', marker: '', path: 'internal/api/router.go', startLine: 12, endLine: 40, doc: '' };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('remoteSearchSource', () => {
+  it('names the toolkit, its models and the open version', () => {
+    expect(remoteSearchSource('7', '42', { toolkit_configuration_llm_model: 'm', embedding_model: 'e' }, OPEN, 'v2')).toEqual({
+      target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: 'e', repoIdentifierOverride: 'acme/svc:main:01234567' },
+      versionKey: 'v2',
+    });
+  });
+
+  it('is absent without a toolkit, settings or an open version', () => {
+    expect(remoteSearchSource('7', undefined, {}, OPEN, 'v2')).toBeUndefined();
+    expect(remoteSearchSource('7', '42', undefined, OPEN, 'v2')).toBeUndefined();
+    expect(remoteSearchSource('7', '42', {}, undefined, 'v2')).toBeUndefined();
+    expect(remoteSearchSource('7', '42', { llm_model: 3 }, OPEN, 'v2')?.target.llmModel).toBe('');
+  });
+});
+
+describe('a symbol', () => {
+  it('links to its lines at the wiki commit', () => {
+    expect(symbolLink(HIT, OPEN)).toBe(
+      'https://github.com/acme/svc/blob/0123456789abcdef0123456789abcdef01234567/internal/api/router.go#L12-L40',
+    );
+  });
+
+  it('opens that link in a new tab, and nothing where there is none', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    openSymbol(HIT, OPEN);
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('router.go#L12-L40'), '_blank', 'noopener,noreferrer');
+    open.mockClear();
+    openSymbol(HIT, { ...OPEN, commit_hash: null });
+    expect(open).not.toHaveBeenCalled();
+  });
+});

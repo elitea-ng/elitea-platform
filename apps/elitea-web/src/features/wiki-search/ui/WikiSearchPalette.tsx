@@ -13,9 +13,11 @@
  *   │ Indexing pages… 12 of 40                        │
  *   └─────────────────────────────────────────────────┘
  *
- * Search runs in the browser over the open version's pages (a server-side
- * search over the E2 index comes later). Search navigates; the last row hands
- * the question to Ask, which answers.
+ * Search runs in the browser over the open version's pages, keystroke by
+ * keystroke. Once typing pauses, the server is asked too (issue 3994 L3/L4):
+ * the wiki's section index (by meaning as well as words) and the code's
+ * symbols; their rows join under their own labels, after the local ones.
+ * Search navigates; the last row hands the question to Ask, which answers.
  */
 import { useEffect, useRef, useState } from 'react';
 
@@ -26,7 +28,9 @@ import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 
+import type { WikiSymbolHit } from '../lib/remoteHits';
 import { searchKeyAction, searchRows, type SearchRow } from '../lib/searchRows';
+import { useRemoteSearch, type RemoteSearchSource } from '../model/useRemoteSearch';
 import { useWikiSearch, type IndexProgress, type WikiSearchSource } from '../model/useWikiSearch';
 import { SearchResults } from './SearchResults';
 
@@ -46,6 +50,10 @@ export interface WikiSearchPaletteProps {
   readonly onOpenResult: (target: WikiSearchTarget) => void;
   /** Hands the query to the wiki chat; undefined where the wiki has no chat (no Ask row then). */
   readonly onAsk: ((query: string) => void) | undefined;
+  /** The wiki's toolkit, for the server searches (issue 3994 L3/L4); undefined, the palette searches locally only. */
+  readonly remote?: RemoteSearchSource | undefined;
+  /** Opens a symbol the server found. */
+  readonly onOpenSymbol?: ((hit: WikiSymbolHit) => void) | undefined;
 }
 
 /** ⌘ on Apple keyboards, Ctrl elsewhere. */
@@ -54,8 +62,14 @@ function modLabel(): string {
   return /Mac|iPhone|iPad/.test(platform) ? '⌘' : 'Ctrl+';
 }
 
-function Progress({ progress }: { readonly progress: IndexProgress }): React.JSX.Element | null {
-  if (progress.total === 0 || progress.done >= progress.total) return null;
+function Progress({ progress, searching }: { readonly progress: IndexProgress; readonly searching: boolean }): React.JSX.Element | null {
+  if (progress.total === 0 || progress.done >= progress.total) {
+    return searching ? (
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} aria-live="polite" data-testid="wiki-search-remote-progress">
+        {t('deepwiki.search.searchingServer', 'Searching the wiki index…')}
+      </Typography>
+    ) : null;
+  }
   return (
     <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} aria-live="polite" data-testid="wiki-search-progress">
       {t('deepwiki.search.indexing', 'Indexing pages… {{done}} of {{total}}', {
@@ -77,6 +91,7 @@ function Hints(): React.JSX.Element {
 function targetOf(row: SearchRow): WikiSearchTarget | null {
   if (row.kind === 'page') return { pageId: row.page.id, slug: null, words: [] };
   if (row.kind === 'content') return { pageId: row.hit.pageId, slug: row.hit.slug, words: row.hit.words };
+  if (row.kind === 'server') return { pageId: row.hit.pageId, slug: row.hit.slug, words: [] };
   return null;
 }
 
@@ -98,11 +113,13 @@ function usePaletteState(open: boolean) {
   return { query, setQuery, active, setActive, everOpened };
 }
 
-export function WikiSearchPalette({ open, onClose, source, scopeTitle, onOpenResult, onAsk }: WikiSearchPaletteProps) {
+export function WikiSearchPalette(props: WikiSearchPaletteProps) {
+  const { open, onClose, source, scopeTitle, onOpenResult, onAsk, remote, onOpenSymbol } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const { query, setQuery, active, setActive, everOpened } = usePaletteState(open);
   const { hits, progress } = useWikiSearch(source, everOpened, query);
-  const rows = searchRows(source.pages, hits, query, onAsk !== undefined);
+  const server = useRemoteSearch(remote, open, query);
+  const rows = searchRows(source.pages, hits, query, onAsk !== undefined, server.hits);
   const current = Math.min(active, Math.max(rows.length - 1, 0));
 
   useEffect(() => {
@@ -111,8 +128,12 @@ export function WikiSearchPalette({ open, onClose, source, scopeTitle, onOpenRes
   }, [open]);
 
   const choose = (row: SearchRow) => {
-    const target = targetOf(row);
     onClose();
+    if (row.kind === 'symbol') {
+      onOpenSymbol?.(row.hit);
+      return;
+    }
+    const target = targetOf(row);
     if (target === null) onAsk?.(query.trim());
     else onOpenResult(target);
   };
@@ -157,8 +178,9 @@ export function WikiSearchPalette({ open, onClose, source, scopeTitle, onOpenRes
             scopeTitle={scopeTitle}
             onHover={setActive}
             onChoose={choose}
+            latencyMs={server.latencyMs}
           />
-          <Progress progress={progress} />
+          <Progress progress={progress} searching={server.searching} />
         </Box>
       }
     />

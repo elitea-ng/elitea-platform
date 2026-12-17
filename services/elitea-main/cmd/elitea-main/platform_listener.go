@@ -259,9 +259,10 @@ func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 		{
 			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeWikisQuery},
 			// The wiki query tools answer from a generated wiki; none writes.
-			// search_wiki and read_wiki_page (#4012) read its section index.
+			// search_wiki and read_wiki_page (#4012) read its section index,
+			// search_symbols (#3994 L4) its code index.
 			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeWikisQuery: {
-				"ask", "deep_research", "search_wiki", "read_wiki_page",
+				"ask", "deep_research", "search_wiki", "read_wiki_page", "search_symbols",
 			}},
 		},
 		{

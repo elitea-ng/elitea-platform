@@ -39,7 +39,8 @@
       "ask",
       "deep_research",
       "search_wiki",
-      "read_wiki_page"
+      "read_wiki_page",
+      "search_symbols"
     ],
     "wiki_query": [
       "list_wikis",

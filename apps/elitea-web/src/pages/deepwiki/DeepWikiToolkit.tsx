@@ -16,7 +16,13 @@
  * ad-hoc fetching, and this uses `entities/wiki`'s own hook, which is the
  * sanctioned shape. Resolving the toolkit is the thing both routes need done
  * before the page can be rendered at all.
+ *
+ * IT COMPOSES THE SETTINGS FORM'S MODEL PICKER (issue 3994 L8), as the
+ * Inventory page composes its Ask picker: the workspace may not import
+ * another widget.
  */
+import { useMemo } from 'react';
+
 import Box from '@mui/material/Box';
 
 import { useWikiToolkit } from '@/entities/wiki';
@@ -27,6 +33,8 @@ import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 
 import { RoutePending } from '@/routes/-ui/RouteStatus';
+
+import { settingsModelPicker } from './settingsModelPicker';
 
 export interface DeepWikiToolkitProps {
   readonly projectId: string;
@@ -43,6 +51,7 @@ export function DeepWikiToolkit({
   onLinkChange,
 }: DeepWikiToolkitProps): React.JSX.Element {
   const query = useWikiToolkit(projectId, toolkitId);
+  const modelPicker = useMemo(() => settingsModelPicker(projectId), [projectId]);
 
   if (query.isPending) return <RoutePending />;
 
@@ -72,6 +81,7 @@ export function DeepWikiToolkit({
       toolkit={query.data.toolkit as Record<string, unknown>}
       {...(link === undefined ? {} : { link })}
       {...(onLinkChange === undefined ? {} : { onLinkChange })}
+      settingsModelPicker={modelPicker}
     />
   );
 }

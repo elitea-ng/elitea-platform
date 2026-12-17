@@ -10,3 +10,5 @@ export type { SearchPage } from './lib/pageSections';
 export { hitSpans } from './lib/snippet';
 export { useSearchShortcut } from './model/useSearchShortcut';
 export { WikiSearchPalette, type WikiSearchTarget } from './ui/WikiSearchPalette';
+// Issue 3994 L4: what a symbol row opens is the workspace's choice.
+export type { WikiSymbolHit } from './lib/remoteHits';

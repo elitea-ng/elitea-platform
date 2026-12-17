@@ -7,6 +7,7 @@ import {
   treePage,
   pickHeaderMenu,
   readObject,
+  openAdvancedJson,
   replaceEditorText,
 } from './helpers';
 
@@ -99,6 +100,7 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   // THIS repository.
   await pickHeaderMenu(page, 'wiki-settings-toggle');
   await expect(page.getByTestId('wiki-settings-panel')).toBeVisible();
+  await openAdvancedJson(page);
   await replaceEditorText(
     page,
     JSON.stringify({

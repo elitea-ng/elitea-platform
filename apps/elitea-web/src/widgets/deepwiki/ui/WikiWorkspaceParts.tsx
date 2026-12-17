@@ -15,6 +15,7 @@ import type { ChatDraft } from '../model/useWorkspaceSearch';
 import { WikiChatDrawer } from './WikiChatDrawer';
 import { WikiPageEditor } from './WikiPageEditor';
 import { WikiSettingsDrawer } from './WikiSettingsDrawer';
+import type { SettingsModelPicker } from './WikiSettingsForm';
 
 /** The one surface open over the workspace at a time. The page editor is apart: it holds a page. */
 export type Overlay = 'chat' | 'settings' | 'delete' | 'tree' | null;
@@ -95,6 +96,8 @@ interface WorkspaceDrawersProps {
   readonly onSaved?: ((pageKey: string) => void) | undefined;
   /** A question the wiki search handed to the chat (issue 3988). */
   readonly chatDraft: ChatDraft | null;
+  /** The page's chat-model picker for the settings form (issue 3994 L8). */
+  readonly settingsModelPicker?: SettingsModelPicker | undefined;
 }
 
 /**
@@ -126,6 +129,7 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           toolkitId={toolkitId}
           toolkit={toolkit}
           settings={settings}
+          modelPicker={props.settingsModelPicker}
         />
       )}
       {chatTarget === null ? null : (

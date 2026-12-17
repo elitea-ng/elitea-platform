@@ -6,19 +6,32 @@
  *   Enter            open the active row
  *   ⌘Enter / Ctrl+Enter   send the query to Ask, whatever row is active
  *
- * Rows come in three groups: pages whose title matches, sections whose text
- * matches, and ALWAYS last the hand-off to Ask — the only row when nothing
- * matches. Search navigates; Ask answers.
+ * Rows come in groups: pages whose title matches, sections whose text
+ * matches, then what the SERVER found (issue 3994 L3/L4) — sections of the
+ * wiki's index the local one did not, and code symbols — and ALWAYS last the
+ * hand-off to Ask, the only row when nothing matches. Search navigates; Ask
+ * answers.
  */
 import { fuzzyScore } from '@/shared/lib/fuzzyScore';
 
 import type { SearchPage } from './pageSections';
+import type { ServerSectionHit, WikiSymbolHit } from './remoteHits';
 import type { ContentHit } from './searchIndex';
 
 export type SearchRow =
   | { readonly kind: 'page'; readonly page: SearchPage }
   | { readonly kind: 'content'; readonly hit: ContentHit }
+  | { readonly kind: 'server'; readonly hit: ServerSectionHit; readonly pageTitle: string }
+  | { readonly kind: 'symbol'; readonly hit: WikiSymbolHit }
   | { readonly kind: 'ask' };
+
+/** What the server searches answered; empty until they do. */
+interface RemoteRows {
+  readonly sections: readonly ServerSectionHit[];
+  readonly symbols: readonly WikiSymbolHit[];
+}
+
+const NO_REMOTE: RemoteRows = { sections: [], symbols: [] };
 
 const PAGE_LIMIT = 6;
 
@@ -33,17 +46,39 @@ export function matchPages(pages: readonly SearchPage[], query: string): SearchP
     .map((match) => match.page);
 }
 
+/**
+ * The server's sections worth a row: on a page of the OPEN version (the
+ * index may hold another, and a row must open something), and not a section
+ * the local index already listed. One row per section.
+ */
+function serverRows(pages: readonly SearchPage[], hits: readonly ContentHit[], sections: readonly ServerSectionHit[]): SearchRow[] {
+  const titles = new Map(pages.map((page) => [page.id, page.title]));
+  const seen = new Set(hits.map((hit) => `${hit.pageId}#${hit.slug ?? ''}`));
+  const rows: SearchRow[] = [];
+  for (const hit of sections) {
+    const key = `${hit.pageId}#${hit.slug ?? ''}`;
+    const pageTitle = titles.get(hit.pageId);
+    if (pageTitle === undefined || seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ kind: 'server', hit, pageTitle });
+  }
+  return rows;
+}
+
 /** Every row for `query`; none for an empty query. No Ask row where the wiki has no chat (`canAsk` false). */
 export function searchRows(
   pages: readonly SearchPage[],
   hits: readonly ContentHit[],
   query: string,
   canAsk = true,
+  remote: RemoteRows = NO_REMOTE,
 ): SearchRow[] {
   if (query.trim() === '') return [];
   const rows: SearchRow[] = [
     ...matchPages(pages, query).map((page): SearchRow => ({ kind: 'page', page })),
     ...hits.map((hit): SearchRow => ({ kind: 'content', hit })),
+    ...serverRows(pages, hits, remote.sections),
+    ...remote.symbols.map((hit): SearchRow => ({ kind: 'symbol', hit })),
   ];
   if (canAsk) rows.push({ kind: 'ask' });
   return rows;

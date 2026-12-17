@@ -22,7 +22,7 @@ func TestTheQueryToolkitServesTheWikiSectionTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool} {
+	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchSymbolsTool} {
 		if err := deepwiki.Toolkits.Admit(query, tool); err != nil {
 			t.Errorf("wikis_query/%s refused: %v", tool, err)
 		}
@@ -80,7 +80,7 @@ func TestAWikiSectionResultIsOneResponse(t *testing.T) {
 		"data":    "1. <wiki_page: w/versions/v1/wiki_pages/overview.md#storage> — Overview › Storage",
 		"results": []any{map[string]any{"page_key": "w/versions/v1/wiki_pages/overview.md"}},
 	}
-	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool} {
+	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchSymbolsTool} {
 		objects := run.ComposeResultObjects(tool, result)
 		if len(objects) != 1 || objects[0].IsArtifact() || objects[0].Data != result["data"] {
 			t.Errorf("%s composed %+v", tool, objects)
@@ -122,5 +122,28 @@ func TestASearchThroughTheQueryToolkitReachesTheEngine(t *testing.T) {
 	}
 	if config, _ := got["repo_config"].(map[string]any); config["repository"] != "acme/notes" {
 		t.Errorf("the engine got repo_config %v", got["repo_config"])
+	}
+}
+
+// Issue #3994 L4: search_symbols names the wiki as ask does, defaults k to
+// ten (the agents' own tool defaults to twenty) and carries no filters.
+func TestTheSymbolSearchNamesTheWikiAndDefaultsKToTen(t *testing.T) {
+	params := run.Params{
+		"query":                    "router",
+		"symbol_type":              "class",
+		"code_toolkit":             map[string]any{"github_configuration": map[string]any{}, "repository": "acme/notes"},
+		"repo_identifier_override": "acme/notes:main",
+	}
+	arguments := run.ArgumentsFor(run.SearchSymbolsTool, params)
+	for key, want := range map[string]any{"query": "router", "k": 10, "repo_identifier_override": "acme/notes:main"} {
+		if !jsonEqual(arguments[key], want) {
+			t.Errorf("search_symbols[%s]: got %#v, want %#v", key, arguments[key], want)
+		}
+	}
+	if _, leaked := arguments["symbol_type"]; leaked {
+		t.Error("search_symbols forwards a filter the direct tool does not take")
+	}
+	if _, leaked := arguments["page_key"]; leaked {
+		t.Error("search_symbols carries read_wiki_page's arguments")
 	}
 }

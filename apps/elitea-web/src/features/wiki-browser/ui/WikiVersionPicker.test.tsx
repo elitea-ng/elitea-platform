@@ -17,11 +17,11 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const NEW: WikiVersionOption = { id: 'v2', wiki: { wiki_id: 'w' }, label: 'Dec 16, 14:02 · 1a2b3c4d', latest: true };
 const OLD: WikiVersionOption = { id: 'v1', wiki: { wiki_id: 'w' }, label: 'Dec 15, 09:05 · aaaaaaaa', latest: false };
 
-function show(options: readonly WikiVersionOption[], selectedId: string | undefined) {
+function show(options: readonly WikiVersionOption[], selectedId: string | undefined, onCompare?: () => void) {
   const onSelect = vi.fn<(option: WikiVersionOption) => void>();
   render(
     <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-      <WikiVersionPicker options={options} selectedId={selectedId} onSelect={onSelect} />
+      <WikiVersionPicker options={options} selectedId={selectedId} onSelect={onSelect} onCompare={onCompare} />
     </ThemeProvider>,
   );
   return onSelect;
@@ -64,5 +64,23 @@ describe('WikiVersionPicker', () => {
     expect(screen.getAllByTestId('wiki-version-option')).toHaveLength(1);
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('wiki-version-option')).toBeNull();
+  });
+
+  it('offers "Compare with…" when there is a second version, and hands it over (issue 3994 L2)', async () => {
+    const user = userEvent.setup();
+    const onCompare = vi.fn();
+    const onSelect = show([NEW, OLD], 'v2', onCompare);
+    await user.click(screen.getByTestId('wiki-version-picker'));
+    await user.click(screen.getByTestId('wiki-version-compare'));
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('wiki-version-compare')).toBeNull();
+  });
+
+  it('offers no comparison with one version, or without a handler', async () => {
+    const user = userEvent.setup();
+    show([NEW], 'v2', vi.fn());
+    await user.click(screen.getByTestId('wiki-version-picker'));
+    expect(screen.queryByTestId('wiki-version-compare')).toBeNull();
   });
 });

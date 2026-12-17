@@ -184,12 +184,13 @@ func FixtureTools(step time.Duration) map[string]Tool {
 		}
 	}
 	return map[string]Tool{
-		"generate_wiki":  paced("generate_wiki", fixtureGenerateWiki),
-		"ask":            paced("ask", fixtureAsk),
-		"deep_research":  paced("deep_research", fixtureDeepResearch),
-		ResolveWikiTool:  paced(ResolveWikiTool, fixtureResolveWiki),
-		SearchWikiTool:   paced(SearchWikiTool, fixtureSearchWiki),
-		ReadWikiPageTool: paced(ReadWikiPageTool, fixtureReadWikiPage),
+		"generate_wiki":   paced("generate_wiki", fixtureGenerateWiki),
+		"ask":             paced("ask", fixtureAsk),
+		"deep_research":   paced("deep_research", fixtureDeepResearch),
+		ResolveWikiTool:   paced(ResolveWikiTool, fixtureResolveWiki),
+		SearchWikiTool:    paced(SearchWikiTool, fixtureSearchWiki),
+		ReadWikiPageTool:  paced(ReadWikiPageTool, fixtureReadWikiPage),
+		SearchSymbolsTool: paced(SearchSymbolsTool, fixtureSearchSymbols),
 	}
 }
 
@@ -204,6 +205,16 @@ func fixtureSearchWiki(arguments map[string]any) map[string]any {
 		"success":     true,
 		"object_type": "message",
 		"data":        "Found 1 wiki sections for: " + str(arguments["query"]) + "\n\n1. " + marker + " \u2014 Getting started (score 1.0000)\n   Fixture section.",
+	}
+}
+
+// fixtureSearchSymbols is the fixture's one symbol (issue #3994 L4); the
+// engine's fixture answers the same text.
+func fixtureSearchSymbols(arguments map[string]any) map[string]any {
+	return map[string]any{
+		"success":     true,
+		"object_type": "message",
+		"data":        "Found 1 symbols for: " + str(arguments["query"]) + "\n\n1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u2014 Wires every route.",
 	}
 }
 

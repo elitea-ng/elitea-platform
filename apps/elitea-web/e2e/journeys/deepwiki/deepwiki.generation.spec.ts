@@ -31,6 +31,7 @@ import {
   openDeepWiki,
   pickHeaderMenu,
   readObject,
+  openAdvancedJson,
   replaceEditorText,
   stopGeneration,
   treePage,
@@ -88,6 +89,8 @@ test.describe('DeepWiki generation', () => {
     await openDeepWiki(page, TOOLKIT_PATH);
     await pickHeaderMenu(page, 'wiki-settings-toggle');
     await expect(page.getByTestId('wiki-settings-panel')).toBeVisible();
+    // The raw editor sits under the form, in "Advanced JSON" (issue 3994 L8).
+    await openAdvancedJson(page);
 
     // The refusal names the FIELD, not the document: a draft with no repository
     // is reported as it is typed, and Save is disabled until it is fixed — so
@@ -113,6 +116,7 @@ test.describe('DeepWiki generation', () => {
 
     await page.reload({ waitUntil: 'networkidle' });
     await pickHeaderMenu(page, 'wiki-settings-toggle');
+    await openAdvancedJson(page);
     await expect(page.locator('.cm-content').last()).toContainText('"planner_type": "cluster"');
   });
 

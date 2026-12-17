@@ -1,6 +1,8 @@
 /**
  * The palette's result list (issue 3988): pages, then content hits with their
- * heading path and a marked snippet, then the hand-off to Ask.
+ * heading path and a marked snippet, then what the server found (issue 3994
+ * L3/L4: index sections and code symbols, each group labelled), then the
+ * hand-off to Ask.
  *
  * NATIVE ELEMENTS: a list of buttons, so every row is reachable and named
  * without ARIA roles. The arrow keys move a highlight from the search field
@@ -20,6 +22,7 @@ import { t } from '@/shared/i18n';
 
 import type { SearchRow } from '../lib/searchRows';
 import type { SnippetPart } from '../lib/snippet';
+import { ServerRowBody, SymbolRowBody } from './RemoteRowBody';
 
 export interface SearchResultsProps {
   readonly rows: readonly SearchRow[];
@@ -29,6 +32,8 @@ export interface SearchResultsProps {
   readonly scopeTitle: string | null;
   readonly onHover: (index: number) => void;
   readonly onChoose: (row: SearchRow) => void;
+  /** How long the server's last answer took, for the group label's data attribute (issue 3994 L3). */
+  readonly latencyMs?: number | undefined;
 }
 
 const listSx: SxProps<Theme> = {
@@ -100,6 +105,8 @@ function RowBody({ row, query, scopeTitle }: { readonly row: SearchRow; readonly
       </>
     );
   }
+  if (row.kind === 'server') return <ServerRowBody hit={row.hit} pageTitle={row.pageTitle} />;
+  if (row.kind === 'symbol') return <SymbolRowBody hit={row.hit} />;
   if (row.kind === 'content') {
     const path = [row.hit.pageTitle, ...row.hit.path].join(' › ');
     return (
@@ -126,20 +133,55 @@ function RowBody({ row, query, scopeTitle }: { readonly row: SearchRow; readonly
   );
 }
 
-const TEST_IDS = { page: 'wiki-search-page-result', content: 'wiki-search-content-result', ask: 'wiki-search-ask' } as const;
+const TEST_IDS = {
+  page: 'wiki-search-page-result',
+  content: 'wiki-search-content-result',
+  server: 'wiki-search-server-result',
+  symbol: 'wiki-search-symbol-result',
+  ask: 'wiki-search-ask',
+} as const;
+
+const GROUPS: readonly (readonly [SearchRow['kind'], () => string])[] = [
+  ['page', () => t('deepwiki.search.pages', 'Pages')],
+  ['content', () => t('deepwiki.search.content', 'In content')],
+  ['server', () => t('deepwiki.search.server', 'From the search index')],
+  ['symbol', () => t('deepwiki.search.symbols', 'Symbols')],
+];
 
 /** Each group's first row index, so its label is rendered above it. */
-function groupStarts(rows: readonly SearchRow[]): Map<number, string> {
-  const starts = new Map<number, string>();
-  const first = (kind: SearchRow['kind']) => rows.findIndex((row) => row.kind === kind);
-  const pages = first('page');
-  const content = first('content');
-  if (pages >= 0) starts.set(pages, t('deepwiki.search.pages', 'Pages'));
-  if (content >= 0) starts.set(content, t('deepwiki.search.content', 'In content'));
+function groupStarts(rows: readonly SearchRow[]): Map<number, { readonly kind: SearchRow['kind']; readonly label: string }> {
+  const starts = new Map<number, { readonly kind: SearchRow['kind']; readonly label: string }>();
+  for (const [kind, label] of GROUPS) {
+    const first = rows.findIndex((row) => row.kind === kind);
+    if (first >= 0) starts.set(first, { kind, label: label() });
+  }
   return starts;
 }
 
-export function SearchResults({ rows, active, query, scopeTitle, onHover, onChoose }: SearchResultsProps) {
+/** A group's label above its first row; a server group carries how long the server took to answer. */
+function GroupLabel({
+  group,
+  latencyMs,
+}: {
+  readonly group: { readonly kind: SearchRow['kind']; readonly label: string } | undefined;
+  readonly latencyMs: number | undefined;
+}): React.JSX.Element | null {
+  if (group === undefined) return null;
+  const timed = (group.kind === 'server' || group.kind === 'symbol') && latencyMs !== undefined;
+  return (
+    <Typography
+      variant="labelSmall"
+      component="div"
+      sx={groupSx}
+      data-testid={`wiki-search-group-${group.kind}`}
+      {...(timed ? { 'data-latency-ms': String(latencyMs) } : {})}
+    >
+      {group.label}
+    </Typography>
+  );
+}
+
+export function SearchResults({ rows, active, query, scopeTitle, onHover, onChoose, latencyMs }: SearchResultsProps) {
   const starts = groupStarts(rows);
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -151,11 +193,7 @@ export function SearchResults({ rows, active, query, scopeTitle, onHover, onChoo
     <Box component="ul" ref={listRef} aria-label={t('deepwiki.search.results', 'Search results')} sx={listSx} data-testid="wiki-search-results">
       {rows.map((row, index) => (
         <Box component="li" key={rowKey(row, index)}>
-          {starts.has(index) ? (
-            <Typography variant="labelSmall" component="div" sx={groupSx}>
-              {starts.get(index)}
-            </Typography>
-          ) : null}
+          <GroupLabel group={starts.get(index)} latencyMs={latencyMs} />
           <ButtonBase
             aria-current={index === active ? 'true' : undefined}
             data-testid={TEST_IDS[row.kind]}
@@ -182,5 +220,7 @@ export function SearchResults({ rows, active, query, scopeTitle, onHover, onChoo
 function rowKey(row: SearchRow, index: number): string {
   if (row.kind === 'page') return `page:${row.page.id}`;
   if (row.kind === 'content') return `content:${row.hit.pageId}#${row.hit.slug ?? ''}:${String(index)}`;
+  if (row.kind === 'server') return `server:${row.hit.pageId}#${row.hit.slug ?? ''}`;
+  if (row.kind === 'symbol') return `symbol:${row.hit.marker}:${row.hit.name}:${String(index)}`;
   return 'ask';
 }

@@ -67,15 +67,22 @@ use store::{IndexStore, PgIndex};
 use summarize::Policy;
 
 /// The tools this module serves. `search_wiki` and `read_wiki_page` are
-/// also tools of the `wikis_query` toolkit (issue #3991): called directly,
-/// without a model, over the wiki's section index.
-pub const QUERY_TOOLS: [&str; 5] = [
+/// also tools of the `wikis_query` toolkit (issue #3991), and so is
+/// `search_symbols` (issue #3994 L4): called directly, without a model,
+/// over the wiki's index.
+pub const QUERY_TOOLS: [&str; 6] = [
     "ask",
     "deep_research",
     "resolve_wiki",
     "search_wiki",
     "read_wiki_page",
+    "search_symbols",
 ];
+
+/// The `wikis_query` tools run directly ([`run_wiki_tool`]). Not
+/// [`wiki_tools::WIKI_TOOLS`]: that list is the wiki tools of the agents'
+/// index check, and `search_symbols` is an agent tool of its own.
+pub const DIRECT_TOOLS: [&str; 3] = ["search_wiki", "read_wiki_page", "search_symbols"];
 
 /// `DEEPWIKI_ASK_MAX_ITERATIONS`' default (Python's).
 pub const ASK_MAX_TOOL_CALLS: usize = 8;
@@ -711,7 +718,7 @@ pub async fn run_tool(
     if tool == "resolve_wiki" {
         return resolve::resolve_wiki(arguments, &deps.transport, context).await;
     }
-    if wiki_tools::WIKI_TOOLS.contains(&tool) {
+    if DIRECT_TOOLS.contains(&tool) {
         return run_wiki_tool(tool, arguments, deps, context).await;
     }
     let mode = match tool {
@@ -823,8 +830,8 @@ async fn wiki_embedder(
     ))
 }
 
-/// `search_wiki` / `read_wiki_page` called directly (the `wikis_query`
-/// toolkit): the wiki named as `ask` names it, in the caller's project, the
+/// `search_wiki` / `read_wiki_page` / `search_symbols` called directly (the
+/// `wikis_query` toolkit): the wiki named as `ask` names it, in the caller's project, the
 /// arguments validated as the agents' are. The result is
 /// `{"success": true, "object_type": "message", "data": <text>}`, the text
 /// the agents read; `search_wiki` adds `results`, the hits as data.
@@ -844,7 +851,7 @@ pub async fn run_wiki_tool(
         Ok(named) => named,
         Err(result) => return Ok(result),
     };
-    let Some(params) = args::params(tool) else {
+    let Some(params) = args::direct_params(tool) else {
         return Err(EngineError::new(
             ErrorType::Key,
             format!("Unknown tool: {tool}"),
@@ -891,6 +898,12 @@ pub async fn run_wiki_tool(
         stop: &stop,
     };
     context.checkpoint()?;
+    if tool == "search_symbols" {
+        // Symbols need no embedder: the full-text search and the name
+        // fallback of the agents' own tool.
+        let text = tools::direct_symbols_text(&store, call.str("query"), call.int("k")).await?;
+        return Ok(json!({"success": true, "object_type": "message", "data": text}));
+    }
     Ok(if tool == "search_wiki" {
         let query = call.str("query");
         let hits = tools.search(query, call.int("k")).await?;

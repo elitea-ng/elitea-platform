@@ -54,6 +54,7 @@ import { GenerationConfirm, WikiGenerateButton } from './WikiGenerateButton';
 import { WikiGenerationCard } from './WikiGenerationCard';
 import { WikiReaderFrame } from './WikiReaderFrame';
 import { WikiHero, WikiRestricted } from './WikiReaderStates';
+import type { SettingsModelPicker } from './WikiSettingsForm';
 import { WikiWorkspaceHeader } from './WikiWorkspaceHeader';
 import { TreeDrawer, TreeRail, WorkspaceDrawers, type Overlay } from './WikiWorkspaceParts';
 
@@ -70,6 +71,8 @@ export interface WikiWorkspaceProps {
   /** The URL's `?page=…#slug`, when a route owns it. */
   readonly link?: WikiLink | undefined;
   readonly onLinkChange?: WikiLinkChange | undefined;
+  /** The page's chat-model picker for the settings form (issue 3994 L8). */
+  readonly settingsModelPicker?: SettingsModelPicker | undefined;
 }
 
 /**
@@ -282,6 +285,9 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
       activePage: ws.activePage,
       slug: ws.slug,
       openPage: ws.openPage,
+      toolkitId,
+      settings,
+      manifest: ws.open,
     },
     chatTarget === null
       ? undefined
@@ -314,6 +320,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   return (
     <Box sx={pageSx} data-testid="wiki-workspace">
       <WikiWorkspaceHeader
+        projectId={projectId}
         wiki={ws.open}
         tree={ws.tree}
         versions={ws.versions}
@@ -361,6 +368,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
           ui.setEdited({ pageKey, at: new Date() });
         }}
         chatDraft={ui.chatDraft}
+        settingsModelPicker={props.settingsModelPicker}
       />
       <WikiSearchPalette {...search.palette} />
       <GenerationConfirm run={run} />
