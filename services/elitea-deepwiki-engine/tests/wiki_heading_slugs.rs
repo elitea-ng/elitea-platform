@@ -1,6 +1,6 @@
 //! The engine's heading labels and slugs agree with the web reader's
 //! (issue #3991): both suites read
-//! conformance/provider/fixtures/deepwiki/sections/heading_slugs.json, which
+//! `conformance/provider/fixtures/deepwiki/sections/heading_slugs.json`, which
 //! was produced by the web implementation, so a `<wiki_page: page_key#slug>`
 //! citation opens the heading it names.
 
@@ -19,7 +19,7 @@ fn fixture() -> Value {
 fn headings_clean_and_slug_as_the_reader_does() {
     let fixture = fixture();
     let cases = fixture["cases"].as_array().expect("cases");
-    assert!(!cases.is_empty());
+    assert_ne!(cases.len(), 0);
     for case in cases {
         let heading = case["heading"].as_str().expect("heading");
         let label = clean_heading(heading);
