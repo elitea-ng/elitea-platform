@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Este agente publicado foi removido.",
   "chat-participants.warning.reconnect": "para reconectar.",
   "chat-participants.warning.remoteMcpExpired": "Sessão MCP remota expirada.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Sessão MCP remota expirada.",
   "chat-participants.warning.sharepointExpired": "Sessão OAuth do SharePoint expirada.",
   "chat-participants.warning.sharepointExpiredPrefix": "Sessão OAuth do SharePoint expirada.",
   "chat-participants.warning.skippedContainer": "A cadeia de subagentes dele está no limite de aninhamento (3 níveis), então ele é executado aqui apenas como agente ativo — selecione-o para executar.",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "Pesquisar nesta wiki",
   "deepwiki.slots.free": "{{free}} de {{total}} slots de geração livres",
   "deepwiki.generation.pages": "{{done}} de {{total}} páginas",
-  "deepwiki.generation.stopped": "Geração interrompida"
+  "deepwiki.generation.stopped": "Geração interrompida",
+  "mcps.connection.loginFailed": "Não foi possível conectar ao servidor MCP: {{message}}"
 }

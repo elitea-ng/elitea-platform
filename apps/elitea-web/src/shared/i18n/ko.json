@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "게시된 이 에이전트가 제거되었습니다.",
   "chat-participants.warning.reconnect": "하여 다시 연결하세요.",
   "chat-participants.warning.remoteMcpExpired": "원격 MCP 세션이 만료되었습니다.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "원격 MCP 세션이 만료되었습니다. ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth 세션이 만료되었습니다.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth 세션이 만료되었습니다. ",
   "chat-participants.warning.skippedContainer": "하위 에이전트 체인이 중첩 한도(3단계)에 도달하여 여기서는 활성 에이전트로만 실행됩니다. 실행하려면 선택하세요.",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "이 위키 검색",
   "deepwiki.slots.free": "생성 슬롯 {{total}}개 중 {{free}}개 사용 가능",
   "deepwiki.generation.pages": "{{total}}페이지 중 {{done}}페이지",
-  "deepwiki.generation.stopped": "생성이 중지되었습니다"
+  "deepwiki.generation.stopped": "생성이 중지되었습니다",
+  "mcps.connection.loginFailed": "MCP 서버에 연결할 수 없습니다: {{message}}"
 }

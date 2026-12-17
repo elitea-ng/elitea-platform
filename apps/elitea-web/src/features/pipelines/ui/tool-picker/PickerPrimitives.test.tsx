@@ -1,10 +1,11 @@
-import type { ReactElement } from 'react';
+import type { ComponentType, ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import { ThemeProvider } from '@mui/material/styles';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { McpConnectionContext, type McpConnectionProps } from '@/entities/mcp';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 
 import type { PickerItem } from '../../lib/tool-picker/toolPicker.types';
@@ -100,6 +101,32 @@ describe('Tool picker UI primitives', () => {
     await user.click(getByTestId('mcp-status-login'));
     expect(onLoginClick).toHaveBeenCalledTimes(1);
     expect(onParentClick).not.toHaveBeenCalled();
+  });
+
+  // Issue 3961: the server sends no `online` for an MCP; the connection slot decides.
+  it('PickerMcpStatus asks the connection slot when the server sends no online status', () => {
+    const noStatusMcp = { id: 2, type: 'mcp', name: 'NoAuthMCP', settings: { url: 'https://mcp.example.com/mcp' } };
+    const slot = (isConnected: boolean): ComponentType<McpConnectionProps> =>
+      function FakeGate({ children }: McpConnectionProps) {
+        return children({ isConnected, loginAction: <button type="button">Slot log in</button>, logoutAction: null });
+      };
+    const statusUnder = (gate: ComponentType<McpConnectionProps> | null) => (
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <McpConnectionContext.Provider value={gate}>
+          <PickerMcpStatus mcp={noStatusMcp} data-testid="mcp-status" />
+        </McpConnectionContext.Provider>
+      </ThemeProvider>
+    );
+
+    const { queryByTestId, getByRole, rerender } = render(statusUnder(slot(true)));
+    expect(queryByTestId('mcp-status')).not.toBeInTheDocument();
+
+    rerender(statusUnder(slot(false)));
+    expect(queryByTestId('mcp-status')).toBeInTheDocument();
+    expect(getByRole('button', { name: 'Slot log in' })).toBeInTheDocument();
+
+    rerender(statusUnder(null));
+    expect(queryByTestId('mcp-status')).not.toBeInTheDocument();
   });
 
   it('PickerItemRow shows In use pill, selection check, and EL-7085 disabled tooltip', async () => {

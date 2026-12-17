@@ -26,7 +26,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import type { ComponentType } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { McpConnectionContext, type McpConnectionProps } from '@/entities/mcp';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -233,5 +236,71 @@ describe('Participants — a toolkit row with no toolkit_type (issue 3536)', () 
   it('renders the row under MCPs when its meta marks it as one', () => {
     renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: 28, project_id: 19, name: 'qa5-wiki' }, entity_settings: {}, meta: { mcp: true } }]);
     expect(sections()).toEqual(['participants-section-MCPs']);
+  });
+});
+
+/**
+ * Issue 3959: Chat > Participants > MCPs showed only the MCP's name: no
+ * status, no Log in, no Log out. The row now reads the MCP's connection state
+ * from `entities/mcp`'s slot (the app fills it from `features/mcps`).
+ */
+describe('Participants — an MCP row\'s connection state (issue 3959)', () => {
+  const MCP_ROW = {
+    id: 41,
+    entity_name: 'toolkit',
+    entity_meta: { id: 7, project_id: 5, name: 'Context7' },
+    entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.example.com/mcp' },
+    meta: { mcp: true },
+  };
+
+  function gateSaying(isConnected: boolean, seen: { url?: string | undefined; projectId?: unknown } = {}): ComponentType<McpConnectionProps> {
+    return function FakeGate({ mcp, projectId, children }: McpConnectionProps) {
+      seen.url = mcp.settings?.url;
+      seen.projectId = projectId;
+      return children({
+        isConnected,
+        loginAction: isConnected ? null : <button type="button">Fake log in</button>,
+        logoutAction: isConnected ? <button type="button">Fake log out</button> : null,
+      });
+    };
+  }
+
+  function renderMcpRow(gate: ComponentType<McpConnectionProps>): void {
+    configureGeneratedClient({ baseUrl: BASE });
+    server.use(
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '1', name: 'Reader' })),
+      http.get(`${BASE}/elitea_core/tool/prompt_lib/:project/:id`, ({ params }) =>
+        HttpResponse.json({ id: params['id'], name: 'Context7', type: 'mcp', meta: { mcp: true }, settings: { url: 'https://mcp.example.com/mcp' } })),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+          <McpConnectionContext.Provider value={gate}>
+            <ParticipantDetailsProvider participants={[MCP_ROW] as never}>
+              <Participants participants={[MCP_ROW] as never} isMcpVisible />
+            </ParticipantDetailsProvider>
+          </McpConnectionContext.Provider>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('says a not-connected MCP is disconnected, with a Log in link', async () => {
+    const seen: { url?: string | undefined; projectId?: unknown } = {};
+    renderMcpRow(gateSaying(false, seen));
+
+    expect(await screen.findByText(/The Context7 mcp server is disconnected\. Reconnect it to use\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
+    expect(seen.url).toBe('https://mcp.example.com/mcp');
+    expect(seen.projectId).toBe(5);
+  });
+
+  it('shows no warning and no Log in for a connected MCP', async () => {
+    renderMcpRow(gateSaying(true));
+
+    expect(await screen.findByText('Context7')).toBeInTheDocument();
+    // Settled: the details fetch (which names the MCP's URL) has to land before an absence means anything.
+    await waitFor(() => expect(screen.queryByText(/mcp server is disconnected/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Fake log in' })).not.toBeInTheDocument();
   });
 });

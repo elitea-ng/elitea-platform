@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "公開されたこのエージェントは削除されました。",
   "chat-participants.warning.reconnect": "して再接続します。",
   "chat-participants.warning.remoteMcpExpired": "リモート MCP セッションの有効期限が切れました。",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "リモート MCP セッションの有効期限が切れました。 ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth セッションの有効期限が切れました。",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth セッションの有効期限が切れました。 ",
   "chat-participants.warning.skippedContainer": "サブエージェントのチェーンがネストの上限 (3 階層) に達しているため、ここではアクティブなエージェントとしてのみ実行されます。実行するには選択してください。",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "この Wiki を検索",
   "deepwiki.slots.free": "生成スロット {{total}} 個中 {{free}} 個が空いています",
   "deepwiki.generation.pages": "{{done}} / {{total}} ページ",
-  "deepwiki.generation.stopped": "生成を停止しました"
+  "deepwiki.generation.stopped": "生成を停止しました",
+  "mcps.connection.loginFailed": "MCP サーバーに接続できませんでした: {{message}}"
 }
