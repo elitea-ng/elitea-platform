@@ -35,6 +35,8 @@ import { StatusChip } from '@/shared/ui/status-chip';
 
 import { wikiPageOfHref } from '../lib/citationMarkup';
 import { useHeadingAnchors } from '../lib/useHeadingAnchors';
+import { useTermHighlight } from '../lib/useTermHighlight';
+import { anchoredSx, READER_ATTRIBUTE, type ReaderJump } from '../lib/readerJump';
 import { WikiPageReader } from './WikiPageReader';
 
 export interface WikiReaderFrameProps {
@@ -47,6 +49,8 @@ export interface WikiReaderFrameProps {
   readonly onEdit: (pageKey: string, markdown: string) => void;
   /** The page last saved from the editor in this session, and when. */
   readonly edited?: { readonly pageKey: string; readonly at: Date } | undefined;
+  /** A jump from the search palette (issue 3988): flash the heading, highlight the words. */
+  readonly jump?: ReaderJump | undefined;
 }
 
 const topSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1, marginBottom: 1 };
@@ -94,7 +98,10 @@ interface AnchoredReaderProps {
   readonly markdown: string;
   readonly slug: string | null;
   readonly onOpen: WikiReaderFrameProps['onOpen'];
+  readonly jump: ReaderJump | undefined;
 }
+
+const NO_WORDS: readonly string[] = [];
 
 /** A click the browser should keep: another button, or a modifier (new tab, new window, download). */
 function isBrowserClick(event: MouseEvent): boolean {
@@ -136,14 +143,15 @@ function useWikiPageChips(
   }, [ref]);
 }
 
-function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, onOpen }: AnchoredReaderProps) {
+function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, onOpen, jump }: AnchoredReaderProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useHeadingAnchors(ref, pageKey, markdown, slug);
+  useHeadingAnchors(ref, pageKey, markdown, slug, jump?.nonce ?? null);
+  useTermHighlight(ref, jump?.words ?? NO_WORDS, markdown);
   useWikiPageChips(ref, tree, onOpen);
   const pageId = page.id;
   const linkFor = useCallback((heading: string) => wikiLinkUrl(window.location.href, { page: pageId, slug: heading }), [pageId]);
   return (
-    <Box ref={ref}>
+    <Box ref={ref} sx={anchoredSx}>
       <WikiPageReader
         projectId={projectId}
         pageKey={pageKey}
@@ -315,6 +323,7 @@ export function WikiReaderFrame({
   onOpen,
   onEdit,
   edited,
+  jump,
 }: WikiReaderFrameProps): React.JSX.Element {
   const section = sectionTitle(tree, page);
   const crumb = section === '' ? pageTitle(page) : `${section} › ${pageTitle(page)}`;
@@ -323,7 +332,7 @@ export function WikiReaderFrame({
     // Not fetched: the engine wrote no body. The edit action stays, to write one.
     const pageKey = wikiPageObjectKey(wiki.wiki_id ?? '', page.key);
     return (
-      <Box component="article" ref={readerRef} data-testid="wiki-reader" data-page-id={page.id}>
+      <Box component="article" ref={readerRef} {...{ [READER_ATTRIBUTE]: '' }} data-testid="wiki-reader" data-page-id={page.id}>
         <PageTop
           reader={readerRef}
           crumb={crumb}
@@ -338,7 +347,7 @@ export function WikiReaderFrame({
     );
   }
   return (
-    <Box component="article" ref={readerRef} data-testid="wiki-reader" data-page-id={page.id}>
+    <Box component="article" ref={readerRef} {...{ [READER_ATTRIBUTE]: '' }} data-testid="wiki-reader" data-page-id={page.id}>
       <WikiPageView
         projectId={projectId}
         wiki={wiki}
@@ -362,6 +371,7 @@ export function WikiReaderFrame({
               markdown={markdown}
               slug={slug}
               onOpen={onOpen}
+              jump={jump}
             />
           </>
         )}

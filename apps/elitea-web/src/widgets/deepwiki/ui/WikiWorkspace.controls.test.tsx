@@ -246,7 +246,8 @@ describe('WikiWorkspace on a narrow screen', () => {
     // No rail beside the reader; the header has the ☰ button and icon actions.
     expect(screen.queryByRole('tree')).toBeNull();
     expect(screen.getByTestId('wiki-ask')).not.toHaveTextContent('Ask');
-    expect(screen.getByTestId('wiki-generate-toggle')).toHaveAccessibleName('Generate');
+    expect(screen.getByTestId('wiki-generate')).toHaveAccessibleName('Regenerate');
+    expect(screen.getByTestId('wiki-search-open')).toHaveAccessibleName('Search this wiki');
 
     await user.click(screen.getByTestId('wiki-tree-toggle'));
     const drawer = await screen.findByTestId('wiki-tree-drawer');

@@ -17,14 +17,40 @@ DeepWiki generates a searchable, AI-authored wiki from a connected code reposito
 
 The workspace has three parts:
 
-- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one shows that generation: its commit, time, page list and page text. Your choice is remembered for the toolkit. **Ask** opens the wiki chat, **Generate** shows the generation panel, and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
-- **Page tree.** On the left: **Overview** first, then each section with its pages, by title. A page that failed to generate is marked with a warning dot. Type in **Filter pages** to narrow the tree; letters match in order, so `rqfl` finds "Request flow".
+- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one shows that generation: its commit, time, page list and page text. Your choice is remembered for the toolkit. **Search** finds pages and passages (see [Searching a wiki](#searching-a-wiki)), **Ask** opens the wiki chat, **Regenerate** generates the wiki again (see [Generating a wiki](#generating-a-wiki)), and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
+- **Page tree.** On the left: **Overview** first, then each section with its pages, by title. A page that failed to generate is marked with a warning dot. While a generation runs, its progress sits at the foot of the tree. Type in **Filter pages** to narrow the tree; letters match in order, so `rqfl` finds "Request flow".
 - **Reader.** The page, with its section and title above it, and **Previous** and **Next** links below it in tree order.
 - **On this page.** On a screen 1200 px or wider, the page's sections (its second- and third-level headings) are listed on the right, and the section you are reading is highlighted as you scroll. On a narrower screen the same list opens from **On this page** above the page.
 
 **Settings** open in a side panel beside the wiki, so you can keep reading while you change them. On a screen narrower than 900 px the tree moves into a panel you open with the **☰** button in the header.
 
 **Links.** The open page is part of the address (`?page=architecture/router`), and a heading can be added after `#` (`#request-flow`), so you can reload, bookmark or share the exact place. **Copy link** in the **⋮** menu copies the link to the open page. To link to one section, point at its heading and select the link icon beside it.
+
+#### Searching a wiki
+
+Press `⌘K` (`Ctrl+K` on Windows and Linux), or select **Search** in the header, to search the open version of the wiki. In the desktop app, `⌘K` opens this search while a DeepWiki page is open, and the command palette everywhere else (the palette button in the sidebar still opens the palette). Results come in two groups:
+
+- **Pages**: pages whose title (or section) matches what you type, letters in order, as in the page filter.
+- **In content**: passages that contain every word you type, the last one as the start of a word. Each shows where it sits (`Page › Section › Heading`) and the passage, with the words marked. Headings and titles rank first.
+
+Use `↑` `↓` to move and `Enter` to open. A passage opens its page at the heading it sits under: the heading is scrolled into view and briefly highlighted, and the words you searched for are marked in the page. The address then points at that heading, so you can share it.
+
+Where the wiki has a chat, the last row is always **Ask**. Select it, or press `⌘Enter` (`Ctrl+Enter`), to open the wiki chat with your question already typed. When you open the search from inside a page (focus is in the page, or you last clicked in it), the row reads **Ask about** the page, and that page is attached to the question.
+
+The search runs in your browser. The first time you open it for a wiki version it reads that version's pages (**Indexing pages… 12 of 40**); results fill in as pages arrive. Pages that failed to generate are not searched. After you save an edit, the search reads the page again.
+
+#### Generating a wiki
+
+When a toolkit has no wiki yet, the page shows one **Generate wiki** button, with the repository and branch (or the artifact folder) it will read, so you can spot a wrong one before you start. Once a wiki exists, the header button says **Regenerate**, and asks you to confirm first.
+
+The **▾** beside the button holds the generation options:
+
+- **Planner**: **Agentic** or **Clustering**. With **Clustering**, **Skip tests** leaves test files out (on by default).
+- How many generation slots are free, for example **2 of 5 generation slots free**. A slot is one generation running in this deployment; when none is free, the button is disabled and says so.
+
+While a run is in progress the button becomes **Stop generation**. The progress card (at the foot of the page tree, or in place of the empty page for a first generation) shows **Generating**, the current step and the time it has been running. When the generator reports pages, the card also shows how many are written (**12 of 24 pages**) and which pages have been written so far. **Show steps** opens the full step log. A finished run says **Wiki generated** and the wiki reloads; a failed run shows its error and **Retry**; a run you stopped says **Generation stopped**, and nothing of it is kept. **Generate wiki** is back as soon as a first run stops or fails. A run keeps going if you reload the page or leave, and the card picks it up again when you come back.
+
+If the wiki was generated from a source you cannot read, the page says **You can't read this wiki's source** and shows nothing of the wiki.
 
 #### Reading a page
 
@@ -48,6 +74,7 @@ The workspace has three parts:
 | `Enter` | Open the page under focus |
 | `[` `]` | Previous or next page |
 | `e` | Edit the open page |
+| `⌘K` / `Ctrl+K` | Search the wiki |
 
 With a diagram selected (select it or move to it with `Tab`):
 

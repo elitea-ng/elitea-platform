@@ -1,5 +1,5 @@
 /**
- * DWIKI-005 / 006 / 010 / 011 — the journeys that MUTATE toolkit 9002.
+ * DWIKI-005 / 006 / 010 / 011 / 025 — the journeys that MUTATE toolkit 9002.
  *
  * Serial on purpose: generation produces the wiki that delete removes, and
  * settings are saved before the run so the run carries them. Everything on
@@ -26,12 +26,13 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import {
   SEEDED,
   clearWiki,
+  generateButton,
   listKeys,
   openDeepWiki,
-  openGenerationPanel,
   pickHeaderMenu,
   readObject,
   replaceEditorText,
+  stopGeneration,
   treePage,
 } from './helpers';
 
@@ -115,32 +116,37 @@ test.describe('DeepWiki generation', () => {
     await expect(page.locator('.cm-content').last()).toContainText('"planner_type": "cluster"');
   });
 
-  test('DWIKI-005: generation streams progress and can be stopped', async ({ page }) => {
+  test('DWIKI-005: generation from the empty-state hero streams progress and can be stopped', async ({ page }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
-    await openGenerationPanel(page);
-    await page.getByTestId('wiki-generate').click();
-    // No wiki exists for 9002 (beforeAll), so there is no "regenerate?" confirm.
-    await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
-      timeout: 20_000,
-    });
-    // The provider's progress events reach the log verbatim.
+    // No wiki exists for 9002 (beforeAll): the hero holds the ONE Generate,
+    // names what it will read, and there is no "regenerate?" confirm.
+    const hero = page.getByTestId('wiki-hero');
+    await expect(hero).toHaveAttribute('data-state', 'empty', { timeout: 20_000 });
+    await expect(hero.getByTestId('wiki-hero-source')).toContainText(SEEDED.mutable.repository);
+    await expect(page.getByTestId('wiki-generate')).toHaveCount(1);
+    await (await generateButton(page)).click();
+
+    // The hero turns into the first run's progress, not an empty page.
+    await expect(hero).toHaveAttribute('data-state', 'generating', { timeout: 20_000 });
+    await expect(hero.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running');
+    await expect(hero.getByTestId('wiki-generation-headline')).toContainText('Generating');
+    // The provider's progress events reach the step log verbatim (collapsed until asked).
     await expect(page.getByTestId('wiki-generation-log')).toContainText('Cloning the repository', { timeout: 20_000 });
 
-    await page.getByTestId('wiki-generate-stop').click();
-    // Stopped: the run leaves `running`, the Stop control goes away, and
-    // nothing landed — a cancelled run must not half-write a wiki.
-    await expect(page.getByTestId('wiki-generation-status')).not.toHaveAttribute('data-status', 'running', {
-      timeout: 20_000,
-    });
-    await expect(page.getByTestId('wiki-generate-stop')).toHaveCount(0);
+    // Stopped: the run leaves `running`, the Stop control goes away, Generate
+    // is back, and nothing landed — a cancelled run must not half-write a wiki.
+    await stopGeneration(page);
+    // The hero is back to its empty state, with Generate to start again, and
+    // the card says the run was stopped (the cancel is not a failure).
+    await expect(hero).toHaveAttribute('data-state', 'empty');
+    await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'stopped');
     await expect(page.getByTestId('wiki-generate')).toBeVisible();
     expect(await listKeys(page, SEEDED.mutable.wikiId)).toEqual([]);
   });
 
   test('DWIKI-006: generation state survives a page reload', async ({ page }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
-    await openGenerationPanel(page);
-    await page.getByTestId('wiki-generate').click();
+    await (await generateButton(page)).click();
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
       timeout: 20_000,
     });
@@ -151,15 +157,13 @@ test.describe('DeepWiki generation', () => {
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
       timeout: 20_000,
     });
-    await expect(page.getByTestId('wiki-generate-stop')).toBeVisible();
-    await page.getByTestId('wiki-generate-stop').click();
-    await expect(page.getByTestId('wiki-generate-stop')).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId('wiki-generation-stop')).toBeVisible();
+    await stopGeneration(page);
   });
 
   test('DWIKI-005b: a completed generation LANDS in the bucket and the browser reads it', async ({ page }) => {
     await openDeepWiki(page, TOOLKIT_PATH);
-    await openGenerationPanel(page);
-    await page.getByTestId('wiki-generate').click();
+    await (await generateButton(page)).click();
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'completed', {
       timeout: GENERATION_TIMEOUT,
     });
@@ -183,6 +187,43 @@ test.describe('DeepWiki generation', () => {
     await expect(page.getByText('e2e-generated wiki')).toBeVisible({ timeout: 20_000 });
     await treePage(page, 'overview/getting-started').click();
     await expect(page.getByTestId('wiki-page-content').locator('h1')).toHaveText('Getting started');
+  });
+
+  test('DWIKI-025: a regenerate runs at the foot of the page tree while the wiki stays readable', async ({ page }) => {
+    await openDeepWiki(page, TOOLKIT_PATH);
+    await expect(page.getByText('e2e-generated wiki')).toBeVisible({ timeout: 20_000 });
+
+    // Over a wiki the header's split button says Regenerate; its ▾ holds the
+    // planner, Skip tests and the free slots as a sentence.
+    const regenerate = await generateButton(page);
+    await expect(regenerate).toHaveText('Regenerate');
+    await page.getByTestId('wiki-generate-options').click();
+    const options = page.getByTestId('wiki-generate-popover');
+    await expect(options.getByTestId('wiki-slots')).toHaveText(/^\d+ of \d+ generation slots free$/);
+    await expect(options.getByTestId('wiki-generate-skip-tests')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await regenerate.click();
+    await page.getByTestId('wiki-generate-confirm').click();
+
+    // Progress sits in the tree rail's footer, and the header primary is Stop.
+    const footer = page.getByTestId('wiki-rail-footer');
+    await expect(footer.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
+      timeout: 20_000,
+    });
+    await expect(footer.getByTestId('wiki-generation-headline')).toHaveText(/^Generating · .+ · \d+:\d\d$/, {
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId('wiki-generate-stop')).toBeVisible();
+    // The wiki stays readable while it regenerates.
+    await treePage(page, 'architecture/request-flow').click();
+    await expect(page.getByTestId('wiki-page-content').locator('h1')).toBeVisible();
+
+    await stopGeneration(page);
+    await expect(footer.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'stopped');
+    // A stopped regenerate leaves the previous version in place.
+    await expect(page.getByTestId('wiki-generate')).toHaveText('Regenerate');
+    expect(await listKeys(page, SEEDED.mutable.wikiId)).toContain(`${SEEDED.mutable.wikiId}/wiki_manifest_fixture-1.json`);
   });
 
   test('DWIKI-011: a wiki and its artifacts can be deleted', async ({ page }) => {

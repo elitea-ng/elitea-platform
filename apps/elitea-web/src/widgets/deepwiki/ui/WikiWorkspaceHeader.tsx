@@ -2,18 +2,18 @@
  * The DeepWiki workspace header (issue 3984): the wiki's title, the REAL meta
  * line from the manifest, the version picker, and the actions.
  *
- *   <wiki title>                                   [Ask] [Generate] ⋮
+ *   <wiki title>                     [Search ⌘K] [Ask] [Generate wiki|▾] ⋮
  *   owner/repo · main@1a2b3c4d · Generated 3 hours ago · 24 pages (1 failed)  Version ▾
  *
  * The legacy header was wrong twice: its "Last indexed" was always today, and
- * its "5/5" chip counted free generation slots, not pages. The slots stay in
- * the generation panel, where they mean something.
+ * its "5/5" chip counted free generation slots, not pages. The slots are a
+ * sentence in the Generate button's popover (issue 3989), and nowhere else.
  */
 import { formatDistanceToNow } from 'date-fns';
 
-import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
+import SearchIcon from '@mui/icons-material/Search';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -31,8 +31,10 @@ type VersionOption = ReturnType<typeof versionOptions>[number];
 /** The header's controls. An absent handler hides its control. */
 interface WikiHeaderActions extends WikiHeaderMenuActions {
   readonly onAsk?: (() => void) | undefined;
-  readonly onGenerate?: (() => void) | undefined;
-  readonly generateOpen: boolean;
+  /** Opens the wiki search (issue 3988); ⌘K does the same. */
+  readonly onSearch?: (() => void) | undefined;
+  /** The Generate split button (issue 3989), composed by the workspace. */
+  readonly generate?: React.ReactNode;
   /** Narrow screens: the page tree is a drawer opened from here. */
   readonly onOpenTree?: (() => void) | undefined;
   /** Phones: Ask and Generate as icons. */
@@ -101,21 +103,17 @@ function AskAction({ onAsk, compact }: Pick<WikiHeaderActions, 'onAsk' | 'compac
   );
 }
 
-function GenerateAction({
-  onGenerate,
-  generateOpen,
-  compact,
-}: Pick<WikiHeaderActions, 'onGenerate' | 'generateOpen' | 'compact'>): React.JSX.Element | null {
-  if (onGenerate === undefined) return null;
-  const label = t('deepwiki.header.generate', 'Generate');
-  const common = { onClick: onGenerate, 'aria-expanded': generateOpen, 'data-testid': 'wiki-generate-toggle' };
+function SearchAction({ onSearch, compact }: Pick<WikiHeaderActions, 'onSearch' | 'compact'>): React.JSX.Element | null {
+  if (onSearch === undefined) return null;
+  const label = t('deepwiki.search.title', 'Search this wiki');
+  const common = { 'aria-label': label, 'aria-keyshortcuts': 'Meta+K Control+K', onClick: onSearch, 'data-testid': 'wiki-search-open' };
   return compact ? (
-    <IconButton color="tertiary" aria-label={label} {...common}>
-      <AutoAwesomeOutlinedIcon fontSize="small" />
+    <IconButton color="tertiary" {...common}>
+      <SearchIcon fontSize="small" />
     </IconButton>
   ) : (
-    <BaseBtn variant="tertiary" size="small" {...common}>
-      {label}
+    <BaseBtn variant="tertiary" size="small" startIcon={<SearchIcon fontSize="small" />} {...common}>
+      {t('deepwiki.header.search', 'Search')}
     </BaseBtn>
   );
 }
@@ -160,12 +158,9 @@ export function WikiWorkspaceHeader({
           subtitle={subtitle}
           actions={
             <Box sx={actionsSx}>
+              <SearchAction onSearch={actions.onSearch} compact={actions.compact} />
               <AskAction onAsk={actions.onAsk} compact={actions.compact} />
-              <GenerateAction
-                onGenerate={actions.onGenerate}
-                generateOpen={actions.generateOpen}
-                compact={actions.compact}
-              />
+              {actions.generate}
               <WikiHeaderMenu {...actions} />
             </Box>
           }

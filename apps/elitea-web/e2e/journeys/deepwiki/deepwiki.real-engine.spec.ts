@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import {
   SEEDED,
+  generateButton,
   listKeys,
   openDeepWiki,
   treePage,
-  openGenerationPanel,
   pickHeaderMenu,
   readObject,
   replaceEditorText,
@@ -130,8 +130,7 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
     expect(await listKeys(page, WIKI_ID, KEY_LIMIT)).toEqual([]);
   }
 
-  await openGenerationPanel(page);
-  await page.getByTestId('wiki-generate').click();
+  await (await generateButton(page)).click();
   await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
     timeout: 30_000,
   });
@@ -145,7 +144,8 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
     })
     .not.toMatch(/^(running|queued|pending)$/);
   const status = await page.getByTestId('wiki-generation-status').getAttribute('data-status');
-  const log = await page.getByTestId('wiki-generation-log').innerText();
+  // The step log sits collapsed under "Show steps": read its text, not its rendering.
+  const log = (await page.getByTestId('wiki-generation-log').textContent()) ?? '';
   expect(status, `generation ended in '${status}':\n${log}`).toBe('completed');
   expect(log, 'the host uploaded what the engine produced').toMatch(/Uploaded \d+ wiki objects/);
 
