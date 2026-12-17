@@ -50,11 +50,6 @@ const (
 	SourceTypesEnv            = "ELITEA_INVENTORY_SOURCE_TYPES"
 )
 
-// ExpandedSourcesField is where investigate's sources arrive, expanded, for
-// the engine's own file reads (#3974). The engine reads the same name
-// (services/elitea-inventory-engine/src/files.rs, EXPANDED_SOURCES).
-const ExpandedSourcesField = "expanded_sources"
-
 // ExpandingTools are the three tools whose args_schema names a source toolkit.
 // The other eight read the graph ingestion already built and touch no
 // credential, so they forward unrewritten.
@@ -72,12 +67,12 @@ var ExpandingTools = []string{"run_ingestion", "delta_update", "remove_source_en
 //
 // investigate's grant is also RECORDED with the toolkit's source toolkits
 // (material.GrantRewriteFor), and those sources are EXPANDED into
-// `expanded_sources` (#3974): the engine reads their files itself, on
-// demand, with each source's own credential, for this invocation only, and
-// stores nothing. The recorded grant keeps the older path as a fallback: its
-// agent may call a source's read-only tools through test_tool with that
-// bearer, and material.SourceToolGate admits those calls with the chat-time
-// execute permission rather than tool.patch.
+// `expanded_sources` (#3974, material.ExpandedSourcesField): the engine
+// reads their files itself, on demand, with each source's own credential,
+// for this invocation only, and stores nothing. The recorded grant keeps the
+// older path as a fallback: its agent may call a source's read-only tools
+// through test_tool with that bearer, and material.SourceToolGate admits
+// those calls with the chat-time execute permission rather than tool.patch.
 var GrantTools = []string{"investigate", "smart_normalize_types", "import_graph", "export_graph"}
 
 // SourceKinds is what this facade knows how to project, by toolkit type. The
@@ -142,8 +137,6 @@ func NewSources(
 		OutputField:  "source",
 		Decorate:     mergeSourceConfig,
 		Grants:       grants,
-		// investigate's sources, expanded for the engine's file reads (#3974).
-		ExpandedField: ExpandedSourcesField,
 	}}, nil
 }
 

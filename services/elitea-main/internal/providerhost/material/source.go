@@ -118,9 +118,23 @@ func (e Expander) Expand(
 	if err != nil {
 		return nil, nil, toolkitError(err, sourceID)
 	}
+	source, err = e.expandRow(ctx, project, user, sourceID, sourceRow)
+	return source, ownerSettings, err
+}
+
+// expandRow is Expand from the source's row on: the type check, then the
+// sealed host check, then the decrypt, then the projection. A caller that
+// already read the rows (a recorded grant's sources) expands them without
+// reading them again.
+func (e Expander) expandRow(
+	ctx context.Context, project, user, sourceID int32, sourceRow repos.CurrentToolkit,
+) (map[string]any, error) {
+	if e.Settings == nil {
+		return nil, ErrSourceUnavailable
+	}
 	kind, known := e.Kinds[strings.ToLower(sourceRow.Type)]
 	if !known || !allowed(e.Allowed, sourceRow.Type) {
-		return nil, nil, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%w: toolkit %d is a %q toolkit, which %s does not allow as a source",
 			ErrSourceRefused, sourceID, sourceRow.Type, e.AllowlistEnv)
 	}
@@ -139,20 +153,20 @@ func (e Expander) Expand(
 	}
 	sealed, err := e.Settings.Resolve(ctx, request)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
+		return nil, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
 	}
 	if err := e.Egress.Allow(hostOf(sealed, kind)); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	request.Settings = ObjectOf(sourceRow.Settings)
 	request.Mode = configurationapp.CurrentToolkitSettingsClaimMode
 	claimed, err := e.Settings.Resolve(ctx, request)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
+		return nil, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
 	}
 
-	source = map[string]any{"toolkit_id": sourceID, "type": sourceRow.Type}
+	source := map[string]any{"toolkit_id": sourceID, "type": sourceRow.Type}
 	if sourceRow.Name != nil {
 		source["name"] = *sourceRow.Name
 	}
@@ -160,7 +174,7 @@ func (e Expander) Expand(
 	for key, value := range pick(claimed, kind.Settings) {
 		source[key] = value
 	}
-	return source, ownerSettings, nil
+	return source, nil
 }
 
 // SourceRewriter is the invoke-body rewrite built on one Expander: the client
@@ -191,10 +205,6 @@ type SourceRewriter struct {
 	// Reasoning, when set, adds the model's catalogue reasoning control to
 	// the callback block (SettleReasoning). Nil keeps the block as before.
 	Reasoning ModelReasoning
-	// ExpandedField, when set, is where the recorded tool's rewrite puts
-	// every source of the invoking toolkit, expanded, for the engine's own
-	// file reads (#3974; setExpandedSources). Empty expands none.
-	ExpandedField string
 }
 
 // Rewrite reads the body and returns the one to forward, plus the grant it

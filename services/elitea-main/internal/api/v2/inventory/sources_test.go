@@ -826,6 +826,10 @@ func TestBearerToolsGetTheCallbackBlockWithoutARecord(t *testing.T) {
 			if recorded := grants.snapshot(); len(recorded) != 0 {
 				t.Errorf("%s recorded a source grant: %v", tool, recorded)
 			}
+			// Only investigate's engine reads source files (#3974).
+			if strings.Contains((*bodies)[0], material.ExpandedSourcesField) {
+				t.Errorf("%s was sent expanded sources: %s", tool, (*bodies)[0])
+			}
 		})
 	}
 }
@@ -1136,11 +1140,11 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 	if err := json.Unmarshal([]byte((*bodies)[0]), &forwarded); err != nil {
 		t.Fatalf("the forwarded body is not JSON: %v", err)
 	}
-	if _, ok := forwarded.Parameters[inventory.ExpandedSourcesField]; ok {
+	if _, ok := forwarded.Parameters[material.ExpandedSourcesField]; ok {
 		t.Errorf("the caller's tool-level expanded_sources crossed the hop: %s", (*bodies)[0])
 	}
 	var expanded []map[string]any
-	if err := json.Unmarshal(forwarded.Configuration.Parameters[inventory.ExpandedSourcesField], &expanded); err != nil {
+	if err := json.Unmarshal(forwarded.Configuration.Parameters[material.ExpandedSourcesField], &expanded); err != nil {
 		t.Fatalf("no expanded_sources list: %v (%s)", err, (*bodies)[0])
 	}
 	if len(expanded) != 2 {
