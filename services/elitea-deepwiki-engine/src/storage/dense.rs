@@ -29,6 +29,14 @@
 //!   `sha256:<hex of the node id>` ([`point_key`]); the node id itself is
 //!   always in `metadata_json` (`{"node_id": …}`), which is what a search maps
 //!   back to.
+//! * **wiki sections** (#3991) — the heading sections of the wiki's pages
+//!   ([`crate::wiki::sections`]) are points of the same namespace and
+//!   generation, written by the same build: `chunk_type` [`SECTION_CHUNK_TYPE`],
+//!   `document_key` / `chunk_id` [`point_key`] of `wiki_section:` and the
+//!   section id, and `metadata_json` `{"kind": "wiki_section", "section_id":
+//!   …}`. A node search excludes them (`chunk_type` is not
+//!   [`SECTION_CHUNK_TYPE`]: the node points carry none) and a section search
+//!   reads only them, so no new collection is needed.
 //! * **embedding space** — [`model_slug`] of `wikis.embedding_model` and
 //!   `wikis.embedding_dim`. The slug is the platform's vector-space slug (the
 //!   toolkit indexes' rule, `indexregistry.VectorSpaceSlug` in elitea-main and
@@ -85,6 +93,71 @@ use uuid::Uuid;
 /// (`5669574f-401d-4878-a59e-0c34ecc43970`). Fixed for ever: changing it
 /// orphans every stored vector.
 pub const DEEPWIKI_NAMESPACE: Uuid = Uuid::from_u128(0x5669_574f_401d_4878_a59e_0c34_ecc4_3970);
+
+/// The `chunk_type` of a wiki section's point.
+pub const SECTION_CHUNK_TYPE: &str = "wiki_section";
+
+/// What a point holds: a code-graph node or a wiki page section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointKind {
+    Node,
+    WikiSection,
+}
+
+impl PointKind {
+    /// The point's `document_key` / `chunk_id` for the item `id`. A section
+    /// id is prefixed, so it can never be a node's key.
+    fn key(self, id: &str) -> String {
+        match self {
+            Self::Node => point_key(id),
+            Self::WikiSection => point_key(&format!("wiki_section:{id}")),
+        }
+    }
+
+    fn chunk_type(self) -> &'static str {
+        match self {
+            Self::Node => "",
+            Self::WikiSection => SECTION_CHUNK_TYPE,
+        }
+    }
+
+    fn metadata(self, id: &str) -> String {
+        match self {
+            Self::Node => json!({ "node_id": id }).to_string(),
+            Self::WikiSection => {
+                json!({ "kind": SECTION_CHUNK_TYPE, "section_id": id }).to_string()
+            }
+        }
+    }
+
+    /// The search filter that keeps this kind's points only.
+    fn filter(self) -> pb::Filter {
+        let condition = elitea_vector_index::filter::keyword("chunk_type", SECTION_CHUNK_TYPE);
+        match self {
+            Self::Node => pb::Filter {
+                must_not: vec![condition],
+                ..pb::Filter::default()
+            },
+            Self::WikiSection => pb::Filter {
+                must: vec![condition],
+                ..pb::Filter::default()
+            },
+        }
+    }
+
+    /// The item id a found point's metadata names.
+    fn id_of(self, metadata: &str) -> Option<String> {
+        let field = match self {
+            Self::Node => "node_id",
+            Self::WikiSection => "section_id",
+        };
+        serde_json::from_str::<Value>(metadata)
+            .ok()?
+            .get(field)?
+            .as_str()
+            .map(str::to_owned)
+    }
+}
 
 /// The longest generation elitea-vector accepts.
 const MAX_GENERATION_BYTES: usize = 128;
@@ -408,6 +481,35 @@ impl DenseIndex {
         space: &Space,
         points: &[(&str, &[f32])],
     ) -> Result<u64, DenseError> {
+        self.upsert_kind(key, generation, space, points, PointKind::Node)
+            .await
+    }
+
+    /// Write the vectors of wiki sections (`(section id, vector)`), as
+    /// [`DenseIndex::upsert`] writes nodes.
+    ///
+    /// # Errors
+    ///
+    /// As [`DenseIndex::upsert`].
+    pub async fn upsert_sections(
+        &self,
+        key: &WikiKey,
+        generation: &str,
+        space: &Space,
+        points: &[(&str, &[f32])],
+    ) -> Result<u64, DenseError> {
+        self.upsert_kind(key, generation, space, points, PointKind::WikiSection)
+            .await
+    }
+
+    async fn upsert_kind(
+        &self,
+        key: &WikiKey,
+        generation: &str,
+        space: &Space,
+        points: &[(&str, &[f32])],
+        kind: PointKind,
+    ) -> Result<u64, DenseError> {
         let dimension = space.dimension as usize;
         let mut written = 0;
         for round in points.chunks(UPSERT_ROUND) {
@@ -425,11 +527,12 @@ impl DenseIndex {
                     let points = round
                         .iter()
                         .map(|(node_id, vector)| {
-                            let key = point_key(node_id);
+                            let key = kind.key(node_id);
                             pb::Point {
                                 document_key: key.clone(),
                                 chunk_id: key,
-                                metadata_json: json!({ "node_id": node_id }).to_string(),
+                                chunk_type: kind.chunk_type().to_owned(),
+                                metadata_json: kind.metadata(node_id),
                                 vector: vector.to_vec(),
                                 ..pb::Point::default()
                             }
@@ -445,7 +548,7 @@ impl DenseIndex {
                         .await?
                         .upserted
                 }
-                Backend::Memory(store) => store.upsert(key, generation, space, round)?,
+                Backend::Memory(store) => store.upsert(key, generation, space, round, kind)?,
             };
         }
         Ok(written)
@@ -466,6 +569,37 @@ impl DenseIndex {
         vector: &[f32],
         k: usize,
     ) -> Result<Vec<DenseHit>, DenseError> {
+        self.search_kind(key, generation, space, vector, k, PointKind::Node)
+            .await
+    }
+
+    /// The `k` nearest wiki sections of the wiki's `generation`, as
+    /// [`DenseIndex::search`]; a hit's `node_id` is the section id.
+    ///
+    /// # Errors
+    ///
+    /// As [`DenseIndex::search`].
+    pub async fn search_sections(
+        &self,
+        key: &WikiKey,
+        generation: &str,
+        space: &Space,
+        vector: &[f32],
+        k: usize,
+    ) -> Result<Vec<DenseHit>, DenseError> {
+        self.search_kind(key, generation, space, vector, k, PointKind::WikiSection)
+            .await
+    }
+
+    async fn search_kind(
+        &self,
+        key: &WikiKey,
+        generation: &str,
+        space: &Space,
+        vector: &[f32],
+        k: usize,
+        kind: PointKind,
+    ) -> Result<Vec<DenseHit>, DenseError> {
         if vector.len() != space.dimension as usize {
             return Err(DenseError::invalid(format!(
                 "the question's vector has {} dimensions and the wiki's vectors have {}",
@@ -484,7 +618,7 @@ impl DenseIndex {
                             scope: deepwiki_scope(key, generation),
                             space: space.proto(),
                             vector: vector.to_vec(),
-                            filter: None,
+                            filter: Some(kind.filter()),
                             limit,
                             score_threshold: None,
                         },
@@ -493,14 +627,14 @@ impl DenseIndex {
                 Ok(points
                     .into_iter()
                     .map(|point| DenseHit {
-                        node_id: node_of(&point.metadata_json).unwrap_or(point.chunk_id),
+                        node_id: kind.id_of(&point.metadata_json).unwrap_or(point.chunk_id),
                         score: f64::from(point.score),
                     })
                     .collect())
             }
             Backend::Memory(store) => {
                 store.pass_search_gate().await;
-                store.search(key, generation, space, vector, limit as usize)
+                store.search(key, generation, space, vector, limit as usize, kind)
             }
         }
     }
@@ -565,15 +699,6 @@ impl DenseIndex {
     }
 }
 
-/// The node id a point's metadata names.
-fn node_of(metadata: &str) -> Option<String> {
-    serde_json::from_str::<Value>(metadata)
-        .ok()?
-        .get("node_id")?
-        .as_str()
-        .map(str::to_owned)
-}
-
 /// One point of the in-process store.
 #[derive(Debug, Clone)]
 struct MemoryPoint {
@@ -582,6 +707,7 @@ struct MemoryPoint {
     generation: String,
     space: Space,
     node_id: String,
+    kind: PointKind,
     vector: Vec<f32>,
 }
 
@@ -686,9 +812,29 @@ impl MemoryDense {
                 p.project == key.project_id()
                     && p.namespace == namespace
                     && p.generation == generation
+                    && p.kind == PointKind::Node
                     && p.node_id == node_id
             })
             .map(|p| p.vector.clone())
+    }
+
+    /// The section ids stored for one wiki (every generation), sorted.
+    #[must_use]
+    pub fn sections(&self, key: &WikiKey) -> Vec<String> {
+        let namespace = namespace_id(key);
+        let mut ids: Vec<String> = self
+            .lock()
+            .points
+            .iter()
+            .filter(|p| {
+                p.project == key.project_id()
+                    && p.namespace == namespace
+                    && p.kind == PointKind::WikiSection
+            })
+            .map(|p| p.node_id.clone())
+            .collect();
+        ids.sort();
+        ids
     }
 
     fn enter(
@@ -711,6 +857,7 @@ impl MemoryDense {
         generation: &str,
         space: &Space,
         points: &[(&str, &[f32])],
+        kind: PointKind,
     ) -> Result<u64, DenseError> {
         let mut state = self.enter("upsert")?;
         let namespace = namespace_id(key);
@@ -721,6 +868,7 @@ impl MemoryDense {
                     && p.namespace == namespace
                     && p.generation == generation
                     && p.space == *space
+                    && p.kind == kind
                     && p.node_id == *node_id)
             });
             state.points.push(MemoryPoint {
@@ -729,6 +877,7 @@ impl MemoryDense {
                 generation: generation.to_owned(),
                 space: space.clone(),
                 node_id: (*node_id).to_owned(),
+                kind,
                 vector: vector.to_vec(),
             });
         }
@@ -742,6 +891,7 @@ impl MemoryDense {
         space: &Space,
         vector: &[f32],
         limit: usize,
+        kind: PointKind,
     ) -> Result<Vec<DenseHit>, DenseError> {
         let state = self.enter("search")?;
         let namespace = namespace_id(key);
@@ -753,6 +903,7 @@ impl MemoryDense {
                     && p.namespace == namespace
                     && p.generation == generation
                     && p.space == *space
+                    && p.kind == kind
             })
             .map(|p| DenseHit {
                 node_id: p.node_id.clone(),
@@ -796,7 +947,7 @@ impl MemoryDense {
                 DeleteSelector::WholeNamespace => true,
                 DeleteSelector::Generations(generations) => generations.contains(&p.generation),
                 DeleteSelector::GenerationsExcept(keep) => p.generation != *keep,
-                DeleteSelector::Documents(keys) => keys.contains(&point_key(&p.node_id)),
+                DeleteSelector::Documents(keys) => keys.contains(&p.kind.key(&p.node_id)),
             };
             !(ours && selected)
         });

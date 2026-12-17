@@ -184,10 +184,35 @@ func FixtureTools(step time.Duration) map[string]Tool {
 		}
 	}
 	return map[string]Tool{
-		"generate_wiki": paced("generate_wiki", fixtureGenerateWiki),
-		"ask":           paced("ask", fixtureAsk),
-		"deep_research": paced("deep_research", fixtureDeepResearch),
-		ResolveWikiTool: paced(ResolveWikiTool, fixtureResolveWiki),
+		"generate_wiki":  paced("generate_wiki", fixtureGenerateWiki),
+		"ask":            paced("ask", fixtureAsk),
+		"deep_research":  paced("deep_research", fixtureDeepResearch),
+		ResolveWikiTool:  paced(ResolveWikiTool, fixtureResolveWiki),
+		SearchWikiTool:   paced(SearchWikiTool, fixtureSearchWiki),
+		ReadWikiPageTool: paced(ReadWikiPageTool, fixtureReadWikiPage),
+	}
+}
+
+// fixtureWikiPage is the fixture's one indexed wiki page.
+const fixtureWikiPage = "wiki_pages/overview/getting-started.md"
+
+// fixtureSearchWiki is one hit on the fixture's one page, with the marker
+// an answer cites it by; the engine's fixture runner answers the same.
+func fixtureSearchWiki(arguments map[string]any) map[string]any {
+	marker := "<wiki_page: " + fixtureWikiPage + "#getting-started>"
+	return map[string]any{
+		"success":     true,
+		"object_type": "message",
+		"data":        "Found 1 wiki sections for: " + str(arguments["query"]) + "\n\n1. " + marker + " \u2014 Getting started (score 1.0000)\n   Fixture section.",
+	}
+}
+
+// fixtureReadWikiPage is the fixture's one page.
+func fixtureReadWikiPage(arguments map[string]any) map[string]any {
+	return map[string]any{
+		"success":     true,
+		"object_type": "message",
+		"data":        "## Wiki page <wiki_page: " + str(arguments["page_key"]) + "> \u2014 Getting started\n\n# Getting started\n\nFixture section.\n",
 	}
 }
 

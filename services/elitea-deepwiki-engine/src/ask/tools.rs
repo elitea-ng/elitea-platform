@@ -3,6 +3,9 @@
 //! graph and no FTS5 graph index, a `StorageQueryService` and a
 //! `UnifiedRetriever` over the index.
 //!
+//! Both agents also have the wiki tools of issue #3991, `search_wiki` and
+//! `read_wiki_page` ([`super::wiki_tools`]).
+//!
 //! * `ask` (`DEEPWIKI_PROGRESSIVE_TOOLS` forced on): `search_symbols`,
 //!   `get_relationships_tool`, `get_code`, `search_docs`, `query_graph`,
 //!   `think`;
@@ -31,6 +34,7 @@ use super::pyfmt;
 use super::query::{Filters, QueryService};
 use super::store::IndexStore;
 use super::symbols::{self, DOC_SYMBOL_TYPES};
+use super::wiki_tools::WikiTools;
 use crate::errors::EngineError;
 use crate::runner::StopSignal;
 use std::collections::HashSet;
@@ -38,8 +42,12 @@ use std::collections::HashSet;
 /// `DEEPWIKI_MAX_DOC_RESULTS`' default (see [`super::Limits`]).
 pub const MAX_DOC_RESULTS: usize = 3;
 
-/// The ask tool set, in the order the model is offered it.
+/// The ask tool set, in the order the model is offered it. The two wiki
+/// tools (issue #3991) come first: a question about the wiki is answered
+/// from it.
 pub const ASK_TOOLS: &[&str] = &[
+    "search_wiki",
+    "read_wiki_page",
     "search_symbols",
     "get_relationships_tool",
     "get_code",
@@ -50,6 +58,8 @@ pub const ASK_TOOLS: &[&str] = &[
 
 /// The research codebase tools.
 pub const RESEARCH_TOOLS: &[&str] = &[
+    "search_wiki",
+    "read_wiki_page",
     "search_codebase",
     "get_symbol_relationships",
     "search_graph",
@@ -88,6 +98,14 @@ impl<S: IndexStore> Codebase<'_, S> {
         QueryService { store: self.store }
     }
 
+    fn wiki(&self) -> WikiTools<'_, S> {
+        WikiTools {
+            store: self.store,
+            embedder: self.embedder,
+            stop: self.stop,
+        }
+    }
+
     /// Run one codebase tool with validated arguments. A failure is the
     /// tool's text; only the stop line is an error.
     ///
@@ -117,6 +135,20 @@ impl<S: IndexStore> Codebase<'_, S> {
                 "Relationship analysis failed",
             ),
             "search_graph" => (self.search_graph(args).await, "Graph search failed"),
+            "search_wiki" => (
+                self.wiki()
+                    .run(tool, args)
+                    .await
+                    .map(Option::unwrap_or_default),
+                "Wiki search failed",
+            ),
+            "read_wiki_page" => (
+                self.wiki()
+                    .run(tool, args)
+                    .await
+                    .map(Option::unwrap_or_default),
+                "Reading the wiki page failed",
+            ),
             _ => return Ok(None),
         };
         match outcome {

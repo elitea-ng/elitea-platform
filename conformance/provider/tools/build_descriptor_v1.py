@@ -22,6 +22,11 @@ additionalProperties passthrough, so NO api/v2.yaml edit is needed and none
 is made: this is about what the descriptor ADVERTISES, not about what the
 HTTP schema permits.
 
+TWO TOOLS, ON THE QUERY TOOLKIT (issue #3991). `wikis_query` gains
+`search_wiki` and `read_wiki_page`, appended after its two tools: they read
+the section index a generation publishes, without a model, and name every
+section by the marker an answer cites it with (`<wiki_page: page_key#slug>`).
+
 Generated rather than hand-edited so the diff against legacy-v0 is exactly
 these insertions and nothing else — a hand edit of a 17 KB document cannot
 be reviewed for what it did NOT change.
@@ -115,6 +120,95 @@ NEW_ARGS = _od(
 )
 
 
+#: The toolkit that gains the wiki section tools, and the tools, in order.
+QUERY_TOOLKIT = "wikis_query"
+
+
+def _single_message(name, description, args):
+    return _od(
+        [
+            ("name", name),
+            ("args_schema", args),
+            ("description", description),
+            (
+                "tool_metadata",
+                _od(
+                    [
+                        ("result_composition", "single_object"),
+                        (
+                            "result_objects",
+                            [
+                                _od(
+                                    [
+                                        ("object_type", "message"),
+                                        ("result_target", "response"),
+                                        ("result_encoding", "plain"),
+                                    ]
+                                )
+                            ],
+                        ),
+                    ]
+                ),
+            ),
+            ("tool_result_type", "String"),
+            ("sync_invocation_supported", True),
+            ("async_invocation_supported", True),
+        ]
+    )
+
+
+ADDED_TOOLS = [
+    _single_message(
+        "search_wiki",
+        "Search the referenced wiki's pages, split into heading sections, by "
+        "keywords and meaning. Returns the best sections with a snippet and "
+        "the marker that cites each one (<wiki_page: page_key#slug>). The "
+        "referenced Wikis toolkit must have a wiki already generated.",
+        _od(
+            [
+                ("query", _arg("String", True, "What to look for in the wiki")),
+                (
+                    "k",
+                    _arg(
+                        "Integer",
+                        False,
+                        "Maximum number of sections to return (1 to 20)",
+                        8,
+                    ),
+                ),
+            ]
+        ),
+    ),
+    _single_message(
+        "read_wiki_page",
+        "Read one page of the referenced wiki, or one section of it, as "
+        "markdown (bounded in size). Take the page_key from a search_wiki "
+        "result.",
+        _od(
+            [
+                (
+                    "page_key",
+                    _arg(
+                        "String",
+                        True,
+                        "The page key a search_wiki result named; a marker "
+                        "body (page_key#slug) reads that section",
+                    ),
+                ),
+                (
+                    "section",
+                    _arg(
+                        "String",
+                        False,
+                        "Optional section slug, to read only that section",
+                    ),
+                ),
+            ]
+        ),
+    ),
+]
+
+
 def build() -> str:
     document = json.loads(V0.read_text(encoding="utf-8"), object_pairs_hook=collections.OrderedDict)
     for toolkit in document["provided_toolkits"]:
@@ -124,6 +218,8 @@ def build() -> str:
             schema = tool.setdefault("args_schema", collections.OrderedDict())
             for name, spec in NEW_ARGS.items():
                 schema[name] = spec
+        if toolkit.get("name") == QUERY_TOOLKIT:
+            toolkit["provided_tools"].extend(ADDED_TOOLS)
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 

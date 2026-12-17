@@ -515,9 +515,13 @@ func TestTheEchoApplicationWalksTheSamePath(t *testing.T) {
 // claim is "three arguments on two tools"; anything else that moved — a
 // renamed tool, a dropped toolkit, an altered result_composition — would ship
 // under cover of the same diff.
+//
+// Issue #3991 added two tools to the query toolkit, `search_wiki` and
+// `read_wiki_page`; they are stripped (and required) here the same way.
 func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	added := []string{"chat_history", "context_paths", "context_wiki_version_id"}
 	carrying := map[string]bool{"ask": true, "deep_research": true}
+	addedTools := map[string]bool{"search_wiki": true, "read_wiki_page": true}
 
 	read := func(revision string) map[string]any {
 		var document map[string]any
@@ -535,9 +539,24 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	if len(toolkits) != len(v0["provided_toolkits"].([]any)) {
 		t.Fatalf("legacy-v1 has %d toolkits, legacy-v0 has %d", len(toolkits), len(v0["provided_toolkits"].([]any)))
 	}
-	seen := 0
+	seen, seenTools := 0, 0
 	for _, raw := range toolkits {
-		tools, _ := raw.(map[string]any)["provided_tools"].([]any)
+		toolkit := raw.(map[string]any)
+		tools, _ := toolkit["provided_tools"].([]any)
+		kept := tools[:0]
+		for _, rawTool := range tools {
+			name, _ := rawTool.(map[string]any)["name"].(string)
+			if !addedTools[name] {
+				kept = append(kept, rawTool)
+				continue
+			}
+			if toolkit["name"] != "wikis_query" {
+				t.Fatalf("%s declares %s", toolkit["name"], name)
+			}
+			seenTools++
+		}
+		toolkit["provided_tools"] = kept
+		tools = kept
 		for _, rawTool := range tools {
 			tool := rawTool.(map[string]any)
 			schema, _ := tool["args_schema"].(map[string]any)
@@ -555,6 +574,9 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("legacy-v1 declares none of the new arguments")
+	}
+	if seenTools != len(addedTools) {
+		t.Fatalf("legacy-v1 declares %d of the %d wiki section tools", seenTools, len(addedTools))
 	}
 	stripped, _ := json.Marshal(v1)
 	original, _ := json.Marshal(v0)

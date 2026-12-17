@@ -6,12 +6,15 @@
 // service location the host is configured with written into it.
 //
 // REVISION legacy-v1 adds three arguments to `ask` and `deep_research` and
-// changes nothing else (a test asserts the "nothing else"):
+// two tools to the query toolkit, and changes nothing else (a test asserts
+// the "nothing else"):
 //
 //	context_paths             wiki pages a reader attached to the question
 //	context_wiki_version_id   the version that selection was made in
 //	chat_history              sent on every wiki-chat turn since the port,
 //	                          and never declared by the legacy plugin
+//	search_wiki,              wikis_query's wiki section tools (issue #3991)
+//	read_wiki_page
 //
 // It is generated, not hand-edited: conformance/provider/tools/
 // build_descriptor_v1.py derives it from legacy-v0 and writes both this
@@ -68,9 +71,11 @@ var Toolkits = spi.Toolkits{
 			Tools:   []string{"generate_wiki", "ask", "deep_research"},
 		},
 		{
-			Name:                      "query",
-			Aliases:                   []string{"wikis_query", "deepwiki_query", "DeepwikiQuery", "deepwiki-query"},
-			Tools:                     []string{"ask", "deep_research"},
+			Name:    "query",
+			Aliases: []string{"wikis_query", "deepwiki_query", "DeepwikiQuery", "deepwiki-query"},
+			// search_wiki and read_wiki_page (issue #3991) read the wiki's
+			// section index directly, without a model.
+			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page"},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "deepwiki_query",
 		},

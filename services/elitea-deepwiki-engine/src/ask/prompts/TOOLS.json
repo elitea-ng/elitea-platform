@@ -1,6 +1,55 @@
 {
   "ask": [
     {
+      "name": "search_wiki",
+      "description": "Search the generated wiki of this repository: its pages, split into heading sections. Returns the best sections with a snippet and the marker to cite each one with (<wiki_page: page_key#slug>). Use this FIRST for questions about what the system is, how its parts fit together, architecture, setup or behaviour that the wiki explains; then read the sections you need with read_wiki_page.",
+      "parameters": {
+        "properties": {
+          "k": {
+            "default": 8,
+            "description": "Maximum number of sections to return (default 8, at most 20)",
+            "type": "integer"
+          },
+          "query": {
+            "description": "What to look for in the wiki (a question, a concept or keywords)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_wiki_page",
+      "description": "Read one page of the generated wiki, or one section of it. Give the page_key from a search_wiki result (or a whole marker body, page_key#slug). Returns the page's markdown, bounded in size; read one section when a page is long.",
+      "parameters": {
+        "properties": {
+          "page_key": {
+            "description": "The page key a search_wiki result named (e.g. 'my-wiki/wiki_pages/overview.md')",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional section slug (the part after # in a marker) to read only that section"
+          }
+        },
+        "required": [
+          "page_key"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "search_symbols",
       "description": "Search for code symbols by name or keywords. Returns compact summaries (no source code). This is the primary discovery tool. Use it to find relevant classes, functions,\nand constants, then use get_code to read the ones you need.",
       "parameters": {
@@ -366,6 +415,55 @@
         },
         "required": [
           "todos"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_wiki",
+      "description": "Search the generated wiki of this repository: its pages, split into heading sections. Returns the best sections with a snippet and the marker to cite each one with (<wiki_page: page_key#slug>). Use this FIRST for questions about what the system is, how its parts fit together, architecture, setup or behaviour that the wiki explains; then read the sections you need with read_wiki_page.",
+      "parameters": {
+        "properties": {
+          "k": {
+            "default": 8,
+            "description": "Maximum number of sections to return (default 8, at most 20)",
+            "type": "integer"
+          },
+          "query": {
+            "description": "What to look for in the wiki (a question, a concept or keywords)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_wiki_page",
+      "description": "Read one page of the generated wiki, or one section of it. Give the page_key from a search_wiki result (or a whole marker body, page_key#slug). Returns the page's markdown, bounded in size; read one section when a page is long.",
+      "parameters": {
+        "properties": {
+          "page_key": {
+            "description": "The page key a search_wiki result named (e.g. 'my-wiki/wiki_pages/overview.md')",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional section slug (the part after # in a marker) to read only that section"
+          }
+        },
+        "required": [
+          "page_key"
         ],
         "type": "object"
       }

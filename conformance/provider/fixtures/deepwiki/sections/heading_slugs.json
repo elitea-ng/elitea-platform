@@ -1,0 +1,125 @@
+{
+  "description": "Heading labels and anchor slugs of wiki pages (issue #3991). The web reader (apps/elitea-web/src/entities/wiki/lib/headingSlug.ts, cleanHeading in wikiCitations.ts) and the DeepWiki engine's section index (services/elitea-deepwiki-engine/src/wiki/sections.rs) must agree, so a <wiki_page: page_key#slug> citation opens the heading it names. Both test suites read this file.",
+  "cases": [
+    {
+      "heading": "Overview",
+      "label": "Overview",
+      "slug": "overview"
+    },
+    {
+      "heading": "Getting Started",
+      "label": "Getting Started",
+      "slug": "getting-started"
+    },
+    {
+      "heading": "`Registry` (L24-L81)",
+      "label": "Registry",
+      "slug": "registry"
+    },
+    {
+      "heading": "`Registry` in <code_source: src/registry.py>",
+      "label": "Registry",
+      "slug": "registry"
+    },
+    {
+      "heading": "Storage <code_source: src/store.py:L10-L20>",
+      "label": "Storage",
+      "slug": "storage"
+    },
+    {
+      "heading": "Search from <wiki_page: w/wiki_pages/search.md#ranking>",
+      "label": "Search",
+      "slug": "search"
+    },
+    {
+      "heading": "[Configuration](config.md) options",
+      "label": "Configuration options",
+      "slug": "configuration-options"
+    },
+    {
+      "heading": "**Bold** and `code`",
+      "label": "Bold and code",
+      "slug": "bold-and-code"
+    },
+    {
+      "heading": "Ｆｕｌｌｗｉｄｔｈ　Ｔｅｘｔ",
+      "label": "Ｆｕｌｌｗｉｄｔｈ Ｔｅｘｔ",
+      "slug": "fullwidth-text"
+    },
+    {
+      "heading": "Использование API",
+      "label": "Использование API",
+      "slug": "использование-api"
+    },
+    {
+      "heading": "数据 存储",
+      "label": "数据 存储",
+      "slug": "数据-存储"
+    },
+    {
+      "heading": "Ünïcödé — dashes – here",
+      "label": "Ünïcödé — dashes – here",
+      "slug": "ünïcödé-dashes-here"
+    },
+    {
+      "heading": "snake_case and kebab-case",
+      "label": "snake_case and kebab-case",
+      "slug": "snake-case-and-kebab-case"
+    },
+    {
+      "heading": "What is it?!",
+      "label": "What is it?!",
+      "slug": "what-is-it"
+    },
+    {
+      "heading": "  Trailing colon:  ",
+      "label": "Trailing colon",
+      "slug": "trailing-colon"
+    },
+    {
+      "heading": "!!!",
+      "label": "!!!",
+      "slug": "section"
+    },
+    {
+      "heading": "C++ & C#",
+      "label": "C++ & C#",
+      "slug": "c-c"
+    },
+    {
+      "heading": "v1.2.3 release",
+      "label": "v1.2.3 release",
+      "slug": "v123-release"
+    }
+  ],
+  "pages": [
+    {
+      "labels": [
+        "Usage",
+        "Usage",
+        "Usage",
+        "usage-2"
+      ],
+      "slugs": [
+        "usage",
+        "usage-2",
+        "usage-3",
+        "usage-2-2"
+      ]
+    },
+    {
+      "labels": [
+        "Intro",
+        "!!!",
+        "???",
+        "Section"
+      ],
+      "slugs": [
+        "intro",
+        "section",
+        "section-2",
+        "section-3"
+      ]
+    }
+  ]
+}

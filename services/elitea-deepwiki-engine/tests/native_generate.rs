@@ -623,6 +623,7 @@ async fn a_native_generation_publishes_the_wiki_it_returns() {
         "Phase 2 complete: ",
         "Phase 3 complete: ",
         "Wiki structure planned: ",
+        " wiki sections",
         "Publishing the index for query replicas",
         "Published ",
         "[worker] Done",
@@ -803,7 +804,18 @@ async fn a_native_generation_publishes_the_wiki_it_returns() {
     .await
     .unwrap();
     assert!(active.is_some(), "the publish names its vector generation");
-    assert!(vectors > 0 && vectors <= nodes, "{vectors} vectors");
+    // The pages' heading sections are indexed with the nodes (issue
+    // #3991), each with its vector.
+    let sections = count(
+        &pool,
+        "SELECT count(*) FROM wiki_sections WHERE wiki_id = 'acme--notes-service--main'",
+    )
+    .await;
+    assert!(sections > 0, "the published pages were not indexed");
+    assert!(
+        vectors > sections && vectors <= nodes + sections,
+        "{vectors} vectors, {sections} sections"
+    );
     assert_eq!(
         usize::try_from(vectors).unwrap(),
         gateway.embedded.load(Ordering::SeqCst),
