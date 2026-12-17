@@ -45,8 +45,16 @@ func newRoutingCELEnv() (*cel.Env, error) {
 // set and is not free, while a routing-rule save is on a human-interactive path.
 var routingCELEnv struct {
 	once sync.Once
-	env  *cel.Env
-	err  error
+	// compile serialises Compile on the shared env. cel-go v0.33.4/v0.33.5 is not
+	// safe for concurrent checks on one Env: the checker's lazily built
+	// identifier catalog (checker.Env.Catalog, a sync.Once) is written while a
+	// comprehension in another check clones the env and reads that field
+	// unlocked (cloneWithDecls). go test -race caught it on ci-gateway (PR
+	// #4057). Compiles run on a rule save or a snapshot load, never per request,
+	// so one lock costs nothing that matters.
+	compile sync.Mutex
+	env     *cel.Env
+	err     error
 }
 
 func governanceCELEnv() (*cel.Env, error) {
@@ -187,7 +195,9 @@ func CompileRoutingCEL(expr string) error {
 	if err != nil {
 		return fmt.Errorf("CEL environment unavailable: %w", err)
 	}
+	routingCELEnv.compile.Lock()
 	ast, issues := env.Compile(expr)
+	routingCELEnv.compile.Unlock()
 	if issues != nil && issues.Err() != nil {
 		return fmt.Errorf("CEL compile error: %s", issues.Err())
 	}

@@ -262,6 +262,17 @@ test("ready_for_review reuses a green fast tier of the same head, and ci-gate ac
   assert.equal(await fastTierAlreadyPassed({ token: "t", repo: "o/r", headSha: "abc", runId: 9 }, fetchImpl), 2);
   const none = async (url) => ({ ok: true, json: async () => (url.includes("/workflows/") ? { workflow_runs: [{ id: 1, status: "completed" }] } : { jobs: jobsOf[1] }) });
   assert.equal(await fastTierAlreadyPassed({ token: "t", repo: "o/r", headSha: "abc", runId: 9 }, none), null);
+  // A 128-job run: fast-gate on the fifth page of 30, and one 502 on the way (a page of 100 timed out with 502).
+  const big = [...Array.from({ length: 127 }, (_, i) => ({ name: `job ${i}`, conclusion: "success" })), { name: "fast-gate", conclusion: "success" }];
+  let hiccup = true;
+  const paged = async (url) => {
+    if (url.includes("/workflows/")) return { ok: true, json: async () => ({ workflow_runs: [{ id: 4, status: "completed" }] }) };
+    if (hiccup) return ((hiccup = false), { ok: false, status: 502 });
+    const per = Number(url.match(/per_page=(\d+)/)[1]);
+    const page = Number(url.match(/&page=(\d+)/)[1]);
+    return { ok: true, json: async () => ({ jobs: big.slice((page - 1) * per, page * per) }) };
+  };
+  assert.equal(await fastTierAlreadyPassed({ token: "t", repo: "o/r", headSha: "abc", runId: 9 }, paged, async () => {}), 4);
   const reused = withFastReused({ a: true, b: true, h: true, g: false }, tiers);
   assert.deepEqual(reused, { a: false, b: false, h: true, g: false });
   const n = needs({ a: { result: "skipped" }, b: { result: "skipped" } });
