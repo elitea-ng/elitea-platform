@@ -62,11 +62,13 @@ func TestRustNativeToolTypesMatchTheMaterialiser(t *testing.T) {
 	for toolType := range dispatched {
 		want = append(want, toolType)
 	}
-	got := append([]string(nil), rustNativeToolTypes...)
+	// The native families and the provider bridge's types, each from its one
+	// list in capability.go.
+	got := rustDispatchedToolTypes()
 	sort.Strings(want)
 	sort.Strings(got)
 	require.Equal(t, want, got,
-		"rustNativeToolTypes has drifted from %s. Update the list in capability.go.", path)
+		"rustNativeToolTypes plus ProviderBridgeToolTypes have drifted from %s. Update the list in capability.go.", path)
 }
 
 // The naming trap: the schema title is `kubernetes` and both worker spellings

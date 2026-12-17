@@ -1,16 +1,17 @@
 package toolkits_test
 
 // #3982: the mark on a provider toolkit type is lifted by the worker
-// capability SNAPSHOT alone. The pinned Rust snapshot does not list DeepWiki's
-// and Inventory's agent toolkits, so they are served unavailable; the same
-// snapshot with them added (what the bridge, #3992, will regenerate) serves
-// them available, with no other change.
+// capability SNAPSHOT alone. Since the bridge (#3992) the pinned Rust snapshot
+// lists DeepWiki's `wikis_query` and Inventory's `inventory_search`, so they
+// are served available; `wiki_query` is not bridged and stays marked. The
+// same snapshot without the two types marks them again, with no other change.
 
 import (
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 
@@ -41,8 +42,8 @@ func (providerTypesProjection) ProjectToolkitTypes(context.Context) ([]toolkits.
 	return projected, nil
 }
 
-// snapshotWith is the pinned Rust capability snapshot with extra types listed.
-func snapshotWith(t *testing.T, extra ...string) *runtimecomposition.WorkerToolkitCapability {
+// snapshotWithout is the pinned Rust capability snapshot with types removed.
+func snapshotWithout(t *testing.T, removed ...string) *runtimecomposition.WorkerToolkitCapability {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "runtimecomposition",
 		"current_rust_worker_toolkit_capability_snapshot.json"))
@@ -54,11 +55,12 @@ func snapshotWith(t *testing.T, extra ...string) *runtimecomposition.WorkerToolk
 		t.Fatalf("decode the pinned snapshot: %v", err)
 	}
 	raw, _ := document["supported_tool_types"].([]any)
-	names := make([]string, 0, len(raw)+len(extra))
+	names := make([]string, 0, len(raw))
 	for _, name := range raw {
-		names = append(names, name.(string))
+		if !slices.Contains(removed, name.(string)) {
+			names = append(names, name.(string))
+		}
 	}
-	names = append(names, extra...)
 	sort.Strings(names)
 	document["supported_tool_types"] = names
 	encoded, err := json.Marshal(document)
@@ -86,20 +88,23 @@ func providerTypeUnavailable(t *testing.T, capability *runtimecomposition.Worker
 	return verdicts
 }
 
-func TestPinnedRustSnapshotMarksProviderToolkitsUnavailable(t *testing.T) {
+// bridgedTypes are the provider types the worker runs through the bridge.
+var bridgedTypes = []string{"inventory_search", "wikis_query"}
+
+func TestPinnedRustSnapshotOffersTheBridgedProviderToolkits(t *testing.T) {
 	t.Parallel()
 	for toolkitType, unavailable := range providerTypeUnavailable(t, pinnedWorkerCapability(t, "rust")) {
-		if !unavailable {
-			t.Errorf("%s is offered, but the pinned Rust worker does not run it", toolkitType)
+		if want := !slices.Contains(bridgedTypes, toolkitType); unavailable != want {
+			t.Errorf("%s: unavailable=%v, want %v", toolkitType, unavailable, want)
 		}
 	}
 }
 
-func TestListingAProviderToolkitInTheSnapshotLiftsTheMark(t *testing.T) {
+func TestRemovingAProviderToolkitFromTheSnapshotMarksItAgain(t *testing.T) {
 	t.Parallel()
-	for toolkitType, unavailable := range providerTypeUnavailable(t, snapshotWith(t, bridgedProviderTypes...)) {
-		if unavailable {
-			t.Errorf("%s is still unavailable after the snapshot lists it", toolkitType)
+	for toolkitType, unavailable := range providerTypeUnavailable(t, snapshotWithout(t, bridgedTypes...)) {
+		if !unavailable {
+			t.Errorf("%s is offered, but the snapshot does not list it", toolkitType)
 		}
 	}
 }

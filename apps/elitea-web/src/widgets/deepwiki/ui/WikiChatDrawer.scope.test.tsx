@@ -127,7 +127,7 @@ describe('the docked chat model', () => {
   });
 
   it('sends the chosen model with the question, and shows the picker it was chosen with', async () => {
-    open({ llmModel: 'claude-sonnet', modelPicker: <span>Sonnet</span> });
+    open({ model: { llmModel: 'claude-sonnet', picker: <span>Sonnet</span> } });
     expect(screen.getByTestId('wiki-chat-model')).toHaveTextContent('Sonnet');
     expect(await ask('q')).toMatchObject({ llm_model: 'claude-sonnet', llm_settings: { model_name: 'claude-sonnet' } });
   });

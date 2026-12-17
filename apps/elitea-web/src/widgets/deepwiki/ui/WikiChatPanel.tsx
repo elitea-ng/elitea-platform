@@ -14,6 +14,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import type { WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 
 import type { WikiChatScope } from '../model/chatScope';
@@ -30,6 +31,8 @@ export interface WikiChatPanelProps {
   readonly onClearScope: () => void;
   readonly modelPicker?: React.ReactNode;
   readonly prefill?: WikiChatComposerProps['prefill'];
+  /** The open wiki version: a cited code range links to the code host at its commit (issue 3993). */
+  readonly manifest?: WikiManifest | undefined;
 }
 
 export function WikiChatPanel({
@@ -39,6 +42,7 @@ export function WikiChatPanel({
   onClearScope,
   modelPicker,
   prefill,
+  manifest,
 }: WikiChatPanelProps): React.JSX.Element {
   const { chat, history } = panel;
   // Memoised: the composer is `memo`, and this panel re-renders on every streamed frame.
@@ -66,7 +70,12 @@ export function WikiChatPanel({
           </Typography>
         </Box>
       ) : (
-        <WikiChatMessages messages={chat.state.messages} streamingText={chat.state.streamingText} />
+        <WikiChatMessages
+          messages={chat.state.messages}
+          streamingText={chat.state.streamingText}
+          toolkitId={panel.toolkitId}
+          manifest={manifest}
+        />
       )}
 
       {/* The error is shown ALONGSIDE the failed turn, not instead of it: the

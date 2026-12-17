@@ -19,6 +19,7 @@ import type { Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import useMediaQuery from '@mui/material/useMediaQuery';
 
+import type { WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { ChatDock } from '@/shared/ui/ChatDock';
 
@@ -51,9 +52,13 @@ export interface WikiChatDrawerProps {
   /** What the next question is about; the whole wiki when absent. */
   readonly scope?: WikiChatScope | undefined;
   readonly onClearScope?: (() => void) | undefined;
-  /** The model chosen for the next question; '' (the default) for the toolkit's own. */
-  readonly llmModel?: string | undefined;
-  readonly modelPicker?: React.ReactNode;
+  /**
+   * The model for the next question ('' for the toolkit's own) and the
+   * picker it is chosen with, composed by the page.
+   */
+  readonly model?: { readonly llmModel: string; readonly picker: React.ReactNode } | undefined;
+  /** The open wiki version, so a cited code range links to the code host at its commit (issue 3993). */
+  readonly manifest?: WikiManifest | undefined;
   readonly prefill?: WikiChatComposerProps['prefill'];
   /** Open this conversation on the full-height page; no button without it. */
   readonly onExpand?: ((conversationId: string | undefined) => void) | undefined;
@@ -72,15 +77,15 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
   contextPages,
   scope = WHOLE_WIKI,
   onClearScope = IGNORE,
-  llmModel = '',
-  modelPicker,
+  model,
+  manifest,
   prefill,
   onExpand,
   onDockedWidth,
   newId,
 }: WikiChatDrawerProps) {
   const docked = !useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
-  const panel = useWikiChatPanel({ open, target, scope, llmModel, newId });
+  const panel = useWikiChatPanel({ open, target, scope, llmModel: model?.llmModel ?? '', newId });
   const { history, chat } = panel;
   const expandLabel = t('widgets.deepwiki.chat.expand', 'Open in full height');
 
@@ -129,8 +134,9 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
         contextPages={contextPages ?? EMPTY_PAGES}
         scope={scope}
         onClearScope={onClearScope}
-        modelPicker={modelPicker}
+        modelPicker={model?.picker}
         prefill={prefill}
+        manifest={manifest}
       />
     </ChatDock>
   );

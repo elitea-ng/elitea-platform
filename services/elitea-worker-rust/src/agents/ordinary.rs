@@ -285,9 +285,7 @@ impl OrdinaryNativeAgentAssembler {
             start,
             workspace,
             browser,
-        } = self
-            .prepare_runner_inputs(redeemed, tool_policy, false)
-            .await?;
+        } = Box::pin(self.prepare_runner_inputs(redeemed, tool_policy, false)).await?;
         let assembled = match start {
             AdmittedNativeStart::IdleCompaction(_) => {
                 tracing::Span::current().record("tool_execution_mode", "idle_compaction");
@@ -968,6 +966,14 @@ impl OrdinaryNativeAgentAssembler {
         // tools answer `browser_unavailable`.
         if let Some(host) = browser_host {
             artifact_authority = artifact_authority.with_browser(host.clone());
+        }
+        // The provider bridge (#3992): a DeepWiki or Inventory toolkit runs
+        // through elitea-main as this claim's actor, in its project.
+        if super::provider_bridge::snapshot_carries_provider_family(tool_snapshot)
+            && let Some(host) =
+                super::provider_bridge::provider_tool_host(&self.model_facade, &context)
+        {
+            artifact_authority = artifact_authority.with_provider_tools(host);
         }
         let browser_toolkits: BTreeSet<String> = tool_snapshot
             .iter()
@@ -1926,9 +1932,7 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
             mode,
             sessions,
             ..
-        } = self
-            .prepare_runner_inputs(redeemed, tool_policy, true)
-            .await?;
+        } = Box::pin(self.prepare_runner_inputs(redeemed, tool_policy, true)).await?;
         super::session::assemble_ordinary_native_from_checkpoint(
             model, plan, runtime, mode, sessions,
         )

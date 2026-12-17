@@ -114,6 +114,8 @@ export function useWikiChatPanel({ open, target, scope, llmModel, newId }: WikiC
   }, []);
 
   return {
+    /** The toolkit asked: a cited wiki page opens in it. */
+    toolkitId: target.toolkitId,
     chat,
     history,
     canRegenerate,

@@ -669,6 +669,8 @@ struct ToolState {
     admit_responses: std::collections::HashMap<(String, i64), pb::AdmitDelegatedLaunchResponseV1>,
     skill_files: std::collections::HashMap<(i64, i64, String, String), pb::ReadSkillFileResponseV1>,
     refusal: Option<(u16, Bytes)>,
+    provider_listing: Option<pb::ProviderToolListResponseV1>,
+    provider_result: Option<pb::ProviderToolResultV1>,
     calls: Vec<RecordedCall>,
     hang: bool,
     released: Arc<std::sync::atomic::AtomicUsize>,
@@ -824,6 +826,20 @@ impl FakeInternalTools {
         self
     }
 
+    /// `ListProviderTools` answers `listing` for every toolkit.
+    #[must_use]
+    pub fn with_provider_tools(self, listing: pb::ProviderToolListResponseV1) -> Self {
+        self.state().provider_listing = Some(listing);
+        self
+    }
+
+    /// Every `InvokeProviderTool` streams `admitted`, then `result`.
+    #[must_use]
+    pub fn with_provider_result(self, result: pb::ProviderToolResultV1) -> Self {
+        self.state().provider_result = Some(result);
+        self
+    }
+
     /// Every `tools/call` streams its scripted frames and then never ends;
     /// [`FakeInternalTools::released`] counts the calls the client dropped.
     #[must_use]
@@ -884,6 +900,7 @@ impl FakeInternalTools {
 impl InternalToolService for FakeInternalTools {
     type CallToolStream = FrameStream<pb::InternalToolCallFrameV1>;
     type InvokeToolkitStream = FrameStream<pb::InternalToolInvokeFrameV1>;
+    type InvokeProviderToolStream = FrameStream<pb::ProviderToolInvokeFrameV1>;
 
     async fn list_tools(
         &self,
@@ -1067,6 +1084,65 @@ impl InternalToolService for FakeInternalTools {
         out.truncated = end < resp.content.len();
         out.content = resp.content.slice(start..end);
         Ok(Response::new(out))
+    }
+
+    async fn list_provider_tools(
+        &self,
+        request: Request<pb::ProviderToolListRequestV1>,
+    ) -> Result<Response<pb::ProviderToolListResponseV1>, Status> {
+        let bearer = self.admit(request.metadata())?;
+        let message = request.into_inner();
+        let mut state = self.state();
+        state.calls.push(RecordedCall {
+            bearer,
+            project_id: message.project_id,
+            scope: message.toolkit_id,
+            name: "ListProviderTools".to_owned(),
+            arguments: Bytes::new(),
+        });
+        state
+            .provider_listing
+            .clone()
+            .map(Response::new)
+            .ok_or_else(|| Status::failed_precondition("not a provider toolkit agents may run"))
+    }
+
+    async fn invoke_provider_tool(
+        &self,
+        request: Request<pb::ProviderToolInvokeRequestV1>,
+    ) -> Result<Response<Self::InvokeProviderToolStream>, Status> {
+        use pb::provider_tool_invoke_frame_v1::Frame;
+        let bearer = self.admit(request.metadata())?;
+        let message = request.into_inner();
+        let mut state = self.state();
+        state.calls.push(RecordedCall {
+            bearer,
+            project_id: message.project_id,
+            scope: message.toolkit_id,
+            name: message.tool_name,
+            arguments: message.tool_params_json,
+        });
+        let admitted = pb::ProviderToolInvokeFrameV1 {
+            frame: Some(Frame::Progress(pb::InternalToolProgressV1 {
+                stage: "admitted".to_owned(),
+            })),
+        };
+        let mut frames = vec![admitted];
+        if let Some(result) = state.provider_result.clone() {
+            frames.push(pb::ProviderToolInvokeFrameV1 {
+                frame: Some(Frame::Result(result)),
+            });
+        }
+        let frames = futures_util::stream::iter(frames.into_iter().map(Ok));
+        if !state.hang {
+            return Ok(Response::new(Box::pin(frames)));
+        }
+        let guard = ReleaseGuard(Arc::clone(&state.released));
+        let held = futures_util::stream::pending().map(move |frame| {
+            let _ = &guard;
+            frame
+        });
+        Ok(Response::new(Box::pin(frames.chain(held))))
     }
 }
 

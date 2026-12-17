@@ -59,6 +59,25 @@ service InternalToolService {
   // verified against the turn's frozen manifest_sha256 and actor/project RBAC
   // (never reads mutable head).
   rpc ReadSkillFile(ReadSkillFileRequestV1) returns (ReadSkillFileResponseV1);
+  // ListProviderTools lists the tools of one saved PROVIDER toolkit (a
+  // DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
+  // agent-facing toolkit) as the caller may use them: the toolkit row is read
+  // as the caller in project_id (it must belong to that project), and the
+  // tools and their argument schemas are the type catalogue's for that toolkit
+  // type after the deployment's type policy and guardrails. The worker builds
+  // the agent's tools from this answer (#3992).
+  rpc ListProviderTools(ProviderToolListRequestV1) returns (ProviderToolListResponseV1);
+  // InvokeProviderTool runs one tool of a saved provider toolkit AS THE
+  // CALLER, through the provider's own facade route in process (the route the
+  // web app calls): the facade's authentication, per-project permission,
+  // provider admission, reference expansion, egress checks and callback grant
+  // (minted for project_id, which is what bills the provider's model spend to
+  // the conversation's project). The worker never sees a credential. Progress
+  // frames while the invocation runs, then one result frame. A refusal of the
+  // toolkit read or the invoke is a gRPC status with the
+  // `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
+  // the provider's invocation (#3992).
+  rpc InvokeProviderTool(ProviderToolInvokeRequestV1) returns (stream ProviderToolInvokeFrameV1);
 }
 
 // InternalToolScopeV1 names the MCP endpoint: /app/{project_id}/mcp/{scope}.
@@ -239,4 +258,71 @@ message ReadSkillFileResponseV1 {
   bool eof = 9;
   bool truncated = 10;
   reserved 11 to 15;
+}
+
+message ProviderToolListRequestV1 {
+  // project_id is the conversation's project (the run's), never the agent
+  // owner's: the toolkit must belong to it.
+  int64 project_id = 1;
+  // toolkit_id is the saved toolkit's id.
+  string toolkit_id = 2;
+  reserved 3 to 15;
+}
+
+// ProviderToolV1 is one tool a provider toolkit offers.
+message ProviderToolV1 {
+  string name = 1;
+  string description = 2;
+  // input_schema_json is the tool's arguments as a JSON Schema object.
+  bytes input_schema_json = 3;
+  // read_only is true when the platform knows the tool only reads: the
+  // worker may run it without a confirmation and beside other calls. False
+  // (the default) treats the tool as one that may act.
+  bool read_only = 4;
+  reserved 5 to 15;
+}
+
+message ProviderToolListResponseV1 {
+  // toolkit_type is the saved toolkit's type, e.g. "wikis_query".
+  string toolkit_type = 1;
+  repeated ProviderToolV1 tools = 2;
+  reserved 3 to 15;
+}
+
+message ProviderToolInvokeRequestV1 {
+  // project_id is the conversation's project (the run's), never the agent
+  // owner's: the toolkit must belong to it, and the provider's model spend is
+  // billed to it.
+  int64 project_id = 1;
+  string toolkit_id = 2;
+  string tool_name = 3;
+  // tool_params_json is the JSON object of the tool's arguments; empty is {}.
+  // The toolkit's own settings are read by the platform, never sent.
+  bytes tool_params_json = 4;
+  // request_id labels the call in the platform's logs.
+  string request_id = 5;
+  reserved 6 to 15;
+}
+
+// ProviderToolResultV1 is a finished provider invocation.
+message ProviderToolResultV1 {
+  // ok is false when the provider ended the invocation as failed or stopped;
+  // result is then the provider's failure message.
+  bool ok = 1;
+  // result is the invocation's answer as text (the provider's result string,
+  // read the way the web app reads it). Untrusted content.
+  string result = 2;
+  // truncated is set when result was cut to the platform's bound.
+  bool truncated = 3;
+  string toolkit_id = 4;
+  string toolkit_type = 5;
+  string invocation_id = 6;
+  reserved 7 to 15;
+}
+
+message ProviderToolInvokeFrameV1 {
+  oneof frame {
+    InternalToolProgressV1 progress = 1;
+    ProviderToolResultV1 result = 2;
+  }
 }

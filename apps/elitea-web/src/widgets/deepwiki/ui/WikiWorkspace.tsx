@@ -369,6 +369,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
           prefill: chat.dock.prefill,
           onDockedWidth: chat.dock.onWidth,
           slots: props.chat,
+          manifest: ws.open,
         }}
         editing={ui.editing}
         onCloseEditor={() => {

@@ -8,6 +8,8 @@
 //! * [`internal_tools`]: `elitea.runtime.v1.InternalToolService`, the
 //!   platform's internal MCP tool categories the worker calls. It replaced
 //!   the worker's MCP streamable-HTTP client to `/app/{project}/mcp/{scope}`.
+//!   [`provider_tools`] adds its provider bridge (#3992): the tools of a saved
+//!   provider toolkit, run as the caller through the provider's facade.
 //!
 //! The crate opens no connection. The caller builds the mutual-TLS
 //! [`tonic::transport::Channel`] to the platform listener with its own
@@ -34,6 +36,7 @@ pub mod pb {
 
 pub mod artifacts;
 pub mod internal_tools;
+pub mod provider_tools;
 
 #[cfg(feature = "testing")]
 pub mod testing;

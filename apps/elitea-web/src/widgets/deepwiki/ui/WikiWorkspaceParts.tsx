@@ -6,7 +6,7 @@
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { ToolkitSettings } from '@/entities/wiki';
+import type { ToolkitSettings, WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
@@ -98,6 +98,8 @@ interface DockedChat {
   readonly prefill: WikiChatDrawerProps['prefill'];
   readonly onDockedWidth: (width: number) => void;
   readonly slots: WikiChatSlots | undefined;
+  /** The open wiki version; the chat's code chips link at its commit (issue 3993). */
+  readonly manifest: WikiManifest | undefined;
 }
 
 interface WorkspaceDrawersProps {
@@ -155,8 +157,8 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           onClearScope={chat.onClearScope}
           prefill={chat.prefill}
           onDockedWidth={chat.onDockedWidth}
-          llmModel={chat.slots?.llmModel}
-          modelPicker={chat.slots?.modelPicker}
+          model={chat.slots && { llmModel: chat.slots.llmModel, picker: chat.slots.modelPicker }}
+          manifest={chat.manifest}
           onExpand={chat.slots?.onExpand}
         />
       )}

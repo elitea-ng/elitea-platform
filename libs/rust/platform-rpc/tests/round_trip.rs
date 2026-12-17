@@ -351,3 +351,62 @@ async fn dropping_a_call_cancels_it_on_the_server() {
     }
     panic!("the server kept the dropped call");
 }
+
+#[tokio::test]
+async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
+    use elitea_platform_rpc::pb;
+    use elitea_platform_rpc::provider_tools::InvokeProviderTool;
+    let tools = FakeInternalTools::new("actor")
+        .with_provider_tools(pb::ProviderToolListResponseV1 {
+            toolkit_type: "wikis_query".to_owned(),
+            tools: vec![pb::ProviderToolV1 {
+                name: "ask".to_owned(),
+                description: "Ask the wiki".to_owned(),
+                input_schema_json: Bytes::from_static(br#"{"type":"object"}"#),
+                read_only: true,
+            }],
+        })
+        .with_provider_result(pb::ProviderToolResultV1 {
+            ok: true,
+            result: "an answer".to_owned(),
+            toolkit_id: "41".to_owned(),
+            toolkit_type: "wikis_query".to_owned(),
+            invocation_id: "inv-1".to_owned(),
+            ..pb::ProviderToolResultV1::default()
+        });
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let listing = client
+        .list_provider_tools(&bearer, None, 7, "41")
+        .await
+        .expect("listing");
+    assert_eq!(listing.toolkit_type, "wikis_query");
+    assert_eq!(listing.tools[0].name, "ask");
+    let result = client
+        .invoke_provider_tool(
+            &bearer,
+            None,
+            InvokeProviderTool {
+                project_id: 7,
+                toolkit_id: "41".to_owned(),
+                tool_name: "ask".to_owned(),
+                tool_params: Bytes::from_static(br#"{"question":"q"}"#),
+                request_id: "r-1".to_owned(),
+            },
+        )
+        .await
+        .expect("invoke");
+    assert!(result.ok);
+    assert_eq!(result.result, "an answer");
+    let calls = tools.calls();
+    assert_eq!(calls[1].project_id, 7);
+    assert_eq!(calls[1].scope, "41");
+    assert_eq!(calls[1].bearer, "actor");
+
+    let refusing = FakeInternalTools::new("actor").refusing(403, r#"{"error":"no access"}"#);
+    let client = InternalToolClient::new(serve(None, Some(refusing)));
+    let refused = client
+        .invoke_provider_tool(&bearer, None, InvokeProviderTool::default())
+        .await;
+    assert!(matches!(refused, Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403));
+}

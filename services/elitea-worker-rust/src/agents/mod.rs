@@ -36,6 +36,7 @@ pub(crate) mod ordinary;
 pub(crate) mod output_contract_model;
 pub(crate) mod pipeline;
 pub mod protocol;
+mod provider_bridge;
 mod replay_history;
 pub use elitea_agent_runtime::request;
 pub mod result;

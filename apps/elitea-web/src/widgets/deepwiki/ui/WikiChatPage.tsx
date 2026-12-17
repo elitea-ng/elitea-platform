@@ -29,7 +29,7 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 
-import type { RepositoryIdentity, ToolkitSettings } from '@/entities/wiki';
+import type { RepositoryIdentity, ToolkitSettings, WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
@@ -89,11 +89,13 @@ export interface WikiChatPageProps {
 type ChatProps = Omit<WikiChatPageProps, 'projectId' | 'identity' | 'toolkitId' | 'settings'> & {
   readonly target: WikiChatTarget;
   readonly contextPages: WikiChatAttach['contextPages'];
-  readonly title: string;
+  /** The open wiki version: its title, and the commit a cited code range links at. */
+  readonly manifest: WikiManifest | undefined;
 };
 
-function FullChat({ target, contextPages, title, conversationId, onConversationChange, onDock, llmModel, modelPicker }: ChatProps) {
+function FullChat({ target, contextPages, manifest, conversationId, onConversationChange, onDock, llmModel, modelPicker }: ChatProps) {
   const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up('md'));
+  const title = manifest?.wiki_title || manifest?.wiki_id || '';
   const [scope, setScope] = useState<WikiChatScope>(WHOLE_WIKI);
   const panel = useWikiChatPanel({ open: true, target, scope, llmModel });
   const { history, chat } = panel;
@@ -167,6 +169,7 @@ function FullChat({ target, contextPages, title, conversationId, onConversationC
               setScope(WHOLE_WIKI);
             }}
             modelPicker={modelPicker}
+            manifest={manifest}
           />
         </Box>
       </Box>
@@ -188,7 +191,7 @@ export function WikiChatPage({ projectId, identity, toolkitId, settings, ...chat
       {...chat}
       target={target}
       contextPages={contextPages}
-      title={open?.wiki_title || open?.wiki_id || ''}
+      manifest={open}
     />
   );
 }
