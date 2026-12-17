@@ -236,12 +236,12 @@ function importGrant(hosts) {
 function deadline(options) {
   const seconds = options?.timeoutSeconds ?? 30;
   if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 120) {
-    fail("Preparation deadline is invalid");
+    throw new RangeError("Preparation deadline is invalid");
   }
   const local = performance.now() + seconds * 1000;
   const phase = options?.deadlineMonotonicMs ?? local;
   if (!Number.isFinite(phase) || phase > local) {
-    fail("Preparation phase deadline is invalid");
+    throw new RangeError("Preparation phase deadline is invalid");
   }
   return { expires: phase, signal: options?.signal };
 }
@@ -250,7 +250,13 @@ function remaining(until) {
     throw new DOMException("Preparation cancelled", "AbortError");
   }
   const value = until.expires - performance.now();
-  if (value <= 0) fail("Package preparation deadline exceeded");
+  if (value <= 0) {
+    // A spent budget is a deadline, never a package or dependency failure.
+    throw new DOMException(
+      "Package preparation deadline exceeded",
+      "TimeoutError",
+    );
+  }
   return value;
 }
 async function native(directory, args, until, registries) {

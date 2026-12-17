@@ -9,7 +9,11 @@ import {
   validateEnvelope,
 } from "./native_bundle.mjs";
 import { runJavaScriptPreparation } from "./javascript_preparation_job.mjs";
-import { hydrateJavaScript } from "./javascript_hydration_job.mjs";
+import {
+  hydrateJavaScript,
+  hydrationFailure,
+} from "./javascript_hydration_job.mjs";
+import { verifyJavaScriptCodePackages } from "./prepare_javascript_code.mjs";
 const encoder = new TextEncoder();
 function assert(v) {
   if (!v) throw new Error("Assertion failed");
@@ -21,6 +25,40 @@ async function rejects(fn) {
     return;
   }
   throw new Error("Invalid identity was accepted");
+}
+// A spent phase budget must surface as a deadline, not as a dependency mismatch.
+async function timesOut(fn) {
+  try {
+    await fn();
+  } catch (error) {
+    if (error?.name === "TimeoutError") return;
+    throw error;
+  }
+  throw new Error("Expired hydration deadline was accepted");
+}
+// Changed or unsafe content keeps the generic mismatch error.
+async function mismatches(fn) {
+  try {
+    await fn();
+  } catch (error) {
+    if (
+      error?.message === "Native dependencies differ from the admitted request"
+    ) return;
+    throw error;
+  }
+  throw new Error("Changed native dependencies were accepted");
+}
+// True once hydration has staged an object into its scratch directory.
+function staged(workspace) {
+  for (const entry of Deno.readDirSync(`${workspace}/native-bundle`)) {
+    if (!entry.name.startsWith("hydrate-")) continue;
+    for (
+      const _file of Deno.readDirSync(
+        `${workspace}/native-bundle/${entry.name}`,
+      )
+    ) return true;
+  }
+  return false;
 }
 function job() {
   return {
@@ -219,10 +257,12 @@ Deno.test("hydration rejects traversal and changed object bytes before readiness
       `${workspace}/native-bundle/${METADATA}`,
       canonical(r),
     );
-    await rejects(() =>
+    await mismatches(() =>
       hydrateJavaScript({
         workspace,
         platformCheck: () => true,
+        deadlineMonotonicMs: 1,
+        clock: () => 0,
         verify: () => {
           throw new Error("verify should not see unsafe path");
         },
@@ -310,14 +350,19 @@ Deno.test("hydration staging and both verification passes share one phase deadli
   const workspace = await Deno.makeTempDir();
   try {
     const payload = await hydrationFixture(workspace);
-    const deadline = performance.now() + 1000;
+    // The injected clock keeps the budget independent of runner speed (#4004);
+    // each pass spends part of it, and the second pass still gets the same deadline.
+    const deadline = 1000;
+    let now = 0;
     const seen = [];
     await hydrateJavaScript({
       workspace,
       platformCheck: () => true,
       deadlineMonotonicMs: deadline,
+      clock: () => now,
       verify: (_directory, _digest, options) => {
         seen.push(options.deadlineMonotonicMs);
+        now += 400;
         return payload;
       },
     });
@@ -331,7 +376,7 @@ Deno.test("hydration cannot restart the phase budget after the first verificatio
   try {
     const payload = await hydrationFixture(workspace);
     let calls = 0, now = 100;
-    await rejects(() =>
+    await timesOut(() =>
       hydrateJavaScript({
         workspace,
         platformCheck: () => true,
@@ -350,6 +395,95 @@ Deno.test("hydration cannot restart the phase budget after the first verificatio
     await Deno.remove(workspace, { recursive: true });
   }
 });
+Deno.test("hydration staging past the phase deadline reports a deadline, not a mismatch", async () => {
+  const workspace = await Deno.makeTempDir();
+  try {
+    const payload = await hydrationFixture(workspace);
+    let calls = 0;
+    await timesOut(() =>
+      hydrateJavaScript({
+        workspace,
+        platformCheck: () => true,
+        deadlineMonotonicMs: 200,
+        // A stalled file system: the budget runs out once the first object is staged.
+        clock: () => (staged(workspace) ? 201 : 100),
+        verify: () => {
+          calls++;
+          return payload;
+        },
+      })
+    );
+    assert(calls === 0);
+    await noReady(workspace);
+  } finally {
+    await Deno.remove(workspace, { recursive: true });
+  }
+});
+Deno.test("hydration rejects a missing phase deadline as invalid, not as a mismatch", async () => {
+  const workspace = await Deno.makeTempDir();
+  try {
+    const payload = await hydrationFixture(workspace);
+    let error;
+    try {
+      await hydrateJavaScript({
+        workspace,
+        platformCheck: () => true,
+        deadlineMonotonicMs: Number.NaN,
+        verify: () => payload,
+      });
+    } catch (e) {
+      error = e;
+    }
+    assert(error instanceof RangeError);
+    await noReady(workspace);
+  } finally {
+    await Deno.remove(workspace, { recursive: true });
+  }
+});
+Deno.test("the package verifier reports a spent or invalid phase budget as a deadline", async () => {
+  const directory = await Deno.makeTempDir();
+  try {
+    // A budget already in the past has expired on any runner, fast or slow.
+    await timesOut(() =>
+      verifyJavaScriptCodePackages(directory, "a".repeat(64), {
+        deadlineMonotonicMs: performance.now() - 1,
+      })
+    );
+    let error;
+    try {
+      await verifyJavaScriptCodePackages(directory, "a".repeat(64), {
+        deadlineMonotonicMs: Number.NaN,
+      });
+    } catch (e) {
+      error = e;
+    }
+    assert(error instanceof RangeError);
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
+Deno.test("the hydration helper exits 124 only for a spent phase budget", () => {
+  const deadline = hydrationFailure(
+    new DOMException("Hydration deadline exceeded", "TimeoutError"),
+  );
+  assert(
+    deadline.code === 124 && deadline.line.includes("deadline_exceeded"),
+  );
+  for (
+    const error of [
+      new Error("Native dependencies differ from the admitted request"),
+      new RangeError("Hydration phase deadline is invalid"),
+      new DOMException("Hydration cancelled", "AbortError"),
+      undefined,
+    ]
+  ) {
+    const failure = hydrationFailure(error);
+    assert(
+      failure.code === 1 &&
+        failure.line === '{"error":"native_hydration_failed"}\n',
+    );
+  }
+});
 Deno.test("hydration cancellation stops before the second pass and readiness", async () => {
   const workspace = await Deno.makeTempDir();
   try {
@@ -361,6 +495,8 @@ Deno.test("hydration cancellation stops before the second pass and readiness", a
         workspace,
         platformCheck: () => true,
         signal: controller.signal,
+        deadlineMonotonicMs: 1,
+        clock: () => 0,
         verify: () => {
           calls++;
           controller.abort();
