@@ -409,6 +409,12 @@ fn authoritative_tools(
 /// aligned with elitea-main's `agentexecution.FrozenToolkitUnavailableReasonKey`.
 const UNAVAILABLE_REASON_KEY: &str = "unavailable_reason";
 
+/// Main's reason for a toolkit whose credential was deleted or is not shared
+/// with the person running the turn (#4028): the registered fault code
+/// `toolkit.credential_unavailable` (libs/go/faults/registry/main.json), which
+/// the left-out toolkit also reports as its `reason_code`.
+pub(crate) const CREDENTIAL_UNAVAILABLE_CODE: &str = "toolkit.credential_unavailable";
+
 /// Why Main left a frozen toolkit out of the run.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum FrozenLeftOutReason {
@@ -425,7 +431,7 @@ fn left_out_reason(value: &Value) -> Result<Option<FrozenLeftOutReason>, FrozenT
         .and_then(|tool| tool.get(UNAVAILABLE_REASON_KEY))
     {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(reason)) if reason == "credential_unavailable" => {
+        Some(Value::String(reason)) if reason == CREDENTIAL_UNAVAILABLE_CODE => {
             Ok(Some(FrozenLeftOutReason::CredentialUnavailable))
         }
         Some(_) => Err(invalid_input()),

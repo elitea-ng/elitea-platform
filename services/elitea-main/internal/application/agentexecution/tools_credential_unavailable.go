@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -18,8 +19,10 @@ import (
 const FrozenToolkitUnavailableReasonKey = "unavailable_reason"
 
 // FrozenToolkitCredentialUnavailable is the reason for a toolkit whose saved
-// credential was deleted or is not shared with the person running the turn.
-const FrozenToolkitCredentialUnavailable = "credential_unavailable"
+// credential was deleted or is not shared with the person running the turn:
+// the registered fault code, which the worker also reports as the left-out
+// toolkit's reason_code.
+const FrozenToolkitCredentialUnavailable = string(faults.ToolkitCredentialUnavailable)
 
 // toolkitCredentialUnavailable reports whether a settings-resolution failure
 // means only that the credential the toolkit names cannot be used: every
@@ -89,7 +92,7 @@ func (service *CurrentApplicationToolSnapshotService) unavailableToolkitEntry(
 	}
 	slog.WarnContext(ctx, "agent toolkit credential is unavailable; the toolkit was left out of the turn and is named on its notice",
 		"event", "agent_toolkit_skipped",
-		"reason_code", "toolkit_credential_unavailable",
+		"reason_code", FrozenToolkitCredentialUnavailable,
 		"toolkit_type", toolType,
 		"toolkit_id", toolID,
 		"project_id", request.ProjectID)

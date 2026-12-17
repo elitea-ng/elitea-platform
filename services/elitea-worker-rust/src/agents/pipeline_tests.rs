@@ -5096,7 +5096,7 @@ fn a_node_selecting_a_toolkit_main_left_out_is_admitted() {
             "tools".to_owned(),
             json!([{
                 "id": 91, "type": "gitlab_org", "toolkit_name": "release_repository",
-                "settings": {}, "unavailable_reason": "credential_unavailable"
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"
             }]),
         );
     };

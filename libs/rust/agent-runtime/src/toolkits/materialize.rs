@@ -224,7 +224,7 @@ impl LeftOutReason {
             Self::ToolNotServed => "unsupported_tool_selection",
             Self::ToolBlockedByPolicy => "tool_blocked_by_policy",
             Self::ToolkitNotGovernable => "toolkit_not_governable",
-            Self::CredentialUnavailable => "credential_unavailable",
+            Self::CredentialUnavailable => super::snapshot::CREDENTIAL_UNAVAILABLE_CODE,
         }
     }
 }
@@ -769,7 +769,7 @@ async fn materialize_all(
     for reference in snapshot.left_out() {
         tracing::warn!(
             event = "agent_toolkit_refused",
-            reason_code = "toolkit_credential_unavailable",
+            reason_code = super::snapshot::CREDENTIAL_UNAVAILABLE_CODE,
             toolkit_type = reference.tool_type(),
             toolkit_id = reference.tool_id(),
             "agent toolkit credential is unavailable; the toolkit was left out"
@@ -3127,9 +3127,9 @@ mod materialize_matrix_tests {
         let policy = policy();
         let version = json!({"tools": [
             {"id": 1, "type": "github", "toolkit_name": "qa5-tk14-broken", "name": "qa5-tk14-broken",
-                "settings": {}, "unavailable_reason": "credential_unavailable"},
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"},
             {"id": 2, "type": "mcp_github", "toolkit_name": "gone-mcp",
-                "settings": {}, "unavailable_reason": "credential_unavailable"}
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"}
         ]});
         let frozen =
             FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
@@ -3179,7 +3179,7 @@ mod materialize_matrix_tests {
             materialized
                 .left_out
                 .iter()
-                .all(|toolkit| toolkit.reason_code() == "credential_unavailable")
+                .all(|toolkit| toolkit.reason_code() == "toolkit.credential_unavailable")
         );
 
         let nested = materialize_configured_toolsets_leaving_out_unusable(

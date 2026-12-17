@@ -8,8 +8,8 @@
   `unsupported_agent_execution` ("This agent turn requires the current execution
   path"). The toolkit is frozen into the execution input as a left-out entry:
   its identity and display name, empty `settings`, and
-  `"unavailable_reason": "credential_unavailable"`. Main logs
-  `agent_toolkit_skipped reason_code=toolkit_credential_unavailable`. Every
+  `"unavailable_reason": "toolkit.credential_unavailable"`. Main logs
+  `agent_toolkit_skipped reason_code=toolkit.credential_unavailable`. Every
   other settings failure (a malformed reference, a recursion, a sealed secret)
   still refuses the turn. A governed run (ADR-0039) also still refuses, with
   its named credential-admission reason: that is the decided behaviour, not a
@@ -17,7 +17,7 @@
   toolkits, an agent's own toolkits, nested agents and Regenerate.
 - **elitea-worker-rust (#4028).** The worker never builds a left-out entry. The
   run's `skipped_capabilities` notice and the model's opening notice name it
-  with the new `reason_code: credential_unavailable` and the reason "the
+  with the new `reason_code: toolkit.credential_unavailable` (a registered fault code) and the reason "the
   credential this toolkit uses was deleted or is not shared with you: …". A
   saved pipeline whose LLM node selects such a toolkit runs without it; a
   Toolkit node on it is refused before the run as an unavailable tool. A direct tool run

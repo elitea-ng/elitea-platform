@@ -399,7 +399,12 @@ fn a_toolkit_main_left_out_is_kept_apart_from_the_references_to_build() {
             kind,
             vec![
                 configured_tool(19, "artifact", "files"),
-                left_out_tool(20, "github", "broken", &json!("credential_unavailable")),
+                left_out_tool(
+                    20,
+                    "github",
+                    "broken",
+                    &json!("toolkit.credential_unavailable"),
+                ),
             ],
         );
         let snapshot = FrozenToolSnapshot::from_request(&request).expect("snapshot");
@@ -432,7 +437,12 @@ fn an_unknown_left_out_reason_or_a_left_out_direct_toolkit_fails_closed() {
         };
         assert_eq!(error.code(), FrozenToolSnapshotErrorCode::InvalidInput);
     }
-    let direct = left_out_tool(20, "github", "broken", &json!("credential_unavailable"));
+    let direct = left_out_tool(
+        20,
+        "github",
+        "broken",
+        &json!("toolkit.credential_unavailable"),
+    );
     let Err(error) = FrozenToolSnapshot::from_toolkit(&direct) else {
         panic!("a direct run has nothing to run without its toolkit");
     };

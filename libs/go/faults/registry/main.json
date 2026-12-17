@@ -26,6 +26,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.credential_unavailable",
+      "sentence": "The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.",
+      "action": "Select an available credential in the toolkit, then save it again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "all"
+    },
+    {
       "code": "toolkit.oauth_discovery_failed",
       "sentence": "The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.",
       "action": "Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST.",
