@@ -439,7 +439,10 @@ fn documents_get_the_prose_entity_rules_and_code_does_not() {
 // lines runs past the Python prompts' 200 lines, and its tail was cut.
 #[test]
 fn a_prose_chunk_of_short_lines_is_numbered_whole() {
-    let list: String = (1..=350).map(|n| format!("- item {n}\n")).collect();
+    let list = (1..=350).fold(String::new(), |mut list, n| {
+        let _ = writeln!(list, "- item {n}");
+        list
+    });
     let prompt = entity_prompt(&list, "docs/list.md", "repo");
     assert!(
         prompt.contains(" 350 | - item 350"),
