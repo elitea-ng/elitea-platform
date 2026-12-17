@@ -1486,18 +1486,16 @@ fn parse_max_description_length(value: Option<&Value>) -> usize {
         Some(Value::String(text)) => text.trim().parse::<i64>().ok(),
         Some(_) => None,
     };
-    match parsed {
-        // The SDK's `safe_int` floors a negative to 0, which is "off".
-        Some(value) => usize::try_from(value).unwrap_or(0),
-        None => {
-            tracing::warn!(
-                event = "mcp_max_tool_description_length_ignored",
-                "the MCP toolkit's max_tool_description_length is not a whole \
-                 number; descriptions are not shortened"
-            );
-            0
-        }
+    // The SDK's `safe_int` floors a negative to 0, which is "off".
+    if let Some(value) = parsed {
+        return usize::try_from(value).unwrap_or(0);
     }
+    tracing::warn!(
+        event = "mcp_max_tool_description_length_ignored",
+        "the MCP toolkit's max_tool_description_length is not a whole \
+         number; descriptions are not shortened"
+    );
+    0
 }
 
 /// The agent-facing description under a cap of `max_chars` characters, the
