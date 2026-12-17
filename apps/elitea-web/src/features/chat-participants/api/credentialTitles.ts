@@ -56,22 +56,36 @@ function hasMore(read: number, pageLength: number, total: number | undefined): b
   return pageLength >= CREDENTIAL_PAGE_SIZE;
 }
 
+interface PagedRead {
+  readonly own: readonly CredentialTitleSource[];
+  readonly shared: readonly CredentialTitleSource[];
+  readonly ownMore: boolean;
+  readonly sharedMore: boolean;
+}
+
+function nextRead(read: PagedRead, result: ConfigurationPage): PagedRead {
+  const ownItems = read.ownMore ? (result.items ?? []) : [];
+  const sharedItems = read.sharedMore ? (result.shared?.items ?? []) : [];
+  const own = [...read.own, ...ownItems];
+  const shared = [...read.shared, ...sharedItems];
+  return {
+    own,
+    shared,
+    ownMore: read.ownMore && hasMore(own.length, ownItems.length, result.total),
+    sharedMore: read.sharedMore && hasMore(shared.length, sharedItems.length, result.shared?.total),
+  };
+}
+
+/** Pages are read one after another: each asks from where the last one ended. */
+async function readPages(projectId: string, read: PagedRead, pagesLeft: number, signal?: AbortSignal): Promise<PagedRead> {
+  if (pagesLeft === 0 || !(read.ownMore || read.sharedMore)) return read;
+  const result = await fetchPage(projectId, read.own.length, read.shared.length, signal);
+  return readPages(projectId, nextRead(read, result), pagesLeft - 1, signal);
+}
+
 export async function fetchCredentialTitles(projectId: string, signal?: AbortSignal): Promise<ReadonlySet<string> | null> {
-  const own: CredentialTitleSource[] = [];
-  const shared: CredentialTitleSource[] = [];
-  let ownMore = true;
-  let sharedMore = true;
-  for (let page = 0; page < MAX_CREDENTIAL_PAGES && (ownMore || sharedMore); page += 1) {
-    // eslint-disable-next-line no-await-in-loop -- pages are read in order
-    const result = await fetchPage(projectId, own.length, shared.length, signal);
-    const ownItems = ownMore ? (result.items ?? []) : [];
-    const sharedItems = sharedMore ? (result.shared?.items ?? []) : [];
-    own.push(...ownItems);
-    shared.push(...sharedItems);
-    ownMore = ownMore && hasMore(own.length, ownItems.length, result.total);
-    sharedMore = sharedMore && hasMore(shared.length, sharedItems.length, result.shared?.total);
-  }
+  const read = await readPages(projectId, { own: [], shared: [], ownMore: true, sharedMore: true }, MAX_CREDENTIAL_PAGES, signal);
   // Still more after the cap: no verdict, never a partial one.
-  if (ownMore || sharedMore) return null;
-  return collectCredentialTitles([...own, ...shared]);
+  if (read.ownMore || read.sharedMore) return null;
+  return collectCredentialTitles([...read.own, ...read.shared]);
 }

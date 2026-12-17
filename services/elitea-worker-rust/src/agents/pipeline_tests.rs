@@ -5122,7 +5122,8 @@ fn a_node_selecting_a_toolkit_main_left_out_is_admitted() {
             .expect("a left-out toolkit is a known alias");
     }
 
-    let mut unknown = llm_pipeline_request("other_repository", &["list_branches"], &["list_branches"]);
+    let mut unknown =
+        llm_pipeline_request("other_repository", &["list_branches"], &["list_branches"]);
     left_out(&mut unknown);
     let mut profile = PipelineExecutionProfile::validate(&unknown, false).expect("profile");
     let frozen = super::super::toolkits::FrozenToolSnapshot::from_version_details(

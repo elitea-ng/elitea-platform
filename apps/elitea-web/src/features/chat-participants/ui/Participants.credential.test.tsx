@@ -111,7 +111,7 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
   });
 });
 
-describe('Participants panel — a project with more credentials than one page (#4029 review)', () => {
+describe('Participants panel — a project with more credentials than one page (issue 4029 review)', () => {
   beforeEach(() => {
     configureGeneratedClient({ baseUrl: BASE });
   });
