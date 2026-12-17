@@ -35,10 +35,10 @@ function Harness({ Section }: { readonly Section: ComponentType<MetaSectionProps
 
 describe('agent settings sections', () => {
   it.each([
-    [MemorySettingsSection, 'agent-meta-memory', 'Memory settings', /Without settings the agent has no memory/],
-    [HeartbeatScheduleSection, 'agent-meta-heartbeat', 'Heartbeat schedule', /the heartbeat reads the published release/],
-    [WorkforceControlsSection, 'agent-meta-workforce', 'Capabilities and tool envelope', /^Saved with the version\.$/],
-  ] as const)('%o is a region named by its h3 heading, with its description', (Section, testId, title, description) => {
+    ['Memory settings', MemorySettingsSection, 'agent-meta-memory', /Without settings the agent has no memory/],
+    ['Heartbeat schedule', HeartbeatScheduleSection, 'agent-meta-heartbeat', /the heartbeat reads the published release/],
+    ['Capabilities and tool envelope', WorkforceControlsSection, 'agent-meta-workforce', /^Saved with the version\.$/],
+  ] as const)('%s is a region named by its h3 heading, with its description', (title, Section, testId, description) => {
     renderWithQueryAndTheme(<Harness Section={Section} />);
     const region = screen.getByRole('region', { name: title });
     expect(region).toBe(screen.getByTestId(testId));
