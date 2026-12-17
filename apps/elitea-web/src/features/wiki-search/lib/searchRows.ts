@@ -116,3 +116,12 @@ export function searchKeyAction(event: KeyLike, rows: readonly SearchRow[], acti
       return null;
   }
 }
+
+/** A row's identity across answers: the same row keeps it when rows arrive before it. */
+export function rowKey(row: SearchRow, index: number): string {
+  if (row.kind === 'page') return `page:${row.page.id}`;
+  if (row.kind === 'content') return `content:${row.hit.pageId}#${row.hit.slug ?? ''}:${String(index)}`;
+  if (row.kind === 'server') return `server:${row.hit.pageId}#${row.hit.slug ?? ''}`;
+  if (row.kind === 'symbol') return `symbol:${row.hit.marker}:${row.hit.name}`;
+  return 'ask';
+}

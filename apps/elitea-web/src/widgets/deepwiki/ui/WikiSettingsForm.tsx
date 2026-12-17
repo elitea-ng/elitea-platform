@@ -4,7 +4,7 @@
  * as fields, above the raw JSON ("Advanced JSON") that holds everything else.
  *
  * NO STATE OF ITS OWN. Each field shows the value the settings document holds
- * (`readCommonSettings`) and hands every change back as a new document
+ * (`readCommonSettings`) and hands every change back as a change to the document
  * (`writeCommonSetting`); the panel writes that into the JSON editor, so the
  * two views are one document. While the JSON does not parse there is no
  * document to show, and the fields are disabled until it does.
@@ -14,6 +14,8 @@
  * the page composes it and passes it in (`modelPicker`); without one, the
  * field is a text box.
  */
+import { useMemo } from 'react';
+
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import ToggleButton from '@mui/material/ToggleButton';
@@ -21,7 +23,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 
 import type { ToolkitSettings } from '@/entities/wiki';
-import { readCommonSettings, writeCommonSetting, type PlannerSetting } from '@/features/wiki-settings';
+import { fieldKeys, readCommonSettings, writeCommonSetting, type PlannerSetting } from '@/features/wiki-settings';
 import { t } from '@/shared/i18n';
 import { BaseSwitch } from '@/shared/ui/BaseSwitch';
 import { InputBase } from '@/shared/ui/InputBase';
@@ -36,8 +38,14 @@ export type SettingsModelPicker = (props: {
 export interface WikiSettingsFormProps {
   /** The parsed document; null while the JSON does not parse. */
   readonly settings: ToolkitSettings | null;
-  readonly onChange: (next: ToolkitSettings) => void;
+  /**
+   * A field's change, as a function of the document: the panel applies it to
+   * the editor's LIVE text, which can be a keystroke ahead of `settings`.
+   */
+  readonly onChange: (change: (document: ToolkitSettings) => ToolkitSettings) => void;
   readonly modelPicker?: SettingsModelPicker | undefined;
+  /** The settings the panel opened with: a field emptied and typed again keeps the key it had there. */
+  readonly opened: ToolkitSettings;
 }
 
 const EMPTY: ToolkitSettings = {};
@@ -94,12 +102,13 @@ function PlannerField({ value, disabled, onChange }: { readonly value: PlannerSe
   );
 }
 
-export function WikiSettingsForm({ settings, onChange, modelPicker }: WikiSettingsFormProps): React.JSX.Element {
+export function WikiSettingsForm({ settings, onChange, modelPicker, opened }: WikiSettingsFormProps): React.JSX.Element {
   const disabled = settings === null;
   const document = settings ?? EMPTY;
   const values = readCommonSettings(document);
+  const keys = useMemo(() => fieldKeys(opened), [opened]);
   const set = (field: Parameters<typeof writeCommonSetting>[1]) => (value: string | boolean | null) => {
-    onChange(writeCommonSetting(document, field, value));
+    onChange((live) => writeCommonSetting(live, field, value, keys[field]));
   };
   const on = {
     repository: set('repository'),

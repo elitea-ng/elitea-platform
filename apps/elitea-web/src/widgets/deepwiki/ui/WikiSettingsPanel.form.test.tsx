@@ -90,9 +90,10 @@ describe('WikiSettingsPanel form', () => {
     await user.click(screen.getByRole('button', { name: 'Clustering' }));
     await user.click(screen.getByTestId('wiki-settings-skip-tests').querySelector('input') as HTMLElement);
     const repository = screen.getByTestId('wiki-settings-repository');
-    // Selected and typed over: the field never empties, so the alias stays.
-    await user.tripleClick(repository);
-    await user.keyboard('acme/other');
+    // Emptied first, then typed: the field goes back under the alias it had.
+    await user.clear(repository);
+    expect(documentNow()).not.toHaveProperty('github_repository');
+    await user.type(repository, 'acme/other');
     expect(documentNow()).toEqual({ github_repository: 'acme/other', other: 1, branch: 'main', planner_type: 'cluster', exclude_tests: false });
   });
 
@@ -144,5 +145,16 @@ describe('WikiSettingsPanel form', () => {
     await user.click(screen.getByTestId('wiki-settings-save'));
     expect(await screen.findByTestId('wiki-settings-saved')).toBeInTheDocument();
     expect(body).toMatchObject({ id: 42, settings: { repository: 'acme/svc', branch: 'main' } });
+  });
+
+  it('applies a field change to the JSON the editor holds NOW, not the debounced copy', () => {
+    show({ repository: 'acme/svc' });
+    const view = editor();
+    // A JSON edit and a field change in the same tick, inside the editor's 30 ms debounce.
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '{"repository": "acme/svc", "extra": 1}' } });
+      fireEvent.click(screen.getByTestId('wiki-settings-skip-tests').querySelector('input') as HTMLElement);
+    });
+    expect(documentNow()).toEqual({ repository: 'acme/svc', extra: 1, exclude_tests: false });
   });
 });

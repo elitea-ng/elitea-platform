@@ -98,7 +98,7 @@ pub const DIRECT_SYMBOLS_MAX_K: i64 = 20;
 /// `search_symbols` called directly (the `wikis_query` toolkit, issue
 /// #3994 L4): the agents' search with no type or path filter, each hit
 /// carrying the line range of its source so a client can open it. This is
-/// a separate text from the agents' ([`Codebase::search_symbols`]), whose
+/// a separate text from the agents' (`Codebase::search_symbols`), whose
 /// bytes the golden fixtures pin.
 ///
 /// # Errors

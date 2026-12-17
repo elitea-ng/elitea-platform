@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "Par défaut",
   "deepwiki.settings.form.repository": "Dépôt",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. Laissez vide pour utiliser le dépôt de la boîte à outils de code.",
-  "deepwiki.version.compare": "Comparer avec…"
+  "deepwiki.version.compare": "Comparer avec…",
+  "deepwiki.compare.unreadableBody": "Cette page n’a pas pu être lue dans l’une des deux versions."
 }

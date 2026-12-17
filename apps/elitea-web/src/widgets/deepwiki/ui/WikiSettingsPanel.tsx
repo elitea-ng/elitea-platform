@@ -121,10 +121,9 @@ export function WikiSettingsPanel({
       />
       <WikiSettingsForm
         settings={parsed.settings}
-        onChange={(next) => {
-          doc.rewrite(() => next);
-        }}
+        onChange={doc.rewrite}
         modelPicker={modelPicker}
+        opened={settings}
       />
       <BasicAccordion
         defaultExpanded={false}

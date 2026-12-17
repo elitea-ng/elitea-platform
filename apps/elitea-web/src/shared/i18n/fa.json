@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "پیش‌فرض",
   "deepwiki.settings.form.repository": "مخزن",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. برای استفاده از مخزن جعبه‌ابزار کد خالی بگذارید.",
-  "deepwiki.version.compare": "مقایسه با…"
+  "deepwiki.version.compare": "مقایسه با…",
+  "deepwiki.compare.unreadableBody": "این صفحه در یکی از دو نسخه خوانده نشد."
 }

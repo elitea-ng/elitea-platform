@@ -9755,5 +9755,6 @@
   "deepwiki.settings.form.plannerDefault": "Default",
   "deepwiki.settings.form.repository": "Repository",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. Leave empty to use the repository of the code toolkit.",
-  "deepwiki.version.compare": "Compare with…"
+  "deepwiki.version.compare": "Compare with…",
+  "deepwiki.compare.unreadableBody": "This page could not be read in one of the two versions."
 }

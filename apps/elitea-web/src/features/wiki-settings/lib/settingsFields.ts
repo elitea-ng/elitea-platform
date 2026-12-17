@@ -81,6 +81,23 @@ function plannerOf(value: unknown): PlannerSetting {
   return value === 'cluster' || value === 'deepagents' ? value : '';
 }
 
+/**
+ * The key each field is in effect under in `settings`, null where none is.
+ * The form reads this off the document it OPENED with, so a field emptied
+ * and typed again goes back under the name it had (`writeCommonSetting`'s
+ * `preferred`), not under the plain one.
+ */
+export function fieldKeys(settings: ToolkitSettings): Readonly<Record<SettingsField, string | null>> {
+  return {
+    repository: keyInEffect(settings, 'repository'),
+    branch: keyInEffect(settings, 'branch'),
+    llmModel: keyInEffect(settings, 'llmModel'),
+    embeddingModel: keyInEffect(settings, 'embeddingModel'),
+    planner: keyInEffect(settings, 'planner'),
+    skipTests: keyInEffect(settings, 'skipTests'),
+  };
+}
+
 export function readCommonSettings(settings: ToolkitSettings): CommonSettings {
   const embedding = valueOf(settings, 'embeddingModel');
   const skip = valueOf(settings, 'skipTests');
@@ -97,15 +114,19 @@ export function readCommonSettings(settings: ToolkitSettings): CommonSettings {
 /**
  * The settings with one field changed. A text value is stored as typed (the
  * operator may still be typing); an empty value, or null, removes the key the
- * field was in effect under.
+ * field was in effect under. `preferred` is the key to write under when no
+ * key holds the field now (see `fieldKeys`).
  */
 export function writeCommonSetting(
   settings: ToolkitSettings,
   field: SettingsField,
   value: string | boolean | null,
+  preferred: string | null = null,
 ): ToolkitSettings {
   const next: Record<string, unknown> = { ...settings };
-  const key = keyInEffect(settings, field) ?? FIELDS[field].plain;
+  // The name in effect now; else the one the field had when the form opened
+  // (it was emptied since); else the plain name.
+  const key = keyInEffect(settings, field) ?? preferred ?? FIELDS[field].plain;
   if (value === null || value === '') delete next[key];
   else next[key] = value;
   return next;

@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "預設",
   "deepwiki.settings.form.repository": "程式碼儲存庫",
   "deepwiki.settings.form.repositoryHelp": "owner/repo。留空則使用程式碼工具組的儲存庫。",
-  "deepwiki.version.compare": "比較…"
+  "deepwiki.version.compare": "比較…",
+  "deepwiki.compare.unreadableBody": "無法在其中一個版本中讀取此頁面。"
 }

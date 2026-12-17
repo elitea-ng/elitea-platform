@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "افتراضي",
   "deepwiki.settings.form.repository": "المستودع",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. اتركه فارغًا لاستخدام مستودع مجموعة أدوات الشيفرة.",
-  "deepwiki.version.compare": "مقارنة مع…"
+  "deepwiki.version.compare": "مقارنة مع…",
+  "deepwiki.compare.unreadableBody": "تعذّرت قراءة هذه الصفحة في إحدى النسختين."
 }

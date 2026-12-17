@@ -16,6 +16,7 @@ const OPEN: WikiManifest = {
   commit_hash: '0123456789abcdef0123456789abcdef01234567',
   canonical_repo_identifier: 'acme/svc:main:01234567',
 };
+const LATEST = { key: 'v2', latest: true };
 const HIT = { name: 'Router', kind: 'class', marker: '', path: 'internal/api/router.go', startLine: 12, endLine: 40, doc: '' };
 
 afterEach(() => {
@@ -24,17 +25,26 @@ afterEach(() => {
 
 describe('remoteSearchSource', () => {
   it('names the toolkit, its models and the open version', () => {
-    expect(remoteSearchSource('7', '42', { toolkit_configuration_llm_model: 'm', embedding_model: 'e' }, OPEN, 'v2')).toEqual({
+    expect(remoteSearchSource('7', '42', { toolkit_configuration_llm_model: 'm', embedding_model: 'e' }, OPEN, LATEST)).toEqual({
       target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: 'e', repoIdentifierOverride: 'acme/svc:main:01234567' },
       versionKey: 'v2',
+      symbols: true,
     });
   });
 
   it('is absent without a toolkit, settings or an open version', () => {
-    expect(remoteSearchSource('7', undefined, {}, OPEN, 'v2')).toBeUndefined();
-    expect(remoteSearchSource('7', '42', undefined, OPEN, 'v2')).toBeUndefined();
-    expect(remoteSearchSource('7', '42', {}, undefined, 'v2')).toBeUndefined();
-    expect(remoteSearchSource('7', '42', { llm_model: 3 }, OPEN, 'v2')?.target.llmModel).toBe('');
+    expect(remoteSearchSource('7', undefined, {}, OPEN, LATEST)).toBeUndefined();
+    expect(remoteSearchSource('7', '42', undefined, OPEN, LATEST)).toBeUndefined();
+    expect(remoteSearchSource('7', '42', {}, undefined, LATEST)).toBeUndefined();
+    expect(remoteSearchSource('7', '42', { llm_model: 3 }, OPEN, LATEST)?.target.llmModel).toBe('');
+  });
+
+  it('is absent over an older version: the index, its slugs and its line ranges are the newest generation\'s', () => {
+    expect(remoteSearchSource('7', '42', {}, OPEN, { key: 'v1', latest: false })).toBeUndefined();
+  });
+
+  it('offers no symbols where no code link can be built', () => {
+    expect(remoteSearchSource('7', '42', {}, { ...OPEN, commit_hash: null }, LATEST)?.symbols).toBe(false);
   });
 });
 

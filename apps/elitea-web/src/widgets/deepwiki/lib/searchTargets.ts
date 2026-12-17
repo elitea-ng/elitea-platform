@@ -2,9 +2,12 @@
  * What the palette's server searches read, and what a symbol row opens
  * (issue 3994 L3/L4).
  *
- * THE OPEN VERSION'S PIN. A server search names the wiki the way the chat
- * does (`chatPinsFor`): the open manifest's canonical identifier, so the
- * index searched is the version being read where the engine holds it.
+ * THE LATEST VERSION ONLY. The engine keeps ONE index per wiki, built by its
+ * newest generation: section slugs and symbol line ranges are that
+ * version's. Over an older version a section could land on a heading that
+ * moved and a symbol on lines of another commit, so the server is not asked
+ * there and the palette searches that version in the browser only. The
+ * search still names the wiki the way the chat does (`chatPinsFor`).
  *
  * A SYMBOL OPENS ITS CODE. Today that is the code host at the wiki's commit,
  * the same link a citation chip builds (`sourceLinks.build`). The in-app code
@@ -19,15 +22,18 @@ function settingOf(settings: ToolkitSettings, key: string): unknown {
   return settings[key] ?? settings[`toolkit_configuration_${key}`];
 }
 
+/** A symbol at a known path: whether a link can be built at all for a manifest. */
+const PROBE: WikiSymbolHit = { name: '', kind: '', marker: '', path: 'README.md', startLine: 1, endLine: 1, doc: '' };
+
 /** The palette's server source; undefined when the wiki has no toolkit or no open version. */
 export function remoteSearchSource(
   projectId: string,
   toolkitId: string | undefined,
   settings: ToolkitSettings | undefined,
   open: WikiManifest | undefined,
-  versionKey: string,
+  version: { readonly key: string; readonly latest: boolean },
 ) {
-  if (toolkitId === undefined || settings === undefined || open === undefined) return undefined;
+  if (toolkitId === undefined || settings === undefined || open === undefined || !version.latest) return undefined;
   const model = settingOf(settings, 'llm_model');
   return {
     target: {
@@ -37,7 +43,9 @@ export function remoteSearchSource(
       embeddingModel: settingOf(settings, 'embedding_model'),
       repoIdentifierOverride: chatPinsFor(open).repoIdentifierOverride,
     },
-    versionKey,
+    versionKey: version.key,
+    // A symbol row must open something: none where no code link can be built.
+    symbols: symbolLink(PROBE, open) !== null,
   };
 }
 

@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "默认",
   "deepwiki.settings.form.repository": "代码仓库",
   "deepwiki.settings.form.repositoryHelp": "owner/repo。留空则使用代码工具包的仓库。",
-  "deepwiki.version.compare": "比较…"
+  "deepwiki.version.compare": "比较…",
+  "deepwiki.compare.unreadableBody": "无法在其中一个版本中读取此页面。"
 }

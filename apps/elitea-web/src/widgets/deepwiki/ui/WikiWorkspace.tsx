@@ -288,6 +288,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
       toolkitId,
       settings,
       manifest: ws.open,
+      latest: ws.open !== undefined && ws.versions[0]?.wiki === ws.open,
     },
     chatTarget === null
       ? undefined

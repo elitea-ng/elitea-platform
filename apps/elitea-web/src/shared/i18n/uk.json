@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "Типово",
   "deepwiki.settings.form.repository": "Репозиторій",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. Залиште порожнім, щоб використати репозиторій із тулкіта коду.",
-  "deepwiki.version.compare": "Порівняти з…"
+  "deepwiki.version.compare": "Порівняти з…",
+  "deepwiki.compare.unreadableBody": "Не вдалося прочитати цю сторінку в одній із двох версій."
 }

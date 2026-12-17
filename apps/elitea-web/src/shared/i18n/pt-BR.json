@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "Padrão",
   "deepwiki.settings.form.repository": "Repositório",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. Deixe vazio para usar o repositório do toolkit de código.",
-  "deepwiki.version.compare": "Comparar com…"
+  "deepwiki.version.compare": "Comparar com…",
+  "deepwiki.compare.unreadableBody": "Não foi possível ler esta página em uma das duas versões."
 }

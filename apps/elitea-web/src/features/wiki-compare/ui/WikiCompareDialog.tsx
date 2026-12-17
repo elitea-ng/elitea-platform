@@ -51,7 +51,8 @@ export interface WikiCompareDialogProps {
 
 /** The version compared with by default: the one just older than the open one, else the one just newer. */
 function defaultOther(versions: readonly CompareVersionOption[], openId: string | undefined): string {
-  const at = versions.findIndex((version) => version.id === openId);
+  // The version the dialog resolves as open: the one named, else the newest.
+  const at = Math.max(versions.findIndex((version) => version.id === openId), 0);
   return (versions[at + 1] ?? versions[at - 1] ?? versions.find((version) => version.id !== openId))?.id ?? '';
 }
 
@@ -85,10 +86,18 @@ function Summary({ compare, versions }: { readonly compare: ReturnType<typeof us
 function PageDiff({ compare, title }: { readonly compare: ReturnType<typeof useVersionCompare>; readonly title: string }) {
   const bodies = compare.bodies;
   const parts = useMemo(
-    () => (bodies?.from == null || bodies.to == null ? null : lineDiff(bodies.from, bodies.to)),
+    () => (typeof bodies?.from === 'string' && typeof bodies.to === 'string' ? lineDiff(bodies.from, bodies.to) : null),
     [bodies?.from, bodies?.to],
   );
   if (bodies === null) return null;
+  // null is a body that could not be read; undefined one still loading.
+  if (bodies.from === null || bodies.to === null) {
+    return (
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="wiki-compare-unreadable">
+        {t('deepwiki.compare.unreadableBody', 'This page could not be read in one of the two versions.')}
+      </Typography>
+    );
+  }
   return (
     <Stack sx={{ gap: 0.5 }}>
       <Typography variant="labelMedium">{title}</Typography>

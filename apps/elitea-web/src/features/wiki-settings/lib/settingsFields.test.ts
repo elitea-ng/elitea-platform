@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { readCommonSettings, writeCommonSetting } from './settingsFields';
+import { fieldKeys, readCommonSettings, writeCommonSetting } from './settingsFields';
 
 describe('readCommonSettings', () => {
   it('reads every field from its plain name', () => {
@@ -74,5 +74,24 @@ describe('writeCommonSetting', () => {
     expect(writeCommonSetting(settings, 'repository', '')).toEqual({ llm_model: 'm' });
     expect(writeCommonSetting(settings, 'llmModel', null)).toEqual({ repository: 'acme/svc' });
     expect(settings).toEqual({ repository: 'acme/svc', llm_model: 'm' });
+  });
+});
+
+describe('fieldKeys and the preferred key', () => {
+  it('names the key each field is in effect under', () => {
+    expect(fieldKeys({ github_repository: 'a/b', active_branch: 'x', llm_model: '' })).toEqual({
+      repository: 'github_repository',
+      branch: 'active_branch',
+      llmModel: null,
+      embeddingModel: null,
+      planner: null,
+      skipTests: null,
+    });
+  });
+
+  it('writes an emptied field back under the key it had, not the plain one', () => {
+    expect(writeCommonSetting({}, 'repository', 'acme/new', 'github_repository')).toEqual({ github_repository: 'acme/new' });
+    // A key in effect now still wins over the preferred one.
+    expect(writeCommonSetting({ repository: 'a' }, 'repository', 'b', 'github_repository')).toEqual({ repository: 'b' });
   });
 });

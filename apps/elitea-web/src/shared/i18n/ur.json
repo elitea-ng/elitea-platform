@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "ڈیفالٹ",
   "deepwiki.settings.form.repository": "ریپوزیٹری",
   "deepwiki.settings.form.repositoryHelp": "owner/repo۔ کوڈ ٹول کٹ کی ریپوزیٹری استعمال کرنے کے لیے خالی چھوڑ دیں۔",
-  "deepwiki.version.compare": "موازنہ کریں…"
+  "deepwiki.version.compare": "موازنہ کریں…",
+  "deepwiki.compare.unreadableBody": "یہ صفحہ دونوں میں سے ایک ورژن میں پڑھا نہیں جا سکا۔"
 }

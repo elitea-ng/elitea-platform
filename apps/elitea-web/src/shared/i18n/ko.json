@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "기본값",
   "deepwiki.settings.form.repository": "리포지토리",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. 비워 두면 코드 툴킷의 리포지토리를 사용합니다.",
-  "deepwiki.version.compare": "비교…"
+  "deepwiki.version.compare": "비교…",
+  "deepwiki.compare.unreadableBody": "두 버전 중 하나에서 이 페이지를 읽을 수 없습니다."
 }

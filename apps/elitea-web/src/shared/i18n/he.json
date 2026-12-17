@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "ברירת מחדל",
   "deepwiki.settings.form.repository": "מאגר",
   "deepwiki.settings.form.repositoryHelp": "owner/repo. השאירו ריק כדי להשתמש במאגר של ערכת הכלים לקוד.",
-  "deepwiki.version.compare": "השוואה עם…"
+  "deepwiki.version.compare": "השוואה עם…",
+  "deepwiki.compare.unreadableBody": "לא ניתן לקרוא את הדף הזה באחת משתי הגרסאות."
 }

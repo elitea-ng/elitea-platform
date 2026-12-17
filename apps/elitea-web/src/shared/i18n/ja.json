@@ -5326,5 +5326,6 @@
   "deepwiki.settings.form.plannerDefault": "既定",
   "deepwiki.settings.form.repository": "リポジトリ",
   "deepwiki.settings.form.repositoryHelp": "owner/repo。空欄にするとコードツールキットのリポジトリを使用します。",
-  "deepwiki.version.compare": "比較…"
+  "deepwiki.version.compare": "比較…",
+  "deepwiki.compare.unreadableBody": "2 つのバージョンのいずれかでこのページを読み込めませんでした。"
 }

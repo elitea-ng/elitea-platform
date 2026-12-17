@@ -42,13 +42,13 @@ The search runs in your browser. The first time you open it for a wiki version i
 When you pause typing, the search also asks the server, and two more groups join the list under their own labels, after the results above:
 
 - **From the search index**: sections the wiki's own search index finds by meaning as well as by words, marked **Search index**. A section the browser search already listed is not repeated, and only sections of the version you are reading are shown.
-- **Symbols**: classes, functions and other symbols of the repository's code whose name or text matches, with the file and lines (`internal/api/router.go · L12–40`). Selecting one opens those lines on the code host, at the commit of the wiki version you are reading.
+- **Symbols**: classes, functions and other symbols of the repository's code whose name or text matches, with the file and lines (`internal/api/router.go · L12–40`). Selecting one opens those lines on the code host, at the wiki's commit.
 
-The browser results come first and do not wait for the server. A query of one character is not sent to the server. If the server search is unavailable, the list shows the browser results only.
+The browser results come first and do not wait for the server, and the server's rows stay in place while you keep typing until its next answer arrives. A query of one character is not sent to the server. The server's index is the newest version's, so while you read an older version the search runs in your browser only. **Symbols** appear only where the code host and the commit of the wiki are known. If the server search is unavailable, the list shows the browser results only.
 
 #### Comparing versions
 
-Select **Version**, then **Compare with…**, to compare the version you are reading with another one; the version just older than it is chosen first, and you can pick any other. The comparison always reads from the older version to the newer one. It lists the pages the newer version **Added**, **Removed** and **Changed**, with a count of each and of the pages that are unchanged. Select a page to see its text as a line diff: removed lines are marked `-` and added lines `+`. Pages that failed to generate are left out. Versions generated before each version kept its own pages share one set of pages, so they compare as unchanged.
+Select **Version**, then **Compare with…**, to compare the version you are reading with another one; the version just older than it is chosen first, and you can pick any other. The comparison always reads from the older version to the newer one. It lists the pages the newer version **Added**, **Removed** and **Changed**, with a count of each and of the pages that are unchanged. Select a page to see its text as a line diff: removed lines are marked `-` and added lines `+`. A page that could not be read in one of the versions says so. The pages are read a few at a time, so a large wiki fills in the counts as it goes. Pages that failed to generate are left out. Versions generated before each version kept its own pages share one set of pages, so they compare as unchanged.
 
 #### Generating a wiki
 

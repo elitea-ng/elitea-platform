@@ -59,7 +59,7 @@ function show(over: Partial<WikiSearchPaletteProps> = {}) {
     scopeTitle: null,
     onOpenResult: vi.fn(),
     onAsk: vi.fn(),
-    remote: { target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1' },
+    remote: { target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1', symbols: true },
     onOpenSymbol: vi.fn(),
     ...over,
   };
@@ -94,12 +94,12 @@ describe('WikiSearchPalette server hits', () => {
     expect(rows.at(-1)).toHaveAttribute('data-testid', 'wiki-search-ask');
   });
 
-  it('opens a server section at its heading', async () => {
+  it('opens a server section at its heading, with the searched words to highlight', async () => {
     const user = userEvent.setup();
     const props = show();
     await user.type(await screen.findByTestId('wiki-search-input'), 'rollout');
     await user.click(await screen.findByTestId('wiki-search-server-result', {}, { timeout: 3000 }));
-    expect(props.onOpenResult).toHaveBeenCalledWith({ pageId: 'ops/deploy', slug: 'rollout', words: [] });
+    expect(props.onOpenResult).toHaveBeenCalledWith({ pageId: 'ops/deploy', slug: 'rollout', words: ['rollout'] });
     expect(props.onClose).toHaveBeenCalled();
   });
 
@@ -119,5 +119,38 @@ describe('WikiSearchPalette server hits', () => {
     await screen.findByTestId('wiki-search-ask');
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(invokes).toEqual([]);
+  });
+
+  it('keeps the row the user moved to highlighted when the server rows arrive before it', async () => {
+    const user = userEvent.setup();
+    const props = show();
+    await user.type(await screen.findByTestId('wiki-search-input'), 'rollout');
+    // Up from the first row wraps to the last: Ask, before the server answers.
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByTestId('wiki-search-ask')).toHaveAttribute('data-active', 'true');
+    await screen.findByTestId('wiki-search-server-result', {}, { timeout: 3000 });
+    expect(screen.getByTestId('wiki-search-ask')).toHaveAttribute('data-active', 'true');
+    await user.keyboard('{Enter}');
+    expect(props.onAsk).toHaveBeenCalledWith('rollout');
+    expect(props.onOpenResult).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last server rows while the next query settles', async () => {
+    const user = userEvent.setup();
+    show();
+    const input = await screen.findByTestId('wiki-search-input');
+    await user.type(input, 'rollout');
+    await screen.findByTestId('wiki-search-symbol-result', {}, { timeout: 3000 });
+    await user.type(input, 's');
+    expect(screen.getByTestId('wiki-search-symbol-result')).toBeInTheDocument();
+  });
+
+  it('asks no symbol search where symbols cannot be opened', async () => {
+    const user = userEvent.setup();
+    show({ remote: { target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: undefined }, versionKey: 'v1', symbols: false } });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'rollout');
+    await screen.findByTestId('wiki-search-server-result', {}, { timeout: 3000 });
+    expect(invokes).toEqual(['wikis_query/search_wiki']);
+    expect(screen.queryByTestId('wiki-search-symbol-result')).toBeNull();
   });
 });

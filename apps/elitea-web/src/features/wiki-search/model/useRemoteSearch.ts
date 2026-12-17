@@ -13,7 +13,7 @@
  * earlier query does not ask again. `latencyMs` is how long the last answer
  * took, invoke to final poll: the measurement the design rests on.
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { useDebounce } from '@/shared/lib/useDebounce';
 
@@ -27,6 +27,8 @@ export interface RemoteSearchSource {
   readonly target: WikiQueryTarget;
   /** Changes when another version opens: a cached answer is per version. */
   readonly versionKey: string;
+  /** Whether a symbol can be opened here (a code host and a commit are known); no Symbols group otherwise. */
+  readonly symbols: boolean;
 }
 
 interface RemoteHits {
@@ -61,6 +63,8 @@ function useRemoteQuery<T>(
     queryFn: ({ signal }) => timed(() => run(target as WikiQueryTarget, query, signal)),
     staleTime: CACHE_MS,
     retry: false,
+    // While the next query settles, the last answer stays on screen.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -73,12 +77,20 @@ function latencyOf(sections: Answer<unknown>, symbols: Answer<unknown>): number 
 
 export function useRemoteSearch(source: RemoteSearchSource | undefined, active: boolean, text: string) {
   const query = text.trim();
+  // The server is asked for the SETTLED query only: one typed past is never
+  // asked, and while the next one settles the last answer stays listed
+  // (rows do not vanish and come back on every keystroke).
   const settled = useDebounce(query, DEBOUNCE_MS);
-  // Only once the field is still: a query typed past is never asked.
-  const enabled = source !== undefined && active && settled.length >= MIN_CHARS && settled === query;
+  const shown = source !== undefined && active && query.length >= MIN_CHARS;
+  const enabled = shown && settled.length >= MIN_CHARS;
   const sections = useRemoteQuery('sections', source, settled, enabled, searchSections);
-  const symbols = useRemoteQuery('symbols', source, settled, enabled, searchSymbols);
-  if (!enabled) return { hits: NO_HITS, searching: false, latencyMs: undefined };
-  const hits: RemoteHits = { sections: sections.data?.hits ?? NO_SECTIONS, symbols: symbols.data?.hits ?? NO_SYMBOLS };
-  return { hits, searching: sections.isFetching || symbols.isFetching, latencyMs: latencyOf(sections.data, symbols.data) };
+  const symbols = useRemoteQuery('symbols', source, settled, enabled && source?.symbols === true, searchSymbols);
+  if (!shown) return { hits: NO_HITS, searching: false, latencyMs: undefined };
+  const hits: RemoteHits = { sections: sections.data?.hits ?? NO_SECTIONS, symbols: source.symbols ? (symbols.data?.hits ?? NO_SYMBOLS) : NO_SYMBOLS };
+  const fresh = !sections.isPlaceholderData && (!source.symbols || !symbols.isPlaceholderData);
+  return {
+    hits,
+    searching: sections.isFetching || symbols.isFetching,
+    latencyMs: fresh ? latencyOf(sections.data, source.symbols ? symbols.data : sections.data) : undefined,
+  };
 }

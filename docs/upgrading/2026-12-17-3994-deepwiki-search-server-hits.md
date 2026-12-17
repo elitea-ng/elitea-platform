@@ -8,7 +8,10 @@ meaning where the run carries an embedding grant) and `search_symbols` (see
 the note for #3994 L4), as `POST /api/v2/deepwiki/tools/{project}/wikis_query/{tool}/invoke`
 followed by polls of the invocation. The polls start after 100 ms and back off
 to 1 s; a search that has not finished after 20 s is abandoned. Answers are
-cached in the browser for five minutes per version and query.
+cached in the browser for five minutes per version and query. The server is
+asked only while the newest version is open (the engine keeps one index per
+wiki, the newest generation's), and the symbol search only where a code-host
+link can be built.
 
 No synchronous search operation was added to the contract: the
 invoke-then-poll round trip is short enough for a debounced palette.

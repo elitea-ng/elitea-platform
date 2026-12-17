@@ -125,4 +125,29 @@ describe('WikiCompareDialog', () => {
     await user.click(buttons[buttons.length - 1] as HTMLElement);
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('says a page could not be read instead of waiting for it', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${BASE}/artifacts/objects/:projectId/:bucket/*`, ({ params }) =>
+        String(params['0']).endsWith('v1/wiki_pages/arch/router.md')
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.text(BODIES[String(params['0']).replace(`${WIKI}/versions/`, '')] ?? ''),
+      ),
+    );
+    show();
+    const dialog = await screen.findByTestId('wiki-compare-dialog');
+    const row = await within(dialog).findByText('Could not be read');
+    await user.click(row);
+    expect(await within(dialog).findByTestId('wiki-compare-unreadable')).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('wiki-compare-diff')).toBeNull();
+  });
+
+  it('compares with the version after the newest when no version is chosen', async () => {
+    show('not-listed');
+    const dialog = await screen.findByTestId('wiki-compare-dialog');
+    await waitFor(() => {
+      expect(within(dialog).getByTestId('wiki-compare-summary')).toHaveTextContent('Dec 1 → Dec 10');
+    });
+  });
 });

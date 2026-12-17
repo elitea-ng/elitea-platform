@@ -38,6 +38,8 @@ export interface SearchWorkspace {
   readonly toolkitId?: string | undefined;
   readonly settings?: ToolkitSettings | undefined;
   readonly manifest?: WikiManifest | undefined;
+  /** Whether the open version is the newest: the server's index is that version's only. */
+  readonly latest?: boolean | undefined;
 }
 
 /** A question for the wiki chat: the text to prefill, and the page to attach when scoped. */
@@ -107,8 +109,8 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraf
     [ws.projectId, ws.wikiId, ws.versionId, pages],
   );
   const remote = useMemo(
-    () => remoteSearchSource(ws.projectId, ws.toolkitId, ws.settings, ws.manifest, ws.versionId ?? ''),
-    [ws.projectId, ws.toolkitId, ws.settings, ws.manifest, ws.versionId],
+    () => remoteSearchSource(ws.projectId, ws.toolkitId, ws.settings, ws.manifest, { key: ws.versionId ?? '', latest: ws.latest === true }),
+    [ws.projectId, ws.toolkitId, ws.settings, ws.manifest, ws.versionId, ws.latest],
   );
   const scopePage = scoped ? ws.activePage : null;
   const { openPage } = ws;
