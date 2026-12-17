@@ -1924,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "새 애플리케이션",
   "pages.toolkits.createToolkit.titleMcp": "새 MCP",
   "pages.toolkits.createToolkit.titleToolkit": "새 툴킷",
-  "pages.toolkits.editToolkit.cancel": "취소",
   "pages.toolkits.editToolkit.configurationTab": "구성",
   "pages.toolkits.editToolkit.copyLink": "링크 복사",
   "pages.toolkits.editToolkit.copyLinkCopied": "복사했습니다!",

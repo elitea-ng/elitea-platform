@@ -11,11 +11,11 @@ import { ToolListError } from '@/shared/ui/ToolListError';
 import type { RawToolkitTypeSchema } from '../../../lib/helpers/toolkitSchema.helpers';
 
 import { ToolCustom } from '../ToolCustom';
-import type { ToolCustomDetail } from '../ToolCustom';
 
 import { FormViewToggle } from './FormViewToggle';
 import { useToolkitFormState } from './ToolkitForm.hooks';
 import type { ToolkitFormState } from './ToolkitForm.hooks';
+import { toToolCustomDetail } from './ToolkitForm.helpers';
 import { resolveToolkitFormProps } from './ToolkitForm.types';
 import type { ResolvedToolkitFormProps, ToolkitFormEditDetail, ToolkitFormProps } from './ToolkitForm.types';
 import { ToolkitsOperationButtons } from './ToolkitsOperationButtons';
@@ -130,6 +130,7 @@ const loadingContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'cente
  */
 function ToolCustomFallback({
   editToolDetail,
+  formValues,
   setEditToolDetail,
   setToolErrors,
   schema,
@@ -139,6 +140,7 @@ function ToolCustomFallback({
   updateKey,
 }: {
   readonly editToolDetail: ToolkitFormEditDetail;
+  readonly formValues: Readonly<Record<string, unknown>> | undefined;
   readonly setEditToolDetail: (updater: (prev: ToolkitFormEditDetail | null) => ToolkitFormEditDetail | null) => void;
   readonly setToolErrors: (updater: (prev: Readonly<Record<string, boolean>>) => Record<string, boolean>) => void;
   readonly schema: RawToolkitTypeSchema | undefined;
@@ -147,7 +149,7 @@ function ToolCustomFallback({
   readonly needToCheckSection: boolean;
   readonly updateKey: string | number | undefined;
 }): ReactNode {
-  const detail: ToolCustomDetail = { index: editToolDetail.index, id: editToolDetail.id, name: editToolDetail.name, description: editToolDetail.settings?.description as string | undefined, settings: editToolDetail.settings, type: editToolDetail.type };
+  const detail = toToolCustomDetail(editToolDetail, formValues);
   return (
     <ToolCustom
       key={updateKey}
@@ -231,6 +233,7 @@ function ToolkitFormView({ props, state }: ToolkitFormViewProps): ReactNode {
       ) : (
         <ToolCustomFallback
           editToolDetail={editToolDetail}
+          formValues={formValues}
           setEditToolDetail={onChangeToolDetail}
           setToolErrors={setToolErrors}
           schema={effectiveToolSchema}
