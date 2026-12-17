@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -397,6 +398,118 @@ async fn a_limited_model_keeps_at_most_its_permits_in_flight_and_a_stop_drops_th
     holder.abort();
     let _ = holder.await;
     assert_eq!(limit.available_permits(), 1);
+}
+
+// An extraction checkpoint (#3907) is reused only under the prompt version
+// it was written with: a prompt change that does not bump the version
+// would reuse answers to the old prompts.
+#[test]
+fn the_prompt_version_is_bumped_with_the_prompts() {
+    assert_eq!(
+        crate::ingest::files::content_hash(assets::ASSET),
+        PROMPTS_SHA256,
+        "the prompts asset changed: bump extract::PROMPT_VERSION and set PROMPTS_SHA256 to the new digest"
+    );
+}
+
+// The prompts asset's digest does not see the chunking or the conversion
+// of an answer: a fixed sample pins them, so a change to either fails here
+// until PROMPT_VERSION is bumped.
+#[tokio::test]
+async fn the_prompt_version_is_bumped_with_the_chunking_and_conversion() {
+    let (model, seen) = scripted(
+        |prompt| {
+            let at = prompt.len() % 7 + 1;
+            format!(
+                r#"[{{"id": "e{at}", "type": "Business Rules", "name": "Rule {at}", "line_start": {at},
+                     "line_end": {}, "properties": {{"description": "rule {at}"}}}},
+                    {{"id": "c{at}", "type": "class", "name": "Service{at}", "line_start": 1,
+                     "line_end": 2, "properties": {{}}}}]"#,
+                at + 2
+            )
+        },
+        |_| {
+            r#"[{"fact_type": "decision", "title": "Use Postgres", "line_start": 1, "line_end": 2},
+                {"fact_type": "behavior", "subject": "refund", "predicate": "sends",
+                 "object": "email", "line_start": 2, "line_end": 3, "confidence": 0.9}]"#
+                .to_owned()
+        },
+        |_| "[]".to_owned(),
+    );
+    let names: HashSet<String> = ["service1".to_owned()].into_iter().collect();
+    let (mut document, mut code) = (String::new(), String::new());
+    for n in 1..=120 {
+        let _ = writeln!(
+            document,
+            "Paragraph {n}: refunds are accepted within {n} days."
+        );
+        let _ = writeln!(
+            code,
+            "def handler_{n}(order):\n    return refund(order, {n})"
+        );
+    }
+    let mut digest = String::new();
+    for (path, text) in [("docs/refunds.md", &document), ("src/refunds.py", &code)] {
+        let input = FileInput {
+            path,
+            text,
+            content_hash: "h",
+            source_toolkit: "repo",
+            parser_names: &names,
+        };
+        let extraction = extract_file(&model, &input, quick(), &StopSignal::default())
+            .await
+            .expect("extracted");
+        assert_eq!(extraction.failed_chunks, 0);
+        digest.push_str(&extraction_to_value(&extraction).to_string());
+        let listed: Vec<(String, String, String)> = extraction
+            .entities
+            .iter()
+            .map(|e| (e.id.clone(), e.name.clone(), e.entity_type.clone()))
+            .collect();
+        digest.push_str(&relation_prompt(text, &listed).unwrap_or_default());
+    }
+    let mut prompts = seen.lock().expect("prompts").clone();
+    assert!(
+        prompts.len() > 4,
+        "each file is several chunks: {}",
+        prompts.len()
+    );
+    prompts.sort();
+    digest.push_str(&prompts.concat());
+    assert_eq!(
+        crate::ingest::files::content_hash(&digest),
+        EXTRACTION_SHA256,
+        "the chunking or the conversion changed: bump extract::PROMPT_VERSION and set EXTRACTION_SHA256 to the new digest"
+    );
+}
+
+#[tokio::test]
+async fn a_stored_extraction_reads_back_as_it_was() {
+    let (model, _) = scripted(
+        |_| {
+            r#"[{"id": "r", "type": "Business Rules", "name": "Refund window", "line_start": 3,
+                 "line_end": 9, "properties": {"description": "Refunds within 30 days"}}]"#
+                .to_owned()
+        },
+        |_| r#"[{"fact_type": "decision", "title": "Refunds go through Billing"}]"#.to_owned(),
+        |_| "[]".to_owned(),
+    );
+    let names = HashSet::new();
+    let input = FileInput {
+        path: "docs/refunds.md",
+        text: "# Refunds\n\nRefunds are accepted within 30 days.\n",
+        content_hash: "h1",
+        source_toolkit: "repo",
+        parser_names: &names,
+    };
+    let extraction = extract_file(&model, &input, quick(), &StopSignal::default())
+        .await
+        .expect("extracted");
+    assert_eq!(extraction.entities.len(), 2, "{extraction:?}");
+    let stored = extraction_to_value(&extraction);
+    assert_eq!(extraction_from_value(&stored), Some(extraction));
+    assert_eq!(extraction_from_value(&json!({"entities": "no"})), None);
 }
 
 /// The model client's error for a failing model (HTTP 502 after its own

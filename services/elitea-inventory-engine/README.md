@@ -55,6 +55,28 @@ sources keep their entities, relations, documents and status. Python deleted
 the whole `graph.json`. As before, nothing is committed until the run
 completes, so a failed or stopped rebuild leaves the previous graph.
 
+Extraction checkpoints (#3907, migration 0012): as each file's model
+extraction finishes, the run keeps it in `extraction_checkpoints`, keyed by
+the graph, the source, the file path, the file's version (hash), the
+extraction model and `extract::PROMPT_VERSION`. The model's raw answer to
+the file's relation prompt is kept beside it, under the prompt's SHA-256, and
+resolved against the graph again when reused. The next run of the source
+reuses a matching row instead of calling the model, so a run that was
+stopped, killed or failed costs only its unfinished files when it is run
+again. The graph commit is still one transaction, and the rows are never
+read as graph. A file whose extraction had failed chunks is never kept. A
+completed run deletes its source's rows in the commit, but those of the
+files it records as incomplete (#3925); removing a source or
+deleting the graph deletes them too; rows older than 14 days
+(`store::checkpoints::RETENTION`) are deleted when any run starts. A
+`full_rebuild` records when its first attempt began
+(`extraction_rebuilds`) and reuses only rows written since; any other run
+deletes that record. A deleted toolkit's tombstone fences the writes. Bump
+`extract::PROMPT_VERSION` with any change to the prompts, the chunking or
+the conversion of an answer; one test pins the prompts asset's digest
+(`PROMPTS_SHA256`), another what a fixed sample file and model answer
+extract to (`EXTRACTION_SHA256`).
+
 `src/store.rs` keeps each graph as rows in the `inventory_graph` schema
 (`migrations/`), addressed by project and toolkit id, instead of one
 `graph.json` object per toolkit bucket. `elitea-inventory-engine migrate`
