@@ -431,9 +431,11 @@ project). Read only and online only: generating, editing and the wiki chat stay 
   filter as web (`@elitea/client-core/wiki`).
 - **Page:** the title, then the Markdown. Citation markers become links (code lines on the
   code host at the wiki's commit, through the confirm-then-browser rule; a wiki page in the
-  app) or code spans when no commit pins them. A `mermaid` block shows its source in a card
-  with **View in the web app** (the app has no diagram renderer). **Previous** / **Next**
-  walk the tree.
+  app) or code spans when no commit pins them. A `mermaid` block is drawn in a sandboxed
+  WebView (Mermaid 12.4.1 from jsDelivr with its SRI hash, `securityLevel: 'strict'`, a CSP
+  that allows only that script, no navigation); offline, blocked or not drawn within 15 s it
+  falls back to the source card with **View in the web app**. A `slug` param scrolls to its
+  heading (web's slugger). **Previous** / **Next** walk the tree.
 
 ## 9. Workspaces & projects (`/workspace` sheet), and lock
 

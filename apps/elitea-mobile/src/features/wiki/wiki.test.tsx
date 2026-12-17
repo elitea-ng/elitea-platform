@@ -1,9 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { ScrollView } from 'react-native';
 import { buildWikiTree, versionOptions, type WikiManifest } from '@elitea/client-core/wiki';
 
 import { fetchWiki, fetchWikiPage, fetchWikiToolkits } from '@/api/queries/wikis';
 import { WikiPageView, WikiTreeView } from '@/features/wiki/WikiViews';
-import { parseWikiPageLink, wikiPageMarkdown } from '@/features/wiki/wikiMarkdown';
+import { DRAW_TIMEOUT_MS, MERMAID_INTEGRITY, MERMAID_SCRIPT, mermaidDocument, readDrawMessage } from '@/features/wiki/MermaidDiagram';
+import { parseWikiPageLink, wikiPageMarkdown, wikiSections } from '@/features/wiki/wikiMarkdown';
 import { pageOf, wikiWebUrl } from '@/features/wiki/wikiRoutes';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
@@ -169,29 +171,77 @@ describe('the reader screens', () => {
     expect(screen.getByText('Repo wiki has no wiki yet')).toBeTruthy();
   });
 
-  it('draws a page with its citation links and its diagram as source', async () => {
+  const pageView = (text: string, extra: Partial<Parameters<typeof WikiPageView>[0]> = {}) => (
+    <WikiPageView
+      state={{ kind: 'text', text }}
+      title="Router"
+      source={{ repository: 'acme/repo', provider_type: 'github', commit_hash: 'abcdef1234' }}
+      onOpenPage={() => {}}
+      onOpenWeb={null}
+      previous={null}
+      next={null}
+      onNavigate={() => {}}
+      onRetry={() => {}}
+      {...extra}
+    />
+  );
+  const DIAGRAM = ['# Router', 'Requests go through <wiki_page: architecture/cache>.', '```mermaid', 'graph TD; A-->B', '```'].join('\n');
+
+  it('draws a diagram in the sandboxed view, and opens a cited page in the app', async () => {
     const onOpenPage = jest.fn();
-    const onOpenWeb = jest.fn();
-    const text = ['# Router', 'Requests go through <wiki_page: architecture/cache>.', '```mermaid', 'graph TD; A-->B', '```'].join('\n');
-    await render(
-      <WikiPageView
-        state={{ kind: 'text', text }}
-        title="Router"
-        source={{ repository: 'acme/repo', provider_type: 'github', commit_hash: 'abcdef1234' }}
-        onOpenPage={onOpenPage}
-        onOpenWeb={onOpenWeb}
-        previous={null}
-        next={null}
-        onNavigate={() => {}}
-        onRetry={() => {}}
-      />,
-    );
-    expect(screen.getByTestId('wiki-diagram')).toBeTruthy();
-    expect(screen.getByText('graph TD; A-->B')).toBeTruthy();
+    await render(pageView(DIAGRAM, { onOpenPage }));
+    const web = screen.getByTestId('wiki-diagram-webview');
+    expect(web.props.source.html).toContain('graph TD; A-->B');
+    expect(web.props.onShouldStartLoadWithRequest({ url: 'https://evil.example/' })).toBe(false);
+    await act(() => web.props.onMessage({ nativeEvent: { data: JSON.stringify({ kind: 'drawn', height: 240 }) } }));
+    expect(screen.getByTestId('wiki-diagram-drawn').props.style).toEqual(expect.arrayContaining([expect.objectContaining({ height: 240 })]));
+    expect(screen.queryByTestId('wiki-diagram')).toBeNull();
     await fireEvent.press(screen.getByText('cache'));
     expect(onOpenPage).toHaveBeenCalledWith('architecture/cache', null);
+  });
+
+  it('shows the source card when the diagram cannot be drawn', async () => {
+    const onOpenWeb = jest.fn();
+    await render(pageView(DIAGRAM, { onOpenWeb }));
+    await act(() => screen.getByTestId('wiki-diagram-webview').props.onMessage({ nativeEvent: { data: '{"kind":"error"}' } }));
+    expect(screen.getByTestId('wiki-diagram')).toBeTruthy();
+    expect(screen.getByText('graph TD; A-->B')).toBeTruthy();
     await fireEvent.press(screen.getByText('View in the web app'));
     expect(onOpenWeb).toHaveBeenCalled();
+  });
+
+  it('falls back to the source when the diagram does not draw in time', async () => {
+    jest.useFakeTimers();
+    try {
+      await render(pageView(DIAGRAM));
+      await act(() => jest.advanceTimersByTime(DRAW_TIMEOUT_MS));
+      expect(screen.getByTestId('wiki-diagram')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a diagram source inside its script and loads only the pinned Mermaid', () => {
+    const html = mermaidDocument('graph TD; A["</script><script>alert(1)</script>"]', false, '#fff');
+    expect(html).not.toContain('</script><script>alert(1)');
+    expect(html).toContain(`integrity="${MERMAID_INTEGRITY}"`);
+    expect(html).toContain("securityLevel:'strict'");
+    expect(html).toContain(`script-src 'unsafe-inline' ${MERMAID_SCRIPT}`);
+    expect(readDrawMessage('{"kind":"drawn","height":99999}')).toEqual({ kind: 'drawn', height: 2000 });
+    expect(readDrawMessage('nonsense')).toBeNull();
+  });
+
+  it('cuts a page at its headings with web slugs, and scrolls to a section link', async () => {
+    expect(wikiSections('intro\n# Usage\na\n```\n# not a heading\n```\n## Usage\nb').map((s) => s.slug)).toEqual([null, 'usage', 'usage-2']);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      await render(pageView('# Router\ntext\n## Request flow\nmore', { slug: 'request-flow' }));
+      await fireEvent(screen.getByTestId('wiki-page-body'), 'layout', { nativeEvent: { layout: { y: 40 } } });
+      await fireEvent(screen.getByTestId('wiki-section-request-flow'), 'layout', { nativeEvent: { layout: { y: 300 } } });
+      expect(scrollTo).toHaveBeenCalledWith({ y: 340, animated: false });
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 
   it('says a failed page could not be generated, with its reason', async () => {

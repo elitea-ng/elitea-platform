@@ -1,4 +1,4 @@
-import { buildSourceLink, cleanHeading, splitCitations, wikiPageIdOf, type WikiCitation, type WikiManifest } from '@elitea/client-core/wiki';
+import { buildSourceLink, cleanHeading, createSlugger, splitCitations, wikiPageIdOf, type WikiCitation, type WikiManifest } from '@elitea/client-core/wiki';
 
 /**
  * A wiki page's Markdown made ready for the app's Markdown renderer (#3994 L9).
@@ -112,4 +112,41 @@ export function wikiPageMarkdown(markdown: string, wiki: CitationSource): string
     else out.push(bodyLine(line, wiki));
   }
   return out.join('\n');
+}
+
+/** One run of a page: a heading (its anchor) and what follows it up to the next heading. */
+export interface WikiSection {
+  /** The heading's `#slug` (web's slugger, so a shared link lands here); null for the text before the first heading. */
+  slug: string | null;
+  markdown: string;
+}
+
+/**
+ * A ready page (`wikiPageMarkdown`) cut at its headings, outside fenced code,
+ * so the reader knows where each heading sits and can scroll a `#slug` link
+ * (a Sources chip of a section, #4016) to it. Slugs are assigned in one pass
+ * per page: the second "Usage" is `usage-2`, as on web.
+ */
+export function wikiSections(markdown: string): WikiSection[] {
+  const slug = createSlugger();
+  const sections: WikiSection[] = [];
+  let current: { slug: string | null; lines: string[] } = { slug: null, lines: [] };
+  let fence: string | null = null;
+  for (const line of markdown.split('\n')) {
+    const opener = FENCE.exec(line)?.[1];
+    if (fence !== null) {
+      if (opener !== undefined && opener[0] === fence[0] && opener.length >= fence.length) fence = null;
+    } else if (opener !== undefined) {
+      fence = opener;
+    } else {
+      const heading = HEADING.exec(line);
+      if (heading) {
+        if (current.slug !== null || current.lines.some((l) => l.trim() !== '')) sections.push({ slug: current.slug, markdown: current.lines.join('\n') });
+        current = { slug: slug((heading[2] ?? '').trim()), lines: [] };
+      }
+    }
+    current.lines.push(line);
+  }
+  if (current.slug !== null || current.lines.some((l) => l.trim() !== '')) sections.push({ slug: current.slug, markdown: current.lines.join('\n') });
+  return sections;
 }

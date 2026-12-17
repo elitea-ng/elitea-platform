@@ -62,6 +62,7 @@ export default function WikiPageScreen() {
         next={next}
         onNavigate={(target) => open(target.id, null)}
         onRetry={() => void (reader.status.kind === 'ready' ? body.refetch() : reader.query.refetch())}
+        slug={params.slug ?? null}
       />
     </>
   );

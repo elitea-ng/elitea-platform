@@ -28,9 +28,21 @@ configuration.
 - **DeepWiki reading (#3994 L9).** Settings › **Wikis** lists the project's
   wiki toolkits. A wiki opens with its versions (newest first, **Latest**
   marked) and its page tree from the version 3 manifest; a page shows its
-  Markdown, citation links (pinned to the wiki's commit) and diagrams as their
-  source with **View in the web app**. Read only: generating, editing and the
-  wiki chat stay in the web app.
+  Markdown, citation links (pinned to the wiki's commit) and its Mermaid
+  diagrams, drawn in a sandboxed WebView (`react-native-webview`). A link to a
+  section (`#slug`, from a citation or a Sources chip) scrolls to its heading.
+  Read only: generating, editing and the wiki chat stay in the web app.
+- **Diagrams and the network.** The diagram view loads Mermaid 12.4.1 (the web
+  app's version) from `cdn.jsdelivr.net`, pinned by its Subresource Integrity
+  hash, and runs it with `securityLevel: 'strict'` under a content security
+  policy that allows that one script; it never navigates away. The diagram
+  source stays on the device. Where the device cannot reach the CDN (offline, a
+  blocked host), or the diagram fails to draw within 15 seconds, the page shows
+  the diagram's source with **View in the web app**. Allow
+  `cdn.jsdelivr.net` on managed networks where diagrams should draw.
+- **Web links need a web sign-in.** An Inventory entity chip and **View in the
+  web app** open the web app in the in-app browser, which does not share the
+  app's sign-in: the first one asks the person to sign in there.
 
 **Shared code.** The marker parser, source links, repository filter, page tree,
 version list, skipped-capability parsing and the toolkit credential check moved
@@ -43,5 +55,7 @@ operations (contract/client-operations.json); they already exist in v2.yaml.
 The Wikis row needs a workspace on client contract 1.65 or later. The desktop
 app wraps the web build and is unchanged.
 
-**What to do.** Nothing on the server. Ship a new mobile build (JavaScript only;
-no native module was added).
+**What to do.** Nothing on the server. Ship a new store build: this change adds
+a native module (`react-native-webview` 14.0.1, the version Expo SDK 58 pins),
+so an over-the-air JavaScript update to an older binary is not enough. An older
+binary that receives this JavaScript cannot draw diagrams.

@@ -13,6 +13,7 @@ export {
   type WikiPageSource,
 } from './answerSources';
 export { artifactRepoIdentity, getArtifactSource, readArtifactSource } from './artifactSource';
+export { createSlugger, slugify } from './headingSlug';
 export { manifestPages } from './manifestPages';
 export { wikiPageObjectKey } from './pageKey';
 export { artifactMatchesRepo, filterManifestsByRepo, manifestMatchesRepo, normalizeRepoToWikiIdPrefix } from './repoMatch';

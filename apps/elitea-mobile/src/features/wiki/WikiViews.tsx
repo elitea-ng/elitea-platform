@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactElement, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 
 import type { WikiTree, WikiTreePage, WikiVersionOption } from '@elitea/client-core/wiki';
@@ -7,7 +7,8 @@ import type { WikiToolkitSummary } from '@/api/queries/wikis';
 import { useDesign } from '@/design/DesignProvider';
 import { CodeBlock } from '@/features/markdown/CodeBlock';
 import { Markdown } from '@/features/markdown/Markdown';
-import { parseWikiPageLink, wikiPageMarkdown, type CitationSource } from '@/features/wiki/wikiMarkdown';
+import { MermaidDiagram } from '@/features/wiki/MermaidDiagram';
+import { parseWikiPageLink, wikiPageMarkdown, wikiSections, type CitationSource } from '@/features/wiki/wikiMarkdown';
 import { useShareOut } from '@/security/policy';
 import { Button, Chip, ChipRow, EmptyState, Icon, ListRow, ListSection, Text, useLayoutMargin } from '@/ui';
 
@@ -29,11 +30,22 @@ function Loading() {
   );
 }
 
-function Screen({ children, refreshControl, testID }: { children: ReactNode; refreshControl?: ReactElement<RefreshControlProps>; testID?: string }) {
+function Screen({
+  children,
+  refreshControl,
+  testID,
+  scrollRef,
+}: {
+  children: ReactNode;
+  refreshControl?: ReactElement<RefreshControlProps>;
+  testID?: string;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+}) {
   const { colors } = useDesign();
   const margin = useLayoutMargin();
   return (
     <ScrollView
+      ref={scrollRef}
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.content, { paddingHorizontal: margin }]}
@@ -184,10 +196,17 @@ export interface WikiPageViewProps {
   next: WikiTreePage | null;
   onNavigate: (page: WikiTreePage) => void;
   onRetry: () => void;
+  /** A heading to scroll to (`#slug` of a citation or a Sources chip); null for the top. */
+  slug?: string | null;
 }
 
-function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry }: Pick<WikiPageViewProps, 'state' | 'source' | 'onOpenPage' | 'onOpenWeb' | 'onRetry'>) {
-  const markdown = useMemo(() => (state.kind === 'text' ? wikiPageMarkdown(state.text, source) : ''), [state, source]);
+interface PageBodyProps extends Pick<WikiPageViewProps, 'state' | 'source' | 'onOpenPage' | 'onOpenWeb' | 'onRetry'> {
+  /** Where each heading sits in the body, by its slug (for a `#slug` link). */
+  onHeadingAt: (slug: string, y: number) => void;
+}
+
+function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry, onHeadingAt }: PageBodyProps) {
+  const sections = useMemo(() => (state.kind === 'text' ? wikiSections(wikiPageMarkdown(state.text, source)) : []), [state, source]);
   const internalLink = useCallback(
     (href: string) => {
       const target = parseWikiPageLink(href);
@@ -195,7 +214,10 @@ function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry }: Pick<WikiPa
     },
     [onOpenPage],
   );
-  const renderDiagram = useCallback((code: string, key: string) => <DiagramBlock key={key} source={code} onOpenWeb={onOpenWeb} />, [onOpenWeb]);
+  const renderDiagram = useCallback(
+    (code: string, key: string) => <MermaidDiagram key={key} source={code} fallback={<DiagramBlock source={code} onOpenWeb={onOpenWeb} />} />,
+    [onOpenWeb],
+  );
   switch (state.kind) {
     case 'loading':
       return <ActivityIndicator />;
@@ -208,20 +230,45 @@ function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry }: Pick<WikiPa
     case 'text':
       return (
         <View testID="wiki-page-content">
-          <Markdown value={markdown} internalLink={internalLink} renderDiagram={renderDiagram} />
+          {sections.map((section, index) => (
+            <View
+              key={section.slug ?? `intro-${index}`}
+              testID={section.slug === null ? undefined : `wiki-section-${section.slug}`}
+              onLayout={section.slug === null ? undefined : (event) => onHeadingAt(section.slug as string, event.nativeEvent.layout.y)}>
+              <Markdown value={section.markdown} internalLink={internalLink} renderDiagram={renderDiagram} />
+            </View>
+          ))}
         </View>
       );
   }
 }
 
 /** One wiki page: its Markdown with citations and diagrams, then the previous and next pages. */
-export function WikiPageView({ state, title, source, onOpenPage, onOpenWeb, previous, next, onNavigate, onRetry }: WikiPageViewProps) {
+export function WikiPageView({ state, title, source, onOpenPage, onOpenWeb, previous, next, onNavigate, onRetry, slug = null }: WikiPageViewProps) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // The body's own offset in the scroll content, then each heading's offset in the body.
+  const [bodyY, setBodyY] = useState<number | null>(null);
+  const [headingY, setHeadingY] = useState<number | null>(null);
+  const scrolled = useRef(false);
+  const onHeadingAt = useCallback(
+    (at: string, y: number) => {
+      if (at === slug) setHeadingY(y);
+    },
+    [slug],
+  );
+  useEffect(() => {
+    if (scrolled.current || bodyY === null || headingY === null) return;
+    scrolled.current = true;
+    scroll.current?.scrollTo({ y: bodyY + headingY, animated: false });
+  }, [bodyY, headingY]);
   return (
-    <Screen testID="wiki-page">
+    <Screen testID="wiki-page" scrollRef={scroll}>
       <Text variant="title2" heading>
         {title}
       </Text>
-      <PageBody state={state} source={source} onOpenPage={onOpenPage} onOpenWeb={onOpenWeb} onRetry={onRetry} />
+      <View testID="wiki-page-body" onLayout={(event) => setBodyY(event.nativeEvent.layout.y)}>
+        <PageBody state={state} source={source} onOpenPage={onOpenPage} onOpenWeb={onOpenWeb} onRetry={onRetry} onHeadingAt={onHeadingAt} />
+      </View>
       {previous || next ? (
         <View style={styles.paging}>
           {previous ? <Button title={`Previous: ${previous.overview ? 'Overview' : previous.title}`} variant="tonal" size="small" icon="back" onPress={() => onNavigate(previous)} /> : <View />}

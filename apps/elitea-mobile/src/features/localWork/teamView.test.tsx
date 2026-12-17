@@ -99,10 +99,10 @@ describe('the "Ran outside the sandbox" marker', () => {
     expect(flagged?.ranOutsideSandbox).toBe(true);
     expect(plain?.ranOutsideSandbox).toBeUndefined();
     const props = { highlight: { people: [], agents: [] }, opening: null, onOpenFile: null, tools: [], onOpenTool: () => {}, onActions: () => {} };
-    const view = await render(<PersistedMessage message={flagged!} {...props} />);
+    const view = await render(withQueries(<PersistedMessage message={flagged!} {...props} />));
     expect(screen.getByTestId('ran-outside-sandbox')).toBeTruthy();
     expect(screen.getByText(TEAM_COPY.ranOutsideSandbox)).toBeTruthy();
-    await view.rerender(<PersistedMessage message={plain!} {...props} />);
+    await view.rerender(withQueries(<PersistedMessage message={plain!} {...props} />));
     expect(screen.queryByTestId('ran-outside-sandbox')).toBeNull();
   });
 
@@ -116,10 +116,10 @@ describe('the "Ran outside the sandbox" marker', () => {
     expect(flagged?.fullAuto).toBe(true);
     expect(plain?.fullAuto).toBeUndefined();
     const props = { highlight: { people: [], agents: [] }, opening: null, onOpenFile: null, tools: [], onOpenTool: () => {}, onActions: () => {} };
-    const view = await render(<PersistedMessage message={flagged!} {...props} />);
+    const view = await render(withQueries(<PersistedMessage message={flagged!} {...props} />));
     expect(screen.getByTestId('ran-in-full-auto')).toBeTruthy();
     expect(screen.getByText(TEAM_COPY.fullAuto)).toBeTruthy();
-    await view.rerender(<PersistedMessage message={plain!} {...props} />);
+    await view.rerender(withQueries(<PersistedMessage message={plain!} {...props} />));
     expect(screen.queryByTestId('ran-in-full-auto')).toBeNull();
   });
 
@@ -133,12 +133,12 @@ describe('the "Ran outside the sandbox" marker', () => {
     const [plain] = toChatMessages(detail({ executed_by: 'desktop' }) as never);
     expect(plain?.projectInstructions).toBeUndefined();
     const props = { highlight: { people: [], agents: [] }, opening: null, onOpenFile: null, tools: [], onOpenTool: () => {}, onActions: () => {} };
-    const view = await render(<PersistedMessage message={ignored!} {...props} />);
+    const view = await render(withQueries(<PersistedMessage message={ignored!} {...props} />));
     expect(screen.getByTestId('project-instructions').props.accessibilityLabel).toBe("This answer ignored the folder's project instructions: AGENTS.md.");
     expect(screen.getByText(TEAM_COPY.agentsMdIgnored)).toBeTruthy();
-    await view.rerender(<PersistedMessage message={applied!} {...props} />);
+    await view.rerender(withQueries(<PersistedMessage message={applied!} {...props} />));
     expect(screen.getByText(TEAM_COPY.agentsMdApplied)).toBeTruthy();
-    await view.rerender(<PersistedMessage message={plain!} {...props} />);
+    await view.rerender(withQueries(<PersistedMessage message={plain!} {...props} />));
     expect(screen.queryByTestId('project-instructions')).toBeNull();
   });
 });
