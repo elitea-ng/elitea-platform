@@ -3904,12 +3904,26 @@ struct UsePassState {
     glob_seen: HashMap<(ModId, ModLoc), bool>,
     local_mod_globs: CountedVec<CountedVec<(LexicalScope, ModLoc)>>,
     local_glob_seen: Vec<HashMap<(LexicalScope, ModLoc), bool>>,
-    pending_enum_globs: Vec<Vec<(LexicalScope, ModLoc, String)>>,
+    pending_enum_globs: Vec<Vec<(LexicalScope, bool, ModLoc, String)>>,
     external_globs: CountedVec<CountedMap<LexicalScope, bool>>,
     external_named_uses: Vec<ExtNamedUseMap>,
     external_anon_uses: Vec<Vec<ExtAnonUseEntry>>,
     local_anon_uses: Vec<Vec<LocalAnonUseEntry>>,
     pub_external_glob_mods: HashMap<ModId, bool>,
+    refused_pub_globs: HashMap<ModId, bool>,
+    refused_priv_globs: HashMap<ModId, bool>,
+}
+
+fn mark_refused_glob(idx: usize, scope: &LexicalScope, is_pub: bool, state: &mut UsePassState) {
+    state.external_globs[idx].insert(scope.clone(), true);
+    if scope.block_ids.is_empty() {
+        let mid = (idx, scope.inline_mods.clone());
+        state.refused_priv_globs.insert(mid.clone(), true);
+        if is_pub {
+            state.pub_external_glob_mods.insert(mid.clone(), true);
+            state.refused_pub_globs.insert(mid, true);
+        }
+    }
 }
 
 fn insert_use_binding_conflict_aware(
@@ -4030,8 +4044,21 @@ fn register_glob_from_resolution(
     uf: &AstUseFact,
     resolved: Option<ModResolution>,
     alias_binding: Option<UseBinding>,
+    refused_files: &[bool],
     state: &mut UsePassState,
 ) {
+    let targets_refused_file = resolved
+        .as_ref()
+        .is_some_and(|res| refused_files[res.loc.file_idx])
+        || matches!(
+            &alias_binding,
+            Some(UseBinding::Module(loc) | UseBinding::Item { loc, .. })
+                if refused_files[loc.file_idx]
+        );
+    if targets_refused_file {
+        mark_refused_glob(idx, &uf.scope, uf.is_pub, state);
+        return;
+    }
     if let Some(res) = resolved {
         if res.tail.is_empty() {
             if state.local_glob_seen[idx]
@@ -4051,7 +4078,12 @@ fn register_glob_from_resolution(
                 }
             }
         } else if res.tail.len() == 1 {
-            state.pending_enum_globs[idx].push((uf.scope.clone(), res.loc, res.tail[0].clone()));
+            state.pending_enum_globs[idx].push((
+                uf.scope.clone(),
+                uf.is_pub,
+                res.loc,
+                res.tail[0].clone(),
+            ));
         }
         return;
     }
@@ -4076,7 +4108,12 @@ fn register_glob_from_resolution(
                 }
             }
             UseBinding::Item { loc, item_segs } if item_segs.len() == 1 => {
-                state.pending_enum_globs[idx].push((uf.scope.clone(), loc, item_segs[0].clone()));
+                state.pending_enum_globs[idx].push((
+                    uf.scope.clone(),
+                    uf.is_pub,
+                    loc,
+                    item_segs[0].clone(),
+                ));
             }
             _ => {
                 state.external_globs[idx].insert(uf.scope.clone(), true);
@@ -5429,6 +5466,7 @@ fn register_one_use_fact(
     uf: &AstUseFact,
     layout: &CargoLayout,
     empty_ctx: &ReexportCtx<'_>,
+    refused_files: &[bool],
     state: &mut UsePassState,
     allow_local_alias: bool,
 ) -> bool {
@@ -5473,11 +5511,26 @@ fn register_one_use_fact(
         None
     };
     if uf.is_glob {
-        register_glob_from_resolution(idx, uf, resolved, alias_binding, state);
+        register_glob_from_resolution(idx, uf, resolved, alias_binding, refused_files, state);
         return false;
     }
     if uf.is_anon_trait {
-        if let Some(res) = resolved {
+        let anon_refused = resolved
+            .as_ref()
+            .is_some_and(|res| refused_files[res.loc.file_idx])
+            || matches!(
+                &alias_binding,
+                Some(UseBinding::Module(loc) | UseBinding::Item { loc, .. })
+                    if refused_files[loc.file_idx]
+            );
+        if anon_refused {
+            state.external_anon_uses[idx].push((
+                uf.scope.clone(),
+                uf.is_pub,
+                ExtImportKind::Unknown,
+                ExtPathKey::External(segs_to_strings(uf.segs.iter())),
+            ));
+        } else if let Some(res) = resolved {
             state.local_anon_uses[idx].push((uf.scope.clone(), uf.is_pub, res.loc, res.tail));
         } else if let Some(UseBinding::Item { loc, item_segs }) = alias_binding {
             state.local_anon_uses[idx].push((uf.scope.clone(), uf.is_pub, loc, item_segs));
@@ -5516,7 +5569,12 @@ fn register_one_use_fact(
     } else {
         alias_binding.unwrap_or(UseBinding::External)
     };
-    if matches!(binding, UseBinding::External) {
+    let mut refused_target = false;
+    if matches!(&binding, UseBinding::Item { loc, .. } if refused_files[loc.file_idx]) {
+        binding = UseBinding::External;
+        refused_target = true;
+    }
+    if matches!(binding, UseBinding::External) && !refused_target {
         let ek = classify_external_use_path(&uf.segs);
         state.external_named_uses[idx].insert(
             (uf.scope.clone(), local.clone()),
@@ -5556,6 +5614,7 @@ fn resolve_reexports_map(
     raw_reexports: &ReexportMap,
     sidecars: CountedSlice<'_, RustFileSidecar>,
     pub_glob_edges: &GlobEdgeMap,
+    refused_files: &[bool],
 ) -> ReexportMap {
     let glob_memo = RefCell::new(HashMap::new());
     let ctx = ReexportCtx {
@@ -5568,26 +5627,38 @@ fn resolve_reexports_map(
     for (mid, map) in raw_reexports {
         let mut resolved = CountedMap::new();
         for (name, binding) in map {
-            resolved.insert(
-                name.clone(),
-                follow_use_binding_chain(binding.clone(), &ctx),
-            );
+            let mut next = follow_use_binding_chain(binding.clone(), &ctx);
+            if matches!(&next, UseBinding::Item { loc, .. } if refused_files[loc.file_idx]) {
+                next = UseBinding::External;
+            }
+            resolved.insert(name.clone(), next);
         }
         out.insert(mid.clone(), resolved);
     }
     out
 }
 
+struct EnumGlobResolution {
+    resolved: CountedVec<CountedVec<(LexicalScope, ModLoc, String)>>,
+    refused: Vec<(usize, LexicalScope, bool)>,
+}
+
 fn resolve_pending_enum_globs(
     layout: &CargoLayout,
-    pending: Vec<Vec<(LexicalScope, ModLoc, String)>>,
+    pending: Vec<Vec<(LexicalScope, bool, ModLoc, String)>>,
+    refused_files: &[bool],
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
     block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
-) -> CountedVec<CountedVec<(LexicalScope, ModLoc, String)>> {
+) -> EnumGlobResolution {
     let mut out = vec![CountedVec::new(); pending.len()];
+    let mut refused_hits = Vec::new();
     for (idx, entries) in pending.into_iter().enumerate() {
-        for (scope, loc, name) in entries {
+        for (scope, is_pub, loc, name) in entries {
+            if refused_files[loc.file_idx] {
+                refused_hits.push((idx, scope, is_pub));
+                continue;
+            }
             let outcome = follow_reexport_from_caller(
                 layout,
                 (idx, &scope.inline_mods),
@@ -5597,16 +5668,25 @@ fn resolve_pending_enum_globs(
                 block_mod_globs,
                 ctx,
             );
-            if let ReexportOutcome::Resolved(eloc, etail) = outcome
-                && etail.len() == 1
-                && active_type_def_kind(&ctx.sidecars[eloc.file_idx], &eloc.inline_mod, &etail[0])
-                    == Some(TypeDefKind::Enum)
-            {
-                out[idx].push((scope, eloc, etail[0].clone()));
+            if let ReexportOutcome::Resolved(eloc, etail) = outcome {
+                if refused_files[eloc.file_idx] {
+                    refused_hits.push((idx, scope, is_pub));
+                } else if etail.len() == 1
+                    && active_type_def_kind(
+                        &ctx.sidecars[eloc.file_idx],
+                        &eloc.inline_mod,
+                        &etail[0],
+                    ) == Some(TypeDefKind::Enum)
+                {
+                    out[idx].push((scope, eloc, etail[0].clone()));
+                }
             }
         }
     }
-    CountedVec::from_vec(out)
+    EnumGlobResolution {
+        resolved: CountedVec::from_vec(out),
+        refused: refused_hits,
+    }
 }
 
 fn ancestor_is_visible(
@@ -6526,12 +6606,13 @@ fn finalize_scoped_use_bindings(
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
     block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
+    refused_files: &[bool],
 ) -> CountedVec<CountedMap<(LexicalScope, String), UseBinding>> {
     let mut finalized = Vec::with_capacity(scoped_use_bindings.len());
     for (idx, bindings) in scoped_use_bindings.iter().enumerate() {
         let mut resolved_map = CountedMap::with_capacity(bindings.len());
         for ((scope, name), binding) in bindings {
-            let next = follow_binding_from_caller(
+            let mut next = follow_binding_from_caller(
                 layout,
                 idx,
                 &scope.inline_mods,
@@ -6540,11 +6621,99 @@ fn finalize_scoped_use_bindings(
                 block_mod_globs,
                 ctx,
             );
+            if matches!(&next, UseBinding::Item { loc, .. } if refused_files[loc.file_idx]) {
+                next = UseBinding::External;
+            }
             resolved_map.insert((scope.clone(), name.clone()), next);
         }
         finalized.push(resolved_map);
     }
     CountedVec::from_vec(finalized)
+}
+
+fn collect_refused_local_anon_uses(
+    layout: &CargoLayout,
+    local_anon_uses: &mut [Vec<LocalAnonUseEntry>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
+    ctx: &ReexportCtx<'_>,
+    refused_files: &[bool],
+) -> Vec<(usize, ExtAnonUseEntry)> {
+    let mut demoted = Vec::new();
+    for (idx, entries) in local_anon_uses.iter_mut().enumerate() {
+        let orig = std::mem::take(entries);
+        for (scope, is_pub, loc, item_segs) in orig {
+            let refused = refused_files[loc.file_idx]
+                || matches!(
+                    follow_reexport_from_caller(
+                        layout,
+                        (idx, &scope.inline_mods),
+                        &loc,
+                        &item_segs,
+                        scoped_use_bindings,
+                        block_mod_globs,
+                        ctx,
+                    ),
+                    ReexportOutcome::Resolved(floc, _) if refused_files[floc.file_idx]
+                );
+            if refused {
+                let mut full_segs = layout.loc_full_mod_path(&loc);
+                full_segs.extend(item_segs);
+                demoted.push((
+                    idx,
+                    (
+                        scope,
+                        is_pub,
+                        ExtImportKind::Unknown,
+                        ExtPathKey::External(full_segs),
+                    ),
+                ));
+            } else {
+                entries.push((scope, is_pub, loc, item_segs));
+            }
+        }
+    }
+    demoted
+}
+
+fn propagate_refused_globs(layout: &CargoLayout, state: &mut UsePassState) {
+    if state.refused_pub_globs.is_empty() && state.refused_priv_globs.is_empty() {
+        return;
+    }
+    let graph = build_glob_graph(
+        layout,
+        &state.pub_glob_edges,
+        state.local_mod_globs.as_counted_slice(),
+    );
+    let mut pub_states = vec![BitState::default(); graph.target_mods.len()];
+    let mut all_states = vec![BitState::default(); graph.target_mods.len()];
+    for (mid, &mid_id) in &graph.target_mods {
+        if state.refused_pub_globs.contains_key(mid) {
+            pub_states[mid_id].flag = true;
+        }
+        if state.refused_priv_globs.contains_key(mid) {
+            all_states[mid_id].flag = true;
+        }
+    }
+    propagate_two_phase_glob_bits(&graph, &mut pub_states, &mut all_states);
+    for (idx, entries) in state.local_mod_globs.iter().enumerate() {
+        for (gscope, loc) in entries {
+            let Some(&t_id) = graph
+                .target_mods
+                .get(&(loc.file_idx, loc.inline_mod.clone()))
+            else {
+                continue;
+            };
+            let state_bits = if ancestor_is_visible(layout, loc, idx, &gscope.inline_mods) {
+                &all_states[t_id]
+            } else {
+                &pub_states[t_id]
+            };
+            if state_bits.flag {
+                state.external_globs[idx].insert(gscope.clone(), true);
+            }
+        }
+    }
 }
 
 fn group_block_mod_globs(
@@ -6564,13 +6733,12 @@ fn group_block_mod_globs(
     )
 }
 
-fn build_use_binding_tables(
-    files: &[String],
-    results: &mut [ParseResult],
+fn collect_initial_use_state(
+    n: usize,
     layout: &CargoLayout,
     sidecars: CountedSlice<'_, RustFileSidecar>,
-) -> UseTables {
-    let n = files.len();
+    refused_files: &[bool],
+) -> UsePassState {
     let mut state = UsePassState {
         scoped_use_bindings: CountedVec::from_vec(vec![CountedMap::new(); n]),
         reexports: CountedMap::new(),
@@ -6584,6 +6752,8 @@ fn build_use_binding_tables(
         external_anon_uses: vec![Vec::new(); n],
         local_anon_uses: vec![Vec::new(); n],
         pub_external_glob_mods: HashMap::new(),
+        refused_pub_globs: HashMap::new(),
+        refused_priv_globs: HashMap::new(),
     };
     seed_extern_crate_bindings(layout, sidecars, &mut state.scoped_use_bindings);
 
@@ -6600,56 +6770,104 @@ fn build_use_binding_tables(
     let mut deferred: Vec<(usize, &AstUseFact)> = Vec::new();
     for (idx, sidecar) in sidecars.iter().enumerate() {
         for uf in &sidecar.use_facts {
-            if register_one_use_fact(idx, uf, layout, &empty_ctx, &mut state, false) {
+            if register_one_use_fact(
+                idx,
+                uf,
+                layout,
+                &empty_ctx,
+                refused_files,
+                &mut state,
+                false,
+            ) {
                 deferred.push((idx, uf));
             }
         }
     }
     for (idx, uf) in deferred {
-        let _ = register_one_use_fact(idx, uf, layout, &empty_ctx, &mut state, true);
+        let _ = register_one_use_fact(idx, uf, layout, &empty_ctx, refused_files, &mut state, true);
     }
+    state
+}
+
+fn build_use_binding_tables(
+    files: &[String],
+    results: &mut [ParseResult],
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+) -> UseTables {
+    let refused_files: Vec<bool> = results.iter().map(|r| !r.errors.is_empty()).collect();
+    let has_refused_files = refused_files.iter().any(|&b| b);
+    let mut state = collect_initial_use_state(files.len(), layout, sidecars, &refused_files);
 
     let block_mod_globs = group_block_mod_globs(&state.local_mod_globs);
-
-    let resolved_reexports =
-        resolve_reexports_map(&state.reexports, sidecars, &state.pub_glob_edges);
+    let resolved_reexports = resolve_reexports_map(
+        &state.reexports,
+        sidecars,
+        &state.pub_glob_edges,
+        &refused_files,
+    );
     let glob_memo = RefCell::new(HashMap::new());
-    let ctx = ReexportCtx {
-        sidecars,
-        reexports: &resolved_reexports,
-        pub_glob_edges: &state.pub_glob_edges,
-        glob_memo: &glob_memo,
+    let (finalized_bindings, enum_globs, demoted_local_anons) = {
+        let ctx = ReexportCtx {
+            sidecars,
+            reexports: &resolved_reexports,
+            pub_glob_edges: &state.pub_glob_edges,
+            glob_memo: &glob_memo,
+        };
+        update_import_edge_targets(
+            files,
+            results,
+            layout,
+            sidecars,
+            state.scoped_use_bindings.as_counted_slice(),
+            block_mod_globs.as_counted_slice(),
+            &ctx,
+        );
+        let finalized_bindings = finalize_scoped_use_bindings(
+            layout,
+            state.scoped_use_bindings.as_counted_slice(),
+            block_mod_globs.as_counted_slice(),
+            &ctx,
+            &refused_files,
+        );
+        let pending_enum_globs = std::mem::take(&mut state.pending_enum_globs);
+        let enum_globs = resolve_pending_enum_globs(
+            layout,
+            pending_enum_globs,
+            &refused_files,
+            finalized_bindings.as_counted_slice(),
+            block_mod_globs.as_counted_slice(),
+            &ctx,
+        );
+        let demoted_local_anons = if has_refused_files {
+            collect_refused_local_anon_uses(
+                layout,
+                &mut state.local_anon_uses,
+                finalized_bindings.as_counted_slice(),
+                block_mod_globs.as_counted_slice(),
+                &ctx,
+                &refused_files,
+            )
+        } else {
+            Vec::new()
+        };
+        (finalized_bindings, enum_globs, demoted_local_anons)
     };
-
-    update_import_edge_targets(
-        files,
-        results,
-        layout,
-        sidecars,
-        state.scoped_use_bindings.as_counted_slice(),
-        block_mod_globs.as_counted_slice(),
-        &ctx,
-    );
-
-    let finalized_bindings = finalize_scoped_use_bindings(
-        layout,
-        state.scoped_use_bindings.as_counted_slice(),
-        block_mod_globs.as_counted_slice(),
-        &ctx,
-    );
+    for (idx, scope, is_pub) in enum_globs.refused {
+        mark_refused_glob(idx, &scope, is_pub, &mut state);
+    }
+    for (idx, entry) in demoted_local_anons {
+        state.external_anon_uses[idx].push(entry);
+    }
+    if has_refused_files {
+        propagate_refused_globs(layout, &mut state);
+    }
     let scope_ext_traits = build_scope_ext_traits(
         layout,
         sidecars,
         &state,
         &resolved_reexports,
         finalized_bindings.as_counted_slice(),
-    );
-    let local_enum_globs = resolve_pending_enum_globs(
-        layout,
-        state.pending_enum_globs,
-        finalized_bindings.as_counted_slice(),
-        block_mod_globs.as_counted_slice(),
-        &ctx,
     );
 
     UseTables {
@@ -6659,7 +6877,7 @@ fn build_use_binding_tables(
         glob_memo,
         local_mod_globs: state.local_mod_globs,
         block_mod_globs,
-        local_enum_globs,
+        local_enum_globs: enum_globs.resolved,
         external_globs: state.external_globs,
         scope_ext_traits,
         local_anon_uses: CountedVec::from_vec(

@@ -711,11 +711,13 @@ impl<'s> Visitor<'s> {
         } else {
             0
         };
+        let path_bytes = self.file.len().saturating_mul(2);
         let edge_bytes = source
             .len()
             .saturating_add(target.len())
             .saturating_add(ann_bytes)
             .saturating_add(cfg_bytes)
+            .saturating_add(path_bytes)
             .saturating_add(EDGE_FIXED_BYTES);
         if !limits::charge(edge_bytes) {
             return;
@@ -4364,12 +4366,14 @@ fn count_non_lifetime_type_params(node: Node<'_>) -> usize {
         .count()
 }
 
+const ANNOTATION_ARRAY_ELEM_BYTES: usize = 96;
+
 fn annotation_value_bytes(v: &Value) -> usize {
     match v {
         Value::String(s) => s.len(),
         Value::Array(items) => items
             .iter()
-            .map(annotation_value_bytes)
+            .map(|item| ANNOTATION_ARRAY_ELEM_BYTES.saturating_add(annotation_value_bytes(item)))
             .fold(0usize, usize::saturating_add),
         Value::Object(map) => map
             .iter()
@@ -5236,5 +5240,31 @@ mod tests {
             parse_source_with("t.rs", &fn_src, true)
         });
         assert!(res_fn.is_err(), "expected budget exceeded for fn calls");
+    }
+
+    #[test]
+    fn annotation_value_bytes_counts_nested_object_keys_and_list_elements() {
+        let mut inner = Map::new();
+        inner.insert("nested_key".to_owned(), Value::Bool(true));
+        inner.insert("inner_text".to_owned(), Value::String("abcde".to_owned()));
+        let mut outer = Map::new();
+        outer.insert("outer".to_owned(), Value::Object(inner));
+        assert_eq!(
+            annotation_value_bytes(&Value::Object(outer)),
+            "outer".len() + "nested_key".len() + "inner_text".len() + "abcde".len()
+        );
+
+        let mut list_item_obj = Map::new();
+        list_item_obj.insert("k_inner".to_owned(), Value::String("xy".to_owned()));
+        let list = Value::Array(vec![
+            Value::Bool(true),
+            Value::String("D01".to_owned()),
+            Value::Object(list_item_obj),
+        ]);
+        assert_eq!(
+            annotation_value_bytes(&list),
+            3 * ANNOTATION_ARRAY_ELEM_BYTES + "D01".len() + "k_inner".len() + "xy".len()
+        );
+        assert_eq!(annotation_value_bytes(&Value::Array(Vec::new())), 0);
     }
 }
