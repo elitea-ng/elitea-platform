@@ -28,6 +28,8 @@ import { useListToolkits } from '@/shared/api/generated/toolkits/toolkits';
 export interface UseToolkitTypeSchemasResult {
   readonly toolkitTypeSchemas: ToolkitTypeSchemaMap | undefined;
   readonly isFetching: boolean;
+  /** The first read is in flight (never true without a project, whose read never starts). */
+  readonly isPending: boolean;
   /**
    * The read failed (#440). Every node that builds a tool picker from these
    * schemas must render this as its own state: an empty picker means the
@@ -55,6 +57,7 @@ export function useToolkitTypeSchemas(projectId: string | undefined): UseToolkit
   return {
     toolkitTypeSchemas,
     isFetching: query.isFetching,
+    isPending: projectId !== undefined && query.isPending,
     isError: query.isError,
     refetch,
   };

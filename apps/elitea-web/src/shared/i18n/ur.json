@@ -5163,5 +5163,6 @@
   "shared.ui.diagramViewport.zoomOut": "زوم آؤٹ (−)",
   "shared.ui.markdown.copyHeadingLink": "اس حصے کا لنک کاپی کریں",
   "shared.ui.markdown.linkCopied": "لنک کاپی ہو گیا",
-  "deepwiki.page.empty": "یہ صفحہ خالی ہے۔"
+  "deepwiki.page.empty": "یہ صفحہ خالی ہے۔",
+  "pipelines.toolPicker.checkingAvailability": "جانچ ہو رہی ہے کہ آیا یہ ٹول کٹ چل سکتی ہے…"
 }

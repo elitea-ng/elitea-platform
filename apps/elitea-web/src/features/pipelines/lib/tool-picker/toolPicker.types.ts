@@ -88,6 +88,8 @@ export interface PickerItem<TSource = PickerToolEntry | ApplicationListRow | Too
   readonly isAttached: boolean;
   readonly inUse: boolean;
   readonly disabledReason: string;
+  /** A warning shown under the label of a row that stays selectable (#3998: a picked toolkit the worker cannot run). */
+  readonly notice?: string | undefined;
   readonly isPipeline?: boolean | undefined;
   readonly mcp?: boolean | undefined;
 }

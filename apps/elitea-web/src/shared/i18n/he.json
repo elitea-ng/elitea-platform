@@ -5163,5 +5163,6 @@
   "shared.ui.diagramViewport.zoomOut": "הקטנה (−)",
   "shared.ui.markdown.copyHeadingLink": "העתקת קישור לסעיף זה",
   "shared.ui.markdown.linkCopied": "הקישור הועתק",
-  "deepwiki.page.empty": "הדף הזה ריק."
+  "deepwiki.page.empty": "הדף הזה ריק.",
+  "pipelines.toolPicker.checkingAvailability": "בודק אם ניתן להריץ את ערכת הכלים הזו…"
 }

@@ -9526,6 +9526,7 @@
   "inventory.progress.phase.extract": "Extracting entities",
   "inventory.progress.phase.labels": "Labelling communities",
   "inventory.progress.phase.parse": "Parsing code",
+  "inventory.progress.phase.quality": "Checking graph quality",
   "inventory.progress.phase.relations": "Extracting relations",
   "inventory.progress.phase.select": "Selecting files",
   "inventory.progress.reading": "Reading {{file}}",
@@ -9588,5 +9589,6 @@
   "shared.ui.diagramViewport.zoomOut": "Zoom out (−)",
   "shared.ui.markdown.copyHeadingLink": "Copy link to this section",
   "shared.ui.markdown.linkCopied": "Link copied",
-  "deepwiki.page.empty": "This page is empty."
+  "deepwiki.page.empty": "This page is empty.",
+  "pipelines.toolPicker.checkingAvailability": "Checking whether this toolkit can run…"
 }

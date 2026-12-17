@@ -5163,5 +5163,6 @@
   "shared.ui.diagramViewport.zoomOut": "縮小 (−)",
   "shared.ui.markdown.copyHeadingLink": "このセクションへのリンクをコピー",
   "shared.ui.markdown.linkCopied": "リンクをコピーしました",
-  "deepwiki.page.empty": "このページは空です。"
+  "deepwiki.page.empty": "このページは空です。",
+  "pipelines.toolPicker.checkingAvailability": "このツールキットを実行できるか確認しています…"
 }
