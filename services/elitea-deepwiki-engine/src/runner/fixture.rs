@@ -284,9 +284,12 @@ fn generate_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
         "provider_type": provider_type,
         "pages": pages.iter().map(|(key, _)| *key).collect::<Vec<_>>(),
         // #3994: the commit a code citation is read at, and a plan, which
-        // is what makes a page of this version regenerable.
+        // is what makes a page of this version regenerable. The fixture's
+        // plan is its structure: an object the run uploads, so the host
+        // reads it (a named plan the bucket lacks fails the call), and the
+        // fixture's generate_page needs nothing of it.
         "commit_hash": FIXTURE_COMMIT,
-        "plan_key": format!("{wiki_id}/versions/fixture-1/wiki_plan.json"),
+        "plan_key": format!("{wiki_id}/analysis/wiki_structure_fixture.json"),
     });
     let structure = json!({
         "title": wiki_title,
@@ -617,6 +620,28 @@ mod tests {
             "w/wiki_pages/components/storage.md"
         );
         assert!(STORAGE_PAGE.contains("<code_source: src/storage.py:L3-L5>"));
+    }
+
+    /// The host reads the plan a manifest names before a page is
+    /// regenerated: the fixture's must be an object its run uploads.
+    #[test]
+    fn the_fixture_manifest_names_a_plan_the_run_uploads() {
+        let Ok(result) = generate_wiki(&args(&json!({"query": "GO"}))) else {
+            panic!("generate_wiki refused");
+        };
+        let artifacts = result["artifacts"].as_array().cloned().unwrap_or_default();
+        let manifest = artifacts
+            .iter()
+            .find(|a| {
+                a["name"]
+                    .as_str()
+                    .is_some_and(|n| n.contains("wiki_manifest_"))
+            })
+            .and_then(|a| a["data"].as_str())
+            .and_then(|d| serde_json::from_str::<Value>(d).ok())
+            .unwrap_or_default();
+        let plan = manifest["plan_key"].as_str().unwrap_or_default();
+        assert!(artifacts.iter().any(|a| a["name"] == plan), "{plan}");
     }
 
     #[test]
