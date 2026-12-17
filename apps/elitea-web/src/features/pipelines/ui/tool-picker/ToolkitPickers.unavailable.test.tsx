@@ -24,7 +24,7 @@ import { ProjectToolkitsMultiPicker } from './ProjectToolkitsMultiPicker';
 
 const BASE = '/api/v2';
 const PROJECT_ID = 'proj-1';
-const REASON = "Agents and chats cannot use this toolkit yet: this deployment's agent worker does not run toolkits from the wikis provider.";
+const REASON = "Agents, chats and pipelines can't use this toolkit yet: this deployment's agent worker does not run toolkits from the wikis provider.";
 
 const CATALOGUE: Readonly<Record<string, unknown>> = {
   wikis_query: { metadata: { hidden: true, unavailable: true, unavailable_reason: REASON } },

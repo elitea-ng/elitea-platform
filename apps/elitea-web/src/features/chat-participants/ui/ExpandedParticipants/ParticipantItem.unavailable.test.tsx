@@ -22,7 +22,7 @@ import ParticipantItem from './ParticipantItem';
 import ParticipantWarning from './ParticipantWarning';
 
 const BASE = '/api/v2';
-const REASON = "Agents and chats cannot use this toolkit yet: this deployment's agent worker does not run toolkits from the inventory provider.";
+const REASON = "Agents, chats and pipelines can't use this toolkit yet: this deployment's agent worker does not run toolkits from the inventory provider.";
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 function toolkitParticipant(id: number, name: string, toolkitType: string): Record<string, unknown> {

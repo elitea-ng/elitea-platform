@@ -13,7 +13,15 @@ left it out without saying so.
 
 **Who is affected.** Pipeline authors in the web app and the desktop app (which
 wraps the web build). Existing pipelines and their attachments are not changed.
-The mobile app is not affected by this change.
+The mobile app is not changed here: marking an unavailable toolkit in its
+chat participant list follows in #4010.
+
+API clients that read the catalogue see new wording in
+`metadata.unavailable_reason` for provider toolkit types (DeepWiki, Inventory
+and any other provider's agent toolkits). It now begins "Agents, chats and
+pipelines can't use this toolkit yet: …" instead of "Agents and chats cannot
+use this toolkit yet: …". The sentence is for display; the `unavailable` flag
+is the field to test.
 
 **What to do.** Nothing. No configuration, migration or contract change. The
 flag comes from the worker capability snapshot built into elitea-main, so a type

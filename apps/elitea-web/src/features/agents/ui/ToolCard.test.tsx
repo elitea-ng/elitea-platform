@@ -188,7 +188,7 @@ describe('ToolCard', () => {
   });
 
   it('says an attached toolkit the agent worker cannot run will be skipped, keeping the attachment (#3982)', () => {
-    const reason = 'Agents and chats cannot use this toolkit yet.';
+    const reason = "Agents, chats and pipelines can't use this toolkit yet.";
     const { getByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
