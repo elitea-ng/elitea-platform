@@ -404,7 +404,7 @@ pub const ANSWERS_KEY: &str = "community_label_answers";
 
 /// What an earlier run's labelling left ([`Labelled::answers`]), and the
 /// model this run labels with: an answer is reused only from the same
-/// model ([`prompts_digest`] holds its key).
+/// model (`prompts_digest` holds its key).
 #[derive(Debug, Clone, Copy)]
 pub struct Earlier<'a> {
     pub answers: &'a Map<String, Value>,
