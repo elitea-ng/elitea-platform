@@ -30,11 +30,26 @@
  * what makes the answer checkable: the reader clicks one and lands on the
  * entity, because `get_entity` resolves a name as well as an id.
  *
- * There is NO `entities` field. This hook read one until #3969, its tests
- * fed it one, and so the citation row never rendered against the real engine
- * while every test passed. `citedSources` ignores the field on purpose.
+ * `citations` are what the chips show. `entities` (#3970) is the ids of the
+ * graph entities the answer cites or the agent looked up: the workspace
+ * merges them into the graph canvas and highlights them (#3972). Until #3969
+ * this hook read `entities` as the CITATIONS, its tests fed it that way, and
+ * the citation row never rendered against the real engine while every test
+ * passed — so the two stay apart: `citedSources` never reads `entities`.
+ *
+ * A FOLLOW-UP CARRIES THE CONVERSATION (#3971). Each question sends `history`:
+ * the turns the question starts from, as `{role, content}`, oldest first, at
+ * most `ASK_HISTORY_LIMIT` of them — the engine keeps that many
+ * (`MAX_HISTORY_TURNS`, services/elitea-inventory-engine/src/investigate).
+ * A turn that failed is not sent: its "answer" is a refusal, and the model
+ * must not read it as something it said.
+ *
+ * THE MODEL IS THE CALLER'S CHOICE (#3971). A non-empty `model` is sent as the
+ * tool argument `llm_model`; elitea-main checks it against the project's
+ * model catalogue and refuses one outside it with a 400 that says "Model not
+ * available". That refusal is shown as such, not as the generic failure.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   INVENTORY_SEARCH_FAMILY,
@@ -49,7 +64,16 @@ import {
   type InvocationPoll,
 } from '@/entities/provider-run';
 
+import {
+  entityIdsField,
+  askParams,
+  citedSources,
+  refusalText,
+  type AskTurn,
+} from './askDocument';
 import { resolveCitedEntity } from './resolveCitedEntity';
+
+export type { AskTurn } from './askDocument';
 
 /** How often a running question is polled. */
 const ASK_POLL_INTERVAL_MS = 1000;
@@ -74,25 +98,22 @@ function newChatKey(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** One thing an answer cites: an entity by name, or a source file. */
-export type AskCitation =
-  | { readonly kind: 'entity'; readonly name: string }
-  | { readonly kind: 'file'; readonly source: string; readonly path: string };
-
-/** One exchange, as the transcript holds it. */
-export interface AskTurn {
-  readonly question: string;
-  /** Markdown, as the model wrote it. */
-  readonly answer: string;
-  /** What the agent said it used, deduplicated, in the engine's order. */
-  readonly citations: readonly AskCitation[];
-  /** A resumed turn the server stored as failed: `answer` is the reason. */
-  readonly failed?: boolean;
+/** Options for one Ask panel. */
+export interface InventoryAskOptions {
+  /** The model to answer with (`llm_model`); '' answers with the toolkit's own model. */
+  readonly model?: string;
 }
 
 /** What the ask panel renders and drives. */
 export interface InventoryAskController {
   readonly turns: readonly AskTurn[];
+  /**
+   * The turn this panel's last question was answered with: a new object per
+   * answer, untouched by resume and clear — the signal that an answer is NEW,
+   * which a change in `turns` alone cannot give (a resumed transcript can
+   * also grow by one).
+   */
+  readonly answered: AskTurn | null;
   /** The question being answered, or null. */
   readonly pendingQuestion: string | null;
   /** What the agent has said it is doing, for the question in flight. */
@@ -122,45 +143,19 @@ function progressText(message: unknown): string {
   return '';
 }
 
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
 
-/** One `citations` item, or null when it names nothing usable. */
-function citation(entry: unknown): AskCitation | null {
-  if (typeof entry !== 'object' || entry === null) return null;
-  const record = entry as Record<string, unknown>;
-  const name = text(record['entity_name']);
-  if (name !== '') return { kind: 'entity', name };
-  const source = text(record['source_toolkit']);
-  const path = text(record['file_path']);
-  // A file citation without a path (the engine writes `null` when a
-  // `Source:` line named a toolkit and nothing after it) points at nothing.
-  return source !== '' && path !== '' ? { kind: 'file', source, path } : null;
-}
-
-/**
- * The citations the agent made, with the unusable and repeated ones dropped.
- * Also read for a resumed turn (`askHistoryApi`), so it shows the same chips.
- */
-export function citedSources(document: Record<string, unknown> | undefined): readonly AskCitation[] {
-  const raw = document?.['citations'];
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const citations: AskCitation[] = [];
-  for (const entry of raw as readonly unknown[]) {
-    const parsed = citation(entry);
-    if (parsed === null) continue;
-    const key = parsed.kind === 'entity' ? `entity:${parsed.name}` : `file:${parsed.source}:${parsed.path}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    citations.push(parsed);
-  }
-  return citations;
-}
-
-export function useInventoryAsk(target: InventoryTarget): InventoryAskController {
+export function useInventoryAsk(
+  target: InventoryTarget,
+  options: InventoryAskOptions = {},
+): InventoryAskController {
   const [turns, setTurns] = useState<readonly AskTurn[]>([]);
+  const [answered, setAnswered] = useState<AskTurn | null>(null);
+  // Refs, read when a question is SENT: the history is the transcript the
+  // question starts from, and the model the one chosen at that moment.
+  const turnsRef = useRef<readonly AskTurn[]>(turns);
+  turnsRef.current = turns;
+  const modelRef = useRef(options.model ?? '');
+  modelRef.current = options.model ?? '';
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [invocationId, setInvocationId] = useState<string | null>(null);
   const [steps, setSteps] = useState<readonly string[]>([]);
@@ -189,6 +184,17 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
   // flight. Switching sessions inside that window would show the answer in a
   // session it was not saved in.
   const runningRef = useRef(false);
+  // Unmounted: nothing this hook started may send another request (issue
+  // 4001). The poll loop clears its own timer; this covers the invoke that
+  // answers after the screen is gone, which would otherwise start a poll or
+  // send a Stop pressed during the invoke against a page that has left.
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
 
   const ask = useCallback(
     (question: string) => {
@@ -210,10 +216,11 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
           target,
           INVENTORY_SEARCH_FAMILY,
           ASK_TOOL,
-          { question: text, output_format: 'json' },
+          askParams(text, turnsRef.current, modelRef.current),
           { [CHAT_HEADER]: chatKeyRef.current, [TOOLKIT_HEADER]: target.toolkitId },
         )
         .then((id) => {
+          if (unmountedRef.current) return;
           invocationIdRef.current = id;
           setInvocationId(id);
           // The user pressed Stop while this invoke was in flight. Cancel the
@@ -224,9 +231,10 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
           }
         })
         .catch((reason: unknown) => {
+          if (unmountedRef.current) return;
           runningRef.current = false;
           setPendingQuestion(null);
-          setError(reason instanceof Error ? reason.message : 'The question could not be asked.');
+          setError(refusalText(reason));
         });
     },
     [invocationId, target],
@@ -286,10 +294,14 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
       // Falling back to the peeled message keeps a working engine usable
       // instead of showing an empty bubble.
       : inventoryDocuments.text(outcome.result);
-    setTurns((current) => [
-      ...current,
-      { question: questionRef.current, answer, citations: citedSources(document) },
-    ]);
+    const turn: AskTurn = {
+      question: questionRef.current,
+      answer,
+      citations: citedSources(document),
+      ...entityIdsField(document),
+    };
+    setTurns((current) => [...current, turn]);
+    setAnswered(turn);
   }, []);
 
   useInvocationPoll(invocationId, {
@@ -300,5 +312,5 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
 
   const resolveEntity = useCallback((name: string) => resolveCitedEntity(target, name), [target]);
 
-  return { turns, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
+  return { turns, answered, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
 }

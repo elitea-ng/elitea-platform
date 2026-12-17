@@ -28,5 +28,15 @@ export const MuiTablePagination: EliteaComponents['MuiTablePagination'] = {
     menuItem: ({ theme }) => ({
       fontSize: theme.typography.labelSmall.fontSize,
     }),
+    // The previous and next buttons in one row. MUI's actions container is a
+    // plain block, which lays out inline icon buttons side by side; this
+    // theme's `MuiIconButton` is `display: flex` (block level), so without a
+    // flex row here the two arrows stacked one above the other (issue 3971
+    // review, the Inventory Entities footer).
+    actions: ({ theme }) => ({
+      display: 'flex',
+      alignItems: 'center',
+      gap: theme.spacing(0.5),
+    }),
   },
 };

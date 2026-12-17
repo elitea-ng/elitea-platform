@@ -528,13 +528,14 @@ const ROUTES: readonly VisualRoute[] = [
   {
     // @covers /inventory
     // @covers /inventory/$toolkitId
-    // The Sources tab, which is where the workspace opens: the configured
-    // source, its ingestion status, and the control that ingests it.
+    // The Sources tab: the configured source, its ingestion status, and the
+    // control that ingests it. Named in the URL: the workspace opens on Graph
+    // when the graph holds entities (issue 3972), as this one does.
     name: 'inventory-sources',
     // The toolkit page itself: project 90300 seeds TWO Inventory toolkits (the
     // read-only one and the one the ingestion journey mutates), so
     // /app/inventory renders the chooser, not a workspace.
-    path: '/app/inventory/9101',
+    path: '/app/inventory/9101?tab=sources',
     // The inventory's own project, not the persona's — the same reasoning the
     // wiki shots record. Without it the baseline photographs a project with no
     // Inventory toolkit, and its empty state is what a stalled listing shows
@@ -551,20 +552,36 @@ const ROUTES: readonly VisualRoute[] = [
   },
   {
     // @covers /inventory/$toolkitId
-    // The Graph tab: the filters, the entity list and the detail pane.
+    // The Graph tab, where the workspace opens (issue 3972): the toolbar, the
+    // legend, the canvas, the status line and the inspector. The canvas and
+    // the status line are masked (`volatileRegions`): a force layout places
+    // nodes differently on every run, and the status line carries the read's
+    // time in milliseconds.
     name: 'inventory-graph',
     path: '/app/inventory/9101',
     project: { id: '90300', name: 'e2e-inventory' },
     prepare: async (page) => {
-      await page.getByTestId('inventory-tab-graph').click();
+      await page.getByTestId('inventory-inspector-tab-nodes').click();
     },
+    // THE HUB'S NAME IN THE NODES LIST, which only a completed walk produces:
+    // the list says "No nodes in view." until `get_subgraph` has answered.
+    // Measured: loaded YES, stalled no.
+    landmark: (page) => page.getByTestId('inventory-graph-node').getByText('CheckoutService'),
+  },
+  {
+    // @covers /inventory/$toolkitId
+    // The Entities tab (issue 3971): the facets, the paged entity list and
+    // the detail pane.
+    name: 'inventory-entities',
+    path: '/app/inventory/9101?tab=entities',
+    project: { id: '90300', name: 'e2e-inventory' },
     // AN ENTITY NAME OUT OF THE INGESTED GRAPH. Every other candidate on this
     // screen fails the rule: the tab labels, the filter captions and the
     // "Select an entity" invitation are all present while the read is still in
     // flight, and the empty state ("No entities") is what a stalled read shows
     // as well as an empty graph.
     // Measured: loaded YES, stalled no.
-    landmark: (page) => page.getByText('CheckoutService'),
+    landmark: (page) => page.getByTestId('inventory-entity-list').getByText('CheckoutService'),
   },
   {
     // @covers /inventory/$toolkitId

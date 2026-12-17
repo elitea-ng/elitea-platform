@@ -2898,6 +2898,22 @@ VALUES
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, section = EXCLUDED.section, data = EXCLUDED.data, updated_at = NOW();
 
+-- The project's MODEL CATALOGUE row (`section = 'llm'`), for INV-012: the Ask
+-- panel's model picker offers "Default (<the toolkit's model>)" and then this
+-- catalogue, and a choice is sent as `llm_model`, which elitea-main checks
+-- against the same catalogue. Without a row here the picker offers only the
+-- default and the journey has nothing to choose. The project-1 pair above
+-- states why `llm` is a different section from the `models` credential.
+INSERT INTO p_90300.configuration
+    (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
+VALUES
+    (90300, 'e2e-inventory-model-llm', 'E2E-INVENTORY-MODEL', 'llm_model', 'llm',
+     '{"name":"E2E-INVENTORY-MODEL"}',
+     '{}', false, true, 'user', NOW(), NOW())
+ON CONFLICT (elitea_title) DO UPDATE
+    SET data = EXCLUDED.data, section = EXCLUDED.section, type = EXCLUDED.type,
+        label = EXCLUDED.label, shared = false, status_ok = true, updated_at = NOW();
+
 -- The project vault the resolver opens to read that row. Copied from
 -- project-1: the blobs are Fernet, psql cannot mint them, and project-1's pair
 -- is a valid, consistent, empty vault. A project with NO vault rows fails the

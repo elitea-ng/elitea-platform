@@ -20,7 +20,7 @@
  * variants with no element mapping, so both were inline spans and the
  * question ran into the first line of the answer.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { Theme } from '@mui/material/styles';
 
@@ -35,13 +35,14 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { Markdown } from '@/shared/ui/Markdown';
 
-import type { AskTurn } from '../model/useInventoryAsk';
+import type { AskTurn } from '../model/askDocument';
 import { AskCitations } from './AskCitations';
 
 const panelSx = { display: 'flex', flexDirection: 'column', gap: 1.5, height: '100%' } as const;
 const transcriptSx = { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const composerSx = { display: 'flex', alignItems: 'flex-start', gap: 1 } as const;
 const headerSx = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 } as const;
+const pickerSx = { mr: 'auto', minWidth: 0 } as const;
 const turnSx = { display: 'flex', flexDirection: 'column', gap: 1 } as const;
 const questionSx = {
   alignSelf: 'flex-end',
@@ -80,6 +81,48 @@ export interface InventoryAskPanelProps {
    * layout.
    */
   readonly sessions?: React.ReactNode;
+  /**
+   * The model picker (#3971), composed by the PAGE: this slice may not import
+   * the model-selector widget, so the page builds it and passes it in.
+   */
+  readonly modelPicker?: React.ReactNode;
+  /**
+   * Text to put in the composer, e.g. "Ask about this" on an entity row. A new
+   * `nonce` re-applies the same text.
+   */
+  readonly prefill?: { readonly text: string; readonly nonce: number } | undefined;
+}
+
+/** The model picker, the saved sessions and Clear; nothing at all when none of them applies. */
+function AskHeader({
+  modelPicker,
+  sessions,
+  canClear,
+  running,
+  onClear,
+}: {
+  readonly modelPicker: React.ReactNode;
+  readonly sessions: React.ReactNode;
+  readonly canClear: boolean;
+  readonly running: boolean;
+  readonly onClear: () => void;
+}): React.JSX.Element | null {
+  if (!canClear && sessions === undefined && modelPicker === undefined) return null;
+  return (
+    <Box sx={headerSx}>
+      {modelPicker === undefined ? null : (
+        <Box sx={pickerSx} data-testid="inventory-ask-model">
+          {modelPicker}
+        </Box>
+      )}
+      {sessions}
+      {canClear ? (
+        <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" disabled={running} onClick={onClear}>
+          {t('inventory.ask.clear', 'Clear')}
+        </BaseBtn>
+      ) : null}
+    </Box>
+  );
 }
 
 export function InventoryAskPanel({
@@ -93,22 +136,29 @@ export function InventoryAskPanel({
   resolveEntity,
   onOpenEntity,
   sessions,
+  modelPicker,
+  prefill,
 }: InventoryAskPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('');
   const running = pendingQuestion !== null;
 
+  // Keyed on the request's nonce and text, not the object: a parent that
+  // re-renders with an equal request must not overwrite what the user typed.
+  const prefillNonce = prefill?.nonce;
+  const prefillText = prefill?.text;
+  useEffect(() => {
+    if (prefillText !== undefined) setDraft(prefillText);
+  }, [prefillNonce, prefillText]);
+
   return (
     <Box sx={panelSx} data-testid="inventory-ask-panel">
-      {turns.length === 0 && sessions === undefined ? null : (
-        <Box sx={headerSx}>
-          {sessions}
-          {turns.length === 0 ? null : (
-            <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" disabled={running} onClick={onClear}>
-              {t('inventory.ask.clear', 'Clear')}
-            </BaseBtn>
-          )}
-        </Box>
-      )}
+      <AskHeader
+        modelPicker={modelPicker}
+        sessions={sessions}
+        canClear={turns.length > 0}
+        running={running}
+        onClear={onClear}
+      />
 
       <Box sx={transcriptSx} data-testid="inventory-ask-transcript">
         {turns.length === 0 && !running ? (

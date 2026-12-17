@@ -29,6 +29,8 @@ export interface InventoryHeaderProps {
   readonly summary: HeaderSummary;
   /** The status read failed: say so, rather than a band that could be an empty inventory. */
   readonly statusFailed: boolean;
+  /** The search, Share and Refresh controls (#3972). */
+  readonly actions?: React.ReactNode;
 }
 
 /** The last-run part: omitted when finished rows carry no time. */
@@ -101,12 +103,19 @@ function SummaryLines({ summary, statusFailed }: Pick<InventoryHeaderProps, 'sum
   );
 }
 
-export function InventoryHeader({ name, description, summary, statusFailed }: InventoryHeaderProps): React.JSX.Element {
+export function InventoryHeader({
+  name,
+  description,
+  summary,
+  statusFailed,
+  actions,
+}: InventoryHeaderProps): React.JSX.Element {
   return (
     <Box sx={headerSx} data-testid="inventory-header">
       <PageHeader
         title={<span data-testid="inventory-header-name">{name}</span>}
         subtitle={description === '' ? null : <span data-testid="inventory-header-description">{description}</span>}
+        actions={actions}
       />
       <SummaryLines summary={summary} statusFailed={statusFailed} />
     </Box>

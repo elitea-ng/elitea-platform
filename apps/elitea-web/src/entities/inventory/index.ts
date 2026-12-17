@@ -50,4 +50,5 @@ export type {
   InventorySettings,
   InventorySource,
   InventoryStats,
+  InventorySubgraph,
 } from './model/types';

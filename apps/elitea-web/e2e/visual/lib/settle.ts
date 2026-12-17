@@ -51,6 +51,12 @@ export function volatileRegions(page: Page): Locator[] {
     // The account menu's version line names the build under test, which every
     // release and every PR build changes.
     page.locator('[data-testid="account-menu-version"]'),
+    // The Inventory graph canvas (issue 3972): a force layout places the
+    // nodes differently on every run. Its status line carries the walk's time
+    // in milliseconds. The Nodes list beside it is the canvas's text and is
+    // photographed.
+    page.locator('[data-testid="inventory-graph-canvas"]'),
+    page.locator('[data-testid="inventory-graph-status"]'),
   ];
 }
 

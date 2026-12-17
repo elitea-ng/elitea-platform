@@ -88,7 +88,14 @@ export function readEntity(row: unknown): InventoryEntity | undefined {
     layer: text(inner['layer']),
     sourceToolkit: text(inner['source_toolkit']),
     filePath: text(inner['file_path']),
+    ...degreeOf(inner['degree']),
   };
+}
+
+/** `degree` when the provider reports it as a number: absent stays absent. */
+function degreeOf(value: unknown): { readonly degree?: number } {
+  const parsed = count(value);
+  return parsed === null ? {} : { degree: parsed };
 }
 
 /**
