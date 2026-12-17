@@ -14,7 +14,7 @@ import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits
 import { t } from '@/shared/i18n';
 import { disarmUnsavedChangesNavBlocker } from '@/widgets/app-shell';
 
-import { deletedNoticeState } from './toolkitDeletedNotice';
+import { announceToolkitDeleted } from './toolkitDeletedNotice';
 
 interface ToolkitDeleteFlow {
   readonly onDeleted: () => void;
@@ -36,7 +36,8 @@ export function useToolkitDeleteFlow(isMCP: boolean, projectId: string | undefin
     disarmUnsavedChangesNavBlocker();
     // The list must not show the deleted row from its cache.
     void queryClient.invalidateQueries({ queryKey: getListToolkitInstancesQueryKey(projectId ?? '') }).catch(() => undefined);
-    void navigate({ to: isMCP ? '/mcps/$tab' : '/toolkits/$tab', params: { tab: 'all' }, state: deletedNoticeState(name, isMCP) });
+    announceToolkitDeleted(name, isMCP);
+    void navigate({ to: isMCP ? '/mcps/$tab' : '/toolkits/$tab', params: { tab: 'all' } });
   }, [queryClient, projectId, navigate, isMCP, name]);
 
   const onError = useCallback(

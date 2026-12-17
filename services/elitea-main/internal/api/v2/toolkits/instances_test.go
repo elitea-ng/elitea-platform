@@ -140,22 +140,26 @@ func TestListToolkitsPassesTheMCPAndQueryFilterThrough(t *testing.T) {
 
 // The list orders the caller's own pins first (issue 3957), so the handler
 // must hand the repository the caller's user id; a token without an owning
-// user, or no user at all, orders by age alone.
+// user, no user at all, or the public project (default id 1, which has no
+// pins) orders by age alone.
 func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
 	t.Parallel()
 
+	signedIn := &auth.User{ID: "7", UserID: "7", AuthType: "user"}
 	for name, testCase := range map[string]struct {
+		project   string
 		user      *auth.User
 		wantActor int64
 	}{
-		"a signed-in user":            {user: &auth.User{ID: "7", UserID: "7", AuthType: "user"}, wantActor: 7},
-		"an API token with no owner":  {user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
-		"no user in the context":      {},
-		"a user id that is not an id": {user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
+		"a signed-in user":            {project: "2", user: signedIn, wantActor: 7},
+		"the public project":          {project: "1", user: signedIn},
+		"an API token with no owner":  {project: "2", user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
+		"no user in the context":      {project: "2"},
+		"a user id that is not an id": {project: "2", user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := &pagingRepo{}
-			request := httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/1?mcp=true", nil)
+			request := httptest.NewRequest(http.MethodGet, "/tools/prompt_lib/"+testCase.project+"?mcp=true", nil)
 			if testCase.user != nil {
 				request = request.WithContext(auth.ContextWithUser(request.Context(), *testCase.user))
 			}

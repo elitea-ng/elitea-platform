@@ -18,6 +18,8 @@ package toolkits
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -713,11 +715,18 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 	})
 }
 
-// applyPinsTable applies the real tenant migrations that add the folders and
-// the per-user pins to p_1. The baseline carries neither; every tenant schema
-// migrates through both.
+// applyPinsTable applies, in order, every real tenant migration that creates
+// or changes the project folders or the per-user pins, to p_1. The baseline
+// carries neither; every tenant schema migrates through them. Selected by the
+// tables they touch, not by file name, so a later migration that alters
+// project_entity_pins is applied here too.
 func applyPinsTable(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	names, err := fs.Glob(platformmigrations.Files, "tenant/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(names)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -726,16 +735,28 @@ func applyPinsTable(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql"} {
+	applied := 0
+	for _, name := range names {
 		raw, err := platformmigrations.Files.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if !folderOrPinsMigration.MatchString(string(raw)) {
+			continue
+		}
 		if _, err := tx.Exec(ctx, string(raw)); err != nil {
 			t.Fatalf("apply %s: %v", name, err)
 		}
+		applied++
+	}
+	if applied == 0 {
+		t.Fatal("no tenant migration creates project_entity_pins")
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
+
+// folderOrPinsMigration matches a statement that creates or alters one of the
+// project folder tables or the pins table.
+var folderOrPinsMigration = regexp.MustCompile(`(?i)(CREATE|ALTER)\s+TABLE\s+(IF\s+(NOT\s+)?EXISTS\s+)?(project_folders|project_folder_items|project_entity_pins)\b`)

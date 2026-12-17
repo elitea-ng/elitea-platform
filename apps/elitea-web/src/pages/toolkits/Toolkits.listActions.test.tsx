@@ -14,7 +14,7 @@ import { getListToolkitInstancesMockHandler } from '@/shared/api/generated/toolk
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
-import { deletedNoticeState } from './lib/toolkitDeletedNotice';
+import { announceToolkitDeleted } from './lib/toolkitDeletedNotice';
 import { Toolkits } from './Toolkits';
 
 // The MCPs list's own actions (issues 3956, 3957, 3958): the type a card
@@ -93,17 +93,19 @@ describe('Toolkits as the MCPs list', () => {
     expect(cardNames()).toEqual(['Alpha', 'Beta', 'Gamma']);
   });
 
-  it('says the MCP was deleted when the detail page comes back after a delete, and the message closes (issue 3958)', async () => {
+  it('says the MCP was deleted when the detail page comes back after a delete, once, and the message closes (issue 3958)', async () => {
     server.use(http.get(MCP_FOLDERS, () => HttpResponse.json({ items: [], pinned_ids: [] })));
-    const { router } = renderMcps(<Toolkits isMCP />);
-    await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(3));
-    expect(screen.queryByTestId('toolkit-deleted-notice')).not.toBeInTheDocument();
-
-    await router.navigate({ to: '/mcps/$tab', params: { tab: 'all' }, state: deletedNoticeState('Ctx7', true) });
+    announceToolkitDeleted('Ctx7', true);
+    const first = renderMcps(<Toolkits isMCP />);
     const notice = await screen.findByTestId('toolkit-deleted-notice');
     expect(notice).toHaveTextContent('The MCP "Ctx7" has been deleted.');
-
     await userEvent.click(within(notice).getByRole('button', { name: /close/i }));
     await waitFor(() => expect(screen.queryByTestId('toolkit-deleted-notice')).not.toBeInTheDocument());
+
+    // Back to the list later, or a reload, does not say it again.
+    first.unmount();
+    renderMcps(<Toolkits isMCP />);
+    await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(3));
+    expect(screen.queryByTestId('toolkit-deleted-notice')).not.toBeInTheDocument();
   });
 });

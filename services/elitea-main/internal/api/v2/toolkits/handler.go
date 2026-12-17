@@ -29,6 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitnaming"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
@@ -1282,7 +1283,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if user, ok := auth.UserFromContext(r.Context()); ok {
+	// The public project's lists have no pins (the web offers none there), so
+	// it keeps the age order, as the web list does.
+	if user, ok := auth.UserFromContext(r.Context()); ok && projectID != publicproject.IDString() {
 		if actor, ok := user.OwningUserID(); ok {
 			filter.ActorID = actor
 		}
@@ -1932,7 +1935,8 @@ func instanceWhere(filter InstanceListFilter) (string, []any) {
 // age, as on the agents, pipelines and skills lists (#3957): "Pin to top" is a
 // promise about the order, not only about the Pinned group. A pin is stored
 // under the list it was made in (`toolkit` or `mcp`); both name an
-// elitea_tools id, so the unfiltered listing honours either.
+// elitea_tools id, so the unfiltered listing (which no web list asks for: the
+// Toolkits and MCPs pages always send `mcp`) honours either.
 func instanceOrderBy(schema string, filter InstanceListFilter, args []any) (string, []any) {
 	const byAge = `created_at DESC NULLS LAST, id DESC`
 	if filter.ActorID <= 0 {

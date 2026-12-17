@@ -64,4 +64,38 @@ describe('NoticeToast', () => {
       vi.useRealTimers();
     }
   });
+
+  it('closes when another notice opens, so two never draw over each other', () => {
+    const closeFirst = vi.fn();
+    const { rerender } = render(
+      <>
+        <NoticeToast
+          message="Deleted."
+          onClose={closeFirst}
+          testId="first"
+        />
+        <NoticeToast
+          message={undefined}
+          onClose={vi.fn()}
+          testId="second"
+        />
+      </>,
+    );
+    expect(closeFirst).not.toHaveBeenCalled();
+    rerender(
+      <>
+        <NoticeToast
+          message="Deleted."
+          onClose={closeFirst}
+          testId="first"
+        />
+        <NoticeToast
+          message="Folder created."
+          onClose={vi.fn()}
+          testId="second"
+        />
+      </>,
+    );
+    expect(closeFirst).toHaveBeenCalledTimes(1);
+  });
 });

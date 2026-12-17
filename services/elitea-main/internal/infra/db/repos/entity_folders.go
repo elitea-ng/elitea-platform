@@ -168,9 +168,13 @@ func (r *EntityFoldersRepo) Delete(ctx context.Context, projectID string, kind e
 // bound by the caller, never formatted in. Every tenant schema has
 // project_entity_pins (tenant migration 0249). The agents, pipelines, skills,
 // toolkits and MCPs lists share it.
+//
+// The caller's pinned ids are read once (an uncorrelated sub-select, which
+// PostgreSQL runs as one InitPlan) and each row is tested against that small
+// array, rather than probing the pins table once per row of the list.
 func PinnedFirstSQL(schema, entityIDSQL, kindsPlaceholder, actorPlaceholder string) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM %s.project_entity_pins pf WHERE pf.entity_id=%s AND pf.entity_kind=ANY(%s::text[]) AND pf.user_id=%s)`,
-		schema, entityIDSQL, kindsPlaceholder, actorPlaceholder)
+	return fmt.Sprintf(`(%s = ANY(ARRAY(SELECT pf.entity_id FROM %s.project_entity_pins pf WHERE pf.entity_kind=ANY(%s::text[]) AND pf.user_id=%s)))`,
+		entityIDSQL, schema, kindsPlaceholder, actorPlaceholder)
 }
 
 // entityLiveSQL is a boolean expression: idExpr is an entity of the kind, by the

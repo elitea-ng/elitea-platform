@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { configure, screen, waitFor, within } from '@testing-library/react';
+import { configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import { testTimeout } from '@/test/timeouts';
 import { EditToolkit } from './EditToolkit';
 import { renderToolkitsRoute } from './__tests__/testRouter';
 import { toolkitReads } from './__tests__/toolkitReads';
+import { useDeletedNotice } from './lib/toolkitDeletedNotice';
 
 // Delete on the toolkit / MCP detail page (issue 3958): the page whose
 // subject was deleted must not stay open with Save enabled. It goes back to
@@ -62,6 +63,11 @@ function page(isMCP = true): ReactElement {
   );
 }
 
+/** What the list will say when it mounts: the message the page left for it. */
+function NoticeProbe(): ReactElement {
+  return <div data-testid="notice-probe">{useDeletedNotice().message ?? ''}</div>;
+}
+
 async function confirmDelete(): Promise<void> {
   const user = userEvent.setup();
   await waitFor(() => expect(screen.getByLabelText('delete entity')).not.toBeDisabled());
@@ -91,7 +97,8 @@ describe('EditToolkit delete', () => {
     await waitFor(() => expect(deleted).toBe('41'));
     expect(await screen.findByTestId('mcps-list-route')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/mcps/all');
-    expect(router.state.location.state).toMatchObject({ toolkitDeletedNotice: 'The MCP "Ctx7" has been deleted.' });
+    render(<NoticeProbe />);
+    expect(screen.getByTestId('notice-probe')).toHaveTextContent('The MCP "Ctx7" has been deleted.');
   });
 
   it('stays on the page and says why when the delete is refused', async () => {
