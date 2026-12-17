@@ -62,6 +62,14 @@ beforeEach(() => {
       }),
     ),
     http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'Viewer', avatar: '' })),
+    // The editor's AI-edit service prompts and the test chat's voices, served
+    // as EditApplication.test.tsx serves them: unserved, each read failed into
+    // an error path on every first paint.
+    http.get('*/configurations/available/', () => HttpResponse.json([])),
+    http.get('*/configurations/configurations/:projectId', () =>
+      HttpResponse.json({ items: [], total: 0, shared: { items: [], total: 0 } }),
+    ),
+    http.get('*/configurations/tts_voices/:projectId', () => HttpResponse.json({ voices: [] })),
   );
 });
 

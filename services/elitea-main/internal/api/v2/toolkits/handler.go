@@ -709,6 +709,9 @@ func (h *Handler) listTypeSchemas(w http.ResponseWriter, r *http.Request, discov
 	// built-in catalogue and the guardrails. See projection.go for the contract
 	// this single call holds with toolkitTypeCatalogue.
 	catalogue = mergeProjectedTypes(catalogue, h.projectedToolkitTypes(r.Context())...)
+	// The projected provider types missed the worker verdict the built-in
+	// half got inside toolkitTypeCatalogue; they get it here (#3982).
+	catalogue = h.applyWorkerVerdictToProviderTypes(catalogue)
 	// The catalogue's RETURN SITE. `toolkitTypeCatalogue` decides which types
 	// exist; these two steps decide who may see them, in this order and no
 	// other — type_policy.go states the contract and why each rule is there.

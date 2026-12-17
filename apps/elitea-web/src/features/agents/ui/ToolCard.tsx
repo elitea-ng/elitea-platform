@@ -31,10 +31,12 @@ import type { ToolCardProps } from './ToolCard.types';
  * non-component function so the §3.5 12-props budget (which keys on a
  * capitalised name) does not apply to its 5-field parameter object either.
  */
-function renderStatusBanner(params: { isBlockedToolkit: boolean; someToolsAreUnavailable: boolean; hasValidationIssue: boolean; showActions: boolean; toolType: string | undefined }): ReactNode {
-  const { isBlockedToolkit, someToolsAreUnavailable, hasValidationIssue, showActions, toolType } = params;
+function renderStatusBanner(params: { isBlockedToolkit: boolean; someToolsAreUnavailable: boolean; hasValidationIssue: boolean; showActions: boolean; toolType: string | undefined; unavailableReason: string | undefined }): ReactNode {
+  const { isBlockedToolkit, someToolsAreUnavailable, hasValidationIssue, showActions, toolType, unavailableReason } = params;
   if (hasValidationIssue || showActions) return null;
   if (isBlockedToolkit) return <BannerMessage message={t('agents.toolCard.blockedByOrganization', '{{toolkitType}} toolkit is blocked by your organization.', { toolkitType: getToolkitTypeLabel(toolType) })} />;
+  // #3982: the worker cannot run this toolkit's type, so a run skips it.
+  if (unavailableReason !== undefined) return <BannerMessage message={unavailableReason} />;
   if (someToolsAreUnavailable) return <BannerMessage message={t('agents.toolCard.someToolsUnavailable', 'Some tools are not available anymore.')} />;
   return null;
 }
@@ -146,7 +148,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
 
   const iconColor = disabled ? theme.vars.palette.icon.fill.disabled : theme.vars.palette.icon.fill.default;
   const extraAuthSlot = useMemo(() => resolveExtraAuthSlot(tool.type, delegatedAuth), [tool.type, delegatedAuth]);
-  const showAttention = view.hasValidationIssue || someToolsAreUnavailable;
+  const showAttention = view.hasValidationIssue || someToolsAreUnavailable || context.unavailableReason !== undefined;
   const mcpDisconnectedTip = resolveMcpDisconnectedTip(tool.name, view.mcpIsAuthorized);
   const openAction = useMemo(() => resolveOpenAction({ onClick: onOpenInNewTab, entityType, isMcp: view.isMcp, disabled, toolId: tool.id, applicationId: view.applicationId }), [onOpenInNewTab, entityType, view.isMcp, disabled, tool.id, view.applicationId]);
   const removeAction = useMemo(() => resolveRemoveAction({ onClick: onDelete, entityType, disabled }), [onDelete, entityType, disabled]);
@@ -196,7 +198,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
               extraAuthSlot={extraAuthSlot}
             />
           </Box>
-          {renderStatusBanner({ isBlockedToolkit: view.isBlockedToolkit, someToolsAreUnavailable, hasValidationIssue: view.hasValidationIssue, showActions, toolType: tool.type })}
+          {renderStatusBanner({ isBlockedToolkit: view.isBlockedToolkit, someToolsAreUnavailable, hasValidationIssue: view.hasValidationIssue, showActions, toolType: tool.type, unavailableReason: context.unavailableReason })}
           {renderVariablesPanel({ show: showVariables, variables: tool.variables, onChangeVariable: variables?.onChangeVariable })}
           {showActions && (
             <ToolChoices

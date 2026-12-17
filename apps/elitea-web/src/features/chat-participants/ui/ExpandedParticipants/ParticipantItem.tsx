@@ -19,6 +19,7 @@ import { t } from '@/shared/i18n';
 import { ChatParticipantType } from '../../model/constants';
 import { canParticipantBeActiveInChat, isSkippedContainerParticipant } from '../../lib/helpers';
 import { useParticipantEntityIcon } from '../../lib/hooks/useParticipantEntityIcon';
+import { useToolkitParticipantUnavailableReason } from '../../lib/hooks/useToolkitParticipantUnavailableReason';
 import { DEFAULT_PARTICIPANT_NAME } from '@/entities/participant';
 
 import { hasParticipantErrors, renderAttentionCard, renderNormalCard } from './ParticipantItem.cards';
@@ -145,6 +146,8 @@ const ParticipantItem = memo((props: ParticipantItemProps): React.ReactElement |
   const [isHovering, setIsHovering] = useState(false);
 
   const entityIcon = useParticipantEntityIcon(participant, { resolveToolkitIcon });
+  // #3982: a toolkit whose type the agent worker cannot run is kept, and said.
+  const unavailableToolkitReason = useToolkitParticipantUnavailableReason(participant);
   const displayName = resolveParticipantDisplayName(participant);
 
   const entityMeta = participant.entity_meta as Record<string, unknown> | undefined;
@@ -250,6 +253,7 @@ const ParticipantItem = memo((props: ParticipantItemProps): React.ReactElement |
     someToolsAreUnavailable,
     isVersionUnavailable,
     isPublishedAgentGone,
+    unavailableToolkitReason,
   });
 
   const onMouseEnter = () => setIsHovering(true);
@@ -264,7 +268,7 @@ const ParticipantItem = memo((props: ParticipantItemProps): React.ReactElement |
       isPublishedAgentGone, remoteMcpLoggedOut, spOAuthLoggedOut, spConfig,
       handleEditClick, isToolkitParticipant, participant, onEdit, onDelete,
       disabledEdit, showEditButton, hasRemoteMcpLoggedIn, isHovering,
-      mcpLoginSlot, mcpLogoutSlot, sharepointLoginSlot, leadSlot,
+      mcpLoginSlot, mcpLogoutSlot, sharepointLoginSlot, leadSlot, unavailableToolkitReason,
     })
     : renderNormalCard({
       isActive, collapsed, displayName, iconNode, entitySettings, versionName, isBeingEdited,

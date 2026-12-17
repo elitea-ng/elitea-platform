@@ -9569,5 +9569,7 @@
   "deepwiki.delete.allVersions": "This deletes every version of this wiki and all its pages, not only the version that is open.",
   "deepwiki.version.note": "A version sets the commit and time shown above. Page text is from the latest generation until versions keep their own pages.",
   "inventory.sources.resume": "Resume",
-  "inventory.sources.resumeHint": "Runs the ingestion again. Any files the last run finished are reused, so only the others are sent to the model. A run that failed before reading files reuses nothing."
+  "inventory.sources.resumeHint": "Runs the ingestion again. Any files the last run finished are reused, so only the others are sent to the model. A run that failed before reading files reuses nothing.",
+  "shared.toolkitTypeAvailability.unavailable": "This toolkit is not available on this deployment.",
+  "widgets.chat.plusChatButton.checkingAvailability": "Checking whether this toolkit can run…"
 }

@@ -187,6 +187,20 @@ describe('ToolCard', () => {
     expect(queryByText('Github toolkit is blocked by your organization.')).not.toBeInTheDocument();
   });
 
+  it('says an attached toolkit the agent worker cannot run will be skipped, keeping the attachment (#3982)', () => {
+    const reason = 'Agents and chats cannot use this toolkit yet.';
+    const { getByText, getByTestId } = renderWithQueryAndTheme(
+      <ToolCard
+        {...baseProps({
+          tool: { id: 't', type: 'wikis_query', name: 'Docs wiki', settings: {} },
+          context: { viewMode: 'Owner', unavailableReason: reason },
+        })}
+      />,
+    );
+    expect(getByText(reason)).toBeInTheDocument();
+    expect(getByTestId('agent-toolkit-delete-button')).toBeInTheDocument();
+  });
+
   it('offers the toolkit\'s tools as the per-agent choices when the card opens (#2146)', async () => {
     const user = userEvent.setup();
     const { getByText, getByTestId } = renderWithQueryAndTheme(
