@@ -60,9 +60,11 @@ If the wiki was generated from a source you cannot read, the page says **You can
 
 **Code blocks** have a **Copy code** button.
 
+**Asking about a page.** In the **On this page** rail (on screens 1200 px wide and up, while the chat is closed), **Ask about this page** offers up to three questions built from the page's main headings (for example **Explain Request flow**) and an **Ask a question** button. Either one opens the wiki chat about this page, with the question ready to send or edit. On every screen size, each heading also has an **Ask about this section** button (beside its copy-link button), which opens the chat about that section and puts **Explain** and the heading in the question box.
+
 **Diagrams.** Each diagram has a toolbar: **−** and **+** zoom out and in (from 25% to 400%), the fit button returns the diagram to its full size in the frame, and the fullscreen button opens it in a window of its own with the same toolbar (press `Esc` to close it). Hold `Ctrl` (or `⌘` on a Mac) and scroll over a diagram to zoom around the pointer; scrolling without the key scrolls the page. Once zoomed in, drag the diagram to move it. If a diagram fails to draw, **Quick Fix** proposes a repair to review and accept, as before.
 
-**Editing.** The edit button (pencil) above every page opens the page editor, also on pages without headings; press `e` to open it from the keyboard. After you save, **Edited** and the time appear beside the button. A page that failed to generate says so, with the error when the generation recorded one, and can still be written from the editor.
+**Editing.** The edit button (pencil) above every page opens the page editor, also on pages without headings; press `e` to open it from the keyboard. After you save, **Edited** and the time appear beside the button. In the newest version, the wiki chat answers from the edited text from your next question on (see [How answers use the wiki](/integrations/apps/wikis#how-answers-use-the-wiki)). A page that failed to generate says so, with the error when the generation recorded one, and can still be written from the editor.
 
 **Keyboard:**
 
@@ -87,13 +89,22 @@ With a diagram selected (select it or move to it with `Tab`):
 
 The keys do nothing while you are typing in a field.
 
+#### The wiki chat
+
+The chat opens beside the page you are reading, from **Ask** in the header or from the reader's ask buttons. On a wide screen it sits to the right of the page and you can still read and scroll the page; drag its edge to make it wider or narrower. On a narrow screen it opens over the page.
+
+- **Scope.** The chip above the question box says what the question is about. **Whole wiki** (from **Ask** in the header) lets the answer search every page of the wiki. **This page** (from **Ask about this page**, or the search palette's **Ask** row while a page is open) sends the open page with the question; **This page › Section** (from a heading's ask button) also sends that section's text. Select the chip's **×** to ask about the whole wiki instead. Pages you attach yourself are sent as well, whatever the scope.
+- **Model.** The model picker beside the scope chip starts at **Default** (the toolkit's model). Choose any model in your project's catalogue to answer the next question with it; your choice is remembered for this toolkit in this browser tab. A model that is not in the catalogue is refused with a message.
+- **Stop.** While an answer is being written, the send button becomes **Stop**, which stops the run.
+- **Full height.** The expand button in the chat's header opens the same conversation on a page of its own, `/deepwiki/<toolkit>/ask`, with your saved conversations listed beside it. Its address names the open conversation, so you can bookmark or share it with yourself, and a reload returns to it. **Dock beside the wiki** goes back to the reader with the chat open.
+
 **What you can do:**
 
 - Browse generated wiki pages and architecture diagrams, page by page or from a shared link.
 - See when each generation ran and which commit it read, from **Version**.
-- Ask questions in the wiki chat drawer as a continuable, multi-turn session: it's saved server-side, survives closing the drawer and reloading the page, and each new question carries earlier turns as context.
+- Ask questions in the wiki chat as a continuable, multi-turn session, about the whole wiki, one page or one section, with any model in your project's catalogue: it's saved server-side, survives closing the chat and reloading the page, and each new question carries earlier turns as context.
 - Get answers grounded in the wiki itself: the chat searches the wiki's pages section by section before it reads the code, and cites the sections and code lines it used inline (`<wiki_page: …>`, `<code_source: …>`). See [How answers use the wiki](/integrations/apps/wikis#how-answers-use-the-wiki).
-- List, resume, or delete this toolkit's past wiki chat sessions from the drawer's history control.
+- List, resume, or delete this toolkit's past wiki chat sessions from the chat's history control, or from the list beside the full-height chat.
 - Attach context to a question — specific wiki pages, small text files from your own machine (Markdown, plain text, CSV, source code; a few hundred KB and up to five files per question), or both together.
 - Edit a generated page directly, or regenerate content for the connected repository.
 - Follow a generation as it runs: the progress line counts pages as they are written (for example, "12 of 24 pages").

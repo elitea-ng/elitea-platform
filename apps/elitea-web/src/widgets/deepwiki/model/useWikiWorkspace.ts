@@ -87,7 +87,12 @@ function usePagingKeys(tree: WikiTree, activeId: string | null, openPage: (page:
   }, [tree, activeId, openPage]);
 }
 
-export function useWikiWorkspace({ projectId, identity, toolkitId, link, onLinkChange }: WikiWorkspaceInput) {
+/**
+ * The toolkit's wikis and the version open: the remembered choice, else the
+ * newest. Shared by the reader and the full-height chat page (issue 3990),
+ * so both ask about the same version.
+ */
+export function useOpenWiki(projectId: string, identity: RepositoryIdentity | null, toolkitId: string | undefined) {
   const versionStorage = useMemo(
     () => createWikiVersionStorage(projectId, toolkitId ?? NO_TOOLKIT),
     [projectId, toolkitId],
@@ -103,8 +108,13 @@ export function useWikiWorkspace({ projectId, identity, toolkitId, link, onLinkC
   // early return there unmounted the settings panel and its "saved" notice.
   const data = query.isSuccess ? query.data : undefined;
   const open: WikiManifest | undefined = openVersion(data?.wikis, chosen ?? versionStorage.load());
-  const versions = useMemo(() => versionOptions(data?.wikis ?? []), [data?.wikis]);
   const tree = useWikiTree(projectId, open, data?.objects ?? EMPTY_OBJECTS);
+  return { query, data, open, tree, versionStorage, setChosen };
+}
+
+export function useWikiWorkspace({ projectId, identity, toolkitId, link, onLinkChange }: WikiWorkspaceInput) {
+  const { query, data, open, tree, versionStorage, setChosen } = useOpenWiki(projectId, identity, toolkitId);
+  const versions = useMemo(() => versionOptions(data?.wikis ?? []), [data?.wikis]);
 
   const [current, setLink] = useLink(link, onLinkChange);
   const activePage = activePageOf(tree, current.page);

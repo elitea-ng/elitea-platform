@@ -9,7 +9,7 @@
  * Rendering the page itself — mermaid, the quick fix, citations, the table of
  * contents — is the reader's (`WikiPageReader`).
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -150,6 +150,8 @@ function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, 
   useWikiPageChips(ref, tree, onOpen);
   const pageId = page.id;
   const linkFor = useCallback((heading: string) => wikiLinkUrl(window.location.href, { page: pageId, slug: heading }), [pageId]);
+  // The manifest entry is what the chat attaches for a page scope (issue 3990).
+  const askPage = useMemo(() => ({ pageKey: page.key, page: pageTitle(page) }), [page]);
   return (
     <Box ref={ref} sx={anchoredSx}>
       <WikiPageReader
@@ -158,6 +160,7 @@ function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, 
         markdown={markdown}
         wiki={wiki}
         linkFor={linkFor}
+        askPage={askPage}
         onSelectSlug={(heading) => {
           onOpen(page, heading);
         }}

@@ -70,4 +70,17 @@ describe('Markdown headingAnchors', () => {
     renderWithTheme(<Markdown headingAnchors={{ ids: ['title'] }}>{SOURCE}</Markdown>);
     expect(screen.queryByTestId('markdown-heading-copy-link')).toBeNull();
   });
+
+  it('offers an Ask action per heading when the caller asks for one, and none otherwise (issue 3990)', () => {
+    const onAsk = vi.fn();
+    renderWithTheme(<Markdown headingAnchors={{ ids: ['title', 'usage'], onAsk }}>{SOURCE}</Markdown>);
+    const usage = screen.getByRole('heading', { level: 2 });
+    fireEvent.click(within(usage).getByRole('button', { name: 'Ask about this section' }));
+    expect(onAsk).toHaveBeenCalledWith('usage');
+  });
+
+  it('shows no Ask action without a handler', () => {
+    renderWithTheme(<Markdown headingAnchors={{ ids: ['title'] }}>{SOURCE}</Markdown>);
+    expect(screen.queryByTestId('markdown-heading-ask')).toBeNull();
+  });
 });

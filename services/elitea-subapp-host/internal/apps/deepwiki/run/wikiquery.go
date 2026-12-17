@@ -87,6 +87,10 @@ type WikiQueryDeps struct {
 	// among the tools it serves (its health document). known is false when it
 	// does not say; the call is then tried and a refusal recognised.
 	IndexDeletionServed func(ctx context.Context) (served, known bool)
+	// SyncSections syncs the resolved wiki's section index with its pages
+	// before ask or deep_research reads it (Runner.SyncWikiSections, #4013).
+	// It fails only on a cancellation. Nil: nothing to sync.
+	SyncSections func(ctx context.Context, params Params, tc *spi.Context) error
 }
 
 // WikiQueryTools builds the family over an artifact transport and those
@@ -541,6 +545,11 @@ func (q *wikiQuery) resolveAndQuery(
 	}
 	if err := tc.Checkpoint(); err != nil {
 		return nil, err
+	}
+	if q.deps.SyncSections != nil {
+		if err := q.deps.SyncSections(ctx, call, tc); err != nil {
+			return nil, err
+		}
 	}
 	result, err := retrieve(ctx, call, tc)
 	if err != nil {

@@ -1,5 +1,5 @@
 /**
- * The Ask model choice (#3971): "Default (<the toolkit's model>)" first, then
+ * The toolkit chat model choice (#3971, #3990): "Default (<the toolkit's model>)" first, then
  * the user's catalogue; the default sends no `llm_model`; the choice lasts
  * the session for this toolkit.
  */
@@ -12,7 +12,10 @@ import type { ReactNode } from 'react';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { TOOLKIT_DEFAULT_ID, useAskModelChoice } from './useAskModelChoice';
+import { TOOLKIT_DEFAULT_ID, useToolkitModelChoice } from './useToolkitModelChoice';
+
+const useAskModelChoice = (projectId: string, toolkitId: string, toolkitModel: string) =>
+  useToolkitModelChoice({ scope: 'inventory', projectId, toolkitId, toolkitModel });
 
 const BASE = 'http://elitea.test/api/v2';
 
@@ -44,7 +47,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('useAskModelChoice', () => {
+describe('useToolkitModelChoice', () => {
   it('offers the toolkit default first, then the catalogue, and sends nothing for the default', async () => {
     serveCatalogue();
     const { result } = renderHook(() => useAskModelChoice('7', '42', 'openai/gpt-4o-mini'), { wrapper });
@@ -101,5 +104,50 @@ describe('useAskModelChoice', () => {
     expect(view.result.current.value).toBe('');
     view.rerender({ toolkit: '42' });
     expect(view.result.current.value).toBe('claude-sonnet');
+  });
+
+  it('answers with the default when the remembered model has left the catalogue', async () => {
+    serveCatalogue();
+    const keys = (): string[] => Object.keys(window.sessionStorage);
+    const first = renderHook(() => useAskModelChoice('7', '42', ''), { wrapper });
+    await waitFor(() => {
+      expect(first.result.current.models).toHaveLength(3);
+    });
+    const sonnet = first.result.current.models.find((model) => model.name === 'claude-sonnet');
+    act(() => {
+      if (sonnet !== undefined) first.result.current.onSelect(sonnet);
+    });
+    first.unmount();
+    expect(keys().length).toBe(1);
+    // An admin removes the model.
+    server.use(
+      http.get(`${BASE}/configurations/models/:projectId`, () =>
+        HttpResponse.json({ total: 1, items: [{ name: 'gpt-4o-mini', project_id: '7', display_name: 'GPT-4o mini' }] }),
+      ),
+    );
+    const later = renderHook(() => useAskModelChoice('7', '42', ''), { wrapper });
+    await waitFor(() => {
+      expect(later.result.current.models).toHaveLength(2);
+    });
+    expect(later.result.current.value).toBe('');
+  });
+
+  it('keeps each kind of toolkit chat apart, under the storage key Inventory always used', async () => {
+    serveCatalogue();
+    const inventory = renderHook(() => useAskModelChoice('7', '42', ''), { wrapper });
+    await waitFor(() => {
+      expect(inventory.result.current.models).toHaveLength(3);
+    });
+    const sonnet = inventory.result.current.models.find((model) => model.name === 'claude-sonnet');
+    act(() => {
+      if (sonnet !== undefined) inventory.result.current.onSelect(sonnet);
+    });
+    const keys = Object.keys(window.sessionStorage);
+    expect(keys.some((key) => key.endsWith('inventory.askModel.7.42'))).toBe(true);
+    const wiki = renderHook(
+      () => useToolkitModelChoice({ scope: 'deepwiki', projectId: '7', toolkitId: '42', toolkitModel: '' }),
+      { wrapper },
+    );
+    expect(wiki.result.current.value).toBe('');
   });
 });

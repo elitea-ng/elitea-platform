@@ -48,6 +48,11 @@ export interface WikiChatOptions {
   readonly invoke: (input: ChatInvokeInput) => Promise<string>;
   /** Fetch one poll of a running invocation. */
   readonly poll: (invocationId: string) => Promise<ChatInvocationPoll | undefined>;
+  /**
+   * Ask the provider to stop a running invocation (issue 3990). The poll goes
+   * on until the run reports itself stopped, which settles the turn.
+   */
+  readonly cancel?: ((invocationId: string) => Promise<void>) | undefined;
   /** Read and write the last capability. */
   readonly storage: ChatStorage;
   /**
@@ -97,6 +102,8 @@ export interface WikiChatController {
   readonly state: ChatState;
   readonly send: (question: string) => void;
   readonly regenerate: () => void;
+  /** Stop the running answer: cancels its invocation, now or the moment it has an id. */
+  readonly stop: () => void;
   readonly clear: () => void;
   /**
    * Replace the transcript with one that was LOADED rather than typed.
@@ -146,6 +153,13 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
     });
   }, []);
 
+  // A REF as well as state: a Stop pressed between the invoke answering and
+  // the next render would otherwise read null and do nothing.
+  const invocationIdRef = useRef<string | null>(null);
+  // A Stop pressed before the invoke answers has no id to cancel yet; the
+  // run is cancelled the moment it has one (Inventory Ask does the same).
+  const stopRequestedRef = useRef(false);
+
   // NOTHING PERSISTS THE TRANSCRIPT HERE any more. A `useEffect` used to
   // write every message change to `localStorage`; the server now writes both
   // turns of a wiki chat as they happen (elitea-main's DeepWiki facade
@@ -177,9 +191,13 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
     setInvocationId(null);
     setState(opened);
 
+    stopRequestedRef.current = false;
+    invocationIdRef.current = null;
     void invoke({ toolName: toolNameFor(capability), question: trimmed, history, capability, streamId, messageId })
       .then((id) => {
+        invocationIdRef.current = id;
         setInvocationId(id);
+        if (stopRequestedRef.current) void optionsRef.current.cancel?.(id);
       })
       .catch((error: unknown) => {
         // The request never started, so no frame will ever close the block.
@@ -205,8 +223,19 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
     start(rewound.question, rewound.messages);
   }, [start]);
 
+  const stop = useCallback(() => {
+    if (!stateRef.current.isLoading) return;
+    stopRequestedRef.current = true;
+    // The run stops: its token stream adds nothing more (#3975); the poll
+    // settles the turn.
+    mergeRef.current.closeStream();
+    const id = invocationIdRef.current;
+    if (id !== null) void optionsRef.current.cancel?.(id);
+  }, []);
+
   const clear = useCallback(() => {
     setState((previous) => ({ ...initialChatState, mode: previous.mode }));
+    invocationIdRef.current = null;
     setInvocationId(null);
   }, []);
 
@@ -251,5 +280,5 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
     },
   });
 
-  return { state, send, regenerate, clear, hydrate, setMode, restoreCapability };
+  return { state, send, regenerate, stop, clear, hydrate, setMode, restoreCapability };
 }

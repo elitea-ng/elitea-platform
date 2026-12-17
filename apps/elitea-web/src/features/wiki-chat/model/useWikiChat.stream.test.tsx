@@ -141,6 +141,44 @@ describe('useWikiChat: the token stream (issue 3975)', () => {
     });
   });
 
+  it('Stop cancels the run and ends its stream: a later frame adds nothing', async () => {
+    const polls: ChatInvocationPoll[] = [];
+    const cancelled: string[] = [];
+    const options: WikiChatOptions = {
+      ...harness(polls),
+      cancel: (id) => {
+        cancelled.push(id);
+        return Promise.resolve();
+      },
+    };
+    const { result } = renderHook(() => useWikiChat(options));
+    act(() => {
+      result.current.send('where?');
+    });
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(1);
+    });
+    act(() => {
+      registry.emit('provider_token', frame(0, 'The router '));
+    });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('The router ');
+    });
+    act(() => {
+      result.current.stop();
+      registry.emit('provider_token', frame(1, 'is in api/.'));
+    });
+    expect(cancelled).toEqual(['invocation-1']);
+    expect(result.current.state.streamingText).toBe('The router ');
+    polls.push({ status: 'Error', result: 'Invocation cancelled' });
+    await waitFor(() => {
+      expect(result.current.state.isLoading).toBe(false);
+    });
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(0);
+    });
+  });
+
   it('follows nothing without a project, and the poll alone carries the answer', async () => {
     const polls: ChatInvocationPoll[] = [{ status: 'InProgress', custom_events: [fragment('Polled.')] }];
     const { streamProjectId: _ignored, ...options } = harness(polls);
