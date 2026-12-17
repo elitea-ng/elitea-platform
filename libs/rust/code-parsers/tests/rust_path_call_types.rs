@@ -7163,3 +7163,856 @@ fn known_external_crate_trait_masks_matrix() {
         assert_eq!(rel.target_file, None, "{desc}: {rel:?}");
     }
 }
+
+#[test]
+fn method_call_aliased_receivers_resolve_to_canonical_type_name() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"alias_targets\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod caller;\npub mod defs;\n"),
+            (
+                "src/defs.rs",
+                concat!(
+                    "pub struct Real;\n",
+                    "impl Real {\n",
+                    "    pub fn work(&self) {}\n",
+                    "    pub fn make() -> Self { Self }\n",
+                    "}\n",
+                    "pub struct Alias;\n",
+                    "impl Alias {\n",
+                    "    pub fn work(&self) {}\n",
+                    "}\n",
+                    "pub struct OnlyReal;\n",
+                    "impl OnlyReal {\n",
+                    "    pub fn work(&self) {}\n",
+                    "}\n",
+                    "pub trait RealTr {\n",
+                    "    fn ping(&self);\n",
+                    "}\n",
+                    "pub trait AliasTr {\n",
+                    "    fn ping(&self);\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::defs::{\n",
+                    "    OnlyReal as Renamed,\n",
+                    "    Real as Alias,\n",
+                    "    RealTr as AliasTr,\n",
+                    "};\n",
+                    "fn make_alias() -> Alias { Alias::make() }\n",
+                    "fn make_dyn() -> Box<dyn AliasTr> { todo!() }\n",
+                    "pub fn by_param(v: Alias) {\n",
+                    "    v.work();\n",
+                    "}\n",
+                    "pub fn by_ref_param(v: &Alias) {\n",
+                    "    v.work();\n",
+                    "}\n",
+                    "pub fn by_let_binding() {\n",
+                    "    let a: Alias = make_alias();\n",
+                    "    a.work();\n",
+                    "    let b = Alias::make();\n",
+                    "    b.work();\n",
+                    "}\n",
+                    "pub fn by_return_type() {\n",
+                    "    make_alias().work();\n",
+                    "}\n",
+                    "pub fn by_dyn_trait(t: &dyn AliasTr, boxed: Box<dyn AliasTr>) {\n",
+                    "    t.ping();\n",
+                    "    boxed.ping();\n",
+                    "    make_dyn().ping();\n",
+                    "}\n",
+                    "pub fn by_non_colliding_alias(r: Renamed) {\n",
+                    "    r.work();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    for (src_fn, expected_tgt, expected_recv) in [
+        ("by_param", "Real.work", "Real"),
+        ("by_ref_param", "Real.work", "Real"),
+        ("by_let_binding", "Real.work", "Real"),
+        ("by_return_type", "Real.work", "Real"),
+        ("by_dyn_trait", "RealTr.ping", "RealTr"),
+        ("by_non_colliding_alias", "OnlyReal.work", "OnlyReal"),
+    ] {
+        let matched: Vec<_> = caller
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.source_symbol == src_fn
+                    && r.relationship_type == RelationshipType::Calls
+                    && r.target_symbol == expected_tgt
+            })
+            .collect();
+        assert!(
+            !matched.is_empty(),
+            "{src_fn} must emit {expected_tgt}: {:?}",
+            caller.relationships
+        );
+        for r in matched {
+            assert_eq!(r.target_file.as_deref(), Some("src/defs.rs"), "{r:?}");
+            assert_eq!(
+                r.annotations.get("receiver_type"),
+                Some(&Value::String(expected_recv.to_owned())),
+                "{r:?}"
+            );
+        }
+        assert!(
+            !caller.relationships.iter().any(|r| {
+                r.source_symbol == src_fn
+                    && r.relationship_type == RelationshipType::Calls
+                    && matches!(
+                        r.target_symbol.as_str(),
+                        "Alias.work" | "AliasTr.ping" | "Renamed.work"
+                    )
+            }),
+            "{src_fn} must not emit alias name in target_symbol: {:?}",
+            caller.relationships
+        );
+    }
+    let let_count = caller
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "by_let_binding"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Real.work"
+                && r.target_file.as_deref() == Some("src/defs.rs")
+        })
+        .count();
+    assert_eq!(let_count, 2, "{:?}", caller.relationships);
+    let dyn_count = caller
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "by_dyn_trait"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "RealTr.ping"
+                && r.target_file.as_deref() == Some("src/defs.rs")
+        })
+        .count();
+    assert_eq!(dyn_count, 3, "{:?}", caller.relationships);
+}
+
+#[test]
+fn ancestor_glob_propagates_private_traits_and_globs_without_leaking_to_siblings() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"anc_vis\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\next_dep = \"0.1\"\n",
+            ),
+            (
+                "src/lib.rs",
+                concat!(
+                    "pub mod types;\n",
+                    "pub mod traits;\n",
+                    "pub mod pub_traits;\n",
+                    "pub mod holder_own;\n",
+                    "pub mod holder_use;\n",
+                    "pub mod holder_neg;\n",
+                    "pub mod holder_glob;\n",
+                    "pub mod holder_ext;\n",
+                    "pub mod sibling;\n",
+                    "pub mod child_use;\n",
+                    "pub mod child_ext;\n",
+                    "pub mod child_glob;\n",
+                    "pub mod sub;\n",
+                    "trait RootPrivTr { fn root_priv(self) where Self: Sized; }\n",
+                    "use crate::traits::RootHiddenTr;\n",
+                    "use crate::pub_traits::*;\n",
+                ),
+            ),
+            (
+                "src/types.rs",
+                concat!(
+                    "#[derive(Copy, Clone)]\n",
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "    pub fn from_use(&self) {}\n",
+                    "    pub fn neg(&self) {}\n",
+                    "    pub fn from_priv_glob(&self) {}\n",
+                    "    pub fn from_ext_glob(&self) {}\n",
+                    "    pub fn root_priv(&self) {}\n",
+                    "    pub fn from_root_use(&self) {}\n",
+                    "    pub fn unrelated(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/traits.rs",
+                concat!(
+                    "pub trait HiddenTr { fn from_use(self) where Self: Sized; }\n",
+                    "pub trait RootHiddenTr { fn from_root_use(self) where Self: Sized; }\n",
+                ),
+            ),
+            (
+                "src/pub_traits.rs",
+                "pub trait GlobPubTr { fn from_priv_glob(self) where Self: Sized; }\n",
+            ),
+            (
+                "src/holder_own/mod.rs",
+                concat!(
+                    "pub mod child;\n",
+                    "trait PrivTr { fn custom(self) where Self: Sized; }\n",
+                ),
+            ),
+            (
+                "src/holder_own/child.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_own(s: S) {\n",
+                    "    s.custom();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/holder_use/mod.rs",
+                concat!("pub mod child;\n", "use crate::traits::HiddenTr;\n",),
+            ),
+            (
+                "src/holder_use/child.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_use(s: S) {\n",
+                    "    s.from_use();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/holder_neg/mod.rs",
+                concat!("pub mod child;\n", "use std::ops::Neg;\n",),
+            ),
+            (
+                "src/holder_neg/child.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_neg(s: S) {\n",
+                    "    s.neg();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/holder_glob/mod.rs",
+                concat!("pub mod child;\n", "use crate::pub_traits::*;\n",),
+            ),
+            (
+                "src/holder_glob/child.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_glob(s: S) {\n",
+                    "    s.from_priv_glob();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/holder_ext/mod.rs",
+                concat!("pub mod child;\n", "use ext_dep::*;\n",),
+            ),
+            (
+                "src/holder_ext/child.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_ext(s: S) {\n",
+                    "    s.from_ext_glob();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/child_use.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_root_items(s: S) {\n",
+                    "    s.root_priv();\n",
+                    "    s.from_root_use();\n",
+                    "    s.from_priv_glob();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/child_ext.rs",
+                concat!(
+                    "use crate::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_via_crate_glob(s: S) {\n",
+                    "    s.root_priv();\n",
+                    "    s.from_root_use();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/child_glob.rs",
+                concat!(
+                    "use crate::pub_traits::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_direct_pub_glob(s: S) {\n",
+                    "    s.from_priv_glob();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+            ("src/sub/mod.rs", "pub mod deep;\nuse super::*;\n"),
+            (
+                "src/sub/deep.rs",
+                concat!(
+                    "use super::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_nested_super(s: S) {\n",
+                    "    s.root_priv();\n",
+                    "    s.from_root_use();\n",
+                    "    s.from_priv_glob();\n",
+                    "}\n",
+                    "pub fn call_nested_crate(s: S) {\n",
+                    "    use crate::*;\n",
+                    "    s.root_priv();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/sibling.rs",
+                concat!(
+                    "use crate::holder_own::*;\n",
+                    "use crate::holder_use::*;\n",
+                    "use crate::holder_neg::*;\n",
+                    "use crate::holder_glob::*;\n",
+                    "use crate::types::S;\n",
+                    "pub fn call_sibling(s: S) {\n",
+                    "    s.custom();\n",
+                    "    s.from_use();\n",
+                    "    s.neg();\n",
+                    "    s.from_priv_glob();\n",
+                    "    s.unrelated();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_eq!(
+        find_call(&out["src/holder_own/child.rs"], "call_own", "s.custom").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(&out["src/holder_own/child.rs"], "call_own", "S.unrelated")
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+    assert_eq!(
+        find_call(&out["src/holder_use/child.rs"], "call_use", "s.from_use").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(&out["src/holder_use/child.rs"], "call_use", "S.unrelated")
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+    assert_eq!(
+        find_call(&out["src/holder_neg/child.rs"], "call_neg", "s.neg").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(&out["src/holder_neg/child.rs"], "call_neg", "S.unrelated")
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+    assert_eq!(
+        find_call(
+            &out["src/holder_glob/child.rs"],
+            "call_glob",
+            "s.from_priv_glob"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(&out["src/holder_glob/child.rs"], "call_glob", "S.unrelated")
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+    assert_eq!(
+        find_call(
+            &out["src/holder_ext/child.rs"],
+            "call_ext",
+            "s.from_ext_glob"
+        )
+        .target_file,
+        None
+    );
+
+    let child_use = &out["src/child_use.rs"];
+    for target in ["s.root_priv", "s.from_root_use", "s.from_priv_glob"] {
+        let rel = find_call(child_use, "call_root_items", target);
+        assert_eq!(rel.target_file, None, "child_use {target}: {rel:?}");
+    }
+    assert_eq!(
+        find_call(child_use, "call_root_items", "S.unrelated")
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+
+    let child_ext = &out["src/child_ext.rs"];
+    for target in ["s.root_priv", "s.from_root_use"] {
+        let rel = find_call(child_ext, "call_via_crate_glob", target);
+        assert_eq!(rel.target_file, None, "child_ext {target}: {rel:?}");
+    }
+
+    let deep = &out["src/sub/deep.rs"];
+    for (fn_name, target) in [
+        ("call_nested_super", "s.root_priv"),
+        ("call_nested_super", "s.from_root_use"),
+        ("call_nested_super", "s.from_priv_glob"),
+        ("call_nested_crate", "s.root_priv"),
+    ] {
+        let rel = find_call(deep, fn_name, target);
+        assert_eq!(rel.target_file, None, "deep {fn_name} {target}: {rel:?}");
+    }
+
+    let child_glob = &out["src/child_glob.rs"];
+    assert_eq!(
+        find_call(child_glob, "call_direct_pub_glob", "s.from_priv_glob").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(child_glob, "call_direct_pub_glob", "S.unrelated")
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+
+    let sibling = &out["src/sibling.rs"];
+    for target in [
+        "S.custom",
+        "S.from_use",
+        "S.neg",
+        "S.from_priv_glob",
+        "S.unrelated",
+    ] {
+        let rel = find_call(sibling, "call_sibling", target);
+        assert_eq!(
+            rel.target_file.as_deref(),
+            Some("src/types.rs"),
+            "sibling must not inherit holder's private {target}: {rel:?}"
+        );
+    }
+}
+
+#[test]
+fn std_module_globs_and_exact_size_iterator_len_guard_dispatch() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"std_globs\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                concat!(
+                    "pub mod prelude_facade {\n",
+                    "    pub use std::io::prelude::*;\n",
+                    "}\n",
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn read(&self) {}\n",
+                    "    pub fn neg(&self) {}\n",
+                    "    pub fn custom(&self) {}\n",
+                    "}\n",
+                    "pub fn with_io_prelude(s: S) {\n",
+                    "    use std::io::prelude::*;\n",
+                    "    s.read();\n",
+                    "    s.custom();\n",
+                    "}\n",
+                    "pub fn with_io_glob(s: S) {\n",
+                    "    use std::io::*;\n",
+                    "    s.read();\n",
+                    "}\n",
+                    "pub fn with_ops_glob(s: S) {\n",
+                    "    use std::ops::*;\n",
+                    "    s.neg();\n",
+                    "}\n",
+                    "pub fn with_facade_prelude(s: S) {\n",
+                    "    use crate::prelude_facade::*;\n",
+                    "    s.read();\n",
+                    "}\n",
+                    "pub struct Counter;\n",
+                    "impl Counter {\n",
+                    "    pub fn len(&self) -> usize { 0 }\n",
+                    "    pub fn count(&self) -> usize { 0 }\n",
+                    "}\n",
+                    "pub struct MutCounter;\n",
+                    "impl MutCounter {\n",
+                    "    pub fn len(&mut self) -> usize { 0 }\n",
+                    "}\n",
+                    "pub fn test_prelude_len_and_count(\n",
+                    "    c: Counter,\n",
+                    "    r_c: &Counter,\n",
+                    "    r_mut_c: &mut Counter,\n",
+                    "    mut m_c: MutCounter,\n",
+                    ") {\n",
+                    "    c.len();\n",
+                    "    r_c.len();\n",
+                    "    r_mut_c.len();\n",
+                    "    m_c.len();\n",
+                    "    c.count();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let lib = &out["src/lib.rs"];
+    for (fn_name, target) in [
+        ("with_io_prelude", "s.read"),
+        ("with_io_prelude", "s.custom"),
+        ("with_io_glob", "s.read"),
+        ("with_ops_glob", "s.neg"),
+        ("with_facade_prelude", "s.read"),
+        ("test_prelude_len_and_count", "r_mut_c.len"),
+        ("test_prelude_len_and_count", "m_c.len"),
+        ("test_prelude_len_and_count", "c.count"),
+    ] {
+        let rel = find_call(lib, fn_name, target);
+        assert_eq!(rel.target_file, None, "{fn_name} {target}: {rel:?}");
+    }
+    let resolved_counter_lens: Vec<_> = lib
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "test_prelude_len_and_count"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Counter.len"
+                && r.target_file.as_deref() == Some("src/lib.rs")
+        })
+        .collect();
+    assert_eq!(
+        resolved_counter_lens.len(),
+        2,
+        "c.len and r_c.len must resolve while r_mut_c.len stays unlinked: {:?}",
+        lib.relationships
+    );
+}
+
+#[test]
+fn dispatch_visibility_and_step_zero_mutation_pins() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"vis_pins\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\next_dep = \"0.1\"\n",
+            ),
+            (
+                "src/lib.rs",
+                concat!(
+                    "pub mod mod_ext_glob;\n",
+                    "pub mod mod_opaque_macro;\n",
+                    "pub mod mod_macro_trait;\n",
+                    "pub mod other_trait_mod;\n",
+                    "pub mod macro_trait_mod;\n",
+                    "pub mod mod_ws_macro_body;\n",
+                    "pub mod tr_def;\n",
+                    "pub mod mod_outer_scope;\n",
+                    "pub mod competing_shared;\n",
+                    "pub mod mod_constrained;\n",
+                    "pub mod competing_unproven;\n",
+                    "pub mod mod_unproven_layers;\n",
+                    "pub mod mod_unknown_inherent;\n",
+                    "pub mod reexport_inner_glob;\n",
+                    "pub mod reexport_facade_glob;\n",
+                    "pub mod reexport_inner_named;\n",
+                    "pub mod reexport_facade_named;\n",
+                    "pub mod mod_reexport_caller;\n",
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/mod_ext_glob.rs",
+                concat!(
+                    "use crate::S;\n",
+                    "pub fn with_glob(s: S) {\n",
+                    "    use ext_dep::*;\n",
+                    "    s.custom();\n",
+                    "}\n",
+                    "pub fn without_glob(s: S) {\n",
+                    "    s.custom();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/mod_opaque_macro.rs",
+                concat!(
+                    "use crate::S;\n",
+                    "pub fn with_macro(s: S) {\n",
+                    "    ext_dep::gen_stuff!();\n",
+                    "    s.custom();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/mod_macro_trait.rs",
+                concat!(
+                    "use crate::S;\n",
+                    "macro_rules! def_hidden_tr {\n",
+                    "    () => {\n",
+                    "        trait HiddenTr { fn custom(&self); }\n",
+                    "    };\n",
+                    "}\n",
+                    "pub fn with_macro_trait_name(s: S) {\n",
+                    "    s.custom();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/other_trait_mod.rs",
+                "pub trait UnrelatedTrait {\n    fn custom(&self);\n}\n",
+            ),
+            (
+                "src/macro_trait_mod.rs",
+                "pub trait MacroBodyTrait {\n    ext_dep::gen_methods!();\n}\n",
+            ),
+            (
+                "src/mod_ws_macro_body.rs",
+                concat!(
+                    "use crate::S;\n",
+                    "use crate::macro_trait_mod::MacroBodyTrait;\n",
+                    "pub fn with_macro_body_trait(s: S) {\n",
+                    "    s.custom();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/tr_def.rs",
+                "pub trait OuterTrait {\n    fn custom(self) where Self: Sized;\n}\n",
+            ),
+            (
+                "src/mod_outer_scope.rs",
+                concat!(
+                    "use crate::S;\n",
+                    "use crate::tr_def::OuterTrait;\n",
+                    "pub fn nested_block_sees_outer(s: S) {\n",
+                    "    if true {\n",
+                    "        {\n",
+                    "            struct InnerDummy;\n",
+                    "            s.custom();\n",
+                    "        }\n",
+                    "    }\n",
+                    "}\n",
+                    "pub fn nested_block_sees_block_use(s: S) {\n",
+                    "    use crate::tr_def::OuterTrait;\n",
+                    "    if true {\n",
+                    "        {\n",
+                    "            struct InnerDummy;\n",
+                    "            s.custom();\n",
+                    "        }\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/competing_shared.rs",
+                "pub trait CompetingShared {\n    fn custom(&self);\n}\n",
+            ),
+            (
+                "src/mod_constrained.rs",
+                concat!(
+                    "use crate::competing_shared::CompetingShared;\n",
+                    "pub struct Boxed<T>(pub T);\n",
+                    "pub trait Marker {}\n",
+                    "impl<T: Marker> Boxed<T> {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "}\n",
+                    "pub fn call_constrained(r: &Boxed<u32>, owned: Boxed<u32>) {\n",
+                    "    r.custom();\n",
+                    "    owned.custom();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/competing_unproven.rs",
+                "pub trait Competing {\n    fn take_it(&self);\n    fn read_it(&self);\n}\n",
+            ),
+            (
+                "src/mod_unproven_layers.rs",
+                concat!(
+                    "use crate::competing_unproven::Competing;\n",
+                    "#[derive(Copy, Clone)]\n",
+                    "pub struct Item;\n",
+                    "impl Item {\n",
+                    "    pub fn take_it(self) {}\n",
+                    "    pub fn read_it(&self) {}\n",
+                    "}\n",
+                    "pub fn make_items() -> Vec<Item> {\n",
+                    "    Vec::new()\n",
+                    "}\n",
+                    "pub fn call_unproven() {\n",
+                    "    for x in make_items() {\n",
+                    "        x.take_it();\n",
+                    "        x.read_it();\n",
+                    "    }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/mod_unknown_inherent.rs",
+                concat!(
+                    "pub struct GenericBox<T>(pub T);\n",
+                    "impl<T> GenericBox<T> {\n",
+                    "    pub fn custom(&self) {}\n",
+                    "}\n",
+                    "impl<T> GenericBox<Box<T>> {\n",
+                    "    pub fn other(&self) {}\n",
+                    "}\n",
+                    "pub fn call_with_unknown_impl(r: &GenericBox<u32>, owned: GenericBox<u32>) {\n",
+                    "    r.custom();\n",
+                    "    owned.custom();\n",
+                    "    GenericBox::<u32>::custom(&owned);\n",
+                    "}\n",
+                ),
+            ),
+            ("src/reexport_inner_glob.rs", "pub use ext_dep::*;\n"),
+            (
+                "src/reexport_facade_glob.rs",
+                "pub use crate::reexport_inner_glob::*;\n",
+            ),
+            (
+                "src/reexport_inner_named.rs",
+                "pub use ext_dep::SomeUnknownTrait;\n",
+            ),
+            (
+                "src/reexport_facade_named.rs",
+                "pub use crate::reexport_inner_named::*;\n",
+            ),
+            (
+                "src/mod_reexport_caller.rs",
+                concat!(
+                    "use crate::S;\n",
+                    "pub fn call_via_glob_reexport(s: S) {\n",
+                    "    use crate::reexport_facade_glob::*;\n",
+                    "    s.custom();\n",
+                    "}\n",
+                    "pub fn call_via_named_glob_reexport(s: S) {\n",
+                    "    use crate::reexport_facade_named::*;\n",
+                    "    s.custom();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_eq!(
+        find_call(&out["src/mod_ext_glob.rs"], "with_glob", "s.custom").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(&out["src/mod_ext_glob.rs"], "without_glob", "S.custom")
+            .target_file
+            .as_deref(),
+        Some("src/lib.rs")
+    );
+    assert_eq!(
+        find_call(&out["src/mod_opaque_macro.rs"], "with_macro", "s.custom").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(
+            &out["src/mod_macro_trait.rs"],
+            "with_macro_trait_name",
+            "s.custom"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(
+            &out["src/mod_ws_macro_body.rs"],
+            "with_macro_body_trait",
+            "s.custom"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(
+            &out["src/mod_outer_scope.rs"],
+            "nested_block_sees_outer",
+            "s.custom"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(
+            &out["src/mod_outer_scope.rs"],
+            "nested_block_sees_block_use",
+            "s.custom"
+        )
+        .target_file,
+        None
+    );
+
+    let constrained_calls: Vec<_> = out["src/mod_constrained.rs"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "call_constrained" && r.relationship_type == RelationshipType::Calls
+        })
+        .collect();
+    assert_eq!(constrained_calls.len(), 2, "{constrained_calls:?}");
+    for r in constrained_calls {
+        assert_eq!(r.target_file, None, "constrained must stay unlinked: {r:?}");
+    }
+
+    for tgt in ["x.take_it", "x.read_it"] {
+        let rel = find_call(&out["src/mod_unproven_layers.rs"], "call_unproven", tgt);
+        assert_eq!(rel.target_file, None, "unproven {tgt}: {rel:?}");
+    }
+
+    let unknown_calls: Vec<_> = out["src/mod_unknown_inherent.rs"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "call_with_unknown_impl"
+                && r.relationship_type == RelationshipType::Calls
+        })
+        .collect();
+    assert_eq!(unknown_calls.len(), 3, "{unknown_calls:?}");
+    for r in unknown_calls {
+        assert_eq!(r.target_file, None, "unknown inherent impl: {r:?}");
+    }
+
+    for fn_name in ["call_via_glob_reexport", "call_via_named_glob_reexport"] {
+        let rel = find_call(&out["src/mod_reexport_caller.rs"], fn_name, "s.custom");
+        assert_eq!(rel.target_file, None, "{fn_name}: {rel:?}");
+    }
+}

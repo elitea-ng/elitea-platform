@@ -4023,17 +4023,11 @@ fn register_glob_from_resolution(
         }
         return;
     }
-    if !uf
-        .segs
-        .first()
-        .is_some_and(|s| is_std_or_prelude_root(s.as_str()))
-    {
-        state.external_globs[idx].insert(uf.scope.clone(), true);
-        if uf.is_pub && uf.scope.block_ids.is_empty() {
-            state
-                .pub_external_glob_mods
-                .insert((idx, uf.scope.inline_mods.clone()), true);
-        }
+    state.external_globs[idx].insert(uf.scope.clone(), true);
+    if uf.is_pub && uf.scope.block_ids.is_empty() {
+        state
+            .pub_external_glob_mods
+            .insert((idx, uf.scope.inline_mods.clone()), true);
     }
 }
 
@@ -4069,9 +4063,8 @@ fn prelude_trait_method_mask(method: &str) -> u8 {
         | "try_find"
         | "position"
         | "rposition" => SELF_MASK_MUT,
-        "call" | "clone" | "as_ref" | "to_owned" | "clone_into" | "to_string" | "size_hint" => {
-            SELF_MASK_SHARED
-        }
+        "call" | "clone" | "as_ref" | "to_owned" | "clone_into" | "to_string" | "size_hint"
+        | "len" => SELF_MASK_SHARED,
         "call_once" | "into" | "try_into" | "into_iter" | "into_future" | "max" | "min"
         | "clamp" | "eq" | "ne" | "partial_cmp" | "lt" | "le" | "gt" | "ge" | "cmp" | "eq_by"
         | "cmp_by" | "partial_cmp_by" | "count" | "last" | "step_by" | "chain" | "zip"
@@ -6117,6 +6110,16 @@ fn build_use_binding_tables(
             .or_default()
             .has_unknown_ext_glob = true;
     }
+    for (idx, ext_map) in state.external_globs.iter().enumerate() {
+        for gscope in ext_map.keys() {
+            if gscope.block_ids.is_empty() {
+                mod_all_ext
+                    .entry((idx, gscope.inline_mods.clone()))
+                    .or_default()
+                    .has_unknown_ext_glob = true;
+            }
+        }
+    }
     let mut mod_changed = true;
     while mod_changed {
         mod_changed = false;
@@ -6152,13 +6155,51 @@ fn build_use_binding_tables(
             }
         }
     }
+    let mut all_changed = true;
+    while all_changed {
+        all_changed = false;
+        for (p_idx, entries) in state.local_mod_globs.iter().enumerate() {
+            for (gscope, loc) in entries {
+                if !gscope.block_ids.is_empty() {
+                    continue;
+                }
+                let p_mid = (p_idx, gscope.inline_mods.clone());
+                let t_mid = (loc.file_idx, loc.inline_mod.clone());
+                let src_opt = if ancestor_is_visible(layout, loc, p_idx, &gscope.inline_mods) {
+                    mod_all_ext.get(&t_mid).cloned()
+                } else {
+                    mod_pub_ext.get(&t_mid).cloned()
+                };
+                let Some(src_exp) = src_opt else {
+                    continue;
+                };
+                let dst = mod_all_ext.entry(p_mid).or_default();
+                if src_exp.has_unknown_ext_glob && !dst.has_unknown_ext_glob {
+                    dst.has_unknown_ext_glob = true;
+                    all_changed = true;
+                }
+                for ak in src_exp.anon_kinds {
+                    #[allow(clippy::manual_contains)]
+                    if !dst.anon_kinds.iter().any(|&x| x == ak) {
+                        dst.anon_kinds.push(ak);
+                        all_changed = true;
+                    }
+                }
+                for (nm, ek) in src_exp.named {
+                    if !dst.named.iter().any(|(n, _)| n == &nm) {
+                        dst.named.push((nm, ek));
+                        all_changed = true;
+                    }
+                }
+            }
+        }
+    }
     for (idx, entries) in state.local_mod_globs.iter().enumerate() {
         let sc_non_trait = &sidecars[idx].non_trait_ident_uses;
         for (gscope, loc) in entries {
             let t_mid = (loc.file_idx, loc.inline_mod.clone());
-            let same_file_ancestor =
-                loc.file_idx == idx && slice_is_prefix(&loc.inline_mod, &gscope.inline_mods);
-            let exp_opt = if same_file_ancestor {
+            let is_ancestor = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
+            let exp_opt = if is_ancestor {
                 mod_all_ext.get(&t_mid)
             } else {
                 mod_pub_ext.get(&t_mid)
@@ -8374,8 +8415,10 @@ fn build_scope_ws_trait_methods(
         }
     };
     let mut mod_traits: HashMap<ModId, Vec<(String, u8)>> = HashMap::new();
+    let mut mod_all_traits: HashMap<ModId, Vec<(String, u8)>> = HashMap::new();
     let mut trait_has_macro_body: HashMap<TypeKey, bool> = HashMap::new();
     let mut mod_macro_body: HashMap<ModId, bool> = HashMap::new();
+    let mut mod_all_macro_body: HashMap<ModId, bool> = HashMap::new();
     for (idx, sc) in sidecars.iter().enumerate() {
         for tr in &sc.trait_records {
             let tkey = (idx, tr.inline_mod.clone(), tr.trait_name.clone());
@@ -8385,9 +8428,16 @@ fn build_scope_ws_trait_methods(
             };
             let entry = out[idx].entry(scope.clone()).or_default();
             add_trait_to_scope(entry, &tkey);
+            let all_mt = mod_all_traits
+                .entry((idx, tr.inline_mod.clone()))
+                .or_default();
+            for m in &tr.methods {
+                merge_mod_trait_mask(all_mt, &m.name, self_param_kind_mask(m.self_kind));
+            }
             if tr.has_macro_body {
                 trait_has_macro_body.insert(tkey, true);
                 macro_body_out[idx].insert(scope, true);
+                mod_all_macro_body.insert((idx, tr.inline_mod.clone()), true);
             }
             if !tr.is_private {
                 let mt = mod_traits.entry((idx, tr.inline_mod.clone())).or_default();
@@ -8417,12 +8467,98 @@ fn build_scope_ws_trait_methods(
                 let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
                 if let Some(methods) = trait_all_methods.get(&tkey) {
                     let mt = mod_traits.entry((src_idx, inline_mod.clone())).or_default();
+                    let all_mt = mod_all_traits
+                        .entry((src_idx, inline_mod.clone()))
+                        .or_default();
                     for m in methods {
-                        merge_mod_trait_mask(mt, &m.name, self_param_kind_mask(m.self_kind));
+                        let mask = self_param_kind_mask(m.self_kind);
+                        merge_mod_trait_mask(mt, &m.name, mask);
+                        merge_mod_trait_mask(all_mt, &m.name, mask);
                     }
                 }
                 if trait_has_macro_body.contains_key(&tkey) {
                     mod_macro_body.insert((src_idx, inline_mod.clone()), true);
+                    mod_all_macro_body.insert((src_idx, inline_mod.clone()), true);
+                }
+            }
+        }
+    }
+    for idx in 0..n {
+        for ((scope, _), binding) in &use_tables.scoped_use_bindings[idx] {
+            if let UseBinding::Item { loc, item_segs } = binding
+                && let ReexportOutcome::Resolved(floc, fsegs) = follow_reexport_from_caller(
+                    layout,
+                    (idx, &scope.inline_mods),
+                    loc,
+                    item_segs,
+                    use_tables.scoped_use_bindings.as_counted_slice(),
+                    use_tables.local_mod_globs.as_counted_slice(),
+                    rctx,
+                )
+                && fsegs.len() == 1
+            {
+                let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
+                if trait_all_methods.contains_key(&tkey) {
+                    let entry = out[idx].entry(scope.clone()).or_default();
+                    add_trait_to_scope(entry, &tkey);
+                    if scope.block_ids.is_empty()
+                        && let Some(methods) = trait_all_methods.get(&tkey)
+                    {
+                        let all_mt = mod_all_traits
+                            .entry((idx, scope.inline_mods.clone()))
+                            .or_default();
+                        for m in methods {
+                            merge_mod_trait_mask(
+                                all_mt,
+                                &m.name,
+                                self_param_kind_mask(m.self_kind),
+                            );
+                        }
+                    }
+                }
+                if trait_has_macro_body.contains_key(&tkey) {
+                    macro_body_out[idx].insert(scope.clone(), true);
+                    if scope.block_ids.is_empty() {
+                        mod_all_macro_body.insert((idx, scope.inline_mods.clone()), true);
+                    }
+                }
+            }
+        }
+        for (scope, _is_pub, loc, item_segs) in &use_tables.local_anon_uses[idx] {
+            if let ReexportOutcome::Resolved(floc, fsegs) = follow_reexport_from_caller(
+                layout,
+                (idx, &scope.inline_mods),
+                loc,
+                item_segs,
+                use_tables.scoped_use_bindings.as_counted_slice(),
+                use_tables.local_mod_globs.as_counted_slice(),
+                rctx,
+            ) && fsegs.len() == 1
+            {
+                let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
+                if trait_all_methods.contains_key(&tkey) {
+                    let entry = out[idx].entry(scope.clone()).or_default();
+                    add_trait_to_scope(entry, &tkey);
+                    if scope.block_ids.is_empty()
+                        && let Some(methods) = trait_all_methods.get(&tkey)
+                    {
+                        let all_mt = mod_all_traits
+                            .entry((idx, scope.inline_mods.clone()))
+                            .or_default();
+                        for m in methods {
+                            merge_mod_trait_mask(
+                                all_mt,
+                                &m.name,
+                                self_param_kind_mask(m.self_kind),
+                            );
+                        }
+                    }
+                }
+                if trait_has_macro_body.contains_key(&tkey) {
+                    macro_body_out[idx].insert(scope.clone(), true);
+                    if scope.block_ids.is_empty() {
+                        mod_all_macro_body.insert((idx, scope.inline_mods.clone()), true);
+                    }
                 }
             }
         }
@@ -8449,73 +8585,96 @@ fn build_scope_ws_trait_methods(
             }
         }
     }
+    for mid in mod_macro_body.keys() {
+        mod_all_macro_body.insert(mid.clone(), true);
+    }
+    for (mid, methods) in &mod_traits {
+        let dst = mod_all_traits.entry(mid.clone()).or_default();
+        for (m, mask) in methods {
+            merge_mod_trait_mask(dst, m, *mask);
+        }
+    }
+    let mut all_changed = true;
+    while all_changed {
+        all_changed = false;
+        for (p_idx, entries) in use_tables.local_mod_globs.iter().enumerate() {
+            for (gscope, loc) in entries {
+                if !gscope.block_ids.is_empty() {
+                    continue;
+                }
+                let p_mid = (p_idx, gscope.inline_mods.clone());
+                let t_mid = (loc.file_idx, loc.inline_mod.clone());
+                let is_anc = ancestor_is_visible(layout, loc, p_idx, &gscope.inline_mods);
+                let src_macro = if is_anc {
+                    mod_all_macro_body.contains_key(&t_mid)
+                } else {
+                    mod_macro_body.contains_key(&t_mid)
+                };
+                if src_macro && !mod_all_macro_body.contains_key(&p_mid) {
+                    mod_all_macro_body.insert(p_mid.clone(), true);
+                    all_changed = true;
+                }
+                let src_traits = if is_anc {
+                    mod_all_traits.get(&t_mid).cloned()
+                } else {
+                    mod_traits.get(&t_mid).cloned()
+                };
+                if let Some(src_list) = src_traits {
+                    let dst = mod_all_traits.entry(p_mid).or_default();
+                    for (m, mask) in src_list {
+                        if merge_mod_trait_mask(dst, &m, mask) {
+                            all_changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
     for idx in 0..n {
-        for ((scope, _), binding) in &use_tables.scoped_use_bindings[idx] {
-            if let UseBinding::Item { loc, item_segs } = binding
-                && let ReexportOutcome::Resolved(floc, fsegs) = follow_reexport_from_caller(
-                    layout,
-                    (idx, &scope.inline_mods),
-                    loc,
-                    item_segs,
-                    use_tables.scoped_use_bindings.as_counted_slice(),
-                    use_tables.local_mod_globs.as_counted_slice(),
-                    rctx,
-                )
-                && fsegs.len() == 1
-            {
-                let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
-                if trait_all_methods.contains_key(&tkey) {
-                    let entry = out[idx].entry(scope.clone()).or_default();
-                    add_trait_to_scope(entry, &tkey);
-                }
-                if trait_has_macro_body.contains_key(&tkey) {
-                    macro_body_out[idx].insert(scope.clone(), true);
-                }
-            }
-        }
-        for (scope, _is_pub, loc, item_segs) in &use_tables.local_anon_uses[idx] {
-            if let ReexportOutcome::Resolved(floc, fsegs) = follow_reexport_from_caller(
-                layout,
-                (idx, &scope.inline_mods),
-                loc,
-                item_segs,
-                use_tables.scoped_use_bindings.as_counted_slice(),
-                use_tables.local_mod_globs.as_counted_slice(),
-                rctx,
-            ) && fsegs.len() == 1
-            {
-                let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
-                if trait_all_methods.contains_key(&tkey) {
-                    let entry = out[idx].entry(scope.clone()).or_default();
-                    add_trait_to_scope(entry, &tkey);
-                }
-                if trait_has_macro_body.contains_key(&tkey) {
-                    macro_body_out[idx].insert(scope.clone(), true);
-                }
-            }
-        }
         for (gscope, loc) in &use_tables.local_mod_globs[idx] {
             let loc_mid = (loc.file_idx, loc.inline_mod.clone());
-            if let Some(methods) = mod_traits.get(&loc_mid) {
+            let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
+            let methods_opt = if is_anc {
+                mod_all_traits.get(&loc_mid)
+            } else {
+                mod_traits.get(&loc_mid)
+            };
+            if let Some(methods) = methods_opt {
                 let entry = out[idx].entry(gscope.clone()).or_default();
                 for (m, mask) in methods {
                     *entry.entry(m.clone()).or_insert(0) |= *mask;
                 }
             }
-            if mod_macro_body.contains_key(&loc_mid) {
+            let has_macro = if is_anc {
+                mod_all_macro_body.contains_key(&loc_mid)
+            } else {
+                mod_macro_body.contains_key(&loc_mid)
+            };
+            if has_macro {
                 macro_body_out[idx].insert(gscope.clone(), true);
             }
         }
         for (gscope, locs) in &use_tables.block_mod_globs[idx] {
             for loc in locs {
                 let loc_mid = (loc.file_idx, loc.inline_mod.clone());
-                if let Some(methods) = mod_traits.get(&loc_mid) {
+                let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
+                let methods_opt = if is_anc {
+                    mod_all_traits.get(&loc_mid)
+                } else {
+                    mod_traits.get(&loc_mid)
+                };
+                if let Some(methods) = methods_opt {
                     let entry = out[idx].entry(gscope.clone()).or_default();
                     for (m, mask) in methods {
                         *entry.entry(m.clone()).or_insert(0) |= *mask;
                     }
                 }
-                if mod_macro_body.contains_key(&loc_mid) {
+                let has_macro = if is_anc {
+                    mod_all_macro_body.contains_key(&loc_mid)
+                } else {
+                    mod_macro_body.contains_key(&loc_mid)
+                };
+                if has_macro {
                     macro_body_out[idx].insert(gscope.clone(), true);
                 }
             }
@@ -10421,7 +10580,6 @@ fn resolve_fn_call_callee_loc(
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
 struct ResolvedRecv {
-    display: Option<String>,
     res: ReceiverResolution,
     wrappers: Vec<WrapperKind>,
     err_ref: Option<(usize, ScopedTypeRef)>,
@@ -10438,7 +10596,6 @@ struct ResolvedRecv {
 impl ResolvedRecv {
     fn external() -> Self {
         Self {
-            display: None,
             res: ReceiverResolution::External,
             wrappers: Vec::new(),
             err_ref: None,
@@ -10483,7 +10640,6 @@ impl ResolvedRecv {
                 }
             };
             return Self {
-                display: (!tref.display_name.is_empty()).then(|| tref.display_name.clone()),
                 res: resolve_scoped_type_ref(tables, decl_file, tref),
                 wrappers: tref.wrappers.clone(),
                 err_ref,
@@ -10503,7 +10659,6 @@ impl ResolvedRecv {
         }
         if let Some((ef, et)) = err_ref {
             return Self {
-                display: None,
                 res: ReceiverResolution::External,
                 wrappers: vec![WrapperKind::Result],
                 err_ref: Some((ef, et)),
@@ -10542,7 +10697,6 @@ fn resolve_fn_call_return_receiver(
             && !is_iter
         {
             return ResolvedRecv {
-                display: Some(fname.clone()),
                 res: ReceiverResolution::Known((floc.file_idx, floc.inline_mod, fname.clone())),
                 wrappers: Vec::new(),
                 err_ref: None,
@@ -10581,7 +10735,6 @@ fn resolve_fn_call_return_receiver(
                 .contains_key(&(floc.inline_mod.clone(), owner.clone(), member.clone()))
         {
             return ResolvedRecv {
-                display: Some(owner.clone()),
                 res: ReceiverResolution::Known((floc.file_idx, floc.inline_mod, owner.clone())),
                 wrappers: Vec::new(),
                 err_ref: None,
@@ -10623,7 +10776,6 @@ fn resolve_fn_call_return_receiver(
                 .contains_key(&(target_tkey.1.clone(), target_tkey.2.clone(), member.clone()))
         {
             return ResolvedRecv {
-                display: Some(target_tkey.2.clone()),
                 res: ReceiverResolution::Known(target_tkey),
                 wrappers: Vec::new(),
                 err_ref: None,
@@ -10666,7 +10818,6 @@ fn resolve_fn_call_return_receiver(
             )
         {
             return ResolvedRecv {
-                display: Some(target_tkey.2.clone()),
                 res: ReceiverResolution::Known(target_tkey),
                 wrappers: Vec::new(),
                 err_ref: None,
@@ -10805,7 +10956,6 @@ fn apply_result_err_unwrap(tables: &LinkTables<'_>, base_recv: &ResolvedRecv) ->
         && let Some((err_file, err_tref)) = base_recv.err_ref.clone()
     {
         return ResolvedRecv {
-            display: (!err_tref.display_name.is_empty()).then(|| err_tref.display_name.clone()),
             res: resolve_scoped_type_ref(tables, err_file, &err_tref),
             wrappers: err_tref.wrappers.clone(),
             err_ref: err_tref
@@ -11548,7 +11698,6 @@ fn resolve_value_path_receiver_fact(
         )
     {
         return ResolvedRecv {
-            display: Some(tkey.2.clone()),
             res: ReceiverResolution::Known(tkey),
             wrappers: tref.wrappers.clone(),
             err_ref: tref.err_inner.as_deref().cloned().map(|e| (src_idx, e)),
@@ -11657,7 +11806,6 @@ fn resolve_method_receiver_fact(
     match fact {
         MethodReceiverFact::Unresolved => ResolvedRecv::external(),
         MethodReceiverFact::Direct(tref) => ResolvedRecv {
-            display: (!tref.display_name.is_empty()).then(|| tref.display_name.clone()),
             res: resolve_scoped_type_ref(tables, src_idx, tref),
             wrappers: tref.wrappers.clone(),
             err_ref: tref.err_inner.as_deref().cloned().map(|e| (src_idx, e)),
@@ -11810,8 +11958,6 @@ fn resolve_method_receiver_fact(
                 || combined_deref
                 || !field_tref.wrappers.is_empty();
             ResolvedRecv {
-                display: (!field_tref.display_name.is_empty())
-                    .then(|| field_tref.display_name.clone()),
                 res: resolve_scoped_type_ref(tables, *decl_file, field_tref),
                 wrappers: field_tref.wrappers.clone(),
                 err_ref: field_tref
@@ -11931,12 +12077,16 @@ fn resolve_method_call_rel_fact(
         resolve_method_receiver_fact(tables, reg, src_idx, caller_scope, receiver, 0);
     let dispatch_ok = !resolved_recv.from_async_fn
         && can_dispatch_through_wrappers(&resolved_recv.wrappers, method);
-    let disp = resolved_recv
-        .display
-        .filter(|d| dispatch_ok && !d.is_empty() && !is_builtin_type(d))?;
+    if !dispatch_ok {
+        return None;
+    }
     let ReceiverResolution::Known(tkey) = resolved_recv.res else {
         return None;
     };
+    let target_type = tkey.2.clone();
+    if target_type.is_empty() || is_builtin_type(&target_type) {
+        return None;
+    }
     let eff_surface = effective_method_surface_form(*surface_form, resolved_recv.surface_form);
     let behind_deref = resolved_recv.behind_deref || !resolved_recv.wrappers.is_empty();
     let eff_can_mut_borrow = match eff_surface {
@@ -11985,9 +12135,11 @@ fn resolve_method_call_rel_fact(
         Some(TypeDefKind::Trait) => tables.trait_methods.get(&(tkey, method.clone())).copied(),
         Some(TypeDefKind::TypeAlias) | None => None,
     }?;
-    rel.annotations
-        .insert("receiver_type".to_owned(), Value::String(disp.clone()));
-    rel.target_symbol = format!("{disp}.{method}");
+    rel.annotations.insert(
+        "receiver_type".to_owned(),
+        Value::String(target_type.clone()),
+    );
+    rel.target_symbol = format!("{target_type}.{method}");
     rel.annotations.remove("unresolved_receiver");
     Some(target_file)
 }
