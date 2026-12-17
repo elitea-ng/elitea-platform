@@ -3,7 +3,7 @@
  * a cited source, and a page's text with every marker turned into a chip.
  *
  * A CHIP LINKS TO THE CODE HOST AT THE WIKI'S COMMIT (the owner's decision; an
- * in-app code preview is a later story). The link is `buildSourceLink`'s,
+ * in-app code preview is a later story). The link is `sourceLinks.build`'s,
  * pinned to `commit_hash`; when it cannot build one — no commit, an unknown
  * provider, no path — the chip is plain text. Never a link to the wrong lines.
  *
@@ -16,7 +16,7 @@
  * chip is told apart by its element: `<cite>` is what a citation is, and the
  * reader's `sx` styles it.
  */
-import { buildSourceLink, type parseWikiDocument, type WikiManifest } from '@/entities/wiki';
+import { sourceLinks, type parseWikiDocument, type WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 
 type WikiDocument = ReturnType<typeof parseWikiDocument>;
@@ -43,7 +43,7 @@ export function citationLabel(citation: WikiCitation): string {
 /** The code host URL of a file citation at the wiki's commit, or null. */
 export function citationHref(citation: WikiCitation, wiki: CitationSource): string | null {
   if (citation.kind !== 'file' || citation.path === '') return null;
-  return buildSourceLink({
+  return sourceLinks.build({
     repository: wiki.repository,
     providerType: wiki.provider_type,
     commitHash: wiki.commit_hash,

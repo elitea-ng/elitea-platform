@@ -69,7 +69,11 @@ The `wikis_query` toolkit has two more tools besides `ask` and `deep_research`. 
 | `search_wiki` | `query` (required), `k` (1 to 20, default 8) | The best sections, each with its marker, title, heading path and a short snippet |
 | `read_wiki_page` | `page_key` (required), `section` (a slug, optional) | The page's or the section's markdown, cut at 24,000 characters with a visible marker |
 
-`page_key` can also be a whole marker body, `page_key#slug`, to read one section. Agents and chats cannot attach `wikis_query` yet (see [Using DeepWiki and Inventory from agents, chats and pipelines](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines)).
+`page_key` can also be a whole marker body, `page_key#slug`, to read one section. Agents, chats and pipelines can call these tools too, through a **wikis_query** toolkit (see below).
+
+## Use a wiki from agents and chats
+
+Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki** and **read_wiki_page**, as selected in the toolkit) as the person in the conversation. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
 
 ## Common issues
 

@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "Remoto",
   "widgets.entityFolders.createdNotice": "Se ha creado la carpeta «{{name}}».",
   "widgets.entityFolders.movedNotice": "«{{name}}» se ha movido a «{{folder}}».",
-  "widgets.entityFolders.removedNotice": "«{{name}}» se ha quitado de «{{folder}}»."
+  "widgets.entityFolders.removedNotice": "«{{name}}» se ha quitado de «{{folder}}».",
+  "shared.sourceChip.sources": "Fuentes",
+  "shared.sourceChip.wiki": "Página wiki",
+  "shared.sourceChip.code": "Código",
+  "shared.sourceChip.document": "Documento",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (sin enlace: se desconoce el commit de origen)"
 }

@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "Remoto",
   "widgets.entityFolders.createdNotice": "A pasta \"{{name}}\" foi criada.",
   "widgets.entityFolders.movedNotice": "\"{{name}}\" foi movido para \"{{folder}}\".",
-  "widgets.entityFolders.removedNotice": "\"{{name}}\" foi removido de \"{{folder}}\"."
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" foi removido de \"{{folder}}\".",
+  "shared.sourceChip.sources": "Fontes",
+  "shared.sourceChip.wiki": "Página wiki",
+  "shared.sourceChip.code": "Código",
+  "shared.sourceChip.document": "Documento",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (sem link: o commit de origem não é conhecido)"
 }

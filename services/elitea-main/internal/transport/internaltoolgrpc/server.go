@@ -81,6 +81,7 @@ type Server struct {
 	admitHandler     http.Handler
 	skillFileHandler http.Handler
 	oboValidator     OBOValidator
+	providers        []ProviderFacade
 	logger           *slog.Logger
 }
 

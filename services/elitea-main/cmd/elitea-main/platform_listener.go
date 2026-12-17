@@ -10,6 +10,9 @@ import (
 
 	"google.golang.org/grpc"
 
+	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
+	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/artifactgrpc"
@@ -238,9 +241,39 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 		if oboValidator != nil {
 			server.WithInternalOBO(oboValidator)
 		}
+		server.WithProviderFacades(agentProviderFacades()...)
 		services = append(services, server.PlatformService(tools))
 	}
 	return services, nil
+}
+
+// agentProviderFacades are the provider facades the worker → provider bridge
+// (InternalToolService.ListProviderTools/InvokeProviderTool, #3992) routes to,
+// each with the toolkit types agents and chats run through it. The list is the
+// allowlist: a type not named here is refused. `wiki_query` (project-wide,
+// with delete_wiki) and Inventory's ingestion family `inventory` are not
+// agent-facing and stay out. The worker's capability snapshot lists the same
+// types (TestAgentProviderTypesAreTheWorkerSnapshots).
+func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
+	return []internaltoolgrpc.ProviderFacade{
+		{
+			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeWikisQuery},
+			// The wiki query tools answer from a generated wiki; none writes.
+			// search_wiki and read_wiki_page (#4012) read its section index.
+			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeWikisQuery: {
+				"ask", "deep_research", "search_wiki", "read_wiki_page",
+			}},
+		},
+		{
+			InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeInventorySearch},
+			// The search family reads a built graph; building and editing a
+			// graph are the `inventory` family's, which agents do not get.
+			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeInventorySearch: {
+				"search_knowledge_graph", "get_entity_details", "get_related_entities",
+				"query_graph", "list_entity_types", "investigate",
+			}},
+		},
+	}
 }
 
 // credentialOnlyListener is a listener whose only caller is the LLM gateway:
