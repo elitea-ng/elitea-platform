@@ -10,6 +10,8 @@ Remote MCP is the other direction from the [Elitea MCP server](/integrations/mcp
 - The remote server's URL.
 - If the server requires OAuth: either nothing further (if it supports Dynamic Client Registration) or a pre-registered OAuth client ID and secret from that server's own admin console.
 
+For a pre-registered OAuth client, you can also enter its **Client ID** and **Client Secret** in the toolkit's settings. The client secret is a secret field: saving the toolkit moves it into the project vault, and the toolkit keeps only a reference to it. Reading the toolkit back never returns the value, and saving other changes keeps the stored secret. Runs and the OAuth token exchange read it from the vault.
+
 ## Connect a remote MCP server
 
 <Steps>

@@ -31,6 +31,25 @@ describe('RailTagsPanelView', () => {
     expect(screen.getByTestId('tags-panel-chip-alpha')).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('shows a chip by its label but toggles and selects it by its name (issue 3956)', async () => {
+    const onToggleTag = vi.fn();
+    renderWithTheme(
+      <RailTagsPanelView
+        tags={[{ id: 1, name: 'mcp', label: 'Remote' }]}
+        selectedTags={['mcp']}
+        onToggleTag={onToggleTag}
+        onClearTags={vi.fn()}
+        isLoading={false}
+        isError={false}
+      />,
+    );
+    const chip = screen.getByTestId('tags-panel-chip-mcp');
+    expect(chip).toHaveTextContent('Remote');
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(chip);
+    expect(onToggleTag).toHaveBeenCalledWith('mcp');
+  });
+
   // Issue 2049: the unselected chip used the rail's own surface colour, so it looked like bare text.
   it('paints an unselected chip with a tint, not the rail surface colour (issue 2049)', () => {
     renderWithTheme(

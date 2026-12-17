@@ -156,7 +156,7 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 	// binds and are not part of the count query, which does not order.
 	selectArgs := append([]any{}, args...)
 	selectArgs = append(selectArgs, []string{string(entityfolders.KindSkill)}, access.ActorID)
-	pinnedFirst := pinnedFirstSQL(s, "sk.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
+	pinnedFirst := PinnedFirstSQL(s, "sk.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
 	limitIdx := len(selectArgs) + 1
 	offsetIdx := len(selectArgs) + 2
 

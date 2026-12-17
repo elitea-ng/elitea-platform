@@ -21,6 +21,7 @@ import {
 } from '@/entities/entity-folder';
 import { t } from '@/shared/i18n';
 import { useRailFolderSelection } from '@/shared/ui/EntityRail';
+import { NoticeToast } from '@/shared/ui/NoticeToast';
 
 import { entityFolderAccess } from '../lib/access';
 import { ROOT_DROP_ID, useEntityFolderDnd } from '../lib/entityDnd';
@@ -55,6 +56,8 @@ function FolderPanelBody({ projectId, kind, permissions }: Omit<EntityFolderPane
   const { reorder } = useEntityFolderMutations(projectId, kind);
   const [naming, setNaming] = useState<NameTarget | undefined>(undefined);
   const [deleting, setDeleting] = useState<EntityFolder | undefined>(undefined);
+  // A new folder says it was created, as the old app did (issue 3958).
+  const [notice, setNotice] = useState<string | undefined>(undefined);
 
   // The param is shared by the five lists: an id from another list, or a
   // deleted folder, matches nothing here, so drop it instead of an empty list.
@@ -142,6 +145,9 @@ function FolderPanelBody({ projectId, kind, permissions }: Omit<EntityFolderPane
           onClose={() => {
             setNaming(undefined);
           }}
+          onCreated={(name) => {
+            setNotice(t('widgets.entityFolders.createdNotice', 'Folder "{{name}}" has been created.', { name }));
+          }}
         />
       )}
       {deleting !== undefined && (
@@ -154,6 +160,11 @@ function FolderPanelBody({ projectId, kind, permissions }: Omit<EntityFolderPane
           }}
         />
       )}
+      <NoticeToast
+        message={notice}
+        onClose={() => setNotice(undefined)}
+        testId="entity-folder-created-notice"
+      />
     </Box>
   );
 }

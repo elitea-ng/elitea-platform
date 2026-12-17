@@ -18,6 +18,8 @@ package toolkits
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,7 +27,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
@@ -603,6 +608,75 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("the caller's pinned toolkits and MCPs come first, the rest by age (issue 3957)", func(t *testing.T) {
+		idOf := func(name string) string {
+			for id, seed := range byID {
+				if seed.name == name {
+					return id
+				}
+			}
+			t.Fatalf("fixture error: no seed %q", name)
+			return ""
+		}
+		// The oldest MCP and an old plain toolkit: by age alone neither is first.
+		pinnedMCP, pinnedTool := idOf("Quartz-Cap"), idOf("plain-name")
+		const pinner, other = int64(7), int64(8)
+		applyPinsTable(ctx, t, pool)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO p_1.project_entity_pins (user_id, entity_kind, entity_id)
+			VALUES ($1, 'mcp', $2::int), ($1, 'toolkit', $3::int)`, pinner, pinnedMCP, pinnedTool); err != nil {
+			t.Fatalf("seed the pins: %v", err)
+		}
+		t.Cleanup(func() {
+			if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.project_entity_pins`); err != nil {
+				t.Errorf("remove the pins: %v", err)
+			}
+		})
+		// The order the list must serve, stated without the SQL: pinned ids
+		// first, then the unpinned ones in the unpinned list's own order.
+		pinnedFirst := func(byAge []string, pinned ...string) []string {
+			head := map[string]bool{}
+			for _, id := range pinned {
+				head[id] = true
+			}
+			var front, back []string
+			for _, id := range byAge {
+				if head[id] {
+					front = append(front, id)
+				} else {
+					back = append(back, id)
+				}
+			}
+			return append(front, back...)
+		}
+		for _, testCase := range []struct {
+			name   string
+			mcp    *bool
+			pinned []string
+		}{
+			{"MCPs list", boolRef(true), []string{pinnedMCP}},
+			{"toolkits list", boolRef(false), []string{pinnedTool}},
+			{"unfiltered list", nil, []string{pinnedMCP, pinnedTool}},
+		} {
+			byAge, _ := readAll(t, InstanceListFilter{MCP: testCase.mcp}, 7)
+			if byAge[0] == testCase.pinned[0] {
+				t.Fatalf("%s: fixture error: the pinned row is already first by age", testCase.name)
+			}
+			served, total := readAll(t, InstanceListFilter{MCP: testCase.mcp, ActorID: pinner}, 7)
+			if total != len(byAge) {
+				t.Errorf("%s: total=%d, want %d: a pin must not change the total", testCase.name, total, len(byAge))
+			}
+			if got, want := strings.Join(served, ","), strings.Join(pinnedFirst(byAge, testCase.pinned...), ","); got != want {
+				t.Errorf("%s: served %v, want the pinned rows first, then by age %v", testCase.name, served, pinnedFirst(byAge, testCase.pinned...))
+			}
+			// A pin is the caller's own: another member sees the list by age.
+			theirs, _ := readAll(t, InstanceListFilter{MCP: testCase.mcp, ActorID: other}, 7)
+			if strings.Join(theirs, ",") != strings.Join(byAge, ",") {
+				t.Errorf("%s: another member's list moved: %v, want %v", testCase.name, theirs, byAge)
+			}
+		}
+	})
+
 	t.Run("page one of the raw list holds no MCP, which is why the picker filters on the server", func(t *testing.T) {
 		rows, _, err := repo.ListToolkitInstances(ctx, "1", InstanceListFilter{}, 1, 20)
 		if err != nil {
@@ -640,3 +714,49 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		}
 	})
 }
+
+// applyPinsTable applies, in order, every real tenant migration that creates
+// or changes the project folders or the per-user pins, to p_1. The baseline
+// carries neither; every tenant schema migrates through them. Selected by the
+// tables they touch, not by file name, so a later migration that alters
+// project_entity_pins is applied here too.
+func applyPinsTable(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	names, err := fs.Glob(platformmigrations.Files, "tenant/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(names)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
+		t.Fatal(err)
+	}
+	applied := 0
+	for _, name := range names {
+		raw, err := platformmigrations.Files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !folderOrPinsMigration.MatchString(string(raw)) {
+			continue
+		}
+		if _, err := tx.Exec(ctx, string(raw)); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+		applied++
+	}
+	if applied == 0 {
+		t.Fatal("no tenant migration creates project_entity_pins")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// folderOrPinsMigration matches a statement that creates or alters one of the
+// project folder tables or the pins table.
+var folderOrPinsMigration = regexp.MustCompile(`(?i)(CREATE|ALTER)\s+TABLE\s+(IF\s+(NOT\s+)?EXISTS\s+)?(project_folders|project_folder_items|project_entity_pins)\b`)

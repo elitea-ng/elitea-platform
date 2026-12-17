@@ -15,7 +15,7 @@ import { ToolkitsAuthorCard } from './ToolkitsAuthorCard';
 export interface ToolkitsFiltersBodyProps {
   readonly projectId: string | undefined;
   readonly isMCP: boolean;
-  readonly tagList: readonly { readonly id: number; readonly name: string }[];
+  readonly tagList: readonly { readonly id: number; readonly name: string; readonly label?: string }[];
   readonly selectedTypes: readonly string[];
   readonly onSelectType: (typeName: string) => void;
   readonly onClearTypes: () => void;

@@ -23,14 +23,20 @@ export function NameDialogHost({
   kind,
   target,
   onClose,
-}: DialogHostProps & { readonly target: NameTarget }): ReactNode {
+  onCreated,
+}: DialogHostProps & { readonly target: NameTarget; readonly onCreated?: (name: string) => void }): ReactNode {
   const { create, rename } = useEntityFolderMutations(projectId, kind);
   const creating = target === 'create';
   const mutation = creating ? create : rename;
   const submit = (name: string): void => {
-    const done = { onSuccess: onClose };
-    if (creating) create.mutate(name, done);
-    else rename.mutate({ folderId: target.id, name }, done);
+    if (creating) {
+      create.mutate(name, {
+        onSuccess: () => {
+          onCreated?.(name);
+          onClose();
+        },
+      });
+    } else rename.mutate({ folderId: target.id, name }, { onSuccess: onClose });
   };
   return (
     <FolderNameDialog

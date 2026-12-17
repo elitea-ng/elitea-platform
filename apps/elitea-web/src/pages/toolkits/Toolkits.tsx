@@ -6,6 +6,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useNavigate } from '@tanstack/react-router';
 
+import { useEntityPins } from '@/entities/entity-folder';
 import { isMcpToolkit } from '@/entities/toolkit';
 import { isPublicProject } from '@/entities/project';
 import { ToolkitsList, type ToolkitListItem } from '@/features/toolkits';
@@ -16,11 +17,13 @@ import { PERMISSIONS } from '@/shared/lib/permissions';
 import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { EntityCard, EntitySelectionProvider, entityTypeIcon } from '@/shared/ui/EntityCardList';
+import { NoticeToast } from '@/shared/ui/NoticeToast';
 import { EntityFolderDnd, EntityFolderScope, useFolderFilter } from '@/widgets/entity-folders';
 import { pageBodySx, pageSx, useListSearchQuery } from '@/widgets/page-header';
 import { usePermissionSet } from '@/widgets/sidebar';
 
-import { toListItem, toTypeTagList } from './lib/toolkitListRows';
+import { useDeletedNotice } from './lib/toolkitDeletedNotice';
+import { pinnedFirst, toListItem, toolkitTypeLabel, toTypeTagList } from './lib/toolkitListRows';
 import { useFolderRows } from './lib/useFolderRows';
 import { MAX_QUERY_LENGTH, MAX_TYPE_FILTERS, usePagedToolkitRows } from './lib/usePagedToolkitRows';
 import { useToolkitSelection } from './lib/useToolkitSelection';
@@ -65,7 +68,7 @@ interface UseToolkitsListDataResult {
   readonly data: readonly ToolkitListItem[];
   /** The rows of this list's kind loaded so far, before the type filter and the search. */
   readonly scopedCount: number;
-  readonly tagList: readonly { readonly id: number; readonly name: string }[];
+  readonly tagList: readonly { readonly id: number; readonly name: string; readonly label?: string }[];
   readonly selectedTypes: readonly string[];
   readonly onSelectType: (typeName: string) => void;
   readonly onClearTypes: () => void;
@@ -112,7 +115,9 @@ function useToolkitsListData(projectId: string | undefined, isMCP: boolean, isPu
   const paged = usePagedToolkitRows(projectId, isMCP, filter);
 
   const scopedRows = useMemo(() => paged.rows.filter((row) => isMcpToolkit(row) === isMCP), [paged.rows, isMCP]);
-  const data = useMemo(() => scopedRows.map(toListItem), [scopedRows]);
+  // The public project's lists have no pins (no folders either).
+  const pinnedIds = useEntityPins(isPublicProjectFlag ? undefined : projectId, isMCP ? 'mcp' : 'toolkit').data;
+  const data = useMemo(() => pinnedFirst(scopedRows.map(toListItem), pinnedIds), [scopedRows, pinnedIds]);
   const knownTypes = useKnownTypes(`${projectId ?? ''}|${String(isMCP)}`, scopedRows);
   const tagList = useMemo(() => toTypeTagList(knownTypes), [knownTypes]);
 
@@ -164,8 +169,8 @@ function ToolkitCard({ item, isMCP, onOpen }: ToolkitCardProps): ReactNode {
         id: item.id,
         name: item.name,
         icon: entityTypeIcon(isMCP ? 'mcp' : 'toolkit'),
-        tags: [{ id: item.type, name: item.type }],
-        typeLabel: item.type,
+        tags: [{ id: item.type, name: toolkitTypeLabel(item.type) }],
+        typeLabel: toolkitTypeLabel(item.type),
         onClick: onOpen,
       }}
     />
@@ -228,6 +233,7 @@ export function Toolkits({ isMCP = false }: ToolkitsProps): ReactNode {
 
   const selection = useToolkitSelection(projectId, rows);
   const { selected } = selection;
+  const deletedNotice = useDeletedNotice();
 
   return (
     <EntityFolderDnd
@@ -291,6 +297,11 @@ export function Toolkits({ isMCP = false }: ToolkitsProps): ReactNode {
         confirming={selection.deleting}
         onClose={() => selection.setConfirmingDelete(false)}
         onConfirm={() => void selection.deleteSelected()}
+      />
+      <NoticeToast
+        message={deletedNotice.message}
+        onClose={deletedNotice.onClose}
+        testId="toolkit-deleted-notice"
       />
     </Box>
     </EntityFolderDnd>
