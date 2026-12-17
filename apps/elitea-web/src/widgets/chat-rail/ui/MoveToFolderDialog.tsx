@@ -37,7 +37,7 @@ export function MoveToFolderDialog({ open, name, folders, currentFolderId, onClo
       <DialogContent
         sx={(theme) => ({
           '&&': { padding: theme.spacing(1) },
-          borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
         })}
       >
         {/* The dialog is named by its title (MUI links them); the list adds no second copy of that name. */}
