@@ -129,7 +129,8 @@ export const Default: Story = {
 export const WithoutDescription: Story = {
   play: async ({ canvasElement }) => {
     const section = within(canvasElement).getByTestId('section');
-    await expect(section.querySelector(':scope > p')).toBeNull();
+    // Heading, then straight the checkbox's label: no description element between them.
+    await expect(section.children[1]?.tagName).toBe('LABEL');
     await expect(section.children).toHaveLength(3);
   },
 };

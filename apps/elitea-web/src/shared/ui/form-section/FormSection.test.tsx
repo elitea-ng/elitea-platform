@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithTheme } from '../lib/testTheme';
+import { remToPx, renderWithTheme } from '../lib/testTheme';
 import { FormFields, FormFieldset, FormSection } from '.';
 
 const step = (value: number) =>
@@ -65,7 +65,7 @@ describe('FormSection', () => {
     );
     const section = screen.getByTestId('section');
     const description = screen.getByText('Saved with the version.');
-    expect(description.tagName).toBe('P');
+    expect(description.tagName).toBe('DIV');
     expect(Array.from(section.children)).toEqual([
       screen.getByRole('heading', { name: 'Memory settings' }),
       description,
@@ -100,8 +100,8 @@ describe('FormSection', () => {
     expect(style.display).toBe('flex');
     expect(style.flexDirection).toBe('column');
     expect(style.gap).toBe(step(1.5));
-    // MUI writes the size in px of the 16px root: 48rem.
-    expect(style.maxWidth).toBe('768px');
+    // jsdom turns the declared rem into px.
+    expect(style.maxWidth).toBe(remToPx('48rem'));
     expect(style.marginBottom).toBe(step(3));
   });
 });

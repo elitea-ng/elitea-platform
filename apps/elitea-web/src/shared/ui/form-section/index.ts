@@ -1,3 +1,3 @@
 export { FormFields, FormFieldset, FormSection } from './FormSection';
 /** @public */
-export type { FormFieldsetProps, FormFieldsProps, FormSectionProps } from './FormSection';
+export type { FormFieldsetProps, FormFieldsProps, FormSectionHeadingLevel, FormSectionProps } from './FormSection';
