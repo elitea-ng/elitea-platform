@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Questo agente pubblicato è stato rimosso.",
   "chat-participants.warning.reconnect": "per riconnettersi.",
   "chat-participants.warning.remoteMcpExpired": "Sessione MCP remota scaduta.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Sessione MCP remota scaduta.",
   "chat-participants.warning.sharepointExpired": "Sessione OAuth di SharePoint scaduta.",
   "chat-participants.warning.sharepointExpiredPrefix": "Sessione OAuth di SharePoint scaduta.",
   "chat-participants.warning.skippedContainer": "La sua catena di sub-agenti è al limite di annidamento (3 livelli), quindi qui viene eseguito solo come agente attivo — selezionalo per eseguirlo.",
@@ -1924,7 +1923,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Nuova applicazione",
   "pages.toolkits.createToolkit.titleMcp": "Nuovo MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Nuovo toolkit",
-  "pages.toolkits.editToolkit.cancel": "Annulla",
   "pages.toolkits.editToolkit.configurationTab": "Configurazione",
   "pages.toolkits.editToolkit.copyLink": "Copia link",
   "pages.toolkits.editToolkit.copyLinkCopied": "Copiato!",
@@ -5280,5 +5278,6 @@
   "entities.toolkit.toolList.invalidSettings": "Le impostazioni salvate del toolkit non hanno permesso di elencarne gli strumenti. Verifica le impostazioni e salva di nuovo il toolkit.",
   "entities.toolkit.toolList.mcpUrlMissing": "Questo MCP non ha un URL del server. Aggiungi l'URL nella configurazione e salva.",
   "entities.toolkit.toolList.supportRef": "Riferimento per il supporto: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "Il worker di questa installazione non può elencare gli strumenti di questo toolkit."
+  "entities.toolkit.toolList.unsupported": "Il worker di questa installazione non può elencare gli strumenti di questo toolkit.",
+  "mcps.connection.loginFailed": "Impossibile connettersi al server MCP: {{message}}"
 }

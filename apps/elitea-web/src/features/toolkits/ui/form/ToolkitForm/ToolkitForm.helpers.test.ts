@@ -10,6 +10,7 @@ import {
   resolveDisabledConfigFields,
   resolveExcludedFields,
   resolveIsLoading,
+  toToolCustomDetail,
   resolveOutOfBandFieldSync,
   resolveSupportsConfiguration,
   updateDetailByPath,
@@ -349,5 +350,20 @@ describe('applyAutoSelectFormReset', () => {
       onResetForm,
     );
     expect(onResetForm).toHaveBeenCalledWith({ type: 'github', settings: { embedding_model: { id: 9 } } });
+  });
+});
+
+describe('toToolCustomDetail (#3951)', () => {
+  it('reads name and description from the toolkit, never from its settings', () => {
+    const detail = { id: 3, type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } };
+    expect(toToolCustomDetail(detail, detail)).toEqual({ index: undefined, id: 3, type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } });
+  });
+
+  it('prefers the form values the create page keeps name and description in', () => {
+    expect(toToolCustomDetail({ type: 'mcp', settings: {} }, { name: 'Typed', description: 'Typed too' })).toMatchObject({ name: 'Typed', description: 'Typed too' });
+  });
+
+  it('leaves out a name or description that is not a text', () => {
+    expect(toToolCustomDetail({ type: 'mcp', settings: {}, description: 7 }, { name: 42 })).toMatchObject({ name: undefined, description: undefined });
   });
 });

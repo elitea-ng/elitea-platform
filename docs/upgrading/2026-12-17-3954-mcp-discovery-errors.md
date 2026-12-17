@@ -9,7 +9,7 @@
 
   | Status | `reason` | When |
   | --- | --- | --- |
-  | 422 | `mcp_url_missing` | A Remote MCP (`mcp`) whose saved settings have no server URL. No worker job is started. |
+  | 422 | `mcp_url_missing` | A Remote MCP (`mcp`) whose saved settings have no server URL (one stored before saves began refusing that with `400 missing_url`, #3950). No worker job is started. The web app words both the same way. |
   | 503 | `discovery_failed` | The toolkit's server, or a service the run needs, could not be reached or did not answer. |
   | 503 | `discovery_timeout` | The discovery ran out of time. |
   | 422 | `invalid_toolkit_settings` | The worker refused the saved settings. |

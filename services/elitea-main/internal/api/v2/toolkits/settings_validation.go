@@ -258,10 +258,10 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.refuseMalformedEvidenceFields(w, r, save, toolkitType, settings) {
 		return true
 	}
-	// The bucket the file-store toolkits keep their files in, which their
-	// schema declares required and nothing else enforces on save: like the
-	// memory rules, unconditional.
-	if h.refuseMissingToolkitBucket(w, r, save, toolkitType, settings) {
+	// The bucket the file-store toolkits keep their files in and the server
+	// URL of a Remote MCP, which their schemas declare required and nothing
+	// else enforces on save: like the memory rules, unconditional.
+	if h.refuseMissingRequiredSetting(w, r, save, toolkitType, settings) {
 		return true
 	}
 	if h.settingsValidator == nil || toolkitType == "" {
@@ -691,4 +691,65 @@ func (h *Handler) refuseMissingToolkitBucket(
 		}},
 	})
 	return true
+}
+
+// refuseMissingMCPURL answers 400 for a Remote MCP saved with no server URL
+// (absent, null, not a text, or blank). It reports whether it wrote a
+// response.
+//
+// The served `mcp` schema has always declared `required: ["url"]`, but nothing
+// enforced it: the create form gates Save on the name alone (#3777 keeps Save
+// clickable and leaves other required fields to the server), so a Remote MCP
+// with a name and no URL was stored, and its page opened on a tool list that
+// could never load (#3950). Only presence is checked, like the bucket rule.
+// A pre-built MCP (`mcp_<key>`) is not judged: its catalogue row supplies the
+// URL server-side.
+func (h *Handler) refuseMissingMCPURL(
+	w http.ResponseWriter,
+	r *http.Request,
+	save toolkitSave,
+	toolkitType string,
+	settings map[string]any,
+) bool {
+	if toolkitType != remoteMCPToolkitType {
+		return false
+	}
+	if serverURL, isText := settings["url"].(string); isText && strings.TrimSpace(serverURL) != "" {
+		return false
+	}
+	slog.WarnContext(r.Context(), "toolkit save refused: a Remote MCP needs a server URL",
+		save.logAttrs(toolkitType, "missing_setting", "url")...)
+	writeJSON(w, http.StatusBadRequest, map[string]any{
+		"error": "the MCP needs a server URL",
+		"valid": false,
+		"settings_errors": []map[string]any{{
+			"loc":  []string{"settings", "url"},
+			"msg":  "Enter the URL of the MCP server.",
+			"type": "value_error",
+			"code": "missing_url",
+		}},
+	})
+	return true
+}
+
+// refuseMissingRequiredSetting is every save-time presence rule: the
+// file-store bucket and the Remote MCP server URL. It reports whether it
+// wrote a response.
+func (h *Handler) refuseMissingRequiredSetting(
+	w http.ResponseWriter,
+	r *http.Request,
+	save toolkitSave,
+	toolkitType string,
+	settings map[string]any,
+) bool {
+	return h.refuseMissingToolkitBucket(w, r, save, toolkitType, settings) ||
+		h.refuseMissingMCPURL(w, r, save, toolkitType, settings)
+}
+
+// judgesRequiredSetting reports whether refuseMissingRequiredSetting has a
+// rule for the type, so a type-only update can be judged on the stored
+// settings.
+func judgesRequiredSetting(toolkitType string) bool {
+	_, stores := toolkitBucketSetting[toolkitType]
+	return stores || toolkitType == remoteMCPToolkitType
 }

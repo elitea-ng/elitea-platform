@@ -18,6 +18,10 @@ In the left navigation, open **Toolkits**, then select **New**, and choose **Rem
 </Step>
 <Step title="Enter the server URL">
 Enter the remote server's streamable HTTP endpoint (usually ending in `/mcp`) and save. A same-origin redirect, such as `/mcp` to `/mcp/`, is followed; a redirect to another host is not.
+
+The URL is required. **Save** stays available on the empty form, so you can see what is missing: a save with no URL creates nothing and shows **This MCP has no server URL. Add the URL in the configuration and save.** under **URL**. An MCP saved without a URL before this check shows the same sentence above the form, in place of its tool list.
+
+The form starts with the values a save stores: **Timeout** 300 seconds (1 to 3600), **Enable Caching** on, **Cache TTL** 300 seconds (60 to 3600) and **Verify TLS Certificates** on. Hover the info icon beside a field for what it does.
 </Step>
 <Step title="Authorize, if required">
 If the server requires OAuth, Elitea opens an authorization dialog — automatically, either now or the first time an agent tries to call one of its tools. Servers that support Dynamic Client Registration need nothing from you beyond clicking **Authorize**; a server that doesn't asks for a **Client ID** and **Client Secret** first. The flow uses PKCE or OIDC depending on what the server advertises, and you can choose to remember the credentials for the session.

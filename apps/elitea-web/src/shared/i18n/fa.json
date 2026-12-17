@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "این عامل منتشرشده حذف شده است.",
   "chat-participants.warning.reconnect": "برای اتصال دوباره.",
   "chat-participants.warning.remoteMcpExpired": "نشست MCP راه دور منقضی شده است.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "نشست MCP راه دور منقضی شده است. ",
   "chat-participants.warning.sharepointExpired": "نشست OAuth در SharePoint منقضی شده است.",
   "chat-participants.warning.sharepointExpiredPrefix": "نشست OAuth در SharePoint منقضی شده است. ",
   "chat-participants.warning.skippedContainer": "زنجیره عامل‌های فرعی آن به حد تو در تو (3 سطح) رسیده است، بنابراین اینجا فقط به‌عنوان عامل فعال اجرا می‌شود — برای اجرا آن را انتخاب کنید.",
@@ -1924,7 +1923,6 @@
   "pages.toolkits.createToolkit.titleApplication": "برنامه جدید",
   "pages.toolkits.createToolkit.titleMcp": "MCP جدید",
   "pages.toolkits.createToolkit.titleToolkit": "جعبه‌ابزار جدید",
-  "pages.toolkits.editToolkit.cancel": "انصراف",
   "pages.toolkits.editToolkit.configurationTab": "پیکربندی",
   "pages.toolkits.editToolkit.copyLink": "کپی پیوند",
   "pages.toolkits.editToolkit.copyLinkCopied": "کپی شد!",
@@ -5280,5 +5278,6 @@
   "entities.toolkit.toolList.invalidSettings": "با تنظیمات ذخیره‌شدهٔ جعبه‌ابزار نمی‌توان ابزارهای آن را فهرست کرد. تنظیمات را بررسی کنید و جعبه‌ابزار را دوباره ذخیره کنید.",
   "entities.toolkit.toolList.mcpUrlMissing": "این MCP نشانی URL سرور ندارد. نشانی را در پیکربندی اضافه و ذخیره کنید.",
   "entities.toolkit.toolList.supportRef": "شمارهٔ پیگیری پشتیبانی: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "کارگزار این استقرار نمی‌تواند ابزارهای این جعبه‌ابزار را فهرست کند."
+  "entities.toolkit.toolList.unsupported": "کارگزار این استقرار نمی‌تواند ابزارهای این جعبه‌ابزار را فهرست کند.",
+  "mcps.connection.loginFailed": "اتصال به سرور MCP ممکن نشد: {{message}}"
 }

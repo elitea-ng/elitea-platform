@@ -528,7 +528,6 @@
   "chat-participants.warning.publishedAgentGone": "This published agent has been removed.",
   "chat-participants.warning.reconnect": "to reconnect.",
   "chat-participants.warning.remoteMcpExpired": "Remote MCP session expired.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Remote MCP session expired. ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth session expired.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth session expired. ",
   "chat-participants.warning.skippedContainer": "Its sub-agent chain is at the nesting limit (3 tiers), so it runs only as the active agent here — select it to run.",
@@ -2012,7 +2011,6 @@
   "pages.toolkits.createToolkit.titleApplication": "New Application",
   "pages.toolkits.createToolkit.titleMcp": "New MCP",
   "pages.toolkits.createToolkit.titleToolkit": "New Toolkit",
-  "pages.toolkits.editToolkit.cancel": "Cancel",
   "pages.toolkits.editToolkit.configurationTab": "Configuration",
   "pages.toolkits.editToolkit.copyLink": "Copy link",
   "pages.toolkits.editToolkit.copyLinkCopied": "Copied!",
@@ -9709,5 +9707,6 @@
   "entities.toolkit.toolList.invalidSettings": "The toolkit's saved settings could not be used to list its tools. Check the settings and save the toolkit again.",
   "entities.toolkit.toolList.mcpUrlMissing": "This MCP has no server URL. Add the URL in the configuration and save.",
   "entities.toolkit.toolList.supportRef": "Support reference: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "This deployment's worker cannot list the tools of this toolkit."
+  "entities.toolkit.toolList.unsupported": "This deployment's worker cannot list the tools of this toolkit.",
+  "mcps.connection.loginFailed": "Could not connect to the MCP server: {{message}}"
 }

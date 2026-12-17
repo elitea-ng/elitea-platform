@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Этот опубликованный агент удалён.",
   "chat-participants.warning.reconnect": "чтобы подключиться снова.",
   "chat-participants.warning.remoteMcpExpired": "Сеанс удалённого MCP истёк.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Сеанс удалённого MCP истёк. ",
   "chat-participants.warning.sharepointExpired": "Сеанс OAuth SharePoint истёк.",
   "chat-participants.warning.sharepointExpiredPrefix": "Сеанс OAuth SharePoint истёк. ",
   "chat-participants.warning.skippedContainer": "Цепочка его субагентов достигла предела вложенности (3 уровня), поэтому здесь он работает только как активный агент — выберите его для запуска.",
@@ -1924,7 +1923,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Новое приложение",
   "pages.toolkits.createToolkit.titleMcp": "Новый MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Новый набор инструментов",
-  "pages.toolkits.editToolkit.cancel": "Отмена",
   "pages.toolkits.editToolkit.configurationTab": "Конфигурация",
   "pages.toolkits.editToolkit.copyLink": "Копировать ссылку",
   "pages.toolkits.editToolkit.copyLinkCopied": "Скопировано!",
@@ -5280,5 +5278,6 @@
   "entities.toolkit.toolList.invalidSettings": "Сохранённые настройки набора инструментов не позволили получить список его инструментов. Проверьте настройки и сохраните набор снова.",
   "entities.toolkit.toolList.mcpUrlMissing": "У этого MCP нет URL сервера. Добавьте URL в конфигурации и сохраните.",
   "entities.toolkit.toolList.supportRef": "Номер обращения в поддержку: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "Воркер этого развёртывания не может получить список инструментов этого набора."
+  "entities.toolkit.toolList.unsupported": "Воркер этого развёртывания не может получить список инструментов этого набора.",
+  "mcps.connection.loginFailed": "Не удалось подключиться к серверу MCP: {{message}}"
 }

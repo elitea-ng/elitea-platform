@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "הסוכן המפורסם הזה הוסר.",
   "chat-participants.warning.reconnect": "כדי להתחבר מחדש.",
   "chat-participants.warning.remoteMcpExpired": "מפגש ה-MCP המרוחק פג.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "מפגש ה-MCP המרוחק פג. ",
   "chat-participants.warning.sharepointExpired": "מפגש ה-OAuth של SharePoint פג.",
   "chat-participants.warning.sharepointExpiredPrefix": "מפגש ה-OAuth של SharePoint פג. ",
   "chat-participants.warning.skippedContainer": "שרשרת סוכני המשנה שלו הגיעה למגבלת ההקינון (3 רמות), ולכן הוא רץ כאן רק כסוכן הפעיל — בחר בו כדי להריץ.",
@@ -1924,7 +1923,6 @@
   "pages.toolkits.createToolkit.titleApplication": "יישום חדש",
   "pages.toolkits.createToolkit.titleMcp": "MCP חדש",
   "pages.toolkits.createToolkit.titleToolkit": "ערכת כלים חדשה",
-  "pages.toolkits.editToolkit.cancel": "ביטול",
   "pages.toolkits.editToolkit.configurationTab": "תצורה",
   "pages.toolkits.editToolkit.copyLink": "העתקת קישור",
   "pages.toolkits.editToolkit.copyLinkCopied": "הועתק!",
@@ -5280,5 +5278,6 @@
   "entities.toolkit.toolList.invalidSettings": "לא ניתן היה להשתמש בהגדרות השמורות של ערכת הכלים כדי להציג את הכלים שלה. בדקו את ההגדרות ושמרו את ערכת הכלים שוב.",
   "entities.toolkit.toolList.mcpUrlMissing": "ל-MCP הזה אין כתובת URL של שרת. הוסיפו את הכתובת בתצורה ושמרו.",
   "entities.toolkit.toolList.supportRef": "מספר אסמכתה לתמיכה: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "ה-worker של הפריסה הזו לא יכול להציג את הכלים של ערכת הכלים הזו."
+  "entities.toolkit.toolList.unsupported": "ה-worker של הפריסה הזו לא יכול להציג את הכלים של ערכת הכלים הזו.",
+  "mcps.connection.loginFailed": "לא ניתן להתחבר לשרת ה-MCP: {{message}}"
 }

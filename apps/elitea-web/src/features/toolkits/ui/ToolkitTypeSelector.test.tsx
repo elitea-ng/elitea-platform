@@ -101,6 +101,60 @@ describe('ToolkitTypeSelector', () => {
     expect(setFormikInitialValues).toHaveBeenCalledTimes(1);
   });
 
+  /*
+   * #3951. A new Remote MCP opened with Timeout and Cache TTL empty and both
+   * checkboxes unticked, while a save stored 300, 300, true and true. The form
+   * now starts from the schema's boolean and number defaults; a text default
+   * (a placeholder) is not filled in.
+   */
+  it('issue 3951: starts a new toolkit from the boolean and number defaults its schema declares', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
+        HttpResponse.json({
+          mcp: {
+            type: 'object',
+            title: 'mcp',
+            required: ['url'],
+            metadata: { label: 'Remote MCP', categories: ['other'] },
+            properties: {
+              url: { type: 'string', title: 'URL', default: 'https://example.invalid/mcp' },
+              timeout: { type: 'integer', title: 'Timeout', default: 300 },
+              enable_caching: { type: 'boolean', title: 'Enable Caching', default: true },
+              cache_ttl: { type: 'integer', title: 'Cache TTL', default: 300 },
+              ssl_verify: { type: 'boolean', title: 'Verify TLS Certificates', default: true },
+              client_id: { type: 'string', title: 'Client ID', default: null },
+              selected_tools: { type: 'array', title: 'Selected Tools', default: [], items: { type: 'string' } },
+            },
+          },
+        }),
+      ),
+      http.get('/api/v2/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ mcp_enabled: true })),
+    );
+    const user = userEvent.setup();
+    const { onSelectTool } = renderSelector({ isMCP: true });
+
+    await user.click(await screen.findByRole('button', { name: 'Remote MCP' }));
+
+    const [detail] = (onSelectTool as ReturnType<typeof vi.fn>).mock.calls[0] as [{ readonly settings: Readonly<Record<string, unknown>> }];
+    expect(detail.settings).toEqual({ timeout: 300, enable_caching: true, cache_ttl: 300, ssl_verify: true, selected_tools: [] });
+  });
+
+  it('issue 3951: does not seed a non-MCP toolkit, whose form reads a filled field as input', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
+        HttpResponse.json({ github: { type: 'object', metadata: { label: 'GitHub' }, properties: { max_results: { type: 'integer', default: 0 }, verbose: { type: 'boolean', default: true } } } }),
+      ),
+    );
+    const user = userEvent.setup();
+    const { onSelectTool } = renderSelector();
+
+    await user.click(await screen.findByText('GitHub'));
+
+    const [detail] = (onSelectTool as ReturnType<typeof vi.fn>).mock.calls[0] as [{ readonly settings: Readonly<Record<string, unknown>> }];
+    expect(detail.settings).not.toHaveProperty('max_results');
+    expect(detail.settings).not.toHaveProperty('verbose');
+  });
+
   it('filters entries by the search box, case-insensitively', async () => {
     server.use(
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } }, jira: { metadata: { label: 'Jira' } } })),

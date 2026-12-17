@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Dieser veröffentlichte Agent wurde entfernt.",
   "chat-participants.warning.reconnect": "um die Verbindung wiederherzustellen.",
   "chat-participants.warning.remoteMcpExpired": "Remote-MCP-Sitzung abgelaufen.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Remote-MCP-Sitzung abgelaufen.",
   "chat-participants.warning.sharepointExpired": "SharePoint-OAuth-Sitzung abgelaufen.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint-OAuth-Sitzung abgelaufen.",
   "chat-participants.warning.skippedContainer": "Die Subagent-Kette hat die Verschachtelungsgrenze erreicht (3 Ebenen), daher läuft er hier nur als aktiver Agent — auswählen, um ihn auszuführen.",
@@ -1924,7 +1923,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Neue Anwendung",
   "pages.toolkits.createToolkit.titleMcp": "Neues MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Neues Toolkit",
-  "pages.toolkits.editToolkit.cancel": "Abbrechen",
   "pages.toolkits.editToolkit.configurationTab": "Konfiguration",
   "pages.toolkits.editToolkit.copyLink": "Link kopieren",
   "pages.toolkits.editToolkit.copyLinkCopied": "Kopiert!",
@@ -5280,5 +5278,6 @@
   "entities.toolkit.toolList.invalidSettings": "Mit den gespeicherten Einstellungen des Toolkits konnten seine Tools nicht aufgelistet werden. Prüfen Sie die Einstellungen und speichern Sie das Toolkit erneut.",
   "entities.toolkit.toolList.mcpUrlMissing": "Dieser MCP hat keine Server-URL. Fügen Sie die URL in der Konfiguration hinzu und speichern Sie.",
   "entities.toolkit.toolList.supportRef": "Support-Referenz: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "Der Worker dieser Bereitstellung kann die Tools dieses Toolkits nicht auflisten."
+  "entities.toolkit.toolList.unsupported": "Der Worker dieser Bereitstellung kann die Tools dieses Toolkits nicht auflisten.",
+  "mcps.connection.loginFailed": "Verbindung zum MCP-Server nicht möglich: {{message}}"
 }

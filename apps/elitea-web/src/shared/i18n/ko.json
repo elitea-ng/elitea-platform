@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "게시된 이 에이전트가 제거되었습니다.",
   "chat-participants.warning.reconnect": "하여 다시 연결하세요.",
   "chat-participants.warning.remoteMcpExpired": "원격 MCP 세션이 만료되었습니다.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "원격 MCP 세션이 만료되었습니다. ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth 세션이 만료되었습니다.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth 세션이 만료되었습니다. ",
   "chat-participants.warning.skippedContainer": "하위 에이전트 체인이 중첩 한도(3단계)에 도달하여 여기서는 활성 에이전트로만 실행됩니다. 실행하려면 선택하세요.",
@@ -1924,7 +1923,6 @@
   "pages.toolkits.createToolkit.titleApplication": "새 애플리케이션",
   "pages.toolkits.createToolkit.titleMcp": "새 MCP",
   "pages.toolkits.createToolkit.titleToolkit": "새 툴킷",
-  "pages.toolkits.editToolkit.cancel": "취소",
   "pages.toolkits.editToolkit.configurationTab": "구성",
   "pages.toolkits.editToolkit.copyLink": "링크 복사",
   "pages.toolkits.editToolkit.copyLinkCopied": "복사했습니다!",
@@ -5280,5 +5278,6 @@
   "entities.toolkit.toolList.invalidSettings": "저장된 툴킷 설정으로는 도구 목록을 가져올 수 없습니다. 설정을 확인하고 툴킷을 다시 저장하세요.",
   "entities.toolkit.toolList.mcpUrlMissing": "이 MCP에는 서버 URL이 없습니다. 구성에 URL을 추가하고 저장하세요.",
   "entities.toolkit.toolList.supportRef": "지원 참조 번호: {{ref}}",
-  "entities.toolkit.toolList.unsupported": "이 배포의 워커는 이 툴킷의 도구 목록을 가져올 수 없습니다."
+  "entities.toolkit.toolList.unsupported": "이 배포의 워커는 이 툴킷의 도구 목록을 가져올 수 없습니다.",
+  "mcps.connection.loginFailed": "MCP 서버에 연결할 수 없습니다: {{message}}"
 }

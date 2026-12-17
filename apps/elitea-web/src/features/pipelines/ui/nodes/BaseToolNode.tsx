@@ -359,7 +359,7 @@ export const BaseToolNode = memo(function BaseToolNode(props: BaseToolNodeProps)
           pickerContext={pickerContext}
           data-testid={pickerMeta.testId}
         />
-        {pickerMeta.isMcpNode ? <McpDisconnectedHint mcp={selectedToolkit} /> : null}
+        {pickerMeta.isMcpNode ? <McpDisconnectedHint mcp={selectedToolkit} projectId={projectId} /> : null}
         <ToolFunctionSelect
           nodeType={nodeType}
           functionOptions={functionOptions}
