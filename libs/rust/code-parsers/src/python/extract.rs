@@ -1238,14 +1238,71 @@ fn self_attribute(target: &Expr) -> Option<&str> {
     }
 }
 
+/// The classes of a file by bare name, each name's FIRST class breadth
+/// first with its position: `_find_class_node` and `_find_function_node`
+/// take the first match, and an index answers each lookup in O(1) where a
+/// scan of every class made a file of n classes cost O(n^2).
+struct FirstClassByName<'a> {
+    by_name: HashMap<&'a str, (usize, &'a ClassDef)>,
+}
+
+impl<'a> FirstClassByName<'a> {
+    fn new(classes: &[&'a Stmt], steps: &mut usize) -> Self {
+        let mut by_name: HashMap<&'a str, (usize, &'a ClassDef)> = HashMap::new();
+        for (position, def) in classes.iter().filter_map(|s| class_def(s)).enumerate() {
+            *steps += 1;
+            by_name.entry(def.name.as_str()).or_insert((position, def));
+        }
+        Self { by_name }
+    }
+
+    /// The first class named `name`.
+    fn named(&self, name: &str, steps: &mut usize) -> Option<&'a ClassDef> {
+        *steps += 1;
+        self.by_name.get(name).map(|&(_, def)| def)
+    }
+
+    /// The first class whose name is `parent_name` or the part of it after
+    /// any `.` (`parent_name.endswith("." + name)`).
+    fn for_parent(&self, parent_name: &str, steps: &mut usize) -> Option<&'a ClassDef> {
+        let suffixes = parent_name
+            .char_indices()
+            .filter(|&(_, c)| c == '.')
+            .map(|(dot, _)| &parent_name[dot + 1..]);
+        std::iter::once(parent_name)
+            .chain(suffixes)
+            .filter_map(|name| {
+                *steps += 1;
+                self.by_name.get(name).copied()
+            })
+            .min_by_key(|&(position, _)| position)
+            .map(|(_, def)| def)
+    }
+}
+
 /// `_extract_fields_and_composition`.
-#[allow(clippy::too_many_lines)]
 fn fields_and_composition(
     file: &str,
     module: &[Stmt],
     symbols: &[Symbol],
 ) -> (Vec<Symbol>, Vec<Relationship>) {
+    let mut steps = 0usize;
+    fields_and_composition_counted(file, module, symbols, &mut steps)
+}
+
+/// [`fields_and_composition`], adding to `steps` one per class indexed,
+/// per class-name probe and per field-name check: linear in the file, so
+/// tests can assert its scaling without a clock.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn fields_and_composition_counted(
+    file: &str,
+    module: &[Stmt],
+    symbols: &[Symbol],
+    steps: &mut usize,
+) -> (Vec<Symbol>, Vec<Relationship>) {
     let mut fields: Vec<Symbol> = Vec::new();
+    // The full names in `fields`, for the class-level duplicate check.
+    let mut field_full_names: HashSet<String> = HashSet::new();
     let mut relationships = Vec::new();
     // A dict: a repeated full name keeps its first position, last value.
     let mut class_index: IndexMap<&str, &Symbol> = IndexMap::new();
@@ -1256,6 +1313,7 @@ fn fields_and_composition(
         class_index.insert(symbol.full_name.as_deref().unwrap_or(""), symbol);
     }
     let classes = classes_breadth_first(module);
+    let first_class = FirstClassByName::new(&classes, steps);
     for init in symbols.iter().filter(|s| {
         matches!(s.symbol_type, SymbolType::Method | SymbolType::Constructor)
             && s.name == "__init__"
@@ -1270,10 +1328,7 @@ fn fields_and_composition(
         // `_find_function_node`: Python quirk — the FIRST class (breadth
         // first) whose name is the parent's last part, then a method of
         // that name directly in its body.
-        let class_node = classes
-            .iter()
-            .filter_map(|s| class_def(s))
-            .find(|c| c.name == parent_name || parent_name.ends_with(&format!(".{}", c.name)));
+        let class_node = first_class.for_parent(parent_name, steps);
         let Some(init_stmt) = class_node.and_then(|c| {
             c.body
                 .iter()
@@ -1372,6 +1427,7 @@ fn fields_and_composition(
             symbol
                 .metadata
                 .insert("module_prefix".to_owned(), json!(shape.module_prefix));
+            field_full_names.insert(field_full.clone());
             fields.push(symbol);
             let mut defines =
                 Relationship::new(&parent_full, &field_full, RelationshipType::Defines, file);
@@ -1420,11 +1476,7 @@ fn fields_and_composition(
     // Class-level annotated variables (`database: Database`).
     for class_symbol in class_index.values() {
         // `_find_class_node`: the first class of that bare name.
-        let Some(class_node) = classes
-            .iter()
-            .filter_map(|s| class_def(s))
-            .find(|c| c.name == class_symbol.name)
-        else {
+        let Some(class_node) = first_class.named(&class_symbol.name, steps) else {
             continue;
         };
         let class_full = class_symbol.full_name.clone().unwrap_or_default();
@@ -1440,10 +1492,8 @@ fn fields_and_composition(
             };
             let shape = annotation_shape(annotation);
             let field_full = format!("{class_full}.{field_name}");
-            if fields
-                .iter()
-                .any(|f| f.full_name.as_deref() == Some(field_full.as_str()))
-            {
+            *steps += 1;
+            if field_full_names.contains(&field_full) {
                 continue;
             }
             let mut symbol = Symbol::new(
@@ -1465,6 +1515,7 @@ fn fields_and_composition(
             symbol
                 .metadata
                 .insert("module_prefix".to_owned(), json!(shape.module_prefix));
+            field_full_names.insert(field_full.clone());
             fields.push(symbol);
             let mut defines =
                 Relationship::new(&class_full, &field_full, RelationshipType::Defines, file);
