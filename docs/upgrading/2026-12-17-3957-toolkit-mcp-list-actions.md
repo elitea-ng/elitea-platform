@@ -7,8 +7,8 @@
   rest newest first, as the agents, pipelines and skills lists already do
   (#3957). A pin is per user, so two members can get a different first page.
   `total`, the filters (`mcp`, `query`, `type`) and paging are unchanged. A
-  call made with an API token that has no owning user is ordered by age alone,
-  as before.
+  call made with an API token that has no owning user, and the public
+  project's list, are ordered by age alone, as before.
 - The web MCPs list shows an MCP stored as type `mcp` as **Remote** on its card
   and in the **Types** filter (#3956). The filter still sends `type=mcp`. The
   web app has no **Local** type: local (STDIO) MCP servers run in the desktop

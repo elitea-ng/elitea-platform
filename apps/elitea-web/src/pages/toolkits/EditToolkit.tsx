@@ -219,7 +219,7 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
   const isTeamProject = useIsTeamProject(projectId);
 
   const { detail, isFetching, isMissing } = useToolkitDetail(projectId, toolkitId);
-  const { canExport, canDelete } = useToolkitActionPermissions(projectId);
+  const { canExport } = useToolkitActionPermissions(projectId);
   const copyLinkMenuItems = useCopyLinkMenuItem(projectId);
   const navigate = useNavigate();
 
@@ -332,8 +332,6 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
                 toolkitId={toolkitId}
                 detail={detail}
                 isMCP={isMCP}
-                projectId={projectId}
-                disabled={!canDelete}
               />
               <ToolkitsControls
                 viewMode={ViewMode.Owner}
