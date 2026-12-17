@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import {
   collectCredentialTitles,
   isToolkitCredentialMissing,
@@ -149,6 +150,13 @@ export function mergeToolkitIssues(
   return issues;
 }
 
+const NO_ISSUES: ReadonlyMap<number, string> = new Map();
+
+/**
+ * Participant id → why its toolkit cannot run, worked out only while `enabled` (the sheet is
+ * open): a closed sheet costs nothing per streamed frame, and the map keeps its identity until
+ * its inputs change.
+ */
 export function useToolkitIssues(
   projectId: number | null,
   participants: readonly Participant[],
@@ -156,7 +164,7 @@ export function useToolkitIssues(
   personalProjectId: number | null,
   enabled: boolean,
 ): ReadonlyMap<number, string> {
-  const refs = projectId === null ? [] : toolkitRefs(participants, projectId);
+  const refs = useMemo(() => (projectId === null || !enabled ? [] : toolkitRefs(participants, projectId)), [participants, projectId, enabled]);
   const credential = useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'toolkit-issues', refs.map((r) => `${r.participantId}:${r.projectId}:${r.toolkitId}`).join(','), personalProjectId ?? 0],
     enabled: enabled && refs.length > 0,
@@ -164,5 +172,8 @@ export function useToolkitIssues(
     staleTime: 30_000,
     queryFn: ({ signal }) => fetchCredentialIssues(refs, personalProjectId, sessionApiClient(), signal),
   });
-  return mergeToolkitIssues(participants, newestSkipped, credential.data);
+  return useMemo(
+    () => (enabled ? mergeToolkitIssues(participants, newestSkipped, credential.data) : NO_ISSUES),
+    [enabled, participants, newestSkipped, credential.data],
+  );
 }

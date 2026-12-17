@@ -35,17 +35,20 @@ function Screen({
   refreshControl,
   testID,
   scrollRef,
+  onScrollBeginDrag,
 }: {
   children: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   testID?: string;
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  onScrollBeginDrag?: () => void;
 }) {
   const { colors } = useDesign();
   const margin = useLayoutMargin();
   return (
     <ScrollView
       ref={scrollRef}
+      onScrollBeginDrag={onScrollBeginDrag}
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.content, { paddingHorizontal: margin }]}
@@ -181,6 +184,8 @@ export type PageState =
   | { kind: 'error' }
   | { kind: 'failed'; error: string | null }
   | { kind: 'unreadable' }
+  /** The open version has no such page (a link to a page a newer generation dropped). */
+  | { kind: 'missing' }
   | { kind: 'text'; text: string };
 
 export interface WikiPageViewProps {
@@ -196,16 +201,18 @@ export interface WikiPageViewProps {
   next: WikiTreePage | null;
   onNavigate: (page: WikiTreePage) => void;
   onRetry: () => void;
+  /** Opens the version's page tree (a missing page offers it). */
+  onOpenTree?: () => void;
   /** A heading to scroll to (`#slug` of a citation or a Sources chip); null for the top. */
   slug?: string | null;
 }
 
-interface PageBodyProps extends Pick<WikiPageViewProps, 'state' | 'source' | 'onOpenPage' | 'onOpenWeb' | 'onRetry'> {
+interface PageBodyProps extends Pick<WikiPageViewProps, 'state' | 'source' | 'onOpenPage' | 'onOpenWeb' | 'onRetry' | 'onOpenTree'> {
   /** Where each heading sits in the body, by its slug (for a `#slug` link). */
   onHeadingAt: (slug: string, y: number) => void;
 }
 
-function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry, onHeadingAt }: PageBodyProps) {
+function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry, onOpenTree, onHeadingAt }: PageBodyProps) {
   const sections = useMemo(() => (state.kind === 'text' ? wikiSections(wikiPageMarkdown(state.text, source)) : []), [state, source]);
   const internalLink = useCallback(
     (href: string) => {
@@ -227,6 +234,15 @@ function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry, onHeadingAt }
       return <EmptyState mark="none" title="This page could not be generated" body={state.error ?? 'No reason was recorded.'} />;
     case 'unreadable':
       return <EmptyState mark="none" title="This page is not readable as text" />;
+    case 'missing':
+      return (
+        <EmptyState
+          mark="none"
+          title="This page is not in this version"
+          body="The wiki was generated again without it, or the link names another version's page."
+          action={onOpenTree ? { title: 'Show all pages', onPress: onOpenTree } : undefined}
+        />
+      );
     case 'text':
       return (
         <View testID="wiki-page-content">
@@ -244,12 +260,14 @@ function PageBody({ state, source, onOpenPage, onOpenWeb, onRetry, onHeadingAt }
 }
 
 /** One wiki page: its Markdown with citations and diagrams, then the previous and next pages. */
-export function WikiPageView({ state, title, source, onOpenPage, onOpenWeb, previous, next, onNavigate, onRetry, slug = null }: WikiPageViewProps) {
+export function WikiPageView({ state, title, source, onOpenPage, onOpenWeb, previous, next, onNavigate, onRetry, onOpenTree, slug = null }: WikiPageViewProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // The body's own offset in the scroll content, then each heading's offset in the body.
   const [bodyY, setBodyY] = useState<number | null>(null);
   const [headingY, setHeadingY] = useState<number | null>(null);
-  const scrolled = useRef(false);
+  // The page settles after its first layout (a diagram draws taller, sections lay out): the
+  // heading is followed until the person scrolls themselves.
+  const [userScrolled, setUserScrolled] = useState(false);
   const onHeadingAt = useCallback(
     (at: string, y: number) => {
       if (at === slug) setHeadingY(y);
@@ -257,17 +275,16 @@ export function WikiPageView({ state, title, source, onOpenPage, onOpenWeb, prev
     [slug],
   );
   useEffect(() => {
-    if (scrolled.current || bodyY === null || headingY === null) return;
-    scrolled.current = true;
+    if (userScrolled || bodyY === null || headingY === null) return;
     scroll.current?.scrollTo({ y: bodyY + headingY, animated: false });
-  }, [bodyY, headingY]);
+  }, [bodyY, headingY, userScrolled]);
   return (
-    <Screen testID="wiki-page" scrollRef={scroll}>
+    <Screen testID="wiki-page" scrollRef={scroll} onScrollBeginDrag={() => setUserScrolled(true)}>
       <Text variant="title2" heading>
         {title}
       </Text>
       <View testID="wiki-page-body" onLayout={(event) => setBodyY(event.nativeEvent.layout.y)}>
-        <PageBody state={state} source={source} onOpenPage={onOpenPage} onOpenWeb={onOpenWeb} onRetry={onRetry} onHeadingAt={onHeadingAt} />
+        <PageBody state={state} source={source} onOpenPage={onOpenPage} onOpenWeb={onOpenWeb} onRetry={onRetry} onOpenTree={onOpenTree} onHeadingAt={onHeadingAt} />
       </View>
       {previous || next ? (
         <View style={styles.paging}>

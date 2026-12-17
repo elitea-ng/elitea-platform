@@ -146,6 +146,18 @@ type Row =
  */
 export type ThreadChrome = 'stack' | 'pane';
 
+/** A stable empty list while the conversation is not read yet. */
+const NO_PARTICIPANTS: never[] = [];
+
+/** The left-out list of the newest settled answer (#4010), found from the end without copying. */
+function newestSkippedOf(messages: readonly ChatMessage[]): unknown {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m.role === 'assistant' && !m.isStreaming) return m.skippedCapabilities;
+  }
+  return undefined;
+}
+
 /** One conversation: its latest messages, newest at the bottom, and the composer. */
 export function ThreadView({
   id,
@@ -741,8 +753,8 @@ export function ThreadView({
   const [peopleOpen, setPeopleOpen] = useState(false);
   const personalProjectId = usePersonalProjectId();
   // #4010: why an attached toolkit cannot run, read while the participants sheet is open.
-  const newestReply = [...messages].reverse().find((m) => m.role === 'assistant' && !m.isStreaming);
-  const toolkitIssues = useToolkitIssues(projectId, detail?.participants ?? [], newestReply?.skippedCapabilities, personalProjectId, peopleOpen && online && !isOfflineCopy(detail));
+  const newestSkipped = newestSkippedOf(messages);
+  const toolkitIssues = useToolkitIssues(projectId, detail?.participants ?? NO_PARTICIPANTS, newestSkipped, personalProjectId, peopleOpen && online && !isOfflineCopy(detail));
   // Export (1.3, allow_share_out): the whole transcript to the share sheet.
   const canExport = contract13 && policy.allow_share_out && online && !isOfflineCopy(detail) && conversationNumericId !== null && projectId !== null;
   const [exporting, setExporting] = useState(false);

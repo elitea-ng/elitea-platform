@@ -4,8 +4,10 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { LiveAnswerSources } from '@/features/chat/AnswerSources';
 import { chatSources, inventoryEntityUrl, wikiToolkitOf } from '@/features/chat/chatSources';
-import { providerFields, type ToolStep } from '@/features/chat/toolActivity';
-import { __resetSessionForTests, setSession } from '@/state/session';
+import { fetchCitedEntities } from '@/api/queries/messageTraces';
+import { MAX_TOOL_TEXT, providerFields, reduceToolFrame, type ToolStep } from '@/features/chat/toolActivity';
+import { fakeServer } from '@/test/fakeServer';
+import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => ({ type: 'opened' })) }));
@@ -60,7 +62,7 @@ describe('answer sources (#4016)', () => {
     expect(sources[0].target).toEqual({ kind: 'wiki', toolkitId: 41, page: 'architecture/router', slug: 'request-flow' });
     // A chat answer has no commit: a file is a label, never a guessed link.
     expect(sources[1].target).toBeNull();
-    expect(sources[3].target).toEqual({ kind: 'web', url: `${ORIGIN}/inventory/12?q=CheckoutService` });
+    expect(sources[3].target).toEqual({ kind: 'web', url: `${ORIGIN}/inventory/12?tab=entities&q=CheckoutService` });
   });
 
   it('makes a wiki chip a label when the answer queried no wiki, or several', async () => {
@@ -77,7 +79,7 @@ describe('answer sources (#4016)', () => {
   });
 
   it('encodes the entity search in the web URL', async () => {
-    expect(inventoryEntityUrl(ORIGIN, '12', 'a b&c')).toBe(`${ORIGIN}/inventory/12?q=a%20b%26c`);
+    expect(inventoryEntityUrl(ORIGIN, '12', 'a b&c')).toBe(`${ORIGIN}/inventory/12?tab=entities&q=a%20b%26c`);
   });
 
   it('draws a chip per kind; a wiki chip opens the page in the app', async () => {
@@ -93,11 +95,39 @@ describe('answer sources (#4016)', () => {
   it('opens an entity in the web app', async () => {
     await render(<LiveAnswerSources text="No markers here." steps={[INVENTORY_STEP]} />);
     await fireEvent.press(screen.getByTestId('source-chip-entity'));
-    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(`${ORIGIN}/inventory/12?q=CheckoutService`);
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(`${ORIGIN}/inventory/12?tab=entities&q=CheckoutService`);
   });
 
   it('draws nothing for an answer that cites nothing', async () => {
     await render(<LiveAnswerSources text="Plain answer, <not_a_marker: x>." steps={[]} />);
     expect(screen.queryByTestId('answer-sources')).toBeNull();
+  });
+
+  it('reads the entities of a chunked output longer than the shown cap', () => {
+    const document = JSON.stringify({ answer: 'x'.repeat(3 * MAX_TOOL_TEXT), citations: [{ entity_name: 'CheckoutService' }] });
+    const whole = JSON.stringify({ output: document, toolkit_id: '12', toolkit_type: 'inventory_search' });
+    const cut = Math.ceil(whole.length / 3);
+    const parts = [whole.slice(0, cut), whole.slice(cut, 2 * cut), whole.slice(2 * cut)];
+    const meta = { tool_run_id: 'r1', tool_name: 'investigate', metadata: { toolkit_name: 'Graph', toolkit_type: 'inventory_search', toolkit_id: 12 } };
+    let steps = reduceToolFrame([], { type: 'agent_tool_start', response_metadata: meta } as never);
+    parts.forEach((part, index) => {
+      steps = reduceToolFrame(steps, { type: 'agent_tool_output_chunk', content: part, response_metadata: { tool_output_chunk: { tool_call_id: 'r1', index, total: 3 } } } as never);
+    });
+    steps = reduceToolFrame(steps, { type: 'agent_tool_end', response_metadata: { ...meta, tool_output_chunks: { total: 3 } } } as never);
+    expect(steps[0]).toMatchObject({ toolkitType: 'inventory_search', toolkitId: '12', citedEntities: ['CheckoutService'], outputTruncated: true });
+    expect(steps[0].providerChunks).toBeUndefined();
+  });
+
+  it('keeps the same entity name of two graphs apart in a stored answer', async () => {
+    setCredential({ kind: 'pat', token: 't' });
+    const server = fakeServer();
+    const output = (id: string) => JSON.stringify({ output: JSON.stringify({ citations: [{ entity_name: 'User' }] }), toolkit_id: id, toolkit_type: 'inventory_search' });
+    server.on('GET', '/elitea_core/message_trace/prompt_lib/7/1', { status: 200, body: { tool_output: output('5') } });
+    server.on('GET', '/elitea_core/message_trace/prompt_lib/7/2', { status: 200, body: { tool_output: output('9') } });
+    const steps = [1, 2].map((traceId) => ({ traceId, messageGroupId: 11, toolkitType: 'inventory_search' }));
+    await expect(fetchCitedEntities(7, steps, server.client)).resolves.toEqual([
+      { toolkitId: '5', name: 'User' },
+      { toolkitId: '9', name: 'User' },
+    ]);
   });
 });

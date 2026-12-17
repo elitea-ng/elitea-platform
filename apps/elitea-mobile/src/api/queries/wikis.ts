@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { defaultPathSerializer } from 'openapi-fetch';
 import {
+  artifactMatchesRepo,
   filterManifestsByRepo,
   getCodeToolkitReference,
   getConfiguredRepoIdentity,
@@ -207,12 +208,29 @@ export async function fetchWiki(projectId: number, toolkitId: number, client: Ap
   const identity = await wikiIdentity(projectId, toolkit, client, signal);
   const objects = await listWikiObjects(projectId, client, signal);
   const keys = objects.map((object) => object.key).filter((key) => MANIFEST_KEY.test(key));
-  const manifests = (await Promise.all(keys.map((key) => readWikiObject(projectId, key, client, signal).then(parseManifest)))).filter(
-    (manifest): manifest is WikiManifest => manifest !== undefined,
-  );
-  const versions = identity === null ? [] : filterManifestsByRepo(manifests, identity);
-  return { toolkit: { id: toolkitId, name }, identity, versions, otherWikis: manifests.length > versions.length, objects };
+  if (identity === null) return { toolkit: { id: toolkitId, name }, identity, versions: [], otherWikis: keys.length > 0, objects };
+  // The bucket holds every wiki of the project: read the manifests stored under this repository's
+  // wiki id first. Only when none is (a toolkit configured by a bare repository name, which the
+  // filter's leaf rescue matches by the manifest's own fields) is every manifest read.
+  const own = keys.filter((key) => artifactMatchesRepo(key, identity));
+  const read = await readManifests(projectId, own.length > 0 ? own : keys, client, signal);
+  const versions = filterManifestsByRepo(read, identity);
+  return { toolkit: { id: toolkitId, name }, identity, versions, otherWikis: keys.length > versions.length, objects };
 }
+
+/** The most manifests read at once. */
+const MANIFEST_READS_AT_ONCE = 4;
+
+/** The manifests under `keys`, read a few at a time; an unreadable one is left out. */
+async function readManifests(projectId: number, keys: readonly string[], client: ApiClient, signal?: AbortSignal): Promise<WikiManifest[]> {
+  const out: WikiManifest[] = [];
+  for (let start = 0; start < keys.length; start += MANIFEST_READS_AT_ONCE) {
+    const batch = await Promise.all(keys.slice(start, start + MANIFEST_READS_AT_ONCE).map((key) => readWikiObject(projectId, key, client, signal).then(parseManifest)));
+    for (const manifest of batch) if (manifest !== undefined) out.push(manifest);
+  }
+  return out;
+}
+
 
 /** One page's Markdown: the manifest's entry joined to the wiki id, as the provider writes it. */
 export function fetchWikiPage(projectId: number, wikiId: string, page: string, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<string | null> {
@@ -233,6 +251,9 @@ export function useWiki(projectId: number | null, toolkitId: number | null, enab
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'wiki', toolkitId ?? 0],
     enabled: enabled && projectId !== null && toolkitId !== null,
     retry: false,
+    // The tree and every page screen read this one listing: moving between pages does not list
+    // the bucket again. Pull to refresh on the wiki screen reads it now.
+    staleTime: 5 * 60_000,
     queryFn: ({ signal }) => fetchWiki(projectId as number, toolkitId as number, sessionApiClient(), signal),
   });
 }

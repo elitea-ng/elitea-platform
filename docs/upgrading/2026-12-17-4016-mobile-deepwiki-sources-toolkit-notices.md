@@ -23,7 +23,8 @@ configuration.
   the app's wiki reader when the answer queried exactly one wiki; a code chip is
   a label (a chat answer has no commit to pin lines to). Entities that an
   `inventory_search` call cited show as chips that open the Inventory graph in
-  the web app, searched for the entity. For a stored answer the app reads those
+  the web app, on its Entities tab searched for the entity
+  (`/inventory/{toolkit}?tab=entities&q=…`). For a stored answer the app reads those
   calls' outputs once with `getMessageTrace` and keeps only the entity names.
 - **DeepWiki reading (#3994 L9).** Settings › **Wikis** lists the project's
   wiki toolkits. A wiki opens with its versions (newest first, **Latest**
@@ -32,14 +33,15 @@ configuration.
   diagrams, drawn in a sandboxed WebView (`react-native-webview`). A link to a
   section (`#slug`, from a citation or a Sources chip) scrolls to its heading.
   Read only: generating, editing and the wiki chat stay in the web app.
-- **Diagrams and the network.** The diagram view loads Mermaid 12.4.1 (the web
-  app's version) from `cdn.jsdelivr.net`, pinned by its Subresource Integrity
-  hash, and runs it with `securityLevel: 'strict'` under a content security
-  policy that allows that one script; it never navigates away. The diagram
-  source stays on the device. Where the device cannot reach the CDN (offline, a
-  blocked host), or the diagram fails to draw within 15 seconds, the page shows
-  the diagram's source with **View in the web app**. Allow
-  `cdn.jsdelivr.net` on managed networks where diagrams should draw.
+- **Diagrams draw offline.** The app ships Mermaid 12.4.1 (the web app's
+  version, the `mermaid` dependency; `postinstall` copies its single-file build
+  to an app asset) and runs it with `securityLevel: 'strict'` in a WebView whose
+  content security policy allows no source at all and which never navigates
+  away. Nothing is fetched to draw a diagram, and its source stays on the
+  device. A diagram that fails to draw within 15 seconds shows its source with
+  **View in the web app**. A page link opens at the section it names, and a
+  link to a page the open version does not hold says so and offers the page
+  tree.
 - **Web links need a web sign-in.** An Inventory entity chip and **View in the
   web app** open the web app in the in-app browser, which does not share the
   app's sign-in: the first one asks the person to sign in there.
@@ -56,6 +58,7 @@ The Wikis row needs a workspace on client contract 1.65 or later. The desktop
 app wraps the web build and is unchanged.
 
 **What to do.** Nothing on the server. Ship a new store build: this change adds
-a native module (`react-native-webview` 14.0.1, the version Expo SDK 58 pins),
-so an over-the-air JavaScript update to an older binary is not enough. An older
-binary that receives this JavaScript cannot draw diagrams.
+native code (`react-native-webview` 14.0.1 and `expo-asset` ~58.0.21, the
+versions Expo SDK 58 pins), so an over-the-air JavaScript update to an older
+binary is not enough. An older binary that received this JavaScript could not
+draw diagrams.

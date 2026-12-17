@@ -4,13 +4,22 @@ import { buildWikiTree, versionOptions, type WikiManifest } from '@elitea/client
 
 import { fetchWiki, fetchWikiPage, fetchWikiToolkits } from '@/api/queries/wikis';
 import { WikiPageView, WikiTreeView } from '@/features/wiki/WikiViews';
-import { DRAW_TIMEOUT_MS, MERMAID_INTEGRITY, MERMAID_SCRIPT, mermaidDocument, readDrawMessage } from '@/features/wiki/MermaidDiagram';
+import { DRAW_TIMEOUT_MS, inlineScript, mermaidDocument, readDrawMessage } from '@/features/wiki/MermaidDiagram';
 import { parseWikiPageLink, wikiPageMarkdown, wikiSections } from '@/features/wiki/wikiMarkdown';
 import { pageOf, wikiWebUrl } from '@/features/wiki/wikiRoutes';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
+// The bundled Mermaid script (assets/generated/mermaid.min.txt), read from the app.
+jest.mock('expo-asset', () => ({ Asset: { loadAsync: jest.fn(async () => [{ localUri: 'file:///bundle/mermaid.min.txt' }]) } }));
+jest.mock('expo-file-system', () => ({
+  File: class {
+    text() {
+      return Promise.resolve('window.mermaid={/* bundled */};');
+    }
+  },
+}));
 
 const WIKI_ID = 'acme--repo--main';
 /** A version-3 manifest (#3985): pages described, under the version's own keys. */
@@ -190,8 +199,11 @@ describe('the reader screens', () => {
   it('draws a diagram in the sandboxed view, and opens a cited page in the app', async () => {
     const onOpenPage = jest.fn();
     await render(pageView(DIAGRAM, { onOpenPage }));
-    const web = screen.getByTestId('wiki-diagram-webview');
+    const web = await screen.findByTestId('wiki-diagram-webview');
     expect(web.props.source.html).toContain('graph TD; A-->B');
+    // Mermaid comes from the app itself: the document names no other host.
+    expect(web.props.source.html).toContain('window.mermaid={/* bundled */};');
+    expect(web.props.source.html).not.toMatch(/https?:\/\//);
     expect(web.props.onShouldStartLoadWithRequest({ url: 'https://evil.example/' })).toBe(false);
     await act(() => web.props.onMessage({ nativeEvent: { data: JSON.stringify({ kind: 'drawn', height: 240 }) } }));
     expect(screen.getByTestId('wiki-diagram-drawn').props.style).toEqual(expect.arrayContaining([expect.objectContaining({ height: 240 })]));
@@ -203,7 +215,7 @@ describe('the reader screens', () => {
   it('shows the source card when the diagram cannot be drawn', async () => {
     const onOpenWeb = jest.fn();
     await render(pageView(DIAGRAM, { onOpenWeb }));
-    await act(() => screen.getByTestId('wiki-diagram-webview').props.onMessage({ nativeEvent: { data: '{"kind":"error"}' } }));
+    await act(async () => (await screen.findByTestId('wiki-diagram-webview')).props.onMessage({ nativeEvent: { data: '{"kind":"error"}' } }));
     expect(screen.getByTestId('wiki-diagram')).toBeTruthy();
     expect(screen.getByText('graph TD; A-->B')).toBeTruthy();
     await fireEvent.press(screen.getByText('View in the web app'));
@@ -221,24 +233,41 @@ describe('the reader screens', () => {
     }
   });
 
-  it('keeps a diagram source inside its script and loads only the pinned Mermaid', () => {
-    const html = mermaidDocument('graph TD; A["</script><script>alert(1)</script>"]', false, '#fff');
+  it('keeps a diagram source and the bundled script inside their script elements', () => {
+    const html = mermaidDocument('graph TD; A["</script><script>alert(1)</script>"]', false, '#fff', 'var s="</script>";');
     expect(html).not.toContain('</script><script>alert(1)');
-    expect(html).toContain(`integrity="${MERMAID_INTEGRITY}"`);
+    expect(html).toContain('var s="<\\/script>";');
+    expect(inlineScript('a</SCRIPT>b')).toBe('a<\\/SCRIPT>b');
     expect(html).toContain("securityLevel:'strict'");
-    expect(html).toContain(`script-src 'unsafe-inline' ${MERMAID_SCRIPT}`);
+    expect(html).toContain("default-src 'none'; script-src 'unsafe-inline';");
     expect(readDrawMessage('{"kind":"drawn","height":99999}')).toEqual({ kind: 'drawn', height: 2000 });
     expect(readDrawMessage('nonsense')).toBeNull();
   });
 
-  it('cuts a page at its headings with web slugs, and scrolls to a section link', async () => {
+  it('says a page is not in this version, and offers the tree', async () => {
+    const onOpenTree = jest.fn();
+    await render(pageView('', { state: { kind: 'missing' }, onOpenTree }));
+    expect(screen.getByText('This page is not in this version')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Show all pages'));
+    expect(onOpenTree).toHaveBeenCalled();
+  });
+
+  it('cuts a page at its headings with web slugs, and follows a section link until the person scrolls', async () => {
     expect(wikiSections('intro\n# Usage\na\n```\n# not a heading\n```\n## Usage\nb').map((s) => s.slug)).toEqual([null, 'usage', 'usage-2']);
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
     try {
       await render(pageView('# Router\ntext\n## Request flow\nmore', { slug: 'request-flow' }));
       await fireEvent(screen.getByTestId('wiki-page-body'), 'layout', { nativeEvent: { layout: { y: 40 } } });
       await fireEvent(screen.getByTestId('wiki-section-request-flow'), 'layout', { nativeEvent: { layout: { y: 300 } } });
-      expect(scrollTo).toHaveBeenCalledWith({ y: 340, animated: false });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 340, animated: false });
+      // A diagram above draws taller: the heading moves, and the page follows it.
+      await fireEvent(screen.getByTestId('wiki-section-request-flow'), 'layout', { nativeEvent: { layout: { y: 900 } } });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 940, animated: false });
+      // Once the person scrolls, the page stays where they put it.
+      await fireEvent(screen.getByTestId('wiki-page'), 'scrollBeginDrag');
+      scrollTo.mockClear();
+      await fireEvent(screen.getByTestId('wiki-section-request-flow'), 'layout', { nativeEvent: { layout: { y: 1200 } } });
+      expect(scrollTo).not.toHaveBeenCalled();
     } finally {
       scrollTo.mockRestore();
     }

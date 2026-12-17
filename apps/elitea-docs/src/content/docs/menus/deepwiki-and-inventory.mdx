@@ -107,7 +107,8 @@ The mobile app reads wikis; it does not generate, edit or chat with them. Open *
 - **Wikis** lists the project's DeepWiki toolkits. Select one to open its wiki.
 - The wiki shows **Version**, every generation newest first by time and commit, with the newest marked **Latest**, and the page tree of the version you pick: **Overview** first, then each section's pages. A page that failed to generate says so.
 - A page shows its text. A code citation is a link to those lines on the code host at the wiki's commit, or the file and lines without a link when the commit is not known. A wiki page citation opens that page in the app, at the section it names. **Previous** and **Next** walk the tree.
-- Diagrams are drawn on the page. The app loads the diagram library from `cdn.jsdelivr.net`; when it cannot (offline, or the host is blocked on your network), or a diagram does not draw, the page shows the diagram's source with **View in the web app**. The diagram itself never leaves the device.
+- Diagrams are drawn on the page, also offline: the app carries its own copy of the diagram library and fetches nothing to draw them. A diagram that does not draw shows its source with **View in the web app**.
+- A link to a page that the version you read does not have (the wiki was generated again without it) says **This page is not in this version**, with **Show all pages**.
 - A **Sources** chip on a chat answer that names a wiki page opens the page here, at its section.
 - **View in the web app** and an Inventory entity chip open the web app in the in-app browser, which does not share the app's sign-in: sign in there the first time.
 

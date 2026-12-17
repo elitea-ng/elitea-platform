@@ -52,9 +52,13 @@ export function liveCitedEntities(steps: readonly ToolStep[]): CitedEntity[] {
   return steps.flatMap((step) => (step.toolkitId === undefined ? [] : (step.citedEntities ?? []).map((name) => ({ toolkitId: step.toolkitId as string, name }))));
 }
 
-/** The web app's Inventory workspace for one graph, searched for an entity (`/inventory/{toolkit}?q=`). */
+/**
+ * The web app's Inventory workspace for one graph, on its Entities tab searched for an entity
+ * (`/inventory/{toolkit}?tab=entities&q=`): without `tab` the workspace opens Graph or Sources,
+ * where `q` searches nothing.
+ */
 export function inventoryEntityUrl(origin: string, toolkitId: string, name: string): string {
-  return `${origin}/inventory/${encodeURIComponent(toolkitId)}?q=${encodeURIComponent(name)}`;
+  return `${origin}/inventory/${encodeURIComponent(toolkitId)}?tab=entities&q=${encodeURIComponent(name)}`;
 }
 
 export function chatSources(

@@ -298,7 +298,7 @@ G ──────────────────────────
   when the reply called it), then a **Sources** row: a chip per `<wiki_page>`,
   `<code_source>` and `<document_source>` marker and per Inventory entity an
   `inventory_search` call cited. A wiki chip opens `/wiki/[toolkitId]/page` when the answer
-  queried one wiki; an entity chip opens the web app's Inventory searched for it; anything
+  queried one wiki; an entity chip opens the web app's Inventory, Entities tab searched for it; anything
   else is a label. The participants sheet shows, under a toolkit's row, why it cannot run
   (#4010): the newest answer's reason, or "Credential … is not found.".
 - **As built** (`feat/redesign-chat`, design-system.md §10): the approval card closes the
@@ -432,10 +432,12 @@ project). Read only and online only: generating, editing and the wiki chat stay 
 - **Page:** the title, then the Markdown. Citation markers become links (code lines on the
   code host at the wiki's commit, through the confirm-then-browser rule; a wiki page in the
   app) or code spans when no commit pins them. A `mermaid` block is drawn in a sandboxed
-  WebView (Mermaid 12.4.1 from jsDelivr with its SRI hash, `securityLevel: 'strict'`, a CSP
-  that allows only that script, no navigation); offline, blocked or not drawn within 15 s it
-  falls back to the source card with **View in the web app**. A `slug` param scrolls to its
-  heading (web's slugger). **Previous** / **Next** walk the tree.
+  WebView (Mermaid 12.4.1, the web app's version, bundled as an asset by
+  `scripts/mermaid-asset.mjs` and inlined; `securityLevel: 'strict'`, a CSP that allows no
+  source, no navigation); not drawn within 15 s it falls back to the source card with **View
+  in the web app**. A `slug` param scrolls to its heading (web's slugger) and follows it while
+  the page settles, until the person scrolls. A page the version does not hold shows "This
+  page is not in this version" with **Show all pages**. **Previous** / **Next** walk the tree.
 
 ## 9. Workspaces & projects (`/workspace` sheet), and lock
 

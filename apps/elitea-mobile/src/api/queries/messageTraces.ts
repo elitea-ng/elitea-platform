@@ -214,7 +214,7 @@ export async function fetchCitedEntities(
     if (!response.ok) continue;
     const found = providerFields(displayValue(data?.tool_output));
     for (const name of found.citedEntities ?? []) {
-      if (found.toolkitId !== undefined && !out.some((entry) => entry.name === name)) out.push({ toolkitId: found.toolkitId, name });
+      if (found.toolkitId !== undefined && !out.some((entry) => entry.toolkitId === found.toolkitId && entry.name === name)) out.push({ toolkitId: found.toolkitId, name });
     }
   }
   return out;

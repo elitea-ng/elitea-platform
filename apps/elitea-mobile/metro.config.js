@@ -19,4 +19,9 @@ const config = getDefaultConfig(__dirname);
 config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '../../libs/ts/client-core')];
 config.resolver.nodeModulesPaths = [...(config.resolver.nodeModulesPaths ?? []), path.resolve(__dirname, 'node_modules')];
 
+// The wiki reader's diagram script (scripts/mermaid-asset.mjs writes
+// assets/generated/mermaid.min.txt): bundled as a file, read by the diagram
+// WebView, never fetched from the network.
+config.resolver.assetExts = [...config.resolver.assetExts, 'txt'];
+
 module.exports = config;

@@ -29,7 +29,7 @@ export default function WikiPageScreen() {
         ? { kind: 'loading' }
         : { kind: 'error' }
       : page === null
-        ? { kind: 'unreadable' }
+        ? { kind: 'missing' }
         : page.failed
           ? { kind: 'failed', error: typeof failedEntry === 'object' ? (failedEntry.error ?? null) : null }
           : body.isPending
@@ -63,6 +63,7 @@ export default function WikiPageScreen() {
         onNavigate={(target) => open(target.id, null)}
         onRetry={() => void (reader.status.kind === 'ready' ? body.refetch() : reader.query.refetch())}
         slug={params.slug ?? null}
+        onOpenTree={() => router.navigate({ pathname: '/wiki/[toolkitId]', params: { toolkitId: String(toolkitId) } } as Href)}
       />
     </>
   );
