@@ -163,9 +163,9 @@ func deleteProject(client subappv1.PlatformOperationsClient, project int32) (*su
 }
 
 const enginePerWiki = `{"result": {"success": true, "project_id": 17, "wikis": ["acme--a--main", "acme--b--main"],
- "per_wiki": [{"wiki_id": "acme--a--main", "nodes": 5, "edges": 4, "embeddings": 5, "statistics": 9},
+ "per_wiki": [{"wiki_id": "acme--a--main", "nodes": 5, "edges": 4, "embeddings": 5, "statistics": 9, "sections": 6},
               {"wiki_id": "acme--b--main", "nodes": 2, "edges": 1, "embeddings": 2, "statistics": 3}],
- "rows": {"nodes": 7, "edges": 5, "embeddings": 7, "statistics": 12}, "builds": 1, "live_builds": 2}}`
+ "rows": {"nodes": 7, "edges": 5, "embeddings": 7, "statistics": 12, "sections": 6}, "builds": 1, "live_builds": 2}}`
 
 func TestProjectDeprovisioningIsAGRPCServiceAuthorisedByTheMainCertificate(t *testing.T) {
 	sidecar := newFakeSidecar(t, []string{strings.ReplaceAll(enginePerWiki, "\n", " ")}, 0)
@@ -192,6 +192,11 @@ func TestProjectDeprovisioningIsAGRPCServiceAuthorisedByTheMainCertificate(t *te
 	if first.GetWikiId() != "acme--a--main" || first.GetNodes() != 5 || first.GetEdges() != 4 ||
 		first.GetEmbeddings() != 5 || first.GetStatistics() != 9 {
 		t.Fatalf("per-wiki counts: %v", first)
+	}
+	// The section count is passed through (#4013); an engine that sends
+	// none (the second wiki, as a release before #3991 would) reports 0.
+	if first.GetSections() != 6 || got.GetWikis()[1].GetSections() != 0 {
+		t.Fatalf("per-wiki section counts: %v", got.GetWikis())
 	}
 	sidecar.mu.Lock()
 	call := sidecar.requests[0]

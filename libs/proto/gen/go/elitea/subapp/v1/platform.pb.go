@@ -449,12 +449,15 @@ func (x *GraphDeletion) GetDocuments() int64 {
 
 // WikiDeletion is what one wiki's deletion removed.
 type WikiDeletion struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WikiId        string                 `protobuf:"bytes,1,opt,name=wiki_id,json=wikiId,proto3" json:"wiki_id,omitempty"`
-	Nodes         int64                  `protobuf:"varint,2,opt,name=nodes,proto3" json:"nodes,omitempty"`
-	Edges         int64                  `protobuf:"varint,3,opt,name=edges,proto3" json:"edges,omitempty"`
-	Embeddings    int64                  `protobuf:"varint,4,opt,name=embeddings,proto3" json:"embeddings,omitempty"`
-	Statistics    int64                  `protobuf:"varint,5,opt,name=statistics,proto3" json:"statistics,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	WikiId     string                 `protobuf:"bytes,1,opt,name=wiki_id,json=wikiId,proto3" json:"wiki_id,omitempty"`
+	Nodes      int64                  `protobuf:"varint,2,opt,name=nodes,proto3" json:"nodes,omitempty"`
+	Edges      int64                  `protobuf:"varint,3,opt,name=edges,proto3" json:"edges,omitempty"`
+	Embeddings int64                  `protobuf:"varint,4,opt,name=embeddings,proto3" json:"embeddings,omitempty"`
+	Statistics int64                  `protobuf:"varint,5,opt,name=statistics,proto3" json:"statistics,omitempty"`
+	// The wiki page sections of its search index (the grounded ask's, #3991).
+	// 0 from an engine that predates the section index.
+	Sections      int64 `protobuf:"varint,6,opt,name=sections,proto3" json:"sections,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -524,6 +527,13 @@ func (x *WikiDeletion) GetStatistics() int64 {
 	return 0
 }
 
+func (x *WikiDeletion) GetSections() int64 {
+	if x != nil {
+		return x.Sections
+	}
+	return 0
+}
+
 var File_elitea_subapp_v1_platform_proto protoreflect.FileDescriptor
 
 const file_elitea_subapp_v1_platform_proto_rawDesc = "" +
@@ -568,7 +578,7 @@ const file_elitea_subapp_v1_platform_proto_rawDesc = "" +
 	"\bentities\x18\x01 \x01(\x03R\bentities\x12\x1c\n" +
 	"\trelations\x18\x02 \x01(\x03R\trelations\x12\x18\n" +
 	"\asources\x18\x03 \x01(\x03R\asources\x12\x1c\n" +
-	"\tdocuments\x18\x04 \x01(\x03R\tdocuments\"\x93\x01\n" +
+	"\tdocuments\x18\x04 \x01(\x03R\tdocuments\"\xaf\x01\n" +
 	"\fWikiDeletion\x12\x17\n" +
 	"\awiki_id\x18\x01 \x01(\tR\x06wikiId\x12\x14\n" +
 	"\x05nodes\x18\x02 \x01(\x03R\x05nodes\x12\x14\n" +
@@ -578,7 +588,8 @@ const file_elitea_subapp_v1_platform_proto_rawDesc = "" +
 	"embeddings\x12\x1e\n" +
 	"\n" +
 	"statistics\x18\x05 \x01(\x03R\n" +
-	"statistics2\xd8\x01\n" +
+	"statistics\x12\x1a\n" +
+	"\bsections\x18\x06 \x01(\x03R\bsections2\xd8\x01\n" +
 	"\x12PlatformOperations\x12`\n" +
 	"\rDeleteProject\x12&.elitea.subapp.v1.DeleteProjectRequest\x1a'.elitea.subapp.v1.DeleteProjectResponse\x12`\n" +
 	"\rDeleteToolkit\x12&.elitea.subapp.v1.DeleteToolkitRequest\x1a'.elitea.subapp.v1.DeleteToolkitResponseBRZPgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1;subappv1b\x06proto3"

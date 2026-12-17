@@ -35,7 +35,14 @@
 //! text so the model still sees it.
 //!
 //! The output does not depend on map order: keys are visited sorted, and
-//! nothing here relies on `serde_json`'s `preserve_order`.
+//! nothing here relies on `serde_json`'s `preserve_order`. Its serialised
+//! form does not either: every object of the result is rebuilt with its keys
+//! in sorted order (`sorted_keys`), so a build with `preserve_order` (the
+//! engines) and one without (the agent worker) send the same bytes. Before
+//! that, a node's combinator (`anyOf`) was inserted after its sorted plain
+//! keywords, so `preserve_order` builds wrote `default`, `description`,
+//! `anyOf` and the others `anyOf`, `default`, `description`
+//! (`tests/tool_schema_key_order.rs`).
 //!
 //! [`wire_violations`] is the independent checker the inventory tests run
 //! over every tool the runtime can emit.
@@ -227,7 +234,7 @@ fn normalize_uncached(schema: &Value, profile: SchemaProfile) -> Value {
     COMPUTED.with(|count| count.set(count.get() + 1));
     // A tool with no parameters: nothing to rewrite, nothing to note.
     if schema.as_object().is_none_or(Map::is_empty) {
-        return json!({"type": "object", "properties": {}});
+        return sorted_keys(json!({"type": "object", "properties": {}}));
     }
     let mut normalizer = Normalizer {
         root: schema,
@@ -240,7 +247,28 @@ fn normalize_uncached(schema: &Value, profile: SchemaProfile) -> Value {
     } else {
         Object::new()
     };
-    Value::Object(normalizer.root_object(root))
+    sorted_keys(Value::Object(normalizer.root_object(root)))
+}
+
+/// `value` with the keys of every object, at every depth, in sorted order:
+/// the serialised form is then the same whether `serde_json` keeps
+/// insertion order (`preserve_order`) or sorts (the default), which Cargo
+/// decides per build by feature unification.
+fn sorted_keys(value: Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            let mut entries: Vec<(String, Value)> = object.into_iter().collect();
+            entries.sort_by(|left, right| left.0.cmp(&right.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (key, sorted_keys(value)))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted_keys).collect()),
+        other => other,
+    }
 }
 
 struct Normalizer<'a> {
