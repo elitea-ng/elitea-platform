@@ -43,6 +43,7 @@ import { getChatParticipantUniqueId } from '../lib/helpers';
 import { useParticipantDetailsContext } from '../lib/context/ParticipantDetailsContext';
 import { styles } from './ExpandedParticipants/participants.styles';
 import ParticipantItem from './ExpandedParticipants/ParticipantItem';
+import { ParticipantMcpConnection } from './ExpandedParticipants/ParticipantMcpConnection';
 import { UsersRow } from './ExpandedParticipants/UsersRow';
 import { CollapsedParticipantsStrip } from './ParticipantsLayout.CollapsedStrip';
 import type { ParticipantsProps } from './Participants.types';
@@ -161,7 +162,7 @@ const ParticipantTypeSection = memo((props: ParticipantTypeSectionProps) => {
   } = props;
 
   const [isExpanded, setIsExpanded] = useState(true);
-  const { getParticipantStatus } = useParticipantDetailsContext();
+  const { getParticipantStatus, getDetails } = useParticipantDetailsContext();
   const toggleExpand = useCallback(() => setIsExpanded((prev) => !prev), []);
 
   if (!participants.length) return null;
@@ -198,29 +199,31 @@ const ParticipantTypeSection = memo((props: ParticipantTypeSectionProps) => {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, width: '100%' }}>
           {participants.map((participant) => {
             const uniqueId = getChatParticipantUniqueId(participant);
-            const status = getParticipantStatus(
-              participant.entity_name,
-              participant.entity_meta?.id ?? '',
-              participant.entity_meta?.project_id ?? '',
-            );
+            const entityKey = [participant.entity_name, participant.entity_meta?.id ?? '', participant.entity_meta?.project_id ?? ''] as const;
+            const status = getParticipantStatus(...entityKey);
+            // Issue 3959: an MCP row's login state comes from the connection slot, so it is spread after `status`.
             return (
-              <ParticipantItem
-                key={uniqueId}
-                participant={participant}
-                disabledEdit={disabledEdit}
-                collapsed={collapsed}
-                isActive={activeParticipantId === uniqueId}
-                isAttachment={(newConversationSelectedManager || selectedManager) === participant.entity_meta?.id}
-                onClickItem={onSelectParticipant}
-                onDelete={onDeleteParticipant}
-                onEdit={onEditParticipant}
-                editingToolkit={editingToolkit}
-                resolveToolkitIcon={resolveToolkitIcon}
-                {...agentContextOf(renderAgentContext, participant)}
-                {...agentLeadOf(renderAgentLead, participant)}
-                {...agentAvatarOf(renderAgentAvatar, participant)}
-                {...status}
-              />
+              <ParticipantMcpConnection key={uniqueId} participant={participant} details={getDetails(...entityKey)}>
+                {(mcpRowProps) => (
+                  <ParticipantItem
+                    participant={participant}
+                    disabledEdit={disabledEdit}
+                    collapsed={collapsed}
+                    isActive={activeParticipantId === uniqueId}
+                    isAttachment={(newConversationSelectedManager || selectedManager) === participant.entity_meta?.id}
+                    onClickItem={onSelectParticipant}
+                    onDelete={onDeleteParticipant}
+                    onEdit={onEditParticipant}
+                    editingToolkit={editingToolkit}
+                    resolveToolkitIcon={resolveToolkitIcon}
+                    {...agentContextOf(renderAgentContext, participant)}
+                    {...agentLeadOf(renderAgentLead, participant)}
+                    {...agentAvatarOf(renderAgentAvatar, participant)}
+                    {...status}
+                    {...mcpRowProps}
+                  />
+                )}
+              </ParticipantMcpConnection>
             );
           })}
         </Box>

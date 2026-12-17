@@ -23,7 +23,7 @@ A type the agent worker cannot build is served with its tile greyed out and a re
 </Warning>
 
 <Note>
-Advanced users can switch a toolkit's configuration to **Raw JSON** editing from the form/JSON toggle.
+Advanced users can switch a toolkit's configuration to **Raw JSON** editing from the form/JSON toggle. Raw JSON shows the toolkit's name, description and settings. On a saved toolkit's page, **Discard** puts back the saved toolkit in both the form and Raw JSON.
 </Note>
 
 A value in a field the toolkit type marks secret is moved into the project vault when you save. Save refuses a toolkit whose type is not in the catalogue (`unknown toolkit type`), and a credential in a field the type does not declare: the error names the field. Enter the credential in a secret field or select a **Credential** instead. See [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
@@ -67,6 +67,8 @@ Enable **Make tools available by MCP** on a toolkit's Tools section to expose it
 
 Attach a toolkit or MCP from an agent's or pipeline's **Tools** section, or add it as a participant directly in a [conversation](/menus/chat).
 
+Where an MCP is used, it shows whether this browser is connected to it, the same state its page shows as **Connected!**: an OAuth login, or a successful **Load Tools** for a server that needs no login. An MCP that is not connected offers **Log in** on its agent **Tools** card, in the chat **Participants** panel ("The *name* mcp server is disconnected. Reconnect it to use. Log in.") and in a pipeline MCP node; a connected one offers **Log out** on the card and in the panel. **Log in** loads the server's tools: a server that needs OAuth opens the authorization dialog, and one that needs no login is connected as soon as its tools load. The state is kept per browser, so another browser or a cleared session starts disconnected.
+
 ## Troubleshooting
 
 <AccordionGroup>
@@ -76,7 +78,7 @@ Attach a toolkit or MCP from an agent's or pipeline's **Tools** section, or add 
   <Accordion title="Save is off, or says the name is required">**Save** is off while the name or the description is over its limit (128 and 2,000 characters); shorten the text. Saving a new toolkit with no name stays on the form and shows "Field is required" under **Toolkit Name**.</Accordion>
   <Accordion title="Save fails because a field holds a credential in plain text">The named field is not a field of this toolkit type. Move the value to the type's secret field or to a **Credential**, and remove the field.</Accordion>
   <Accordion title="Indexes panel is unavailable">Confirm the toolkit type supports indexing, that an embedding model is configured in [AI Providers](/menus/settings/ai-providers), and that `Index data` is turned on in Tools.</Accordion>
-  <Accordion title="MCP shows Disconnected">For a Remote MCP, verify the server URL is reachable and its authentication has not expired.</Accordion>
+  <Accordion title="MCP shows Disconnected">Select **Log in** where the MCP is shown, or **Login** on its page. For a Remote MCP, verify the server URL is reachable and its authentication has not expired.</Accordion>
 </AccordionGroup>
 
 <Info title="Related">

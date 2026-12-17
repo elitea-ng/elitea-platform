@@ -40,6 +40,11 @@ pub const MAX_TURN_SKILL_BYTES: usize = 64 * 1024;
 /// The `origin` of a skill that reached the turn through the skill catalogue
 /// (ADR-0050 amendment 3): offered to the model, never applied until loaded.
 const ORIGIN_CATALOGUE: &str = "catalogue";
+/// The one line a turn with an unloaded catalogue skill shows (#3967). The
+/// catalogue itself is not in the instructions (ADR-0050 amendment 3, decision
+/// 2), so without it the model is never told that `list_skills` has anything
+/// to find and answers a request a project skill was written for without it.
+const CATALOGUE_HINT: &str = "\nProject skills are available for this turn. Before you answer a request a skill may fit, call list_skills with a few words of the request as its query, and load the skill that fits with load_skill.\n";
 
 /// Frozen skill `run_settings` validated at admission.
 /// Only honored from trusted (`!untrusted`) active skills.
@@ -893,6 +898,13 @@ impl InstructionState {
                     source.kind, source.name, source.description,
                 );
             }
+        }
+        if self.catalog.values().any(|source| {
+            source.is_from_catalogue()
+                && !source.disable_model_invocation
+                && !self.active.contains(&source.id)
+        }) {
+            text.push_str(CATALOGUE_HINT);
         }
         text
     }
