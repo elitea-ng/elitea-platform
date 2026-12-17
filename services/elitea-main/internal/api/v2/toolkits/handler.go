@@ -404,9 +404,11 @@ var toolkitTypeSchemas = map[string]map[string]any{
 				"type": "array", "title": "Scopes", "default": nil,
 				"items": map[string]any{"type": "string"},
 			},
+			// The descriptions are the form's info tooltips (#3951).
 			"timeout": map[string]any{
 				"type": "integer", "title": "Timeout", "default": 300,
 				"minimum": 1, "maximum": 3600,
+				"description": "Request timeout in seconds (1-3600)",
 			},
 			"selected_tools": map[string]any{
 				"type": "array", "title": "Selected Tools", "default": []any{},
@@ -414,10 +416,12 @@ var toolkitTypeSchemas = map[string]map[string]any{
 			},
 			"enable_caching": map[string]any{
 				"type": "boolean", "title": "Enable Caching", "default": true,
+				"description": "Enable caching of tool schemas and responses",
 			},
 			"cache_ttl": map[string]any{
 				"type": "integer", "title": "Cache TTL", "default": 300,
 				"minimum": 60, "maximum": 3600,
+				"description": "Cache TTL in seconds (60-3600)",
 			},
 			"ssl_verify": map[string]any{
 				"type": "boolean", "title": "Verify TLS Certificates", "default": true,
@@ -1335,11 +1339,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if h.refuseUnapprovedConnector(w, r, "create_toolkit", projectID, createdType, createdSettings) {
 		return
 	}
-	// A create with no settings at all has no bucket either (review S2): a
-	// file-store toolkit is judged as if it sent empty settings. An update
-	// without settings is a rename and stays unjudged.
+	// A create with no settings at all has no bucket or URL either (review
+	// S2): a file-store toolkit or a Remote MCP is judged as if it sent empty
+	// settings. An update without settings is a rename and stays unjudged.
 	if _, hasSettings := body["settings"].(map[string]any); !hasSettings &&
-		h.refuseMissingToolkitBucket(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
+		h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
 		return
 	}
 	// The credential gate, between the type refusal and the write, so a refused
@@ -1466,12 +1470,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// An update that changes the TYPE to a file-store type and sends no
-	// settings keeps the stored settings, so it is judged against them: a
-	// toolkit must not become a bucketless pptx through a type-only PATCH
-	// (review round 2). A rename (no type, no settings) stays unjudged.
+	// An update that changes the TYPE to a file-store type (or to a Remote
+	// MCP) and sends no settings keeps the stored settings, so it is judged
+	// against them: a toolkit must not become a bucketless pptx or a URL-less
+	// MCP through a type-only PATCH (review round 2). A body that restates
+	// the type the row already has changes nothing and stays unjudged like a
+	// rename, so a stored row that predates the rule can still be renamed by
+	// a client that always sends the type (B3 review).
 	if _, hasSettings := body["settings"].(map[string]any); !hasSettings && updatedType != "" {
-		if _, stores := toolkitBucketSetting[updatedType]; stores {
+		if judgesRequiredSetting(updatedType) {
 			// Fails CLOSED (review round 3): a stored row that cannot be
 			// read is not saved unjudged.
 			stored, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
@@ -1487,7 +1494,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			if storedSettings == nil {
 				storedSettings = map[string]any{}
 			}
-			if h.refuseMissingToolkitBucket(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, storedSettings) {
+			storedType, _ := stored["type"].(string)
+			if storedType != updatedType && h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, storedSettings) {
 				return
 			}
 		}
@@ -1534,6 +1542,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			updatedType, _ = stored["type"].(string)
+			// storedToolkitType degraded to "" above, so the settings were
+			// judged without a type. The presence rules need none of the
+			// configurations graph: apply them now that the type is known,
+			// so a failed read cannot let a URL-less Remote MCP through.
+			if ok && h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, settings) {
+				return
+			}
 		}
 		sealed, mutations, failure := h.sealToolkitSettings(r.Context(), updatedType, settings)
 		if failure != nil {

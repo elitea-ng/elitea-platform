@@ -73,9 +73,9 @@ export function ToolkitSaveBar({ onSave, onDiscard, canSave, isSaving, credentia
           />
         )}
       </BaseBtn>
+      {/* No `title`: the shared "Discard" label, as in v1 (#3953). */}
       <DiscardButton
         data-testid="toolkit-cancel-button"
-        title={t('pages.toolkits.editToolkit.cancel', 'Cancel')}
         disabled={!canSave}
         isSaving={isSaving}
         onDiscard={onDiscard}

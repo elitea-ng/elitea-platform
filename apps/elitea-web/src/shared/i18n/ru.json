@@ -1924,7 +1924,6 @@
   "pages.toolkits.createToolkit.titleApplication": "Новое приложение",
   "pages.toolkits.createToolkit.titleMcp": "Новый MCP",
   "pages.toolkits.createToolkit.titleToolkit": "Новый набор инструментов",
-  "pages.toolkits.editToolkit.cancel": "Отмена",
   "pages.toolkits.editToolkit.configurationTab": "Конфигурация",
   "pages.toolkits.editToolkit.copyLink": "Копировать ссылку",
   "pages.toolkits.editToolkit.copyLinkCopied": "Скопировано!",

@@ -5888,66 +5888,45 @@ def outer(flag):
         measure_add_enhanced_steps_with_kind(path, src, std::collections::HashSet::new()).0
     }
 
-    fn measure_classes_scaling_pair(
-        src_4k: &str,
-        src_8k: &str,
-        steps_4k: usize,
-        steps_8k: usize,
-    ) -> (ParseResult, ParseResult) {
+    /// A bound on one whole parse that only a hang trips: scaling is
+    /// asserted on step counts, which a loaded runner cannot move, never on
+    /// a ratio of two clock readings, which it can.
+    const HANG_CEILING_MS: u128 = 120_000;
+
+    /// One `ekg_v2` parse of `files` (in order), failed if it exceeds
+    /// [`HANG_CEILING_MS`].
+    fn parse_within_hang_ceiling(
+        label: &str,
+        files: &[(&str, &str)],
+    ) -> BTreeMap<String, ParseResult> {
         let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
-        let dep = "class Helper:\n    def help(self):\n        return 1\n";
-        let run_full = |src: &str| {
-            let files = BTreeMap::from([
-                ("dep.py".to_owned(), dep.as_bytes()),
-                ("models.py".to_owned(), src.as_bytes()),
-            ]);
-            let paths = vec!["dep.py".to_owned(), "models.py".to_owned()];
-            let t0 = std::time::Instant::now();
-            let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
-            let ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
-            (parsed, ms)
-        };
-        let mut with_imp_4k = String::from("from dep import Helper\n");
-        with_imp_4k.push_str(src_4k);
-        let mut with_imp_8k = String::from("from dep import Helper\n");
-        with_imp_8k.push_str(src_8k);
-        let (max_runs, ratio_tenths_limit, ceiling_ms, fast_ratio_tenths, fast_ms) =
-            if cfg!(debug_assertions) {
-                (2usize, 35_u64, 25_000_u64, 32_u64, 15_000_u64)
-            } else {
-                (3usize, 35_u64, 10_000_u64, 28_u64, 5_000_u64)
-            };
-        let mut min_4k = u64::MAX;
-        let mut min_8k = u64::MAX;
-        let mut last_parsed_4k = None;
-        let mut last_parsed_8k = None;
-        for _ in 0..max_runs {
-            let (p4, t4) = run_full(&with_imp_4k);
-            let (p8, t8) = run_full(&with_imp_8k);
-            min_4k = min_4k.min(t4);
-            min_8k = min_8k.min(t8);
-            last_parsed_4k = Some(p4);
-            last_parsed_8k = Some(p8);
-            if min_8k * 10 <= min_4k.max(1) * fast_ratio_tenths && min_8k < fast_ms {
-                break;
-            }
-        }
-        let ratio_hundredths = (min_8k * 100) / min_4k.max(1);
-        eprintln!(
-            "many_classes_per_file_scale_linearly: 4k={min_4k} ms (steps={steps_4k}), 8k={min_8k} ms (steps={steps_8k}), ratio={}.{:#02}x",
-            ratio_hundredths / 100,
-            ratio_hundredths % 100
-        );
+        let sources: BTreeMap<String, &[u8]> = files
+            .iter()
+            .map(|(path, src)| ((*path).to_owned(), src.as_bytes()))
+            .collect();
+        let paths: Vec<String> = files.iter().map(|(path, _)| (*path).to_owned()).collect();
+        let t0 = std::time::Instant::now();
+        let parsed = parser.parse_with(&paths, Sources::Memory(&sources), ParseOptions::ekg_v2());
+        let ms = t0.elapsed().as_millis();
+        eprintln!("{label}: {ms} ms");
         assert!(
-            min_8k < ceiling_ms && min_8k * 10 <= min_4k.max(1) * ratio_tenths_limit,
-            "8k/4k class scaling exceeded bound: 4k={min_4k} ms, 8k={min_8k} ms, ratio_limit={}.{:#01}x, ceiling={ceiling_ms} ms",
-            ratio_tenths_limit / 10,
-            ratio_tenths_limit % 10
+            ms < HANG_CEILING_MS,
+            "{label}: parse took {ms} ms, over the {HANG_CEILING_MS} ms hang ceiling"
         );
-        (
-            last_parsed_4k.unwrap_or_else(|| unreachable!("parsed_4k"))["models.py"].clone(),
-            last_parsed_8k.unwrap_or_else(|| unreachable!("parsed_8k"))["models.py"].clone(),
-        )
+        parsed
+    }
+
+    /// Pass-1 field and composition extraction's steps (one per class
+    /// indexed, class-name probe and field check) for `src`.
+    fn measure_extract_field_steps(path: &str, src: &str) -> usize {
+        let module = crate::python::lower::parse_module(src)
+            .unwrap_or_else(|e| unreachable!("parse {path}: {}", e.message));
+        let symbols = crate::python::extract::extract_symbols(path, src, &module);
+        let mut steps = 0usize;
+        let _ = crate::python::extract::fields_and_composition_counted(
+            path, &module, &symbols, &mut steps,
+        );
+        steps
     }
 
     #[test]
@@ -5980,11 +5959,39 @@ def outer(flag):
         let steps_4k = measure_add_enhanced_steps_with_kind("models.py", &src_4k, names_4k).1;
         let steps_8k = measure_add_enhanced_steps_with_kind("models.py", &src_8k, names_8k).1;
         assert!(
+            steps_4k >= 4_000,
+            "class-scope scan must count a step per class, got {steps_4k} for 4k"
+        );
+        assert!(
             steps_8k * 10 >= steps_4k * 19 && steps_8k * 10 <= steps_4k * 21,
             "8k/4k class-scope scan steps must scale ~2.0x linearly: 4k={steps_4k}, 8k={steps_8k}"
         );
+        // Each class looked up its node by scanning every class in the file:
+        // O(n^2) in pass 1, 3.7x per doubling at 32k classes.
+        let field_steps_4k = measure_extract_field_steps("models.py", &src_4k);
+        let field_steps_8k = measure_extract_field_steps("models.py", &src_8k);
+        eprintln!(
+            "many_classes_per_file steps: class-scope 4k={steps_4k} 8k={steps_8k}, field extraction 4k={field_steps_4k} 8k={field_steps_8k}"
+        );
+        assert!(
+            field_steps_4k >= 4_000,
+            "field extraction must count a step per class, got {field_steps_4k} for 4k"
+        );
+        assert!(
+            field_steps_8k * 10 >= field_steps_4k * 19
+                && field_steps_8k * 10 <= field_steps_4k * 22,
+            "8k/4k field extraction steps must scale ~2.0x linearly: 4k={field_steps_4k}, 8k={field_steps_8k}"
+        );
 
-        let (parsed_4k, big) = measure_classes_scaling_pair(&src_4k, &src_8k, steps_4k, steps_8k);
+        let dep = "class Helper:\n    def help(self):\n        return 1\n";
+        let parse = |label: &str, src: &str| {
+            let with_import = format!("from dep import Helper\n{src}");
+            parse_within_hang_ceiling(label, &[("dep.py", dep), ("models.py", &with_import)])
+                .remove("models.py")
+                .unwrap_or_else(|| unreachable!("models.py"))
+        };
+        let parsed_4k = parse("many_classes_per_file 4k", &src_4k);
+        let big = parse("many_classes_per_file 8k", &src_8k);
         assert!(
             parsed_4k.errors.is_empty(),
             "4k class errors: {:?}",
@@ -6060,54 +6067,6 @@ def outer(flag):
         );
     }
 
-    fn measure_flat_scaling_pair(src_50k: &str, src_200k: &str) -> BTreeMap<String, ParseResult> {
-        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
-        let base_src = "class Base:\n    pass\n";
-        let run_full = |src: &str| {
-            let files = BTreeMap::from([
-                ("pkg/base.py".to_owned(), base_src.as_bytes()),
-                ("pkg/big.py".to_owned(), src.as_bytes()),
-            ]);
-            let paths = vec!["pkg/base.py".to_owned(), "pkg/big.py".to_owned()];
-            let t0 = std::time::Instant::now();
-            let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
-            let ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
-            (parsed, ms)
-        };
-        let (max_runs, ratio_tenths_limit, ceiling_ms, fast_ratio_tenths, fast_ms) =
-            if cfg!(debug_assertions) {
-                (2usize, 65_u64, 20_000_u64, 55_u64, 12_000_u64)
-            } else {
-                (3usize, 60_u64, 5_000_u64, 52_u64, 3_000_u64)
-            };
-        let mut min_50k = u64::MAX;
-        let mut min_200k = u64::MAX;
-        let mut last_parsed_200k = None;
-        for _ in 0..max_runs {
-            let (_p50, t50) = run_full(src_50k);
-            let (p200, t200) = run_full(src_200k);
-            min_50k = min_50k.min(t50);
-            min_200k = min_200k.min(t200);
-            last_parsed_200k = Some(p200);
-            if min_200k * 10 <= min_50k.max(1) * fast_ratio_tenths && min_200k < fast_ms {
-                break;
-            }
-        }
-        let ratio_hundredths = (min_200k * 100) / min_50k.max(1);
-        eprintln!(
-            "flat_assignments_200k_scale_linearly: 50k={min_50k} ms, 200,001={min_200k} ms, ratio={}.{:#02}x",
-            ratio_hundredths / 100,
-            ratio_hundredths % 100
-        );
-        assert!(
-            min_200k < ceiling_ms && min_200k * 10 <= min_50k.max(1) * ratio_tenths_limit,
-            "200k/50k flat assignment scaling exceeded bound: 50k={min_50k} ms, 200k={min_200k} ms, ratio_limit={}.{:#01}x, ceiling={ceiling_ms} ms",
-            ratio_tenths_limit / 10,
-            ratio_tenths_limit % 10
-        );
-        last_parsed_200k.unwrap_or_else(|| unreachable!("parsed_200k"))
-    }
-
     #[test]
     fn flat_assignments_200k_scale_linearly() {
         use std::fmt::Write as _;
@@ -6138,9 +6097,12 @@ def outer(flag):
             "200k/100k scan steps must scale ~2.0x linearly: 100k={steps_100k}, 200k={steps_200k}"
         );
 
-        let src_50k = make_flat(50_000);
+        let base_src = "class Base:\n    pass\n";
         let big_src = make_flat(200_001);
-        let parsed = measure_flat_scaling_pair(&src_50k, &big_src);
+        let parsed = parse_within_hang_ceiling(
+            "flat_assignments 200,001",
+            &[("pkg/base.py", base_src), ("pkg/big.py", &big_src)],
+        );
         let big = &parsed["pkg/big.py"];
         assert!(
             big.errors.is_empty(),
