@@ -77,6 +77,19 @@ type ProviderServiceClient interface {
 	// stream carries every poll body as the invocation produces events and
 	// ends with the terminal one.
 	//
+	// With `stream_tokens` true (and `follow` false) the stream stays open
+	// after the acceptance and carries the ANSWER as it is written (issue
+	// #3975): one `token` event per fragment the tool produced, in order, at
+	// most one `usage` event once the answer is complete, and a last event
+	// with `terminal` true and the invocation's final wire status. These
+	// events carry no body: nothing is drained from the invocation, so a
+	// caller that reads GetInvocation meanwhile still receives every
+	// custom_event, the answer fragments included. The token stream is live
+	// only, and only the replica that runs the invocation has it: a caller
+	// that loses it reads the answer through GetInvocation. A token stream
+	// the host cannot keep up with is cut short, never given a gap: the
+	// fragments it carried are always a prefix of the answer.
+	//
 	// An unknown toolkit or tool is accepted and terminates as
 	// resource_not_found, as the HTTP surface did (the fixtures record it).
 	// A request that is not a JSON object is INVALID_ARGUMENT.
@@ -219,6 +232,19 @@ type ProviderServiceServer interface {
 	// and a poll may land on any elitea-main replica. With `follow` true the
 	// stream carries every poll body as the invocation produces events and
 	// ends with the terminal one.
+	//
+	// With `stream_tokens` true (and `follow` false) the stream stays open
+	// after the acceptance and carries the ANSWER as it is written (issue
+	// #3975): one `token` event per fragment the tool produced, in order, at
+	// most one `usage` event once the answer is complete, and a last event
+	// with `terminal` true and the invocation's final wire status. These
+	// events carry no body: nothing is drained from the invocation, so a
+	// caller that reads GetInvocation meanwhile still receives every
+	// custom_event, the answer fragments included. The token stream is live
+	// only, and only the replica that runs the invocation has it: a caller
+	// that loses it reads the answer through GetInvocation. A token stream
+	// the host cannot keep up with is cut short, never given a gap: the
+	// fragments it carried are always a prefix of the answer.
 	//
 	// An unknown toolkit or tool is accepted and terminates as
 	// resource_not_found, as the HTTP surface did (the fixtures record it).

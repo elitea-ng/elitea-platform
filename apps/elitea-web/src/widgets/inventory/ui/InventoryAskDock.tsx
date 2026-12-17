@@ -74,7 +74,7 @@ export function InventoryAskDock({
     <InventoryAskPanel
       turns={ask.turns}
       pendingQuestion={ask.pendingQuestion}
-      steps={ask.steps}
+      progress={{ steps: ask.steps, answer: ask.streamingAnswer }}
       error={ask.error}
       onAsk={ask.ask}
       onStop={ask.stop}

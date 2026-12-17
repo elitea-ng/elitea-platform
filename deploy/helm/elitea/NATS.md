@@ -291,7 +291,7 @@ took `ELITEA_RT_V1_VALIDATE` from 0 to 4 messages.
   only `elitea-llm-gateway` may subscribe to it; elitea-main does not read it.
 
 **One subject family per producer.** The project SSE route
-(`GET /api/v2/events/prompt_lib/{projectID}`) reads four subjects and accepts
+(`GET /api/v2/events/prompt_lib/{projectID}`) reads five subjects and accepts
 only its own event types from each:
 
 | Family | Subject | Account | Publisher | Accepted type |
@@ -299,6 +299,7 @@ only its own event types from each:
 | presence | `elitea.events.project.<id>.presence` | MAIN | elitea-main only | `canvas.editors` |
 | workspace | `elitea.events.project.<id>.workspace` | MAIN | elitea-main only | `workspace.handoff` (relayed only to each frame's audience) |
 | conversations | `elitea.events.project.<id>.conversations` | MAIN | elitea-main only | `conversation_activity`, and the per-interrupt HITL frames `agent_hitl_resolved`, `agent_fanout_wake_admitted` (relayed only to each frame's audience, to a caller who may list conversations) |
+| provider tokens | `elitea.events.project.<id>.provider_tokens` | MAIN | elitea-main only (the replica that holds the invocation's token stream, issue #3975) | `provider_token`, `provider_token_end` (relayed only to each frame's audience: the user who invoked the provider tool) |
 | gateway | `gateway.events.project.<id>.events` | GATEWAY, imported into MAIN | elitea-llm-gateway only | `budget.soft_alert` |
 
 The security signal stream route (`GET /api/v2/admin/security_signals/stream`,
@@ -328,7 +329,7 @@ subject), and the gateway holds no consumer grant at all.
 
 | Account | Identity | May publish | May subscribe |
 |---|---|---|---|
-| MAIN | `elitea-main` | `elitea.events.project.*.presence` (its presence family); `elitea.events.project.*.workspace` (its workspace handoff family); `elitea.events.project.*.conversations` (its conversation activity family); `elitea.events.security.signals` (the security signal live feed); `$KV.ELITEA_CANVAS_PRESENCE.>`; `$JS.API.STREAM.INFO.KV_ELITEA_CANVAS_PRESENCE`; `$JS.API.CONSUMER.{CREATE.KV_ELITEA_CANVAS_PRESENCE.>,DELETE.KV_ELITEA_CANVAS_PRESENCE.*}` (the presence watcher); `$JS.FC.KV_ELITEA_CANVAS_PRESENCE.>`; `$KV.ELITEA_PLATFORM_MCP_REPLAY.>`, `$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY`, `$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>` (the platform MCP replay: claim, answer, release, read back; no consumer); `elitea.credentials.v1.changed` (credential change events, exported to GATEWAY; publish only). Denied: `gateway.>` (it never speaks for the gateway), stream admin | `elitea.events.project.*.presence`, `elitea.events.project.*.workspace`, `elitea.events.project.*.conversations`, `gateway.events.project.*.events` (imported), `elitea.events.security.signals`, `_INBOX_elitea-main.>` |
+| MAIN | `elitea-main` | `elitea.events.project.*.presence` (its presence family); `elitea.events.project.*.workspace` (its workspace handoff family); `elitea.events.project.*.conversations` (its conversation activity family); `elitea.events.project.*.provider_tokens` (its provider token family, #3975); `elitea.events.security.signals` (the security signal live feed); `$KV.ELITEA_CANVAS_PRESENCE.>`; `$JS.API.STREAM.INFO.KV_ELITEA_CANVAS_PRESENCE`; `$JS.API.CONSUMER.{CREATE.KV_ELITEA_CANVAS_PRESENCE.>,DELETE.KV_ELITEA_CANVAS_PRESENCE.*}` (the presence watcher); `$JS.FC.KV_ELITEA_CANVAS_PRESENCE.>`; `$KV.ELITEA_PLATFORM_MCP_REPLAY.>`, `$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY`, `$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>` (the platform MCP replay: claim, answer, release, read back; no consumer); `elitea.credentials.v1.changed` (credential change events, exported to GATEWAY; publish only). Denied: `gateway.>` (it never speaks for the gateway), stream admin | `elitea.events.project.*.presence`, `elitea.events.project.*.workspace`, `elitea.events.project.*.conversations`, `elitea.events.project.*.provider_tokens`, `gateway.events.project.*.events` (imported), `elitea.events.security.signals`, `_INBOX_elitea-main.>` |
 | MAIN | `elitea-nats-bootstrap-main` | `$JS.API.INFO`, `STREAM.{NAMES,LIST}`, `STREAM.{INFO,CREATE,UPDATE}.KV_{ELITEA_CANVAS_PRESENCE,ELITEA_PLATFORM_MCP_REPLAY}` | `_INBOX_elitea-nats-bootstrap-main.>` |
 | GATEWAY | `elitea-llm-gateway` | `gateway.budget.counter.>`, `gateway.ratelimit.counter.>`, `gateway.budget.delta`, `gateway.events.project.*.events`, `gateway.events.ops.>`, `$KV.GATEWAY_ALERT_COOLDOWN.>`; `STREAM.INFO` on its four assets; `DIRECT.GET` on `GATEWAY_BUDGET`, `GATEWAY_RATELIMIT`, `KV_GATEWAY_ALERT_COOLDOWN`. Denied: stream admin, every `$JS.API.CONSUMER.>`. Nothing in `elitea.>` | `_INBOX_elitea-llm-gateway.>`, `elitea.credentials.v1.changed` (imported from MAIN) |
 | GATEWAY | `elitea-nats-bootstrap-gateway` | `$JS.API.INFO`, `STREAM.{NAMES,LIST}`, `STREAM.{INFO,CREATE,UPDATE}` on its four assets, `CONSUMER.{CREATE,INFO}` on `GATEWAY_BUDGET_DELTAS.budget-writeback` | `_INBOX_elitea-nats-bootstrap-gateway.>` |

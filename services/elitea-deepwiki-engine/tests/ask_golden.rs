@@ -193,7 +193,15 @@ async fn ask_matches_the_python_run() {
         .expect("ask runs");
     compare_bodies(&model.bodies(), "ask");
 
-    let ours: Vec<Value> = common::drain(&mut lines).iter().map(masked).collect();
+    // The answer's usage line (#3975) is a deliberate addition: Python
+    // streamed no `llm_end`. It is the last line before the result.
+    let mut ours: Vec<Value> = common::drain(&mut lines).iter().map(masked).collect();
+    let usage = ours
+        .iter()
+        .position(|l| l.get("usage").is_some())
+        .expect("a usage line");
+    assert!(ours[usage + 1..].iter().all(|l| l.get("token").is_none()));
+    ours.remove(usage);
     let python: Vec<Value> = common::jsonl("ask/ref/ask/lines.jsonl")
         .iter()
         .map(masked)

@@ -150,6 +150,8 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
       pollWikiChat(target, chat.state.pendingCapability === 'research' ? 'deep_research' : 'ask', invocationId),
     storage,
     newId: mintId,
+    // The answer as it is written (#3975), on the project event stream.
+    streamProjectId: target.projectId,
   });
 
   // Opening restores the capability the LAST ANSWER was produced with, which is

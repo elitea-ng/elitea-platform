@@ -103,11 +103,11 @@ func TestStream_DeliversEventThenClosesOnCtxCancel(t *testing.T) {
 		t.Fatal("Stream did not return after ctx cancel")
 	}
 
-	if got := strings.Join(src.channels, ","); got != "project:42:events,project:42:presence,project:42:workspace" {
-		t.Errorf("subscribed channels = %q, want the gateway's, the presence and the workspace family of project 42", got)
+	if got := strings.Join(src.channels, ","); got != "project:42:events,project:42:presence,project:42:workspace,project:42:provider_tokens" {
+		t.Errorf("subscribed channels = %q, want the gateway's, the presence, the workspace and the provider token family of project 42", got)
 	}
-	if src.cancelled() != 3 {
-		t.Errorf("cancel funcs called %d times, want 3 (one per family)", src.cancelled())
+	if src.cancelled() != 4 {
+		t.Errorf("cancel funcs called %d times, want 4 (one per family)", src.cancelled())
 	}
 
 	body := rec.Body.String()
@@ -225,7 +225,7 @@ func waitForBody(t *testing.T, rec *lockedRecorder, want string) {
 
 func TestForwardedIsExactlyPresenceAndSoftAlert(t *testing.T) {
 	for _, eventType := range []string{"canvas.editors", "budget.soft_alert", "workspace.handoff", "conversation_activity",
-		"agent_hitl_resolved", "agent_fanout_wake_admitted"} {
+		"agent_hitl_resolved", "agent_fanout_wake_admitted", "provider_token", "provider_token_end"} {
 		if !Forwarded(eventType) {
 			t.Errorf("Forwarded(%q) = false, want true", eventType)
 		}
@@ -246,11 +246,15 @@ func TestForwardedIsExactlyPresenceAndSoftAlert(t *testing.T) {
 	// conversation list permission (TestStream_ConversationActivity...).
 	// The per-interrupt HITL ledger's live frames ride the fourth family
 	// (TestStream_InterruptFramesReachOnlyConversationReaders).
-	if len(streamFamilies) != 4 {
-		t.Errorf("streamFamilies has %d entries, want 4; widening it is a privacy decision — update this test deliberately", len(streamFamilies))
+	// The fifth (#3975 provider token frames) is audience-scoped to the
+	// invoking user and never names the whole project
+	// (TestStream_ProviderTokensReachOnlyTheInvokingUser).
+	if len(streamFamilies) != 5 {
+		t.Errorf("streamFamilies has %d entries, want 5; widening it is a privacy decision — update this test deliberately", len(streamFamilies))
 	}
 	for _, f := range streamFamilies {
-		scoped := slices.Contains(f.eventTypes, WorkspaceHandoffEventType) || slices.Contains(f.eventTypes, ConversationActivityEventType)
+		scoped := slices.Contains(f.eventTypes, WorkspaceHandoffEventType) || slices.Contains(f.eventTypes, ConversationActivityEventType) ||
+			slices.Contains(f.eventTypes, ProviderTokenEventType)
 		if f.audience != scoped {
 			t.Errorf("family %v audience scoping = %v", f.eventTypes, f.audience)
 		}
@@ -283,6 +287,11 @@ func TestForwardedIsExactlyPresenceAndSoftAlert(t *testing.T) {
 		{"project:7:events", "agent_hitl_resolved", false},
 		{"project:7:events", "agent_fanout_wake_admitted", false},
 		{"project:8:conversations", "agent_hitl_resolved", false},
+		{"project:7:provider_tokens", "provider_token", true},
+		{"project:7:provider_tokens", "provider_token_end", true},
+		{"project:7:conversations", "provider_token", false},
+		{"project:7:provider_tokens", "conversation_activity", false},
+		{"project:8:provider_tokens", "provider_token", false},
 	} {
 		if got := ForwardedOn("7", c.channel, c.eventType); got != c.want {
 			t.Errorf("ForwardedOn(7, %q, %q) = %v, want %v", c.channel, c.eventType, got, c.want)
@@ -310,8 +319,10 @@ func TestStream_ReturnsWhenSourceChannelCloses(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Stream did not return when source channel closed")
 	}
-	if src.cancelled() != 3 {
-		t.Errorf("cancel funcs called %d times, want 3", src.cancelled())
+	// One per family that needs no extra permission: the gateway's events,
+	// presence, workspace handoff and provider tokens (#3975).
+	if src.cancelled() != 4 {
+		t.Errorf("cancel funcs called %d times, want 4", src.cancelled())
 	}
 }
 
@@ -772,5 +783,61 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 	}
 	if body := stream(&auth.User{ID: "8", UserID: "8"}, "project:7:workspace"); strings.Contains(body, "agent_") {
 		t.Fatalf("the workspace handoff family relayed an interrupt frame: %q", body)
+	}
+}
+
+// Issue #3975: a provider invocation's answer frames reach the ONE user who
+// invoked it, on every project viewer's stream. Another viewer, a caller
+// with no user and a token without an owner get none, and the audience never
+// leaves the server.
+func TestStream_ProviderTokensReachOnlyTheInvokingUser(t *testing.T) {
+	stream := func(user *auth.User) string {
+		t.Helper()
+		src := newFakeSource()
+		h := NewHandlerFromSource(src)
+		ctx, cancel := context.WithCancel(context.Background())
+		if user != nil {
+			ctx = auth.ContextWithUser(ctx, *user)
+		}
+		rec := httptest.NewRecorder()
+		done := make(chan struct{})
+		go func() {
+			h.Stream(rec, newRequestWithProjectID(ctx, "7"))
+			close(done)
+		}()
+		for _, frame := range []natsbus.Event{
+			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_a","seq":0,"text":"Refunds ","audience":[11]}`)},
+			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_b","seq":0,"text":"secret","audience":[12]}`)},
+			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_c","seq":0,"text":"nobody"}`)},
+			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_d","seq":0,"text":"everyone","audience_project":true}`)},
+			{Type: ProviderTokenEndEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_a","seq":1,"status":"Completed","complete":true,"tokens_in":30,"tokens_out":6,"duration_ms":900,"audience":[11]}`)},
+			{Type: ConversationActivityEventType, Payload: json.RawMessage(`{"conversation_id":1,"audience":[11]}`)},
+		} {
+			src.stream("project:7:provider_tokens") <- frame
+		}
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+		<-done
+		return rec.Body.String()
+	}
+	invoker := stream(&auth.User{ID: "11", UserID: "11"})
+	for _, want := range []string{"event: provider_token\n", `"text":"Refunds "`, "event: provider_token_end", `"tokens_out":6`} {
+		if !strings.Contains(invoker, want) {
+			t.Fatalf("the invoking user lacks %q: %q", want, invoker)
+		}
+	}
+	for _, leaked := range []string{"secret", "nobody", "everyone", "conversation_activity", "audience"} {
+		if strings.Contains(invoker, leaked) {
+			t.Fatalf("the invoking user's stream carries %q: %q", leaked, invoker)
+		}
+	}
+	for name, user := range map[string]*auth.User{
+		"another viewer":    {ID: "13", UserID: "13"},
+		"no user":           nil,
+		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
+	} {
+		if body := stream(user); strings.Contains(body, "provider_token") {
+			t.Fatalf("%s got a provider token frame: %q", name, body)
+		}
 	}
 }

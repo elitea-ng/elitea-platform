@@ -9,7 +9,8 @@
 // merge, composition and upload; the sidecar runs one tool at a time:
 //
 //	Invoke(invocation_id, tool, arguments_json)
-//	  → stream: thinking and token events interleaved, then result | error
+//	  → stream: thinking and token events interleaved, at most one usage,
+//	    then result | error
 //	Stop(invocation_id)  requests a cooperative stop
 //	Health()             status, runner, active, tools
 //
@@ -205,6 +206,11 @@ func (c *Client) Invoke(ctx context.Context, tool string, arguments map[string]a
 			if err := tc.Token(ctx, next.Token); err != nil {
 				return nil, err
 			}
+		case *enginev1.InvokeEvent_Usage:
+			// What the answer cost (issue #3975): to a token stream only.
+			tc.Usage(spi.TokenUsage{
+				TokensIn: next.Usage.GetTokensIn(), TokensOut: next.Usage.GetTokensOut(), DurationMS: next.Usage.GetDurationMs(),
+			})
 		case *enginev1.InvokeEvent_Error:
 			failure := fmt.Errorf("%s", next.Error.GetMessage())
 			if next.Error.GetErrorType() == "KeyError" && strings.HasPrefix(next.Error.GetMessage(), "Unknown tool:") {

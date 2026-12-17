@@ -19,7 +19,8 @@
 //
 // FLOW. The host runs one tool per Invoke and reads its stream: progress
 // (`thinking`) and answer fragments (`token`) interleaved IN THE ORDER THE
-// TOOL PRODUCED THEM, then exactly one `result` or `error`. A stream the host
+// TOOL PRODUCED THEM, at most one `usage` once the answer is complete (issue
+// #3975), then exactly one `result` or `error`. A stream the host
 // drops before its end is a stop: nothing will read the result. Stop is the
 // explicit, cooperative one the host sends when the invocation is cancelled.
 
@@ -110,6 +111,7 @@ type InvokeEvent struct {
 	//	*InvokeEvent_Token
 	//	*InvokeEvent_ResultJson
 	//	*InvokeEvent_Error
+	//	*InvokeEvent_Usage
 	Event         isInvokeEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -188,6 +190,15 @@ func (x *InvokeEvent) GetError() *EngineError {
 	return nil
 }
 
+func (x *InvokeEvent) GetUsage() *TokenUsage {
+	if x != nil {
+		if x, ok := x.Event.(*InvokeEvent_Usage); ok {
+			return x.Usage
+		}
+	}
+	return nil
+}
+
 type isInvokeEvent_Event interface {
 	isInvokeEvent_Event()
 }
@@ -213,6 +224,14 @@ type InvokeEvent_Error struct {
 	Error *EngineError `protobuf:"bytes,4,opt,name=error,proto3,oneof"`
 }
 
+type InvokeEvent_Usage struct {
+	// What the answer cost, sent once after its last `token` and before the
+	// `result` (issue #3975: the live answer stream's `llm_end`). Optional:
+	// a tool that streams no answer sends none, and an older engine sends
+	// none at all.
+	Usage *TokenUsage `protobuf:"bytes,5,opt,name=usage,proto3,oneof"`
+}
+
 func (*InvokeEvent_Thinking) isInvokeEvent_Event() {}
 
 func (*InvokeEvent_Token) isInvokeEvent_Event() {}
@@ -220,6 +239,70 @@ func (*InvokeEvent_Token) isInvokeEvent_Event() {}
 func (*InvokeEvent_ResultJson) isInvokeEvent_Event() {}
 
 func (*InvokeEvent_Error) isInvokeEvent_Event() {}
+
+func (*InvokeEvent_Usage) isInvokeEvent_Event() {}
+
+// TokenUsage is what one answer cost: the model's tokens, summed over every
+// model call the tool made for it, and the tool's wall time.
+type TokenUsage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TokensIn      int64                  `protobuf:"varint,1,opt,name=tokens_in,json=tokensIn,proto3" json:"tokens_in,omitempty"`
+	TokensOut     int64                  `protobuf:"varint,2,opt,name=tokens_out,json=tokensOut,proto3" json:"tokens_out,omitempty"`
+	DurationMs    int64                  `protobuf:"varint,3,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenUsage) Reset() {
+	*x = TokenUsage{}
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenUsage) ProtoMessage() {}
+
+func (x *TokenUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenUsage.ProtoReflect.Descriptor instead.
+func (*TokenUsage) Descriptor() ([]byte, []int) {
+	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *TokenUsage) GetTokensIn() int64 {
+	if x != nil {
+		return x.TokensIn
+	}
+	return 0
+}
+
+func (x *TokenUsage) GetTokensOut() int64 {
+	if x != nil {
+		return x.TokensOut
+	}
+	return 0
+}
+
+func (x *TokenUsage) GetDurationMs() int64 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
 
 // EngineError is a tool's failure, in the legacy vocabulary the host's
 // classifier reads.
@@ -239,7 +322,7 @@ type EngineError struct {
 
 func (x *EngineError) Reset() {
 	*x = EngineError{}
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[2]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -251,7 +334,7 @@ func (x *EngineError) String() string {
 func (*EngineError) ProtoMessage() {}
 
 func (x *EngineError) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[2]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -264,7 +347,7 @@ func (x *EngineError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EngineError.ProtoReflect.Descriptor instead.
 func (*EngineError) Descriptor() ([]byte, []int) {
-	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{2}
+	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *EngineError) GetMessage() string {
@@ -304,7 +387,7 @@ type StopRequest struct {
 
 func (x *StopRequest) Reset() {
 	*x = StopRequest{}
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[3]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -316,7 +399,7 @@ func (x *StopRequest) String() string {
 func (*StopRequest) ProtoMessage() {}
 
 func (x *StopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[3]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -329,7 +412,7 @@ func (x *StopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopRequest.ProtoReflect.Descriptor instead.
 func (*StopRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{3}
+	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *StopRequest) GetInvocationId() string {
@@ -349,7 +432,7 @@ type StopResponse struct {
 
 func (x *StopResponse) Reset() {
 	*x = StopResponse{}
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[4]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +444,7 @@ func (x *StopResponse) String() string {
 func (*StopResponse) ProtoMessage() {}
 
 func (x *StopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[4]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,7 +457,7 @@ func (x *StopResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopResponse.ProtoReflect.Descriptor instead.
 func (*StopResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{4}
+	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *StopResponse) GetStopped() bool {
@@ -392,7 +475,7 @@ type HealthRequest struct {
 
 func (x *HealthRequest) Reset() {
 	*x = HealthRequest{}
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[5]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -404,7 +487,7 @@ func (x *HealthRequest) String() string {
 func (*HealthRequest) ProtoMessage() {}
 
 func (x *HealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[5]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,7 +500,7 @@ func (x *HealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthRequest.ProtoReflect.Descriptor instead.
 func (*HealthRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{5}
+	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{6}
 }
 
 type HealthResponse struct {
@@ -436,7 +519,7 @@ type HealthResponse struct {
 
 func (x *HealthResponse) Reset() {
 	*x = HealthResponse{}
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[6]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -448,7 +531,7 @@ func (x *HealthResponse) String() string {
 func (*HealthResponse) ProtoMessage() {}
 
 func (x *HealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_engine_v1_engine_proto_msgTypes[6]
+	mi := &file_elitea_engine_v1_engine_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -461,7 +544,7 @@ func (x *HealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse.ProtoReflect.Descriptor instead.
 func (*HealthResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{6}
+	return file_elitea_engine_v1_engine_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *HealthResponse) GetStatus() string {
@@ -500,14 +583,22 @@ const file_elitea_engine_v1_engine_proto_rawDesc = "" +
 	"\rInvokeRequest\x12#\n" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12%\n" +
-	"\x0earguments_json\x18\x03 \x01(\fR\rargumentsJson\"\xa6\x01\n" +
+	"\x0earguments_json\x18\x03 \x01(\fR\rargumentsJson\"\xdc\x01\n" +
 	"\vInvokeEvent\x12\x1c\n" +
 	"\bthinking\x18\x01 \x01(\tH\x00R\bthinking\x12\x16\n" +
 	"\x05token\x18\x02 \x01(\tH\x00R\x05token\x12!\n" +
 	"\vresult_json\x18\x03 \x01(\fH\x00R\n" +
 	"resultJson\x125\n" +
-	"\x05error\x18\x04 \x01(\v2\x1d.elitea.engine.v1.EngineErrorH\x00R\x05errorB\a\n" +
-	"\x05event\"\x81\x01\n" +
+	"\x05error\x18\x04 \x01(\v2\x1d.elitea.engine.v1.EngineErrorH\x00R\x05error\x124\n" +
+	"\x05usage\x18\x05 \x01(\v2\x1c.elitea.engine.v1.TokenUsageH\x00R\x05usageB\a\n" +
+	"\x05event\"i\n" +
+	"\n" +
+	"TokenUsage\x12\x1b\n" +
+	"\ttokens_in\x18\x01 \x01(\x03R\btokensIn\x12\x1d\n" +
+	"\n" +
+	"tokens_out\x18\x02 \x01(\x03R\ttokensOut\x12\x1f\n" +
+	"\vduration_ms\x18\x03 \x01(\x03R\n" +
+	"durationMs\"\x81\x01\n" +
 	"\vEngineError\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\x12\x1d\n" +
 	"\n" +
@@ -541,29 +632,31 @@ func file_elitea_engine_v1_engine_proto_rawDescGZIP() []byte {
 	return file_elitea_engine_v1_engine_proto_rawDescData
 }
 
-var file_elitea_engine_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_elitea_engine_v1_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_elitea_engine_v1_engine_proto_goTypes = []any{
 	(*InvokeRequest)(nil),  // 0: elitea.engine.v1.InvokeRequest
 	(*InvokeEvent)(nil),    // 1: elitea.engine.v1.InvokeEvent
-	(*EngineError)(nil),    // 2: elitea.engine.v1.EngineError
-	(*StopRequest)(nil),    // 3: elitea.engine.v1.StopRequest
-	(*StopResponse)(nil),   // 4: elitea.engine.v1.StopResponse
-	(*HealthRequest)(nil),  // 5: elitea.engine.v1.HealthRequest
-	(*HealthResponse)(nil), // 6: elitea.engine.v1.HealthResponse
+	(*TokenUsage)(nil),     // 2: elitea.engine.v1.TokenUsage
+	(*EngineError)(nil),    // 3: elitea.engine.v1.EngineError
+	(*StopRequest)(nil),    // 4: elitea.engine.v1.StopRequest
+	(*StopResponse)(nil),   // 5: elitea.engine.v1.StopResponse
+	(*HealthRequest)(nil),  // 6: elitea.engine.v1.HealthRequest
+	(*HealthResponse)(nil), // 7: elitea.engine.v1.HealthResponse
 }
 var file_elitea_engine_v1_engine_proto_depIdxs = []int32{
-	2, // 0: elitea.engine.v1.InvokeEvent.error:type_name -> elitea.engine.v1.EngineError
-	0, // 1: elitea.engine.v1.EngineService.Invoke:input_type -> elitea.engine.v1.InvokeRequest
-	3, // 2: elitea.engine.v1.EngineService.Stop:input_type -> elitea.engine.v1.StopRequest
-	5, // 3: elitea.engine.v1.EngineService.Health:input_type -> elitea.engine.v1.HealthRequest
-	1, // 4: elitea.engine.v1.EngineService.Invoke:output_type -> elitea.engine.v1.InvokeEvent
-	4, // 5: elitea.engine.v1.EngineService.Stop:output_type -> elitea.engine.v1.StopResponse
-	6, // 6: elitea.engine.v1.EngineService.Health:output_type -> elitea.engine.v1.HealthResponse
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	3, // 0: elitea.engine.v1.InvokeEvent.error:type_name -> elitea.engine.v1.EngineError
+	2, // 1: elitea.engine.v1.InvokeEvent.usage:type_name -> elitea.engine.v1.TokenUsage
+	0, // 2: elitea.engine.v1.EngineService.Invoke:input_type -> elitea.engine.v1.InvokeRequest
+	4, // 3: elitea.engine.v1.EngineService.Stop:input_type -> elitea.engine.v1.StopRequest
+	6, // 4: elitea.engine.v1.EngineService.Health:input_type -> elitea.engine.v1.HealthRequest
+	1, // 5: elitea.engine.v1.EngineService.Invoke:output_type -> elitea.engine.v1.InvokeEvent
+	5, // 6: elitea.engine.v1.EngineService.Stop:output_type -> elitea.engine.v1.StopResponse
+	7, // 7: elitea.engine.v1.EngineService.Health:output_type -> elitea.engine.v1.HealthResponse
+	5, // [5:8] is the sub-list for method output_type
+	2, // [2:5] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_elitea_engine_v1_engine_proto_init() }
@@ -576,6 +669,7 @@ func file_elitea_engine_v1_engine_proto_init() {
 		(*InvokeEvent_Token)(nil),
 		(*InvokeEvent_ResultJson)(nil),
 		(*InvokeEvent_Error)(nil),
+		(*InvokeEvent_Usage)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -583,7 +677,7 @@ func file_elitea_engine_v1_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_engine_v1_engine_proto_rawDesc), len(file_elitea_engine_v1_engine_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

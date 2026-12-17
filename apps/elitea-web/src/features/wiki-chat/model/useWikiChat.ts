@@ -12,17 +12,25 @@
  * is read-once, so two pollers each consume events the other never sees and the
  * visible symptom is a thinking log missing half its cards.
  *
+ * THE ANSWER ALSO ARRIVES AS IT IS WRITTEN (#3975). With `streamProjectId`
+ * the hook follows the run's token stream on the project event stream while a
+ * turn is in flight. The poll's `llm_chunk` events carry the same fragments,
+ * so both go through one merge (`createAnswerMerge`): the reducer is handed
+ * only what the longer copy adds, and a lost stream falls back to the poll
+ * with nothing lost or doubled. The terminal frame replaces the streamed text
+ * as it always did.
+ *
  * EVERY DOOR TO THE WORLD IS INJECTED — invoke, poll, the clock, the id
  * generator and the storage. Not for purity: it is what makes "the request
  * failed before it started" a test instead of a network fixture.
  */
 import { useCallback, useRef, useState } from 'react';
 
-import { useInvocationPoll } from '@/entities/provider-run';
+import { createAnswerMerge, useInvocationPoll, useProviderTokenStream } from '@/entities/provider-run';
 import { framesFromChatPoll, type ChatInvocationPoll } from '../lib/framesFromChatPoll';
 import { reduceChatFrames } from './reducer';
 import { capabilityOnOpen, chatHistory, failTurn, openTurn, rewindToLastQuestion, toolNameFor } from './turn';
-import { initialChatState, type ChatCapability, type ChatMessage, type ChatState } from './types';
+import { ChatFrameType, initialChatState, type ChatCapability, type ChatFrame, type ChatMessage, type ChatState } from './types';
 
 
 /** What the caller must supply to start one request. */
@@ -54,6 +62,11 @@ export interface WikiChatOptions {
   /** A fresh identifier. Injected so a test can make ids predictable. */
   readonly newId: () => string;
   readonly intervalMs?: number;
+  /**
+   * The project the wiki's runs are in: the hook then follows each answer as
+   * it is written (#3975). Absent: the poll alone carries it.
+   */
+  readonly streamProjectId?: string | number | undefined;
 }
 
 /**
@@ -117,6 +130,21 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
   stateRef.current = state;
 
   const [invocationId, setInvocationId] = useState<string | null>(null);
+  // One merge per turn: the stream's copy of the answer and the poll's.
+  const mergeRef = useRef(createAnswerMerge());
+
+  const reduce = useCallback((frames: readonly ChatFrame[]) => {
+    if (frames.length === 0) return;
+    setState((previous) => {
+      const { state: next, effects } = reduceChatFrames(previous, [...frames]);
+      for (const effect of effects) {
+        if (effect.kind === 'persistCapability') {
+          optionsRef.current.storage.saveCapability(effect.capability);
+        }
+      }
+      return next;
+    });
+  }, []);
 
   // NOTHING PERSISTS THE TRANSCRIPT HERE any more. A `useEffect` used to
   // write every message change to `localStorage`; the server now writes both
@@ -143,6 +171,7 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
       { ...current, messages: from },
       { question: trimmed, capability, blockId, streamId, messageId },
     );
+    mergeRef.current = createAnswerMerge();
     setState(opened);
 
     void invoke({ toolName: toolNameFor(capability), question: trimmed, history, capability, streamId, messageId })
@@ -198,19 +227,25 @@ export function useWikiChat(options: WikiChatOptions): WikiChatController {
   useInvocationPoll(invocationId, {
     poll: (id) => optionsRef.current.poll(id),
     onPoll: (poll, id) => {
-      const frames = framesFromChatPoll(poll, { streamId: stateRef.current.streamId ?? id });
-      if (frames.length === 0) return;
-      setState((previous) => {
-        const { state: next, effects } = reduceChatFrames(previous, frames);
-        for (const effect of effects) {
-          if (effect.kind === 'persistCapability') {
-            optionsRef.current.storage.saveCapability(effect.capability);
-          }
-        }
-        return next;
+      // An answer fragment the stream already showed adds nothing.
+      const frames = framesFromChatPoll(poll, { streamId: stateRef.current.streamId ?? id }).flatMap((frame) => {
+        if (frame.type !== ChatFrameType.AgentLlmChunk) return [frame];
+        const added = mergeRef.current.fromPoll(typeof frame.content === 'string' ? frame.content : '');
+        return added === '' ? [] : [{ ...frame, content: added }];
       });
+      reduce(frames);
     },
     intervalMs: options.intervalMs,
+  });
+
+  useProviderTokenStream(options.streamProjectId, state.isLoading, invocationId, {
+    onToken: (seq, text) => {
+      const current = stateRef.current;
+      if (!current.isLoading) return;
+      const added = mergeRef.current.fromStream(seq, text);
+      if (added === '') return;
+      reduce([{ type: ChatFrameType.AgentLlmChunk, content: added, response_metadata: { stream_id: current.streamId ?? '' } }]);
+    },
   });
 
   return { state, send, regenerate, clear, hydrate, setMode, restoreCapability };

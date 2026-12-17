@@ -300,7 +300,10 @@ type InvokeRequest struct {
 	// The request body: a JSON object (configuration + parameters).
 	RequestJson []byte `protobuf:"bytes,3,opt,name=request_json,json=requestJson,proto3" json:"request_json,omitempty"`
 	// Stream the invocation to its end rather than only its acceptance.
-	Follow        bool `protobuf:"varint,4,opt,name=follow,proto3" json:"follow,omitempty"`
+	Follow bool `protobuf:"varint,4,opt,name=follow,proto3" json:"follow,omitempty"`
+	// Keep the stream open for the answer's fragments (see Invoke). Ignored
+	// when `follow` is set.
+	StreamTokens  bool `protobuf:"varint,5,opt,name=stream_tokens,json=streamTokens,proto3" json:"stream_tokens,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -363,6 +366,13 @@ func (x *InvokeRequest) GetFollow() bool {
 	return false
 }
 
+func (x *InvokeRequest) GetStreamTokens() bool {
+	if x != nil {
+		return x.StreamTokens
+	}
+	return false
+}
+
 type InvokeEvent struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	InvocationId string                 `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"`
@@ -371,7 +381,12 @@ type InvokeEvent struct {
 	// The body as JSON: the acceptance first, then poll bodies.
 	BodyJson []byte `protobuf:"bytes,3,opt,name=body_json,json=bodyJson,proto3" json:"body_json,omitempty"`
 	// True on the last event of a followed invocation.
-	Terminal      bool `protobuf:"varint,4,opt,name=terminal,proto3" json:"terminal,omitempty"`
+	Terminal bool `protobuf:"varint,4,opt,name=terminal,proto3" json:"terminal,omitempty"`
+	// One fragment of the answer, on a token stream (InvokeRequest
+	// stream_tokens). Fragments join in order with no separator.
+	Token *TokenDelta `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
+	// What the answer cost, once, on a token stream.
+	Usage         *TokenUsage `protobuf:"bytes,6,opt,name=usage,proto3" json:"usage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -434,6 +449,127 @@ func (x *InvokeEvent) GetTerminal() bool {
 	return false
 }
 
+func (x *InvokeEvent) GetToken() *TokenDelta {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+func (x *InvokeEvent) GetUsage() *TokenUsage {
+	if x != nil {
+		return x.Usage
+	}
+	return nil
+}
+
+// TokenDelta is one fragment of an invocation's answer.
+type TokenDelta struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenDelta) Reset() {
+	*x = TokenDelta{}
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenDelta) ProtoMessage() {}
+
+func (x *TokenDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenDelta.ProtoReflect.Descriptor instead.
+func (*TokenDelta) Descriptor() ([]byte, []int) {
+	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *TokenDelta) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+// TokenUsage is what one answer cost: the model's tokens and the tool's wall
+// time (elitea.engine.v1.TokenUsage, as the engine reported it).
+type TokenUsage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TokensIn      int64                  `protobuf:"varint,1,opt,name=tokens_in,json=tokensIn,proto3" json:"tokens_in,omitempty"`
+	TokensOut     int64                  `protobuf:"varint,2,opt,name=tokens_out,json=tokensOut,proto3" json:"tokens_out,omitempty"`
+	DurationMs    int64                  `protobuf:"varint,3,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenUsage) Reset() {
+	*x = TokenUsage{}
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenUsage) ProtoMessage() {}
+
+func (x *TokenUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenUsage.ProtoReflect.Descriptor instead.
+func (*TokenUsage) Descriptor() ([]byte, []int) {
+	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TokenUsage) GetTokensIn() int64 {
+	if x != nil {
+		return x.TokensIn
+	}
+	return 0
+}
+
+func (x *TokenUsage) GetTokensOut() int64 {
+	if x != nil {
+		return x.TokensOut
+	}
+	return 0
+}
+
+func (x *TokenUsage) GetDurationMs() int64 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
 type GetInvocationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Toolkit       string                 `protobuf:"bytes,1,opt,name=toolkit,proto3" json:"toolkit,omitempty"`
@@ -445,7 +581,7 @@ type GetInvocationRequest struct {
 
 func (x *GetInvocationRequest) Reset() {
 	*x = GetInvocationRequest{}
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[8]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -457,7 +593,7 @@ func (x *GetInvocationRequest) String() string {
 func (*GetInvocationRequest) ProtoMessage() {}
 
 func (x *GetInvocationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[8]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -470,7 +606,7 @@ func (x *GetInvocationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInvocationRequest.ProtoReflect.Descriptor instead.
 func (*GetInvocationRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{8}
+	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetInvocationRequest) GetToolkit() string {
@@ -506,7 +642,7 @@ type GetInvocationResponse struct {
 
 func (x *GetInvocationResponse) Reset() {
 	*x = GetInvocationResponse{}
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[9]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +654,7 @@ func (x *GetInvocationResponse) String() string {
 func (*GetInvocationResponse) ProtoMessage() {}
 
 func (x *GetInvocationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[9]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +667,7 @@ func (x *GetInvocationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInvocationResponse.ProtoReflect.Descriptor instead.
 func (*GetInvocationResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{9}
+	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetInvocationResponse) GetBodyJson() []byte {
@@ -559,7 +695,7 @@ type CancelRequest struct {
 
 func (x *CancelRequest) Reset() {
 	*x = CancelRequest{}
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[10]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -571,7 +707,7 @@ func (x *CancelRequest) String() string {
 func (*CancelRequest) ProtoMessage() {}
 
 func (x *CancelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[10]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -584,7 +720,7 @@ func (x *CancelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequest.ProtoReflect.Descriptor instead.
 func (*CancelRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{10}
+	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CancelRequest) GetToolkit() string {
@@ -616,7 +752,7 @@ type CancelResponse struct {
 
 func (x *CancelResponse) Reset() {
 	*x = CancelResponse{}
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[11]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -628,7 +764,7 @@ func (x *CancelResponse) String() string {
 func (*CancelResponse) ProtoMessage() {}
 
 func (x *CancelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[11]
+	mi := &file_elitea_subapp_v1_provider_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -641,7 +777,7 @@ func (x *CancelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelResponse.ProtoReflect.Descriptor instead.
 func (*CancelResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{11}
+	return file_elitea_subapp_v1_provider_proto_rawDescGZIP(), []int{13}
 }
 
 var File_elitea_subapp_v1_provider_proto protoreflect.FileDescriptor
@@ -665,17 +801,30 @@ const file_elitea_subapp_v1_provider_proto_rawDesc = "" +
 	"\fSlotsRequest\".\n" +
 	"\rSlotsResponse\x12\x1d\n" +
 	"\n" +
-	"slots_json\x18\x01 \x01(\fR\tslotsJson\"x\n" +
+	"slots_json\x18\x01 \x01(\fR\tslotsJson\"\x9d\x01\n" +
 	"\rInvokeRequest\x12\x18\n" +
 	"\atoolkit\x18\x01 \x01(\tR\atoolkit\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12!\n" +
 	"\frequest_json\x18\x03 \x01(\fR\vrequestJson\x12\x16\n" +
-	"\x06follow\x18\x04 \x01(\bR\x06follow\"\x83\x01\n" +
+	"\x06follow\x18\x04 \x01(\bR\x06follow\x12#\n" +
+	"\rstream_tokens\x18\x05 \x01(\bR\fstreamTokens\"\xeb\x01\n" +
 	"\vInvokeEvent\x12#\n" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1b\n" +
 	"\tbody_json\x18\x03 \x01(\fR\bbodyJson\x12\x1a\n" +
-	"\bterminal\x18\x04 \x01(\bR\bterminal\"i\n" +
+	"\bterminal\x18\x04 \x01(\bR\bterminal\x122\n" +
+	"\x05token\x18\x05 \x01(\v2\x1c.elitea.subapp.v1.TokenDeltaR\x05token\x122\n" +
+	"\x05usage\x18\x06 \x01(\v2\x1c.elitea.subapp.v1.TokenUsageR\x05usage\" \n" +
+	"\n" +
+	"TokenDelta\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"i\n" +
+	"\n" +
+	"TokenUsage\x12\x1b\n" +
+	"\ttokens_in\x18\x01 \x01(\x03R\btokensIn\x12\x1d\n" +
+	"\n" +
+	"tokens_out\x18\x02 \x01(\x03R\ttokensOut\x12\x1f\n" +
+	"\vduration_ms\x18\x03 \x01(\x03R\n" +
+	"durationMs\"i\n" +
 	"\x14GetInvocationRequest\x12\x18\n" +
 	"\atoolkit\x18\x01 \x01(\tR\atoolkit\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12#\n" +
@@ -708,7 +857,7 @@ func file_elitea_subapp_v1_provider_proto_rawDescGZIP() []byte {
 	return file_elitea_subapp_v1_provider_proto_rawDescData
 }
 
-var file_elitea_subapp_v1_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_elitea_subapp_v1_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_elitea_subapp_v1_provider_proto_goTypes = []any{
 	(*DescribeRequest)(nil),       // 0: elitea.subapp.v1.DescribeRequest
 	(*DescribeResponse)(nil),      // 1: elitea.subapp.v1.DescribeResponse
@@ -718,31 +867,35 @@ var file_elitea_subapp_v1_provider_proto_goTypes = []any{
 	(*SlotsResponse)(nil),         // 5: elitea.subapp.v1.SlotsResponse
 	(*InvokeRequest)(nil),         // 6: elitea.subapp.v1.InvokeRequest
 	(*InvokeEvent)(nil),           // 7: elitea.subapp.v1.InvokeEvent
-	(*GetInvocationRequest)(nil),  // 8: elitea.subapp.v1.GetInvocationRequest
-	(*GetInvocationResponse)(nil), // 9: elitea.subapp.v1.GetInvocationResponse
-	(*CancelRequest)(nil),         // 10: elitea.subapp.v1.CancelRequest
-	(*CancelResponse)(nil),        // 11: elitea.subapp.v1.CancelResponse
-	nil,                           // 12: elitea.subapp.v1.HealthResponse.ChecksEntry
+	(*TokenDelta)(nil),            // 8: elitea.subapp.v1.TokenDelta
+	(*TokenUsage)(nil),            // 9: elitea.subapp.v1.TokenUsage
+	(*GetInvocationRequest)(nil),  // 10: elitea.subapp.v1.GetInvocationRequest
+	(*GetInvocationResponse)(nil), // 11: elitea.subapp.v1.GetInvocationResponse
+	(*CancelRequest)(nil),         // 12: elitea.subapp.v1.CancelRequest
+	(*CancelResponse)(nil),        // 13: elitea.subapp.v1.CancelResponse
+	nil,                           // 14: elitea.subapp.v1.HealthResponse.ChecksEntry
 }
 var file_elitea_subapp_v1_provider_proto_depIdxs = []int32{
-	12, // 0: elitea.subapp.v1.HealthResponse.checks:type_name -> elitea.subapp.v1.HealthResponse.ChecksEntry
-	0,  // 1: elitea.subapp.v1.ProviderService.Describe:input_type -> elitea.subapp.v1.DescribeRequest
-	2,  // 2: elitea.subapp.v1.ProviderService.Health:input_type -> elitea.subapp.v1.HealthRequest
-	4,  // 3: elitea.subapp.v1.ProviderService.Slots:input_type -> elitea.subapp.v1.SlotsRequest
-	6,  // 4: elitea.subapp.v1.ProviderService.Invoke:input_type -> elitea.subapp.v1.InvokeRequest
-	8,  // 5: elitea.subapp.v1.ProviderService.GetInvocation:input_type -> elitea.subapp.v1.GetInvocationRequest
-	10, // 6: elitea.subapp.v1.ProviderService.Cancel:input_type -> elitea.subapp.v1.CancelRequest
-	1,  // 7: elitea.subapp.v1.ProviderService.Describe:output_type -> elitea.subapp.v1.DescribeResponse
-	3,  // 8: elitea.subapp.v1.ProviderService.Health:output_type -> elitea.subapp.v1.HealthResponse
-	5,  // 9: elitea.subapp.v1.ProviderService.Slots:output_type -> elitea.subapp.v1.SlotsResponse
-	7,  // 10: elitea.subapp.v1.ProviderService.Invoke:output_type -> elitea.subapp.v1.InvokeEvent
-	9,  // 11: elitea.subapp.v1.ProviderService.GetInvocation:output_type -> elitea.subapp.v1.GetInvocationResponse
-	11, // 12: elitea.subapp.v1.ProviderService.Cancel:output_type -> elitea.subapp.v1.CancelResponse
-	7,  // [7:13] is the sub-list for method output_type
-	1,  // [1:7] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	14, // 0: elitea.subapp.v1.HealthResponse.checks:type_name -> elitea.subapp.v1.HealthResponse.ChecksEntry
+	8,  // 1: elitea.subapp.v1.InvokeEvent.token:type_name -> elitea.subapp.v1.TokenDelta
+	9,  // 2: elitea.subapp.v1.InvokeEvent.usage:type_name -> elitea.subapp.v1.TokenUsage
+	0,  // 3: elitea.subapp.v1.ProviderService.Describe:input_type -> elitea.subapp.v1.DescribeRequest
+	2,  // 4: elitea.subapp.v1.ProviderService.Health:input_type -> elitea.subapp.v1.HealthRequest
+	4,  // 5: elitea.subapp.v1.ProviderService.Slots:input_type -> elitea.subapp.v1.SlotsRequest
+	6,  // 6: elitea.subapp.v1.ProviderService.Invoke:input_type -> elitea.subapp.v1.InvokeRequest
+	10, // 7: elitea.subapp.v1.ProviderService.GetInvocation:input_type -> elitea.subapp.v1.GetInvocationRequest
+	12, // 8: elitea.subapp.v1.ProviderService.Cancel:input_type -> elitea.subapp.v1.CancelRequest
+	1,  // 9: elitea.subapp.v1.ProviderService.Describe:output_type -> elitea.subapp.v1.DescribeResponse
+	3,  // 10: elitea.subapp.v1.ProviderService.Health:output_type -> elitea.subapp.v1.HealthResponse
+	5,  // 11: elitea.subapp.v1.ProviderService.Slots:output_type -> elitea.subapp.v1.SlotsResponse
+	7,  // 12: elitea.subapp.v1.ProviderService.Invoke:output_type -> elitea.subapp.v1.InvokeEvent
+	11, // 13: elitea.subapp.v1.ProviderService.GetInvocation:output_type -> elitea.subapp.v1.GetInvocationResponse
+	13, // 14: elitea.subapp.v1.ProviderService.Cancel:output_type -> elitea.subapp.v1.CancelResponse
+	9,  // [9:15] is the sub-list for method output_type
+	3,  // [3:9] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_elitea_subapp_v1_provider_proto_init() }
@@ -756,7 +909,7 @@ func file_elitea_subapp_v1_provider_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_subapp_v1_provider_proto_rawDesc), len(file_elitea_subapp_v1_provider_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

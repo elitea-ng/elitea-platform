@@ -175,7 +175,13 @@ func (p *providerService) Invoke(request *subappv1.InvokeRequest, stream grpc.Se
 	if err := json.Unmarshal(raw, &body); err != nil || body == nil {
 		return status.Error(codes.InvalidArgument, "the request body must be a JSON object")
 	}
-	invocation, err := p.server.Accept(ctx, identity, request.GetToolkit(), request.GetTool(), body)
+	// A token stream is asked for at the invoke, so its tap is on the
+	// invocation before the run can write a fragment.
+	var tap *TokenTap
+	if request.GetStreamTokens() && !request.GetFollow() {
+		tap = NewTokenTap(TokenTapCapacity)
+	}
+	invocation, err := p.server.AcceptWithTap(ctx, identity, request.GetToolkit(), request.GetTool(), body, tap)
 	if errors.Is(err, ErrClaimLost) {
 		// Nothing was accepted: this replica does not hold its owner claim
 		// (readiness says so). Unavailable, so the caller may retry it on a
@@ -194,10 +200,57 @@ func (p *providerService) Invoke(request *subappv1.InvokeRequest, stream grpc.Se
 	if err := stream.Send(&subappv1.InvokeEvent{InvocationId: invocation.ID, Status: wireStarted, BodyJson: accepted}); err != nil {
 		return err
 	}
+	if tap != nil {
+		return p.streamTokens(stream, tap, invocation.ID)
+	}
 	if !request.GetFollow() {
 		return nil
 	}
 	return p.follow(stream, request.GetToolkit(), request.GetTool(), invocation.ID)
+}
+
+// streamTokens carries an invocation's answer as it is written (issue
+// #3975): each fragment and the usage in the order the run produced them,
+// then a last event with the final wire status. Nothing is drained from the
+// invocation, so its poll still carries every event. The caller going away
+// ends the stream, not the invocation.
+func (p *providerService) streamTokens(stream grpc.ServerStreamingServer[subappv1.InvokeEvent], tap *TokenTap, id string) error {
+	ctx := stream.Context()
+	send := func(event TapEvent) error {
+		out := &subappv1.InvokeEvent{InvocationId: id, Status: wireInProgress}
+		if event.Usage != nil {
+			out.Usage = &subappv1.TokenUsage{TokensIn: event.Usage.TokensIn, TokensOut: event.Usage.TokensOut, DurationMs: event.Usage.DurationMS}
+		} else {
+			out.Token = &subappv1.TokenDelta{Text: event.Text}
+		}
+		return stream.Send(out)
+	}
+	for {
+		select {
+		case event := <-tap.Events():
+			if err := send(event); err != nil {
+				tap.Detach()
+				return err
+			}
+		case <-tap.Done():
+			// Everything the run offered before it ended is queued: send
+			// the rest, then the end.
+			for drained := false; !drained; {
+				select {
+				case event := <-tap.Events():
+					if err := send(event); err != nil {
+						return err
+					}
+				default:
+					drained = true
+				}
+			}
+			return stream.Send(&subappv1.InvokeEvent{InvocationId: id, Status: tap.Status(), Terminal: true})
+		case <-ctx.Done():
+			tap.Detach()
+			return status.FromContextError(ctx.Err()).Err()
+		}
+	}
 }
 
 // follow streams an invocation's poll bodies until it ends: one whenever it

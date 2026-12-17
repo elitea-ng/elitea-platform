@@ -49,6 +49,7 @@ use crate::llm::{
 use crate::pyjson;
 use crate::runner::{Context, StopSignal};
 use crate::untrusted::{Source, wrap};
+use elitea_engine_core::stream::Usage;
 use serde_json::{Value, json};
 use std::future::Future;
 
@@ -478,9 +479,13 @@ pub async fn run<S: IndexStore, M: Model>(
     embedder: &Embedder,
     context: &Context,
 ) -> Result<Outcome, EngineError> {
+    let started = std::time::Instant::now();
     let stop_signal = context.stop_signal();
     let stop = &stop_signal;
     let mut events = Events::new(context, spec.mode, spec.clock.clone());
+    // What the answer cost: every model call of the run but the summaries'
+    // (the live answer stream's `llm_end`, issue #3975).
+    let mut usage = Usage::default();
     let runner = Runner {
         codebase: Codebase {
             store,
@@ -517,6 +522,10 @@ pub async fn run<S: IndexStore, M: Model>(
             model.call(&chat, streaming, stop, &mut on_text).await?
         };
         context.checkpoint()?;
+        if let Some(spent) = &response.usage {
+            usage.tokens_in += spent.prompt_tokens;
+            usage.tokens_out += spent.completion_tokens;
+        }
         // An id-less call gets the id its announcement will name
         // (`call_{step}`, one step per call), here, once.
         let calls: Vec<Call> = response
@@ -643,6 +652,12 @@ pub async fn run<S: IndexStore, M: Model>(
             ErrorType::Runtime,
             "The model ended the run without an answer.",
         ));
+    }
+    // `ask` streams its answer, so its cost follows the last fragment.
+    // Deep research streams none.
+    if spec.mode == Mode::Ask {
+        usage.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        context.usage(usage);
     }
     Ok(Outcome {
         answer,

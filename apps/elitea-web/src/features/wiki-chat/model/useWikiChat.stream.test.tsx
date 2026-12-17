@@ -1,0 +1,106 @@
+/**
+ * The wiki chat's answer as it is written (issue 3975).
+ *
+ * With a project to follow, the hook takes the run's token stream from the
+ * project event stream WHILE the poll keeps draining the same fragments as
+ * `llm_chunk` events. Both must reach the reducer once: the stream's copy
+ * when it is ahead, the poll's from where the stream stopped.
+ */
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { installTestEventSource, type TestEventSourceRegistry } from '@/shared/api/sse/testing';
+import { resetConfigForTests } from '@/shared/config/get-config';
+
+import type { ChatInvocationPoll } from '../lib/framesFromChatPoll';
+import { useWikiChat, type WikiChatOptions } from './useWikiChat';
+
+const globals = globalThis as unknown as Record<string, unknown>;
+let registry: TestEventSourceRegistry;
+
+beforeEach(() => {
+  registry = installTestEventSource();
+  globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: 'public-1' };
+  resetConfigForTests();
+});
+
+afterEach(() => {
+  registry.restore();
+  delete globals['elitea_ui_config'];
+  resetConfigForTests();
+});
+
+const fragment = (text: string) => ({ data: { message: JSON.stringify({ event: 'llm_chunk', data: { text } }) } });
+const frame = (seq: number, text: string) => JSON.stringify({ invocation_id: 'invocation-1', seq, text });
+
+function harness(polls: ChatInvocationPoll[]): WikiChatOptions {
+  let sequence = 0;
+  return {
+    invoke: () => Promise.resolve('invocation-1'),
+    poll: () => Promise.resolve(polls.shift() ?? { status: 'InProgress' }),
+    storage: { loadCapability: () => null, saveCapability: () => undefined },
+    newId: () => `id-${(sequence += 1)}`,
+    intervalMs: 20,
+    streamProjectId: '7',
+  };
+}
+
+describe('useWikiChat: the token stream (issue 3975)', () => {
+  it('shows the stream, adds nothing twice from the poll, and lets the final answer replace it', async () => {
+    const polls: ChatInvocationPoll[] = [];
+    const { result } = renderHook(() => useWikiChat(harness(polls)));
+    act(() => {
+      result.current.send('where?');
+    });
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(1);
+    });
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+
+    act(() => {
+      registry.emit('provider_token', frame(0, 'The router is '));
+    });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('The router is ');
+    });
+    // The poll's copy of what the stream showed, and one fragment more.
+    polls.push({ status: 'InProgress', custom_events: [fragment('The router is '), fragment('in api/')] });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('The router is in api/');
+    });
+    act(() => {
+      registry.emit('provider_token', frame(1, 'in api/router.go.'));
+    });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('The router is in api/router.go.');
+    });
+
+    polls.push({ status: 'Completed', result: 'The router is in api/router.go.' });
+    await waitFor(() => {
+      expect(result.current.state.isLoading).toBe(false);
+    });
+    expect(result.current.state.streamingText).toBe('');
+    expect(result.current.state.messages.at(-1)).toMatchObject({ role: 'assistant', content: 'The router is in api/router.go.' });
+    // The turn ended: so did its subscription.
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(0);
+    });
+  });
+
+  it('follows nothing without a project, and the poll alone carries the answer', async () => {
+    const polls: ChatInvocationPoll[] = [{ status: 'InProgress', custom_events: [fragment('Polled.')] }];
+    const { streamProjectId: _ignored, ...options } = harness(polls);
+    const { result } = renderHook(() => useWikiChat(options));
+    act(() => {
+      result.current.send('where?');
+    });
+    await waitFor(() => {
+      expect(result.current.state.streamingText).toBe('Polled.');
+    });
+    expect(registry.getSources()).toHaveLength(0);
+    polls.push({ status: 'Completed', result: 'Polled.' });
+    await waitFor(() => {
+      expect(result.current.state.isLoading).toBe(false);
+    });
+  });
+});

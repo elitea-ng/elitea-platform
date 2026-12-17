@@ -18,7 +18,15 @@
  * is the consumer's, so the read-once hazard of a second loop over the same
  * invocation is not something a caller can wire by accident.
  */
+export { answerFragment, createAnswerMerge } from './model/answerMerge';
 export { invocationIdFrom } from './model/invocationId';
 export { drainEventMessages, isTerminalPoll, terminalOutcome, type InvocationPoll } from './model/poll';
 export { createRunStorage, type RunStorage } from './model/runStorage';
 export { DEFAULT_POLL_INTERVAL_MS, useInvocationPoll } from './model/useInvocationPoll';
+/**
+ * The answer as it is written (issue #3975): the provider's token stream on
+ * the project event stream, merged with the poll's copy of the same
+ * fragments. The poll stays the run's source of truth.
+ */
+export { useProviderTokenStream } from './model/useProviderTokenStream';
+export { useStreamedAnswer } from './model/useStreamedAnswer';
