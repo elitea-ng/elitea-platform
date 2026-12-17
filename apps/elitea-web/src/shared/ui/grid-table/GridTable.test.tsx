@@ -111,6 +111,32 @@ describe('GridTable', () => {
     expect(onClick).toHaveBeenCalledTimes(2);
   });
 
+  it('marks the open row selected without a checkbox, and names it by its key', () => {
+    const { gridTemplateColumns } = responsiveColumns(COLUMNS, 1200, false);
+    const { getAllByRole } = renderWithTheme(
+      <GridTable>
+        <GridTableBody>
+          {ROWS.map((row) => (
+            <GridTableRow
+              key={row.id}
+              row={row}
+              columns={COLUMNS}
+              gridTemplateColumns={gridTemplateColumns}
+              selected={row.id === 'b'}
+              rowKey={row.id}
+            />
+          ))}
+        </GridTableBody>
+      </GridTable>,
+    );
+    const rows = getAllByRole('row');
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true');
+    expect(rows[1]).toHaveAttribute('data-selected', 'true');
+    expect(rows[1]).toHaveAttribute('data-row-key', 'b');
+    expect(rows[0]).toHaveAttribute('aria-selected', 'false');
+    expect(rows[0]).not.toHaveAttribute('data-selected');
+  });
+
   it('leaves a row that opens nothing out of the tab order', () => {
     const { getAllByRole } = renderWithTheme(<Table />);
     expect(getAllByRole('row')[1]).not.toHaveAttribute('tabindex');

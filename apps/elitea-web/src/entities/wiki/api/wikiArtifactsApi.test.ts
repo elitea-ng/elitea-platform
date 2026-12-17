@@ -53,6 +53,32 @@ describe('listWikiObjects and manifestKeys', () => {
     server.use(http.get(LIST, () => HttpResponse.json({ something: 'else' })));
     expect(await listWikiObjects(7)).toEqual([]);
   });
+
+  it('follows the cursor to the end of the listing (issue 3985: five versions per wiki pass one page)', async () => {
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(LIST, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        cursors.push(cursor);
+        if (cursor === null) {
+          return HttpResponse.json({
+            objects: [{ key: 'a/wiki_manifest_1.json', size_bytes: 1 }],
+            common_prefixes: [],
+            next_cursor: 'c2',
+          });
+        }
+        return HttpResponse.json({ objects: [{ key: 'z/wiki_manifest_1.json', size_bytes: 1 }], common_prefixes: [] });
+      }),
+    );
+    const keys = (await listWikiObjects(7)).map((o) => o.key);
+    expect(keys).toEqual(['a/wiki_manifest_1.json', 'z/wiki_manifest_1.json']);
+    expect(cursors).toEqual([null, 'c2']);
+  });
+
+  it('refuses a listing whose cursor never ends rather than looping forever', async () => {
+    server.use(http.get(LIST, () => HttpResponse.json({ objects: [], common_prefixes: [], next_cursor: 'again' })));
+    await expect(listWikiObjects(7)).rejects.toThrow(/did not end/);
+  });
 });
 
 describe('fetchWikiManifest', () => {

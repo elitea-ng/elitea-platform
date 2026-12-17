@@ -16,6 +16,13 @@ export interface GridTableRowProps<Row> {
   readonly select?: GridTableRowSelect | undefined;
   /** Makes the whole row clickable (open the item); the row is then focusable and opens on Enter or Space. */
   readonly onClick?: (() => void) | undefined;
+  /**
+   * The row is the open one (a detail pane shows it), without a checkbox:
+   * drawn as a selected row and announced with `aria-selected`.
+   */
+  readonly selected?: boolean | undefined;
+  /** The row's identity, as `data-row-key`, for a test or a journey to address it by. */
+  readonly rowKey?: string | undefined;
   readonly 'data-testid'?: string | undefined;
   /** `<prefix>-column-value-<field>` on each cell. */
   readonly cellTestIdPrefix?: string | undefined;
@@ -40,15 +47,19 @@ export function GridTableRow<Row>({
   gridTemplateColumns,
   select,
   onClick,
+  selected,
+  rowKey,
   'data-testid': dataTestId,
   cellTestIdPrefix,
 }: GridTableRowProps<Row>): ReactNode {
+  const isSelected = selected ?? select?.checked;
   return (
     <Box
       component="tr"
       data-testid={dataTestId}
-      data-selected={select?.checked === true ? 'true' : undefined}
-      aria-selected={select === undefined ? undefined : select.checked}
+      data-row-key={rowKey}
+      data-selected={isSelected === true ? 'true' : undefined}
+      aria-selected={isSelected}
       tabIndex={onClick === undefined ? undefined : 0}
       sx={rowSx(gridTemplateColumns, onClick !== undefined)}
       onClick={onClick}

@@ -22,6 +22,7 @@
  * `clear()` had no caller — the dead-affordance shape this repository keeps
  * finding. It must appear only once there is something to clear.
  */
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -258,5 +259,37 @@ describe('InventoryAskPanel', () => {
     );
     expect(screen.getByTestId('sessions-slot')).toBeVisible();
     expect(screen.queryByTestId('inventory-ask-clear')).toBeNull();
+  });
+
+  it('shows the model picker the page composed (issue 3971)', () => {
+    renderWithProviders(
+      <InventoryAskPanel {...props({ modelPicker: <button type="button">Default (gpt-4.1)</button> })} />,
+    );
+    expect(within(screen.getByTestId('inventory-ask-model')).getByRole('button')).toHaveTextContent(
+      'Default (gpt-4.1)',
+    );
+  });
+
+  it('puts an "Ask about this" question in the composer, once per request', async () => {
+    const user = userEvent.setup();
+    /** A parent that re-renders with an equal request, then asks again. */
+    function Host() {
+      const [prefill, setPrefill] = useState({ text: 'What is CheckoutService?', nonce: 1 });
+      return (
+        <>
+          <button type="button" onClick={() => { setPrefill({ ...prefill }); }}>same</button>
+          <button type="button" onClick={() => { setPrefill({ text: 'What is placeOrder?', nonce: 2 }); }}>next</button>
+          <InventoryAskPanel {...props({ prefill })} />
+        </>
+      );
+    }
+    renderWithProviders(<Host />);
+    const input = screen.getByTestId('inventory-ask-input');
+    expect(input).toHaveValue('What is CheckoutService?');
+    await user.clear(input);
+    await user.click(screen.getByRole('button', { name: 'same' }));
+    expect(input).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'next' }));
+    expect(input).toHaveValue('What is placeOrder?');
   });
 });

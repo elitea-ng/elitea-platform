@@ -20,15 +20,23 @@ import {
   INVENTORY_FAMILY,
   inventoryDocuments,
   useInventoryTool,
+  type InventoryCount,
   type InventoryTarget,
 } from '@/entities/inventory';
 
-/** What the filter controls offer. */
+/**
+ * What the filter controls offer, with the counts `get_stats` reports
+ * (#3971). Sources carry no count: `get_stats` names them and does not count
+ * them.
+ */
 export interface GraphFacets {
-  readonly types: readonly string[];
-  readonly layers: readonly string[];
+  readonly types: readonly InventoryCount[];
+  readonly layers: readonly InventoryCount[];
   readonly sources: readonly string[];
+  /** The graph's node count, or null before the read answers (the default tab waits on it). */
+  readonly nodeCount: number | null;
   readonly isPending: boolean;
+  readonly isError: boolean;
 }
 
 export function useGraphFacets(
@@ -42,10 +50,12 @@ export function useGraphFacets(
   return useMemo(() => {
     const stats = inventoryDocuments.stats(query.data?.document);
     return {
-      types: stats.byType.map((entry) => entry.name),
-      layers: stats.byLayer.map((entry) => entry.name),
+      types: stats.byType,
+      layers: stats.byLayer,
       sources: stats.sourceToolkits,
+      nodeCount: stats.nodeCount,
       isPending: query.isPending && query.fetchStatus !== 'idle',
+      isError: query.isError,
     };
-  }, [query.data, query.isPending, query.fetchStatus]);
+  }, [query.data, query.isPending, query.fetchStatus, query.isError]);
 }

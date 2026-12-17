@@ -20,7 +20,7 @@ import { useState } from 'react';
 import { t } from '@/shared/i18n';
 import { SourceChipList, type SourceChipModel } from '@/shared/ui/source-chip';
 
-import type { AskCitation } from '../model/useInventoryAsk';
+import type { AskCitation } from '../model/askDocument';
 
 type ChipState = 'resolving' | 'missing';
 

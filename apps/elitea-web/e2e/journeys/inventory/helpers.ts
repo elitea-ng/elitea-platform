@@ -127,7 +127,7 @@ export async function openReadOnlyWorkspace(page: Page): Promise<void> {
  * without mounting its panel is a screen that looks switched and reads
  * nothing, so the evidence belongs in the test that names what it expected.
  */
-export async function openTab(page: Page, tab: 'sources' | 'graph' | 'stats'): Promise<void> {
+export async function openTab(page: Page, tab: 'graph' | 'entities' | 'sources' | 'stats'): Promise<void> {
   await page.getByTestId(`inventory-tab-${tab}`).click();
 }
 
@@ -154,7 +154,8 @@ export async function chooseFacet(
 }
 
 /**
- * One entity row, addressed by the id the list stamps on it.
+ * One entity row, addressed by the id the list stamps on it (`data-row-key`,
+ * the shared GridTable's row identity).
  *
  * BY ID AND NOT BY NAME: `Order` is a substring of no other name here today,
  * but `Checkout guide` and `CheckoutService` both contain "Checkout", and a
@@ -162,6 +163,6 @@ export async function chooseFacet(
  * to do with the graph.
  */
 export function entityRow(page: Page, entityId: string): Locator {
-  return page.locator(`[data-testid="inventory-entity-row"][data-entity-id="${entityId}"]`);
+  return page.locator(`[data-testid="inventory-entity-row"][data-row-key="${entityId}"]`);
 }
 

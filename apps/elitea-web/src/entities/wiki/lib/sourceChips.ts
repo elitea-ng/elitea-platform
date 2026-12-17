@@ -28,9 +28,11 @@ const words = (text: string): string => text.replace(/[-_]+/g, ' ').trim();
 
 /**
  * The tree's page id (`architecture/router`) a marker's page key names. The
- * engine may cite the object key (`{wiki}/wiki_pages/architecture/router.md`
- * or `wiki_pages/…`); a deep link takes the tree id, which is the path under
- * `wiki_pages/` without `.md` (`features/wiki-browser` wikiTree).
+ * engine may cite the object key (`{wiki}/wiki_pages/architecture/router.md`,
+ * a manifest v3 version's `{wiki}/versions/{id}/wiki_pages/…`, or
+ * `wiki_pages/…`); a deep link takes the tree id, which is the path under
+ * `wiki_pages/` without `.md` (`features/wiki-browser` wikiTree), and the
+ * wiki opens it in the version being read.
  */
 function wikiPageId(key: string): string {
   const marker = key.lastIndexOf('wiki_pages/');

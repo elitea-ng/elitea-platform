@@ -24,6 +24,8 @@ import {
   terminalOutcome,
   type InvocationPoll,
 } from '@/entities/provider-run';
+import { t } from '@/shared/i18n';
+
 import { GenerationFrameType, type GenerationFrame } from '../model/types';
 
 // The envelope and the terminal rule are the run entity's (ADR-0023 d4);
@@ -62,6 +64,68 @@ function terminalFrame(poll: InvocationPoll | undefined, base: FrameBase): Gener
   };
 }
 
+/** The page counts of a `page_progress` event (#3985). */
+interface PageProgress {
+  readonly total: number;
+  readonly done: number;
+  readonly failed: number;
+  readonly title: string | undefined;
+}
+
+function count(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * A `page_progress` event, or undefined for any other line.
+ *
+ * The engine sends page counts on the progress stream as a JSON line,
+ * `{"event": "page_progress", "data": {"pages_total", "pages_done",
+ * "pages_failed", "page_title"}}` — the shape `todo_update` uses. Read here
+ * so the user sees "x of y pages", not the JSON.
+ */
+function pageProgress(text: string): PageProgress | undefined {
+  if (!text.startsWith('{') || !text.includes('"page_progress"')) return undefined;
+  const data = progressData(text);
+  if (data === undefined) return undefined;
+  const total = count(data.pages_total);
+  const done = count(data.pages_done);
+  const failed = count(data.pages_failed);
+  if (total === undefined || done === undefined || failed === undefined) return undefined;
+  const title = data.page_title;
+  return { total, done, failed, title: typeof title === 'string' && title !== '' ? title : undefined };
+}
+
+/** The `data` object of a `page_progress` line, or undefined. */
+function progressData(text: string): Record<string, unknown> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const event = parsed as { event?: unknown; data?: unknown };
+  if (event.event !== 'page_progress' || typeof event.data !== 'object' || event.data === null) return undefined;
+  return event.data as Record<string, unknown>;
+}
+
+/** The line a page count is shown as. */
+function pageProgressMessage(progress: PageProgress): string {
+  const counts =
+    progress.failed > 0
+      ? t('deepwiki.generation.pagesFailed', '{{done}} of {{total}} pages ({{failed}} failed)', {
+          done: progress.done,
+          total: progress.total,
+          failed: progress.failed,
+        })
+      : t('deepwiki.generation.pages', '{{done}} of {{total}} pages', {
+          done: progress.done,
+          total: progress.total,
+        });
+  return progress.title === undefined ? counts : `${counts}: ${progress.title}`;
+}
+
 export function framesFromPoll(
   poll: InvocationPoll | undefined,
   context: PollContext,
@@ -74,6 +138,18 @@ export function framesFromPoll(
     // adapter is the one that reads structured events.
     if (typeof message !== 'string') continue;
     const text = message;
+    const progress = pageProgress(text);
+    if (progress !== undefined) {
+      // `response_metadata.message` is what the reducer shows; the counts
+      // ride along for a view that draws them.
+      frames.push({
+        ...base,
+        type: GenerationFrameType.AgentThinkingStep,
+        content: text,
+        response_metadata: { message: pageProgressMessage(progress), page_progress: progress },
+      });
+      continue;
+    }
     // The text goes in `content` as a plain string, which is what the legacy
     // adapter does. The reducer reads it — the legacy reducer did NOT, which
     // is why every progress message rendered "Processing..."; see

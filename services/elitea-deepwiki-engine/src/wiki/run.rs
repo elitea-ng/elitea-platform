@@ -80,12 +80,18 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
             page_id: p.page_id.clone(),
             title: p.title.clone(),
             status: p.status.as_str().to_owned(),
+            error: pages
+                .page_errors
+                .get(&p.page_id)
+                .cloned()
+                .unwrap_or_default(),
         })
         .collect();
     let exporter = ArtifactExporter {
         wiki_id: exporter_wiki_id(&generator.settings.repository_url, &identity.branch),
     };
     let artifacts = exporter.export(&structure, &pages.pages, &clock.now.file_stamp())?;
+    let index = exporter.index(&structure, &pages.pages)?;
     let execution_time = started.elapsed().as_secs_f64();
     let message = wrapper_message(
         &identity.repository,
@@ -105,6 +111,7 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
             indexing_method: "filesystem".to_owned(),
             repository_context: repo_context.to_owned(),
             artifacts,
+            index,
             errors: pages.errors.clone(),
             failed_pages,
             message,

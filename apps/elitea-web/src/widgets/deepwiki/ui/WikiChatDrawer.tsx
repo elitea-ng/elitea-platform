@@ -31,7 +31,7 @@ import { pollWikiChat, startWikiChat, type WikiChatTarget } from '../api/wikiCha
 import { createWikiChatStorage, createWikiConversationKey, readLocalWikiMessages } from '../lib/chatStorage';
 import { useWikiChatHistory } from '../model/useWikiChatHistory';
 import { ResearchTodosPanel } from './ResearchTodosPanel';
-import { WikiChatComposer } from './WikiChatComposer';
+import { WikiChatComposer, type WikiChatComposerProps } from './WikiChatComposer';
 import { WikiChatMessages } from './WikiChatMessages';
 import { WikiChatSessions } from './WikiChatSessions';
 import type { WikiFileAttachment } from './WikiFileAttach';
@@ -55,7 +55,7 @@ export interface WikiChatDrawerProps {
    * from the manifest the page already has open, so the picker can only offer
    * what the provider will accept for that version.
    */
-  readonly contextPages?: readonly string[];
+  readonly contextPages?: WikiChatComposerProps['contextPages'];
   /** The open wiki version, so a cited code range links to the code host at its commit (issue 3993). */
   readonly manifest?: WikiManifest | undefined;
   /** A fresh identifier. Injected so a test can make ids predictable. */

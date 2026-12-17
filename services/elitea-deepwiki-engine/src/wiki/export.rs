@@ -7,6 +7,12 @@
 //! * `{wiki_id}/wiki_pages/{slug(section)}/{slug(page)}.md` — one per
 //!   page; a FAILED page is an empty file, as in Python.
 //!
+//! These are the names the EXPORT gives; the composition moves every page
+//! under its version, `{wiki_id}/versions/{wiki_version_id}/wiki_pages/…`
+//! (`compose::versioned_page_key`, #3985), and [`ArtifactExporter::index`]
+//! describes each page (title, section, order, status, key files) for the
+//! version-3 manifest.
+//!
 //! `slug` is `_create_safe_filename`: drop everything but word characters,
 //! whitespace and `-`, collapse `-`/whitespace runs to one `-`, strip `-`,
 //! lower-case.
@@ -30,7 +36,7 @@
 //!   same in a UTC container).
 
 use super::pyregex::{Flags, PyRe};
-use super::spec::{WikiPage, WikiStructureSpec};
+use super::spec::{PageStatus, WikiPage, WikiStructureSpec};
 use crate::errors::{EngineError, ErrorType};
 use crate::pyjson;
 use serde_json::{Map, Value, json};
@@ -160,6 +166,46 @@ struct Placed<'p> {
     section_dir: String,
     file_name: String,
     page: &'p WikiPage,
+    /// The planner's `key_files` for the page.
+    key_files: Vec<String>,
+}
+
+/// The title the README index carries in the version-3 manifest.
+pub const README_TITLE: &str = "Overview";
+
+/// One page of the export as the version-3 manifest describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedPage {
+    /// The artifact name [`ArtifactExporter::export`] gives the page.
+    pub name: String,
+    /// `"{section}#{page}"`; empty for the README.
+    pub page_id: String,
+    pub title: String,
+    /// The section's directory slug; empty for the README.
+    pub section: String,
+    /// The section's name as the planner wrote it; empty for the README.
+    pub section_title: String,
+    /// Reading order: 0 is the README, then the pages in structure order.
+    pub order: usize,
+    pub failed: bool,
+    pub key_files: Vec<String>,
+}
+
+/// A section with at least one exported page, in structure order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedSection {
+    /// The directory slug its pages are under.
+    pub section: String,
+    pub title: String,
+    pub order: usize,
+}
+
+/// What [`ArtifactExporter::index`] describes: the README and every
+/// exported page, and the sections they are in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExportIndex {
+    pub pages: Vec<IndexedPage>,
+    pub sections: Vec<IndexedSection>,
 }
 
 /// The exporter of one wiki.
@@ -207,6 +253,7 @@ impl ArtifactExporter {
                     section_dir: section_dir.clone(),
                     file_name: format!("{name}.md"),
                     page,
+                    key_files: spec.key_files.clone(),
                 });
             }
         }
@@ -283,6 +330,59 @@ impl ArtifactExporter {
         }
         Ok(artifacts)
     }
+
+    /// The README and every page [`Self::export`] writes, described for
+    /// the version-3 manifest, under the same names and in the same order.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice (the slug patterns are constant).
+    pub fn index(
+        &self,
+        structure: &WikiStructureSpec,
+        pages: &[WikiPage],
+    ) -> Result<ExportIndex, EngineError> {
+        let placed = Self::place(structure, pages)?;
+        let mut index = ExportIndex::default();
+        index.pages.push(IndexedPage {
+            name: self.prefixed("wiki_pages", "README.md"),
+            page_id: String::new(),
+            title: README_TITLE.to_owned(),
+            section: String::new(),
+            section_title: String::new(),
+            order: 0,
+            failed: false,
+            key_files: Vec::new(),
+        });
+        for (section_index, section) in structure.sections.iter().enumerate() {
+            let in_section: Vec<&Placed<'_>> = placed
+                .iter()
+                .filter(|p| p.section_index == section_index)
+                .collect();
+            let Some(first) = in_section.first() else {
+                continue;
+            };
+            index.sections.push(IndexedSection {
+                section: first.section_dir.clone(),
+                title: section.section_name.clone(),
+                order: index.sections.len(),
+            });
+            for p in in_section {
+                index.pages.push(IndexedPage {
+                    name: self
+                        .prefixed("wiki_pages", &format!("{}/{}", p.section_dir, p.file_name)),
+                    page_id: p.page.page_id.clone(),
+                    title: p.page.title.clone(),
+                    section: p.section_dir.clone(),
+                    section_title: section.section_name.clone(),
+                    order: index.pages.len(),
+                    failed: p.page.status == PageStatus::Failed,
+                    key_files: p.key_files.clone(),
+                });
+            }
+        }
+        Ok(index)
+    }
 }
 
 #[cfg(test)]
@@ -348,7 +448,14 @@ mod tests {
                 section_order: 1,
                 description: String::new(),
                 rationale: String::new(),
-                pages: vec![spec("A b"), spec("A-b"), spec("!!")],
+                pages: vec![
+                    spec("A b"),
+                    PageSpec {
+                        key_files: vec!["src/a.rs".into()],
+                        ..spec("A-b")
+                    },
+                    spec("!!"),
+                ],
             }],
             total_pages: 3,
         };
@@ -382,6 +489,34 @@ mod tests {
         );
         assert_eq!(artifacts[3].data, "");
         assert!(artifacts[1].data.contains("- [A-b](s/a-b-2.md)\n"));
+
+        // The v3 index names the same objects, in the same order.
+        let index = exporter.index(&structure, &pages).unwrap();
+        let indexed: Vec<&str> = index.pages.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(indexed, names[1..]);
+        assert_eq!(index.pages[0].title, README_TITLE);
+        assert_eq!(index.pages[0].section, "");
+        assert_eq!(
+            index.pages[2],
+            IndexedPage {
+                name: "w/wiki_pages/s/a-b-2.md".into(),
+                page_id: "0#1".into(),
+                title: "A-b".into(),
+                section: "s".into(),
+                section_title: "S".into(),
+                order: 2,
+                failed: true,
+                key_files: vec!["src/a.rs".into()],
+            }
+        );
+        assert_eq!(
+            index.sections,
+            [IndexedSection {
+                section: "s".into(),
+                title: "S".into(),
+                order: 0
+            }]
+        );
     }
 
     /// A model title of any length gives a name of at most 100 characters

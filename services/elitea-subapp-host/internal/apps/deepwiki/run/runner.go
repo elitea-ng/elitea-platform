@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/engine"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 )
@@ -332,11 +334,59 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 	if err := CheckWikiHasPages(call.Tool, objects, result); err != nil {
 		return nil, err
 	}
-	objects, err = r.upload(ctx, objects, params, tc)
+	objects, landed, err := r.upload(ctx, objects, params, tc)
 	if err != nil {
 		return nil, err
 	}
+	if landed != nil && call.Tool == "generate_wiki" {
+		if err := r.pruneVersions(ctx, landed, objects, tc); err != nil {
+			return nil, err
+		}
+	}
 	return CompletedBody(tc.InvocationID(), objects), nil
+}
+
+// pruneVersions keeps the newest KeptWikiVersions versions of the wiki the
+// run just uploaded (retention.go). It runs only after every object landed,
+// and a failure is logged, never returned: the new version is in the bucket,
+// and an older one left behind is retried by the next run. Only a
+// cancellation is returned.
+func (r *Runner) pruneVersions(ctx context.Context, store artifacts.Store, objects []Object, tc *spi.Context) error {
+	wikiID, version := uploadedVersion(objects)
+	if wikiID == "" || version == "" {
+		return nil
+	}
+	pruned, err := PruneWikiVersions(ctx, store, DefaultBucket, wikiID, version)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, spi.ErrCancelled) {
+			return err
+		}
+		r.logger().Error("pruning older wiki versions failed; they remain until the next generation",
+			"wiki_id", wikiID, "kept", KeptWikiVersions, "error", err)
+		return nil
+	}
+	if pruned == 0 {
+		return nil
+	}
+	return tc.Thinking(ctx, fmt.Sprintf("Kept the %d newest wiki versions; removed %d older", KeptWikiVersions, pruned))
+}
+
+// uploadedVersion is the wiki id and version id the uploaded manifest names.
+func uploadedVersion(objects []Object) (wikiID, version string) {
+	for _, obj := range objects {
+		if !obj.IsArtifact() || obj.ObjectType != "wiki_manifest" {
+			continue
+		}
+		var manifest struct {
+			WikiID        string `json:"wiki_id"`
+			WikiVersionID string `json:"wiki_version_id"`
+		}
+		if json.Unmarshal([]byte(obj.Data), &manifest) != nil {
+			continue
+		}
+		return strings.TrimSpace(manifest.WikiID), strings.TrimSpace(manifest.WikiVersionID)
+	}
+	return "", ""
 }
 
 // upload puts every artifact object into its bucket through the transport
@@ -347,7 +397,10 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 // the caller loses nothing it had; what it must not get is a success that
 // claims the bucket holds them — so the failure is appended as a ⚠️
 // message and logged loudly.
-func (r *Runner) upload(ctx context.Context, objects []Object, params Params, tc *spi.Context) ([]Object, error) {
+//
+// The store is returned when EVERY artifact object landed and the transport
+// can also list and delete (what a version prune needs); nil otherwise.
+func (r *Runner) upload(ctx context.Context, objects []Object, params Params, tc *spi.Context) ([]Object, artifacts.Store, error) {
 	var pending []Object
 	for _, obj := range objects {
 		if obj.IsArtifact() && obj.NameString() != "" {
@@ -355,7 +408,7 @@ func (r *Runner) upload(ctx context.Context, objects []Object, params Params, tc
 		}
 	}
 	if len(pending) == 0 {
-		return objects, nil
+		return objects, nil, nil
 	}
 	llmSettings := object(params["llm_settings"])
 	if llmSettings == nil {
@@ -365,22 +418,22 @@ func (r *Runner) upload(ctx context.Context, objects []Object, params Params, tc
 	if r.Artifacts != nil {
 		built, err := r.Artifacts(llmSettings)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		client = built
 	}
 	if client == nil {
 		r.logger().Warn("artifact objects returned inline only: the request carried no artifact transport (llm_settings.api_base / api_key)",
 			"objects", len(pending))
-		return objects, nil
+		return objects, nil, nil
 	}
 	if err := tc.Thinking(ctx, fmt.Sprintf("Uploading %d wiki objects", len(pending))); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var failures []string
 	for _, obj := range pending {
 		if err := tc.Checkpoint(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		bucket := obj.ResultBucket
 		if bucket == "" {
@@ -389,7 +442,7 @@ func (r *Runner) upload(ctx context.Context, objects []Object, params Params, tc
 		name := obj.NameString()
 		if err := client.Upload(ctx, bucket, name, []byte(obj.Data)); err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, spi.ErrCancelled) {
-				return nil, err
+				return nil, nil, err
 			}
 			r.logger().Error("uploading an artifact object failed", "name", name, "bucket", bucket, "error", err)
 			failures = append(failures, fmt.Sprintf("- %s: %v", name, err))
@@ -397,14 +450,15 @@ func (r *Runner) upload(ctx context.Context, objects []Object, params Params, tc
 	}
 	if len(failures) > 0 {
 		if err := tc.Thinking(ctx, fmt.Sprintf("Uploading FAILED for %d object(s)", len(failures))); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		return append(objects, Message(fmt.Sprintf(
 			"⚠️ The wiki was generated but %d of %d objects could not be uploaded to the artifact bucket, so they are not readable from the wiki browser:\n%s",
-			len(failures), len(pending), strings.Join(failures, "\n")))), nil
+			len(failures), len(pending), strings.Join(failures, "\n")))), nil, nil
 	}
 	if err := tc.Thinking(ctx, fmt.Sprintf("Uploaded %d wiki objects", len(pending))); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return objects, nil
+	store, _ := client.(artifacts.Store)
+	return objects, store, nil
 }

@@ -144,7 +144,8 @@ async fn citations_past_the_first_chunk_are_absolute() {
         |_| "[]".to_owned(),
         |_| "[]".to_owned(),
     );
-    let first = "first paragraph words\n".repeat(30);
+    // Past one document chunk (4,000 characters).
+    let first = "first paragraph words\n".repeat(200);
     let text = format!("{first}\n\nSECOND\n{}", "more words here\n".repeat(30));
     let start = chunk::chunks("a.md", &text)
         .into_iter()
@@ -398,6 +399,58 @@ async fn a_limited_model_keeps_at_most_its_permits_in_flight_and_a_stop_drops_th
     holder.abort();
     let _ = holder.await;
     assert_eq!(limit.available_permits(), 1);
+}
+
+// #3980: a document's entity prompt carries the prose rules, before the
+// answer format; code keeps the frozen prompt.
+#[test]
+fn documents_get_the_prose_entity_rules_and_code_does_not() {
+    let document = entity_prompt(
+        "Refunds are accepted within 30 days.",
+        "docs/refunds.md",
+        "repo",
+    );
+    let rules = document.find(PROSE_ENTITY_RULES).expect("the rules");
+    let format = document
+        .find("Respond with ONLY a JSON array:")
+        .expect("the answer format");
+    assert!(rules < format, "the rules come before the answer format");
+    assert!(document.starts_with("Extract semantic entities"));
+    assert!(PROSE_ENTITY_RULES.contains("at most 10 entities"));
+    assert!(PROSE_ENTITY_RULES.contains("Do NOT extract headings, section titles"));
+    assert!(PROSE_ENTITY_RULES.contains("Do NOT extract generic terms"));
+    for path in [
+        "src/refunds.py",
+        "run.sh",
+        "Makefile",
+        "openapi.yaml",
+        "schema.sql",
+        "index.html",
+    ] {
+        let code = entity_prompt("def refund(): pass", path, "repo");
+        assert!(!code.contains(PROSE_ENTITY_RULES), "{path}");
+    }
+    // A plain text or reStructuredText file is a document too.
+    assert!(entity_prompt("x", "notes.txt", "repo").contains(PROSE_ENTITY_RULES));
+    assert!(entity_prompt("x", "guide.rst", "repo").contains(PROSE_ENTITY_RULES));
+}
+
+// #3980: a prose chunk is numbered whole: a 4,000-character list of short
+// lines runs past the Python prompts' 200 lines, and its tail was cut.
+#[test]
+fn a_prose_chunk_of_short_lines_is_numbered_whole() {
+    let list = (1..=350).fold(String::new(), |mut list, n| {
+        let _ = writeln!(list, "- item {n}");
+        list
+    });
+    let prompt = entity_prompt(&list, "docs/list.md", "repo");
+    assert!(
+        prompt.contains(" 350 | - item 350"),
+        "the last line is in the prompt"
+    );
+    // Code keeps the Python limit.
+    let code = entity_prompt(&list, "src/list.py", "repo");
+    assert!(!code.contains(" 201 | "));
 }
 
 // An extraction checkpoint (#3907) is reused only under the prompt version

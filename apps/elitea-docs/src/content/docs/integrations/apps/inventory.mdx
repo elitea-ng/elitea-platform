@@ -61,8 +61,12 @@ The tools that name a source (`run_ingestion`, `delta_update` and `remove_source
 
 - the files that the run reads (new or changed since the last completed run) and the files the scope selects;
 - the size of their text;
-- the chunks that the run sends to the model;
+- the chunks that the run sends to the model. Prose documents (Markdown, reStructuredText, AsciiDoc, plain text, and PDF, Office and e-mail files) are cut into chunks of up to 4,000 characters; code and structured files (JSON, YAML, SQL, HTML, CSV and the like) into chunks of up to 1,000. A 40,000-character design document is about 11 chunks;
 - the most model calls that makes: two per chunk, and one per file for the relations.
+
+For each prose chunk, the model is asked for at most 10 significant entities (features, requirements, business rules, services, workflows, owners), not headings, section titles or generic terms. Expect tens of entities per document, not hundreds. Facts (decisions, requirements, definitions, dates, references, contacts) are extracted as before.
+
+A run reads only new and changed files, so a graph built before December 2026 keeps its denser document entities until those documents change. To re-extract a source's documents under the current rules, run a full rebuild of that source.
 
 No model is called to make the estimate, and the graph does not change. Unchanged files are not read again. Community labels and embeddings add calls that the estimate does not count.
 
@@ -74,7 +78,7 @@ An agent's `run_ingestion` call has the same guard. Above the threshold, the eng
 
 While a source is ingesting, the **Sources** tab shows a progress row under it. The row is updated every few seconds and shows:
 
-- the step: cloning, selecting files, parsing code, extracting entities, extracting relations, detecting communities, labelling communities, generating embeddings, or saving the graph;
+- the step: cloning, selecting files, parsing code, extracting entities, extracting relations, checking graph quality, detecting communities, labelling communities, generating embeddings, or saving the graph;
 - for the steps that read files one by one, the files done out of the files in the step, and how many failed. In a resumed run, the files an earlier run finished count as done from the start (see [Resume a stopped run](#resume-a-stopped-run));
 - on the later steps, how many files the model failed on so far in this run. The run still completes, and the next run reads those files again (see [Common issues](#common-issues));
 - the file being read now;
@@ -90,14 +94,14 @@ Agents and API clients read the same progress from the status tools with `output
 - `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at`, `invocation_id` and `stop_requested` (true once a stop was asked for and the run has not ended yet).
 - `get_sources_status` returns `progress` and `heartbeat_at` on each source.
 
-`progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds` and `eta_seconds` (null before the step's first file is done). It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
+`progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds`, `phase_seconds` (the seconds each step of the run took so far, in run order, the current step included, for example `{"extract": 5110.2, "relations": 640.5, "quality": 0.4, "communities": 12.8}`) and `eta_seconds` (null before the step's first file is done). When the run ends, `run_ingestion` reports the same step times: a **Steps** line in its text, and `phase_seconds` with `output_format: "json"`. It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
 
 ## One source per repository and branch
 
 To ingest another part of a repository that a source already reads on the same branch, widen that source's scope. Don't add a second source.
 
 - A run of the wider source reads only the files that the new patterns add. Files it already read and that did not change are skipped.
-- Every run also has fixed costs: a clone, loading and saving the graph, community detection over the whole graph, and a model label for every community. Two sources pay them twice.
+- Every run also has fixed costs: a clone, loading and saving the graph, and community detection over the whole graph, which grows in step with the graph's size. A community whose members and key entities did not change keeps its label without a model call, as long as the same model labels it; every other community is labelled again. Two sources pay these costs twice.
 - Only one run writes a graph at a time, so the runs of two sources cannot overlap.
 - A file that both sources select is read by the model twice, and its entities are cited by both.
 
@@ -113,27 +117,59 @@ A run commits the graph only when it completes. A run that fails, is stopped or 
 
 On a source whose last run shows Error, including an interrupted run ("Interrupted: ..."), select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. A run that failed before the model read any file (for example, the clone failed) has nothing to reuse, and Resume is then an ordinary run. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
 
-- A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again.
+- A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again. The document chunking and entity rules changed in December 2026 (#3980): what a stopped run kept before that upgrade is not reused, so its **Resume** reads those files again.
 - A file whose extraction failed in part (for example, the model timed out on one of its chunks after every retry) is never kept: the next run reads it again. A refusal that stops the run (an exhausted budget, a refused credential) keeps every file finished before it.
 - A completed run removes what was kept for the source, except for the files it records as failed (see the **Done** with a warning note below): the next run reads those again and reuses what was finished of them. What is kept for a source that is not run again is removed after 14 days.
 - A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run, and a full rebuild started after it begins afresh. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.
 - Deleting the Inventory toolkit, or removing a source's entities, removes what was kept for it.
 
-The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. Community labels and embeddings are made again by every run.
+The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. A community label is reused while the community's prompt and the model are unchanged, and an entity is embedded again only when its text changed.
 
 ## Browse the graph
 
-Filter entities by source, type and layer, and search by name. Select an entity to see its file location and its relations — incoming and outgoing edges to other entities. A source removed from the toolkit but still represented in the graph shows as "No longer configured — its entities are still in the graph," rather than disappearing silently.
+The workspace has four tabs: **Graph**, **Entities**, **Sources** and **Statistics**. It opens on **Graph** when the graph holds entities, and on **Sources** when it is empty. A link that names a tab opens that tab.
+
+### The Graph tab
+
+The Graph tab draws the graph as nodes and edges. Search in the header to put the entities that match on the canvas, with their neighbours. Open an entity from the **Entities** tab, a citation or a link to show its neighbourhood instead.
+
+- **Colour** shows the entity's layer, and **shape** shows its type (a code symbol, a file or module, a service or API, data, a product or domain, a document, and other types). The colours go to the graph's own layers, the layers with the most entities first: four layers get a colour each, and any further layers are drawn hollow, with a dashed outline, as **other layers**. A layer keeps its colour while you expand the canvas. The **Legend** lists the layers and types, with how many entities have each.
+- Select a node to open it in the inspector beside the canvas. Double-click a node, or right-click it and choose **Expand 1 hop** (2 or 3 hops), to add its neighbours. The right-click menu also has **Hide node**, **Open in list** and **Ask about this**.
+- The toolbar has **Zoom in**, **Zoom out**, **Fit to screen**, **Re-run layout**, the layout (**Force-directed**, **Tree** or **Concentric**), **Export as PNG** and **Clear the graph**. The canvas holds at most 500 nodes by default. Raise the node limit in the inspector's **Filters**, up to 2,000. When an expansion would go past the limit, the canvas keeps the nodes nearest to what you expanded, and the status line says **Limit reached**.
+- The status line under the canvas shows the nodes and edges on it, and whether the last read was cut. If the graph changed while you were expanding it (a run finished), a banner says the canvas mixes two versions of the graph; select **Refresh** to read it again.
+- The inspector has three tabs. **Details** shows the selected entity: its file, and its relations to other entities. **Filters** narrows the canvas by type, layer, source and relation, and sets the depth (1 to 3 hops) and the node limit. **Nodes** lists every node on the canvas by name.
+
+The **Nodes** list is the canvas in text. With the keyboard, Tab into it and use the arrow keys, Home and End to move through the nodes; each node you move to is selected on the canvas, and its **Expand one hop** button adds its neighbours. Screen readers announce the status line when it changes.
+
+On a narrow screen, the inspector opens as a drawer from **Details and filters**. On a phone, **Show list** and **Show graph** switch between the canvas and the Nodes list.
+
+### The Entities tab
+
+The **Entities** tab lists every entity in the graph, page by page, with its type, layer, file and number of edges. Filter by type, layer and source; each filter shows how many entities have each value. Search in the header to narrow the list by name. Sort by name, type or edges. The pager shows the total that match, and you can show 25, 50 or 100 rows per page. If the graph changes while you are paging (a run finished), a banner says so; select **Refresh** to start again from the first page.
+
+Select a row to see the entity's file location and its relations, incoming and outgoing. Each row also has **Open in the graph** and **Ask about** buttons. A source removed from the toolkit but still represented in the graph shows as "No longer configured — its entities are still in the graph," rather than disappearing silently.
+
+### Links to a view
+
+The tab, the search, the filters, the sort, the page, the page size, the open entity and the graph's seeds, depth and node limit are all in the page's URL. Reload the page, or select **Copy a link to this view** in the header and send the link, and the same view opens. The URL parameters are `tab`, `q`, `type`, `layer`, `source`, `sort`, `page`, `size`, `entity`, `seed`, `depth` and `limit`.
+
+Each run groups the graph into communities and names each one after its key entities. The key entities are ranked by how central they are in the graph: PageRank, the weight of their relations, and how many shortest paths run through them. In a connected part of the graph with more than 256 entities, the shortest-path count is estimated from 256 starting entities, picked by a fixed hash of their ids, so community detection takes time in step with the graph's size. Adding a source keeps most of those starting entities, so the key entities of communities it does not touch rarely change. The same graph always gets the same communities and key entities.
 
 ## Ask about the inventory
 
-Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge.
+Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge. On a wide screen the panel docks beside the workspace, so you can read an answer and the graph together; on a smaller screen it opens over the workspace.
+
+**Model.** The model picker at the top of the panel starts on **Default**, the Inventory toolkit's model, named in brackets. Choose any model in your project's model catalogue (the models the chat offers you) to answer with it instead. The choice is kept for this inventory until you close the browser tab. If the model is not available in the project, the panel says so and nothing runs: choose another model, or the default.
+
+**Follow-up questions.** The panel sends the conversation so far with each question (the last 10 questions and answers), so a follow-up such as "and how does it retry?" keeps its context. A question that is still being answered cannot be followed by another; select **Stop** first. Answers are shown when they are complete; they are not streamed word by word.
+
+**From the graph.** **Ask about this** on a node, or **Ask about** on an entity row, opens the panel with a question about that entity written for you to edit and send. When an answer arrives while the Graph tab is open, the entities it cites are added to the canvas and highlighted, so you can see how they connect. A resumed conversation does not change the canvas.
 
 Your question shows as its own bubble, above the answer. The answer is rendered as Markdown: headings, lists, bold text, tables, links and code. HTML written in an answer is not rendered. Each code block has a **Copy code** button that copies the code exactly as written; the button shows **Copied** for a moment after you use it.
 
 Under the answer, chips show what it cites:
 
-- An **entity** chip shows the entity's name. Select it to open that entity on the Graph tab. If the graph has no entity with that name, the chip is disabled and shows **Not found in this graph** instead.
+- An **entity** chip shows the entity's name. Select it to open that entity on the Graph tab, in the inspector. If the graph has no entity with that name, the chip is disabled and shows **Not found in this graph** instead.
 - A **file** chip shows the source and the file path, for example `code › src/checkout/service.py`. Hover over it to see the full path. File chips do not open anything yet.
 
 An answer that cites nothing shows no chips.

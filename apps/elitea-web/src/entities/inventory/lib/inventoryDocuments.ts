@@ -23,6 +23,7 @@ import {
   readSourceStatuses,
   readStats,
 } from './toolDocuments';
+import { readPage, readSubgraph } from './graphDocuments';
 import { toolArtifacts, toolErrorText, toolResultDocument, toolResultText } from './toolResult';
 
 /** Every reader that turns a provider answer into something renderable. */
@@ -45,4 +46,8 @@ export const inventoryDocuments = Object.freeze({
   sourceStatuses: readSourceStatuses,
   ingestionStatus: readIngestionStatus,
   entityTypes: readEntityTypes,
+  /** Where a page of a list sits: `total`, `offset`, `limit`, `revision` (#3970). */
+  page: readPage,
+  /** `get_subgraph` or `get_entities_by_ids`, as nodes and edges (#3970). */
+  subgraph: readSubgraph,
 });

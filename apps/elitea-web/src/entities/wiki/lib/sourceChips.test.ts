@@ -34,6 +34,12 @@ describe('sourceChipsFromText', () => {
     expect(chip?.label).toBe('router › flow');
     expect(chip?.href).toBe('/deepwiki/41?page=architecture%2Frouter#flow');
     expect(sourceChipsFromText('<wiki_page: wiki_pages/overview.md>', { toolkitId: '41' })[0]?.href).toBe('/deepwiki/41?page=overview');
+    // A manifest v3 key (#3985/#3996): each version keeps its own bodies under
+    // versions/{id}/; the deep link is still the tree id, which the open
+    // version resolves.
+    expect(
+      sourceChipsFromText('<wiki_page: acme--app--main/versions/v7/wiki_pages/architecture/router.md#flow>', { toolkitId: '41' })[0]?.href,
+    ).toBe('/deepwiki/41?page=architecture%2Frouter#flow');
   });
 
   it('links a wiki page with no section to the page alone', () => {

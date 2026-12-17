@@ -593,6 +593,7 @@ async fn build(
         }
         halted = found.halted;
     }
+    progress.phase(Phase::Quality, 0);
     let pruned = quality_pass(graph);
     outcome.pruned_edges += pruned;
     if pruned > 0 {
@@ -666,19 +667,40 @@ async fn communities(
         context.thinking(format!(
             "[communities] 🏷️ Generating labels for {count} communities..."
         ));
+        // The answers an earlier run got for the same prompts (#3980).
+        let earlier = graph
+            .metadata
+            .get(crate::communities::ANSWERS_KEY)
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         let labelled = crate::communities::label_and_summarize(
             &options.model,
             &mut data,
             graph,
+            &earlier,
+            &options.model_key,
             options.tuning,
             &context.stop_signal(),
         )
         .await;
-        if let Err(error) = labelled {
-            match extract::halting(&error) {
+        match labelled {
+            Ok(labelled) => {
+                if labelled.reused > 0 {
+                    context.thinking(format!(
+                        "[communities] ♻️ Kept the labels of {} unchanged communities",
+                        labelled.reused
+                    ));
+                }
+                graph.metadata.insert(
+                    crate::communities::ANSWERS_KEY.to_owned(),
+                    serde_json::Value::Object(labelled.answers),
+                );
+            }
+            Err(error) => match extract::halting(&error) {
                 Some(refused) => halted = Some(refused),
                 None => return Err(error),
-            }
+            },
         }
     }
     outcome.communities = usize::try_from(count).unwrap_or(usize::MAX);

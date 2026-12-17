@@ -240,6 +240,29 @@ export const paramSchemas = {
   /** The open wiki page, `?page=architecture/router` (the heading is the `#hash`): `pages/deepwiki/useWikiRouteLink.ts`. */
   page: text(),
 
+  // ── inventory (issues 3971, 3972) ───────────────────────────────────────
+  //
+  // The Inventory workspace's view: `tab` (above) and `page` (deepwiki, above)
+  // are shared keys. All free text: `widgets/inventory/lib/inventoryView.ts`
+  // types them and falls back to the default for an unknown value, so a
+  // stale link opens the workspace rather than an error.
+  /** The workspace search: seeds the graph canvas and narrows the entity list. */
+  q: text(),
+  /** The entity list's facets: entity type, layer and source toolkit. */
+  type: text(),
+  layer: text(),
+  source: text(),
+  /** The entity list's order: `name`, `type`, `degree` or `score`; '' is the tool's own. */
+  sort: text(),
+  /** The entity list's page size: 25, 50 or 100. */
+  size: text(),
+  /** The open entity's id. */
+  entity: text(),
+  /** The graph canvas's seed entity, its walk depth (1-3) and its node limit (500-2000). */
+  seed: text(),
+  depth: text(),
+  limit: text(),
+
   // ── indexes panel (PARAM-047, PARAM-070) ─────────────────────────────────
   index_name: text(),
 

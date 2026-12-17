@@ -214,7 +214,7 @@ pub fn gateway_model_with_usage(
 /// tests fail until it is: one while the prompts asset differs from
 /// [`PROMPTS_SHA256`], one while a fixed sample extraction differs from
 /// [`EXTRACTION_SHA256`]. Update the version and the digest together.
-pub const PROMPT_VERSION: &str = "1";
+pub const PROMPT_VERSION: &str = "2";
 
 /// The SHA-256 of the prompts asset ([`assets::ASSET`]) that
 /// [`PROMPT_VERSION`] was set for.
@@ -226,7 +226,7 @@ pub const PROMPTS_SHA256: &str = "72cf48ae618ef4d6fe1a3073fa1ed7c04dc037f2ee0871
 /// relation prompt. It moves with the chunking and the conversion of an
 /// answer, which the prompts asset's digest does not see.
 pub const EXTRACTION_SHA256: &str =
-    "17e280eff761af62f5102f37ef9f970a182a4c6c439ad91956159f3fdef354ab";
+    "edde75e3fe933f0834581134532eb8a60590e96e52b41707e09b12b197295106";
 
 /// How the extractors retry a failed call (a refusal, a transport error,
 /// an answer that is not JSON) and how much runs at once.
@@ -333,6 +333,89 @@ fn line_of(value: Option<&Value>) -> Option<i64> {
     }
 }
 
+/// The entity rules a document's chunks get (#3980), placed before the
+/// answer format. The frozen Python prompt asks a document for "all
+/// entities": at 1000-character chunks that was about twenty items a
+/// chunk, a thousand for an ADR, most of them headings and common terms.
+pub const PROSE_ENTITY_RULES: &str = "## Rules for this document:
+- Extract at most 10 entities from this excerpt: only the most significant ones \
+(named features, requirements, business rules, services, workflows, teams or owners).
+- Do NOT extract headings, section titles or the document's own title as entities.
+- Do NOT extract generic terms or common words (such as system, data, user, process, \
+service, decision, context, option) or one entity per sentence.
+- Name a concept the same way each time it appears.
+
+";
+
+/// Where [`PROSE_ENTITY_RULES`] go in the entity prompt.
+const ANSWER_FORMAT: &str = "Respond with ONLY a JSON array:";
+
+/// The extensions of prose ([`is_prose`]): text and markup documents, and
+/// the formats `elitea-doc-extract` reads out as text (PDF, Office,
+/// e-mail).
+const PROSE_EXTENSIONS: &[&str] = &[
+    ".md",
+    ".mdx",
+    ".markdown",
+    ".rst",
+    ".txt",
+    ".text",
+    ".adoc",
+    ".asciidoc",
+    ".org",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".odt",
+    ".rtf",
+    ".ppt",
+    ".pptx",
+    ".odp",
+    ".epub",
+    ".eml",
+    ".msg",
+];
+
+/// Whether `path` is prose (#3980): a document read as running text,
+/// which gets document-sized chunks ([`chunk::DOCUMENT_CHUNK_SIZE`]) and
+/// the [`PROSE_ENTITY_RULES`]. Code and structured files (JSON, YAML, SQL,
+/// HTML, CSV, …) keep code-sized chunks and the frozen prompt: a schema or
+/// an API description is not ten entities per excerpt.
+#[must_use]
+pub fn is_prose(path: &str) -> bool {
+    let extension = elitea_engine_core::pystr::suffix(path).to_lowercase();
+    PROSE_EXTENSIONS.contains(&extension.as_str())
+}
+
+/// The lines of a chunk the prompts number: every line of a prose chunk
+/// (its size bounds it; a 4,000-character list of short lines runs past
+/// 200 lines), else the Python prompts' `limit`.
+fn line_limit(path: &str, limit: usize) -> usize {
+    if is_prose(path) { usize::MAX } else { limit }
+}
+
+/// The entity prompt for one chunk of `file_path`: the frozen prompt, and
+/// for prose ([`is_prose`]) the prose rules.
+#[must_use]
+pub fn entity_prompt(content: &str, file_path: &str, source_toolkit: &str) -> String {
+    let prompt = assets::render(
+        &assets::assets().prompts.entity,
+        &[
+            ("content", &numbered(content, line_limit(file_path, 200))),
+            ("file_path", file_path),
+            ("source_toolkit", source_toolkit),
+            ("schema_section", ""),
+        ],
+    );
+    if !is_prose(file_path) {
+        return prompt;
+    }
+    match prompt.rfind(ANSWER_FORMAT) {
+        Some(at) => format!("{}{PROSE_ENTITY_RULES}{}", &prompt[..at], &prompt[at..]),
+        None => format!("{prompt}\n\n{PROSE_ENTITY_RULES}"),
+    }
+}
+
 /// `EntityExtractor.extract` for one chunk: the raw entities, line ranges
 /// widened to at least five lines (chunk-relative still).
 async fn chunk_entities(
@@ -343,15 +426,7 @@ async fn chunk_entities(
     tuning: Tuning,
     stop: &StopSignal,
 ) -> Result<Vec<Map<String, Value>>, Unanswered> {
-    let prompt = assets::render(
-        &assets::assets().prompts.entity,
-        &[
-            ("content", &numbered(&chunk.text, 200)),
-            ("file_path", file_path),
-            ("source_toolkit", source_toolkit),
-            ("schema_section", ""),
-        ],
-    );
+    let prompt = entity_prompt(&chunk.text, file_path, source_toolkit);
     let total_lines = i64::try_from(chunk.text.split('\n').count()).unwrap_or(i64::MAX);
     let answer = ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await?;
     Ok(answer
@@ -441,7 +516,10 @@ async fn chunk_facts(
         assets::render(
             &tables.prompts.fact,
             &[
-                ("content", &numbered(&chunk.text, 300)),
+                (
+                    "content",
+                    &numbered(&chunk.text, line_limit(file_path, 300)),
+                ),
                 ("file_path", file_path),
                 ("source_toolkit", source_toolkit),
             ],
@@ -919,6 +997,9 @@ fn shift_lines(item: &mut Map<String, Value>, start_line: usize) {
 /// `RelationExtractor.build_entity_id_lookup` + `resolve_entity_id`.
 pub struct IdResolver {
     lookup: HashMap<String, String>,
+    /// `(snake name, id, its words of three characters or more)`: the
+    /// words are split once here, not once per entity per reference
+    /// resolved (#3980).
     by_name: Vec<(String, String, HashSet<String>)>,
 }
 
@@ -954,7 +1035,11 @@ impl IdResolver {
                 let typed = format!("{kind}:{snake_name}");
                 lookup.insert(typed.to_lowercase(), id.to_owned());
                 lookup.insert(typed, id.to_owned());
-                let words: HashSet<String> = snake_name.split('_').map(str::to_owned).collect();
+                let words: HashSet<String> = snake_name
+                    .split('_')
+                    .filter(|w| w.chars().count() >= 3)
+                    .map(str::to_owned)
+                    .collect();
                 // A dict: a later entity of the same snake name replaces
                 // the earlier one in place.
                 if let Some(&at) = name_position.get(&snake_name) {
@@ -994,21 +1079,20 @@ impl IdResolver {
         }
         let mut best = None;
         let mut best_score = 0;
-        for (name, id, name_words) in &self.by_name {
-            if reference_snake.chars().count() >= 10
+        let long_reference = reference_snake.chars().count() >= 10;
+        for (name, id, significant) in &self.by_name {
+            if long_reference
                 && (name.contains(&reference_snake) || reference_snake.contains(name.as_str()))
             {
                 return Some(id.clone());
             }
-            let significant: HashSet<&str> = name_words
-                .iter()
-                .map(String::as_str)
-                .filter(|w| w.chars().count() >= 3)
-                .collect();
             if significant.is_empty() {
                 continue;
             }
-            let overlap = words.intersection(&significant).count();
+            let overlap = words
+                .iter()
+                .filter(|word| significant.contains(**word))
+                .count();
             let min_words = words.len().min(significant.len());
             #[allow(clippy::cast_precision_loss)]
             let enough = overlap as f64 >= min_words as f64 * 0.5;
