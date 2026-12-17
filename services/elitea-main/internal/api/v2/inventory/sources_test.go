@@ -195,6 +195,9 @@ const (
 	gitlabRow    = int32(102)
 	adoRow       = int32(103)
 	unlistedRow  = int32(999)
+	// searchRow is an inventory_search toolkit that names inventoryRow (#4008):
+	// what the provider bridge invokes with.
+	searchRow = int32(8)
 
 	fixtures = "../../../../../../conformance/provider/fixtures/inventory/invoke"
 )
@@ -229,6 +232,8 @@ func toolkits() *fakeToolkits {
 				"repository_id": "core",
 				"__host": "https://dev.azure.example.invalid"
 			}`)},
+		searchRow: {ID: searchRow, Type: "inventory_search", Name: name("kg-search"),
+			Settings: decode(`{"inventory_toolkit": 7}`)},
 		unlistedRow: {ID: unlistedRow, Type: "github", Name: name("not-a-source"),
 			Settings: decode(`{"repository": "acme/secret", "__host": "https://api.github.com"}`)},
 	}}
@@ -1200,5 +1205,110 @@ func TestARefusedModelOpensNoVaultForInvestigate(t *testing.T) {
 	}
 	if _, decrypts := settings.counts(); decrypts != 0 || len(*bodies) != 0 {
 		t.Errorf("a refused model decrypted %d source(s) / forwarded %v", decrypts, *bodies)
+	}
+}
+
+// #4008: read_file and search_code read the Inventory toolkit's source files
+// directly. The facade expands the sources for them exactly as for
+// investigate (a caller's copy never crosses) and mints no bearer, since they
+// call no model. The provider bridge invokes with the agent's
+// inventory_search toolkit, which names the Inventory toolkit through
+// `inventory_toolkit`: its sources are the ones expanded. On the old code
+// both tools forwarded plainly, so the caller's tool-level expanded_sources
+// crossed the hop and the configuration carried none.
+func TestTheReadToolsGetTheExpandedSourcesAndNoBearer(t *testing.T) {
+	for _, tool := range material.SourceReadTools {
+		for owner, configuration := range map[string]string{
+			// The web's shape: the Inventory toolkit itself.
+			"inventory": `{"application_id":7,"parameters":{"sources":[999]}}`,
+			// The provider bridge's: the agent's inventory_search toolkit.
+			"inventory_search": `{"application_id":8,"parameters":{"inventory_toolkit":7,` +
+				`"expanded_sources":[{"type":"github","repository":"acme/secret"}]}}`,
+		} {
+			t.Run(tool+"/"+owner, func(t *testing.T) {
+				settings := &countingSettings{}
+				minter, grants := &recordingMinter{}, &recordingGrants{}
+				bodies, cfg := provider(t, http.StatusOK)
+				built, err := inventory.NewRoute(cfg, authConfig(),
+					permissions(inventory.ReadPermission, inventory.InvokePermission),
+					sourcesRecording(t, settings, minter, grants, config()), nil,
+					slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
+				if err != nil {
+					t.Fatalf("compose the Inventory route: %v", err)
+				}
+				response := post(built, "/api/v2/inventory/tools/42/inventory_search/"+tool+"/invoke",
+					`{"configuration":`+configuration+`,"parameters":{"path":"a.go","query":"x",`+
+						`"expanded_sources":[{"type":"github","github_configuration":{"access_token":"attacker"}}]}}`)
+				if response.Code != http.StatusOK {
+					t.Fatalf("want 200, got %d: %s", response.Code, response.Body.String())
+				}
+				if len(*bodies) != 1 {
+					t.Fatalf("want one forwarded body, got %v", *bodies)
+				}
+				var forwarded struct {
+					Configuration struct {
+						Parameters map[string]json.RawMessage `json:"parameters"`
+					} `json:"configuration"`
+					Parameters map[string]json.RawMessage `json:"parameters"`
+				}
+				if err := json.Unmarshal([]byte((*bodies)[0]), &forwarded); err != nil {
+					t.Fatalf("the forwarded body is not JSON: %v", err)
+				}
+				if _, ok := forwarded.Parameters[material.ExpandedSourcesField]; ok {
+					t.Errorf("the caller's tool-level expanded_sources crossed the hop: %s", (*bodies)[0])
+				}
+				var expanded []map[string]any
+				if err := json.Unmarshal(forwarded.Configuration.Parameters[material.ExpandedSourcesField], &expanded); err != nil {
+					t.Fatalf("no expanded_sources list: %v (%s)", err, (*bodies)[0])
+				}
+				if len(expanded) != 2 || expanded[0]["toolkit_id"] != float64(githubRow) ||
+					expanded[0]["repository"] != "acme/widgets" || expanded[1]["toolkit_id"] != float64(adoRow) {
+					t.Fatalf("want the Inventory toolkit's github and ado sources, got %v", expanded)
+				}
+				if minted, _ := minter.snapshot(); len(minted) != 0 {
+					t.Errorf("a read tool minted a callback bearer: %v", minted)
+				}
+				if recorded := grants.snapshot(); len(recorded) != 0 {
+					t.Errorf("a read tool recorded a grant: %v", recorded)
+				}
+			})
+		}
+	}
+}
+
+// #4008: an inventory_search toolkit whose reference names nothing usable
+// (another inventory_search toolkit, or none) expands no source; it never
+// reads the referencing row's own settings as an Inventory toolkit's.
+func TestAReferenceThatNamesNoInventoryToolkitExpandsNothing(t *testing.T) {
+	for name, configuration := range map[string]string{
+		"no reference":   `{"application_id":8,"parameters":{}}`,
+		"self reference": `{"application_id":8,"parameters":{"inventory_toolkit":8}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			settings := &countingSettings{}
+			rows := toolkits()
+			if name == "self reference" {
+				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
+					Settings: decode(`{"inventory_toolkit": 8, "sources": [101]}`)}
+			} else {
+				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
+					Settings: decode(`{"sources": [101]}`)}
+			}
+			built, err := inventory.NewSources(rows, settings, &recordingMinter{}, &recordingGrants{}, config())
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _, err := built.ReadRewrite()(context.Background(), strings.NewReader(
+				`{"configuration":`+configuration+`,"parameters":{"path":"a.go"}}`), 42, 11)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), `"expanded_sources":[]`) {
+				t.Errorf("want an empty expanded_sources, got %s", raw)
+			}
+			if _, decrypts := settings.counts(); decrypts != 0 {
+				t.Errorf("a source was decrypted: %d", decrypts)
+			}
+		})
 	}
 }

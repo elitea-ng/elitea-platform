@@ -889,6 +889,59 @@ async fn a_governed_pass_refuses_unadapted_toolkits_and_the_legacy_pass_is_uncha
     assert_eq!(legacy.left_out.len(), 0);
 }
 
+/// #4015: a governed run leaves a provider toolkit (DeepWiki, Inventory) out
+/// under ADR-0039's named refusal, with the sentence that names the run
+/// token's reach, even where the host lends the bridge; the toolkit holds no
+/// credential the worker could redeem, so "no credential adapter" was the
+/// wrong reason. The other toolkits of the run are unaffected.
+#[tokio::test]
+async fn a_governed_pass_names_why_a_provider_toolkit_is_left_out() {
+    use super::families::UnsupportedSetting;
+    let version = json!({"tools": [
+        {"id": 41, "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}},
+        {"id": 42, "type": "inventory_search", "toolkit_name": "graph", "settings": {}},
+        {"id": 43, "type": "wiki_query", "toolkit_name": "all-wikis", "settings": {}},
+        {"id": 1, "type": "jira", "toolkit_name": "tracker", "settings": {
+            "jira_configuration": {"base_url": "https://jira.example.test", "token": CLAIM_TIME_SECRET}}}
+    ]});
+    let policy = policy();
+    let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+        .expect("snapshot")
+        .apply_policy(policy.as_ref());
+    let (client, redeemer) = governed(answering(
+        EnvelopeKind::OauthAccess,
+        &[("access_token", "envelope")],
+        "https://jira.example.test",
+    ));
+    let materialized = materialize_configured_toolsets_reporting_refusals_governed(
+        &snapshot,
+        &policy,
+        &Map::new(),
+        None,
+        IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+        Some(&client),
+    )
+    .await
+    .expect("governed pass");
+    assert_eq!(materialized.toolsets.len(), 1, "the jira toolkit is served");
+    let mut types: Vec<&str> = materialized
+        .left_out
+        .iter()
+        .map(|toolkit| toolkit.toolkit_type())
+        .collect();
+    types.sort_unstable();
+    assert_eq!(types, ["inventory_search", "wiki_query", "wikis_query"]);
+    for toolkit in &materialized.left_out {
+        assert_eq!(toolkit.cause(), LeftOutReason::ToolkitNotGovernable);
+        assert_eq!(toolkit.reason_code(), "toolkit_not_governable");
+        assert_eq!(
+            toolkit.reason(),
+            UnsupportedSetting::ProviderToolkitNotGoverned.reason()
+        );
+    }
+    assert_eq!(redeemer.calls().len(), 0, "assembly redeems nothing");
+}
+
 /// The worker's canonical target equals Main's for every shared vector: the
 /// envelope's `target_identity` is compared by exact string.
 #[test]

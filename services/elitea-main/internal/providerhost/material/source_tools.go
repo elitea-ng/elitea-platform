@@ -79,6 +79,26 @@ func (rw SourceRewriter) GrantRewriteFor(sourceTool string, tools ...string) fun
 	}
 }
 
+// SourceReadTools read the invoking toolkit's SOURCE files directly (#4008):
+// Inventory's `inventory_search` read_file and search_code, which were tools
+// inside investigate only (#3974). The engine reads the same field names
+// (services/elitea-inventory-engine/src/files.rs).
+var SourceReadTools = []string{"read_file", "search_code"}
+
+// ToolRewriteFor is GrantRewriteFor(sourceTool, grantTools...) with the
+// source READ tools (ReadRewrite, #4008) beside it: a tool in readTools gets
+// the expanded sources alone.
+func (rw SourceRewriter) ToolRewriteFor(sourceTool string, grantTools, readTools []string) func(toolkitName, toolName string) Rewriter {
+	grants := rw.GrantRewriteFor(sourceTool, grantTools...)
+	read := rw.ReadRewrite()
+	return func(toolkitName, toolName string) Rewriter {
+		if slices.Contains(readTools, toolName) {
+			return read
+		}
+		return grants(toolkitName, toolName)
+	}
+}
+
 func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
 		envelope, err := Read(body)
@@ -219,6 +239,23 @@ func (rw SourceRewriter) grantSources(
 	if err != nil {
 		return 0, nil, rows, toolkitError(err, owner)
 	}
+	if key, references := rw.OwnerReferences[strings.ToLower(row.Type)]; references {
+		// The invoking toolkit names the one whose sources it reads (#4008):
+		// one hop, never a chain, and a reference that names nothing usable
+		// expands no source rather than the referencing row's own settings.
+		referenced, ok := referencedRowID(ObjectOf(row.Settings)[key])
+		if !ok || referenced == owner {
+			return 0, []int32{}, rows, nil
+		}
+		row, err = toolkits.Get(ctx, project, referenced)
+		if err != nil {
+			return 0, nil, rows, toolkitError(err, referenced)
+		}
+		if _, chained := rw.OwnerReferences[strings.ToLower(row.Type)]; chained {
+			return 0, []int32{}, rows, nil
+		}
+		owner = referenced
+	}
 	rows.owner = ObjectOf(row.Settings)
 	list, _ := rows.owner[rw.Expander.SourcesField].([]any)
 	sources := []int32{}
@@ -248,6 +285,46 @@ func (rw SourceRewriter) grantSources(
 		}
 	}
 	return owner, sources, rows, nil
+}
+
+// referencedRowID reads a toolkit reference setting: an id, or the object a
+// facade expanded it to (`{"id": …}`).
+func referencedRowID(value any) (int32, bool) {
+	if object, ok := value.(map[string]any); ok {
+		return RowIDOf(object["id"])
+	}
+	return RowIDOf(value)
+}
+
+// ReadRewrite is the rewrite of the source READ tools (#4008: Inventory's
+// `read_file` and `search_code`): the invoking toolkit's sources, expanded
+// into ExpandedSourcesField exactly as for `investigate` (admitted toolkit,
+// allowed type, egress allowlist, then decrypt; a caller's copy dropped),
+// for this invocation only, and nothing else. They call no model, so no
+// callback bearer is minted and no grant is recorded: the engine reads the
+// files itself with each source's own credential and stores nothing.
+func (rw SourceRewriter) ReadRewrite() Rewriter {
+	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
+		envelope, err := Read(body)
+		if err != nil {
+			return nil, Grant{}, err
+		}
+		project, projectOK := NarrowRowID(projectID)
+		user, userOK := NarrowRowID(userID)
+		if !projectOK || !userOK {
+			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
+				ErrSourceRefused, projectID, userID)
+		}
+		_, sources, rows, err := rw.grantSources(ctx, envelope, project)
+		if err != nil {
+			return nil, Grant{}, err
+		}
+		if err := rw.expandForReads(ctx, envelope, project, user, sources, rows); err != nil {
+			return nil, Grant{}, err
+		}
+		rewritten, err := envelope.Encode()
+		return rewritten, Grant{}, err
+	}
 }
 
 // grantRows are the rows grantSources read: the invoking toolkit's settings

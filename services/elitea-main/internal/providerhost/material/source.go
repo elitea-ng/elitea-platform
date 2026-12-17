@@ -205,6 +205,14 @@ type SourceRewriter struct {
 	// Reasoning, when set, adds the model's catalogue reasoning control to
 	// the callback block (SettleReasoning). Nil keeps the block as before.
 	Reasoning ModelReasoning
+	// OwnerReferences names, per invoking toolkit TYPE, the setting through
+	// which that toolkit REFERENCES the toolkit whose sources it reads
+	// (Inventory: an `inventory_search` toolkit's `inventory_toolkit`). The
+	// provider bridge (#3992) invokes with the agent's own toolkit as the
+	// owner, so without the hop an `inventory_search` toolkit expands no
+	// source. One hop, in the same project, read as the caller's project
+	// reads any toolkit; a type not listed is its own owner.
+	OwnerReferences map[string]string
 }
 
 // Rewrite reads the body and returns the one to forward, plus the grant it

@@ -1,7 +1,7 @@
 # Inventory provider descriptor revisions
 
-Three revisions live here. All are kept, and they answer different questions.
-The host serves `legacy-v2`.
+Four revisions live here. All are kept, and they answer different questions.
+The host serves `legacy-v3`.
 
 ## `legacy-v0` — what the legacy plugin declared
 
@@ -65,28 +65,30 @@ is declared and has never been implemented on any platform.
 Python service (`services/elitea-inventory-engine/tests/fixtures/PROVENANCE.md`
 names the commit). It is frozen now.
 
-`legacy-v2` is generated from `legacy-v1`, and the generator writes both the
-fixture and the host's embedded copy:
+`legacy-v2` is generated from `legacy-v1`, and `legacy-v3` from `legacy-v2`.
+The v3 generator writes both its fixture and the host's embedded copy; the v2
+generator writes its fixture only:
 
 ```
-python conformance/provider/tools/build_inventory_descriptor_v2.py          # rewrite both
-python conformance/provider/tools/build_inventory_descriptor_v2.py --check  # verify both
+python conformance/provider/tools/build_inventory_descriptor_v2.py          # rewrite v2
+python conformance/provider/tools/build_inventory_descriptor_v3.py          # rewrite v3 and the host copy
+python conformance/provider/tools/build_inventory_descriptor_v3.py --check  # verify both
 ```
 
-`conformance/provider/tests/test_inventory_descriptor_revision.py` runs the
-check.
+`conformance/provider/tests/test_inventory_descriptor_revision.py` and
+`test_inventory_descriptor_v3_revision.py` run the checks.
 
 > **Note when checking a fixture change locally:** `go test` caches a package
 > result across edits to these JSON files, so a fixture-only change can re-run
 > against a cached PASS. Use `go test -count=1` when the only thing you changed
 > is a fixture.
 
-## `legacy-v2` — graph transfer tools (what the host serves)
+## `legacy-v2` — graph transfer tools
 
 `legacy-v1` plus two tools on the `inventory` family, and one corrected
-description. The Go host's embedded `internal/apps/inventory/descriptor.json`
-is a byte-for-byte copy, pinned by `internal/spi/conformance_inventory_test.go`,
-which also diffs v1 against v2 and fails on any other change.
+description. The host served it until `legacy-v3`;
+`internal/spi/conformance_inventory_test.go` diffs v1 against v2 and fails on
+any other change.
 
 | tool | what it does |
 |---|---|
@@ -101,3 +103,21 @@ document is bounded at 32 MiB; a larger graph uses the CLI.
 
 `smart_normalize_types` claimed it "runs automatically after a successful
 ingestion". No engine did. Its v2 description says so.
+
+## `legacy-v3` — the source file reads (what the host serves, #4008)
+
+`legacy-v2` plus two tools on the `inventory_search` family, right after
+`investigate`, and nothing else. The Go host's embedded
+`internal/apps/inventory/descriptor.json` is a byte-for-byte copy, pinned by
+`internal/spi/conformance_inventory_test.go`, which also diffs v2 against v3.
+
+| tool | what it does |
+|---|---|
+| `read_file` | a source file's lines, numbered (`path`, optional `source`, `line_start`, `line_end`) |
+| `search_code` | the lines containing a text in the sources' files (`query`, optional `source`, `path_glob`, `max_results`) |
+
+They were tools inside Ask (`investigate`, #3974) only. elitea-main's facade
+expands the Inventory toolkit's sources into `expanded_sources` for these two
+tools as for `investigate` (a caller's copy never crosses) and mints no
+bearer; the engine reads the files with each source's own credential, within
+Ask's limits and the document ACL, and stores nothing.

@@ -586,3 +586,24 @@ func TestTheFixtureAnswersGraphDeletionsWithNothingRemoved(t *testing.T) {
 		t.Fatalf("DeleteProject = %+v, want a complete deletion of nothing", project)
 	}
 }
+
+// #4008: the fixture answers the two inventory_search read tools from the
+// canned sources' files, as the engine answers them from a checkout.
+func TestTheFixtureReadsAndSearchesTheCannedFiles(t *testing.T) {
+	h := fixtureHarness(t)
+	body, err := h.invoke("inventory_search", "inventory_search", "read_file", read(map[string]any{"path": "src/checkout/service.py"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := message(t, body); !strings.Contains(got, "code:src/checkout/service.py lines 1-4 of 4") ||
+		!strings.Contains(got, "     3\tdef place_order(cart):") {
+		t.Errorf("read_file answered %q", got)
+	}
+	body, err = h.invoke("inventory_search", "inventory_search", "search_code", read(map[string]any{"query": "ORDER("}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := message(t, body); !strings.Contains(got, "code:src/checkout/service.py:4: return Order(cart)") {
+		t.Errorf("search_code answered %q", got)
+	}
+}

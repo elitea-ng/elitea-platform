@@ -260,6 +260,12 @@ impl LeftOutToolkit {
                 LeftOutReason::ToolkitNotGovernable,
                 UnsupportedSetting::ToolkitNotGovernable.reason(),
             ),
+            // ADR-0039's named refusal, with the sentence that says why a
+            // provider toolkit (#4015) is one: the run token's reach.
+            ToolkitSkip::Setting(UnsupportedSetting::ProviderToolkitNotGoverned) => (
+                LeftOutReason::ToolkitNotGovernable,
+                UnsupportedSetting::ProviderToolkitNotGoverned.reason(),
+            ),
             ToolkitSkip::Setting(UnsupportedSetting::CredentialUnavailable) => (
                 LeftOutReason::CredentialUnavailable,
                 UnsupportedSetting::CredentialUnavailable.reason(),
@@ -1409,6 +1415,15 @@ async fn materialize(
     let attachments = artifacts
         .and_then(ArtifactToolAuthority::office)
         .map(|host| AttachmentHost::new(Arc::clone(host)));
+    // A provider toolkit (#4015) on a governed run: the bridge acts with the
+    // run's token, which ADR-0039 A1.4 confines to the model gateway and the
+    // run's artifacts, so the toolkit is left out with that reason rather
+    // than as one with no credential adapter (it holds no credential here).
+    if governed.is_some() && provider::is_provider_toolkit_type(reference.tool_type()) {
+        return Err(ToolsetMaterializationError::refused(
+            UnsupportedSetting::ProviderToolkitNotGoverned,
+        ));
+    }
     // A governed run (#1120): no claim-time credential reaches a family.
     // A credentialed toolkit is served through its adapter, per invocation,
     // or refused as not governable.
@@ -1462,7 +1477,10 @@ async fn materialize(
     // The provider toolkits (#3992), through the bridge. The literal types
     // are what the Go capability drift check reads; provider_tests pins them
     // to PROVIDER_TOOLKIT_TYPES.
-    if reference.tool_type() == "wikis_query" || reference.tool_type() == "inventory_search" {
+    if reference.tool_type() == "wikis_query"
+        || reference.tool_type() == "inventory_search"
+        || reference.tool_type() == "wiki_query"
+    {
         let toolset = materialize_provider(reference, name, settings, policy, artifacts).await?;
         return Ok((toolset, DelegatedAuthorizationCatalog::default()));
     }
@@ -1619,10 +1637,11 @@ fn materialize_browser(
     Ok(Arc::new(toolset))
 }
 
-/// A provider toolkit (#3992) through the bridge the host lends. A path that
-/// lends none (a nested agent or pipeline, the desktop's local agent), a
-/// refusal and an unreachable bridge each leave this one toolkit out and name
-/// it with the reason; none fails the turn.
+/// A provider toolkit (#3992) through the bridge the host lends: the root
+/// agent, chat or pipeline and, since #4015, their nested agents and saved
+/// pipelines. A host that lends none (no platform channel), a refusal and an
+/// unreachable bridge each leave this one toolkit out and name it with the
+/// reason; none fails the turn.
 async fn materialize_provider(
     reference: &FrozenToolReference<'_>,
     name: &str,
@@ -2449,11 +2468,12 @@ mod materialize_tests {
     /// its own path, an `openapi` toolkit's tools are its stored spec's
     /// operations, and a provider toolkit's are the platform's listing of its
     /// provider's descriptor (#3992).
-    const NO_FIXED_CATALOG: [&str; 5] = [
+    const NO_FIXED_CATALOG: [&str; 6] = [
         "mcp",
         "mcp_config",
         "openapi",
         "inventory_search",
+        "wiki_query",
         "wikis_query",
     ];
     const MADE_UP: &str = "made_up_tool_nobody_serves";
@@ -3101,9 +3121,10 @@ mod materialize_matrix_tests {
         assert_eq!(error.refusal_reason(), Some(reason));
     }
 
-    /// #3992: a nested agent or pipeline has no provider bridge; its
-    /// provider toolkit is left out and named with the reason, and the rest
-    /// of the build goes on (never a failed turn, never a silent drop).
+    /// #3992: a nested agent or pipeline whose host lends no provider bridge
+    /// (#4015 lends it wherever the root has one) leaves its provider
+    /// toolkit out, named with the reason, and the rest of the build goes on
+    /// (never a failed turn, never a silent drop).
     #[tokio::test]
     async fn a_nested_caller_names_a_provider_toolkit_it_cannot_reach() {
         use super::materialize_configured_toolsets_leaving_out_unusable;

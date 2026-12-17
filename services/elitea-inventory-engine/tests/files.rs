@@ -733,3 +733,69 @@ async fn a_file_cut_at_its_size_limit_does_not_claim_its_length() {
         "{beyond}"
     );
 }
+
+/// #4008: `read_file` and `search_code` called directly as `inventory_search`
+/// tools answer with Ask's reader over the call's sources, in the untrusted
+/// envelope, and remove the checkout when the call's reader drops. Any other
+/// tool is not a direct file read.
+#[tokio::test]
+async fn the_direct_read_tools_answer_with_asks_reader_and_leave_no_checkout() {
+    use elitea_inventory_engine::investigate::direct_file_call;
+    let made = Arc::new(Made::default());
+    let view = view();
+    let reader = files("direct", &made, Limits::default());
+    let arguments = |value: Value| value.as_object().cloned().unwrap_or_default();
+    let read = direct_file_call(
+        Some(&reader),
+        &view,
+        "read_file",
+        &arguments(json!({"source": "repo", "path": "src/app.py", "line_start": 2})),
+    )
+    .await
+    .expect("read_file is a direct file tool")
+    .expect("the file is read");
+    assert!(read.contains("repo:src/app.py lines 2-2 of 2"), "{read}");
+    assert!(read.contains("inventory:file"), "{read}");
+    assert!(read.contains("return issue_refund()"), "{read}");
+    let found = direct_file_call(
+        Some(&reader),
+        &view,
+        "search_code",
+        &arguments(json!({"source": "repo", "query": "REFUNDS ARE"})),
+    )
+    .await
+    .expect("search_code is a direct file tool")
+    .expect("the search runs");
+    assert!(found.contains("docs/guide.md"), "{found}");
+    assert!(found.contains("inventory:search"), "{found}");
+    let hidden = direct_file_call(
+        Some(&reader),
+        &view,
+        "read_file",
+        &arguments(json!({"source": "repo", "path": "secret/plan.md"})),
+    )
+    .await
+    .expect("read_file is a direct file tool");
+    assert!(message(hidden).contains("not available to you"));
+    assert!(
+        direct_file_call(Some(&reader), &view, "get_entity_content", &Map::new())
+            .await
+            .is_none()
+    );
+    assert!(
+        made.alive() >= 1,
+        "the call's checkout exists while it reads"
+    );
+    drop(reader);
+    assert_eq!(made.alive(), 0, "the checkout is removed with the call");
+    let none = direct_file_call(
+        None,
+        &view,
+        "read_file",
+        &arguments(json!({"path": "a.py"})),
+    )
+    .await
+    .expect("read_file is a direct file tool")
+    .expect("answered in band");
+    assert!(none.contains("no source files can be read"), "{none}");
+}

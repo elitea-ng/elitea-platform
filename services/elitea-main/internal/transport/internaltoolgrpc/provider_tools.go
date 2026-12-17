@@ -35,6 +35,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -55,6 +56,22 @@ type ProviderFacade struct {
 	// the provider adds later is treated as one that may act until it is
 	// named here.
 	ReadOnlyTools map[string][]string
+	// AgentTools narrows, per type, the tools agents and chats get at all
+	// (#4015): a type named here lists and runs only these, whatever the
+	// toolkit selects. `wiki_query` keeps delete_wiki out this way. A type
+	// not named here offers every tool its catalogue entry offers.
+	AgentTools map[string][]string
+}
+
+// agentMay reports whether the facade lets agents run tool of toolkitType.
+func (f *ProviderFacade) agentMay(toolkitType, tool string) bool {
+	allowed, narrowed := f.AgentTools[toolkitType]
+	return !narrowed || slices.Contains(allowed, tool)
+}
+
+// readOnly reports whether the facade marks tool of toolkitType read-only.
+func (f *ProviderFacade) readOnly(toolkitType, tool string) bool {
+	return slices.Contains(f.ReadOnlyTools[toolkitType], tool)
 }
 
 // providerPollInterval is how often a running invocation is polled, and
@@ -195,11 +212,10 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 	if err != nil {
 		return nil, err
 	}
-	readOnly := facade.ReadOnlyTools[toolkit.Type]
 	tools := make([]*runtimev1.ProviderToolV1, 0, len(selection.Items.Enum))
 	for _, name := range selection.Items.Enum {
 		schema, ok := selection.ArgsSchemas[name]
-		if !ok || !toolkit.selected(name) {
+		if !ok || !toolkit.selected(name) || !facade.agentMay(toolkit.Type, name) {
 			continue
 		}
 		var described struct {
@@ -208,7 +224,7 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 		_ = json.Unmarshal(schema, &described)
 		tools = append(tools, &runtimev1.ProviderToolV1{
 			Name: name, Description: described.Description, InputSchemaJson: schema,
-			ReadOnly: slices.Contains(readOnly, name),
+			ReadOnly: facade.readOnly(toolkit.Type, name),
 		})
 	}
 	return &runtimev1.ProviderToolListResponseV1{ToolkitType: toolkit.Type, Tools: tools}, nil
@@ -257,12 +273,67 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
 		return err
 	}
+	sender := newSender(func(stage string) error {
+		return stream.Send(&runtimev1.ProviderToolInvokeFrameV1{Frame: &runtimev1.ProviderToolInvokeFrameV1_Progress{Progress: &runtimev1.InternalToolProgressV1{Stage: stage}}})
+	})
+	result, err := s.runProviderTool(ctx, sender, request, false)
+	if err != nil {
+		return err
+	}
+	sender.mu.Lock()
+	defer sender.mu.Unlock()
+	return stream.Send(&runtimev1.ProviderToolInvokeFrameV1{Frame: &runtimev1.ProviderToolInvokeFrameV1_Result{Result: result}})
+}
+
+// ProviderToolCall is one provider tool call of an HTTP caller: the desktop
+// app's executeRemoteToolkitTool (#4015), which names the toolkit, the tool and
+// the model's arguments, and has already been authorized for them.
+type ProviderToolCall struct {
+	ProjectID int64
+	ToolkitID int64
+	Tool      string
+	Arguments json.RawMessage
+	RequestID string
+}
+
+// ErrProviderToolNotReadOnly refuses, on the desktop path, a provider tool the
+// facade does not mark read-only: that path retries a call it got no answer
+// for, which is safe for a read only.
+var ErrProviderToolNotReadOnly = status.Error(codes.PermissionDenied, "the tool is not one the platform knows to only read")
+
+// IsProviderToolkitType reports whether toolkitType is one the bridge routes.
+func (s *Server) IsProviderToolkitType(toolkitType string) bool {
+	return s != nil && s.facadeFor(toolkitType) != nil
+}
+
+// CallProviderTool runs one provider tool for an HTTP caller (#4015) exactly as
+// InvokeProviderTool runs it for the worker: the same toolkit read, catalogue
+// check and facade invocation, in process, as the caller whose bearer is
+// given (the desktop's own token, never one the bridge holds). Only a tool the
+// facade marks read-only runs here. The answer is the finished invocation; a
+// refusal is a gRPC status naming why.
+func (s *Server) CallProviderTool(ctx context.Context, bearer string, call ProviderToolCall) (*runtimev1.ProviderToolResultV1, error) {
+	if bearer == "" {
+		return nil, status.Error(codes.Unauthenticated, "the call carries no bearer")
+	}
+	ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("authorization", "Bearer "+bearer))
+	request := &runtimev1.ProviderToolInvokeRequestV1{
+		ProjectId: call.ProjectID, ToolkitId: strconv.FormatInt(call.ToolkitID, 10),
+		ToolName: call.Tool, ToolParamsJson: call.Arguments, RequestId: call.RequestID,
+	}
+	return s.runProviderTool(ctx, newSender(func(string) error { return nil }), request, true)
+}
+
+// runProviderTool is one provider tool call: the checks, the invocation and its
+// polling to a terminal state. readOnlyOnly refuses a tool the facade does not
+// mark read-only.
+func (s *Server) runProviderTool(ctx context.Context, sender *sender, request *runtimev1.ProviderToolInvokeRequestV1, readOnlyOnly bool) (*runtimev1.ProviderToolResultV1, error) {
 	tool := request.GetToolName()
 	if tool == "" || len(tool) > maxNameBytes || !printable(tool) || strings.ContainsAny(tool, "/\\?#%") {
-		return status.Error(codes.InvalidArgument, "tool_name is not a tool name")
+		return nil, status.Error(codes.InvalidArgument, "tool_name is not a tool name")
 	}
 	if len(request.GetRequestId()) > maxNameBytes || !printable(request.GetRequestId()) {
-		return status.Error(codes.InvalidArgument, "request_id is not a label")
+		return nil, status.Error(codes.InvalidArgument, "request_id is not a label")
 	}
 	params := json.RawMessage(request.GetToolParamsJson())
 	if len(params) == 0 {
@@ -270,24 +341,30 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 	}
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(params, &object); err != nil || object == nil {
-		return status.Error(codes.InvalidArgument, "tool_params_json is not a JSON object")
+		return nil, status.Error(codes.InvalidArgument, "tool_params_json is not a JSON object")
 	}
 	toolkit, facade, err := s.readProviderToolkit(ctx, request.GetProjectId(), request.GetToolkitId())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !toolkit.selected(tool) {
-		return status.Error(codes.PermissionDenied, "the tool is not selected on this toolkit")
+		return nil, status.Error(codes.PermissionDenied, "the tool is not selected on this toolkit")
+	}
+	if !facade.agentMay(toolkit.Type, tool) {
+		return nil, status.Error(codes.PermissionDenied, "the tool is not one agents may run on this toolkit")
+	}
+	if readOnlyOnly && !facade.readOnly(toolkit.Type, tool) {
+		return nil, ErrProviderToolNotReadOnly
 	}
 	// The same catalogue the listing read: a tool the type policy or a
 	// guardrail withholds from the caller is refused here too, whatever the
 	// worker asks for.
 	offered, err := s.catalogueTools(ctx, request.GetProjectId(), toolkit.Type)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !offered.offers(tool) {
-		return status.Error(codes.PermissionDenied, "the tool is not offered to the caller")
+		return nil, status.Error(codes.PermissionDenied, "the tool is not offered to the caller")
 	}
 	toolkitID, _ := strconv.ParseInt(request.GetToolkitId(), 10, 64)
 	body, err := json.Marshal(map[string]any{
@@ -295,7 +372,7 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 		"parameters":    params,
 	})
 	if err != nil || len(body) > maxRequestBytes {
-		return status.Error(codes.InvalidArgument, "the provider call is too large")
+		return nil, status.Error(codes.InvalidArgument, "the provider call is too large")
 	}
 	route := providerRoute{
 		facade: facade, project: strconv.FormatInt(request.GetProjectId(), 10),
@@ -303,26 +380,21 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 	}
 	invocation, err := s.startProviderInvocation(ctx, route, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s.logger.InfoContext(ctx, "internaltoolgrpc: provider tool invoked",
 		"request_id", request.GetRequestId(), "family", toolkit.Type, "tool", tool,
 		"toolkit_id", request.GetToolkitId(), "invocation_id", invocation)
-	sender := newSender(func(stage string) error {
-		return stream.Send(&runtimev1.ProviderToolInvokeFrameV1{Frame: &runtimev1.ProviderToolInvokeFrameV1_Progress{Progress: &runtimev1.InternalToolProgressV1{Stage: stage}}})
-	})
 	if err := sender.admitted(); err != nil {
 		s.cancelProviderInvocation(ctx, route, invocation)
-		return err
+		return nil, err
 	}
 	result, err := s.awaitProviderInvocation(ctx, sender, route, invocation)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	result.ToolkitId, result.ToolkitType, result.InvocationId = request.GetToolkitId(), toolkit.Type, invocation
-	sender.mu.Lock()
-	defer sender.mu.Unlock()
-	return stream.Send(&runtimev1.ProviderToolInvokeFrameV1{Frame: &runtimev1.ProviderToolInvokeFrameV1_Result{Result: result}})
+	return result, nil
 }
 
 // providerRoute fills a facade's path patterns for one call.

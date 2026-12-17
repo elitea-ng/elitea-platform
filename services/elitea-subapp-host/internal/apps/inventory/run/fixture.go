@@ -316,6 +316,8 @@ func fixtureHandlers() map[string]fixtureFunc {
 		"list_entity_types":          fixtureEntityTypes,
 		"query_graph":                fixtureQueryGraph,
 		"investigate":                fixtureInvestigate,
+		"read_file":                  fixtureReadFile,
+		"search_code":                fixtureSearchCode,
 
 		// ── presets ────────────────────────────────────────────────────────
 		"list_presets":    fixtureListPresets,
@@ -841,6 +843,79 @@ func fixtureInvestigate(_, _ string, params Params) map[string]any {
 			"question": question, "answer": answer, "citations": citations,
 			"entities": entities, "duration_ms": 0,
 		}, answer)
+}
+
+// fixtureFile is one file of the canned sources: the content of every entity
+// the graph cites in it, in graph order.
+type fixtureFile struct{ source, path, content string }
+
+// fixtureFiles are the canned sources' files, in the order the graph first
+// cites them. The Rust fixture (services/elitea-inventory-engine/src/
+// fixture.rs, `files`) builds the same list.
+func fixtureFiles() []fixtureFile {
+	var files []fixtureFile
+	index := map[string]int{}
+	for _, entity := range FixtureEntities {
+		key := entity.Source + "\x00" + entity.FilePath
+		at, seen := index[key]
+		if !seen {
+			at = len(files)
+			index[key] = at
+			files = append(files, fixtureFile{source: entity.Source, path: entity.FilePath})
+		}
+		files[at].content += entity.Content
+	}
+	return files
+}
+
+// fixtureReadFile answers the engine's direct `read_file` (#4008): the canned
+// file at the path, numbered, as `source:path lines 1-N of N`. A path no
+// canned source holds is answered in band, as the engine answers a file it
+// cannot read: the model reads the reason.
+func fixtureReadFile(_, _ string, params Params) map[string]any {
+	path := strings.TrimSpace(str(firstTruthy(params["path"], params["file_path"], "")))
+	if path == "" {
+		return fixtureAnswer(params, map[string]any{"error": "read_file needs a path"}, "Error: read_file needs a path")
+	}
+	for _, file := range fixtureFiles() {
+		if file.path != path {
+			continue
+		}
+		lines := strings.Split(strings.TrimRight(file.content, "\n"), "\n")
+		var text strings.Builder
+		fmt.Fprintf(&text, "%s:%s lines 1-%d of %d\n", file.source, path, len(lines), len(lines))
+		for index, line := range lines {
+			fmt.Fprintf(&text, "%6d\t%s\n", index+1, line)
+		}
+		return fixtureAnswer(params,
+			map[string]any{"source": file.source, "path": path, "content": file.content}, text.String())
+	}
+	message := fmt.Sprintf("Error: '%s' is not a file of any source", path)
+	return fixtureAnswer(params, map[string]any{"error": message}, message)
+}
+
+// fixtureSearchCode answers the engine's direct `search_code` (#4008): the
+// canned files' lines that contain the query, case-insensitively, as
+// `source:path:line: text`.
+func fixtureSearchCode(_, _ string, params Params) map[string]any {
+	query := strings.ToLower(strings.TrimSpace(str(params["query"])))
+	if query == "" {
+		return fixtureAnswer(params, map[string]any{"error": "search_code needs a non-empty query"},
+			"Error: search_code needs a non-empty query")
+	}
+	hits := []string{}
+	for _, file := range fixtureFiles() {
+		for index, line := range strings.Split(strings.TrimRight(file.content, "\n"), "\n") {
+			if strings.Contains(strings.ToLower(line), query) {
+				hits = append(hits, fmt.Sprintf("%s:%s:%d: %s", file.source, file.path, index+1, strings.TrimSpace(line)))
+			}
+		}
+	}
+	if len(hits) == 0 {
+		return fixtureAnswer(params, map[string]any{"matches": hits}, fmt.Sprintf("No matches for '%s'.", query))
+	}
+	text := fmt.Sprintf("%d match(es) for '%s':\n%s", len(hits), query, strings.Join(hits, "\n"))
+	return fixtureAnswer(params, map[string]any{"matches": hits}, text)
 }
 
 func fixtureListPresets(_, _ string, params Params) map[string]any {

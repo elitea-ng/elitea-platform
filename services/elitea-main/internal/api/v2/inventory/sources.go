@@ -86,9 +86,8 @@ var SourceKinds = map[string]material.Kind{
 		// The SDK's own prefill, reproduced so the allowlist sees the host a
 		// clone would actually reach rather than an empty string.
 		DefaultHost: "https://api.github.com",
-		Credentials: []string{
-			"base_url", "access_token", "username", "password", "app_id", "app_private_key"},
-		Settings: []string{"repository", "active_branch", "base_branch"},
+		Credentials: []string{"base_url", "access_token", "username", "password", "app_id", "app_private_key"},
+		Settings:    []string{"repository", "active_branch", "base_branch"},
 	},
 	"ado_repos": {
 		Configuration: "ado_configuration",
@@ -137,6 +136,11 @@ func NewSources(
 		OutputField:  "source",
 		Decorate:     mergeSourceConfig,
 		Grants:       grants,
+		// An `inventory_search` toolkit reads the sources of the Inventory
+		// toolkit its `inventory_toolkit` names: the provider bridge (#3992)
+		// invokes with the agent's inventory_search toolkit as application_id,
+		// where the web's Ask names the Inventory toolkit itself (#4008).
+		OwnerReferences: map[string]string{"inventory_search": "inventory_toolkit"},
 	}}, nil
 }
 
@@ -201,7 +205,12 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 		Rewrite:  s.Rewrite,
 		// The grant-only tools get the callback block alone, as DeepWiki's
 		// `wiki_query` does; investigate's grant is recorded besides.
-		RewriteFor: s.GrantRewriteFor("investigate", GrantTools...),
+		// The source read tools (#4008: read_file, search_code) get the
+		// expanded sources alone, as investigate does, and no bearer: they
+		// call no model. They are rewritten, never forwarded plainly, so a
+		// caller-sent expanded_sources cannot reach the engine through them.
+		// Their permission is the route's InvokePermission, Ask's.
+		RewriteFor: s.ToolRewriteFor("investigate", GrantTools, material.SourceReadTools),
 		Forward:    forward,
 		Path: func(r *http.Request) string {
 			return spi.InvokePath(
@@ -210,6 +219,6 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 		Minter: s.Minter,
 		Status: sourcesError,
 		Logger: logger,
-		Tools:  slices.Concat(ExpandingTools, GrantTools),
+		Tools:  slices.Concat(ExpandingTools, GrantTools, material.SourceReadTools),
 	}.Handler()
 }

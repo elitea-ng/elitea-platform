@@ -40,8 +40,12 @@ client contract changes), the reads a multi-turn Ask and a graph canvas need:
 The host's conformance test diffs the two revisions and fails on any other
 difference.
 
-    python tools/build_inventory_descriptor_v2.py            rewrite v2 and the served copy
-    python tools/build_inventory_descriptor_v2.py --check    verify both are current
+legacy-v2 is frozen now: the host serves legacy-v3 (#4008,
+build_inventory_descriptor_v3.py, derived from this one), so this tool
+writes and checks the v2 fixture only.
+
+    python tools/build_inventory_descriptor_v2.py            rewrite the v2 fixture
+    python tools/build_inventory_descriptor_v2.py --check    verify it is current
 """
 
 from __future__ import annotations
@@ -56,18 +60,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = REPO_ROOT / "conformance" / "provider" / "fixtures" / "inventory" / "descriptor"
 V1 = FIXTURES / "legacy-v1" / "provider_descriptor.json"
 V2 = FIXTURES / "legacy-v2" / "provider_descriptor.json"
-
-#: The host serves this document: a byte copy, pinned by the host's
-#: conformance test (internal/spi/conformance_inventory_test.go).
-SERVED = (
-    REPO_ROOT
-    / "services"
-    / "elitea-subapp-host"
-    / "internal"
-    / "apps"
-    / "inventory"
-    / "descriptor.json"
-)
 
 SMART_NORMALIZE_DESCRIPTION = (
     "Use the configured LLM to map uncommon entity types onto the canonical set, "
@@ -322,19 +314,14 @@ def main() -> int:
     args = parser.parse_args()
     built = build()
     if args.check:
-        failed = False
-        for path in (V2, SERVED):
-            if not path.exists() or path.read_text(encoding="utf-8") != built:
-                print(f"{path} is not what this tool builds; re-run it", file=sys.stderr)
-                failed = True
-        if failed:
+        if not V2.exists() or V2.read_text(encoding="utf-8") != built:
+            print(f"{V2} is not what this tool builds; re-run it", file=sys.stderr)
             return 1
         print("ok")
         return 0
-    for path in (V2, SERVED):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(built, encoding="utf-8")
-        print(f"wrote {path}")
+    V2.parent.mkdir(parents=True, exist_ok=True)
+    V2.write_text(built, encoding="utf-8")
+    print(f"wrote {V2}")
     return 0
 
 

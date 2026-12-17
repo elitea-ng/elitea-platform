@@ -2478,6 +2478,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// resolved definition names each platform server's tools from the same
 	// listing (issue 1231).
 	platformMCPTools := desktopopsapi.NewPlatformToolBridge()
+	// Bound once the router exists: a desktop local turn's DeepWiki or
+	// Inventory toolkit tool runs through the provider bridge in process
+	// (#4015), on the same facades a cloud turn's does.
+	desktopProviders := desktopopsapi.NewProviderToolBridge()
 	// The upload-time attachment extraction warm-up (issue 1062), assigned
 	// only under the same guard so an absent reader leaves a NIL interface.
 	var attachmentExtractionWarmer v2convs.AttachmentExtractionWarmer
@@ -3441,7 +3445,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("compose resolved version route: %w", err)
 	}
 	currentRemoteToolkit, err := composeRemoteToolkit(pool, toolkitToolRun, remoteToolAuthorizer, workerImplementation,
-		nativePolicy, auditRecorder, platformMCPTools, platformMCPReplays, apiGroupAuth, logger)
+		nativePolicy, auditRecorder, platformMCPTools, platformMCPReplays, desktopProviders, apiGroupAuth, logger)
 	if err != nil {
 		return fmt.Errorf("compose remote toolkit route: %w", err)
 	}
@@ -3852,6 +3856,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	desktopProviders.Bind(newDesktopProviderTools(r, logger))
 	// The route templates signal.api may hold (ADR-0058 decision 7).
 	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
 	// The drain of the gateway's security signal stream (ADR-0058 E1.8,

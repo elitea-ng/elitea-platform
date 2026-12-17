@@ -1,4 +1,5 @@
-//! Provider toolkits (#3992): a wiki `wikis_query` or an Inventory
+//! Provider toolkits (#3992): a wiki `wikis_query`, a project-wide
+//! `wiki_query` (#4015, its read tools only) or an Inventory
 //! `inventory_search` toolkit attached to an agent or a chat, served through
 //! elitea-main's provider bridge (`InternalToolService.ListProviderTools` and
 //! `InvokeProviderTool`).
@@ -35,7 +36,9 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 /// The provider toolkit types this runtime serves through the bridge. The
 /// same set is elitea-main's routing allowlist (`agentProviderFacades`) and
 /// the capability snapshot's; a test on each side keeps them equal.
-pub const PROVIDER_TOOLKIT_TYPES: [&str; 2] = ["inventory_search", "wikis_query"];
+/// `wiki_query` (#4015, #3994 L10) is the project-wide resolver: the bridge
+/// lists and runs its read tools only, never `delete_wiki`.
+pub const PROVIDER_TOOLKIT_TYPES: [&str; 3] = ["inventory_search", "wiki_query", "wikis_query"];
 
 /// Whether `tool_type` is served through the provider bridge.
 #[must_use]

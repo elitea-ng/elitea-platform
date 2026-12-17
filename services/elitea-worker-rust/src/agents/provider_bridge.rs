@@ -1,14 +1,19 @@
 //! The provider bridge's host for one claim (#3992): a wiki `wikis_query`
-//! or an Inventory `inventory_search` toolkit attached to an agent, a chat or
-//! a pipeline runs through elitea-main's `InternalToolService` as this
+//! or `wiki_query`, or an Inventory `inventory_search` toolkit attached to an
+//! agent, a chat or a pipeline, or to a nested agent or saved pipeline they
+//! run (#4015), runs through elitea-main's `InternalToolService` as this
 //! claim's actor, in the claim's project (the conversation's), with the
 //! claim-bound `eio1.` token. No toolkit setting or credential is lent.
 
+use std::sync::Arc;
+
+use elitea_agent_runtime::host::PlatformWriter;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::InternalToolClient;
 
 use crate::toolkits::{
-    AdmittedToolSnapshot, FrozenToolKind, ProviderToolHost, is_provider_toolkit_type,
+    AdmittedToolSnapshot, ArtifactToolAuthority, FrozenToolKind, ProviderToolHost,
+    is_provider_toolkit_type,
 };
 use crate::transport::model_facade::ModelFacade;
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
@@ -38,4 +43,22 @@ pub(super) fn provider_tool_host(
         Some(token) => host.with_internal_run_token(token),
         None => host,
     })
+}
+
+/// The artifact authority a nested agent or saved pipeline of this claim
+/// gets: FU-353 D4(a)'s plain pinned one (no Office, web or browser host)
+/// and, since #4015, the claim's provider bridge when it has one, so a
+/// sub-agent's DeepWiki or Inventory toolkit runs as the root's does. The
+/// child's snapshot is frozen only when it is built, so the bridge is lent
+/// whenever there is one; it calls nothing until a provider toolkit is
+/// materialized.
+pub(super) fn nested_artifact_authority(
+    writer: Arc<dyn PlatformWriter>,
+    provider: Option<ProviderToolHost>,
+) -> ArtifactToolAuthority {
+    let authority = ArtifactToolAuthority::new(writer).with_pinned_bucket();
+    match provider {
+        Some(host) => authority.with_provider_tools(host),
+        None => authority,
+    }
 }

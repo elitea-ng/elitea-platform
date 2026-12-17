@@ -2855,6 +2855,25 @@ VALUES (
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
 
+-- An Inventory toolkit in the DeepWiki project 90200, for DWIKI-024: an
+-- agent there attaches a wikis_query toolkit AND an inventory_search one over
+-- this toolkit, and calls an Inventory read tool through the provider bridge
+-- (#4008, #4015). The fixture runner answers read_file and search_code from
+-- its canned files whatever the sources, so it names none. 90300's chooser
+-- count (INV-001) is untouched: this row is another project's.
+INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+VALUES (
+    9120,
+    'E2E Inventory For Agents',
+    'inventory',
+    'Seeded by scripts/e2e-stack.sh for the DeepWiki agent journey (DWIKI-024)',
+    90200,
+    1,
+    '{"bucket": "inventory-graph", "llm_model": "gpt-4o-mini", "sources": []}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+    SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
+
 -- The Inventory permissions, on THIS project's roles. Migration 0108 grants
 -- them centrally and to every project that had role overrides at migration
 -- time; 90300 is created afterwards and copies project 1's overrides, which
@@ -2871,7 +2890,7 @@ JOIN (VALUES
     ('admin',  'models.applications.inventory.invoke'),
     ('editor', 'models.applications.inventory.invoke')
 ) AS grant_row(role_name, permission) ON grant_row.role_name = r.name
-WHERE r.project_id IN (1, 90300)
+WHERE r.project_id IN (1, 90200, 90300)
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The source toolkit both Inventory toolkits name in `sources`. THE FACADE

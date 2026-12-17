@@ -38,6 +38,7 @@
 
 mod run;
 
+pub use run::direct_file_call;
 pub use run::investigate;
 
 use crate::retrieval::{self, Call, view::GraphView};

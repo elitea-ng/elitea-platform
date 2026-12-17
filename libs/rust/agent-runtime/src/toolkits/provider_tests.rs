@@ -271,8 +271,8 @@ fn the_bridged_types_are_dispatched_and_declared() {
             "{tool_type} is not in the capability snapshot"
         );
     }
-    // Not bridged: project-wide (delete_wiki) or ingestion.
-    for tool_type in ["wiki_query", "inventory"] {
+    // Not bridged: ingestion. `wiki_query` is (#4015), its read tools only.
+    for tool_type in ["inventory"] {
         assert!(
             !declared.iter().any(|name| name == tool_type),
             "{tool_type}"

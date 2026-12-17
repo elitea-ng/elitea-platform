@@ -217,7 +217,18 @@ The answer cites the lines it relied on as `Source: <source> - <path>:<start>-<e
 
 Errors are answered to the agent, which tells you: a file that is not on the branch ("is not a file of source … (branch …)"), a path outside the scope ("is outside the configured scope of source …"), a refused credential or host ("source … could not be fetched: …"), and a file you may not read ("is not available to you").
 
-Ask reads files only when an agent or the Ask panel calls `investigate`. A direct `get_entity_content` call outside Ask returns the entity's location and says that the lines were not read: only `investigate` receives the sources.
+A direct `get_entity_content` call outside Ask returns the entity's location and says that the lines were not read: it receives no sources.
+
+### Read files from an agent
+
+An **inventory_search** toolkit also has `read_file` and `search_code` as tools of its own, so an agent or a chat can read the code without asking a whole question through `investigate`:
+
+| Tool | Arguments | Returns |
+|------|-----------|---------|
+| `read_file` | `path` (required), `source`, `line_start`, `line_end` | The file's lines, numbered, or the range asked for |
+| `search_code` | `query` (required), `source`, `path_glob`, `max_results` (default 20) | The lines that contain the text, as `source:path:line: text` |
+
+They read the same way Ask does, with the same rules: the inventory's own sources, each with its own credential (resolved by the platform for this one call; the agent and the model never see it), the source's scope, branch and text files only, the document access rules, and the same size limits per read. They need the same permission as Ask. Each call fetches the source it reads and removes it before it answers: nothing is kept between calls. The answer reaches the model as untrusted data.
 
 ## Graph tools for large graphs
 

@@ -131,6 +131,7 @@ impl FixtureRunner {
             "resolve_wiki" => resolve_wiki(&arguments)?,
             "search_wiki" => search_wiki(&arguments)?,
             "read_wiki_page" => read_wiki_page(&arguments)?,
+            "search_code" => search_code(&arguments)?,
             // The fixture holds no index, so there is nothing to delete.
             "delete_wiki_index" => serde_json::json!({
                 "success": true,
@@ -357,6 +358,17 @@ fn search_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
     }))
 }
 
+/// `search_code` (issue #4015) over the fixture's one file: one hit, in the
+/// text `search_codebase` answers.
+fn search_code(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let query = py_str(required("search_code", arguments, "query")?);
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": format!("## Search Results for: {query}\n\nFound 1 relevant items:\n\n### [1] README.md (unified_db_fts)\n**Symbol:** `README` (document)\n**Lines:** 1-3\n\n```\n# Fixture\n```\n"),
+    }))
+}
+
 /// `read_wiki_page` of the fixture's one page.
 fn read_wiki_page(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
     let page_key = py_str(required("read_wiki_page", arguments, "page_key")?);
@@ -465,6 +477,24 @@ mod tests {
         for tool in ["generate_wiki", "ask", "resolve_wiki"] {
             assert!(steps_for(tool).iter().all(|s| !s.contains("todo_update")));
         }
+    }
+
+    /// #4015: the socket serves `search_code`, the `wikis_query` toolkit's
+    /// direct code search, and the fixture answers it as a message.
+    #[test]
+    fn search_code_is_served_and_answers_a_message() {
+        assert!(crate::runner::ENGINE_TOOLS.contains(&"search_code"));
+        assert!(crate::ask::QUERY_TOOLS.contains(&"search_code"));
+        let result = search_code(&args(&json!({"query": "login"}))).unwrap_or_default();
+        assert_eq!(result["success"], true);
+        assert_eq!(result["object_type"], "message");
+        assert!(
+            result["data"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("## Search Results for: login")
+        );
+        assert!(search_code(&args(&json!({}))).is_err());
     }
 
     #[test]
