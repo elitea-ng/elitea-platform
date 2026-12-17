@@ -89,7 +89,8 @@
     "contract:check": "node scripts/check-generated-client.mjs",
     "check:generated-client": "node scripts/check-generated-client.mjs",
     "check:release-config": "node scripts/assert-release-config.mjs",
-    "check:link-files": "node scripts/check-link-files.mjs"
+    "check:link-files": "node scripts/check-link-files.mjs",
+    "check:mermaid-asset": "node scripts/mermaid-asset.mjs --check"
   },
   "private": true,
   "jest": {

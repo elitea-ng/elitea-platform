@@ -102,6 +102,14 @@ prerelease React Native and worklets versions; the file explains when to drop it
 `jest` and `@types/jest` are excluded from `expo install --check` and expo-doctor
 because jest-expo 58 requires jest 30 while the SDK's version table still lists 29.
 
+`postinstall` applies `patches/` and then runs `scripts/mermaid-asset.mjs`, which copies
+Mermaid's single-file build (`node_modules/mermaid`, pinned to the web app's version) to
+`assets/generated/mermaid.min.txt`: the wiki reader's diagram script, bundled by Metro as a
+file and not committed. `npm run check:mermaid-asset` fails when that copy is missing or
+differs from the installed Mermaid (an install with `--ignore-scripts`, or a version bump
+without a reinstall); CI runs it right after `npm ci`. Run `node scripts/mermaid-asset.mjs`
+to write it again.
+
 ### Developer sign-in
 
 Users sign in with the workspace's native sign-in (ADR-0025: authorization code +
