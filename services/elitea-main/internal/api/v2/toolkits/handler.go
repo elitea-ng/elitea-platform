@@ -19,11 +19,13 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -1187,6 +1189,10 @@ type InstanceListFilter struct {
 	// Types keeps the rows whose `type` equals one of these exactly (the
 	// repeatable `type` parameter, #2189); empty applies no type filter.
 	Types []string
+	// ActorID is the caller's user id: the toolkits and MCPs that caller
+	// pinned come first (#3957). Zero, for a caller with no owning user or an
+	// internal read, orders by age alone.
+	ActorID int64
 }
 
 // parseInstanceListFilter reads the optional `mcp` and `query` parameters. The
@@ -1275,6 +1281,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
+	}
+	if user, ok := auth.UserFromContext(r.Context()); ok {
+		if actor, ok := user.OwningUserID(); ok {
+			filter.ActorID = actor
+		}
 	}
 
 	items, total, err := h.repo.ListToolkitInstances(r.Context(), projectID, filter, page, limit)
@@ -1916,6 +1927,30 @@ func instanceWhere(filter InstanceListFilter) (string, []any) {
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
 
+// instanceOrderBy is the list's ORDER BY and the arguments with its binds
+// appended. The caller's pinned toolkits and MCPs come first, whatever their
+// age, as on the agents, pipelines and skills lists (#3957): "Pin to top" is a
+// promise about the order, not only about the Pinned group. A pin is stored
+// under the list it was made in (`toolkit` or `mcp`); both name an
+// elitea_tools id, so the unfiltered listing honours either.
+func instanceOrderBy(schema string, filter InstanceListFilter, args []any) (string, []any) {
+	const byAge = `created_at DESC NULLS LAST, id DESC`
+	if filter.ActorID <= 0 {
+		return byAge, args
+	}
+	kinds := []string{string(entityfolders.KindToolkit), string(entityfolders.KindMCP)}
+	switch {
+	case filter.MCP == nil:
+	case *filter.MCP:
+		kinds = []string{string(entityfolders.KindMCP)}
+	default:
+		kinds = []string{string(entityfolders.KindToolkit)}
+	}
+	args = append(args, kinds, filter.ActorID)
+	pinned := repos.PinnedFirstSQL(schema, "id", "$"+strconv.Itoa(len(args)-1), "$"+strconv.Itoa(len(args)))
+	return pinned + ` DESC, ` + byAge, args
+}
+
 func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, filter InstanceListFilter, page, pageSize int) ([]map[string]any, int, error) {
 	s, err := tenantschema.Quote(projectID)
 	if err != nil {
@@ -1935,7 +1970,9 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 	// sort_order=desc): a toolkit someone has just created is on page one, not
 	// wherever its name sorts in a project of more than one page. id breaks
 	// created_at ties (and orders a NULL created_at, which sorts last), so offset
-	// paging neither skips nor repeats a row.
+	// paging neither skips nor repeats a row. The count above does not order, so
+	// the pin binds follow it only here.
+	orderBy, args := instanceOrderBy(s, filter, args)
 	limitN := strconv.Itoa(len(args) + 1)
 	offsetN := strconv.Itoa(len(args) + 2)
 	q := `
@@ -1943,7 +1980,7 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 		       COALESCE(settings::text,'{}'), COALESCE(meta::text,'{}'),
 		       created_at, author_id
 		FROM ` + s + `.elitea_tools` + where + `
-		ORDER BY created_at DESC NULLS LAST, id DESC LIMIT $` + limitN + ` OFFSET $` + offsetN
+		ORDER BY ` + orderBy + ` LIMIT $` + limitN + ` OFFSET $` + offsetN
 	args = append(args, pageSize, offset)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {

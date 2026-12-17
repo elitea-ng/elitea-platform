@@ -78,6 +78,8 @@ describe('EntityFolderPanel', () => {
     await user.type(await screen.findByTestId('entity-folder-name-input'), '  Fresh ');
     await user.click(within(screen.getByTestId('entity-folder-name-dialog')).getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(body).toEqual({ name: 'Fresh' }));
+    // The new folder says it was created (issue 3958).
+    expect(await screen.findByTestId('entity-folder-created-notice')).toHaveTextContent('Folder "Fresh" has been created.');
   });
 
   it('shows the server refusal of a duplicate name inside the dialog and keeps it open', async () => {

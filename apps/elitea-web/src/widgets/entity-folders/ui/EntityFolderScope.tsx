@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Alert from '@mui/material/Alert';
@@ -18,6 +18,7 @@ import {
 import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { EntityRowSlotProvider, type EntityListItem, type EntityRowSlot } from '@/shared/ui/EntityCardList';
+import { NoticeToast } from '@/shared/ui/NoticeToast';
 
 import { entityFolderAccess } from '../lib/access';
 import { useEntityFolderDnd } from '../lib/entityDnd';
@@ -50,6 +51,8 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
   const { mutate: pinEntity } = pin;
   const pinnedIds = useEntityPins(projectId, kind).data;
   const reorder = useEntityFolderDnd()?.reorder;
+  // A move from the card's folder menu says it worked, as the old app did (issue 3958).
+  const [notice, setNotice] = useState<string | undefined>(undefined);
   const slot = useMemo<EntityRowSlot>(() => {
     const known = folders ?? [];
     const pinned = new Set(pinnedIds ?? []);
@@ -74,7 +77,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
               folders={known}
               current={current}
               onMove={(folderId) => {
-                moveEntity({ entityId, folderId });
+                moveEntity({ entityId, folderId }, { onSuccess: () => setNotice(movedNotice(item.name, folderId, known, current)) });
               }}
               step={stepOf(reorder, entityId)}
             />
@@ -124,8 +127,22 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
           {serverErrorOf(move.error ?? pin.error) ?? t('widgets.entityFolders.moveFailed', 'The item could not be moved to that folder.')}
         </Alert>
       </Snackbar>
+      <NoticeToast
+        message={notice}
+        onClose={() => setNotice(undefined)}
+        testId="entity-folder-notice"
+      />
     </EntityRowSlotProvider>
   );
+}
+
+/** What a move from the folder menu says: where the item went, or which folder it left. */
+function movedNotice(name: string, folderId: string | null, folders: readonly EntityFolder[], current: EntityFolder | undefined): string {
+  if (folderId === null) {
+    return t('widgets.entityFolders.removedNotice', '"{{name}}" has been removed from "{{folder}}".', { name, folder: current?.name ?? '' });
+  }
+  const target = folders.find((folder) => folder.id === folderId)?.name ?? '';
+  return t('widgets.entityFolders.movedNotice', '"{{name}}" has been moved to "{{folder}}".', { name, folder: target });
 }
 
 /** Move up / Move down for a card of the open folder in its own order; undefined otherwise. */

@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "جستجو در این ویکی",
   "deepwiki.slots.free": "{{free}} از {{total}} جایگاه تولید آزاد است",
   "deepwiki.generation.pages": "{{done}} از {{total}} صفحه",
-  "deepwiki.generation.stopped": "تولید متوقف شد"
+  "deepwiki.generation.stopped": "تولید متوقف شد",
+  "pages.toolkits.deleteFailedMcp": "حذف MCP ممکن نشد.",
+  "pages.toolkits.deleteFailedToolkit": "حذف جعبه‌ابزار ممکن نشد.",
+  "pages.toolkits.deletedNoticeMcp": "MCP «{{name}}» حذف شد.",
+  "pages.toolkits.deletedNoticeToolkit": "جعبه‌ابزار «{{name}}» حذف شد.",
+  "pages.toolkits.toolkits.typeRemote": "راه دور",
+  "widgets.entityFolders.createdNotice": "پوشه «{{name}}» ایجاد شد.",
+  "widgets.entityFolders.movedNotice": "«{{name}}» به «{{folder}}» منتقل شد.",
+  "widgets.entityFolders.removedNotice": "«{{name}}» از «{{folder}}» برداشته شد."
 }

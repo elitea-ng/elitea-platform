@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "חיפוש בוויקי הזה",
   "deepwiki.slots.free": "{{free}} מתוך {{total}} משבצות יצירה פנויות",
   "deepwiki.generation.pages": "{{done}} מתוך {{total}} דפים",
-  "deepwiki.generation.stopped": "היצירה נעצרה"
+  "deepwiki.generation.stopped": "היצירה נעצרה",
+  "pages.toolkits.deleteFailedMcp": "לא ניתן היה למחוק את ה-MCP.",
+  "pages.toolkits.deleteFailedToolkit": "לא ניתן היה למחוק את ערכת הכלים.",
+  "pages.toolkits.deletedNoticeMcp": "ה-MCP \"{{name}}\" נמחק.",
+  "pages.toolkits.deletedNoticeToolkit": "ערכת הכלים \"{{name}}\" נמחקה.",
+  "pages.toolkits.toolkits.typeRemote": "מרוחק",
+  "widgets.entityFolders.createdNotice": "התיקייה \"{{name}}\" נוצרה.",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" הועבר אל \"{{folder}}\".",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" הוסר מ-\"{{folder}}\"."
 }

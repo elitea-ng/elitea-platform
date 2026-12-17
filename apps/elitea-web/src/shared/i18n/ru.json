@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "Поиск по этой вики",
   "deepwiki.slots.free": "Свободно слотов генерации: {{free}} из {{total}}",
   "deepwiki.generation.pages": "{{done}} из {{total}} страниц",
-  "deepwiki.generation.stopped": "Генерация остановлена"
+  "deepwiki.generation.stopped": "Генерация остановлена",
+  "pages.toolkits.deleteFailedMcp": "Не удалось удалить MCP.",
+  "pages.toolkits.deleteFailedToolkit": "Не удалось удалить набор инструментов.",
+  "pages.toolkits.deletedNoticeMcp": "MCP «{{name}}» удалён.",
+  "pages.toolkits.deletedNoticeToolkit": "Набор инструментов «{{name}}» удалён.",
+  "pages.toolkits.toolkits.typeRemote": "Удалённый",
+  "widgets.entityFolders.createdNotice": "Папка «{{name}}» создана.",
+  "widgets.entityFolders.movedNotice": "«{{name}}» перемещён в «{{folder}}».",
+  "widgets.entityFolders.removedNotice": "«{{name}}» удалён из «{{folder}}»."
 }

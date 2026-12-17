@@ -160,15 +160,15 @@ func (r *EntityFoldersRepo) Delete(ctx context.Context, projectID string, kind e
 	return nil
 }
 
-// pinnedFirstSQL is the leading ORDER BY key of a list that honours "Pin to
+// PinnedFirstSQL is the leading ORDER BY key of a list that honours "Pin to
 // top": true for an entity the caller pinned, so `ORDER BY <it> DESC, <sort>`
 // puts the caller's pins first, whatever the sort (#3793). The pin is the
 // caller's own, so two members see different heads. kindsPlaceholder binds a
 // text[] of entity kinds and actorPlaceholder the caller's user id; both are
 // bound by the caller, never formatted in. Every tenant schema has
-// project_entity_pins (tenant migration 0249). The agents, pipelines and skills
-// lists share it.
-func pinnedFirstSQL(schema, entityIDSQL, kindsPlaceholder, actorPlaceholder string) string {
+// project_entity_pins (tenant migration 0249). The agents, pipelines, skills,
+// toolkits and MCPs lists share it.
+func PinnedFirstSQL(schema, entityIDSQL, kindsPlaceholder, actorPlaceholder string) string {
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM %s.project_entity_pins pf WHERE pf.entity_id=%s AND pf.entity_kind=ANY(%s::text[]) AND pf.user_id=%s)`,
 		schema, entityIDSQL, kindsPlaceholder, actorPlaceholder)
 }

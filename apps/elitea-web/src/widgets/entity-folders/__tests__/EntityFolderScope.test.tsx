@@ -51,6 +51,8 @@ describe('EntityFolderScope on cards', () => {
     await waitFor(() => expect(seen).toEqual({ id: '11', body: { folder_id: '1' } }));
     // The menu click must not open the card behind it.
     expect(ITEM.onClick).not.toHaveBeenCalled();
+    // The move says it worked (issue 3958).
+    expect(await screen.findByTestId('entity-folder-notice')).toHaveTextContent('"Reviewer" has been moved to "Archive".');
   });
 
   it('offers a way back to the root only for an entity that sits in a folder, and sends null', async () => {
@@ -76,6 +78,8 @@ describe('EntityFolderScope on cards', () => {
     await user.click(await screen.findByRole('button', { name: 'Move Reviewer to a folder' }));
     await user.click(await screen.findByTestId('move-to-root-option'));
     await waitFor(() => expect(body).toEqual({ folder_id: null }));
+    // Leaving a folder names the folder it left (issue 3958).
+    expect(await screen.findByTestId('entity-folder-notice')).toHaveTextContent('"Reviewer" has been removed from "Reviews".');
   });
 
   it('draws no control without the update permission', async () => {
@@ -130,5 +134,6 @@ describe('EntityFolderScope when a move fails', () => {
     await user.click(await screen.findByRole('button', { name: 'Move Summariser to a folder' }));
     await user.click((await screen.findAllByTestId('move-to-folder-option'))[0] as HTMLElement);
     expect(await screen.findByTestId('entity-folder-move-error')).toHaveTextContent('folder not found');
+    expect(screen.queryByTestId('entity-folder-notice')).not.toBeInTheDocument();
   });
 });

@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "搜索此 Wiki",
   "deepwiki.slots.free": "{{total}} 个生成槽位中有 {{free}} 个空闲",
   "deepwiki.generation.pages": "{{done}} / {{total}} 页",
-  "deepwiki.generation.stopped": "已停止生成"
+  "deepwiki.generation.stopped": "已停止生成",
+  "pages.toolkits.deleteFailedMcp": "无法删除 MCP。",
+  "pages.toolkits.deleteFailedToolkit": "无法删除工具包。",
+  "pages.toolkits.deletedNoticeMcp": "MCP“{{name}}”已删除。",
+  "pages.toolkits.deletedNoticeToolkit": "工具包“{{name}}”已删除。",
+  "pages.toolkits.toolkits.typeRemote": "远程",
+  "widgets.entityFolders.createdNotice": "文件夹“{{name}}”已创建。",
+  "widgets.entityFolders.movedNotice": "“{{name}}”已移至“{{folder}}”。",
+  "widgets.entityFolders.removedNotice": "“{{name}}”已从“{{folder}}”中移除。"
 }

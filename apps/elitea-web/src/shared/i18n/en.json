@@ -9699,5 +9699,13 @@
   "deepwiki.generation.pagesFailed": "{{done}} of {{total}} pages ({{failed}} failed)",
   "deepwiki.page.generationFailed": "This page could not be generated: {{reason}}",
   "deepwiki.page.generationFailedUnknown": "no reason was recorded",
-  "deepwiki.generation.stopped": "Generation stopped"
+  "deepwiki.generation.stopped": "Generation stopped",
+  "pages.toolkits.deleteFailedMcp": "The MCP could not be deleted.",
+  "pages.toolkits.deleteFailedToolkit": "The toolkit could not be deleted.",
+  "pages.toolkits.deletedNoticeMcp": "The MCP \"{{name}}\" has been deleted.",
+  "pages.toolkits.deletedNoticeToolkit": "The toolkit \"{{name}}\" has been deleted.",
+  "pages.toolkits.toolkits.typeRemote": "Remote",
+  "widgets.entityFolders.createdNotice": "Folder \"{{name}}\" has been created.",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" has been moved to \"{{folder}}\".",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" has been removed from \"{{folder}}\"."
 }

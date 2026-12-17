@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "Pesquisar nesta wiki",
   "deepwiki.slots.free": "{{free}} de {{total}} slots de geração livres",
   "deepwiki.generation.pages": "{{done}} de {{total}} páginas",
-  "deepwiki.generation.stopped": "Geração interrompida"
+  "deepwiki.generation.stopped": "Geração interrompida",
+  "pages.toolkits.deleteFailedMcp": "Não foi possível excluir o MCP.",
+  "pages.toolkits.deleteFailedToolkit": "Não foi possível excluir o toolkit.",
+  "pages.toolkits.deletedNoticeMcp": "O MCP \"{{name}}\" foi excluído.",
+  "pages.toolkits.deletedNoticeToolkit": "O toolkit \"{{name}}\" foi excluído.",
+  "pages.toolkits.toolkits.typeRemote": "Remoto",
+  "widgets.entityFolders.createdNotice": "A pasta \"{{name}}\" foi criada.",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" foi movido para \"{{folder}}\".",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" foi removido de \"{{folder}}\"."
 }

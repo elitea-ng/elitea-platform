@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "Dieses Wiki durchsuchen",
   "deepwiki.slots.free": "{{free}} von {{total}} Generierungs-Slots frei",
   "deepwiki.generation.pages": "{{done}} von {{total}} Seiten",
-  "deepwiki.generation.stopped": "Generierung gestoppt"
+  "deepwiki.generation.stopped": "Generierung gestoppt",
+  "pages.toolkits.deleteFailedMcp": "Der MCP konnte nicht gelöscht werden.",
+  "pages.toolkits.deleteFailedToolkit": "Das Toolkit konnte nicht gelöscht werden.",
+  "pages.toolkits.deletedNoticeMcp": "Der MCP „{{name}}“ wurde gelöscht.",
+  "pages.toolkits.deletedNoticeToolkit": "Das Toolkit „{{name}}“ wurde gelöscht.",
+  "pages.toolkits.toolkits.typeRemote": "Remote",
+  "widgets.entityFolders.createdNotice": "Ordner „{{name}}“ wurde erstellt.",
+  "widgets.entityFolders.movedNotice": "„{{name}}“ wurde nach „{{folder}}“ verschoben.",
+  "widgets.entityFolders.removedNotice": "„{{name}}“ wurde aus „{{folder}}“ entfernt."
 }

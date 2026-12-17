@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "이 위키 검색",
   "deepwiki.slots.free": "생성 슬롯 {{total}}개 중 {{free}}개 사용 가능",
   "deepwiki.generation.pages": "{{total}}페이지 중 {{done}}페이지",
-  "deepwiki.generation.stopped": "생성이 중지되었습니다"
+  "deepwiki.generation.stopped": "생성이 중지되었습니다",
+  "pages.toolkits.deleteFailedMcp": "MCP를 삭제할 수 없습니다.",
+  "pages.toolkits.deleteFailedToolkit": "툴킷을 삭제할 수 없습니다.",
+  "pages.toolkits.deletedNoticeMcp": "MCP \"{{name}}\"이(가) 삭제되었습니다.",
+  "pages.toolkits.deletedNoticeToolkit": "툴킷 \"{{name}}\"이(가) 삭제되었습니다.",
+  "pages.toolkits.toolkits.typeRemote": "원격",
+  "widgets.entityFolders.createdNotice": "폴더 \"{{name}}\"이(가) 생성되었습니다.",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\"을(를) \"{{folder}}\"(으)로 이동했습니다.",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\"을(를) \"{{folder}}\"에서 제거했습니다."
 }

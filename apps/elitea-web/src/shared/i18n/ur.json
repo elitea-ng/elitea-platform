@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "اس Wiki میں تلاش کریں",
   "deepwiki.slots.free": "{{total}} میں سے {{free}} جنریشن سلاٹس خالی ہیں",
   "deepwiki.generation.pages": "{{total}} میں سے {{done}} صفحات",
-  "deepwiki.generation.stopped": "جنریشن روک دی گئی"
+  "deepwiki.generation.stopped": "جنریشن روک دی گئی",
+  "pages.toolkits.deleteFailedMcp": "MCP حذف نہیں ہو سکا۔",
+  "pages.toolkits.deleteFailedToolkit": "ٹول کٹ حذف نہیں ہو سکی۔",
+  "pages.toolkits.deletedNoticeMcp": "MCP \"{{name}}\" حذف کر دیا گیا۔",
+  "pages.toolkits.deletedNoticeToolkit": "ٹول کٹ \"{{name}}\" حذف کر دی گئی۔",
+  "pages.toolkits.toolkits.typeRemote": "ریموٹ",
+  "widgets.entityFolders.createdNotice": "فولڈر \"{{name}}\" بنا دیا گیا۔",
+  "widgets.entityFolders.movedNotice": "\"{{name}}\" کو \"{{folder}}\" میں منتقل کر دیا گیا۔",
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" کو \"{{folder}}\" سے ہٹا دیا گیا۔"
 }

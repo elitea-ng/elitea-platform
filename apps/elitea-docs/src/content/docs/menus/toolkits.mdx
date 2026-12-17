@@ -7,7 +7,7 @@ A toolkit is a configured integration with an external service, or with an Elite
 
 <Screenshot id="toolkits-list" alt="The Toolkits dashboard with type tiles" />
 
-The Toolkits page lists the project's toolkits with no toolbar row. Its controls are in the **List** tab of the side panel: the search, **+ New toolkit**, the folders, the toolkit **Types** to filter by and the author card; see [Page layout](/menus/page-layout#list-pages). The newest toolkits come first, so one you have just created is at the top of the list. Select toolkits with their checkboxes (or ⌘-click) to delete several at once. The search and the **Types** filter ask the server, so they find a toolkit anywhere in the project, not only among the ones already scrolled into view; the search waits until you stop typing, and the list starts again from the top when the search or a type changes, keeping the previous results on screen, with a thin progress bar, until the new ones arrive. The search matches a toolkit's name or description.
+The Toolkits page lists the project's toolkits with no toolbar row. Its controls are in the **List** tab of the side panel: the search, **+ New toolkit**, the folders, the toolkit **Types** to filter by and the author card; see [Page layout](/menus/page-layout#list-pages). The toolkits you pinned come first, then the newest, so one you have just created is at the top of the rest of the list; see [Your Pinned group](/how-tos/entity-management/organizing-entities#your-pinned-group). Select toolkits with their checkboxes (or ⌘-click) to delete several at once. The search and the **Types** filter ask the server, so they find a toolkit anywhere in the project, not only among the ones already scrolled into view; the search waits until you stop typing, and the list starts again from the top when the search or a type changes, keeping the previous results on screen, with a thin progress bar, until the new ones arrive. The search matches a toolkit's name or description.
 
 ## Create a toolkit
 
@@ -50,12 +50,14 @@ MCP servers extend agents, pipelines, and conversations with tools from an exter
 
 <Screenshot id="mcps-list" alt="The MCPs dashboard listing connected servers" />
 
-The MCPs page has the same layout as the Toolkits page; create a server with **+ New MCP**.
+The MCPs page has the same layout as the Toolkits page; create a server with **+ New MCP**. Each card, and the **Types** filter, shows a Remote MCP as **Remote**.
 
 - **Remote MCP** — an HTTP/HTTPS-based server. Provide its URL and authentication (a bearer token, OAuth client credentials, or custom headers), then load and select its tools.
 - **Pre-built MCP servers** — administrator-curated connections your project can enable directly. See [Pre-built MCP servers](/integrations/mcp/prebuilt-mcp-servers).
 
-A connection shows **Connected** or **Disconnected** on its card. Elitea's own MCP connections run over streamable HTTP only — there is no local, STDIO-based MCP server or client in the platform.
+A connection shows **Connected** or **Disconnected** on its card. Elitea's own MCP connections run over streamable HTTP only — there is no local, STDIO-based MCP server or client in the platform, so the web app has no **Local** type to filter by. Local (STDIO) MCP servers run in the desktop app.
+
+To delete a toolkit or an MCP, select the trash icon on its page, type its name and select **Delete**. The page goes back to the list, which confirms the delete; if the server refuses, the page stays open and says why.
 
 <Tip>
 Enable **Make tools available by MCP** on a toolkit's Tools section to expose its selected tools to external MCP clients through Elitea's own MCP server. See [Make tools available by MCP](/integrations/mcp/make-tools-available-by-mcp).

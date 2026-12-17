@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "この Wiki を検索",
   "deepwiki.slots.free": "生成スロット {{total}} 個中 {{free}} 個が空いています",
   "deepwiki.generation.pages": "{{done}} / {{total}} ページ",
-  "deepwiki.generation.stopped": "生成を停止しました"
+  "deepwiki.generation.stopped": "生成を停止しました",
+  "pages.toolkits.deleteFailedMcp": "MCP を削除できませんでした。",
+  "pages.toolkits.deleteFailedToolkit": "ツールキットを削除できませんでした。",
+  "pages.toolkits.deletedNoticeMcp": "MCP「{{name}}」を削除しました。",
+  "pages.toolkits.deletedNoticeToolkit": "ツールキット「{{name}}」を削除しました。",
+  "pages.toolkits.toolkits.typeRemote": "リモート",
+  "widgets.entityFolders.createdNotice": "フォルダー「{{name}}」を作成しました。",
+  "widgets.entityFolders.movedNotice": "「{{name}}」を「{{folder}}」に移動しました。",
+  "widgets.entityFolders.removedNotice": "「{{name}}」を「{{folder}}」から外しました。"
 }

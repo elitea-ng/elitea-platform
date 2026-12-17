@@ -5270,5 +5270,13 @@
   "deepwiki.search.title": "Rechercher dans ce wiki",
   "deepwiki.slots.free": "{{free}} créneaux de génération libres sur {{total}}",
   "deepwiki.generation.pages": "{{done}} pages sur {{total}}",
-  "deepwiki.generation.stopped": "Génération arrêtée"
+  "deepwiki.generation.stopped": "Génération arrêtée",
+  "pages.toolkits.deleteFailedMcp": "Impossible de supprimer le MCP.",
+  "pages.toolkits.deleteFailedToolkit": "Impossible de supprimer la trousse d’outils.",
+  "pages.toolkits.deletedNoticeMcp": "Le MCP « {{name}} » a été supprimé.",
+  "pages.toolkits.deletedNoticeToolkit": "La trousse d’outils « {{name}} » a été supprimée.",
+  "pages.toolkits.toolkits.typeRemote": "Distant",
+  "widgets.entityFolders.createdNotice": "Le dossier « {{name}} » a été créé.",
+  "widgets.entityFolders.movedNotice": "« {{name}} » a été déplacé vers « {{folder}} ».",
+  "widgets.entityFolders.removedNotice": "« {{name}} » a été retiré de « {{folder}} »."
 }
