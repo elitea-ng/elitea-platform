@@ -13,7 +13,7 @@
 #
 # THE NATIVE PIN. The product clones a branch or a tag head (depth 1), never
 # a commit, so the pin is CHECKED, not requested: before anything is built,
-# `git ls-remote` resolves DEEPWIKI_NATIVE_REF (default `main`) on
+# `git ls-remote` resolves DEEPWIKI_NATIVE_REF (default `v2.1.0`, the tag at the pin) on
 # DEEPWIKI_NATIVE_REPOSITORY_URL, and the run stops when the head is not
 # DEEPWIKI_NATIVE_COMMIT (default the pinned commit below). The journey then
 # requires the published wiki to name that commit. Set
@@ -71,7 +71,7 @@ ENGINE_CONTAINERFILE="${REPO_ROOT}/services/elitea-deepwiki-engine/Containerfile
 ENGINE_OVERLAY="${REPO_ROOT}/deploy/docker-compose.deepwiki-native-real-engine.yml"
 NATIVE_OWNER_REPO="${DEEPWIKI_NATIVE_REPOSITORY:-kharkevich-engineering-lab/floe}"
 NATIVE_URL="https://github.com/${NATIVE_OWNER_REPO}"
-NATIVE_REF="${DEEPWIKI_NATIVE_REF:-main}"
+NATIVE_REF="${DEEPWIKI_NATIVE_REF:-v2.1.0}"
 # `-` and not `:-`: an EMPTY value is the stated "no pin" choice.
 # `none` says the same (a workflow input cannot be dispatched empty).
 NATIVE_COMMIT="${DEEPWIKI_NATIVE_COMMIT-89c2197fa88a910c9b8344ae3c4dd06618ed28ae}"
