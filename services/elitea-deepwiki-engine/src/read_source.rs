@@ -16,15 +16,19 @@
 //! * **The credential.** The source toolkit's, in `repo_config`, as the
 //!   host expands it for every tool; the git allowlist admits the host
 //!   before it is used, as for a generation.
-//! * **Nothing is stored.** The checkout is a scratch directory removed when
-//!   the call ends (answered, failed or stopped); the file text goes back in
-//!   the result only, in the untrusted envelope for a model, and is never
-//!   logged.
+//! * **Nothing is stored.** The checkout of a pinned commit is a scratch
+//!   folder kept about ten minutes for the next citation of the same wiki
+//!   ([`crate::source_cache`]: shared by concurrent reads, bounded, emptied
+//!   at start); any other is removed when the call ends. The file text goes
+//!   back in the result only, in the untrusted envelope for a model, and is
+//!   never logged.
 
 use crate::config::Settings;
 use crate::errors::{EngineError, ErrorType};
+use crate::ingest::egress::AdmittedTarget;
 use crate::ingest::{self, Admitted};
 use crate::runner::Context;
+use crate::source_cache::{Checkout, CheckoutCache};
 use crate::storage::{ProjectScope, WikiKey};
 use elitea_repo_ingest::read::{normalize, numbered, read_text, split_line_suffix, window};
 use serde_json::{Map, Value, json};
@@ -32,6 +36,7 @@ use sqlx::PgPool;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The tool's name.
@@ -279,12 +284,21 @@ async fn indexed_commit(pool: &PgPool, key: &WikiKey) -> Option<String> {
     .filter(|c| !c.trim().is_empty())
 }
 
-/// Removes the call's scratch directory however the call ends.
-struct Scratch(PathBuf);
+/// Removes a fetch's folder however the fetch ends, unless it is kept.
+struct Scratch(Option<PathBuf>);
+
+impl Scratch {
+    /// The folder is the checkout's now.
+    fn keep(mut self) {
+        self.0 = None;
+    }
+}
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        if let Some(folder) = &self.0 {
+            let _ = std::fs::remove_dir_all(folder);
+        }
     }
 }
 
@@ -337,29 +351,32 @@ pub async fn run(
             |c| c.get(..12).unwrap_or(c).to_owned()
         )
     ));
-    let directory = settings
-        .ingest
-        .scratch_path
-        .join(format!("peek-{}", uuid_like()));
-    let scratch = Scratch(directory.clone());
-    let cancel = Arc::new(AtomicBool::new(false));
-    let stop = context.stop_signal();
-    let flag = Arc::clone(&cancel);
-    let watcher = tokio::spawn(async move {
-        stop.stopped().await;
-        flag.store(true, Ordering::Release);
-    });
-    let cloned =
-        ingest::ingest_admitted(admitted, settings.ingest.limits, &directory, cancel).await;
-    watcher.abort();
+    let project = ProjectScope::from_arguments(arguments).ok();
+    // A pinned commit is kept a while, shared by concurrent reads.
+    let cached = admitted
+        .target()
+        .revision()
+        .zip(project)
+        .map(|(commit, project)| format!("{}|{}|{commit}", project.id(), admitted.target().url()));
+    let checkout = if let Some(key) = cached {
+        let cache = cache(settings);
+        let folder = cache.folder();
+        cache
+            .get_or_fetch(&key, || fetch(admitted, settings, folder, context))
+            .await?
+    } else {
+        let folder = settings
+            .ingest
+            .scratch_path
+            .join(format!("peek-{}", uuid_like()));
+        Arc::new(fetch(admitted, settings, folder, context).await?)
+    };
     context.checkpoint()?;
-    let cloned = cloned?;
-    let commit = cloned.identity.commit().to_owned();
-    let root = cloned.path.clone();
+    let (root, commit) = (checkout.path.clone(), checkout.commit.clone());
     let read = tokio::task::spawn_blocking(move || read_lines(&root, &commit, &request))
         .await
         .map_err(|_| EngineError::new(ErrorType::Runtime, "the read stopped unexpectedly"))?;
-    drop(scratch);
+    drop(checkout);
     let lines = read?;
     Ok(json!({
         "success": true,
@@ -367,6 +384,49 @@ pub async fn run(
         "data": lines.model_text(),
         "source": lines.to_json(),
     }))
+}
+
+/// The process's checkout cache, under the scratch path; created (and
+/// emptied) on the first read after the engine starts.
+fn cache(settings: &Settings) -> &'static CheckoutCache {
+    static CACHE: OnceLock<CheckoutCache> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        CheckoutCache::new(
+            settings.ingest.scratch_path.join("peek-cache"),
+            crate::source_cache::TTL,
+            crate::source_cache::MAX_BYTES,
+        )
+    })
+}
+
+/// Fetch `admitted` into `folder`, stopped by the call's stop. A failed
+/// fetch leaves no folder behind.
+async fn fetch(
+    admitted: AdmittedTarget,
+    settings: &Settings,
+    folder: PathBuf,
+    context: &Context,
+) -> Result<Checkout, EngineError> {
+    let scratch = Scratch(Some(folder.clone()));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let stop = context.stop_signal();
+    let flag = Arc::clone(&cancel);
+    let watcher = tokio::spawn(async move {
+        stop.stopped().await;
+        flag.store(true, Ordering::Release);
+    });
+    let cloned = ingest::ingest_admitted(admitted, settings.ingest.limits, &folder, cancel).await;
+    watcher.abort();
+    context.checkpoint()?;
+    let cloned = cloned?;
+    // The checkout owns the folder from here: it removes it when dropped.
+    scratch.keep();
+    Ok(Checkout::new(
+        cloned.path.clone(),
+        cloned.identity.commit().to_owned(),
+        folder,
+        cloned.tree.bytes,
+    ))
 }
 
 /// A name for a scratch directory no other call uses.

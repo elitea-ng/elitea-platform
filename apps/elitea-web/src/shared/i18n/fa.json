@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "صفحه دوباره تولید شد",
   "deepwiki.regenerate.failed": "تولید دوبارهٔ صفحه ناموفق بود",
   "deepwiki.regenerate.stopped": "تولید دوبارهٔ صفحه متوقف شد",
-  "deepwiki.questions.title": "پیشنهادها برای این صفحه"
+  "deepwiki.questions.title": "پیشنهادها برای این صفحه",
+  "deepwiki.regenerate.folder": "ویکی‌ای که از پوشهٔ مصنوعات ساخته شده نمی‌تواند یک صفحه را دوباره تولید کند.",
+  "deepwiki.regenerate.noPlan": "این نسخه پیش از امکان تولید دوبارهٔ صفحات ساخته شده است. برای تولید دوبارهٔ صفحات، ویکی را دوباره تولید کنید."
 }

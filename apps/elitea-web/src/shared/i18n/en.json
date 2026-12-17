@@ -9745,5 +9745,7 @@
   "deepwiki.regenerate.done": "Page regenerated",
   "deepwiki.regenerate.failed": "Page regeneration failed",
   "deepwiki.regenerate.stopped": "Page regeneration stopped",
-  "deepwiki.questions.title": "Suggested for this page"
+  "deepwiki.questions.title": "Suggested for this page",
+  "deepwiki.regenerate.folder": "A wiki generated from an artifact folder cannot regenerate one page.",
+  "deepwiki.regenerate.noPlan": "This version was generated before pages could be regenerated. Generate the wiki again to regenerate its pages."
 }

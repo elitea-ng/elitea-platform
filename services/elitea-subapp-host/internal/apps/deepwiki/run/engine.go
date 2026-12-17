@@ -87,7 +87,7 @@ func NewNamedEngineRunner(settings spi.Settings, name string) *Runner {
 	}
 	// generate_page (#3994 L7) reads the version it rewrites a page of
 	// before the engine runs, and updates its manifest entry after.
-	tools[GeneratePageTool] = GeneratePage(transport, sidecar[GeneratePageTool])
+	tools[GeneratePageTool] = GeneratePage(transport, sidecar[GeneratePageTool], runner.LockKey)
 	// The wiki_query family: composed HERE, over the host's artifact
 	// transport, delegating only the model-backed steps to the sidecar.
 	for name, tool := range WikiQueryTools(transport, WikiQueryDeps{

@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "Pagina opnieuw gegenereerd",
   "deepwiki.regenerate.failed": "Opnieuw genereren van de pagina mislukt",
   "deepwiki.regenerate.stopped": "Opnieuw genereren van de pagina gestopt",
-  "deepwiki.questions.title": "Voorgesteld voor deze pagina"
+  "deepwiki.questions.title": "Voorgesteld voor deze pagina",
+  "deepwiki.regenerate.folder": "Een wiki die uit een artefactmap is gegenereerd, kan geen afzonderlijke pagina opnieuw genereren.",
+  "deepwiki.regenerate.noPlan": "Deze versie is gegenereerd voordat pagina's opnieuw konden worden gegenereerd. Genereer de wiki opnieuw om de pagina's opnieuw te kunnen genereren."
 }

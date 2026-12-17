@@ -16,6 +16,11 @@ export interface ReaderActions {
   readonly peek?: ((citation: WikiCitation) => void) | undefined;
   /** Write the page with this object key again, in the newest version. */
   readonly regenerate?: ((pageKey: string) => void) | undefined;
+  /**
+   * Why this wiki cannot regenerate one page (no stored plan, an artifact
+   * folder): the control is shown disabled with it, rather than hidden.
+   */
+  readonly regenerateUnavailable?: string | undefined;
 }
 
 const NONE: ReaderActions = {};

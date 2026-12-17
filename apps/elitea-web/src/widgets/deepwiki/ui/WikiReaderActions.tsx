@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react';
 
 import { getArtifactSource, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
+import { t } from '@/shared/i18n';
 
 import type { WikiCitation } from '../lib/citationMarkup';
 import type { GenerationRun } from '../model/useGenerationRun';
@@ -37,19 +38,34 @@ export function readerActionsFor(
   const { settings, wiki, newest, run } = input;
   const repository = settings !== undefined && getArtifactSource(settings) === null;
   const version = wiki?.wiki_version_id ?? '';
+  const peek: ReaderActions['peek'] = repository
+    ? (citation) => {
+        if (citation.kind === 'file' && citation.path !== '') openPeek(citation);
+      }
+    : undefined;
+  if (settings === undefined || !newest || version === '' || run.running) return { peek };
+  const unavailable = regenerateRefusal(repository, wiki);
+  if (unavailable !== null) return { peek, regenerateUnavailable: unavailable };
   return {
-    peek: repository
-      ? (citation) => {
-          if (citation.kind === 'file' && citation.path !== '') openPeek(citation);
-        }
-      : undefined,
-    regenerate:
-      settings !== undefined && newest && version !== '' && !run.running
-        ? (pageKey) => {
-            void run.regeneratePage(pageKey, version);
-          }
-        : undefined,
+    peek,
+    regenerate: (pageKey) => {
+      void run.regeneratePage(pageKey, version);
+    },
   };
+}
+
+/** Why the open version cannot regenerate one page, or null when it can. */
+function regenerateRefusal(repository: boolean, wiki: WikiManifest | undefined): string | null {
+  if (!repository) {
+    return t('deepwiki.regenerate.folder', 'A wiki generated from an artifact folder cannot regenerate one page.');
+  }
+  if (!wiki?.plan_key) {
+    return t(
+      'deepwiki.regenerate.noPlan',
+      'This version was generated before pages could be regenerated. Generate the wiki again to regenerate its pages.',
+    );
+  }
+  return null;
 }
 
 export function WikiReaderActions({

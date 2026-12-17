@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "הדף נוצר מחדש",
   "deepwiki.regenerate.failed": "יצירת הדף מחדש נכשלה",
   "deepwiki.regenerate.stopped": "יצירת הדף מחדש הופסקה",
-  "deepwiki.questions.title": "הצעות לדף הזה"
+  "deepwiki.questions.title": "הצעות לדף הזה",
+  "deepwiki.regenerate.folder": "ויקי שנוצר מתיקיית ארטיפקטים לא יכול ליצור מחדש דף בודד.",
+  "deepwiki.regenerate.noPlan": "גרסה זו נוצרה לפני שניתן היה ליצור דפים מחדש. צרו את הוויקי מחדש כדי ליצור מחדש את הדפים שלו."
 }

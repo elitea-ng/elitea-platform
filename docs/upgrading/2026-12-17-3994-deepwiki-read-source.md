@@ -35,8 +35,13 @@ force-pushed away cannot be read, and the error says so.
 **Operators.** Nothing to configure. The fetch uses the git allowlist, the
 clone limits and the scratch path that a generation uses
 (`ELITEA_DEEPWIKI_GIT_ALLOWLIST`, `ELITEA_DEEPWIKI_SCRATCH_PATH`, and the
-`ELITEA_DEEPWIKI_MAX_*` limits). Every peek is one shallow fetch of one commit,
-so a large repository costs one fetch for each file that is opened.
+`ELITEA_DEEPWIKI_MAX_*` limits). Each engine process keeps the checkout of a
+pinned commit, per project, repository and commit, under
+`{scratch}/peek-cache` for about 10 minutes. Peeks of the same commit, including
+concurrent ones, share one fetch. The cache holds at most 2 GiB of checked-out
+files, and the oldest checkouts go first. It is emptied when the engine starts,
+and an expired checkout is removed. A branch-head read, used when no full commit
+is known, is fetched for each call and removed afterwards.
 
 **Not changed.** No `api/v2.yaml` change, no migration, no new internal HTTP.
 Mobile has no DeepWiki screen. The desktop app wraps the web build.

@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "页面已重新生成",
   "deepwiki.regenerate.failed": "页面重新生成失败",
   "deepwiki.regenerate.stopped": "页面重新生成已停止",
-  "deepwiki.questions.title": "此页面的推荐问题"
+  "deepwiki.questions.title": "此页面的推荐问题",
+  "deepwiki.regenerate.folder": "从制品文件夹生成的 Wiki 无法单独重新生成某一页。",
+  "deepwiki.regenerate.noPlan": "此版本生成于支持重新生成页面之前。请重新生成 Wiki 以便重新生成其页面。"
 }

@@ -20,6 +20,7 @@ pub mod read_source;
 pub mod runner;
 pub use elitea_engine_sidecar::server;
 pub mod source;
+pub mod source_cache;
 pub mod storage;
 pub mod structure;
 pub mod untrusted;

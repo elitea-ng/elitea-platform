@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "Página regenerada",
   "deepwiki.regenerate.failed": "Error al regenerar la página",
   "deepwiki.regenerate.stopped": "Regeneración de la página detenida",
-  "deepwiki.questions.title": "Sugerencias para esta página"
+  "deepwiki.questions.title": "Sugerencias para esta página",
+  "deepwiki.regenerate.folder": "Una wiki generada a partir de una carpeta de artefactos no puede regenerar una sola página.",
+  "deepwiki.regenerate.noPlan": "Esta versión se generó antes de que las páginas pudieran regenerarse. Vuelva a generar la wiki para regenerar sus páginas."
 }

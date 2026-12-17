@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "Strona wygenerowana ponownie",
   "deepwiki.regenerate.failed": "Ponowne generowanie strony nie powiodło się",
   "deepwiki.regenerate.stopped": "Ponowne generowanie strony zatrzymane",
-  "deepwiki.questions.title": "Sugestie dla tej strony"
+  "deepwiki.questions.title": "Sugestie dla tej strony",
+  "deepwiki.regenerate.folder": "Wiki wygenerowana z folderu artefaktów nie może ponownie wygenerować pojedynczej strony.",
+  "deepwiki.regenerate.noPlan": "Ta wersja została wygenerowana, zanim strony mogły być generowane ponownie. Wygeneruj wiki ponownie, aby móc ponownie generować jej strony."
 }

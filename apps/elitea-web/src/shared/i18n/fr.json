@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "Page régénérée",
   "deepwiki.regenerate.failed": "Échec de la régénération de la page",
   "deepwiki.regenerate.stopped": "Régénération de la page arrêtée",
-  "deepwiki.questions.title": "Suggestions pour cette page"
+  "deepwiki.questions.title": "Suggestions pour cette page",
+  "deepwiki.regenerate.folder": "Un wiki généré à partir d’un dossier d’artefacts ne peut pas régénérer une seule page.",
+  "deepwiki.regenerate.noPlan": "Cette version a été générée avant que les pages puissent être régénérées. Générez à nouveau le wiki pour régénérer ses pages."
 }

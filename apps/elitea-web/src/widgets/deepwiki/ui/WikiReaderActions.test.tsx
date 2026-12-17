@@ -9,7 +9,7 @@ import { ReaderActionsContext } from '../model/readerActions';
 import { RegeneratePageButton } from './RegeneratePageButton';
 import { readerActionsFor } from './WikiReaderActions';
 
-const WIKI = { wiki_version_id: 'V2', commit_hash: 'abc' };
+const WIKI = { wiki_version_id: 'V2', commit_hash: 'abc', plan_key: 'w/versions/V2/wiki_plan.json' };
 const REPOSITORY = { code_toolkit: 42 };
 const FOLDER = { artifact_configuration: { bucket: 'docs', prefix: 'handbook' } };
 
@@ -43,10 +43,19 @@ describe('readerActionsFor', () => {
         vi.fn(),
       ).regenerate,
     ).toBeUndefined();
-    expect(
-      readerActionsFor({ settings: FOLDER, wiki: WIKI, newest: true, run: { running: false, regeneratePage } }, vi.fn())
-        .peek,
-    ).toBeUndefined();
+    const folder = readerActionsFor(
+      { settings: FOLDER, wiki: WIKI, newest: true, run: { running: false, regeneratePage } },
+      vi.fn(),
+    );
+    expect(folder.peek).toBeUndefined();
+    expect(folder.regenerate).toBeUndefined();
+    expect(folder.regenerateUnavailable).toMatch(/artifact folder/);
+    const noPlan = readerActionsFor(
+      { settings: REPOSITORY, wiki: { wiki_version_id: 'V1' }, newest: true, run: { running: false, regeneratePage } },
+      vi.fn(),
+    );
+    expect(noPlan.regenerate).toBeUndefined();
+    expect(noPlan.regenerateUnavailable).toMatch(/Generate the wiki again/);
     expect(
       readerActionsFor(
         { settings: undefined, wiki: WIKI, newest: true, run: { running: false, regeneratePage } },
@@ -70,5 +79,16 @@ describe('RegeneratePageButton', () => {
     unmount();
     render(<RegeneratePageButton pageKey="w/a.md" />);
     expect(screen.queryByTestId('wiki-page-regenerate')).toBeNull();
+  });
+
+  it('is disabled with the reason when the wiki cannot regenerate one page', async () => {
+    render(
+      <ReaderActionsContext.Provider value={{ regenerateUnavailable: 'No plan was kept.' }}>
+        <RegeneratePageButton pageKey="w/a.md" />
+      </ReaderActionsContext.Provider>,
+    );
+    expect(screen.getByTestId('wiki-page-regenerate')).toBeDisabled();
+    fireEvent.mouseOver(screen.getByTestId('wiki-page-regenerate-unavailable'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('No plan was kept.');
   });
 });

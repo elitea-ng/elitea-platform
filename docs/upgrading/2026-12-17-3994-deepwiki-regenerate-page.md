@@ -20,24 +20,29 @@ shows in the generation card.
    holds that version. The new section vectors are written into the wiki's
    active vector generation. A failure here is reported in band. The page still
    lands, and its sections are searched by keyword until the next generation.
-4. **The upload.** The page is written under its own key. The host then reads
-   the manifest again and updates only that page's entry: `status`,
-   `suggested_questions`, its `error` removed, and the page removed from
-   `failed_pages`.
+4. **The upload.** The page is written under its own key. Then, holding the
+   wiki's manifest key for the fleet, the host reads the manifest again,
+   updates only that page's entry and writes it back. The entry changes are:
+   `status`, `suggested_questions`, its `error` removed, and the page removed
+   from `failed_pages`. The key is a session advisory lock in the host's
+   invocation database. A single replica without that database uses an
+   in-process lock. Two page regenerations of one wiki therefore never overwrite
+   each other's entry.
 
 **Slots.** `generate_page` takes a generation slot while it runs. It clones,
 parses and calls the model. `GET /deepwiki/slots` counts it.
 
+**Deletion.** Deleting a wiki (or its project) stops that wiki's running page
+regenerations before anything is deleted, as it stops its generations.
+
 **Limits.**
 
 - A version generated before this release keeps no plan, so its pages cannot be
-  regenerated. Generate the wiki again.
-- A wiki generated from an artifact folder cannot regenerate one page.
+  regenerated. A wiki generated from an artifact folder cannot regenerate one
+  page. For both, the reader shows the control disabled, with the reason.
+  Generate the wiki again.
 - The page's retrieval context is rebuilt from Phase 1 and the version's
   cluster columns. The Phase 2 edges are not recomputed for one page.
-- Two page regenerations of the same wiki that finish at the same moment can
-  race on the manifest update. Each page lands. One page's manifest entry may
-  keep its old status until the next regeneration.
 
 **Migration.** None. The rows are migration `0011`'s `wiki_sections`. (#4066's
 section re-index takes `0012`. This change needs no migration, so it does not

@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "ページを再生成しました",
   "deepwiki.regenerate.failed": "ページの再生成に失敗しました",
   "deepwiki.regenerate.stopped": "ページの再生成を停止しました",
-  "deepwiki.questions.title": "このページへのおすすめの質問"
+  "deepwiki.questions.title": "このページへのおすすめの質問",
+  "deepwiki.regenerate.folder": "アーティファクトフォルダーから生成された Wiki では、ページ単位の再生成はできません。",
+  "deepwiki.regenerate.noPlan": "このバージョンはページの再生成に対応する前に生成されました。ページを再生成するには Wiki を生成し直してください。"
 }

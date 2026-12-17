@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "صفحہ دوبارہ بنا دیا گیا",
   "deepwiki.regenerate.failed": "صفحہ دوبارہ بنانا ناکام ہوا",
   "deepwiki.regenerate.stopped": "صفحہ دوبارہ بنانا روک دیا گیا",
-  "deepwiki.questions.title": "اس صفحے کے لیے تجاویز"
+  "deepwiki.questions.title": "اس صفحے کے لیے تجاویز",
+  "deepwiki.regenerate.folder": "آرٹیفیکٹ فولڈر سے بنائی گئی وکی ایک صفحہ دوبارہ نہیں بنا سکتی۔",
+  "deepwiki.regenerate.noPlan": "یہ ورژن صفحات دوبارہ بنانے کی سہولت سے پہلے بنایا گیا تھا۔ اس کے صفحات دوبارہ بنانے کے لیے وکی دوبارہ بنائیں۔"
 }

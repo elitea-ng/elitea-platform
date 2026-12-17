@@ -35,15 +35,14 @@ const repositoryContextName = "repository_context.txt"
 // version's plan (`plan_key`), its commit and the repository overview are
 // handed to the engine.
 //
-// After: the manifest is read again (a second regeneration may have landed
-// meanwhile) and only this page's entry is updated — its status, its error
-// removed, its suggested questions — and the page leaves `failed_pages`.
-// The updated manifest is returned as an artifact after the page, so the
-// upload lands the page first. A manifest that lists keys only (schema 1
-// and 2) has no entry to update and is left alone.
-func GeneratePage(transport ArtifactClientFactory, engine Tool) Tool {
+// After: the page is uploaded, then, holding the wiki's manifest key for
+// the fleet (landPage), the manifest is read again and only this page's
+// entry is updated — its status, its error removed, its suggested questions
+// — and the page leaves `failed_pages`. A manifest that lists keys only
+// (schema 1 and 2) has no entry to update and is left alone.
+func GeneratePage(transport ArtifactClientFactory, engine Tool, lock KeyLock) Tool {
 	return func(ctx context.Context, arguments map[string]any, tc *spi.Context) (map[string]any, error) {
-		if engine == nil {
+		if engine == nil || lock == nil {
 			return nil, spi.Failf(spi.KindRuntime, "this host has no engine to regenerate a page with")
 		}
 		store, why := artifactStore(transport, arguments)
@@ -94,34 +93,78 @@ func GeneratePage(transport ArtifactClientFactory, engine Tool) Tool {
 		if err != nil || result == nil || !Truthy(result["success"]) {
 			return result, err
 		}
-		page := object(result["page"])
-		if page == nil {
-			return result, nil
+		if err := landPage(ctx, store, lock, result, wikiID, manifestKey, pageKey); err != nil {
+			return nil, err
 		}
-		// Read again: the manifest this run started from may be stale.
-		body, err := store.Download(ctx, DefaultBucket, manifestKey)
-		if err != nil {
-			if isStop(err) {
-				return nil, err
-			}
-			appendError(result, "The page was regenerated but the wiki's manifest could not be read to record it: "+err.Error())
-			return result, nil
-		}
-		var fresh map[string]any
-		if json.Unmarshal(body, &fresh) != nil {
-			return result, nil
-		}
-		if !PatchManifestPage(fresh, pageKey, page) {
-			return result, nil
-		}
-		encoded, _ := json.MarshalIndent(fresh, "", "  ")
-		artifactsList, _ := result["artifacts"].([]any)
-		result["artifacts"] = append(artifactsList, map[string]any{
-			"name": manifestKey, "type": "application/json", "data": string(encoded),
-		})
 		return result, nil
 	}
 }
+
+// landPage uploads the regenerated page under its own key, then records it
+// in the manifest: read, update this page's entry, write back, all while
+// holding the wiki's manifest key for the fleet, so two regenerations of
+// pages of one wiki never overwrite each other's entry (the artifact store
+// has no conditional write). Both objects are marked uploaded, so the
+// runner's own upload leaves them alone. Only a stop is returned; any other
+// failure is reported in band.
+func landPage(ctx context.Context, store artifacts.Store, lock KeyLock, result map[string]any, wikiID, manifestKey, pageKey string) error {
+	artifactsList, _ := result["artifacts"].([]any)
+	for _, raw := range artifactsList {
+		artifact := object(raw)
+		name := str(artifact["name"])
+		if artifact == nil || name != pageKey {
+			continue
+		}
+		if err := store.Upload(ctx, DefaultBucket, name, []byte(str(artifact["data"]))); err != nil {
+			if isStop(err) {
+				return err
+			}
+			result["success"] = false
+			result["error"] = "The page was regenerated but could not be uploaded: " + err.Error()
+			return nil
+		}
+		artifact["_uploaded_directly"] = true
+	}
+	page := object(result["page"])
+	if page == nil {
+		return nil
+	}
+	project, _ := ProjectFromContext(ctx)
+	unlock, err := lock(ctx, "deepwiki-manifest:"+project+"/"+wikiID)
+	if err != nil {
+		if isStop(err) {
+			return err
+		}
+		appendError(result, "The page was regenerated but the wiki's manifest could not be locked to record it: "+err.Error())
+		return nil
+	}
+	defer unlock()
+	// Read under the lock: the manifest this run started from may be stale.
+	body, err := store.Download(ctx, DefaultBucket, manifestKey)
+	if err != nil {
+		if isStop(err) {
+			return err
+		}
+		appendError(result, "The page was regenerated but the wiki's manifest could not be read to record it: "+err.Error())
+		return nil
+	}
+	var fresh map[string]any
+	if json.Unmarshal(body, &fresh) != nil || !PatchManifestPage(fresh, pageKey, page) {
+		return nil
+	}
+	encoded, _ := json.MarshalIndent(fresh, "", "  ")
+	if err := store.Upload(ctx, DefaultBucket, manifestKey, encoded); err != nil {
+		if isStop(err) {
+			return err
+		}
+		appendError(result, "The page was regenerated but the wiki's manifest could not be updated to record it: "+err.Error())
+	}
+	return nil
+}
+
+// KeyLock holds a key for the fleet until the returned unlock is called
+// (spi.Manager.LockKey).
+type KeyLock func(ctx context.Context, key string) (unlock func(), err error)
 
 func isStop(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, spi.ErrCancelled)

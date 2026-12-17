@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "تمت إعادة إنشاء الصفحة",
   "deepwiki.regenerate.failed": "فشلت إعادة إنشاء الصفحة",
   "deepwiki.regenerate.stopped": "توقفت إعادة إنشاء الصفحة",
-  "deepwiki.questions.title": "أسئلة مقترحة لهذه الصفحة"
+  "deepwiki.questions.title": "أسئلة مقترحة لهذه الصفحة",
+  "deepwiki.regenerate.folder": "لا يمكن لويكي تم إنشاؤه من مجلد عناصر إعادة إنشاء صفحة واحدة.",
+  "deepwiki.regenerate.noPlan": "أُنشئ هذا الإصدار قبل إتاحة إعادة إنشاء الصفحات. أعد إنشاء الويكي لتتمكن من إعادة إنشاء صفحاته."
 }

@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "페이지를 다시 생성했습니다",
   "deepwiki.regenerate.failed": "페이지 다시 생성 실패",
   "deepwiki.regenerate.stopped": "페이지 다시 생성이 중지됨",
-  "deepwiki.questions.title": "이 페이지 추천 질문"
+  "deepwiki.questions.title": "이 페이지 추천 질문",
+  "deepwiki.regenerate.folder": "아티팩트 폴더에서 생성된 위키는 페이지 하나만 다시 생성할 수 없습니다.",
+  "deepwiki.regenerate.noPlan": "이 버전은 페이지를 다시 생성할 수 있기 전에 생성되었습니다. 페이지를 다시 생성하려면 위키를 다시 생성하세요."
 }

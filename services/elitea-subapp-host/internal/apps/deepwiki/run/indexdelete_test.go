@@ -419,6 +419,8 @@ func newDeleteRig(t *testing.T, stubborn bool, release <-chan struct{}) *deleteR
 		rig.order.add("generation ended")
 		return result, err
 	}
+	// One page regenerated (#3994 L7) writes into the wiki too.
+	rig.runner.Tools["generate_page"] = rig.runner.Tools["generate_wiki"]
 	rig.manager = spi.NewManager(nil, time.Hour, nil)
 	rig.manager.Start(t.Context())
 	t.Cleanup(rig.manager.Stop)
@@ -433,11 +435,16 @@ func newDeleteRig(t *testing.T, stubborn bool, release <-chan struct{}) *deleteR
 // there and go through: the "will not stop" case raced (CI flake on #1288).
 func (r *deleteRig) generate(t *testing.T, organization string) *spi.Invocation {
 	t.Helper()
+	return r.start(t, organization, "generate_wiki")
+}
+
+func (r *deleteRig) start(t *testing.T, organization, tool string) *spi.Invocation {
+	t.Helper()
 	before := r.entered.Load()
 	settings := map[string]any{"api_base": "http://elitea-main:8080/llm/v1", "api_key": "minted", "organization": organization}
 	request := fixtureRequest("GO", settings)
-	invocation, err := r.manager.Submit(t.Context(), "Wikis", "generate_wiki", func(ctx context.Context, tc *spi.Context) (map[string]any, error) {
-		return r.runner.Invoke(ctx, spi.Invoke{Family: spi.Family{Name: "main"}, Toolkit: "Wikis", Tool: "generate_wiki", Request: request}, tc)
+	invocation, err := r.manager.Submit(t.Context(), "Wikis", tool, func(ctx context.Context, tc *spi.Context) (map[string]any, error) {
+		return r.runner.Invoke(ctx, spi.Invoke{Family: spi.Family{Name: "main"}, Toolkit: "Wikis", Tool: tool, Request: request}, tc)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -523,6 +530,22 @@ func TestDeleteWikiStopsThatWikisGenerationBeforeDeletingAnything(t *testing.T) 
 	}
 	if rig.manager.InFlight() != 1 {
 		t.Fatalf("%d running, want only the other project's", rig.manager.InFlight())
+	}
+}
+
+// #3994 L7: deleting a wiki stops a running regeneration of one of its
+// pages too, before anything is deleted.
+func TestDeleteWikiStopsThatWikisPageRegeneration(t *testing.T) {
+	rig := newDeleteRig(t, false, nil)
+	page := rig.start(t, "90200", "generate_page")
+	if _, err := rig.deleteWiki(t, "acme--e2e-service--main"); err != nil {
+		t.Fatal(err)
+	}
+	if order := rig.order.all(); len(order) < 2 || order[0] != "generation ended" {
+		t.Fatalf("order %v", order)
+	}
+	if body, _ := rig.manager.Poll(t.Context(), "Wikis", "generate_page", page.ID); body["status"] != "Error" {
+		t.Fatalf("the page regeneration was not stopped: %v", body)
 	}
 }
 

@@ -3,7 +3,9 @@ package run_test
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/deepwiki/run"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
@@ -68,7 +70,7 @@ func TestGeneratePageReadsTheVersionAndRecordsThePage(t *testing.T) {
 			"page":      map[string]any{"status": "ok", "suggested_questions": []any{"How are notes stored?"}},
 		}, nil
 	}
-	tool := run.GeneratePage(transportFor(store), engine)
+	tool := run.GeneratePage(transportFor(store), engine, spi.NewLocalLocker().LockKey)
 	result, err := tool(context.Background(), regenArguments(regenPage(regenNewest), regenNewest), spi.PlatformContext("test"))
 	if err != nil {
 		t.Fatal(err)
@@ -81,16 +83,18 @@ func TestGeneratePageReadsTheVersionAndRecordsThePage(t *testing.T) {
 			t.Errorf("engine argument %s = %v, want %v", key, seen[key], want)
 		}
 	}
-	list := result["artifacts"].([]any)
-	if len(list) != 2 {
-		t.Fatalf("artifacts %v", list)
+	// The page landed first, then the manifest; neither is left for the
+	// runner's own upload.
+	if got := store.uploaded; len(got) != 2 || got[0] != regenPage(regenNewest) || got[1] != run.ManifestKey(regenWiki, regenNewest) {
+		t.Fatalf("uploaded %v", got)
 	}
-	manifest := list[1].(map[string]any)
-	if manifest["name"] != run.ManifestKey(regenWiki, regenNewest) {
-		t.Fatalf("the manifest must follow the page: %v", manifest["name"])
+	for _, raw := range result["artifacts"].([]any) {
+		if raw.(map[string]any)["_uploaded_directly"] != true {
+			t.Errorf("not marked uploaded: %v", raw)
+		}
 	}
 	var patched map[string]any
-	if err := json.Unmarshal([]byte(manifest["data"].(string)), &patched); err != nil {
+	if err := json.Unmarshal([]byte(store.objects[run.ManifestKey(regenWiki, regenNewest)]), &patched); err != nil {
 		t.Fatal(err)
 	}
 	entry := patched["pages"].([]any)[0].(map[string]any)
@@ -99,6 +103,61 @@ func TestGeneratePageReadsTheVersionAndRecordsThePage(t *testing.T) {
 	}
 	if failed := patched["failed_pages"].([]any); len(failed) != 0 {
 		t.Errorf("failed_pages %v", failed)
+	}
+}
+
+// slowStore widens the read-modify-write window of a manifest update, so
+// two unserialised writers would overwrite each other's entry.
+type slowStore struct{ *fakeStore }
+
+func (s slowStore) Download(ctx context.Context, bucket, key string) ([]byte, error) {
+	body, err := s.fakeStore.Download(ctx, bucket, key)
+	time.Sleep(30 * time.Millisecond)
+	return body, err
+}
+
+// #3994 L7: two pages of one wiki regenerated at once both land in the
+// manifest; the update holds the wiki's manifest key.
+func TestTwoConcurrentPageRegenerationsBothReachTheManifest(t *testing.T) {
+	t.Parallel()
+	second := regenWiki + "/versions/" + regenNewest + "/wiki_pages/core/auth.md"
+	manifest, _ := json.Marshal(map[string]any{
+		"schema_version": 3, "wiki_id": regenWiki, "wiki_version_id": regenNewest, "commit_hash": regenCommit,
+		"pages": []any{
+			map[string]any{"key": regenPage(regenNewest), "page_id": "0#0", "status": "failed", "error": "e1"},
+			map[string]any{"key": second, "page_id": "0#1", "status": "failed", "error": "e2"},
+		},
+	})
+	store := slowStore{newStore(map[string]string{run.ManifestKey(regenWiki, regenNewest): string(manifest)})}
+	transport := func(map[string]any) (run.ArtifactClient, error) { return store, nil }
+	engine := func(_ context.Context, arguments map[string]any, _ *spi.Context) (map[string]any, error) {
+		key := arguments["page_key"].(string)
+		return map[string]any{
+			"success":   true,
+			"artifacts": []any{map[string]any{"name": key, "type": "text/markdown", "data": "# new\n"}},
+			"page":      map[string]any{"status": "ok"},
+		}, nil
+	}
+	tool := run.GeneratePage(transport, engine, spi.NewLocalLocker().LockKey)
+	var wg sync.WaitGroup
+	for _, key := range []string{regenPage(regenNewest), second} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := tool(context.Background(), regenArguments(key, regenNewest), spi.PlatformContext("test")); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	var patched map[string]any
+	if err := json.Unmarshal([]byte(store.objects[run.ManifestKey(regenWiki, regenNewest)]), &patched); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range patched["pages"].([]any) {
+		if entry := raw.(map[string]any); entry["status"] != "ok" || entry["error"] != nil {
+			t.Errorf("an entry lost its update: %v", entry)
+		}
 	}
 }
 
@@ -117,7 +176,7 @@ func TestGeneratePageRefusesAnOlderVersionAnotherWikiAndAnUnlistedPage(t *testin
 		"unlisted page": {regenWiki + "/versions/" + regenNewest + "/wiki_pages/none.md", regenNewest, spi.KindNotFound},
 		"no version":    {regenPage(regenNewest), "", spi.KindValue},
 	} {
-		tool := run.GeneratePage(transportFor(regenBucket()), engine)
+		tool := run.GeneratePage(transportFor(regenBucket()), engine, spi.NewLocalLocker().LockKey)
 		_, err := tool(context.Background(), regenArguments(tc.pageKey, tc.version), spi.PlatformContext("test"))
 		if spi.KindOf(err) != tc.kind {
 			t.Errorf("%s: %v, want %s", name, err, tc.kind)
@@ -136,7 +195,7 @@ func TestGeneratePageFindsAKeyListedUnderTheWikiID(t *testing.T) {
 		ran = true
 		return map[string]any{"success": true}, nil
 	}
-	tool := run.GeneratePage(transportFor(store), engine)
+	tool := run.GeneratePage(transportFor(store), engine, spi.NewLocalLocker().LockKey)
 	if _, err := tool(context.Background(), regenArguments(regenWiki+"/wiki_pages/a.md", "fixture-1"), spi.PlatformContext("test")); err != nil || !ran {
 		t.Fatalf("%v ran=%v", err, ran)
 	}

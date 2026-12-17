@@ -5316,5 +5316,7 @@
   "deepwiki.regenerate.done": "頁面已重新產生",
   "deepwiki.regenerate.failed": "頁面重新產生失敗",
   "deepwiki.regenerate.stopped": "頁面重新產生已停止",
-  "deepwiki.questions.title": "此頁面的建議問題"
+  "deepwiki.questions.title": "此頁面的建議問題",
+  "deepwiki.regenerate.folder": "從成品資料夾產生的 Wiki 無法單獨重新產生某一頁。",
+  "deepwiki.regenerate.noPlan": "此版本產生於支援重新產生頁面之前。請重新產生 Wiki，以便重新產生其頁面。"
 }

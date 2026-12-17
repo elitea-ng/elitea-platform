@@ -276,8 +276,10 @@ fn generate_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
         "branch": manifest_branch,
         "provider_type": provider_type,
         "pages": pages.iter().map(|(key, _)| *key).collect::<Vec<_>>(),
-        // #3994: the commit a code citation is read at.
+        // #3994: the commit a code citation is read at, and a plan, which
+        // is what makes a page of this version regenerable.
         "commit_hash": FIXTURE_COMMIT,
+        "plan_key": format!("{wiki_id}/versions/fixture-1/wiki_plan.json"),
     });
     let structure = json!({
         "title": wiki_title,
