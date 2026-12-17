@@ -15,6 +15,7 @@ import {
   collectToolReferences,
   groupAttachmentsByKind,
 } from '../../lib/tool-picker/pipelineToolUsage.helpers';
+import { attachmentUnavailableReason } from '../../lib/tool-picker/pickerItems.helpers';
 import { PICKER_KINDS } from '../../lib/tool-picker/toolPicker.constants';
 import type {
   PickerToolEntry,
@@ -128,6 +129,7 @@ export const PipelineToolsSection = memo(function PipelineToolsSection({
                         usedBy={item.usedBy}
                         onSelectNode={onSelectNode}
                         projectId={projectId}
+                        unavailableReason={attachmentUnavailableReason(toolkitTypeSchemas, item.kind, item.tool.type)}
                         validationOverride={getToolValidation?.(item.tool)}
                         onMcpLoginClick={onMcpLoginClick}
                         onRemove={canRemoveUnused && item.usedBy.length === 0 ? onRemoveTool : undefined}

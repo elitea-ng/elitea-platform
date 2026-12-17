@@ -5163,5 +5163,6 @@
   "shared.ui.diagramViewport.zoomOut": "کوچک‌نمایی (−)",
   "shared.ui.markdown.copyHeadingLink": "کپی پیوند این بخش",
   "shared.ui.markdown.linkCopied": "پیوند کپی شد",
-  "deepwiki.page.empty": "این صفحه خالی است."
+  "deepwiki.page.empty": "این صفحه خالی است.",
+  "pipelines.toolPicker.checkingAvailability": "در حال بررسی اینکه آیا این جعبه‌ابزار قابل اجراست…"
 }
