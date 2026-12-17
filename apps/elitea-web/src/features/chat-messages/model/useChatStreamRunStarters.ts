@@ -162,19 +162,31 @@ function serverFailureMessage(body: unknown, status: number): string {
 }
 
 /**
- * A refusal the regeneration route ANSWERED (any HTTP status but 404/405,
- * which mean the route is absent): shown on the answer, never retried over
+ * A refusal the regeneration route ANSWERED with a reason: an HTTP answer
+ * (not 404/405, which mean the route is absent) whose JSON body carries a
+ * coded error or a message. It is shown on the answer, never retried over
  * another transport. The older regenerate trigger posts no
  * `execution_contract`, which elitea-main answers 400 before admission runs,
  * so falling back after a real refusal replaced its reason with a wrong one,
  * and the card showed nothing at all (#4030; issue 3510 made the same call
- * for a suspension's 409). Undefined for a failure with no answer (network,
- * session, cancelled), which keeps the fallback.
+ * for a suspension's 409). Undefined for a failure with no stated reason (a
+ * proxy's bare 502, a network, session or cancelled failure), which keeps the
+ * fallback.
  */
 function answeredRefusal(error: unknown): AgentStreamStartAttempt | undefined {
   if (!(error instanceof EliteaApiError) || error.failure.kind !== "http") return undefined;
+  if (!statesReason(error.failure.body)) return undefined;
   const classified = classifyStartFailure(error);
   return classified.started || classified.reason !== "rejected" ? undefined : classified;
+}
+
+/** Whether a response body is the server's own coded refusal (`error`, `code`, `message` or `safe_message` text). */
+function statesReason(body: unknown): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  const record = body as Readonly<Record<string, unknown>>;
+  return ["error", "code", "message", "safe_message"].some(
+    (field) => typeof record[field] === "string" && (record[field] as string).trim() !== "",
+  );
 }
 
 /** @public Exported for its own test: the fallback decision is the contract here. */

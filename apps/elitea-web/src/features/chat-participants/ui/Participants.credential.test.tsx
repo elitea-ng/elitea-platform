@@ -111,6 +111,38 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
   });
 });
 
+describe('Participants panel — a project with more credentials than one page (#4029 review)', () => {
+  beforeEach(() => {
+    configureGeneratedClient({ baseUrl: BASE });
+  });
+
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  it('reads every page before calling a credential missing', async () => {
+    serve([]);
+    const filler = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, type: 'github', elitea_title: `filler_${index}` }));
+    const offsets: string[] = [];
+    server.use(
+      http.get(`${BASE}/configurations/configurations/1`, ({ request }) => {
+        const offset = new URL(request.url).searchParams.get('offset') ?? '0';
+        offsets.push(offset);
+        const items = offset === '0' ? filler : [{ id: 501, type: 'github', elitea_title: 'qa_gone' }];
+        return HttpResponse.json({ items, total: 501, shared: { items: [], total: 0 } });
+      }),
+    );
+    renderPanel([toolkitRow(3, 'broken-github')]);
+
+    expect(await screen.findByText('broken-github')).toBeInTheDocument();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+    expect(offsets).toEqual(['0', '500']);
+    expect(screen.queryByText(/is not found/)).not.toBeInTheDocument();
+  });
+});
+
 describe('credentialChecks', () => {
   const participant = (settings: unknown, entityName = 'toolkit') => ({
     key: 'toolkit::3::1',

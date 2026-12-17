@@ -1856,6 +1856,30 @@ describe("the regeneration path owns its replacement stream", () => {
     expect(registry.getOpen()).toHaveLength(0);
   });
 
+  // Review: a bare gateway failure states no reason of the server's own, so
+  // the older trigger is still tried.
+  it("still falls back on a failure with no stated reason", async () => {
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        () => new HttpResponse("Bad gateway", { status: 502 }),
+      ),
+    );
+    const { api, Probe } = harness();
+    render(<Probe />);
+
+    await act(async () => {
+      await expect(
+        api.current?.regenerateDetailed({
+          projectId: 7,
+          conversationUuid: "uuid-1",
+          responseMessageId: RESPONSE_MESSAGE_ID,
+          body: { message_id: RESPONSE_MESSAGE_ID },
+        }),
+      ).resolves.toEqual({ started: false, reason: "no-transport" });
+    });
+  });
+
   it("still falls back when the regenerate route is absent", async () => {
     server.use(
       http.post(

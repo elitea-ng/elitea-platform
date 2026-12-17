@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -82,7 +83,9 @@ func (service *CurrentApplicationToolSnapshotService) unavailableToolkitEntry(
 		name = strings.TrimSpace(*storedName)
 	}
 	if name == "" {
-		name = toolType
+		// The id keeps two unnamed toolkits of one type apart on the notice,
+		// so the person can tell which one to repair.
+		name = toolType + "_" + strconv.FormatInt(toolID, 10)
 	}
 	slog.WarnContext(ctx, "agent toolkit credential is unavailable; the toolkit was left out of the turn and is named on its notice",
 		"event", "agent_toolkit_skipped",

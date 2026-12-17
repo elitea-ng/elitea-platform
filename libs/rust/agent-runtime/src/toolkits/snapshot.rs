@@ -183,6 +183,17 @@ impl<'a> FrozenToolSnapshot<'a> {
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &FrozenToolReference<'a>> {
         self.references.iter()
     }
+
+    /// Whether Main left the toolkit stored under `alias` out of the run
+    /// (#4028). A pipeline node may still select it: the node runs without
+    /// it (an LLM node) or is refused at assembly (a Toolkit node), as for a
+    /// toolkit the materializer leaves out.
+    #[must_use]
+    pub fn leaves_out(&self, alias: &str) -> bool {
+        self.left_out
+            .iter()
+            .any(|reference| reference.toolkit_name() == alias)
+    }
 }
 
 impl<'a> AdmittedToolSnapshot<'a> {

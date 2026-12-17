@@ -77,15 +77,28 @@ export function useToolkitCredentialIssues(
 ): ReadonlyMap<string, string> {
   const personalProjectId = usePersonalProjectId();
   const checks = useMemo(() => credentialChecks(participants, personalProjectId), [participants, personalProjectId]);
-  const projects = useMemo(() => [...new Set(checks.map((check) => check.lookupProjectId))], [checks]);
+  // One read per project, keyed by the titles its toolkits name: a toolkit
+  // saved with another credential asks again instead of reusing a list read
+  // before that credential existed.
+  const lookups = useMemo(() => {
+    const byProject = new Map<string, Set<string>>();
+    for (const check of checks) {
+      const titles = byProject.get(check.lookupProjectId) ?? new Set<string>();
+      titles.add(check.reference.eliteaTitle);
+      byProject.set(check.lookupProjectId, titles);
+    }
+    return [...byProject].map(([projectId, titles]) => ({ projectId, titles: [...titles].sort() }));
+  }, [checks]);
+  const projects = useMemo(() => lookups.map((lookup) => lookup.projectId), [lookups]);
   // `combine` keeps the list referentially stable while no read changes, so
   // the map below (and the context value built on it) is not rebuilt per render.
   const titles = useQueries({
-    queries: projects.map((projectId) => ({
-      queryKey: credentialTitlesQueryKey(projectId),
+    queries: lookups.map(({ projectId, titles: named }) => ({
+      queryKey: credentialTitlesQueryKey(projectId, named),
       queryFn: ({ signal }: { signal: AbortSignal }) => fetchCredentialTitles(projectId, signal),
     })),
-    combine: (results) => results.map((result) => result.data),
+    // A capped read (null) gives no verdict, like one still in flight.
+    combine: (results) => results.map((result) => result.data ?? undefined),
   });
   return useMemo(() => {
     const titlesByProject = new Map(projects.map((projectId, index) => [projectId, titles[index]]));

@@ -208,6 +208,9 @@ pub enum LeftOutReason {
     /// A governed run refused the toolkit: no credential adapter governs its
     /// type (#1120).
     ToolkitNotGovernable,
+    /// Main left the toolkit out: its credential was deleted or is not
+    /// shared with the person running the turn (#4028).
+    CredentialUnavailable,
 }
 
 impl LeftOutReason {
@@ -221,6 +224,7 @@ impl LeftOutReason {
             Self::ToolNotServed => "unsupported_tool_selection",
             Self::ToolBlockedByPolicy => "tool_blocked_by_policy",
             Self::ToolkitNotGovernable => "toolkit_not_governable",
+            Self::CredentialUnavailable => "credential_unavailable",
         }
     }
 }
@@ -254,6 +258,10 @@ impl LeftOutToolkit {
             ToolkitSkip::Setting(UnsupportedSetting::ToolkitNotGovernable) => (
                 LeftOutReason::ToolkitNotGovernable,
                 UnsupportedSetting::ToolkitNotGovernable.reason(),
+            ),
+            ToolkitSkip::Setting(UnsupportedSetting::CredentialUnavailable) => (
+                LeftOutReason::CredentialUnavailable,
+                UnsupportedSetting::CredentialUnavailable.reason(),
             ),
             ToolkitSkip::Setting(setting) => (LeftOutReason::UnsupportedSetting, setting.reason()),
             ToolkitSkip::UnsupportedFamily {
@@ -460,13 +468,17 @@ pub fn left_out_toolkits_notice_text(left_out: &[LeftOutToolkit]) -> Option<Stri
                 toolkit.toolkit_name, tool, toolkit.toolkit_type, toolkit.reason
             ));
         } else {
-            let state = if toolkit.cause == LeftOutReason::FamilyNotPortedIndexToolsKept {
-                "only partly enabled"
-            } else {
-                "not enabled"
+            // #4028: a deleted credential is the user's to fix, not this
+            // worker's limitation, so the line does not blame the worker.
+            let state = match toolkit.cause {
+                LeftOutReason::FamilyNotPortedIndexToolsKept => {
+                    "is only partly enabled on this worker"
+                }
+                LeftOutReason::CredentialUnavailable => "is not available",
+                _ => "is not enabled on this worker",
             };
             toolkits.push(format!(
-                "toolkit '{}' ({}) is {state} on this worker: {}",
+                "toolkit '{}' ({}) {state}: {}",
                 toolkit.toolkit_name, toolkit.toolkit_type, toolkit.reason
             ));
         }
@@ -3160,8 +3172,14 @@ mod materialize_matrix_tests {
             ]
         );
         let notice = left_out_toolkits_notice_text(&materialized.left_out).expect("a notice");
+        assert!(notice.contains(&format!(
+            "toolkit 'qa5-tk14-broken' (github) is not available: {reason}"
+        )));
         assert!(
-            notice.contains("toolkit 'qa5-tk14-broken' (github) is not enabled on this worker")
+            materialized
+                .left_out
+                .iter()
+                .all(|toolkit| toolkit.reason_code() == "credential_unavailable")
         );
 
         let nested = materialize_configured_toolsets_leaving_out_unusable(

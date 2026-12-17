@@ -130,3 +130,33 @@ func TestCurrentApplicationToolSnapshotStillRefusesOtherToolkitSettingsFailures(
 		})
 	}
 }
+
+func TestCurrentApplicationToolSnapshotNamesAnUnnamedLeftOutToolkitByTypeAndID(t *testing.T) {
+	service, err := NewCurrentApplicationToolSnapshotService(
+		&currentAgentSettingsResolverStub{err: credentialViolations(configurationapp.CurrentToolkitConfigurationNotFoundCode)},
+		&currentAgentNameResolverStub{},
+		currentAgentModelCatalogForTest(false),
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{},
+		1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
+		ProjectID: 7, ActorUserID: 11,
+		VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model"},"tools":[
+  {"id":19,"type":"github","settings":{"github_configuration":{"elitea_title":"a","private":true}}},
+  {"id":20,"type":"github","settings":{"github_configuration":{"elitea_title":"b","private":true}}}]}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := decodeCurrentApplicationVersion(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := version["tools"].([]any)
+	if len(tools) != 2 || tools[0].(map[string]any)["toolkit_name"] != "github_19" || tools[1].(map[string]any)["toolkit_name"] != "github_20" {
+		t.Fatalf("tools=%#v", tools)
+	}
+}
