@@ -62,13 +62,18 @@ const TextBlock = memo(function TextBlock({
   block,
   wiki,
   linkFor,
+  onAsk,
 }: {
   readonly block: Extract<Block, { kind: 'text' }>;
   readonly wiki: CitationSource;
   readonly linkFor: (slug: string) => string;
+  readonly onAsk: ((slug: string) => void) | undefined;
 }): React.JSX.Element {
   const markdown = useMemo(() => partsToMarkdown(block.parts, wiki), [block.parts, wiki]);
-  const anchors = useMemo<MarkdownHeadingAnchors>(() => ({ ids: block.slugs, linkFor }), [block.slugs, linkFor]);
+  const anchors = useMemo<MarkdownHeadingAnchors>(
+    () => ({ ids: block.slugs, linkFor, onAsk }),
+    [block.slugs, linkFor, onAsk],
+  );
   return (
     <Markdown headingAnchors={anchors} copyableCode sx={citationSx}>
       {markdown}
@@ -104,6 +109,8 @@ export interface WikiPageBlocksProps {
   readonly renderDiagram: (code: string, position: number) => React.ReactNode;
   /** Shown under the page title. */
   readonly sources: React.ReactNode;
+  /** A heading's "Ask" action (issue 3990); no action without it. */
+  readonly onAskSection?: ((slug: string) => void) | undefined;
 }
 
 /** The block the page's sources follow: the title's, or none (they go first). */
@@ -113,7 +120,14 @@ function titleBlock(doc: WikiDocument): number {
   return doc.blocks.findIndex((block) => block.kind === 'text' && block.slugs[0] === title.slug);
 }
 
-export function WikiPageBlocks({ doc, wiki, linkFor, renderDiagram, sources }: WikiPageBlocksProps): React.JSX.Element {
+export function WikiPageBlocks({
+  doc,
+  wiki,
+  linkFor,
+  renderDiagram,
+  sources,
+  onAskSection,
+}: WikiPageBlocksProps): React.JSX.Element {
   const after = titleBlock(doc);
   return (
     <>
@@ -124,7 +138,7 @@ export function WikiPageBlocks({ doc, wiki, linkFor, renderDiagram, sources }: W
         const key = `${block.kind}-${String(position)}`;
         const rendered =
           block.kind === 'text' ? (
-            <TextBlock key={key} block={block} wiki={wiki} linkFor={linkFor} />
+            <TextBlock key={key} block={block} wiki={wiki} linkFor={linkFor} onAsk={onAskSection} />
           ) : block.kind === 'code' ? (
             <CodeBlock key={key} block={block} wiki={wiki} />
           ) : (

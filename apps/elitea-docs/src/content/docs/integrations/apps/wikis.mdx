@@ -38,7 +38,7 @@ Select a code citation chip to open the **code peek**, a side panel with the cit
 
 ## Ask about the wiki
 
-Select **Ask about this repository** to open the chat drawer. An empty chat offers the questions the generation wrote for the page you are reading. Every question and answer is saved server-side as you go, so closing the drawer or reloading the page does not lose the conversation — reopening it picks the same session back up, and your next question still carries the earlier turns as context. Use the history icon in the drawer's header to see this toolkit's past conversations, resume one, or delete one you no longer need. **Clear the conversation** starts a fresh session rather than erasing the old one — the previous conversation stays in the history list.
+Select **Ask about this repository** to open the chat drawer. **Ask about this page** offers the questions the generation wrote for the page you are reading. Every question and answer is saved server-side as you go, so closing the drawer or reloading the page does not lose the conversation — reopening it picks the same session back up, and your next question still carries the earlier turns as context. Use the history icon in the drawer's header to see this toolkit's past conversations, resume one, or delete one you no longer need. **Clear the conversation** starts a fresh session rather than erasing the old one — the previous conversation stays in the history list.
 
 You can attach two kinds of context to a question:
 
@@ -58,7 +58,9 @@ Answers cite their sources inline, where each claim is made:
 
 There is no separate "Files referenced" list at the end of an answer any more.
 
-Only the newest generation of a wiki is indexed this way. A wiki generated before this change has no section index: the chat answers from the code as before, and its wiki search finds nothing until the wiki is generated again.
+Only the newest generation of a wiki is indexed this way.
+
+**Edits and older wikis.** The index follows the pages of the newest version as they are now, not only as they were generated. Before each question (and each `search_wiki` or `read_wiki_page` call), DeepWiki checks that version's pages for changes. A page you edited and saved in the reader is indexed again before the question is answered, so the answer uses your text, and the page's old text is no longer found. A wiki generated before the section index existed has its pages indexed the first time you ask about it, so you do not have to generate it again. An edited page is indexed by keyword and by meaning, with the wiki's embedding model. If the model cannot be used at that moment (for example, the project's budget is spent), the page is indexed by keyword only until the next generation, and the question is answered anyway. An edit to an older version does not change the index.
 
 ### Wiki tools for API callers
 

@@ -10,6 +10,7 @@ import { memo, useCallback, useState, type KeyboardEvent } from 'react';
 
 import IconButton from '@mui/material/IconButton';
 import SendIcon from '@mui/icons-material/Send';
+import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import Stack from '@mui/material/Stack';
@@ -21,23 +22,13 @@ import Tooltip from '@mui/material/Tooltip';
 import { t } from '@/shared/i18n';
 import type { ChatCapability } from '@/features/wiki-chat';
 
+import type { WikiChatScope } from '../model/chatScope';
+import { WikiChatScopeChip } from './WikiChatScopeChip';
 import { WikiContextPicker, type WikiContextPage } from './WikiContextPicker';
 import { WikiFileAttach, type WikiFileAttachment } from './WikiFileAttach';
 
-export interface WikiChatComposerProps {
-  readonly mode: ChatCapability;
-  readonly onModeChange: (mode: ChatCapability) => void;
-  readonly onSend: (question: string) => void;
-  /** Re-ask the last question; absent while there is none to re-ask. */
-  readonly onRegenerate: (() => void) | undefined;
-  readonly onClear: () => void;
-  readonly isLoading: boolean;
-  /**
-   * A question handed over from elsewhere (the wiki search's Ask row, issue
-   * 3988): put in the box for the user to send or edit. A new nonce is a new
-   * hand-over, even of the same text.
-   */
-  readonly draft?: { readonly text: string; readonly nonce: number } | null | undefined;
+/** What the next question carries besides its text: wiki pages and files. */
+export interface WikiChatAttach {
   /**
    * The open wiki version's page ids, offered as attachable context. Empty
    * (or a wiki with no pages) hides the control entirely rather than
@@ -52,6 +43,26 @@ export interface WikiChatComposerProps {
   readonly onAttachmentsChange: (attachments: readonly WikiFileAttachment[]) => void;
 }
 
+export interface WikiChatComposerProps {
+  readonly mode: ChatCapability;
+  readonly onModeChange: (mode: ChatCapability) => void;
+  readonly onSend: (question: string) => void;
+  /** Re-ask the last question; absent while there is none to re-ask. */
+  readonly onRegenerate: (() => void) | undefined;
+  readonly onClear: () => void;
+  readonly isLoading: boolean;
+  /** Stop the running answer; the Send button becomes Stop while one runs. */
+  readonly onStop: () => void;
+  readonly attach: WikiChatAttach;
+  /** What the next question is about (issue 3990); the chip clears it. */
+  readonly scope: WikiChatScope;
+  readonly onClearScope: () => void;
+  /** The model picker, composed by the page (another widget's). */
+  readonly modelPicker?: React.ReactNode;
+  /** Text to put in the question box; a new `nonce` re-applies the same text. */
+  readonly prefill?: { readonly text: string; readonly nonce: number } | undefined;
+}
+
 export const WikiChatComposer = memo(function WikiChatComposer({
   mode,
   onModeChange,
@@ -59,19 +70,23 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   onRegenerate,
   onClear,
   isLoading,
-  draft,
-  contextPages,
-  contextPaths,
-  onContextPathsChange,
-  attachments,
-  onAttachmentsChange,
+  onStop,
+  attach,
+  scope,
+  onClearScope,
+  modelPicker,
+  prefill,
 }: WikiChatComposerProps) {
   const [question, setQuestion] = useState('');
+  // A question handed over from an entry point (a heading's Ask, the search
+  // palette's Ask row): put in the box once per nonce, so a re-render never
+  // overwrites what the user has typed since.
   const [handedOver, setHandedOver] = useState<number | undefined>(undefined);
-  if (draft?.nonce !== undefined && draft.nonce !== handedOver) {
-    setHandedOver(draft.nonce);
-    setQuestion(draft.text);
+  if (prefill?.nonce !== undefined && prefill.nonce !== handedOver) {
+    setHandedOver(prefill.nonce);
+    setQuestion(prefill.text);
   }
+  const { contextPages, contextPaths, onContextPathsChange, attachments, onAttachmentsChange } = attach;
 
   const send = useCallback(() => {
     if (question.trim() === '' || isLoading) return;
@@ -152,6 +167,15 @@ export const WikiChatComposer = memo(function WikiChatComposer({
         </Stack>
       </Stack>
 
+      <Stack sx={{ flexDirection: 'row', gap: 1, alignItems: 'center', minWidth: 0 }}>
+        <WikiChatScopeChip scope={scope} onClear={onClearScope} disabled={isLoading} />
+        {modelPicker === undefined ? null : (
+          <Stack sx={{ marginLeft: 'auto', minWidth: 0 }} data-testid="wiki-chat-model">
+            {modelPicker}
+          </Stack>
+        )}
+      </Stack>
+
       <Stack sx={{ flexDirection: 'row', gap: 1, alignItems: 'flex-end' }}>
         <TextField
           fullWidth
@@ -165,15 +189,27 @@ export const WikiChatComposer = memo(function WikiChatComposer({
           onKeyDown={onKeyDown}
           placeholder={t('widgets.deepwiki.chat.placeholder', 'Ask about this repository')}
           label={t('widgets.deepwiki.chat.questionLabel', 'Question')}
+          slotProps={{ htmlInput: { 'data-testid': 'wiki-chat-input' } }}
         />
-        <IconButton
-          color="primary"
-          onClick={send}
-          disabled={isLoading || question.trim() === ''}
-          aria-label={t('widgets.deepwiki.chat.send', 'Send')}
-        >
-          <SendIcon />
-        </IconButton>
+        {isLoading ? (
+          <IconButton
+            color="primary"
+            onClick={onStop}
+            aria-label={t('widgets.deepwiki.chat.stop', 'Stop')}
+            data-testid="wiki-chat-stop"
+          >
+            <StopCircleOutlinedIcon />
+          </IconButton>
+        ) : (
+          <IconButton
+            color="primary"
+            onClick={send}
+            disabled={question.trim() === ''}
+            aria-label={t('widgets.deepwiki.chat.send', 'Send')}
+          >
+            <SendIcon />
+          </IconButton>
+        )}
       </Stack>
     </Stack>
   );

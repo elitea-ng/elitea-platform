@@ -2636,6 +2636,21 @@ VALUES
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, section = EXCLUDED.section, data = EXCLUDED.data, updated_at = NOW();
 
+-- The project's MODEL CATALOGUE row (`section = 'llm'`), for DWIKI-031
+-- (issue 3990): the wiki chat's model picker offers "Default (<the toolkit's
+-- model>)" and then this catalogue, and a choice goes out as `llm_model`,
+-- which elitea-main checks against the same catalogue before it answers with
+-- it. INV-012's row for project 90300 below is the same thing for Inventory.
+INSERT INTO p_90200.configuration
+    (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
+VALUES
+    (90200, 'e2e-deepwiki-model-llm', 'E2E-DEEPWIKI-MODEL', 'llm_model', 'llm',
+     '{"name":"E2E-DEEPWIKI-MODEL"}',
+     '{}', false, true, 'user', NOW(), NOW())
+ON CONFLICT (elitea_title) DO UPDATE
+    SET data = EXCLUDED.data, section = EXCLUDED.section, type = EXCLUDED.type,
+        label = EXCLUDED.label, shared = false, status_ok = true, updated_at = NOW();
+
 -- The project vault the resolver opens to read that row. COPIED from
 -- project-1 for the reason the personal-project clone above gives: the
 -- blobs are Fernet, psql cannot mint them, and project-1's pair is a valid,

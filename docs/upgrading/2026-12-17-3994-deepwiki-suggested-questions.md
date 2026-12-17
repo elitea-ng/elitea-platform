@@ -15,11 +15,13 @@ manifest. Every addition is optional for a reader:
   for a run that kept no plan. Regenerating one page reads it (see the
   `generate_page` note).
 
-The wiki chat offers the suggested questions of the page being read when the
-conversation is empty. One click asks the question.
+The reader's **Ask about this page** box (the chat panel, #4023) offers the
+page's suggested questions in place of questions built from its H2 headings,
+which remain the fallback for a page without them. One click opens the chat
+about the page with the question.
 
 **Existing wikis.** A wiki generated before this change has no questions and no
-plan, and the chat offers no questions for it. Generate the wiki again to get
+plan; its pages keep the heading-based questions. Generate the wiki again to get
 them.
 
 **Not changed.** The manifest stays `schema_version` 3. Readers of the earlier

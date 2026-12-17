@@ -86,7 +86,7 @@ describe('listWikiConversations', () => {
 });
 
 describe('loadWikiTranscript', () => {
-  it('asks for the transcript oldest-first', async () => {
+  it('asks for the newest groups and shows them oldest first', async () => {
     let seen: URLSearchParams | undefined;
     server.use(
       http.get(
@@ -100,9 +100,10 @@ describe('loadWikiTranscript', () => {
 
     await loadWikiTranscript(7, '11');
 
-    // The route defaults to newest-first, and a transcript rendered that way
-    // reads backwards — a failure that looks like a rendering bug.
-    expect(seen?.get('sort_order')).toBe('asc');
+    // The NEWEST 200 (issue 3990, as Inventory Ask reads them): a long
+    // conversation resumes at its latest turns. The reader reverses them, so
+    // the transcript still reads top to bottom.
+    expect(seen?.get('sort_order')).toBe('desc');
     expect(seen?.get('messages_limit')).toBe('200');
   });
 
@@ -110,9 +111,10 @@ describe('loadWikiTranscript', () => {
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, () =>
         HttpResponse.json({
+          // Newest first, as the route answers `sort_order=desc`.
           message_groups: [
-            textGroup('Where do the pages live?', { meta: { capability: 'research' } }),
             textGroup('In wiki_pages/.', { reply_to_id: 1 }),
+            textGroup('Where do the pages live?', { meta: { capability: 'research' } }),
           ],
         }),
       ),
@@ -132,9 +134,9 @@ describe('loadWikiTranscript', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, () =>
         HttpResponse.json({
           message_groups: [
-            textGroup('q', { meta: { capability: 'telepathy' } }),
-            textGroup('the clone failed', { reply_to_id: 1, meta: { is_error: true } }),
             textGroup('a fine answer', { reply_to_id: 2 }),
+            textGroup('the clone failed', { reply_to_id: 1, meta: { is_error: true } }),
+            textGroup('q', { meta: { capability: 'telepathy' } }),
           ],
         }),
       ),

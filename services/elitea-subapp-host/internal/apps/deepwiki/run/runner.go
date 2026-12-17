@@ -42,6 +42,14 @@ type Runner struct {
 	// Nil for a runner with no engine.
 	deleteProject Tool
 
+	// syncTool is the engine's sync_wiki_sections, run before a question
+	// (sectionsync.go), never as a toolkit tool; syncServed asks the engine
+	// whether it lists it. Nil for a runner with no engine.
+	syncTool   Tool
+	syncServed func(ctx context.Context) (served, known bool)
+	// syncMemo is what the last complete sync of each wiki saw.
+	syncMemo syncMemo
+
 	// StopWait is how long a deletion waits for the generations it stopped
 	// to end (default DefaultStopWait).
 	StopWait time.Duration
@@ -214,6 +222,7 @@ func projectDeletionOf(project int32, result map[string]any) *spi.ProjectDeletio
 		deletion.Wikis = append(deletion.Wikis, spi.WikiDeletion{
 			WikiID: id, Nodes: spi.JSONInt(wiki["nodes"]), Edges: spi.JSONInt(wiki["edges"]),
 			Embeddings: spi.JSONInt(wiki["embeddings"]), Statistics: spi.JSONInt(wiki["statistics"]),
+			Sections: spi.JSONInt(wiki["sections"]),
 		})
 	}
 	// An engine of an older release lists the wikis without counts.
@@ -337,6 +346,14 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 
 	if err := tc.Checkpoint(); err != nil {
 		return nil, err
+	}
+	// A page edited in the reader, or a wiki generated before the section
+	// index, is synced into the index before the question reads it
+	// (sectionsync.go, #4013). It never fails the question.
+	if sectionSyncTools[call.Tool] {
+		if err := r.SyncWikiSections(ctx, params, tc); err != nil {
+			return nil, err
+		}
 	}
 	if err := tc.Thinking(ctx, "Starting "+call.Tool); err != nil {
 		return nil, err

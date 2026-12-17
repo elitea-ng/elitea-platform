@@ -24,15 +24,23 @@ export interface WikiReaderActionsProps {
   readonly projectId: string;
   readonly settings: ToolkitSettings | undefined;
   readonly wiki: WikiManifest | undefined;
-  /** The open version is the wiki's newest. */
-  readonly newest: boolean;
+  /** The wiki's versions, newest first: only the newest can regenerate a page. */
+  readonly versions: readonly { readonly wiki: WikiManifest }[];
   readonly run: Pick<GenerationRun, 'running' | 'regeneratePage'>;
   readonly children: React.ReactNode;
 }
 
+interface ActionsInput {
+  readonly settings: ToolkitSettings | undefined;
+  readonly wiki: WikiManifest | undefined;
+  /** The open version is the wiki's newest. */
+  readonly newest: boolean;
+  readonly run: WikiReaderActionsProps['run'];
+}
+
 /** The actions the open wiki and toolkit allow. */
 export function readerActionsFor(
-  input: Omit<WikiReaderActionsProps, 'children' | 'projectId'>,
+  input: ActionsInput,
   openPeek: (citation: FileCitation) => void,
 ): ReaderActions {
   const { settings, wiki, newest, run } = input;
@@ -72,11 +80,12 @@ export function WikiReaderActions({
   projectId,
   settings,
   wiki,
-  newest,
+  versions,
   run,
   children,
 }: WikiReaderActionsProps): React.JSX.Element {
   const [citation, setCitation] = useState<FileCitation | null>(null);
+  const newest = wiki !== undefined && versions[0]?.wiki.wiki_version_id === wiki.wiki_version_id;
   const { running, regeneratePage } = run;
   const actions = useMemo(
     () => readerActionsFor({ settings, wiki, newest, run: { running, regeneratePage } }, setCitation),

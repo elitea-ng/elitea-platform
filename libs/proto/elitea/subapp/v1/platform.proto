@@ -129,4 +129,7 @@ message WikiDeletion {
   int64 edges = 3;
   int64 embeddings = 4;
   int64 statistics = 5;
+  // The wiki page sections of its search index (the grounded ask's, #3991).
+  // 0 from an engine that predates the section index.
+  int64 sections = 6;
 }

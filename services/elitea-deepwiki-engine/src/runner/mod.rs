@@ -11,7 +11,8 @@
 //!   worker child process ([`native`]); `ask`, `deep_research` and
 //!   `resolve_wiki`, `search_wiki` and `read_wiki_page` in this process,
 //!   over PostgreSQL; the index deletions
-//!   (`delete_wiki_index`, `delete_project_wikis`, [`maintenance`]) the same.
+//!   (`delete_wiki_index`, `delete_project_wikis`, [`maintenance`]) and the
+//!   section index sync (`sync_wiki_sections`) the same.
 
 pub mod fixture;
 pub mod maintenance;
@@ -23,7 +24,7 @@ use serde_json::{Map, Value};
 pub use elitea_engine_core::stream::{Context, Line, StopSignal};
 
 /// The tools the sidecar serves. The Go host serves everything else itself.
-pub const ENGINE_TOOLS: [&str; 10] = [
+pub const ENGINE_TOOLS: [&str; 11] = [
     "generate_wiki",
     "ask",
     "deep_research",
@@ -34,6 +35,9 @@ pub const ENGINE_TOOLS: [&str; 10] = [
     // The index deletions (ADR-0031 phase D0, issue #1243).
     "delete_wiki_index",
     "delete_project_wikis",
+    // The section index sync of a page edit and of a wiki generated before
+    // the index (issue #4013); the host calls it before a question.
+    "sync_wiki_sections",
     // One file at the wiki's commit (#3994 L1), and one page written
     // again (#3994 L7).
     crate::read_source::READ_SOURCE,

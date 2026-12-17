@@ -50,6 +50,11 @@ export interface MarkdownHeadingAnchors {
   readonly ids: readonly string[];
   /** The URL a heading's "copy link" button copies. Without it there is no button. */
   readonly linkFor?: ((id: string) => string) | undefined;
+  /**
+   * An "Ask" action beside each heading (the DeepWiki reader, issue 3990):
+   * called with the heading's id. Without it there is no button.
+   */
+  readonly onAsk?: ((id: string) => void) | undefined;
 }
 
 /** The anchor of each top-level heading token, by position. */
@@ -63,7 +68,7 @@ function anchorsFor(
     if (token.type !== 'heading') return undefined;
     const id = anchors.ids[next];
     next += 1;
-    return id === undefined ? undefined : { id, link: anchors.linkFor?.(id) };
+    return id === undefined ? undefined : { id, link: anchors.linkFor?.(id), onAsk: anchors.onAsk };
   });
 }
 
@@ -86,7 +91,7 @@ interface MemoizedTokenProps {
 }
 
 function sameAnchor(a: HeadingAnchor | undefined, b: HeadingAnchor | undefined): boolean {
-  return a?.id === b?.id && a?.link === b?.link;
+  return a?.id === b?.id && a?.link === b?.link && a?.onAsk === b?.onAsk;
 }
 
 const MemoizedToken = memo(

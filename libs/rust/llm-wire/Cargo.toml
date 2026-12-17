@@ -15,5 +15,13 @@ publish.workspace = true
 # representation.
 serde_json = "1.0.154"
 
+[dev-dependencies]
+# The tests only: `tests/tool_schema_key_order.rs` needs the build in which
+# map order CAN show (insertion order), to prove the wire form does not
+# depend on it. A dev-dependency's features never reach a dependent's normal
+# build (the worker's stays without `preserve_order`; the serde-order CI job
+# checks this crate's normal build too).
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+
 [lints]
 workspace = true
