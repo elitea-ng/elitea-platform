@@ -28,10 +28,16 @@ export interface WikiChatComposerProps {
   readonly mode: ChatCapability;
   readonly onModeChange: (mode: ChatCapability) => void;
   readonly onSend: (question: string) => void;
-  readonly onRegenerate: () => void;
+  /** Re-ask the last question; absent while there is none to re-ask. */
+  readonly onRegenerate: (() => void) | undefined;
   readonly onClear: () => void;
   readonly isLoading: boolean;
-  readonly canRegenerate: boolean;
+  /**
+   * A question handed over from elsewhere (the wiki search's Ask row, issue
+   * 3988): put in the box for the user to send or edit. A new nonce is a new
+   * hand-over, even of the same text.
+   */
+  readonly draft?: { readonly text: string; readonly nonce: number } | null | undefined;
   /**
    * The open wiki version's page ids, offered as attachable context. Empty
    * (or a wiki with no pages) hides the control entirely rather than
@@ -53,7 +59,7 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   onRegenerate,
   onClear,
   isLoading,
-  canRegenerate,
+  draft,
   contextPages,
   contextPaths,
   onContextPathsChange,
@@ -61,6 +67,11 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   onAttachmentsChange,
 }: WikiChatComposerProps) {
   const [question, setQuestion] = useState('');
+  const [handedOver, setHandedOver] = useState<number | undefined>(undefined);
+  if (draft?.nonce !== undefined && draft.nonce !== handedOver) {
+    setHandedOver(draft.nonce);
+    setQuestion(draft.text);
+  }
 
   const send = useCallback(() => {
     if (question.trim() === '' || isLoading) return;
@@ -119,7 +130,7 @@ export const WikiChatComposer = memo(function WikiChatComposer({
               <IconButton
                 size="small"
                 onClick={onRegenerate}
-                disabled={isLoading || !canRegenerate}
+                disabled={isLoading || onRegenerate === undefined}
                 aria-label={t('widgets.deepwiki.chat.regenerate', 'Ask again')}
               >
                 <RefreshIcon fontSize="small" />

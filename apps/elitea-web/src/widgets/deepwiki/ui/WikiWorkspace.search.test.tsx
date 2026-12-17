@@ -1,0 +1,165 @@
+/**
+ * The workspace's search and generation surfaces (issues 3988, 3989): ⌘K and
+ * the header's Search open the palette; a result opens its page at the
+ * heading, which flashes; the Ask row prefills the wiki chat; a running
+ * generation sits at the foot of the tree; no wiki is a hero; a refused
+ * listing is the restricted state.
+ */
+import { ThemeProvider } from '@mui/material/styles';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { RepositoryIdentity, ToolkitSettings, WikiManifest } from '@/entities/wiki';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { server } from '@/test/setup';
+
+import { createGenerationStorage } from '../lib/generationStorage';
+import { FLASH_ATTRIBUTE } from '../lib/useHeadingAnchors';
+import { WikiWorkspace } from './WikiWorkspace';
+
+const BASE = 'http://elitea.test/api/v2';
+const LIST = `${BASE}/artifacts/objects/:projectId/:bucket`;
+const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+const WIKI_ID = 'acme--svc--main';
+const IDENTITY: RepositoryIdentity = { repository: 'acme/svc', branch: null };
+const SETTINGS: ToolkitSettings = { repository: 'acme/svc', branch: 'main', code_toolkit: 9 };
+const TOOLKIT = { id: 42, name: 'Svc wiki', type: 'wikis', settings: SETTINGS };
+const PAGES = [`${WIKI_ID}/wiki_pages/README.md`, `${WIKI_ID}/wiki_pages/ops/deploy.md`];
+const MANIFEST: WikiManifest = {
+  wiki_id: WIKI_ID,
+  wiki_title: 'Service Wiki',
+  wiki_version_id: 'v1',
+  repository: 'acme/svc',
+  branch: 'main',
+  pages: PAGES,
+};
+const MANIFEST_KEY = `${WIKI_ID}/wiki_manifest_v1.json`;
+const BODIES: Record<string, string> = {
+  [PAGES[0] ?? '']: '# Service\n\nAn overview.\n',
+  [PAGES[1] ?? '']: '# Deploy\n\nHow to ship.\n\n## Rollback\n\nRevert the canary first.\n',
+};
+
+function serveWiki(): void {
+  server.use(
+    http.get(LIST, () =>
+      HttpResponse.json({ objects: [{ key: MANIFEST_KEY, size_bytes: 10 }, ...PAGES.map((key) => ({ key, size_bytes: 10 }))] }),
+    ),
+    http.get(`${LIST}/*`, ({ params }) => {
+      const key = String(params['0']);
+      if (key === MANIFEST_KEY) return HttpResponse.json(MANIFEST);
+      return HttpResponse.text(BODIES[key] ?? '');
+    }),
+    http.get(`${BASE}/deepwiki/slots/:projectId`, () => HttpResponse.json({ total: 5, active: 1, can_start: true })),
+  );
+}
+
+function show() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <WikiWorkspace projectId="7" identity={IDENTITY} toolkitId="42" settings={SETTINGS} toolkit={TOOLKIT} />
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  Element.prototype.scrollIntoView = function scrollIntoView() {
+    return undefined;
+  };
+  configureGeneratedClient({ baseUrl: BASE });
+  serveWiki();
+});
+afterEach(() => {
+  resetGeneratedClient();
+});
+
+describe('search in the workspace', () => {
+  it('⌘K opens the palette; a content hit opens its page at the heading, which flashes', async () => {
+    const user = userEvent.setup();
+    show();
+    await screen.findByTestId('wiki-header-meta');
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'canary');
+    await user.click(await screen.findByTestId('wiki-search-content-result'));
+    await waitFor(() => {
+      expect(screen.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', 'ops/deploy');
+    });
+    const heading = await screen.findByRole('heading', { name: /Rollback/ });
+    await waitFor(() => {
+      expect(heading).toHaveAttribute(FLASH_ATTRIBUTE, 'true');
+    });
+    expect(screen.queryByTestId('wiki-search-palette')).toBeNull();
+  });
+
+  it('opens from the header Search, and hands an unanswered query to the chat, prefilled', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByTestId('wiki-search-open'));
+    await user.type(await screen.findByTestId('wiki-search-input'), 'who owns billing');
+    await user.click(await screen.findByTestId('wiki-search-ask'));
+    await screen.findByTestId('wiki-chat-drawer');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Question')).toHaveValue('who owns billing');
+    });
+  });
+
+  it('scopes Ask to the page when the palette opens from inside it', async () => {
+    const user = userEvent.setup();
+    show();
+    const reader = await screen.findByTestId('wiki-reader');
+    await screen.findByText('An overview.');
+    fireEvent.keyDown(reader, { key: 'k', ctrlKey: true });
+    await user.type(await screen.findByTestId('wiki-search-input'), 'zzz');
+    expect(await screen.findByTestId('wiki-search-ask')).toHaveTextContent('Ask about Overview: zzz');
+    await user.keyboard('{Enter}');
+    // The page is attached to the question (the scope chip itself lands with C1).
+    const chips = await screen.findByTestId('wiki-chat-context-chips');
+    expect(chips).toHaveTextContent('README');
+    expect(screen.getByLabelText('Question')).toHaveValue('zzz');
+  });
+});
+
+describe('generation in the workspace', () => {
+  it('puts a running generation at the foot of the tree', async () => {
+    createGenerationStorage('7', '42').save({ invocationId: 'inv-1', startedAt: Date.now() });
+    server.use(
+      http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
+        HttpResponse.json({ status: 'InProgress', custom_events: [{ data: { message: 'Writing pages' } }] }),
+      ),
+    );
+    show();
+    const footer = await screen.findByTestId('wiki-rail-footer');
+    await waitFor(() => {
+      expect(within(footer).getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running');
+    });
+    expect(screen.getByTestId('wiki-generate-stop')).toBeInTheDocument();
+  });
+
+  it('with no wiki, the hero names the source it will generate from', async () => {
+    server.use(http.get(LIST, () => HttpResponse.json({ objects: [] })));
+    show();
+    const hero = await screen.findByTestId('wiki-hero');
+    expect(within(hero).getByTestId('wiki-hero-source')).toHaveTextContent('From acme/svc on main');
+    await waitFor(() => {
+      expect(within(hero).getByTestId('wiki-generate')).toBeEnabled();
+    });
+    expect(screen.getAllByTestId('wiki-generate')).toHaveLength(1);
+  });
+});
+
+describe('a wiki the caller may not read', () => {
+  it('shows the restricted state, and nothing of the wiki, on a refused listing', async () => {
+    server.use(http.get(LIST, () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
+    show();
+    expect(await screen.findByTestId('wiki-restricted')).toHaveTextContent("You can't read this wiki's source");
+    expect(screen.queryByText('The wikis for this project could not be loaded.')).toBeNull();
+    expect(screen.queryByRole('tree')).toBeNull();
+  });
+});

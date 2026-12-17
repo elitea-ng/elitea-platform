@@ -5,7 +5,7 @@
  * `DeepWiki.test.tsx` beside this one renders the page WITHOUT `settings` and
  * WITHOUT `toolkit`, because it is about which wiki version is remembered. That
  * leaves `hasToolkit` false on every render it makes, so the settings toggle,
- * the generation panel, the "Ask about this repository" button, the page editor
+ * the Generate split button, the "Ask about this repository" button, the page editor
  * and the delete-and-forget callback were reached by NOTHING: eight of
  * `DeepWiki.tsx`'s sixteen functions measured zero.
  *
@@ -103,7 +103,8 @@ describe('DeepWiki header controls', () => {
     // settings. The version-selection suite passes only the id, so neither of
     // these had ever rendered.
     expect(await screen.findByRole('button', { name: 'Ask about this repository' })).toBeInTheDocument();
-    expect(screen.getByTestId('wiki-generate-toggle')).toBeInTheDocument();
+    expect(await screen.findByTestId('wiki-search-open')).toBeInTheDocument();
+    expect(await screen.findByTestId('wiki-generate-options')).toBeInTheDocument();
     await user.click(screen.getByTestId('wiki-header-menu'));
     expect(await screen.findByTestId('wiki-settings-toggle')).toHaveTextContent('Settings');
   });
@@ -215,8 +216,8 @@ describe('DeepWiki header controls', () => {
     });
     expect(screen.getByTestId('wiki-settings-panel')).toBeInTheDocument();
     expect(screen.getByTestId('wiki-settings-saved')).toBeVisible();
-    // Whether a wiki exists is unknown until the list loads, so Generate
-    // waits: "no wiki" would skip the regenerate confirmation.
-    expect(screen.getByTestId('wiki-generate')).toBeDisabled();
+    // Whether a wiki exists is unknown until the list loads, so no Generate
+    // is offered: "no wiki" would skip the regenerate confirmation.
+    expect(screen.queryByTestId('wiki-generate')).toBeNull();
   });
 });

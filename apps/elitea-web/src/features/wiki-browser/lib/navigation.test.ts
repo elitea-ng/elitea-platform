@@ -4,7 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { filterWikiTree, fuzzyScore } from './fuzzyMatch';
+import { fuzzyScore } from '@/shared/lib/fuzzyScore';
+
+import { filterWikiTree } from './fuzzyMatch';
 import { initialCollapsed, neighbours, treeKeyAction, visibleRows } from './treeRows';
 import { parseWikiLink, wikiLinkUrl } from './wikiLink';
 import { buildWikiTree } from './wikiTree';

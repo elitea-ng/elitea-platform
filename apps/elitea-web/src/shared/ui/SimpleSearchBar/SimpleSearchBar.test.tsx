@@ -287,4 +287,12 @@ describe('SimpleSearchBar — one look for every search box (#6646)', () => {
     );
     expect(getByTestId('my-search').tagName).toBe('INPUT');
   });
+
+  it('hands the input element to a caller that focuses it (the wiki search palette)', () => {
+    const ref = { current: null as HTMLInputElement | null };
+    const { getByTestId } = renderWithTheme(
+      <SimpleSearchBar value="" onChange={() => {}} inputRef={ref} data-testid="palette-search" />,
+    );
+    expect(ref.current).toBe(getByTestId('palette-search'));
+  });
 });

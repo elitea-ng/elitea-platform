@@ -71,17 +71,27 @@ export async function pickHeaderMenu(page: Page, testId: string): Promise<void> 
 }
 
 /**
- * Opens the generation panel under the header. It opens by itself when the
- * listing finds no wiki, so the listing is waited for first: a click before it
- * answers could race that and close the panel again.
+ * The Generate split button (issue 3989), once the listing has answered: in
+ * the header over a wiki, in the hero when there is none. Before the listing
+ * answers no Generate is offered at all — "no wiki" would skip the
+ * regenerate confirmation.
  */
-export async function openGenerationPanel(page: Page): Promise<void> {
+export async function generateButton(page: Page): Promise<Locator> {
   await expect(page.getByTestId('wiki-header-meta').or(page.getByText(/No wiki has been generated/i))).toBeVisible({
     timeout: 20_000,
   });
-  const toggle = page.getByTestId('wiki-generate-toggle');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  await expect(page.getByTestId('wiki-generate').or(page.getByTestId('wiki-generate-stop')).first()).toBeVisible();
+  const button = page.getByTestId('wiki-generate');
+  await expect(button).toBeEnabled({ timeout: 20_000 });
+  return button;
+}
+
+/** Stops the run from its progress card (the hero's, or the tree's), and waits for it to leave `running`. */
+export async function stopGeneration(page: Page): Promise<void> {
+  await page.getByTestId('wiki-generation-stop').click();
+  await expect(page.getByTestId('wiki-generation-status')).not.toHaveAttribute('data-status', 'running', {
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId('wiki-generation-stop')).toHaveCount(0);
 }
 
 /** The artifact object route the wiki browser reads pages from — used to verify what LANDED, not what the screen says. */

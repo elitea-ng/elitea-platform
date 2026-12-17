@@ -4,13 +4,19 @@
  * without pushing the page down.
  *
  *   ┌──────────────────────────────────────────────────────────────┐
- *   │ <wiki title>                          [Ask] [Generate] ⋮     │
+ *   │ <wiki title>       [Search] [Ask] [Generate wiki|▾] ⋮        │
  *   │ owner/repo · main@1a2b3c4d · Generated … · 24 pages  Version │
  *   ├──────────────┬───────────────────────────────────────────────┤
  *   │ [Filter]     │ Section › Page                         [✎]    │
  *   │ ▾ Section A  │ …                                              │
  *   │   • Page ●   │ ‹ Previous: X                 Next: Y ›        │
+ *   │ ┌Generating┐ │                                                │
  *   └──────────────┴───────────────────────────────────────────────┘
+ *
+ * ⌘K (or Search) opens the search palette (issue 3988). Generation lives in
+ * the header's split button and, while a run is going, in a card at the foot
+ * of the tree; with no wiki yet the reader pane is a hero that generates the
+ * first one and shows its progress (issue 3989).
  *
  * Below 900px the tree moves into a drawer opened from the header; on a phone
  * Ask and Generate are icons. The page's own "On this page" is the reader's
@@ -28,7 +34,8 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 
 import { chatPinsFor, type RepositoryIdentity, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
-import { WikiEmptyState, WikiPageTree, wikiLinkUrl, type WikiLink, type WikiTreePage } from '@/features/wiki-browser';
+import { WikiPageTree, wikiLinkUrl, type WikiLink, type WikiTreePage } from '@/features/wiki-browser';
+import { WikiSearchPalette } from '@/features/wiki-search';
 import { t } from '@/shared/i18n';
 import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
@@ -36,12 +43,19 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 
 import type { WikiChatTarget } from '../api/wikiChatApi';
-import { createGenerationStorage } from '../lib/generationStorage';
+import { generationSourceLabel } from '../lib/generationParameters';
+import { isAccessRefusal, isRestrictedManifest } from '../lib/wikiAccess';
+import { useGenerationRun, type GenerationRun } from '../model/useGenerationRun';
 import { useWikiWorkspace, type WikiLinkChange } from '../model/useWikiWorkspace';
+import { useWorkspaceSearch, type ChatDraft } from '../model/useWorkspaceSearch';
 import { DeleteWikiDialog } from './DeleteWikiDialog';
+import type { ReaderJump } from './readerJump';
+import { GenerationConfirm, WikiGenerateButton } from './WikiGenerateButton';
+import { WikiGenerationCard } from './WikiGenerationCard';
 import { WikiReaderFrame } from './WikiReaderFrame';
+import { WikiHero, WikiRestricted } from './WikiReaderStates';
 import { WikiWorkspaceHeader } from './WikiWorkspaceHeader';
-import { GenerationArea, TreeDrawer, WorkspaceDrawers, type Overlay } from './WikiWorkspaceParts';
+import { TreeDrawer, TreeRail, WorkspaceDrawers, type Overlay } from './WikiWorkspaceParts';
 
 /** The provider's toolkit name — the SPI addresses it lowercased. */
 const WIKI_TOOLKIT_NAME = 'wikis';
@@ -73,14 +87,6 @@ const bodySx: SxProps<Theme> = {
   borderTopStyle: 'solid',
   borderTopColor: 'role.border',
 };
-const railSx: SxProps<Theme> = {
-  overflowY: 'auto',
-  paddingY: 2,
-  paddingX: 1.5,
-  borderRightWidth: '0.0625rem',
-  borderRightStyle: 'solid',
-  borderRightColor: 'role.border',
-};
 const readerSx = { overflowY: 'auto', paddingY: 3, paddingX: { xs: 2, sm: 4 }, minWidth: 0 } as const;
 
 /**
@@ -108,25 +114,6 @@ function chatTargetFor(
   };
 }
 
-/**
- * Whether the generation panel is shown. It opens by itself when there is no
- * wiki yet (Generate is then the only thing to do) and when a run was stored
- * before a reload (its progress is what the user came back for), and once
- * open it stays open until the user closes it: a run that completes must not
- * hide its own log.
- */
-function useGenerateOpen(projectId: string, toolkitId: string | undefined, hasWiki: boolean | undefined) {
-  const [open, setOpen] = useState(
-    () => toolkitId !== undefined && createGenerationStorage(projectId, toolkitId).load() !== null,
-  );
-  const [opened, setOpened] = useState(open);
-  if (hasWiki === false && !opened) {
-    setOpened(true);
-    setOpen(true);
-  }
-  return [open, setOpen] as const;
-}
-
 function ListingStatus({
   pending,
   failed,
@@ -146,6 +133,14 @@ function ListingStatus({
 
 type Workspace = ReturnType<typeof useWikiWorkspace>;
 
+/** The generation as the reader pane shows it: the run, what it reads, and whether its card sits in the pane. */
+interface PaneGeneration {
+  readonly run: GenerationRun;
+  readonly source: ReturnType<typeof generationSourceLabel>;
+  /** No rail to hold the card (narrow screens): it heads the pane instead. */
+  readonly inline: boolean;
+}
+
 interface ReaderColumnProps {
   readonly projectId: string;
   readonly ws: Workspace;
@@ -156,27 +151,45 @@ interface ReaderColumnProps {
   readonly onOpen: (page: WikiTreePage, slug?: string | null) => void;
   readonly onEdit: (pageKey: string, markdown: string) => void;
   readonly edited: { readonly pageKey: string; readonly at: Date } | undefined;
+  readonly generation: PaneGeneration;
+  readonly jump: ReaderJump | undefined;
+}
+
+/** The caller may not read this wiki (ADR-0056 A5.3): a refused listing, or a wiki listed as restricted. */
+function isRestricted(ws: Workspace): boolean {
+  return isAccessRefusal(ws.query.error) || isRestrictedManifest(ws.open);
+}
+
+/** The pane's state before any page: loading, refused, failed, or no wiki yet. */
+function PaneState({ ws, generation }: Pick<ReaderColumnProps, 'ws' | 'generation'>): React.JSX.Element | null {
+  if (isRestricted(ws)) return <WikiRestricted />;
+  if (ws.data !== undefined && ws.open === undefined) {
+    return (
+      <WikiHero run={generation.run} otherWikisExist={ws.data.allWikis.length > 0} source={generation.source} />
+    );
+  }
+  return <ListingStatus pending={ws.query.isPending} failed={ws.query.isError} />;
 }
 
 /** The middle column: the listing's state, the empty states, the delete outcome, and the page. */
-function ReaderColumn({ projectId, ws, fullWidth, deleteOpen, onCloseDelete, onOpen, onEdit, edited }: ReaderColumnProps) {
+function ReaderColumn(props: ReaderColumnProps) {
+  const { projectId, ws, fullWidth, generation } = props;
   const { open, activePage } = ws;
+  const readable = open !== undefined && !isRestricted(ws);
   return (
     <Box sx={fullWidth ? [readerSx, { gridColumn: '1 / -1' }] : readerSx} data-testid="wiki-reader-column">
-      <ListingStatus pending={ws.query.isPending} failed={ws.query.isError} />
-      {ws.data !== undefined && open === undefined ? (
-        <WikiEmptyState otherWikisExist={ws.data.allWikis.length > 0} />
-      ) : null}
+      <PaneState ws={ws} generation={generation} />
+      {readable && generation.inline ? <WikiGenerationCard run={generation.run} /> : null}
       {open === undefined ? null : (
         <DeleteWikiDialog
           projectId={projectId}
           wiki={open}
-          open={deleteOpen}
-          onClose={onCloseDelete}
+          open={props.deleteOpen}
+          onClose={props.onCloseDelete}
           onDeleted={ws.forgetVersion}
         />
       )}
-      {open !== undefined && activePage === null ? (
+      {readable && activePage === null ? (
         <Box data-testid="wiki-page-none">
           <NoResultsMessage
             title={t('deepwiki.page.noneTitle', 'No pages')}
@@ -184,16 +197,17 @@ function ReaderColumn({ projectId, ws, fullWidth, deleteOpen, onCloseDelete, onO
           />
         </Box>
       ) : null}
-      {open !== undefined && activePage !== null ? (
+      {readable && activePage !== null ? (
         <WikiReaderFrame
           projectId={projectId}
           wiki={open}
           tree={ws.tree}
           page={activePage}
           slug={ws.slug}
-          onOpen={onOpen}
-          onEdit={onEdit}
-          edited={edited}
+          onOpen={props.onOpen}
+          onEdit={props.onEdit}
+          edited={props.edited}
+          jump={props.jump}
         />
       ) : null}
     </Box>
@@ -207,19 +221,19 @@ interface ActionsInput {
   readonly canAsk: boolean;
   readonly narrow: boolean;
   readonly show: (overlay: Overlay) => void;
-  readonly toggleGenerate: () => void;
+  readonly onSearch: (() => void) | undefined;
 }
 
 /** The header's handlers: one per control the toolkit and the open wiki allow. */
-function headerActions({ ws, hasToolkit, canSettings, canAsk, narrow, show, toggleGenerate }: ActionsInput) {
+function headerActions({ ws, hasToolkit, canSettings, canAsk, narrow, show, onSearch }: ActionsInput) {
   // Settings need the toolkit row as well as the toolkit: the save PUTs the whole row back.
   const pageId = ws.activePage?.id ?? null;
   const when = (allowed: boolean, run: () => void) => (allowed ? run : undefined);
   return {
+    onSearch,
     onAsk: when(canAsk, () => {
       show('chat');
     }),
-    onGenerate: when(hasToolkit, toggleGenerate),
     onSettings: when(hasToolkit && canSettings, () => {
       show('settings');
     }),
@@ -235,22 +249,43 @@ function headerActions({ ws, hasToolkit, canSettings, canAsk, narrow, show, togg
   };
 }
 
+/** The workspace's surfaces: which overlay is open, the page in the editor, the chat's handed-over question. */
+function useSurfaces() {
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [editing, setEditing] = useState<{ pageKey: string; markdown: string } | null>(null);
+  const [edited, setEdited] = useState<{ pageKey: string; at: Date } | undefined>(undefined);
+  const [chatDraft, setChatDraft] = useState<ChatDraft | null>(null);
+  return { overlay, setOverlay, editing, setEditing, edited, setEdited, chatDraft, setChatDraft };
+}
+
 export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const { projectId, toolkitId, settings, toolkit } = props;
   const ws = useWikiWorkspace(props);
   const narrow = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
   const compact = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
-  const [overlay, setOverlay] = useState<Overlay>(null);
-  const [editing, setEditing] = useState<{ pageKey: string; markdown: string } | null>(null);
-  const [edited, setEdited] = useState<{ pageKey: string; at: Date } | undefined>(undefined);
-  const hasWiki = hasWikiOf(ws);
-  const [generateOpen, setGenerateOpen] = useGenerateOpen(projectId, toolkitId, hasWiki);
+  const ui = useSurfaces();
+  const run = useGenerationRun({ projectId, toolkitId, settings, hasWiki: hasWikiOf(ws) });
   const chatTarget = chatTargetFor(projectId, toolkitId, settings, ws.open);
+  const search = useWorkspaceSearch(
+    {
+      projectId,
+      wikiId: ws.open?.wiki_id,
+      versionId: ws.selectedVersionId,
+      tree: ws.tree,
+      activePage: ws.activePage,
+      slug: ws.slug,
+      openPage: ws.openPage,
+    },
+    (draft) => {
+      ui.setChatDraft(draft);
+      if (chatTarget !== null) ui.setOverlay('chat');
+    },
+  );
   const close = () => {
-    setOverlay(null);
+    ui.setOverlay(null);
   };
   const openPage = (page: WikiTreePage, slug: string | null = null) => {
-    setOverlay((current) => (current === 'tree' ? null : current));
+    ui.setOverlay((current) => (current === 'tree' ? null : current));
     ws.openPage(page, slug);
   };
   const tree = (
@@ -262,11 +297,10 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
     canSettings: toolkit !== undefined,
     canAsk: chatTarget !== null,
     narrow,
-    show: setOverlay,
-    toggleGenerate: () => {
-      setGenerateOpen((value) => !value);
-    },
+    show: ui.setOverlay,
+    onSearch: search.available ? search.openSearch : undefined,
   });
+  const card = <WikiGenerationCard run={run} />;
 
   return (
     <Box sx={pageSx} data-testid="wiki-workspace">
@@ -276,32 +310,27 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         versions={ws.versions}
         selectedVersionId={ws.selectedVersionId}
         onSelectVersion={ws.selectVersion}
-        actions={{ ...actions, compact, generateOpen }}
-      />
-      <GenerationArea
-        projectId={projectId}
-        toolkitId={toolkitId}
-        settings={settings}
-        hasWiki={hasWiki}
-        open={generateOpen}
+        actions={{ ...actions, compact, generate: <HeaderGenerate run={run} compact={compact} /> }}
       />
       <Box sx={bodySx}>
-        {narrow || ws.open === undefined ? null : <Box sx={railSx}>{tree}</Box>}
+        {narrow || ws.open === undefined ? null : <TreeRail footer={card}>{tree}</TreeRail>}
         <ReaderColumn
           projectId={projectId}
           ws={ws}
           fullWidth={ws.open === undefined && !narrow}
-          deleteOpen={overlay === 'delete'}
+          deleteOpen={ui.overlay === 'delete'}
           onCloseDelete={close}
           onOpen={openPage}
           onEdit={(pageKey, markdown) => {
-            setEditing({ pageKey, markdown });
+            ui.setEditing({ pageKey, markdown });
           }}
-          edited={edited}
+          edited={ui.edited}
+          generation={{ run, source: generationSourceLabel(settings, props.identity), inline: narrow }}
+          jump={search.readerJump}
         />
       </Box>
       {narrow ? (
-        <TreeDrawer open={overlay === 'tree'} onClose={close}>
+        <TreeDrawer open={ui.overlay === 'tree'} onClose={close}>
           {tree}
         </TreeDrawer>
       ) : null}
@@ -310,25 +339,33 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         toolkitId={toolkitId}
         settings={settings}
         toolkit={toolkit}
-        overlay={overlay}
+        overlay={ui.overlay}
         onClose={close}
         chatTarget={chatTarget}
         contextPages={ws.open?.pages ?? EMPTY_PAGES}
-        editing={editing}
+        editing={ui.editing}
         onCloseEditor={() => {
-          setEditing(null);
+          ui.setEditing(null);
         }}
         onSaved={(pageKey) => {
-          setEdited({ pageKey, at: new Date() });
+          ui.setEdited({ pageKey, at: new Date() });
         }}
+        chatDraft={ui.chatDraft}
       />
+      <WikiSearchPalette {...search.palette} />
+      <GenerationConfirm run={run} />
     </Box>
   );
 }
 
 const EMPTY_PAGES: string[] = [];
 
-/** Unknown (`undefined`) until the listing loads, see `WikiGenerationPanel`'s `hasWiki`. */
+/** Unknown (`undefined`) until the listing loads: Generate then waits, see `useGenerationRun`. */
+/** Over a wiki only: with no wiki the hero holds the one Generate. */
+function HeaderGenerate({ run, compact }: { readonly run: GenerationRun; readonly compact: boolean }) {
+  return run.hasWiki === true ? <WikiGenerateButton run={run} compact={compact} /> : null;
+}
+
 function hasWikiOf(ws: Workspace): boolean | undefined {
   return ws.data === undefined ? undefined : ws.open !== undefined;
 }
