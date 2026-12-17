@@ -91,17 +91,22 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
 				ErrSourceRefused, projectID, userID)
 		}
+		// The model first: a refused model opens no vault.
+		model, err := SettleModel(ctx, envelope, availabilityFor(rw.Reasoning, rw.Minter), projectID)
+		if err != nil {
+			return nil, Grant{}, err
+		}
 		owner, sources, rows, err := rw.grantSources(ctx, envelope, project)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		if err := rw.expandForReads(ctx, envelope, projectID, project, user, sources, rows); err != nil {
+		if err := rw.expandForReads(ctx, envelope, project, user, sources, rows); err != nil {
 			return nil, Grant{}, err
 		}
 		// The token after the reads, as everywhere: a refused read leaves no
 		// bearer behind.
-		rewritten, grant, err := Settle(ctx, envelope, rw.Minter, rw.Reasoning,
-			rw.Provider, rw.CallbackBase, rw.Lifetime, projectID, userID)
+		rewritten, grant, err := settleAs(ctx, envelope, rw.Minter, rw.Reasoning,
+			rw.Provider, rw.CallbackBase, rw.Lifetime, projectID, userID, model)
 		if err != nil || owner == 0 {
 			// No invoking toolkit named: the bearer reaches the model and
 			// nothing else; source calls take the route's ordinary gate.
@@ -138,31 +143,26 @@ const ExpandedSourcesField = "expanded_sources"
 // and the configuration's is overwritten. A source that cannot be expanded
 // is listed with the reason (never the underlying error, which may name a
 // configuration detail), so the engine can say why it cannot read it; one
-// refused source does not refuse the question. The model is checked first,
-// so a refused model opens no vault.
+// refused source does not refuse the question. The caller checks the model
+// first, so a refused model opens no vault.
 func (rw SourceRewriter) expandForReads(
-	ctx context.Context, envelope *Envelope, projectID int64, project, user int32, sources []int32, rows grantRows,
+	ctx context.Context, envelope *Envelope, project, user int32, sources []int32, rows grantRows,
 ) error {
 	if err := envelope.DropToolParameter(ExpandedSourcesField); err != nil {
 		return err
 	}
 	expanded := []map[string]any{}
-	if len(sources) > 0 {
-		if _, err := SettleModel(ctx, envelope, availabilityFor(rw.Reasoning, rw.Minter), projectID); err != nil {
-			return err
+	for _, id := range sources {
+		row := rows.sources[id]
+		source, err := rw.Expander.expandRow(ctx, project, user, id, row)
+		if err != nil {
+			expanded = append(expanded, refusedSource(id, row, err))
+			continue
 		}
-		for _, id := range sources {
-			row := rows.sources[id]
-			source, err := rw.Expander.expandRow(ctx, project, user, id, row)
-			if err != nil {
-				expanded = append(expanded, refusedSource(id, row, err))
-				continue
-			}
-			if rw.Decorate != nil {
-				rw.Decorate(source, rows.owner, nil, id)
-			}
-			expanded = append(expanded, source)
+		if rw.Decorate != nil {
+			rw.Decorate(source, rows.owner, nil, id)
 		}
+		expanded = append(expanded, source)
 	}
 	return envelope.Set(ExpandedSourcesField, expanded)
 }

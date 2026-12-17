@@ -250,6 +250,16 @@ func Settle(
 	if err != nil {
 		return nil, Grant{}, err
 	}
+	return settleAs(ctx, envelope, minter, reasoning, provider, callbackBase, lifetime, projectID, userID, model)
+}
+
+// settleAs is Settle for a model SettleModel already answered, so a rewrite
+// that checks the model early (before it opens a vault) reads the catalogue
+// once.
+func settleAs(
+	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
+	provider, callbackBase string, lifetime time.Duration, projectID, userID int64, model string,
+) ([]byte, Grant, error) {
 	grant, err := minter.Mint(ctx, userID, projectID,
 		fmt.Sprintf("%s callback (project %d)", provider, projectID), lifetime)
 	if err != nil {

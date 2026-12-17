@@ -705,35 +705,23 @@ pub fn citations_in(answer: &str) -> Vec<Value> {
         }
     };
     for (index, _) in answer.match_indices("Source:") {
-        let rest = answer[index + "Source:".len()..].trim_start();
-        let toolkit: String = rest
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
-            .collect();
+        let (toolkit, paths) = cited_source(&answer[index + "Source:".len()..]);
         if toolkit.is_empty() {
             continue;
         }
-        let after = rest[toolkit.len()..].trim_start();
-        let path = after
-            .strip_prefix('-')
-            .or_else(|| after.strip_prefix(':'))
-            .map(|tail| {
-                tail.trim_start()
-                    .split('\n')
-                    .next()
-                    .unwrap_or_default()
-                    .trim_end()
-                    .to_owned()
-            })
-            .filter(|path| !path.is_empty());
-        let mut citation = json!({"source_toolkit": toolkit, "file_path": path});
-        // `path:12-30` (or `path:12`): the cited lines (#3974).
-        if let Some((file, start, end)) = path.as_deref().and_then(cited_lines) {
-            citation["file_path"] = json!(file);
-            citation["line_start"] = json!(start);
-            citation["line_end"] = json!(end.unwrap_or(start));
+        if paths.is_empty() {
+            push(json!({"source_toolkit": toolkit, "file_path": null}));
         }
-        push(citation);
+        for path in paths {
+            let mut citation = json!({"source_toolkit": toolkit, "file_path": path});
+            // `path:12-30` (or `path:12`): the cited lines (#3974).
+            if let Some((file, start, end)) = cited_lines(path) {
+                citation["file_path"] = json!(file);
+                citation["line_start"] = json!(start);
+                citation["line_end"] = json!(end.unwrap_or(start));
+            }
+            push(citation);
+        }
     }
     let mut rest = answer;
     while let Some(start) = rest.find('`') {
@@ -748,6 +736,40 @@ pub fn citations_in(answer: &str) -> Vec<Value> {
         rest = &tail[end + 1..];
     }
     citations
+}
+
+/// The source and the paths of one `Source:` citation: the rest of its line,
+/// up to the next `Source:` on it. `Source: <name> - <path>[, <path>…]`, the
+/// form the prompt asks for, takes the name up to ` - ` (#3974: source names
+/// such as `acme-widgets` hold hyphens and dots); otherwise the name is the
+/// leading word, as the Python port read it (`Source: name - path`,
+/// `Source: name: path`).
+fn cited_source(text: &str) -> (&str, Vec<&str>) {
+    let line = text.trim_start().split('\n').next().unwrap_or_default();
+    let line = line.split("Source:").next().unwrap_or_default();
+    let line = line.trim_end().trim_end_matches([',', ';']).trim_end();
+    let (toolkit, tail) = match line.split_once(" - ") {
+        Some((name, tail)) if !name.trim().is_empty() && !name.contains(':') => {
+            (name.trim(), tail)
+        }
+        _ => {
+            let end = line
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(line.len());
+            let after = line[end..].trim_start();
+            let tail = after
+                .strip_prefix('-')
+                .or_else(|| after.strip_prefix(':'))
+                .unwrap_or_default();
+            (&line[..end], tail)
+        }
+    };
+    let paths = tail
+        .split(", ")
+        .map(|path| path.trim().trim_end_matches(['.', '`', ')']))
+        .filter(|path| !path.is_empty())
+        .collect();
+    (toolkit, paths)
 }
 
 /// `path:12-30` or `path:12` (a trailing `.`, `,` or backtick dropped) as
@@ -811,8 +833,29 @@ pub fn read_file_entities(view: &GraphView, touched: &[crate::files::Touched]) -
     ids
 }
 
+/// The tools whose output is a source's file text (#3974).
+const FILE_TEXT_TOOLS: [&str; 3] = ["read_file", "search_code", "get_entity_content"];
+
+/// What is recorded of one call's output: the first 500 characters, or, for
+/// a tool that returns file text, only its first line (the header that names
+/// the file and the lines, the match count, or the refusal) and the size of
+/// the rest. The result goes back to the caller and may be saved, and file
+/// text is read for the model only (#3974).
+fn output_preview(name: &str, output: &str) -> String {
+    if !FILE_TEXT_TOOLS.contains(&name) {
+        return preview(output);
+    }
+    let (first, rest) = output.split_once('\n').unwrap_or((output, ""));
+    let first = preview(first);
+    if rest.is_empty() {
+        first
+    } else {
+        format!("{first}\n[file text not recorded: {} bytes]", rest.len())
+    }
+}
+
 /// Record one call as `{tool, input, output_preview}` (the non-empty
-/// arguments, both at most 500 characters).
+/// arguments, both at most 500 characters; `output_preview` for a file tool).
 pub(crate) fn record(
     result: &mut Investigation,
     name: &str,
@@ -828,7 +871,7 @@ pub(crate) fn record(
     result.tool_calls.push(json!({
         "tool": name,
         "input": preview(&elitea_engine_core::pyjson::dumps(&Value::Object(shown))),
-        "output_preview": preview(output),
+        "output_preview": output_preview(name, output),
     }));
 }
 
@@ -996,6 +1039,27 @@ mod tests {
     use elitea_engine_core::stream::StopSignal;
     use elitea_model_client::chat::{ChatMessage, ToolCall};
     use std::sync::Mutex;
+
+    // #3974 review: a source name with a hyphen or a dot is read whole, and
+    // several citations on one line, or several paths in one, are each kept.
+    #[test]
+    fn citations_keep_hyphenated_sources_and_every_path_of_a_line() {
+        let cited = citations_in(
+            "Refunds.\nSource: acme-widgets - src/refund.py:3-5\n\
+             Source: my.repo - a.py:1, b.py:7-9; Source: plain - docs/x.md.\n\
+             Source: old: legacy/path.py",
+        );
+        assert_eq!(
+            cited,
+            [
+                json!({"source_toolkit": "acme-widgets", "file_path": "src/refund.py", "line_start": 3, "line_end": 5}),
+                json!({"source_toolkit": "my.repo", "file_path": "a.py", "line_start": 1, "line_end": 1}),
+                json!({"source_toolkit": "my.repo", "file_path": "b.py", "line_start": 7, "line_end": 9}),
+                json!({"source_toolkit": "plain", "file_path": "docs/x.md"}),
+                json!({"source_toolkit": "old", "file_path": "legacy/path.py"}),
+            ]
+        );
+    }
 
     /// The graph and the source toolkits' fallback, no files.
     fn reach(call_source: &SourceCall) -> Reach {

@@ -86,13 +86,7 @@ async fn file_call(
             .and_then(Value::as_str)
             .map_or_else(String::new, |value| value.trim().to_owned())
     };
-    let number = |key: &str| {
-        arguments.get(key).and_then(|value| match value {
-            Value::Number(n) => n.as_u64().and_then(|n| usize::try_from(n).ok()),
-            Value::String(s) => s.trim().parse().ok(),
-            _ => None,
-        })
-    };
+    let number = |key: &str| whole_number(arguments, key);
     match tool {
         FileTool::Read => {
             let path = ["path", "file_path"]
@@ -104,8 +98,8 @@ async fn file_call(
                 .read_file(
                     &text("source"),
                     &path,
-                    number("line_start"),
-                    number("line_end"),
+                    number("line_start")?,
+                    number("line_end")?,
                 )
                 .await
         }
@@ -117,12 +111,43 @@ async fn file_call(
                     (!source.is_empty()).then_some(source.as_str()),
                     &text("query"),
                     (!glob.is_empty()).then_some(glob.as_str()),
-                    number("max_results"),
+                    number("max_results")?,
                 )
                 .await
         }
         FileTool::EntityContent => files.entity_content(view, &text("entity_name")).await,
     }
+}
+
+/// A tool's whole-number argument: absent (or null, or empty) is `None`; a
+/// whole number of 1 or more, sent as a number (`12` or `12.0`) or a string,
+/// is the value. Anything else is an error the model reads, rather than a
+/// range silently ignored (#3974 review).
+fn whole_number(arguments: &Map<String, Value>, key: &str) -> Result<Option<usize>, EngineError> {
+    let value = match arguments.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(text)) if text.trim().is_empty() => return Ok(None),
+        Some(value) => value,
+    };
+    let parsed = match value {
+        Value::Number(n) => n.as_u64().or_else(|| {
+            n.as_f64()
+                .filter(|f| f.fract() == 0.0 && *f >= 1.0 && *f <= 1e15)
+                .and_then(|f| format!("{f:.0}").parse().ok())
+        }),
+        Value::String(text) => text.trim().parse::<u64>().ok(),
+        _ => None,
+    };
+    parsed
+        .filter(|n| *n >= 1)
+        .and_then(|n| usize::try_from(n).ok())
+        .map(Some)
+        .ok_or_else(|| {
+            EngineError::new(
+                ErrorType::Value,
+                format!("{key} must be a whole number of 1 or more, not {value}"),
+            )
+        })
 }
 
 /// One offered tool.
@@ -672,6 +697,35 @@ async fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    // #3974 review: a range the model sends as `12.0` is read as 12, and one
+    // that is not a whole number of 1 or more is an error, not "whole file".
+    #[test]
+    fn line_numbers_are_whole_numbers_or_an_error() {
+        let Value::Object(arguments) = json!({
+            "a": 12, "b": 12.0, "c": " 7 ", "d": null, "e": "",
+            "f": 1.5, "g": -3, "h": 0, "i": "ten", "j": [1],
+        }) else {
+            unreachable!("an object")
+        };
+        assert_eq!(whole_number(&arguments, "a").ok(), Some(Some(12)));
+        assert_eq!(whole_number(&arguments, "b").ok(), Some(Some(12)));
+        assert_eq!(whole_number(&arguments, "c").ok(), Some(Some(7)));
+        for absent in ["d", "e", "missing"] {
+            assert_eq!(whole_number(&arguments, absent).ok(), Some(None), "{absent}");
+        }
+        for bad in ["f", "g", "h", "i", "j"] {
+            let error = whole_number(&arguments, bad).expect_err(bad);
+            assert!(
+                error
+                    .message
+                    .starts_with(&format!("{bad} must be a whole number of 1 or more")),
+                "{}",
+                error.message
+            );
+        }
+    }
 
     #[test]
     fn the_mirror_round_trips_adk_contents() {
@@ -685,7 +739,7 @@ mod tests {
                     },
                     Part::FunctionCall {
                         name: "search".to_owned(),
-                        args: serde_json::json!({"query": "x"}),
+                        args: json!({"query": "x"}),
                         id: Some("c1".to_owned()),
                         thought_signature: None,
                     },

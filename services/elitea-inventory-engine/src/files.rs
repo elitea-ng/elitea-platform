@@ -47,7 +47,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::OnceCell;
@@ -146,6 +146,20 @@ struct Entry {
     /// this engine does not ingest).
     readable: Result<Source, String>,
     checkout: OnceCell<Result<Arc<Checkout>, String>>,
+    /// A read's time ran out while the source was being fetched: the fetch
+    /// was cancelled, and the question does not start it again.
+    abandoned: AtomicBool,
+}
+
+/// Marks a fetch abandoned unless it completes (its future was dropped).
+struct Abandon<'a>(&'a AtomicBool, bool);
+
+impl Drop for Abandon<'_> {
+    fn drop(&mut self) {
+        if !self.1 {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
 }
 
 /// A file a question read: what its citation carries.
@@ -344,6 +358,7 @@ impl SourceFiles {
                 kind,
                 readable,
                 checkout: OnceCell::new(),
+                abandoned: AtomicBool::new(false),
             });
         }
         (!entries.is_empty()).then(|| Self {
@@ -378,6 +393,22 @@ impl SourceFiles {
                 )
             })
             .collect()
+    }
+
+    /// Refuses, before any read, each source `check` refuses (the engine's
+    /// git-host allowlist): a source this engine could never clone stays
+    /// unreadable here, so its toolkit's own read tools are offered instead
+    /// ([`SourceFiles::reads`]).
+    #[must_use]
+    pub fn refusing(mut self, check: impl Fn(&Source) -> Result<(), String>) -> Self {
+        for entry in &mut self.entries {
+            if let Ok(source) = &entry.readable
+                && let Err(reason) = check(source)
+            {
+                entry.readable = Err(reason);
+            }
+        }
+        self
     }
 
     /// Whether the source with this toolkit id or name can be read here.
@@ -463,12 +494,25 @@ impl SourceFiles {
                 )));
             }
         };
+        if entry.abandoned.load(Ordering::SeqCst) && !entry.checkout.initialized() {
+            return Err(EngineError::new(
+                ErrorType::Runtime,
+                format!(
+                    "source '{}' could not be fetched in the time a read has; answer from the graph",
+                    entry.name
+                ),
+            ));
+        }
         let opener = Arc::clone(&self.opener);
+        let abandoned = &entry.abandoned;
         let made = entry
             .checkout
             .get_or_init(move || async move {
                 let name = source.name.clone();
-                match opener(source).await {
+                let mut guard = Abandon(abandoned, false);
+                let opened = opener(source).await;
+                guard.1 = true;
+                match opened {
                     Ok(checkout) => Ok(Arc::new(checkout)),
                     Err(error) if error == EngineError::cancelled() => Err(String::new()),
                     Err(error) => Err(format!(
@@ -604,9 +648,13 @@ impl SourceFiles {
             return Ok(format!("{}:{key} is empty.", entry.name));
         }
         if first > total {
-            return Err(value_error(format!(
-                "line_start {first} is past the end of '{key}' ({total} lines)"
-            )));
+            return Err(value_error(if cut_file {
+                format!(
+                    "line_start {first} is beyond what can be read of '{key}': only its first {max} bytes ({total} lines) are read; the file has more lines"
+                )
+            } else {
+                format!("line_start {first} is past the end of '{key}' ({total} lines)")
+            }));
         }
         let last = line_end.unwrap_or(total).min(total);
         if last < first {
@@ -624,12 +672,14 @@ impl SourceFiles {
             });
         }
         let mut out = format!(
-            "{}:{key} lines {first}-{shown} of {total}{}\n",
+            "{}:{key} lines {first}-{shown} of {}\n",
             entry.name,
             if cut_file {
-                format!(" (the file is larger; its first {max} bytes were read)")
+                format!(
+                    "at least {total} (the file is larger; only its first {max} bytes can be read)"
+                )
             } else {
-                String::new()
+                total.to_string()
             }
         );
         out.push_str(&envelope(

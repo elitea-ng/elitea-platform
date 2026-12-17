@@ -369,3 +369,41 @@ func TestTheInvestigateGrantSettlesTheChosenModel(t *testing.T) {
 		})
 	}
 }
+
+// countingCatalogue counts its catalogue reads.
+type countingCatalogue struct {
+	catalogueMinter
+	checks *int
+}
+
+func (c countingCatalogue) ModelAvailable(ctx context.Context, project int64, model string) (bool, error) {
+	*c.checks++
+	return c.catalogueMinter.ModelAvailable(ctx, project, model)
+}
+
+// #3974 review: investigate checks the chosen model once, before the source
+// expansion opens any vault, not again when it mints.
+func TestTheInvestigateGrantReadsTheCatalogueOnce(t *testing.T) {
+	checks := 0
+	rewriter := material.SourceRewriter{
+		Provider: "inventory", Minter: countingCatalogue{checks: &checks}, CallbackBase: "http://cb",
+		Lifetime: time.Minute, OwnerField: "application_id", Grants: &recordingGrants{},
+		Expander: material.Expander{
+			Toolkits: &countingToolkits{}, SourcesField: "sources", Allowed: []string{"github"},
+			Kinds: map[string]material.Kind{"github": {}},
+		},
+	}
+	rewrite := rewriter.GrantRewriteFor("investigate", "investigate")("", "investigate")
+	body := `{"configuration":{"application_id":101,"parameters":{"llm_model":"toolkit-model"}},` +
+		`"parameters":{"llm_model":"chosen"}}`
+	rewritten, _, err := rewrite(context.Background(), strings.NewReader(body), 42, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checks != 1 {
+		t.Errorf("the catalogue was read %d times, want once", checks)
+	}
+	if !strings.Contains(string(rewritten), `"model_name":"chosen"`) {
+		t.Errorf("llm_settings does not name the chosen model: %s", rewritten)
+	}
+}

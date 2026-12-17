@@ -581,7 +581,12 @@ async fn investigate_reads_a_file_and_cites_its_lines() {
     let preview = result.tool_calls[0]["output_preview"]
         .as_str()
         .unwrap_or_default();
-    assert!(preview.contains("line 3 of refund"), "{preview}");
+    // The read is recorded by its header only: no file text is kept.
+    assert!(
+        preview.starts_with("repo:src/refund.py lines 3-5 of 40\n[file text not recorded: "),
+        "{preview}"
+    );
+    assert!(!preview.contains("line 3 of refund"), "{preview}");
     assert_eq!(
         result.citations,
         [
@@ -637,4 +642,87 @@ async fn the_checkout_is_removed_after_a_failure_and_a_stop() {
     assert!(stopped.is_err_and(|e| e == EngineError::cancelled()));
     assert_eq!(made.count.load(Ordering::SeqCst), 2);
     assert_eq!(made.alive(), 0, "the checkout is removed after a stop");
+}
+
+// #3974 review: a read whose time runs out while its source is being fetched
+// cancels the fetch, and the question does not fetch that source again.
+#[tokio::test]
+async fn a_fetch_that_outlasts_a_read_is_not_started_again() {
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let slow: Opener = {
+        let fetches = Arc::clone(&fetches);
+        Arc::new(move |_source: Source| {
+            fetches.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                Err(EngineError::new(ErrorType::Runtime, "unreachable"))
+            })
+        })
+    };
+    let limits = Limits {
+        read_timeout: std::time::Duration::from_millis(50),
+        ..Limits::default()
+    };
+    let files = SourceFiles::from_params(
+        &params(expanded()),
+        &allowed(),
+        slow,
+        Caller::default(),
+        &view(),
+        limits,
+    )
+    .expect("sources");
+    let first = message(files.read_file("repo", "src/app.py", None, None).await);
+    assert!(first.contains("took longer than"), "{first}");
+    let second = message(files.read_file("repo", "src/app.py", None, None).await);
+    assert!(
+        second.contains("source 'repo' could not be fetched in the time a read has"),
+        "{second}"
+    );
+    assert_eq!(fetches.load(Ordering::SeqCst), 1, "fetched once");
+}
+
+// #3974 review: a source the engine may not clone (its git-host allowlist)
+// is refused before any read, so its toolkit's own read tools stay offered.
+#[tokio::test]
+async fn a_source_the_engine_may_not_clone_is_refused_up_front() {
+    let made = Arc::new(Made::default());
+    let files = files("refusing", &made, Limits::default()).refusing(|source| {
+        if source.name == "ado" {
+            Err("the host is not on the git-host allowlist".to_owned())
+        } else {
+            Ok(())
+        }
+    });
+    assert!(!files.reads("103", "ado"));
+    assert!(files.reads("101", "repo"));
+    let refusal = message(files.read_file("ado", "src/app.py", None, None).await);
+    assert_eq!(
+        refusal,
+        "source 'ado' cannot be read: the host is not on the git-host allowlist"
+    );
+    assert_eq!(made.count.load(Ordering::SeqCst), 0, "nothing was fetched");
+}
+
+// #3974 review: a file cut at the per-file size says its line total is a
+// floor, and a line beyond the cut is not "past the end".
+#[tokio::test]
+async fn a_file_cut_at_its_size_limit_does_not_claim_its_length() {
+    let made = Arc::new(Made::default());
+    let limits = Limits {
+        max_file_bytes: 100,
+        ..Limits::default()
+    };
+    let files = files("cut-file", &made, limits);
+    let text = files
+        .read_file("repo", "src/refund.py", None, None)
+        .await
+        .expect("reads");
+    assert!(text.contains(" of at least "), "{text}");
+    assert!(text.contains("only its first 100 bytes can be read"), "{text}");
+    let beyond = message(files.read_file("repo", "src/refund.py", Some(30), None).await);
+    assert!(
+        beyond.contains("is beyond what can be read of 'src/refund.py'"),
+        "{beyond}"
+    );
 }

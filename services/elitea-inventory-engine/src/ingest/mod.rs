@@ -832,14 +832,34 @@ async fn clone_stopping(
             cancel.store(true, Ordering::Release);
         })
     };
+    // Dropped with this future too (a read's timeout drops a file read's
+    // clone, #3974): the clone is told to stop and the watcher ends.
+    let _cancel_on_drop = CancelOnDrop {
+        cancel: Arc::clone(&cancel),
+        watcher,
+    };
     let cloned =
         elitea_repo_ingest::ingest(config.repo_config(), settings, &scratch.0, cancel).await;
-    watcher.abort();
     let cloned = cloned.map_err(|error| config.explain(error))?;
     if stop.is_requested() {
         return Err(EngineError::cancelled());
     }
     Ok((scratch, cloned))
+}
+
+/// Ends a clone's stop watcher, and cancels the clone, when the clone's
+/// future ends or is dropped. Setting the flag after a finished clone is a
+/// no-op.
+struct CancelOnDrop {
+    cancel: Arc<AtomicBool>,
+    watcher: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Release);
+        self.watcher.abort();
+    }
 }
 
 /// A checkout of `source` for one investigation's file reads (#3974): the

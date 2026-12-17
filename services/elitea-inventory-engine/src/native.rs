@@ -54,7 +54,15 @@ pub struct NativeRunner {
     /// The ingestion model calls in flight across this process
     /// (`ELITEA_INVENTORY_MODEL_CONCURRENCY`).
     model_calls: Arc<tokio::sync::Semaphore>,
+    /// The clones Ask's file reads make at once across this process
+    /// ([`FILE_CLONES`], #3974): questions over many sources share the
+    /// scratch volume and the git hosts with ingestion.
+    file_clones: Arc<tokio::sync::Semaphore>,
 }
+
+/// At most this many clones for Ask's file reads run at once in one engine;
+/// a further read waits for one to finish (within its read time).
+pub const FILE_CLONES: usize = 4;
 
 fn invalid(message: impl Into<String>) -> EngineError {
     EngineError::new(ErrorType::Value, message.into())
@@ -152,6 +160,26 @@ fn text_param<'a>(params: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a s
 
 /// The caller the host verified (`caller_user_id`, ADR-0028 D3). Absent
 /// on an unsigned hop: such a caller sees project-wide documents only.
+/// Whether this engine may clone `source`'s host (its git-host allowlist,
+/// the check a clone makes first). A source whose clone target cannot be
+/// derived is left to the clone, which names the problem.
+fn clone_host_allowed(
+    allowlist: &elitea_repo_ingest::egress::EgressPolicy,
+    source: &Source,
+) -> Result<(), String> {
+    let Some(target) = source
+        .repo_config()
+        .ok()
+        .and_then(|config| elitea_repo_ingest::providers::clone_target(&config).ok())
+    else {
+        return Ok(());
+    };
+    allowlist
+        .admit(target)
+        .map(drop)
+        .map_err(|error| error.message)
+}
+
 fn caller_of(arguments: &Map<String, Value>) -> elitea_content_source::Caller {
     elitea_content_source::Caller {
         user_id: arguments.get("caller_user_id").and_then(|id| match id {
@@ -205,6 +233,7 @@ impl NativeRunner {
             transport,
             views,
             model_calls,
+            file_clones: Arc::new(tokio::sync::Semaphore::new(FILE_CLONES)),
         })
     }
 
@@ -281,10 +310,6 @@ impl NativeRunner {
                     .await
             }
             "remove_source_entities" => self.remove_source(key, params).await,
-            "get_entity_content" if params.contains_key(crate::files::EXPANDED_SOURCES) => {
-                self.entity_content(key, params, &caller_of(arguments), context)
-                    .await
-            }
             "smart_normalize_types" => self.smart_normalize(key, params, context).await,
             "import_graph" => self.import_graph(key, params, context).await,
             "export_graph" => self.export_graph(key, params, context).await,
@@ -835,10 +860,13 @@ impl NativeRunner {
         )))
     }
 
-    /// The sources the call carries (`expanded_sources`, #3974), read on
-    /// demand: each is cloned the first time it is read, through the path a
-    /// run clones with, into a scratch directory removed when the returned
-    /// value drops. `None` when the call carries no source.
+    /// The sources an `investigate` call carries (`expanded_sources`,
+    /// #3974), read on demand: each is cloned the first time it is read,
+    /// through the path a run clones with, into a scratch directory removed
+    /// when the returned value drops. `None` when the call carries no source.
+    /// Only `investigate` reads the field: elitea-main writes it for that
+    /// tool alone (dropping any caller's copy), so on any other tool it could
+    /// only be a caller's, and no other tool reads files.
     fn source_files(
         &self,
         key: GraphKey,
@@ -848,13 +876,19 @@ impl NativeRunner {
         stop: &StopSignal,
     ) -> Option<crate::files::SourceFiles> {
         let (ingest, stop) = (self.settings.ingest.clone(), stop.clone());
+        let clones = Arc::clone(&self.file_clones);
         let opener: crate::files::Opener = Arc::new(move |source: Source| {
-            let (ingest, stop) = (ingest.clone(), stop.clone());
+            let (ingest, stop, clones) = (ingest.clone(), stop.clone(), Arc::clone(&clones));
             Box::pin(async move {
+                let _clone = tokio::select! {
+                    permit = clones.acquire_owned() => permit.map_err(|_| EngineError::cancelled())?,
+                    () = stop.stopped() => return Err(EngineError::cancelled()),
+                };
                 let (scratch, root) = ingest::checkout(&ingest, &source, key, &stop).await?;
                 crate::files::Checkout::open(root, source.active_branch(), scratch).await
             })
         });
+        let allowlist = &self.settings.ingest.git_allowlist;
         crate::files::SourceFiles::from_params(
             params,
             &self.settings.source_types,
@@ -863,41 +897,7 @@ impl NativeRunner {
             view,
             crate::files::Limits::default(),
         )
-    }
-
-    /// `get_entity_content` with the sources' files (#3974): the entity's
-    /// cited lines, read with the source's credential. A call that carries
-    /// no source answers the location only (the shared handler).
-    async fn entity_content(
-        &self,
-        key: GraphKey,
-        params: &Map<String, Value>,
-        caller: &elitea_content_source::Caller,
-        context: &Context,
-    ) -> Result<Value, EngineError> {
-        let stored = self
-            .views
-            .view(key)
-            .await
-            .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?
-            .unwrap_or_default();
-        let view = stored.for_caller(caller).map_or(stored, Arc::new);
-        let stop = context.stop_signal();
-        let Some(files) = self.source_files(key, params, caller, &view, &stop) else {
-            return self
-                .read("get_entity_content", "inventory", key, params, caller)
-                .await;
-        };
-        let name = text_param(params, &["entity_name"]).unwrap_or_default();
-        let answer = tokio::select! {
-            answer = files.entity_content(&view, name) => answer,
-            () = stop.stopped() => Err(EngineError::cancelled()),
-        };
-        match answer {
-            Ok(text) => Ok(crate::retrieval::answer(text)),
-            Err(error) if error == EngineError::cancelled() => Err(error),
-            Err(error) => Ok(crate::retrieval::answer(error.message)),
-        }
+        .map(|files| files.refusing(|source| clone_host_allowed(allowlist, source)))
     }
 
     /// A read tool over the graph's current view (an empty graph when the
