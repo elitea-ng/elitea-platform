@@ -510,7 +510,7 @@ mod tests {
         let plain = split_page("k/a-page.md", "Just text.");
         assert_eq!(plain.len(), 1);
         assert_eq!(plain[0].page_title, "a-page");
-        assert!(split_page("k/e.md", "  \n").is_empty());
+        assert_eq!(split_page("k/e.md", "  \n"), [] as [WikiSection; 0]);
     }
 
     #[test]

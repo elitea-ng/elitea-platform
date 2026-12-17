@@ -148,7 +148,7 @@ async fn a_deletion_removes_the_sections_of_its_project_only() {
         .await
         .expect("delete");
     assert_eq!(deleted.rows.sections, pages("w").len() as u64);
-    assert!(section_ids(&pool, &mine).await.is_empty());
+    assert_eq!(section_ids(&pool, &mine).await, [] as [String; 0]);
     assert_eq!(section_ids(&pool, &theirs).await.len(), pages("w").len());
     // An abandoned build's staged sections go with it.
     let build = staged(&space, &mine, &pages("x")).await;
@@ -192,7 +192,7 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
     // A paraphrase shares no term with the section; its vector finds it.
     let paraphrase = [0.0, 0.9, 0.1, 0.0];
     let hits = db
-        .search_sections("where do records live", Some(&paraphrase), 3)
+        .search_sections("where do records live", Some(&paraphrase[..]), 3)
         .await
         .expect("search");
     assert_eq!(
@@ -203,7 +203,7 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
     // elitea-vector down: the search is lexical, not a failure.
     store.set_unavailable(true);
     let hits = db
-        .search_sections("PostgreSQL table", Some(&paraphrase), 3)
+        .search_sections("PostgreSQL table", Some(&paraphrase[..]), 3)
         .await
         .expect("lexical");
     assert_eq!(
@@ -217,7 +217,9 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
         .with_dense(common::dense(&store))
         .expecting_embedding_model("another-model");
     assert!(matches!(
-        other.search_sections("notes", Some(&paraphrase), 3).await,
+        other
+            .search_sections("notes", Some(&paraphrase[..]), 3)
+            .await,
         Err(StorageError::EmbeddingModelChanged { .. })
     ));
 
@@ -228,7 +230,10 @@ async fn the_search_finds_exact_terms_and_paraphrases_in_its_project() {
         .expect("page");
     let slugs: Vec<&str> = page.iter().map(|s| s.slug.as_str()).collect();
     assert_eq!(slugs, ["overview", "storage", "search"]);
-    assert!(db.page_sections("nope.md").await.expect("page").is_empty());
+    assert_eq!(
+        db.page_sections("nope.md").await.expect("page"),
+        [] as [elitea_deepwiki_engine::storage::sections::SectionRecord; 0]
+    );
     let listed = db.wiki_pages(10).await.expect("pages");
     assert_eq!(
         listed,

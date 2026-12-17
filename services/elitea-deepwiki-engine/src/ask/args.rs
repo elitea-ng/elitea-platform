@@ -83,6 +83,17 @@ const fn optional(name: &'static str, kind: Kind, default: ParamDefault) -> Para
 const STR: Kind = Kind::Str;
 const INT: Kind = Kind::Int;
 
+/// `search_wiki` (issue #3991).
+const SEARCH_WIKI: &[Param] = &[
+    required("query", STR),
+    optional("k", INT, ParamDefault::Int(8)),
+];
+/// `read_wiki_page` (issue #3991).
+const READ_WIKI_PAGE: &[Param] = &[
+    required("page_key", STR),
+    optional("section", Kind::OptStr, ParamDefault::Null),
+];
+
 /// The parameters of each tool, in schema order.
 #[must_use]
 pub fn params(tool: &str) -> Option<&'static [Param]> {
@@ -119,14 +130,6 @@ pub fn params(tool: &str) -> Option<&'static [Param]> {
         required("query", STR),
         optional("k", INT, ParamDefault::Int(5)),
         optional("include_neighbors", Kind::Bool, ParamDefault::Bool(true)),
-    ];
-    const SEARCH_WIKI: &[Param] = &[
-        required("query", STR),
-        optional("k", INT, ParamDefault::Int(8)),
-    ];
-    const READ_WIKI_PAGE: &[Param] = &[
-        required("page_key", STR),
-        optional("section", Kind::OptStr, ParamDefault::Null),
     ];
     const LS: &[Param] = &[required("path", STR)];
     const READ_FILE: &[Param] = &[

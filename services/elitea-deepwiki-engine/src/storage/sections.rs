@@ -326,10 +326,10 @@ pub async fn search(
     }
     for _ in 0..READ_ATTEMPTS {
         let mut tx = pool.begin_with(READ_SNAPSHOT).await?;
-        let lexical = lexical(&mut *tx, key, query).await?;
+        let lexical = lexical(&mut tx, key, query).await?;
         let dense = match embedding {
             Some(vector) if !vector.is_empty() => {
-                match dense_branch(&mut *tx, pool, key, dense, vector, expected_model).await? {
+                match dense_branch(&mut tx, pool, key, dense, vector, expected_model).await? {
                     Some(ids) => ids,
                     None => continue,
                 }
@@ -339,7 +339,7 @@ pub async fn search(
         // A dense hit whose section this snapshot does not hold is dropped
         // (the records read below are the snapshot's).
         let candidates: Vec<&str> = lexical.iter().chain(&dense).map(String::as_str).collect();
-        let mut held = records(&mut *tx, key, &candidates).await?;
+        let mut held = records(&mut tx, key, &candidates).await?;
         let dense: Vec<String> = dense
             .into_iter()
             .filter(|id| held.contains_key(id))
