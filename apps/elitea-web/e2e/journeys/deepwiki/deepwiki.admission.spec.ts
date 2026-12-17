@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { test as adminTest, expect } from '@playwright/test';
@@ -50,16 +49,24 @@ const ADMISSION_SETTLE = 60_000;
  * re-probes, but it does not re-file a descriptor whose digest it already
  * filed. MEASURED: DWIKI-023's `wikis_query` create answered "unknown toolkit
  * type" after this test.
+ *
+ * Read when the test runs, never at module load: lanes that mount only
+ * apps/elitea-web (visual, the E2E stack) collect this file too, and a read
+ * at import would break collection of every spec there. No admin route
+ * returns a registered descriptor, so the repository copy is the source.
  */
-const WIKIS_DESCRIPTOR = JSON.parse(
-  readFileSync(
-    join(
-      dirname(fileURLToPath(import.meta.url)),
-      '../../../../../services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json',
-    ),
-    'utf8',
-  ),
-) as Record<string, unknown>;
+function wikisDescriptor(): Record<string, unknown> {
+  const path = fileURLToPath(
+    new URL('../../../../../services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json', import.meta.url),
+  );
+  if (!existsSync(path)) {
+    throw new Error(
+      `DWIKI-013b needs the Go host's descriptor at ${path}: run it in the deepwiki-stack lane ` +
+        '(scripts/deepwiki-e2e.sh, ci-web-e2e-native), which has the whole repository checked out.',
+    );
+  }
+  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+}
 
 interface DescriptorRow {
   project_id?: number;
@@ -197,6 +204,9 @@ adminTest('DWIKI-013b: revoking the provider refuses invokes, and re-registering
     'provider_admission_revoked',
   );
 
+  // Before the revoke, so a missing file fails here and leaves the stack as it was.
+  const descriptor = wikisDescriptor();
+
   try {
     const revoked = await page.request.delete(
       `${BASE_URL}${REGISTER_ENDPOINT(publicProjectId)}?provider_name=wikis&reason=${encodeURIComponent('DWIKI-013b')}`,
@@ -224,7 +234,7 @@ adminTest('DWIKI-013b: revoking the provider refuses invokes, and re-registering
         provider_name: 'wikis',
         service_location_url: origin,
         descriptor: {
-          ...WIKIS_DESCRIPTOR,
+          ...descriptor,
           service_location_url: origin,
           readmitted_by: 'DWIKI-013b',
           at: new Date().toISOString(),
