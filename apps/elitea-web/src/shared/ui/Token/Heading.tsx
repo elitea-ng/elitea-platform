@@ -63,6 +63,10 @@ function anchoredSx(theme: Theme) {
     ...headingSx(theme),
     scrollMarginTop: theme.spacing(2),
     '& [data-heading-copy]': { opacity: 0, marginInlineStart: theme.spacing(0.5), color: theme.vars.palette.role.textMuted },
+    // The actions sit in a zero-height box on the heading's line: a button
+    // taller than the line (an H1's icon inherits its size) must not make the
+    // heading taller than its text (issue 3990: each heading grew by 28px).
+    '& [data-heading-actions]': { display: 'inline-flex', alignItems: 'center', height: 0, verticalAlign: 'middle' },
     '&:hover [data-heading-copy], &:focus-within [data-heading-copy]': { opacity: 1 },
   };
 }
@@ -165,8 +169,12 @@ export function Heading({
       id={anchor.id}
     >
       {content}
-      {anchor.link === undefined ? null : <CopyLinkButton link={anchor.link} />}
-      {anchor.onAsk === undefined ? null : <AskButton id={anchor.id} onAsk={anchor.onAsk} />}
+      {anchor.link === undefined && anchor.onAsk === undefined ? null : (
+        <span data-heading-actions="">
+          {anchor.link === undefined ? null : <CopyLinkButton link={anchor.link} />}
+          {anchor.onAsk === undefined ? null : <AskButton id={anchor.id} onAsk={anchor.onAsk} />}
+        </span>
+      )}
     </Typography>
   );
 }

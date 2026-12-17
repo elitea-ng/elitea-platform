@@ -36,9 +36,14 @@ function recordInvocations(page: Page): Record<string, unknown>[] {
   return sent;
 }
 
-/** A fresh conversation key per test: without one the chat adopts another worker's latest conversation. */
+/**
+ * A fresh conversation key per test: without one the chat adopts another
+ * worker's latest conversation. AT MOST 64 CHARACTERS: elitea-main files no
+ * turn under a longer key (chathistory's maxChatKeyLength), so a longer one
+ * left DWIKI-032 with a conversation the server never stored.
+ */
 test.beforeEach(async ({ page }, testInfo) => {
-  const key = `dwiki-panel-${testInfo.testId}-${String(testInfo.retry)}-${String(Date.now())}`;
+  const key = `dwp-${testInfo.testId.slice(0, 20)}-${String(testInfo.retry)}-${String(Date.now())}`;
   await page.addInitScript(
     ([project, toolkit, value]) => {
       localStorage.setItem(`el.deepwiki.chat.conversation.${project}.${toolkit}`, value);
