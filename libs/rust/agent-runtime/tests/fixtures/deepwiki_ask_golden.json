@@ -58,8 +58,6 @@
                     "type": "string"
                   },
                   "section": {
-                    "default": null,
-                    "description": "Optional section slug (the part after # in a marker) to read only that section",
                     "anyOf": [
                       {
                         "type": "string"
@@ -67,7 +65,9 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "default": null,
+                    "description": "Optional section slug (the part after # in a marker) to read only that section"
                   }
                 },
                 "required": [
@@ -325,8 +325,6 @@
                     "type": "string"
                   },
                   "section": {
-                    "default": null,
-                    "description": "Optional section slug (the part after # in a marker) to read only that section",
                     "anyOf": [
                       {
                         "type": "string"
@@ -334,7 +332,9 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "default": null,
+                    "description": "Optional section slug (the part after # in a marker) to read only that section"
                   }
                 },
                 "required": [

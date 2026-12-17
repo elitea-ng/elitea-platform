@@ -1,6 +1,6 @@
 {
   "files": {
-    "deepwiki_ask_golden.json": "3c4e01f9efce8a2389979c93a5eda71a5b9c4d32ab73019fd281c31a767b5f31",
+    "deepwiki_ask_golden.json": "96cdf705fb1f452180f3c7e9e53cf59c42d393e032b9057228b735f51c7a8d37",
     "indexing_proposal_golden.json": "5d7045b0d59a9e2b12f58344ce731e0130378c1c5e939c97b522e9e628955626",
     "untrusted_neutralize_vectors.json": "7a6e71981faf7f385b4a08d39c18eed4d19d80f8c1c9dcc6067455129ee31091",
     "untrusted_step_vectors.json": "0376fdefd07e3424415712276aca44469d013f8bc4c69482ce8cc1c82aaea585"

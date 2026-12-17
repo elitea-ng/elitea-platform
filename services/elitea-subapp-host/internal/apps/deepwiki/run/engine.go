@@ -19,7 +19,7 @@ import (
 // SidecarTools are the tools the Python sidecar runs itself: the three that
 // need the analysis engine, plus the wiki resolver, which needs a model.
 // Everything else is refused at the door, as the fixture table does.
-var SidecarTools = []string{"generate_wiki", "ask", "deep_research", SearchWikiTool, ReadWikiPageTool, ResolveWikiTool, DeleteWikiIndexTool, DeleteProjectWikisTool}
+var SidecarTools = []string{"generate_wiki", "ask", "deep_research", SearchWikiTool, ReadWikiPageTool, ResolveWikiTool, DeleteWikiIndexTool, DeleteProjectWikisTool, SyncWikiSectionsTool}
 
 // The wiki section tools (issue #3991): the engine reads the section index
 // its publish wrote, for the query toolkit and for the ask agents.
@@ -78,9 +78,9 @@ func NewNamedEngineRunner(settings spi.Settings, name string) *Runner {
 	transport := ArtifactClientFrom(settings.Callback())
 	tools := map[string]Tool{}
 	for name, tool := range sidecar {
-		if name == ResolveWikiTool || name == DeleteWikiIndexTool || name == DeleteProjectWikisTool {
-			// Reachable only through the two resolve_and_* tools and the
-			// wiki_query delete tools, which wrap them.
+		if name == ResolveWikiTool || name == DeleteWikiIndexTool || name == DeleteProjectWikisTool || name == SyncWikiSectionsTool {
+			// Reachable only through the two resolve_and_* tools, the
+			// wiki_query delete tools and the section sync, which wrap them.
 			continue
 		}
 		tools[name] = tool
@@ -98,6 +98,8 @@ func NewNamedEngineRunner(settings spi.Settings, name string) *Runner {
 		IndexDeletionServed: func(ctx context.Context) (bool, bool) {
 			return client.Serves(ctx, DeleteWikiIndexTool)
 		},
+		// The resolved wiki's section index is synced before the question.
+		SyncSections: runner.SyncWikiSections,
 	}) {
 		tools[name] = tool
 	}
@@ -107,5 +109,9 @@ func NewNamedEngineRunner(settings spi.Settings, name string) *Runner {
 	runner.Artifacts = transport
 	runner.VerifiedIdentity = settings.IdentitySecret != ""
 	runner.deleteProject = sidecar[DeleteProjectWikisTool]
+	runner.syncTool = sidecar[SyncWikiSectionsTool]
+	runner.syncServed = func(ctx context.Context) (bool, bool) {
+		return client.Serves(ctx, SyncWikiSectionsTool)
+	}
 	return runner
 }

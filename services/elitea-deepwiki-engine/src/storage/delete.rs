@@ -228,7 +228,7 @@ impl Drop for CancelOnDrop {
 
 /// `pg_advisory_xact_lock` gave up: the lock timeout (`55P03`) or the
 /// statement timeout (`57014`) fired while a publish held the wiki.
-fn is_wait_timeout(error: &sqlx::Error) -> bool {
+pub(crate) fn is_wait_timeout(error: &sqlx::Error) -> bool {
     matches!(
         error,
         sqlx::Error::Database(db) if matches!(db.code().as_deref(), Some("55P03" | "57014"))
