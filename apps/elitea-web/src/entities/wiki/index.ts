@@ -24,9 +24,6 @@ export { chatPinsFor } from './lib/chatPins';
 // Added with the workspace layout (issue 3984): the page tree's titles, and
 // the heading slugs deep links scroll to.
 export { parseWikiDocument } from './lib/wikiDocument';
-// Added with the reader (issue 3986): a citation chip opens the cited lines on
-// the code host, at the wiki's commit.
-export { buildSourceLink } from './lib/sourceLink';
 export {
   fetchWikiManifest,
   fetchWikiPage,
@@ -36,5 +33,7 @@ export {
   putWikiPage,
 } from './api/wikiArtifactsApi';
 export { useWikiToolkit, useWikiToolkits } from './api/wikiToolkitApi';
-// Issue 3993: the one entry point from an answer's source markers to chips (all three marker kinds).
-export { sourceChipsFromText } from './lib/sourceChips';
+// Issues 3986 and 3993: one entry for source links: `sourceLinks.build` (a
+// citation's code-host link at the wiki's commit) and
+// `sourceLinks.chipsFromText` (an answer's marker chips).
+export { sourceLinks } from './lib/sourceChips';

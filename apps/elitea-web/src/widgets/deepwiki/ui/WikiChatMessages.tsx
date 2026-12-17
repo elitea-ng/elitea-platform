@@ -17,7 +17,7 @@ import Stack from '@mui/material/Stack';
 import { ScrollableContainer } from '@/shared/ui/ScrollableContainer';
 import Typography from '@mui/material/Typography';
 
-import { sourceChipsFromText, type WikiManifest } from '@/entities/wiki';
+import { sourceLinks, type WikiManifest } from '@/entities/wiki';
 import { Markdown } from '@/shared/ui/Markdown';
 import { SourceChipList } from '@/shared/ui/source-chip';
 import { isThinkingBlock, type ChatMessage } from '@/features/wiki-chat';
@@ -92,7 +92,7 @@ export const WikiChatMessages = memo(function WikiChatMessages({
           <Box key={`answer-${String(index)}`} data-testid="wiki-chat-answer" sx={{ maxWidth: MESSAGE_MAX_WIDTH }}>
             <Markdown>{message.content}</Markdown>
             <SourceChipList
-              sources={sourceChipsFromText(message.content, {
+              sources={sourceLinks.chipsFromText(message.content, {
                 toolkitId: toolkitId ?? null,
                 repository: manifest?.repository,
                 providerType: manifest?.provider_type,

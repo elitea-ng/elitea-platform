@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { sourceChipsFromText } from '@/entities/wiki';
+import { sourceLinks } from '@/entities/wiki';
 import { SourceChipList } from '@/shared/ui/source-chip';
 
 /**
@@ -69,7 +69,7 @@ interface AnswerSourcesProps {
  */
 export function AnswerSources({ answer, toolActions }: AnswerSourcesProps): React.JSX.Element | null {
   const sources = useMemo(
-    () => sourceChipsFromText(answer, { toolkitId: wikiToolkitIdOf(toolActions) }),
+    () => sourceLinks.chipsFromText(answer, { toolkitId: wikiToolkitIdOf(toolActions) }),
     [answer, toolActions],
   );
   return <SourceChipList sources={sources} testId="answer-sources" />;

@@ -1,5 +1,5 @@
 /**
- * DWIKI-016 — an agent asks a wiki through the provider bridge (#3992), and
+ * DWIKI-023 — an agent asks a wiki through the provider bridge (#3992), and
  * the chat shows the source it cites as a chip (#3993).
  *
  * THE PATH UNDER TEST is the one no other journey reaches: the Rust worker
@@ -49,7 +49,7 @@ const CITED_SLUG = 'flow';
 test.describe('DeepWiki from an agent', () => {
   test.setTimeout(300_000);
 
-  test('DWIKI-016: an agent asks the wiki and the answer shows a wiki chip', async ({ page }) => {
+  test('DWIKI-023: an agent asks the wiki and the answer shows a wiki chip', async ({ page }) => {
     const request = page.request;
     const projectId = SEEDED.projectId;
     const suffix = String(Date.now() % 1_000_000);

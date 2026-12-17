@@ -103,3 +103,10 @@ export function sourceChipsFromText(text: string, context: SourceChipContext = {
   }
   return chips;
 }
+
+/**
+ * The slice's one source-link entry: a cited source's code-host link
+ * (`build`, issue 3986) and an answer's marker chips (`chipsFromText`, issue
+ * 3993). One export for both keeps the slice's public API curated.
+ */
+export const sourceLinks = { build: buildSourceLink, chipsFromText: sourceChipsFromText } as const;
