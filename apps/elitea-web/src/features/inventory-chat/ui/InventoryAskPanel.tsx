@@ -41,7 +41,7 @@ import { AskCitations } from './AskCitations';
 const panelSx = { display: 'flex', flexDirection: 'column', gap: 1.5, height: '100%' } as const;
 const transcriptSx = { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const composerSx = { display: 'flex', alignItems: 'flex-start', gap: 1 } as const;
-const headerSx = { display: 'flex', justifyContent: 'flex-end' } as const;
+const headerSx = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 } as const;
 const turnSx = { display: 'flex', flexDirection: 'column', gap: 1 } as const;
 const questionSx = {
   alignSelf: 'flex-end',
@@ -74,6 +74,12 @@ export interface InventoryAskPanelProps {
   readonly resolveEntity: (name: string) => Promise<string | null>;
   /** Opens a cited entity, by the id its name resolved to. */
   readonly onOpenEntity: (entityId: string) => void;
+  /**
+   * The saved-sessions menu (issue 3973), rendered beside Clear. Leave it
+   * undefined while there is nothing saved, so an empty panel keeps its
+   * layout.
+   */
+  readonly sessions?: React.ReactNode;
 }
 
 export function InventoryAskPanel({
@@ -86,17 +92,21 @@ export function InventoryAskPanel({
   onClear,
   resolveEntity,
   onOpenEntity,
+  sessions,
 }: InventoryAskPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('');
   const running = pendingQuestion !== null;
 
   return (
     <Box sx={panelSx} data-testid="inventory-ask-panel">
-      {turns.length === 0 ? null : (
+      {turns.length === 0 && sessions === undefined ? null : (
         <Box sx={headerSx}>
-          <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" onClick={onClear}>
-            {t('inventory.ask.clear', 'Clear')}
-          </BaseBtn>
+          {sessions}
+          {turns.length === 0 ? null : (
+            <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" disabled={running} onClick={onClear}>
+              {t('inventory.ask.clear', 'Clear')}
+            </BaseBtn>
+          )}
         </Box>
       )}
 
@@ -113,9 +123,13 @@ export function InventoryAskPanel({
         {turns.map((turn, index) => (
           <Box key={`${index}:${turn.question}`} sx={turnSx} data-testid="inventory-ask-turn">
             <QuestionBubble question={turn.question} />
-            <Markdown renderHtml={false} copyableCode data-testid="inventory-ask-answer">
-              {turn.answer}
-            </Markdown>
+            {turn.failed === true ? (
+              <BannerMessage variant="error" message={turn.answer} />
+            ) : (
+              <Markdown renderHtml={false} copyableCode data-testid="inventory-ask-answer">
+                {turn.answer}
+              </Markdown>
+            )}
             <AskCitations citations={turn.citations} resolveEntity={resolveEntity} onOpenEntity={onOpenEntity} />
           </Box>
         ))}

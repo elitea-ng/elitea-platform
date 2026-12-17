@@ -23,6 +23,7 @@ use sqlx::{QueryBuilder, Row};
 use std::str::FromStr;
 use std::time::Duration;
 
+pub mod checkpoints;
 pub mod delete;
 pub mod graph_store;
 pub mod sources;
@@ -87,6 +88,10 @@ const EMBEDDED: &[(&str, &str)] = &[
     (
         "0011_source_progress.sql",
         include_str!("../../migrations/0011_source_progress.sql"),
+    ),
+    (
+        "0012_extraction_checkpoints.sql",
+        include_str!("../../migrations/0012_extraction_checkpoints.sql"),
     ),
 ];
 

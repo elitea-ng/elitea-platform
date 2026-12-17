@@ -214,6 +214,8 @@ async fn remove_checked(
     .bind(key.application_id)
     .execute(&mut *transaction)
     .await?;
+    // The extraction checkpoints of its sources (#3907) go with the graph.
+    super::checkpoints::clear_graph(&mut transaction, key).await?;
     if tombstone == Tombstone::Write {
         sqlx::query(
             "INSERT INTO inventory_graph.deleted_toolkits (project_id, application_id)

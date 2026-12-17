@@ -148,6 +148,12 @@ func (m *recordingMinter) Revoke(_ context.Context, _ int64, tokenUUID string) e
 	return nil
 }
 
+// ModelAvailable is the project catalogue the facade checks a tool-level
+// llm_model in (#3970): it holds gpt-x, as the tests' callers choose it.
+func (m *recordingMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+	return model == "gpt-x", nil
+}
+
 // recordingGrants stands in for the callback_token_grant store.
 type recordingGrants struct {
 	mu       sync.Mutex
@@ -648,7 +654,7 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 	bodies, cfg := provider(t, http.StatusOK)
 	built, err := inventory.NewRoute(cfg, authConfig(),
 		permissions(inventory.ReadPermission, inventory.InvokePermission),
-		sources(t, settings, minter, config()),
+		sources(t, settings, minter, config()), nil,
 		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)
@@ -670,7 +676,9 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 	forwarded := (*bodies)[0]
 	// The model stays where the caller set it (the engine reads llm_model
 	// from the merged parameters); the gateway and bearer are the facade's.
-	for _, want := range []string{"bearer-for-token-a", "/llm/v1", `"llm_model":"gpt-x"`, "who refunds?"} {
+	// The minted block names the same model (#3970): the gateway enforces
+	// the block, and the engine answers with the tool's llm_model.
+	for _, want := range []string{"bearer-for-token-a", "/llm/v1", `"llm_model":"gpt-x"`, `"model_name":"gpt-x"`, "who refunds?"} {
 		if !strings.Contains(forwarded, want) {
 			t.Errorf("the forwarded body lacks %q: %s", want, forwarded)
 		}
@@ -686,6 +694,21 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 	}
 }
 
+// A tool-level llm_model outside the project's catalogue is refused with a
+// 400 that names the reason, before a bearer exists (#3970).
+func TestInvestigateWithAModelOutsideTheCatalogueIsRefused(t *testing.T) {
+	minter, grants := &recordingMinter{}, &recordingGrants{}
+	route, bodies := grantRoute(t, minter, grants, http.StatusOK)
+	response := post(route, investigatePath,
+		`{"configuration":{"application_id":7},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "Model not available") {
+		t.Fatalf("want 400 model not available, got %d: %s", response.Code, response.Body.String())
+	}
+	if minted, _ := minter.snapshot(); len(minted) != 0 || len(grants.snapshot()) != 0 || len(*bodies) != 0 {
+		t.Errorf("a refused model minted %v / recorded %v / forwarded %v", minted, grants.snapshot(), *bodies)
+	}
+}
+
 // grantRoute composes the Inventory route over a recording grant store.
 func grantRoute(
 	t *testing.T, minter *recordingMinter, grants *recordingGrants, providerStatus int,
@@ -694,7 +717,7 @@ func grantRoute(
 	bodies, cfg := provider(t, providerStatus)
 	built, err := inventory.NewRoute(cfg, authConfig(),
 		permissions(inventory.ReadPermission, inventory.InvokePermission),
-		sourcesRecording(t, &countingSettings{}, minter, grants, config()),
+		sourcesRecording(t, &countingSettings{}, minter, grants, config()), nil,
 		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)
@@ -960,7 +983,7 @@ func invoke(
 	bodies, cfg := provider(t, providerStatus)
 	built, err := inventory.NewRoute(cfg, authConfig(),
 		permissions(inventory.ReadPermission, inventory.InvokePermission),
-		sources(t, settings, minter, config()),
+		sources(t, settings, minter, config()), nil,
 		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)

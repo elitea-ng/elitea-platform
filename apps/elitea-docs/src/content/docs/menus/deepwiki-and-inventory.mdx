@@ -59,12 +59,28 @@ Inventory builds a knowledge graph of your codebase — components, dependencies
 - Browse entities by name, type, layer, or source.
 - Inspect a single component's properties and relationships.
 - Ask questions about the ingested codebase in the Inventory chat panel. Answers render as Markdown with copyable code blocks, and cite the entities and files they came from; select an entity chip to open it. See [Inventory](/integrations/apps/inventory#ask-about-the-inventory).
+- Each Ask conversation is saved server-side and survives closing the panel and reloading the page. List, resume, or delete this inventory's earlier Ask conversations from the panel's history button.
 - Review ingestion statistics for each connected source.
+
+## Using DeepWiki and Inventory from agents and chats
+
+DeepWiki and Inventory also publish toolkits meant for agents and chats: **wikis_query** and **wiki_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Agents and chats cannot use them yet, because the agent runner does not run them. Support is coming.
+
+Until then:
+
+- The toolkit picker in the agent editor and the chat **+** menu list these toolkits as unavailable, with the reason, and do not attach them.
+- On the **Toolkits** page their tiles are greyed out with the same reason.
+- An agent or chat that already has one attached keeps it. The agent editor and the chat participant list mark it unavailable, and you can still remove it there. A run leaves it out.
+
+The same applies to agent toolkits from any other provider your administrator has added, and to any existing toolkit whose type the agent runner does not support.
+
+The `/deepwiki` and `/inventory` pages and their chat panels are not affected and work as before. Once the agent runner supports a toolkit, it becomes available in the pickers on its own, with no change on your side.
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="/deepwiki or /inventory shows an empty state">No toolkit of that type is configured yet in this project — configure one from [Applications](/menus/applications).</Accordion>
+  <Accordion title="An agent or chat shows a DeepWiki or Inventory toolkit as unavailable">Agents and chats cannot use these toolkits yet (see above). Use the `/deepwiki` or `/inventory` page instead.</Accordion>
   <Accordion title="Generation or ingestion never completes">Confirm the underlying repository toolkit's credentials are still valid, and check for a completion notification.</Accordion>
 </AccordionGroup>
 

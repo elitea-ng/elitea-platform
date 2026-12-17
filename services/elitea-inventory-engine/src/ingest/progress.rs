@@ -122,6 +122,10 @@ struct State {
     phase_started: Instant,
     files_total: usize,
     files_done: usize,
+    /// Of `files_done`, those an earlier attempt's extraction checkpoint
+    /// (#3907) answered without a model call: done, but left out of the
+    /// pace the time left is estimated from.
+    files_reused: usize,
     files_failed: usize,
     /// Every file of the run the model failed on so far, in any step
     /// (#3925): the run marks each incomplete, and the next run reads it
@@ -161,6 +165,7 @@ impl Progress {
                 phase_started: now,
                 files_total: 0,
                 files_done: 0,
+                files_reused: 0,
                 files_failed: 0,
                 failed_files: BTreeSet::new(),
                 current: Vec::new(),
@@ -197,6 +202,7 @@ impl Progress {
         state.phase_started = Instant::now();
         state.files_total = files_total;
         state.files_done = 0;
+        state.files_reused = 0;
         state.files_failed = 0;
         state.current.clear();
     }
@@ -229,6 +235,15 @@ impl Progress {
         }
     }
 
+    /// A file of the phase is done without a model call: an earlier
+    /// attempt's checkpoint (#3907) answered it. It counts as done, but not
+    /// in the pace of the time left.
+    pub fn file_reused(&self) {
+        let mut state = self.state();
+        state.files_done += 1;
+        state.files_reused += 1;
+    }
+
     /// The progress object (`sources.progress`).
     #[must_use]
     pub fn snapshot(&self) -> Value {
@@ -251,7 +266,11 @@ impl Progress {
             "completion_tokens": completion_tokens,
             "elapsed_seconds": now.saturating_duration_since(state.started).as_secs(),
             "phase_elapsed_seconds": phase_elapsed.as_secs(),
-            "eta_seconds": eta(phase_elapsed, state.files_done, state.files_total)
+            "eta_seconds": eta(
+                phase_elapsed,
+                state.files_done - state.files_reused,
+                state.files_total - state.files_reused,
+            )
                 .as_ref()
                 .map(Duration::as_secs),
         })
@@ -394,6 +413,30 @@ mod tests {
         assert_eq!(snapshot["eta_seconds"], Value::Null);
         assert_eq!(snapshot["prompt_tokens"], json!(100));
         assert_eq!(progress.message(), "Detecting communities...");
+    }
+
+    // A file a checkpoint answered (#3907) counts as done, but the time
+    // left is paced by the files the model read.
+    #[test]
+    fn reused_files_count_as_done_but_not_in_the_pace() {
+        let progress = Progress::default();
+        progress.phase(Phase::Extract, 0);
+        for _ in 0..6 {
+            progress.file_reused();
+        }
+        progress.set_total(10);
+        let phase_started = progress.state().phase_started;
+        let snapshot = progress.snapshot_at(phase_started + Duration::from_secs(10));
+        assert_eq!(snapshot["files_done"], json!(6));
+        assert_eq!(snapshot["eta_seconds"], Value::Null, "no file read yet");
+        progress.file_finished("a.md", false);
+        let snapshot = progress.snapshot_at(phase_started + Duration::from_secs(10));
+        assert_eq!(snapshot["files_done"], json!(7));
+        // 10 s for the one file read, 3 files left.
+        assert_eq!(snapshot["eta_seconds"], json!(30));
+        assert_eq!(progress.message(), "Extracting entities: 7/10 files");
+        progress.phase(Phase::Relations, 2);
+        assert_eq!(progress.snapshot()["files_done"], json!(0));
     }
 
     #[test]

@@ -225,6 +225,11 @@ func (o Owner) reference(
 		refused, toolkitID, strings.Join(o.Keys, " or "))
 }
 
+// ErrModelNotAvailable refuses a call whose tool-level llm_model is not in
+// the caller's model catalogue for the project (#3970). It is a rejection: the
+// caller chose the model and can choose another.
+var ErrModelNotAvailable = fmt.Errorf("%w: model not available", ErrRejected)
+
 // Settle mints the callback grant, writes the llm_settings block over
 // whatever the client sent, and encodes the body to forward.
 //
@@ -232,17 +237,25 @@ func (o Owner) reference(
 // llm_settings in the TOOL parameters would otherwise reach the provider
 // beside the facade's block, and that block is what a provider calls back
 // with.
+//
+// The block's model is the one the engine answers with (SettleModel): a
+// tool-level llm_model first, else the toolkit configuration's. A model the
+// client chose is checked against the project's catalogue BEFORE the mint,
+// so a refused model leaves no bearer behind.
 func Settle(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
 	provider, callbackBase string, lifetime time.Duration, projectID, userID int64,
 ) ([]byte, Grant, error) {
+	model, err := SettleModel(ctx, envelope, availabilityFor(reasoning, minter), projectID)
+	if err != nil {
+		return nil, Grant{}, err
+	}
 	grant, err := minter.Mint(ctx, userID, projectID,
 		fmt.Sprintf("%s callback (project %d)", provider, projectID), lifetime)
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	block := CallbackSettings(callbackBase, grant, projectID,
-		String(envelope.Parameters(), "llm_model"))
+	block := CallbackSettings(callbackBase, grant, projectID, model)
 	if err := envelope.LiftToolLLMSettings(block); err != nil {
 		return nil, grant, err
 	}
@@ -258,6 +271,58 @@ func Settle(
 	}
 	return rewritten, grant, nil
 }
+
+// SettleModel is the model a call answers with, as the engines read it out
+// of the merged parameters. The host overlays every truthy tool argument on
+// the configuration, and the engines take the first non-empty of
+// `llm_model`, then `toolkit_configuration_llm_model`. So the caller can
+// choose a model through either key: its `llm_model` always wins, and its
+// `toolkit_configuration_llm_model` wins when the configuration names no
+// `llm_model`.
+//
+// A model the configuration did not name is the caller's choice, and is
+// admitted only when the project's catalogue has it; an absent catalogue
+// reader or an unreadable catalogue is ErrSourceUnavailable, never an
+// admission. With no choice, the configured `llm_model` is the answer, as
+// before.
+func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailability, projectID int64) (string, error) {
+	config := envelope.Parameters()
+	configured := String(config, "llm_model")
+	tool, err := envelope.ToolParameters()
+	if err != nil {
+		return "", err
+	}
+	merged := make(map[string]json.RawMessage, len(config)+len(tool))
+	for key, value := range config {
+		merged[key] = value
+	}
+	for _, key := range engineModelKeys {
+		if String(tool, key) != "" {
+			merged[key] = tool[key]
+		}
+	}
+	chosen := FirstString(merged, engineModelKeys...)
+	if chosen == "" || chosen == FirstString(config, engineModelKeys...) {
+		return configured, nil
+	}
+	if catalogue == nil {
+		return "", fmt.Errorf("%w: %w", ErrSourceUnavailable, errNoCatalogue)
+	}
+	available, err := catalogue.ModelAvailable(ctx, projectID, chosen)
+	if err != nil {
+		return "", fmt.Errorf("%w: the model catalogue could not be read: %w", ErrSourceUnavailable, err)
+	}
+	if !available {
+		return "", fmt.Errorf("%w: %q is not in project %d's model catalogue", ErrModelNotAvailable, chosen, projectID)
+	}
+	return chosen, nil
+}
+
+// engineModelKeys are the parameters the Inventory engine reads its model
+// from, in its order of preference (`model_name`), ahead of the llm_settings
+// block. DeepWiki reads only that block, which Settle writes from the same
+// answer, so both engines answer with the model checked here.
+var engineModelKeys = []string{"llm_model", "toolkit_configuration_llm_model"}
 
 // FirstText reads the first of several settings keys carrying a non-empty
 // string.

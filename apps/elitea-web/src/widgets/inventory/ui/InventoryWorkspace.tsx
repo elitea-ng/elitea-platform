@@ -45,7 +45,12 @@ import {
   useGraphFacets,
   type GraphFilter,
 } from '@/features/inventory-browser';
-import { InventoryAskPanel, useInventoryAsk } from '@/features/inventory-chat';
+import {
+  InventoryAskPanel,
+  InventoryAskSessions,
+  useAskSessions,
+  useInventoryAsk,
+} from '@/features/inventory-chat';
 import {
   SOURCE_TOOLKIT_TYPES,
   sameRepositorySources,
@@ -151,6 +156,8 @@ export function InventoryWorkspace({
   const stats = useInventoryStats(target, { enabled: tab === 'stats' });
   const maintenance = useMaintenance(target);
   const ask = useInventoryAsk(target);
+  // Saved Ask conversations (issue 3973), listed only while the panel is open.
+  const askSessions = useAskSessions(target, ask, { enabled: askOpen });
   const saveSources = useSaveSources();
   const projectToolkits = useSourceToolkitNames(projectId);
 
@@ -322,6 +329,9 @@ export function InventoryWorkspace({
           onAsk={ask.ask}
           onStop={ask.stop}
           onClear={ask.clear}
+          {...(askSessions.conversations.length > 0
+            ? { sessions: <InventoryAskSessions sessions={askSessions} /> }
+            : {})}
           // The panel resolved the cited name to an id first, so the
           // selection is an id like a list click's: neighbours and the row
           // highlight both key on it.

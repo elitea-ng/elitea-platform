@@ -8,6 +8,7 @@ import (
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -102,12 +103,9 @@ func NewRoute(
 		logger = slog.Default()
 	}
 
-	// The rewriting invoke handler, and — when a transcript is being kept —
-	// the wrapper that reads the drawer's two headers off it. The wrapper is
-	// applied to THIS handler and not to the whole router: /slots is polled
-	// from the app shell and carries no conversation, so a router-wide
-	// wrapper would warn about a missing conversation key several times a
-	// minute for requests that have no business carrying one.
+	// The rewriting invoke handler. The transcript's header wrapper is
+	// applied to it by the route table (routes.Table.History), and to it
+	// alone: /slots is polled from the app shell and carries no conversation.
 	invoke := material.Invocation{
 		Provider: "DeepWiki",
 		// PER TOOLKIT, not one rewrite for all three: `Wikis` names a
@@ -124,10 +122,6 @@ func NewRoute(
 		Minter: minter,
 		Status: invokeError,
 		Logger: logger,
-		// The question half of the wiki chat transcript (history.go). Nil
-		// when nothing records one, and material.Invocation then captures no
-		// bodies at all.
-		Observe: settings.history.Observer(),
 	}.Serve
 
 	// guard, the project accessor and the id rule all come from
@@ -148,11 +142,10 @@ func NewRoute(
 		// The one route this facade serves itself: the body is rewritten
 		// (credentials expanded, a callback grant minted) before the hop.
 		// The handler is the shared one; only the rewrite is DeepWiki's.
-		Invoke: settings.history.WrapInvoke(invoke),
-		// The answer half of the transcript. The terminal poll is the only
-		// moment this facade sees what the provider produced, because the
-		// browser drains its answer through this hop.
-		Poll: settings.history.Poll(proxy.Forward),
+		Invoke: invoke,
+		// The wiki chat transcript (history.go): the question from the
+		// invoke, the answer from the terminal poll. Nil records nothing.
+		History: settings.history,
 	})
 	if err != nil {
 		return nil, ErrInvalidRoute
@@ -164,7 +157,7 @@ func NewRoute(
 type Option func(*routeOptions)
 
 type routeOptions struct {
-	history *History
+	history *chathistory.History
 	hop     *providerproxy.Proxy
 }
 
@@ -175,7 +168,7 @@ func WithHop(hop *providerproxy.Proxy) Option {
 
 // WithHistory records every wiki chat turn this facade serves. A nil History
 // is accepted and records nothing — see NewHistory.
-func WithHistory(history *History) Option {
+func WithHistory(history *chathistory.History) Option {
 	return func(o *routeOptions) { o.history = history }
 }
 

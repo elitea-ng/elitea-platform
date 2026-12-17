@@ -1514,7 +1514,11 @@ python3 parity/compare_structure.py <py-dump> <rs-out>
 
 The stub (`services/elitea-deepwiki-engine/testdata/llm_stub.py`) answers the naming
 prompts with names made from the listed symbols, and drops the last page of
-one batched answer in five so the multi-call path runs too. The gate:
+one batched answer in five so the multi-call path runs too. It reads the
+symbol listing from inside its untrusted envelope (or bare);
+`tests/llm_stub_naming.rs` runs the real planner against the stub, so a
+change to the naming prompts' shape fails the pull request instead of
+the weekly real-engine run (#3286). The gate:
 the same requests in the same order (messages byte for byte, model,
 temperature, tools, token budget), `structure.json` byte-identical, the
 analysis state equal. Rust Phase 3 replays Python's partitions (Leiden

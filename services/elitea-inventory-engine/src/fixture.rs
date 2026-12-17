@@ -628,6 +628,141 @@ fn get_entities_by_ids(graph: &FixtureGraph, params: &Map<String, Value>) -> Val
     answer(params, &json!({"entities": rows, "missing": missing}), text)
 }
 
+/// `get_subgraph`'s seeds: the named ids the graph holds, else the entities a
+/// `query` matches; and the named ids it does not hold.
+fn subgraph_seeds(graph: &FixtureGraph, params: &Map<String, Value>) -> (Vec<String>, Vec<String>) {
+    let named: Vec<String> = match param(params, "seeds") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| py_str(item).trim().to_owned())
+            .collect(),
+        Some(Value::String(text)) => text.split(',').map(|item| item.trim().to_owned()).collect(),
+        _ => Vec::new(),
+    };
+    let query = first_str(params, &["query"]).trim().to_lowercase();
+    let named: Vec<String> = named.into_iter().filter(|id| !id.is_empty()).collect();
+    let missing: Vec<String> = named
+        .iter()
+        .filter(|id| graph.lookup(id).is_none())
+        .cloned()
+        .collect();
+    let seeds: Vec<String> = if !named.is_empty() {
+        named
+            .iter()
+            .filter_map(|id| graph.lookup(id).map(|entity| entity.id.clone()))
+            .collect()
+    } else if query.is_empty() {
+        Vec::new()
+    } else {
+        graph
+            .matching(&query)
+            .iter()
+            .map(|entity| entity.id.clone())
+            .collect()
+    };
+    (seeds, missing)
+}
+
+/// `get_subgraph` (#3970): breadth first from the seeds (`seeds`, else the
+/// entities a `query` matches) over both directions, at most `depth` (1–3)
+/// hops, the seeds first in their order, then by hop, then degree (most
+/// edges first), then id, and cut at `max_nodes` (default 500, at most
+/// 2,000). The answer has the native engine's keys and edge shape
+/// (`type`, `properties`). The canned graph applies no type, layer,
+/// relation or source filter.
+fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+    let (seeds, missing) = subgraph_seeds(graph, params);
+    let number = |key: &str, default: i64| {
+        param(params, key)
+            .and_then(|value| value.as_i64().or_else(|| py_str(value).trim().parse().ok()))
+            .unwrap_or(default)
+    };
+    let depth = number("depth", 1).clamp(1, 3);
+    let max_nodes = usize::try_from(number("max_nodes", 500).clamp(1, 2_000)).unwrap_or(500);
+    let degree = |id: &str| {
+        graph
+            .relations
+            .iter()
+            .filter(|relation| relation.source == id || relation.target == id)
+            .count()
+    };
+    let mut hops: Vec<(String, i64)> = Vec::new();
+    for id in seeds {
+        if !hops.iter().any(|(seen, _)| *seen == id) {
+            hops.push((id, 0));
+        }
+    }
+    let mut frontier: Vec<String> = hops.iter().map(|(id, _)| id.clone()).collect();
+    for hop in 1..=depth {
+        let mut next = Vec::new();
+        for id in &frontier {
+            for relation in &graph.relations {
+                let other = if relation.source == *id {
+                    &relation.target
+                } else if relation.target == *id {
+                    &relation.source
+                } else {
+                    continue;
+                };
+                if !hops.iter().any(|(seen, _)| seen == other) {
+                    hops.push((other.clone(), hop));
+                    next.push(other.clone());
+                }
+            }
+        }
+        frontier = next;
+    }
+    let seeds: Vec<String> = hops
+        .iter()
+        .filter(|(_, hop)| *hop == 0)
+        .map(|(id, _)| id.clone())
+        .collect();
+    hops.sort_by_key(|(id, hop)| {
+        let seed = seeds
+            .iter()
+            .position(|seed| seed == id)
+            .unwrap_or(usize::MAX);
+        (*hop, seed, std::cmp::Reverse(degree(id)), id.clone())
+    });
+    let reachable = hops.len();
+    hops.truncate(max_nodes);
+    let kept: Vec<&str> = hops.iter().map(|(id, _)| id.as_str()).collect();
+    let (kept_seeds, dropped_seeds): (Vec<String>, Vec<String>) = seeds
+        .into_iter()
+        .partition(|seed| kept.contains(&seed.as_str()));
+    let hop_of: Map<String, Value> = hops
+        .iter()
+        .map(|(id, hop)| (id.clone(), json!(hop)))
+        .collect();
+    let nodes: Vec<Value> = kept
+        .iter()
+        .filter_map(|id| graph.lookup(id).map(Entity::row))
+        .collect();
+    let edges: Vec<Value> = graph
+        .relations
+        .iter()
+        .filter(|relation| {
+            kept.contains(&relation.source.as_str()) && kept.contains(&relation.target.as_str())
+        })
+        .map(|relation| json!({"source": relation.source, "target": relation.target, "type": relation.relation_type, "properties": {}}))
+        .collect();
+    let text = format!(
+        "# Subgraph ({} of {reachable} reachable nodes, {} edges)\n",
+        nodes.len(),
+        edges.len()
+    );
+    answer(
+        params,
+        &json!({
+            "total_nodes": nodes.len(), "total_edges": edges.len(),
+            "nodes": nodes, "edges": edges, "hops": hop_of, "seeds": kept_seeds,
+            "dropped_seeds": dropped_seeds, "missing": missing, "max_nodes": max_nodes,
+            "truncated": reachable > kept.len(), "reachable_total": reachable, "revision": 0,
+        }),
+        text,
+    )
+}
+
 fn get_related_entities(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let entity_id = entity_ref(params);
     if graph.lookup(&entity_id).is_none() {
@@ -786,7 +921,8 @@ fn investigate(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let question = first_str(params, &["question", "query"]).trim().to_owned();
     let matches = graph.matching(&question.to_lowercase());
     // The engine's `citations` shape (src/investigate/mod.rs): entities by
-    // NAME, then each distinct source file once — as the Go fixture answers.
+    // NAME, then each distinct source file once — as the Go fixture answers;
+    // then `entities` and `duration_ms` (#3970).
     let mut citations: Vec<Value> = matches
         .iter()
         .map(|entity| json!({"entity_name": entity.name}))
@@ -817,7 +953,13 @@ fn investigate(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     }
     answer(
         params,
-        &json!({"question": question, "answer": text, "citations": citations}),
+        // #3970: the cited entities by id (at most 50) and the run's wall
+        // time, which a canned answer spends none of.
+        &json!({
+            "question": question, "answer": text, "citations": citations,
+            "entities": matches.iter().take(50).map(|entity| entity.id.as_str()).collect::<Vec<_>>(),
+            "duration_ms": 0,
+        }),
         text,
     )
 }
@@ -959,6 +1101,7 @@ pub fn handler(tool: &str) -> Option<Handler> {
         "get_entity_content" => get_entity_content,
         "get_entities_by_ids" => get_entities_by_ids,
         "get_related_entities" | "get_entity_neighbors" => get_related_entities,
+        "get_subgraph" => get_subgraph,
         "impact_analysis" => impact_analysis,
         "get_cross_source_relations" => get_cross_source_relations,
         "get_stats" => get_stats,
