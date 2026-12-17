@@ -24,6 +24,9 @@ export { chatPinsFor } from './lib/chatPins';
 // Added with the workspace layout (issue 3984): the page tree's titles, and
 // the heading slugs deep links scroll to.
 export { parseWikiDocument } from './lib/wikiDocument';
+// Added with the reader (issue 3986): a citation chip opens the cited lines on
+// the code host, at the wiki's commit.
+export { buildSourceLink } from './lib/sourceLink';
 export {
   fetchWikiManifest,
   fetchWikiPage,
