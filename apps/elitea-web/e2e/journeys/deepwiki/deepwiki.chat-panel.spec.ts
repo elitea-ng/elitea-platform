@@ -127,9 +127,11 @@ test.describe('DeepWiki chat panel', () => {
     });
 
     // The stored conversation's id goes into the URL once the server has filed it.
-    await expect(page).toHaveURL(/[?&]conversation=\d+/, { timeout: 30_000 });
+    // The router JSON-quotes a string that reads as a number (`conversation=%223%22`,
+    // as it does for every numeric-looking search value in this app), and reads it back.
+    await expect(page).toHaveURL(/[?&]conversation=(%22)?\d+(%22)?(&|$)/, { timeout: 30_000 });
     const resumeUrl = page.url();
-    const conversationId = new URL(resumeUrl).searchParams.get('conversation') ?? '';
+    const conversationId = (new URL(resumeUrl).searchParams.get('conversation') ?? '').replaceAll('"', '');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('wiki-chat-full').getByTestId('wiki-chat-answer').last()).toContainText(
