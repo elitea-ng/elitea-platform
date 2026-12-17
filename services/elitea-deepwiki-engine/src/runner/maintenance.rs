@@ -58,6 +58,7 @@ fn rows_json(deleted: &WikiDeletion) -> Value {
         "edges": deleted.rows.edges,
         "embeddings": deleted.rows.embeddings,
         "statistics": deleted.rows.statistics,
+        "sections": deleted.rows.sections,
         // The `wikis` row itself: 1 when there was one.
         "wikis": u64::from(deleted.existed),
     })
@@ -161,6 +162,7 @@ async fn run_tool(
                     "edges": deleted.rows.edges,
                     "embeddings": deleted.rows.embeddings,
                     "statistics": deleted.rows.statistics,
+                    "sections": deleted.rows.sections,
                 },
                 // What each deleted wiki lost, in the order of `wikis`.
                 "per_wiki": deleted
@@ -173,6 +175,7 @@ async fn run_tool(
                         "edges": rows.edges,
                         "embeddings": rows.embeddings,
                         "statistics": rows.statistics,
+                        "sections": rows.sections,
                     }))
                     .collect::<Vec<_>>(),
                 "builds": deleted.builds,

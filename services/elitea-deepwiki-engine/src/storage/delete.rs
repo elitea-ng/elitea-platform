@@ -9,7 +9,7 @@
 //! # One wiki
 //!
 //! [`delete_wiki`] removes the `wikis` row and every row of `wiki_nodes`,
-//! `wiki_edges` and `wiki_bm25_*` for one
+//! `wiki_edges`, `wiki_sections` (migration 0011) and `wiki_bm25_*` for one
 //! `(project_id, wiki_id)`, in ONE transaction. The transaction first takes
 //! the publish's per-wiki advisory lock ([`PUBLISH_WIKI_LOCK`], the same
 //! object [`publish_wiki_lock_object`] names), so it queues behind a publish
@@ -110,6 +110,7 @@ impl WikiDeletion {
             + self.rows.edges
             + self.rows.embeddings
             + self.rows.statistics
+            + self.rows.sections
             + u64::from(self.existed)
     }
 
@@ -451,6 +452,7 @@ pub async fn delete_project_guarded(
                     outcome.rows.edges += deleted.rows.edges;
                     outcome.rows.embeddings += deleted.rows.embeddings;
                     outcome.rows.statistics += deleted.rows.statistics;
+                    outcome.rows.sections += deleted.rows.sections;
                     if deleted.existed {
                         outcome.wikis.push(wiki);
                         outcome.per_wiki.push(deleted.rows);

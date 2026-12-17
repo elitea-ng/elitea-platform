@@ -23,7 +23,9 @@
 //! 7. repository analysis and the structure planner, over the rows as the
 //!    index stores them (types before Phase 2's re-typing, the cluster
 //!    columns);
-//! 8. page generation, export and the worker's composition;
+//! 8. page generation, export and the worker's composition; the pages'
+//!    heading sections staged, and embedded under the build's generation
+//!    ([`crate::wiki::sections`], issue #3991);
 //! 9. the publish (one transaction), before the result line: a failure is
 //!    reported in band in `errors`, as `publishing.py` reported it, and the
 //!    build is abandoned.
@@ -566,6 +568,8 @@ impl Pipeline<'_> {
         }
         context.thinking(format!("[worker] Wiki ID for folder structure: {wiki_id}"));
         let mut result = pages.composed.result;
+        self.index_sections(&result, slot, &embeddings, round)
+            .await?;
 
         // The publish, before the result line; never for a result the
         // host could not read.
@@ -698,6 +702,66 @@ impl Pipeline<'_> {
         let outcome = outcome
             .map_err(|error| phase2_failure(&error, stop.is_requested(), embeddings.model()))?;
         Ok((graph, outcome))
+    }
+
+    /// Stage the heading sections of the pages just generated, under the
+    /// keys they are uploaded at, and their vectors (issue #3991). The
+    /// sections are what `search_wiki` and `read_wiki_page` read.
+    ///
+    /// A failed embedding is not fatal: the sections are published without
+    /// vectors and searched lexically, and the run says so. A failed
+    /// staging is (the publish that follows would fail the same way).
+    async fn index_sections(
+        &self,
+        result: &Map<String, Value>,
+        slot: &mut Option<Build>,
+        embeddings: &EmbeddingClient,
+        round: usize,
+    ) -> Result<(), EngineError> {
+        let context = self.context;
+        let (version, sections) = crate::wiki::sections::sections_of_result(result);
+        if sections.is_empty() {
+            return Ok(());
+        }
+        let staged = open_build(slot)?
+            .stage_sections(version.as_deref().unwrap_or_default(), &sections)
+            .await
+            .map_err(|e| storage_failure("staging the wiki sections", &e))?;
+        context.thinking(format!("Indexed {staged} wiki sections"));
+        if embeddings.dimension().is_none() {
+            return Ok(());
+        }
+        let stop = context.stop_signal();
+        let mut written = 0_u64;
+        for chunk in sections.chunks(round.max(1)) {
+            context.checkpoint()?;
+            let texts: Vec<String> = chunk
+                .iter()
+                .map(crate::wiki::sections::WikiSection::embedding_text)
+                .collect();
+            let vectors = match embeddings.embed_documents(&texts, &stop).await {
+                Ok(vectors) => vectors,
+                Err(error) if error == EngineError::cancelled() => return Err(error),
+                Err(error) => {
+                    tracing::warn!(%error, "embedding the wiki sections failed; they are searched lexically");
+                    context.thinking(
+                        "Embedding the wiki sections failed; wiki search is lexical for this version",
+                    );
+                    return Ok(());
+                }
+            };
+            let pairs: Vec<(String, Vec<f32>)> = chunk
+                .iter()
+                .map(crate::wiki::sections::WikiSection::id)
+                .zip(vectors)
+                .collect();
+            written += open_build(slot)?
+                .stage_section_vectors(embeddings.model(), &pairs)
+                .await
+                .map_err(|e| storage_failure("staging the wiki section vectors", &e))?;
+        }
+        context.thinking(format!("Embedded {written} wiki sections"));
+        Ok(())
     }
 
     /// Publish the build as the wiki's live index. A failure is reported in

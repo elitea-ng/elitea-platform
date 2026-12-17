@@ -120,6 +120,14 @@ pub fn params(tool: &str) -> Option<&'static [Param]> {
         optional("k", INT, ParamDefault::Int(5)),
         optional("include_neighbors", Kind::Bool, ParamDefault::Bool(true)),
     ];
+    const SEARCH_WIKI: &[Param] = &[
+        required("query", STR),
+        optional("k", INT, ParamDefault::Int(8)),
+    ];
+    const READ_WIKI_PAGE: &[Param] = &[
+        required("page_key", STR),
+        optional("section", Kind::OptStr, ParamDefault::Null),
+    ];
     const LS: &[Param] = &[required("path", STR)];
     const READ_FILE: &[Param] = &[
         required("file_path", STR),
@@ -172,6 +180,8 @@ pub fn params(tool: &str) -> Option<&'static [Param]> {
         "search_codebase" => SEARCH_CODEBASE,
         "get_symbol_relationships" => SYMBOL_RELATIONSHIPS,
         "search_graph" => SEARCH_GRAPH,
+        "search_wiki" => SEARCH_WIKI,
+        "read_wiki_page" => READ_WIKI_PAGE,
         "ls" => LS,
         "read_file" => READ_FILE,
         "write_file" => WRITE_FILE,
@@ -448,6 +458,48 @@ mod tests {
         assert_eq!(args.map(|a| a.bool("include_neighbors")), Ok(false));
         let args = check("search_symbols", json!({"query": "a", "k": 1e30}));
         assert_eq!(args.map(|a| a.int("k")), Ok(i64::MAX));
+    }
+
+    #[test]
+    fn the_wiki_tools_take_their_arguments() {
+        let args = check("search_wiki", json!({"query": "setup"}));
+        assert_eq!(args.map(|a| a.int("k")), Ok(8));
+        let args = check("search_wiki", json!({"query": "setup", "k": "3"}));
+        assert_eq!(args.map(|a| a.int("k")), Ok(3));
+        let err = |raw| check("search_wiki", raw).err().unwrap_or_default();
+        assert_eq!(
+            err(json!({"k": 2})),
+            vec![("query".to_owned(), "Field required".to_owned())]
+        );
+        assert_eq!(
+            err(json!({"query": ["a"]})),
+            vec![(
+                "query".to_owned(),
+                "Input should be a valid string".to_owned()
+            )]
+        );
+        let args = check("read_wiki_page", json!({"page_key": "w/p.md"}));
+        assert_eq!(args.map(|a| a.opt_str("section").is_none()), Ok(true));
+        let args = check(
+            "read_wiki_page",
+            json!({"page_key": "w/p.md", "section": "usage"}),
+        );
+        assert_eq!(
+            args.map(|a| a.opt_str("section").map(str::to_owned)),
+            Ok(Some("usage".to_owned()))
+        );
+        assert_eq!(
+            check("read_wiki_page", json!({"section": 4}))
+                .err()
+                .unwrap_or_default(),
+            vec![
+                ("page_key".to_owned(), "Field required".to_owned()),
+                (
+                    "section".to_owned(),
+                    "Input should be a valid string".to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]

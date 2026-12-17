@@ -30,4 +30,5 @@ pub mod retrieve;
 pub mod run;
 pub mod sanitizer;
 pub mod search;
+pub mod sections;
 pub mod spec;

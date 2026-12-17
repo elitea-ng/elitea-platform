@@ -37,7 +37,9 @@
     ],
     "query": [
       "ask",
-      "deep_research"
+      "deep_research",
+      "search_wiki",
+      "read_wiki_page"
     ],
     "wiki_query": [
       "list_wikis",

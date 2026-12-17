@@ -76,7 +76,7 @@ pub(crate) fn republished_meanwhile(key: &WikiKey) -> StorageError {
 
 /// Whether `generation` is still the wiki's active one, read outside any
 /// snapshot (the latest committed state).
-async fn still_active(pool: &PgPool, key: &WikiKey, generation: &str) -> Result<bool> {
+pub(crate) async fn still_active(pool: &PgPool, key: &WikiKey, generation: &str) -> Result<bool> {
     let active: Option<Option<String>> = sqlx::query_scalar(
         "SELECT active_generation FROM wikis WHERE project_id = $1 AND wiki_id = $2",
     )
@@ -629,6 +629,13 @@ pub(crate) struct ActiveVectors {
     pub space: Space,
 }
 
+/// A question's vector in the precision the store holds (f32), for the
+/// node search and the wiki section search alike.
+#[allow(clippy::cast_possible_truncation)] // f64 -> f32, as pgvector's float4
+pub(crate) fn stored_precision(embedding: &[f64]) -> Vec<f32> {
+    embedding.iter().map(|v| *v as f32).collect()
+}
+
 /// The wiki's [`ActiveVectors`], `None` when its last publish wrote no
 /// vector (or it has no published index).
 ///
@@ -705,8 +712,7 @@ pub(crate) async fn search_dense(
     let Some(store) = dense else {
         return Ok(Some(Vec::new()));
     };
-    #[allow(clippy::cast_possible_truncation)] // f64 -> f32, as pgvector's float4
-    let query: Vec<f32> = embedding.iter().map(|v| *v as f32).collect();
+    let query = stored_precision(embedding);
     let found = match store
         .search(key, &active.generation, &active.space, &query, k)
         .await

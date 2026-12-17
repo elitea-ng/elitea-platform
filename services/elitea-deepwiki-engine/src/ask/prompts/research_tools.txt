@@ -1,5 +1,12 @@
 # Custom Tool Guidelines
 
+## `search_wiki` / `read_wiki_page` - The Generated Wiki
+
+The repository's wiki, split into sections. Search it early for overview,
+architecture and "how does X work" questions, read the sections that matter,
+and cite each one with the marker the tool gives (`<wiki_page: page_key#slug>`).
+Confirm implementation details in the code.
+
 ## `search_codebase` - Semantic Code Search
 
 **Your primary research tool.** Returns semantically relevant code snippets.

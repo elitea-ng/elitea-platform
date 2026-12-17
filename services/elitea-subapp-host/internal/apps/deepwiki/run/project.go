@@ -47,6 +47,8 @@ const ProjectArgument = "_elitea_project_id"
 // refused without an authenticated project.
 var IndexTools = map[string]bool{
 	"generate_wiki": true, "ask": true, "deep_research": true,
+	// The wiki section tools read the index (issue #3991).
+	SearchWikiTool: true, ReadWikiPageTool: true,
 	// The index deletions (issue #1243): they delete rows, so they are
 	// refused without an authenticated project like the rest.
 	// DeleteProjectWikisTool is never a toolkit tool; the platform route
