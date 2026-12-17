@@ -110,14 +110,18 @@ test.describe('Inventory ask', () => {
       await expect(files.filter({ hasText: label })).toHaveCount(1);
     }
 
-    // Following one. It must CLOSE the drawer and open the entity on the graph
-    // tab — a citation that changed a selection behind a closed drawer, or on a
-    // tab the user cannot see, reads as having done nothing.
+    // Following one. It must open the entity on the Graph tab — a citation
+    // that changed a selection on a tab the user cannot see reads as having
+    // done nothing. On this wide viewport the panel is DOCKED beside the
+    // canvas (issue 3972), so it stays open: the conversation is kept, and the
+    // entity opens beside it in the inspector.
     await page
       .locator(`[data-testid="inventory-ask-citation"][data-entity-name="${FOLLOWED.name}"]`)
       .click();
 
-    await expect(panel).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId('inventory-workspace')).toHaveAttribute('data-tab', 'graph', { timeout: 30_000 });
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`[?&]entity=${encodeURIComponent(FOLLOWED.id)}`));
     const detail = page.getByTestId('inventory-entity-detail');
     await expect(detail).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('inventory-entity-id')).toHaveText(FOLLOWED.id);
@@ -191,5 +195,64 @@ test.describe('Inventory ask sessions', () => {
       await button.click();
       await expect(page.getByTestId('inventory-ask-session-option').filter({ hasText: first })).toHaveCount(0);
     }
+  });
+});
+
+/**
+ * Journey INV-012 (issue 3971): Ask answers with the model the user chose.
+ *
+ * The picker offers "Default (<the toolkit's model>)" first and then the
+ * project's model catalogue. The default sends no `llm_model`; any other
+ * choice sends that model's name, which elitea-main checks against the
+ * catalogue. The request body is the evidence: a picker that changed its
+ * label and sent nothing would pass any on-screen assertion.
+ */
+test.describe('Inventory ask model', () => {
+  test.use({ storageState: STORAGE_STATE.member });
+  test.describe.configure({ timeout: 120_000 });
+
+  test('INV-012: the chosen model goes with the question; the default sends none', async ({ page }) => {
+    const sent: Record<string, unknown>[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/inventory_search/investigate/invoke')) {
+        const body = request.postDataJSON() as { parameters?: Record<string, unknown> } | null;
+        sent.push(body?.parameters ?? {});
+      }
+    });
+
+    await openReadOnlyWorkspace(page);
+    await page.getByTestId('inventory-open-ask').click();
+    const picker = page.getByTestId('inventory-ask-model').getByTestId('model-selector-name');
+    await expect(picker).toContainText('Default', { timeout: 30_000 });
+
+    // The default first: no llm_model.
+    await page.getByTestId('inventory-ask-input').fill('checkout default');
+    await page.getByTestId('inventory-ask-send').click();
+    await expect(page.getByTestId('inventory-ask-answer').last()).toContainText("Answer to 'checkout default'", {
+      timeout: 90_000,
+    });
+    expect(sent[0]).not.toHaveProperty('llm_model');
+
+    // Then a catalogue model: the second row of the menu, the first after "Default".
+    await picker.click();
+    const rows = page.getByRole('menuitemradio');
+    await expect(rows.nth(1)).toBeVisible({ timeout: 30_000 });
+    const chosen = (await rows.nth(1).innerText()).trim();
+    await rows.nth(1).click();
+    await expect(picker).not.toContainText('Default');
+
+    await page.getByTestId('inventory-ask-input').fill('checkout chosen');
+    await page.getByTestId('inventory-ask-send').click();
+    await expect(page.getByTestId('inventory-ask-answer').last()).toContainText("Answer to 'checkout chosen'", {
+      timeout: 90_000,
+    });
+    expect(typeof sent[1]?.['llm_model']).toBe('string');
+    expect(String(sent[1]?.['llm_model'])).not.toBe('');
+    expect(chosen).not.toBe('');
+    // The follow-up carried the first exchange as history.
+    expect(sent[1]?.['history']).toEqual([
+      { role: 'user', content: 'checkout default' },
+      expect.objectContaining({ role: 'assistant' }),
+    ]);
   });
 });

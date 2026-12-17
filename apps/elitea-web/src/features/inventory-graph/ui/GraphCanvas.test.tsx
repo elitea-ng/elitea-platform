@@ -1,0 +1,158 @@
+/**
+ * The canvas component (#3972), with Cytoscape replaced by a fake: jsdom has
+ * no canvas, and what this component owns is the wiring — create once,
+ * destroy on unmount, draw the explored graph, lay out only when nodes were
+ * added, report node clicks, offer the keyboard zoom, and say so when the
+ * library could not load. Cytoscape is replaced at the library boundary
+ * (`lib/__mocks__/cytoscape.mock.ts`).
+ */
+import { cytoscapeDouble } from '../lib/__mocks__/cytoscape.mock';
+
+import { createRef } from 'react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { InventoryEntity } from '@/entities/inventory';
+
+import type { FakeCore } from '../__tests__/fakeCytoscape';
+import { renderWithProviders } from '../__tests__/testUtils';
+import { EMPTY_EXPLORED_GRAPH, type ExploredGraph } from '../lib/exploredGraph';
+import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas';
+
+const created = cytoscapeDouble.created;
+
+afterEach(() => {
+  cytoscapeDouble.reset();
+});
+
+function node(id: string): InventoryEntity {
+  return { id, name: id, type: 'class', layer: 'code', sourceToolkit: 'code', filePath: '' };
+}
+
+function graphOf(ids: readonly string[]): ExploredGraph {
+  return { ...EMPTY_EXPLORED_GRAPH, nodes: ids.map(node) };
+}
+
+function show(graph: ExploredGraph, overrides: Partial<React.ComponentProps<typeof GraphCanvas>> = {}) {
+  const props = {
+    graph,
+    selectedId: null,
+    layout: 'fcose' as const,
+    focus: null,
+    describedBy: 'status',
+    onSelect: vi.fn(),
+    onExpand: vi.fn(),
+    onContextMenu: vi.fn(),
+    ...overrides,
+  };
+  const view = renderWithProviders(<GraphCanvas {...props} />);
+  return { ...view, props };
+}
+
+async function ready(): Promise<FakeCore> {
+  await waitFor(() => {
+    expect(screen.getByTestId('inventory-graph-canvas')).toHaveAttribute('data-ready', 'true');
+  });
+  const core = created[0];
+  if (core === undefined) throw new Error('no instance');
+  return core;
+}
+
+describe('GraphCanvas', () => {
+  it('is a labelled, focusable region described by the status line', () => {
+    show(EMPTY_EXPLORED_GRAPH);
+    const canvas = screen.getByTestId('inventory-graph-canvas');
+    expect(canvas).toHaveAttribute('role', 'application');
+    expect(canvas).toHaveAttribute('tabindex', '0');
+    expect(canvas).toHaveAccessibleName('Knowledge graph canvas');
+    expect(canvas).toHaveAttribute('aria-describedby', 'status');
+  });
+
+  it('draws the graph, lays it out, and clears the overlay when the layout settles', async () => {
+    show(graphOf(['a', 'b']));
+    const core = await ready();
+    expect([...core.elementsById.keys()].sort()).toEqual(['a', 'b']);
+    expect(core.layouts[0]?.options).toMatchObject({ name: 'fcose', randomize: true });
+    expect(await screen.findByTestId('inventory-graph-laying-out')).toHaveTextContent('Calculating layout');
+    act(() => {
+      core.layouts[0]?.settle();
+    });
+    expect(screen.queryByTestId('inventory-graph-laying-out')).not.toBeInTheDocument();
+  });
+
+  it('lays out again only when nodes were added, keeping positions', async () => {
+    const view = show(graphOf(['a']));
+    const core = await ready();
+    act(() => {
+      core.layouts[0]?.settle();
+    });
+    view.rerender(<GraphCanvas {...view.props} graph={graphOf(['a'])} selectedId="a" />);
+    expect(core.layouts).toHaveLength(1);
+    view.rerender(<GraphCanvas {...view.props} graph={graphOf(['a', 'b'])} />);
+    expect(core.layouts).toHaveLength(2);
+    expect(core.layouts[1]?.options).toMatchObject({ randomize: false });
+  });
+
+  it('reports a tapped node, a tapped background, a double tap and a context menu', async () => {
+    const { props } = show(graphOf(['a']));
+    const core = await ready();
+    core.emit('tap', 'a');
+    expect(props.onSelect).toHaveBeenLastCalledWith('a');
+    core.emit('tap', null);
+    expect(props.onSelect).toHaveBeenLastCalledWith(null);
+    core.emit('dbltap', 'a');
+    expect(props.onExpand).toHaveBeenCalledWith('a');
+    core.emit('cxttap', 'a', { x: 5, y: 6 });
+    expect(props.onContextMenu).toHaveBeenCalledWith('a', 5, 6);
+  });
+
+  it('mirrors the selection onto the instance', async () => {
+    const view = show(graphOf(['a', 'b']));
+    const core = await ready();
+    view.rerender(<GraphCanvas {...view.props} selectedId="b" />);
+    expect(core.elementsById.get('b')?.selectedFlag).toBe(true);
+    expect(core.elementsById.get('a')?.selectedFlag).toBe(false);
+  });
+
+  it('zooms and fits from the keyboard', async () => {
+    show(graphOf(['a']));
+    const core = await ready();
+    const canvas = screen.getByTestId('inventory-graph-canvas');
+    fireEvent.keyDown(canvas, { key: '+' });
+    expect(core.zoomLevel).toBeGreaterThan(1);
+    fireEvent.keyDown(canvas, { key: '-' });
+    fireEvent.keyDown(canvas, { key: '-' });
+    expect(core.zoomLevel).toBeLessThan(1);
+    fireEvent.keyDown(canvas, { key: '0' });
+    expect(core.fits).toBe(1);
+  });
+
+  it('offers fit, zoom, centre and export through its handle', async () => {
+    const ref = createRef<GraphCanvasHandle>();
+    show(graphOf(['a']), { ref });
+    const core = await ready();
+    act(() => {
+      ref.current?.fit();
+      ref.current?.zoomIn();
+      ref.current?.center('a');
+      ref.current?.center('missing');
+    });
+    expect(core.fits).toBe(1);
+    expect(core.zoomLevel).toBeGreaterThan(1);
+    expect(core.animations.length + core.centred.length).toBe(1);
+    expect(ref.current?.exportPng()).toBeInstanceOf(Blob);
+  });
+
+  it('destroys the instance on unmount', async () => {
+    const view = show(graphOf(['a']));
+    const core = await ready();
+    view.unmount();
+    expect(core.destroyed).toBe(true);
+  });
+
+  it('says the canvas could not load instead of an empty box', async () => {
+    cytoscapeDouble.failCreate = true;
+    show(graphOf(['a']));
+    expect(await screen.findByTestId('inventory-graph-canvas-failed')).toHaveTextContent(/could not be loaded/);
+  });
+});

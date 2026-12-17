@@ -1,70 +1,37 @@
 /**
- * The four controls that narrow the entity list: a search box and three
- * facets.
+ * The three facets that narrow the entity list: type, layer and source.
  *
- * THE SEARCH BOX SUBMITS, it does not filter as you type. Every keystroke here
- * would be an INVOCATION on the provider — an engine call, not a cached GET —
- * so a typed word is eight runs of the graph matcher. The legacy screen
- * submitted too, for the same reason.
+ * THE SEARCH BOX IS THE WORKSPACE'S, not this row's (#3972). One query seeds
+ * the graph canvas and narrows this list, so it lives in the header both
+ * tabs share; a second box here would hold a second, different query.
+ *
+ * Each option shows the count `get_stats` reports for it (#3971), so a user
+ * sees how large a narrowing is before choosing it.
  */
-import { useState } from 'react';
-
 import Box from '@mui/material/Box';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
+import type { SxProps, Theme } from '@mui/material/styles';
 
+import type { InventoryCount } from '@/entities/inventory';
 import { t } from '@/shared/i18n';
-import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { GraphFilter } from '../model/useGraphBrowser';
 
-const rowSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 } as const;
-const facetSx = { minWidth: '10rem' } as const;
+const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1 };
+const facetSx: SxProps<Theme> = (theme) => ({ minWidth: theme.spacing(20) });
 
 export interface GraphFiltersProps {
   readonly filter: GraphFilter;
-  readonly types: readonly string[];
-  readonly layers: readonly string[];
+  readonly types: readonly InventoryCount[];
+  readonly layers: readonly InventoryCount[];
   readonly sources: readonly string[];
   readonly onChange: (filter: GraphFilter) => void;
 }
 
-export function GraphFilters({
-  filter,
-  types,
-  layers,
-  sources,
-  onChange,
-}: GraphFiltersProps): React.JSX.Element {
-  // The typed text is LOCAL until it is submitted. Holding it in the shared
-  // filter would make every keystroke a new query key and a new invocation.
-  const [draft, setDraft] = useState(filter.query);
-
+export function GraphFilters({ filter, types, layers, sources, onChange }: GraphFiltersProps): React.JSX.Element {
   return (
-    <Box
-      component="form"
-      sx={rowSx}
-      data-testid="inventory-graph-filters"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onChange({ ...filter, query: draft.trim() });
-      }}
-    >
-      <TextField
-        size="small"
-        value={draft}
-        // On the INPUT — see InventoryAskPanel for why a test id on TextField
-        // itself names the root <div> and not something a caller can type in.
-        slotProps={{ htmlInput: { 'data-testid': 'inventory-search-input' } }}
-        label={t('inventory.graph.search', 'Search entities')}
-        onChange={(event) => {
-          setDraft(event.target.value);
-        }}
-      />
-      <BaseBtn variant="secondary" size="small" type="submit" data-testid="inventory-search-submit">
-        {t('inventory.graph.searchAction', 'Search')}
-      </BaseBtn>
-
+    <Box sx={rowSx} data-testid="inventory-graph-filters">
       <Facet
         testId="inventory-filter-type"
         label={t('inventory.graph.type', 'Type')}
@@ -90,7 +57,7 @@ export function GraphFilters({
         label={t('inventory.graph.source', 'Source')}
         anyLabel={t('inventory.graph.anySource', 'Any source')}
         value={filter.sourceToolkit}
-        options={sources}
+        options={sources.map((name) => ({ name, count: null }))}
         onChange={(value) => {
           onChange({ ...filter, sourceToolkit: value });
         }}
@@ -99,12 +66,17 @@ export function GraphFilters({
   );
 }
 
+interface FacetOption {
+  readonly name: string;
+  readonly count: number | null;
+}
+
 interface FacetProps {
   readonly testId: string;
   readonly label: string;
   readonly anyLabel: string;
   readonly value: string;
-  readonly options: readonly string[];
+  readonly options: readonly FacetOption[];
   readonly onChange: (value: string) => void;
 }
 
@@ -114,6 +86,10 @@ interface FacetProps {
  * It renders even with no options, and that is deliberate: an empty select
  * says "this graph holds no layers", while a control that disappears says
  * nothing at all and leaves the user wondering where the filter went.
+ *
+ * The option's ACCESSIBLE NAME is the value alone; the count is beside it in
+ * the visible label. A count inside the name would make "class" a different
+ * option every time the graph grew.
  */
 function Facet({ testId, label, anyLabel, value, options, onChange }: FacetProps): React.JSX.Element {
   return (
@@ -130,8 +106,13 @@ function Facet({ testId, label, anyLabel, value, options, onChange }: FacetProps
     >
       <MenuItem value="">{anyLabel}</MenuItem>
       {options.map((option) => (
-        <MenuItem key={option} value={option}>
-          {option}
+        <MenuItem key={option.name} value={option.name} aria-label={option.name}>
+          {option.count === null
+            ? option.name
+            : t('inventory.graph.facetCount', '{{name}} ({{amount}})', {
+                name: option.name,
+                amount: option.count.toLocaleString(),
+              })}
         </MenuItem>
       ))}
     </TextField>

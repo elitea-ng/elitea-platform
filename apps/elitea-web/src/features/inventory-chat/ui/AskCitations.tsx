@@ -20,7 +20,7 @@ import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
 
-import type { AskCitation } from '../model/useInventoryAsk';
+import type { AskCitation } from '../model/askDocument';
 
 const rowSx = { display: 'flex', flexWrap: 'wrap', gap: 1 } as const;
 const chipSx = { maxWidth: '100%' } as const;

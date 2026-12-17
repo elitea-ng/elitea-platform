@@ -8,12 +8,15 @@
  */
 export {
   EMPTY_GRAPH_FILTER,
+  GRAPH_PAGE_SIZES,
   useGraphBrowser,
   type GraphBrowserView,
   type GraphFilter,
+  type GraphPaging,
+  type GraphSort,
 } from './model/useGraphBrowser';
 export { useGraphFacets, type GraphFacets } from './model/useGraphFacets';
 export { useEntityDetail, type EntityDetailView } from './model/useEntityDetail';
 export { GraphFilters } from './ui/GraphFilters';
-export { EntityList } from './ui/EntityList';
+export { EntityList, type EntityRowActions } from './ui/EntityList';
 export { EntityDetail } from './ui/EntityDetail';

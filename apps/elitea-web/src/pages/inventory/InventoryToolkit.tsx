@@ -15,26 +15,43 @@
  * toolkit is what both routes need done before anything can be rendered, and
  * it uses the entity's own hook rather than an ad-hoc request, which is the
  * sanctioned shape.
+ *
+ * IT COMPOSES THE ASK MODEL PICKER (#3971). The workspace may not import
+ * another widget (`.dependency-cruiser.cjs`), and the picker is the
+ * model-selector widget's; the page builds it and hands it down as a slot,
+ * with the chosen model beside it.
  */
 import Box from '@mui/material/Box';
 
-import { useInventoryToolkit } from '@/entities/inventory';
+import { inventoryConfig, useInventoryToolkit } from '@/entities/inventory';
 import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
-import { InventoryWorkspace } from '@/widgets/inventory';
+import { InventoryWorkspace, type InventoryWorkspaceProps } from '@/widgets/inventory';
+import { ComposerModelPicker } from '@/widgets/llm-model-selector';
 
 import { RoutePending } from '@/routes/-ui/RouteStatus';
+
+import { useAskModelChoice } from './useAskModelChoice';
 
 export interface InventoryToolkitProps {
   readonly projectId: string;
   readonly toolkitId: string;
+  /** The URL's view keys, from the route (`useInventoryRouteView`). */
+  readonly search?: InventoryWorkspaceProps['search'];
+  readonly onSearchChange?: InventoryWorkspaceProps['onSearchChange'];
 }
+
+const NO_SEARCH: InventoryWorkspaceProps['search'] = {};
+const IGNORE_SEARCH: InventoryWorkspaceProps['onSearchChange'] = () => {};
 
 export function InventoryToolkit({
   projectId,
   toolkitId,
+  search = NO_SEARCH,
+  onSearchChange = IGNORE_SEARCH,
 }: InventoryToolkitProps): React.JSX.Element {
   const query = useInventoryToolkit(projectId, toolkitId);
+  const model = useAskModelChoice(projectId, toolkitId, inventoryConfig.llmModel(query.data?.settings ?? {}));
 
   if (query.isPending) return <RoutePending />;
 
@@ -65,6 +82,12 @@ export function InventoryToolkit({
       // resource: sending only the settings would clear every other field the
       // toolkit carries.
       toolkit={query.data.toolkit}
+      search={search}
+      onSearchChange={onSearchChange}
+      askModel={model.value}
+      askModelPicker={
+        <ComposerModelPicker models={model.models} selectedModel={model.selected} onSelectModel={model.onSelect} />
+      }
     />
   );
 }

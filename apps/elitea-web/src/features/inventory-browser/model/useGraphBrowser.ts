@@ -22,7 +22,7 @@
  * as the whole graph — which reads as "there are three classes" on a graph with
  * three hundred.
  */
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   INVENTORY_FAMILY,
@@ -32,31 +32,35 @@ import {
   type InventoryTarget,
 } from '@/entities/inventory';
 
-/** How the list is narrowed. Every field is optional; an empty filter lists everything. */
+/** The orders the engine sorts a list by; '' keeps the tool's own order. */
+export type GraphSort = '' | 'name' | 'type' | 'degree' | 'score';
+
+/** How the list is narrowed and ordered. Every field is optional; an empty filter lists everything. */
 export interface GraphFilter {
   readonly query: string;
   readonly entityType: string;
   readonly layer: string;
   readonly sourceToolkit: string;
+  readonly sort: GraphSort;
 }
 
-/** The empty filter: everything the graph holds, up to the page size. */
+/** Which page of the filtered list: 1-based, and its size. */
+export interface GraphPaging {
+  readonly page: number;
+  readonly size: number;
+}
+
+/** The empty filter: everything the graph holds, in the tool's own order. */
 export const EMPTY_GRAPH_FILTER: GraphFilter = {
   query: '',
   entityType: '',
   layer: '',
   sourceToolkit: '',
+  sort: '',
 };
 
-/**
- * How many rows one read asks for.
- *
- * The provider's own default is small and the screen is a browser, not a
- * preview. It is a CAP and not a page: the read tools take `top_k`/`limit` and
- * no cursor, so there is no second page to ask for — a graph larger than this
- * is narrowed with the filters, which is what they are for.
- */
-const GRAPH_PAGE_SIZE = 200;
+/** The page sizes the list offers; the first is the default. */
+export const GRAPH_PAGE_SIZES: readonly number[] = [25, 50, 100];
 
 /**
  * `search_graph` in JSON mode answers the WHOLE edge set of the graph beside
@@ -68,83 +72,119 @@ const GRAPH_PAGE_SIZE = 200;
  */
 const LIST_EDGES = { show_all_edges: false } as const;
 
+/** The paging arguments one read carries: `offset`, and `sort` only when set. */
+function pagingParams(filter: GraphFilter, paging: GraphPaging): Record<string, unknown> {
+  return {
+    offset: Math.max(0, (paging.page - 1) * paging.size),
+    ...(filter.sort === '' ? {} : { sort: filter.sort }),
+  };
+}
+
+/** `source_toolkit` only when set: an empty string invites a reader to believe it clears a configured one. */
+function sourceParam(filter: GraphFilter): Record<string, unknown> {
+  return filter.sourceToolkit === '' ? {} : { source_toolkit: filter.sourceToolkit };
+}
+
 /** Which tool answers this filter, and with which arguments. */
-export function toolForFilter(filter: GraphFilter): { readonly tool: string; readonly params: Record<string, unknown> } {
+export function toolForFilter(
+  filter: GraphFilter,
+  paging: GraphPaging,
+): { readonly tool: string; readonly params: Record<string, unknown> } {
+  const page = pagingParams(filter, paging);
   if (filter.query.trim() !== '') {
     return {
       tool: 'search_graph',
       params: {
         query: filter.query.trim(),
-        top_k: GRAPH_PAGE_SIZE,
+        top_k: paging.size,
+        ...page,
         ...LIST_EDGES,
-        // Sent only when set: the provider's merge takes a tool argument over
-        // a configured one only when it is truthy, and an empty string here
-        // reads as "no filter" on both sides — but sending it invites a reader
-        // to believe it clears a configured value.
         ...(filter.entityType === '' ? {} : { entity_type: filter.entityType }),
         ...(filter.layer === '' ? {} : { layer: filter.layer }),
-        ...(filter.sourceToolkit === '' ? {} : { source_toolkit: filter.sourceToolkit }),
+        ...sourceParam(filter),
       },
     };
   }
   if (filter.entityType !== '') {
     return {
       tool: 'list_entities_by_type',
-      params: {
-        entity_type: filter.entityType,
-        limit: GRAPH_PAGE_SIZE,
-        ...(filter.sourceToolkit === '' ? {} : { source_toolkit: filter.sourceToolkit }),
-      },
+      params: { entity_type: filter.entityType, limit: paging.size, ...page, ...sourceParam(filter) },
     };
   }
   if (filter.layer !== '') {
     return {
       tool: 'list_entities_by_layer',
-      params: {
-        layer: filter.layer,
-        limit: GRAPH_PAGE_SIZE,
-        ...(filter.sourceToolkit === '' ? {} : { source_toolkit: filter.sourceToolkit }),
-      },
+      params: { layer: filter.layer, limit: paging.size, ...page, ...sourceParam(filter) },
     };
   }
   if (filter.sourceToolkit !== '') {
     return {
       tool: 'list_entities_by_source',
-      params: { source_toolkit: filter.sourceToolkit, limit: GRAPH_PAGE_SIZE },
+      params: { source_toolkit: filter.sourceToolkit, limit: paging.size, ...page },
     };
   }
   // The empty query is the provider's own "everything": its matcher treats it
   // as matching every entity. A screen that refused to read without a filter
   // would open on nothing and give the user no way to see what is there.
-  return { tool: 'search_graph', params: { query: '', top_k: GRAPH_PAGE_SIZE, ...LIST_EDGES } };
+  return { tool: 'search_graph', params: { query: '', top_k: paging.size, ...page, ...LIST_EDGES } };
 }
 
 /** What the entity list renders. */
 export interface GraphBrowserView {
   readonly entities: readonly InventoryEntity[];
+  /** The matches before the page was cut, or null when the engine did not say. */
+  readonly total: number | null;
   readonly isPending: boolean;
   readonly error: string | null;
   /** Which tool answered — shown so a reader can tell a search from a listing. */
   readonly tool: string;
+  /** The graph changed since this filter's first page was read (#3971). */
+  readonly revisionChanged: boolean;
+  /** Forget the revision this filter started from: the caller re-reads from page 1. */
+  readonly acknowledgeRevision: () => void;
+}
+
+/** The revision a filter's pages started from. */
+interface RevisionBaseline {
+  readonly key: string;
+  readonly revision: number;
 }
 
 export function useGraphBrowser(
   target: InventoryTarget,
   filter: GraphFilter,
+  paging: GraphPaging,
   options: { readonly enabled?: boolean } = {},
 ): GraphBrowserView {
-  const { tool, params } = useMemo(() => toolForFilter(filter), [filter]);
+  const { tool, params } = useMemo(() => toolForFilter(filter, paging), [filter, paging]);
   const query = useInventoryTool(target, INVENTORY_FAMILY, tool, params, {
     enabled: options.enabled ?? true,
   });
-  const entities = useMemo(
-    () => inventoryDocuments.entities(query.data?.document),
-    [query.data],
-  );
+  const document = query.data?.document;
+  const entities = useMemo(() => inventoryDocuments.entities(document), [document]);
+  const page = inventoryDocuments.page(document);
+
+  // The baseline is per FILTER, not per page: moving to page 2 must compare
+  // against page 1's revision, and a new filter starts a new baseline.
+  const filterKey = JSON.stringify(filter);
+  const [baseline, setBaseline] = useState<RevisionBaseline | null>(null);
+  useEffect(() => {
+    if (page.revision === null) return;
+    if (baseline === null || baseline.key !== filterKey) setBaseline({ key: filterKey, revision: page.revision });
+  }, [page.revision, filterKey, baseline]);
+  const revisionChanged =
+    baseline !== null && baseline.key === filterKey && page.revision !== null && page.revision !== baseline.revision;
+  const acknowledgeRevision = useCallback(() => {
+    setBaseline(null);
+  }, []);
+
   return {
     entities,
+    total: page.total,
     isPending: query.isPending && query.fetchStatus !== 'idle',
     error: query.error instanceof Error ? query.error.message : null,
     tool,
+    revisionChanged,
+    acknowledgeRevision,
   };
 }

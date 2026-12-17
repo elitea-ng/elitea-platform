@@ -16,7 +16,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import type { ChatSessionSummary } from '@/shared/ui/ChatSessionsMenu';
 
-import { type AskCitation, type AskTurn, citedSources } from '../model/useInventoryAsk';
+import { type AskCitation, type AskTurn, citedSources, entityIdsField } from '../model/askDocument';
 
 /** The conversation `source` the facade files an Ask conversation under. */
 const ASK_SOURCE = 'inventory';
@@ -120,6 +120,8 @@ function turnsFromGroups(groups: readonly MessageGroupWire[]): readonly AskTurn[
         ...last,
         answer: textOf(group),
         citations: storedCitations(group.meta?.result),
+        // The stored `entities` too, so a resumed answer can be shown in the graph (#3972).
+        ...entityIdsField(isRecord(group.meta?.result) ? group.meta.result : undefined),
         // Set only when the server said so: absence is not a claim.
         ...(group.meta?.is_error === true ? { failed: true } : {}),
       };

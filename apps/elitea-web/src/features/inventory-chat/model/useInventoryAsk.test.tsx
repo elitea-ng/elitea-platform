@@ -12,6 +12,11 @@
  * the SPI envelope, so an unpeeled one is a wall of escaped JSON where the
  * answer belongs. And the CITATIONS are what make the answer checkable — losing
  * them leaves the reader nothing to verify it against.
+ *
+ * EVERY TEST ENDS AT A TERMINAL STATE, or after unmounting (issue 4001): a
+ * test that ended mid-poll let the poll fire after teardown against a closed
+ * client, the cause of a 1-in-4 flake. The hook itself sends nothing once
+ * unmounted, and the unmount tests below hold that.
  */
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -84,6 +89,33 @@ const ANSWER = {
   total_tokens: 160,
 };
 
+/**
+ * Let a running question reach a terminal state before the test ends (issue
+ * 4001): a poll still ticking after the API client is reset fires against a
+ * closed client. The engine answers, and the hook stops polling.
+ */
+async function settle(result: { readonly current: { readonly pendingQuestion: string | null } }): Promise<void> {
+  servePoll(answered(ANSWER));
+  await waitFor(() => {
+    expect(result.current.pendingQuestion).toBeNull();
+  });
+}
+
+/** Every request the mock server sees, counted from now. */
+function countRequests(): { readonly count: () => number; readonly stop: () => void } {
+  let count = 0;
+  const listener = () => {
+    count += 1;
+  };
+  server.events.on('request:start', listener);
+  return {
+    count: () => count,
+    stop: () => {
+      server.events.removeListener('request:start', listener);
+    },
+  };
+}
+
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
 });
@@ -110,6 +142,7 @@ describe('useInventoryAsk', () => {
       question: 'What places orders?',
       output_format: 'json',
     });
+    await settle(result);
   });
 
   it('records the answer and the citations it came from', async () => {
@@ -249,6 +282,7 @@ describe('useInventoryAsk', () => {
     });
     expect(result.current.pendingQuestion).toBe('first');
     expect(invokes).toHaveLength(1);
+    await settle(result);
   });
 
   it('cancels the run the user stopped, addressing the search family', async () => {
@@ -275,6 +309,11 @@ describe('useInventoryAsk', () => {
     });
     await waitFor(() => {
       expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+    });
+    // The engine reports the run stopped; the test ends on that, not mid-poll.
+    servePoll({ status: 'Stopped' });
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBeNull();
     });
   });
 
@@ -468,6 +507,68 @@ describe('useInventoryAsk', () => {
 
       const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
       await expect(result.current.resolveEntity('npm install')).resolves.toBeNull();
+    });
+  });
+
+  describe('after unmount (issue 4001)', () => {
+    it('sends no further poll once the screen is gone', async () => {
+      serveInvoke();
+      let polls = 0;
+      server.use(
+        http.get(INVOCATION_ROUTE, () => {
+          polls += 1;
+          return HttpResponse.json({ status: 'InProgress' });
+        }),
+      );
+      const { result, unmount } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      act(() => {
+        result.current.ask('What places orders?');
+      });
+      await waitFor(() => {
+        expect(polls).toBeGreaterThan(0);
+      });
+      const requests = countRequests();
+      unmount();
+      // Longer than one poll interval (1 s): a live timer would have fired.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      requests.stop();
+      expect(requests.count()).toBe(0);
+    });
+
+    it('sends nothing when the invoke answers after unmount, even with Stop pressed', async () => {
+      // Fails on the hook before issue 4001: the late invoke answer sent the
+      // pending Stop as a DELETE, after the screen had gone.
+      let release: () => void = () => undefined;
+      const invoked = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let answered = false;
+      server.use(
+        http.post(INVOKE_ROUTE, async () => {
+          await invoked;
+          answered = true;
+          return HttpResponse.json({ invocation_id: 'inv-1', status: 'Started' });
+        }),
+        http.get(INVOCATION_ROUTE, () => HttpResponse.json({ status: 'InProgress' })),
+        http.delete(INVOCATION_ROUTE, () => new HttpResponse(null, { status: 204 })),
+      );
+      const { result, unmount } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      act(() => {
+        result.current.ask('What places orders?');
+      });
+      act(() => {
+        result.current.stop();
+      });
+      const requests = countRequests();
+      unmount();
+      release();
+      await waitFor(() => {
+        expect(answered).toBe(true);
+      });
+      // Let the answered invoke's handlers run; any request they made would be counted.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      requests.stop();
+      expect(requests.count()).toBe(0);
     });
   });
 });

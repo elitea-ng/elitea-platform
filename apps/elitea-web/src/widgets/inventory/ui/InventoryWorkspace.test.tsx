@@ -16,7 +16,20 @@
  *   4. a citation clicked in the ask drawer closes the drawer, switches to the
  *      Graph tab and opens the entity — three things, of which any two can
  *      work while the third does nothing visible.
+ *
+ * THE VIEW IS IN THE URL (issues 3971, 3972). The router is the page's, so
+ * these tests stand a `Host` in for it: it holds the search and applies each
+ * patch the workspace writes, as the route does. The workspace opens on
+ * Graph when `get_stats` counts entities, and on Sources when it counts none
+ * — so the Sources tests name `tab=sources`, as a link to that tab does.
+ *
+ * Cytoscape draws on a canvas jsdom does not have; its module is stubbed to
+ * fail to load, and the Graph tab shows its "could not be loaded" notice.
+ * The canvas itself is tested in `features/inventory-graph`.
  */
+import './__mocks__/noCanvas.mock';
+
+import { useState } from 'react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -27,7 +40,10 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { renderWithProviders } from '../__tests__/testUtils';
+import type { InventorySearch, InventorySearchPatch } from '../lib/inventoryView';
 import { InventoryWorkspace } from './InventoryWorkspace';
+
+
 
 const BASE = 'http://elitea.test/api/v2';
 const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
@@ -132,13 +148,54 @@ function serveInventory(
 
 const TOOLKIT = { id: 42, name: 'E2E Inventory', type: 'inventory' };
 
+/** The URL as the route would hold it; `latest` is read by the URL tests. */
+const url: { latest: InventorySearch } = { latest: {} };
+
+/** Stands in for the route: holds the search, applies each patch. */
+function Host({
+  toolkit,
+  settings,
+  initial,
+  askModel,
+}: {
+  readonly toolkit: Readonly<Record<string, unknown>>;
+  readonly settings: InventorySettings;
+  readonly initial: InventorySearch;
+  readonly askModel: string;
+}) {
+  const [search, setSearch] = useState<InventorySearch>(initial);
+  url.latest = search;
+  return (
+    <InventoryWorkspace
+      projectId="7"
+      toolkitId="42"
+      name="E2E Inventory"
+      settings={settings}
+      toolkit={toolkit}
+      search={search}
+      askModel={askModel}
+      onSearchChange={(patch: InventorySearchPatch) => {
+        setSearch((current) => {
+          const next: Record<string, string> = { ...current };
+          for (const [key, value] of Object.entries(patch)) {
+            if (value === undefined) continue;
+            if (value === '') Reflect.deleteProperty(next, key);
+            else next[key] = value;
+          }
+          return next;
+        });
+      }}
+    />
+  );
+}
+
 function renderWorkspace(
   toolkit: Readonly<Record<string, unknown>> = TOOLKIT,
   settings: InventorySettings = SETTINGS,
+  initial: InventorySearch = { tab: 'sources' },
+  askModel = '',
 ) {
-  return renderWithProviders(
-    <InventoryWorkspace projectId="7" toolkitId="42" name="E2E Inventory" settings={settings} toolkit={toolkit} />,
-  );
+  return renderWithProviders(<Host toolkit={toolkit} settings={settings} initial={initial} askModel={askModel} />);
 }
 
 beforeEach(() => {
@@ -294,7 +351,7 @@ describe('InventoryWorkspace', () => {
     renderWorkspace();
     await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
 
-    await userEvent.click(screen.getByTestId('inventory-tab-graph'));
+    await userEvent.click(screen.getByTestId('inventory-tab-entities'));
     const entity = await screen.findByTestId('inventory-entity-row', undefined, { timeout: 10_000 });
     await userEvent.click(entity);
 
@@ -326,6 +383,11 @@ describe('InventoryWorkspace', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('inventory-ask-input')).toBeNull();
     });
+    expect(screen.getByTestId('inventory-workspace')).toHaveAttribute('data-tab', 'graph');
+    // The graph is seeded on the cited entity, and it is the selection.
+    expect(url.latest).toMatchObject({ tab: 'graph', seed: ENTITY.id, entity: ENTITY.id });
+    // Below the wide layout the inspector is a drawer: its Details tab shows the entity.
+    await userEvent.click(screen.getByTestId('inventory-graph-open-inspector'));
     const detail = await screen.findByTestId('inventory-entity-detail', undefined, { timeout: 10_000 });
     expect(detail).toHaveTextContent('CheckoutService');
     // The cited NAME is resolved first, then the entity opens by its ID — the
@@ -500,10 +562,7 @@ describe('InventoryWorkspace', () => {
 
   it('narrows the entity list through the provider when a query is submitted', async () => {
     const invoked = serveInventory();
-    renderWorkspace();
-    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
-
-    await userEvent.click(screen.getByTestId('inventory-tab-graph'));
+    renderWorkspace(TOOLKIT, SETTINGS, { tab: 'entities' });
     await screen.findByTestId('inventory-entity-row', undefined, { timeout: 10_000 });
 
     invoked.length = 0;
@@ -515,5 +574,71 @@ describe('InventoryWorkspace', () => {
     await waitFor(() => {
       expect(invoked).toContain('search_graph');
     });
+    expect(url.latest).toMatchObject({ tab: 'entities', q: 'checkout' });
+  });
+
+  describe('the opening tab (issue 3972)', () => {
+    it('opens on Graph when the graph holds entities', async () => {
+      serveInventory();
+      renderWorkspace(TOOLKIT, SETTINGS, {});
+      await waitFor(() => {
+        expect(screen.getByTestId('inventory-workspace')).toHaveAttribute('data-tab', 'graph');
+      });
+      expect(screen.getByTestId('inventory-tab-graph')).toHaveAttribute('aria-selected', 'true');
+      // No canvas in jsdom: the tab says so rather than showing an empty box.
+      expect(await screen.findByTestId('inventory-graph-canvas-failed', undefined, { timeout: 10_000 })).toBeVisible();
+    });
+
+    it('opens on Sources when the graph is empty', async () => {
+      serveInventory({ get_stats: { node_count: 0, edge_count: 0, entities_by_type: {}, entities_by_layer: {} } });
+      renderWorkspace(TOOLKIT, SETTINGS, {});
+      expect(await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 })).toBeVisible();
+      expect(screen.getByTestId('inventory-workspace')).toHaveAttribute('data-tab', 'sources');
+    });
+
+    it('opens on the tab the URL names, over the graph size', async () => {
+      serveInventory();
+      renderWorkspace(TOOLKIT, SETTINGS, { tab: 'stats' });
+      expect(await screen.findByTestId('inventory-stat-entities', undefined, { timeout: 10_000 })).toHaveTextContent('6');
+    });
+  });
+
+  describe('the paged list in the URL (issue 3971)', () => {
+    it('reads the page the URL names, and writes the next one', async () => {
+      const bodies: Array<Record<string, unknown>> = [];
+      serveInventory({ search_graph: { query: '', results: [ENTITY], total: 120, offset: 50, limit: 50 } }, bodies);
+      renderWorkspace(TOOLKIT, SETTINGS, { tab: 'entities', page: '2', size: '50' });
+
+      const pager = await screen.findByTestId('inventory-entity-pagination', undefined, { timeout: 10_000 });
+      expect(pager).toHaveTextContent('51–100 of 120');
+      expect(bodies.find((body) => body['tool'] === 'search_graph')).toMatchObject({ top_k: 50, offset: 50 });
+
+      await userEvent.click(within(pager).getByRole('button', { name: 'Next page' }));
+      expect(url.latest).toMatchObject({ page: '3', size: '50' });
+    });
+
+    it('returns to page 1 when a facet changes', async () => {
+      serveInventory();
+      renderWorkspace(TOOLKIT, SETTINGS, { tab: 'entities', page: '4' });
+      await screen.findByTestId('inventory-entity-row', undefined, { timeout: 10_000 });
+      const combobox = screen.getByTestId('inventory-filter-type').parentElement?.querySelector('[role="combobox"]');
+      await userEvent.click(combobox as HTMLElement);
+      await userEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'class' }));
+      expect(url.latest).toMatchObject({ tab: 'entities', type: 'class' });
+      expect(url.latest).not.toHaveProperty('page');
+    });
+  });
+
+  it('asks with the model the page chose (issue 3971)', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory({}, bodies);
+    renderWorkspace(TOOLKIT, SETTINGS, { tab: 'sources' }, 'gpt-4.1-mini');
+    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-open-ask'));
+    await userEvent.type(await screen.findByTestId('inventory-ask-input'), 'What places orders?');
+    await userEvent.click(screen.getByTestId('inventory-ask-send'));
+    await screen.findAllByTestId('inventory-ask-citation', undefined, { timeout: 15_000 });
+    expect(bodies.find((body) => body['tool'] === 'investigate')).toMatchObject({ llm_model: 'gpt-4.1-mini' });
   });
 });

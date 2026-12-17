@@ -1,6 +1,8 @@
 /**
- * Journey INV-004/005/006: the graph tab lists what the provider holds,
- * narrows it, and walks from one entity to the next.
+ * Journey INV-004/005/006: the Entities tab lists what the provider holds,
+ * narrows it, and walks from one entity to the next. (Until issue 3972 the
+ * list was the Graph tab; the Graph tab is now the canvas, covered by
+ * `inventory.canvas.spec.ts`.)
  *
  * ## What this stack can and cannot prove
  *
@@ -50,9 +52,9 @@ test.describe('Inventory graph', () => {
   // provider. See the route spec's note.
   test.describe.configure({ timeout: 120_000 });
 
-  test('INV-004: the Graph tab lists the entities the provider holds', async ({ page }) => {
+  test('INV-004: the Entities tab lists the entities the provider holds', async ({ page }) => {
     await openReadOnlyWorkspace(page);
-    await openTab(page, 'graph');
+    await openTab(page, 'entities');
 
     const list = page.getByTestId('inventory-entity-list');
     await expect(list).toBeVisible({ timeout: 60_000 });
@@ -79,7 +81,7 @@ test.describe('Inventory graph', () => {
     page,
   }) => {
     await openReadOnlyWorkspace(page);
-    await openTab(page, 'graph');
+    await openTab(page, 'entities');
     await expect(page.getByTestId('inventory-graph-filters')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('inventory-entity-row')).toHaveCount(GRAPH.entityCount, {
       timeout: 60_000,
@@ -110,7 +112,7 @@ test.describe('Inventory graph', () => {
     page,
   }) => {
     await openReadOnlyWorkspace(page);
-    await openTab(page, 'graph');
+    await openTab(page, 'entities');
     await expect(entityRow(page, GRAPH.hub.id)).toBeVisible({ timeout: 60_000 });
 
     // Before the click the pane says nothing has been chosen — which is a
