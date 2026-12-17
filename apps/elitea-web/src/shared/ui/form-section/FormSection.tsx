@@ -4,14 +4,14 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 /** The heading levels a section can take: `h2` under a page title, deeper when the section sits under another heading. */
-type FormSectionHeadingLevel = 2 | 3 | 4;
+export type FormSectionHeadingLevel = 2 | 3 | 4;
 
 const HEADING_TAG = { 2: 'h2', 3: 'h3', 4: 'h4' } as const satisfies Record<FormSectionHeadingLevel, string>;
 
 export interface FormSectionProps {
   /** The section's heading. It also names the section for assistive technology. */
   readonly title: ReactNode;
-  /** A short explanation under the heading. Inline content only: it renders in a `<p>`. */
+  /** A short explanation under the heading, in a `<div>`, so a list or a second paragraph is valid HTML too. */
   readonly description?: ReactNode;
   /**
    * The heading's level. Default 2, as a section title right under the page title (`MuiTypography`'s
@@ -62,7 +62,7 @@ export function FormSection({
       </Typography>
       {isEmpty(description) ? null : (
         <Typography
-          component="p"
+          component="div"
           variant="bodySmall"
           sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}
         >
