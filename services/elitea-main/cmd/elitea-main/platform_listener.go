@@ -255,8 +255,20 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 // types (TestAgentProviderTypesAreTheWorkerSnapshots).
 func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 	return []internaltoolgrpc.ProviderFacade{
-		{InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{"wikis_query"}},
-		{InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{"inventory_search"}},
+		{
+			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{"wikis_query"},
+			// The wiki query tools answer from a generated wiki; none writes.
+			ReadOnlyTools: map[string][]string{"wikis_query": {"ask", "deep_research", "resolve_wiki"}},
+		},
+		{
+			InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{"inventory_search"},
+			// The search family reads a built graph; building and editing a
+			// graph are the `inventory` family's, which agents do not get.
+			ReadOnlyTools: map[string][]string{"inventory_search": {
+				"search_knowledge_graph", "get_entity_details", "get_related_entities",
+				"query_graph", "list_entity_types", "investigate",
+			}},
+		},
 	}
 }
 

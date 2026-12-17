@@ -154,6 +154,11 @@ fn provider_tools(
     selected: &[String],
 ) -> Result<Vec<Arc<dyn Tool>>, ProviderListingFailure> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::with_capacity(listing.tools.len());
+    // The run's frozen selection narrows the listing, which elitea-main has
+    // already narrowed by the toolkit's live selection: a tool reaches the
+    // model only when both admit it, so a call never names a tool the
+    // platform's own check (the live selection) would refuse, short of an
+    // edit made while the run is in flight, which the platform then refuses.
     for tool in &listing.tools {
         if !selected.is_empty() && !selected.contains(&tool.name) {
             continue;
@@ -169,6 +174,7 @@ fn provider_tools(
             schema,
             toolkit_id: toolkit_id.to_owned(),
             toolkit_type: listing.toolkit_type.clone(),
+            read_only: tool.read_only,
             host: host.clone(),
         }));
     }
@@ -182,6 +188,8 @@ struct ProviderTool {
     schema: Value,
     toolkit_id: String,
     toolkit_type: String,
+    /// The platform's mark; a tool it does not know to only read may act.
+    read_only: bool,
     host: ProviderToolHost,
 }
 
@@ -195,13 +203,14 @@ impl Tool for ProviderTool {
         &self.description
     }
 
-    // The bridged families only read: they ask a wiki or search a graph.
+    // As the platform marks it (the facade's list of tools known to only
+    // read). A tool it does not mark is treated as one that may act.
     fn is_read_only(&self) -> bool {
-        true
+        self.read_only
     }
 
     fn is_concurrency_safe(&self) -> bool {
-        true
+        self.read_only
     }
 
     fn parameters_schema(&self) -> Option<Value> {

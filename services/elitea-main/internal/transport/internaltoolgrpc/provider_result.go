@@ -14,9 +14,10 @@ import (
 //
 // The status vocabulary is the SPI's (conformance/provider/spi/contract.json)
 // as providerhost/run and the web app read it. Unlike run.TerminalOf, an empty
-// `Completed` result still ends the call: a tool that found nothing answered,
-// and polling it again would wait for ever. A status this build does not know
-// is not terminal.
+// `Completed` result can end the call: a tool that found nothing answered, and
+// polling it for ever would never end. The caller polls it a few more times
+// first (providerEmptyGrace). A status this build does not know is not
+// terminal.
 func providerTerminal(body []byte) (*runtimev1.ProviderToolResultV1, bool) {
 	var poll struct {
 		Status  string `json:"status"`

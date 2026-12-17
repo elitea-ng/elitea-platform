@@ -49,6 +49,15 @@ describe('AnswerSources', () => {
     expect(screen.getByLabelText('Wiki page: overview').closest('a')).toBeNull();
   });
 
+  it('makes wiki chips labels when the answer queried more than one wiki', () => {
+    show('<wiki_page: overview>', [
+      { toolOutputs: WIKI_OUTPUT },
+      { toolOutputs: JSON.stringify({ toolkit_id: '42', toolkit_type: 'wikis_query' }) },
+      { toolOutputs: WIKI_OUTPUT },
+    ]);
+    expect(screen.getByLabelText('Wiki page: overview').closest('a')).toBeNull();
+  });
+
   it('renders nothing for an answer with no markers', () => {
     show('Just prose.');
     expect(screen.queryByTestId('answer-sources')).toBeNull();

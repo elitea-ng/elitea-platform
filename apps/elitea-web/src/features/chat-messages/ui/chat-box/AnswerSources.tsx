@@ -39,16 +39,21 @@ function objectOf(raw: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-/** The wiki toolkit the answer was produced from, or null when no `wikis_query` call says. */
+/**
+ * The wiki toolkit the answer was produced from, or null when no `wikis_query`
+ * call says, or when calls to more than one wiki did: a marker does not name
+ * its wiki, so a chip is then a label rather than a link to the wrong one.
+ */
 function wikiToolkitIdOf(toolActions: readonly ToolActionLike[]): string | null {
+  const ids = new Set<string>();
   for (const action of toolActions) {
     const output = objectOf(action.toolOutputs) ?? objectOf(action.content);
     const id = output?.['toolkit_id'];
     if (output?.['toolkit_type'] === WIKI_QUERY_TOOLKIT && (typeof id === 'string' || typeof id === 'number') && String(id) !== '') {
-      return String(id);
+      ids.add(String(id));
     }
   }
-  return null;
+  return ids.size === 1 ? [...ids][0] ?? null : null;
 }
 
 interface AnswerSourcesProps {

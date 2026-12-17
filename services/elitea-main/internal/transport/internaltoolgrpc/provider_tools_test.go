@@ -43,8 +43,13 @@ type fakeProvider struct {
 	pollsLeft int
 	terminal  string
 	invokeErr int
-	started   chan struct{}
-	deleted   chan string
+	// pollFail answers every poll after the first with this status.
+	pollFail int
+	// emptyFirst answers this many polls with an empty `Completed` before
+	// the terminal answer.
+	emptyFirst int
+	started    chan struct{}
+	deleted    chan string
 }
 
 func newFakeProvider() *fakeProvider {
@@ -87,6 +92,10 @@ func (f *fakeProvider) handler() http.Handler {
 			_, _ = io.WriteString(w, `{"id":41,"type":"wikis_query","settings":{"wikis_toolkit":9,"llm_model":"m","selected_tools":["ask","search_code"]}}`)
 		case "42":
 			_, _ = io.WriteString(w, `{"id":42,"type":"github","settings":{}}`)
+		case "43":
+			// Settings stored as toolkit_config, and no selection: every tool
+			// the catalogue offers.
+			_, _ = io.WriteString(w, `{"id":"43","type":"wikis_query","settings":{},"toolkit_config":{"wikis_toolkit":11}}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -119,8 +128,16 @@ func (f *fakeProvider) handler() http.Handler {
 			default:
 			}
 		}
+		if f.pollFail != 0 && f.polls > 1 {
+			w.WriteHeader(f.pollFail)
+			return
+		}
 		if f.pollsLeft < 0 || f.polls <= f.pollsLeft {
 			_, _ = io.WriteString(w, `{"invocation_id":"inv-1","status":"Running"}`)
+			return
+		}
+		if f.polls <= f.pollsLeft+f.emptyFirst {
+			_, _ = io.WriteString(w, `{"invocation_id":"inv-1","status":"Completed","result":""}`)
 			return
 		}
 		_, _ = io.WriteString(w, f.terminal)
@@ -140,6 +157,7 @@ func startProviders(t *testing.T, pki *grpcauthtest.PKI, handler http.Handler) r
 	}
 	service.WithProviderFacades(internaltoolgrpc.ProviderFacade{
 		InvokePath: wikiInvoke, InvocationPath: wikiInvocation, Types: []string{"wikis_query"},
+		ReadOnlyTools: map[string][]string{"wikis_query": {"ask"}},
 	})
 	clients, err := grpcauth.NewAllowlist([]string{"dns:" + workerName})
 	if err != nil {
@@ -199,6 +217,10 @@ func TestListProviderToolsReadsTheCallersCatalogueAndSelection(t *testing.T) {
 	// deep_research is in the catalogue but not in the toolkit's selection.
 	if listed.GetToolkitType() != "wikis_query" || strings.Join(names, ",") != "ask,search_code" {
 		t.Fatalf("listed %s %v", listed.GetToolkitType(), names)
+	}
+	// Only the tools the facade names read-only are marked so.
+	if !listed.GetTools()[0].GetReadOnly() || listed.GetTools()[1].GetReadOnly() {
+		t.Errorf("read_only ask=%v search_code=%v", listed.GetTools()[0].GetReadOnly(), listed.GetTools()[1].GetReadOnly())
 	}
 	if listed.GetTools()[0].GetDescription() != "Ask the wiki" ||
 		!strings.Contains(string(listed.GetTools()[0].GetInputSchemaJson()), `"question"`) {
@@ -301,6 +323,11 @@ func TestInvokeProviderToolRefusals(t *testing.T) {
 	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "deep_research"}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("unselected tool: %v", err)
 	}
+	// A tool the caller's catalogue does not offer, on a toolkit whose
+	// empty selection admits everything.
+	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "43", ToolName: "drop_wiki"}); status.Code(err) != codes.PermissionDenied {
+		t.Errorf("tool outside the catalogue: %v", err)
+	}
 	// Another project: refused before anything is invoked.
 	if _, _, err := call(&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 8, ToolkitId: "41", ToolName: "ask"}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("project 8: %v", err)
@@ -394,5 +421,93 @@ func TestCancellingTheCallCancelsTheProviderInvocation(t *testing.T) {
 	defer fake.mu.Unlock()
 	if last := fake.bearers[len(fake.bearers)-1]; last != "Bearer "+token7 {
 		t.Errorf("the cancel carried %q, want the caller's bearer", last)
+	}
+}
+
+func TestInvokeProviderToolReadsSettingsFromToolkitConfig(t *testing.T) {
+	restorePoll := internaltoolgrpc.SetProviderPollInterval(time.Millisecond)
+	defer restorePoll()
+	pki := grpcauthtest.NewPKI(t)
+	fake := newFakeProvider()
+	tools := startProviders(t, pki, fake.handler())
+	stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
+		&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "43", ToolName: "deep_research"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := providerFrames(stream); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.invokes) != 1 || !strings.Contains(fake.invokes[0], `"wikis_toolkit":11`) {
+		t.Errorf("invokes %v", fake.invokes)
+	}
+}
+
+func TestAnEmptyCompletedResultIsPolledAgainBeforeItEnds(t *testing.T) {
+	restorePoll := internaltoolgrpc.SetProviderPollInterval(time.Millisecond)
+	defer restorePoll()
+	pki := grpcauthtest.NewPKI(t)
+	fake := newFakeProvider()
+	fake.emptyFirst = 2
+	tools := startProviders(t, pki, fake.handler())
+	stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
+		&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, result, err := providerFrames(stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.GetOk() || !strings.Contains(result.GetResult(), "overview#setup") {
+		t.Errorf("result %v", result)
+	}
+}
+
+func TestEveryWayTheBridgeStopsWaitingCancelsTheInvocation(t *testing.T) {
+	restorePoll := internaltoolgrpc.SetProviderPollInterval(time.Millisecond)
+	defer restorePoll()
+	pki := grpcauthtest.NewPKI(t)
+	for _, test := range []struct {
+		name string
+		set  func(*fakeProvider) (restore func())
+		// deadline is whether the call must answer DeadlineExceeded.
+		deadline bool
+	}{
+		{"a failed poll", func(f *fakeProvider) func() {
+			f.pollsLeft, f.pollFail = -1, http.StatusBadGateway
+			return func() {}
+		}, false},
+		{"the deadline", func(f *fakeProvider) func() {
+			f.pollsLeft = -1
+			return internaltoolgrpc.SetProviderMaxWait(20 * time.Millisecond)
+		}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newFakeProvider()
+			restore := test.set(fake)
+			defer restore()
+			tools := startProviders(t, pki, fake.handler())
+			stream, err := tools.InvokeProviderTool(bearer(context.Background(), token7),
+				&runtimev1.ProviderToolInvokeRequestV1{ProjectId: 7, ToolkitId: "41", ToolName: "ask"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := providerFrames(stream); status.Code(err) == codes.OK {
+				t.Fatal("the call ended without an error")
+			} else if test.deadline && status.Code(err) != codes.DeadlineExceeded {
+				t.Errorf("code %v", err)
+			}
+			select {
+			case invocation := <-fake.deleted:
+				if invocation != "inv-1" {
+					t.Errorf("cancelled %q", invocation)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the provider invocation was not cancelled")
+			}
+		})
 	}
 }

@@ -21,6 +21,9 @@ pub struct ProviderTool {
     pub description: String,
     /// The arguments as a JSON Schema object (JSON bytes).
     pub input_schema: Bytes,
+    /// The platform knows the tool only reads. `false` is a tool that may
+    /// act.
+    pub read_only: bool,
 }
 
 /// A provider toolkit's tools, as the caller may use them.
@@ -92,6 +95,7 @@ impl InternalToolClient {
                     name: tool.name,
                     description: tool.description,
                     input_schema: tool.input_schema_json,
+                    read_only: tool.read_only,
                 })
                 .collect(),
         })

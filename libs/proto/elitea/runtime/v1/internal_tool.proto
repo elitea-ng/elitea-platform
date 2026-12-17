@@ -275,7 +275,11 @@ message ProviderToolV1 {
   string description = 2;
   // input_schema_json is the tool's arguments as a JSON Schema object.
   bytes input_schema_json = 3;
-  reserved 4 to 15;
+  // read_only is true when the platform knows the tool only reads: the
+  // worker may run it without a confirmation and beside other calls. False
+  // (the default) treats the tool as one that may act.
+  bool read_only = 4;
+  reserved 5 to 15;
 }
 
 message ProviderToolListResponseV1 {

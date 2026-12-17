@@ -39,6 +39,8 @@ fn listing() -> pb::ProviderToolListResponseV1 {
             json!({"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]})
                 .to_string(),
         ),
+        // Only the tools the platform marks; search_code is left unmarked.
+        read_only: name != "search_code",
     }
     };
     pb::ProviderToolListResponseV1 {
@@ -102,7 +104,9 @@ async fn the_listed_tools_are_exposed_with_their_schemas_and_the_selection() {
     assert_eq!(names, ["ask", "search_wiki", "search_code"]);
     let ask = &all[0];
     assert!(ask.description().contains("Ask the wiki"));
-    assert!(ask.is_read_only());
+    assert!(ask.is_read_only() && ask.is_concurrency_safe());
+    // A tool the platform does not mark read-only is one that may act.
+    assert!(!all[2].is_read_only() && !all[2].is_concurrency_safe());
     assert_eq!(
         ask.parameters_schema().expect("schema")["required"],
         json!(["query"])

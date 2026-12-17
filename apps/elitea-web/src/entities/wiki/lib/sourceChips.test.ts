@@ -29,6 +29,13 @@ describe('sourceChipsFromText', () => {
     expect(chip?.internal).toBe(true);
   });
 
+  it('links an object-key marker by the tree page id', () => {
+    const [chip] = sourceChipsFromText('<wiki_page: acme--app--main/wiki_pages/architecture/router.md#flow>', { toolkitId: '41' });
+    expect(chip?.label).toBe('router › flow');
+    expect(chip?.href).toBe('/deepwiki/41?page=architecture%2Frouter#flow');
+    expect(sourceChipsFromText('<wiki_page: wiki_pages/overview.md>', { toolkitId: '41' })[0]?.href).toBe('/deepwiki/41?page=overview');
+  });
+
   it('links a wiki page with no section to the page alone', () => {
     const [chip] = sourceChipsFromText('<wiki_page: overview>', { toolkitId: 7 });
     expect(chip?.label).toBe('overview');

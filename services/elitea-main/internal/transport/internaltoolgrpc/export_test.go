@@ -15,3 +15,11 @@ func SetProviderPollInterval(interval time.Duration) (restore func()) {
 	providerPollInterval = interval
 	return func() { providerPollInterval = previous }
 }
+
+// SetProviderMaxWait shortens the provider call's deadline for a test and
+// restores it.
+func SetProviderMaxWait(wait time.Duration) (restore func()) {
+	previous := providerMaxWait
+	providerMaxWait = wait
+	return func() { providerMaxWait = previous }
+}

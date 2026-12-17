@@ -50,17 +50,30 @@ type ProviderFacade struct {
 	// Types are the toolkit types agents and chats may run through this
 	// facade. A type no facade lists is refused: the list is the allowlist.
 	Types []string
+	// ReadOnlyTools names, per type, the tools known to only read: the
+	// worker may run them without a confirmation and in parallel. A tool
+	// the provider adds later is treated as one that may act until it is
+	// named here.
+	ReadOnlyTools map[string][]string
 }
 
-// providerPollInterval is how often a running invocation is polled. A
-// variable so tests can shorten it.
-var providerPollInterval = time.Second
+// providerPollInterval is how often a running invocation is polled, and
+// providerMaxWait how long one call may run before it is cancelled.
+// Variables so tests can shorten them.
+var (
+	providerPollInterval = time.Second
+	providerMaxWait      = 30 * time.Minute
+)
 
 const (
 	// maxProviderResultBytes bounds the answer one tool call returns.
 	maxProviderResultBytes = 512 << 10
 	// providerCancelTimeout bounds the cancel sent when the caller goes away.
 	providerCancelTimeout = 10 * time.Second
+	// providerEmptyGrace is how many polls an empty `Completed` result is
+	// polled again before it is taken as the answer: a provider that marks
+	// an invocation completed a moment before it stores the result.
+	providerEmptyGrace = 3
 )
 
 // WithProviderFacades attaches the facades the bridge routes to. Without
@@ -82,17 +95,18 @@ func (s *Server) facadeFor(toolkitType string) *ProviderFacade {
 
 // providerToolkit is the toolkit row as the toolkit route answers it.
 type providerToolkit struct {
-	ID            json.Number    `json:"id"`
 	Type          string         `json:"type"`
 	Settings      map[string]any `json:"settings"`
 	ToolkitConfig map[string]any `json:"toolkit_config"`
 }
 
+// settings are the stored settings: `settings`, or `toolkit_config` when
+// the row carries its settings there.
 func (t providerToolkit) settings() map[string]any {
-	if t.Settings != nil {
+	if len(t.Settings) > 0 {
 		return t.Settings
 	}
-	if t.ToolkitConfig != nil {
+	if len(t.ToolkitConfig) > 0 {
 		return t.ToolkitConfig
 	}
 	return map[string]any{}
@@ -173,33 +187,15 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
 		return nil, err
 	}
-	toolkit, _, err := s.readProviderToolkit(ctx, request.GetProjectId(), request.GetToolkitId())
+	toolkit, facade, err := s.readProviderToolkit(ctx, request.GetProjectId(), request.GetToolkitId())
 	if err != nil {
 		return nil, err
 	}
-	body, err := s.get(ctx, "/api/v2/elitea_core/toolkits/prompt_lib/"+strconv.FormatInt(request.GetProjectId(), 10), "type catalogue")
+	selection, err := s.catalogueTools(ctx, request.GetProjectId(), toolkit.Type)
 	if err != nil {
 		return nil, err
 	}
-	var catalogue map[string]struct {
-		Properties struct {
-			SelectedTools struct {
-				Items struct {
-					Enum []string `json:"enum"`
-				} `json:"items"`
-				ArgsSchemas map[string]json.RawMessage `json:"args_schemas"`
-			} `json:"selected_tools"`
-		} `json:"properties"`
-	}
-	if err := json.Unmarshal(body, &catalogue); err != nil {
-		return nil, status.Error(codes.Internal, "the type catalogue is not JSON")
-	}
-	entry, found := catalogue[toolkit.Type]
-	if !found {
-		// The deployment's type policy hides the type from this caller.
-		return nil, status.Error(codes.PermissionDenied, "the toolkit type is not available to the caller")
-	}
-	selection := entry.Properties.SelectedTools
+	readOnly := facade.ReadOnlyTools[toolkit.Type]
 	tools := make([]*runtimev1.ProviderToolV1, 0, len(selection.Items.Enum))
 	for _, name := range selection.Items.Enum {
 		schema, ok := selection.ArgsSchemas[name]
@@ -210,9 +206,49 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 			Description string `json:"description"`
 		}
 		_ = json.Unmarshal(schema, &described)
-		tools = append(tools, &runtimev1.ProviderToolV1{Name: name, Description: described.Description, InputSchemaJson: schema})
+		tools = append(tools, &runtimev1.ProviderToolV1{
+			Name: name, Description: described.Description, InputSchemaJson: schema,
+			ReadOnly: slices.Contains(readOnly, name),
+		})
 	}
 	return &runtimev1.ProviderToolListResponseV1{ToolkitType: toolkit.Type, Tools: tools}, nil
+}
+
+// catalogueSelection is one type's tools in the caller's type catalogue.
+type catalogueSelection struct {
+	Items struct {
+		Enum []string `json:"enum"`
+	} `json:"items"`
+	ArgsSchemas map[string]json.RawMessage `json:"args_schemas"`
+}
+
+// offers reports whether the catalogue offers tool with an argument schema.
+func (c catalogueSelection) offers(tool string) bool {
+	_, schema := c.ArgsSchemas[tool]
+	return schema && slices.Contains(c.Items.Enum, tool)
+}
+
+// catalogueTools reads the type's tools from the catalogue the caller sees,
+// after the deployment's type policy and guardrails. A type the catalogue
+// does not list is hidden from the caller: PermissionDenied.
+func (s *Server) catalogueTools(ctx context.Context, projectID int64, toolkitType string) (catalogueSelection, error) {
+	body, err := s.get(ctx, "/api/v2/elitea_core/toolkits/prompt_lib/"+strconv.FormatInt(projectID, 10), "type catalogue")
+	if err != nil {
+		return catalogueSelection{}, err
+	}
+	var catalogue map[string]struct {
+		Properties struct {
+			SelectedTools catalogueSelection `json:"selected_tools"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(body, &catalogue); err != nil {
+		return catalogueSelection{}, status.Error(codes.Internal, "the type catalogue is not JSON")
+	}
+	entry, found := catalogue[toolkitType]
+	if !found {
+		return catalogueSelection{}, status.Error(codes.PermissionDenied, "the toolkit type is not available to the caller")
+	}
+	return entry.Properties.SelectedTools, nil
 }
 
 // InvokeProviderTool starts the invocation through the facade, then polls it.
@@ -243,6 +279,16 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 	if !toolkit.selected(tool) {
 		return status.Error(codes.PermissionDenied, "the tool is not selected on this toolkit")
 	}
+	// The same catalogue the listing read: a tool the type policy or a
+	// guardrail withholds from the caller is refused here too, whatever the
+	// worker asks for.
+	offered, err := s.catalogueTools(ctx, request.GetProjectId(), toolkit.Type)
+	if err != nil {
+		return err
+	}
+	if !offered.offers(tool) {
+		return status.Error(codes.PermissionDenied, "the tool is not offered to the caller")
+	}
 	toolkitID, _ := strconv.ParseInt(request.GetToolkitId(), 10, 64)
 	body, err := json.Marshal(map[string]any{
 		"configuration": map[string]any{"application_id": toolkitID, "parameters": toolkit.settings()},
@@ -251,11 +297,17 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 	if err != nil || len(body) > maxRequestBytes {
 		return status.Error(codes.InvalidArgument, "the provider call is too large")
 	}
-	route := providerRoute{facade: facade, project: strconv.FormatInt(request.GetProjectId(), 10), family: toolkit.Type, tool: tool}
+	route := providerRoute{
+		facade: facade, project: strconv.FormatInt(request.GetProjectId(), 10),
+		family: toolkit.Type, tool: tool, requestID: request.GetRequestId(),
+	}
 	invocation, err := s.startProviderInvocation(ctx, route, body)
 	if err != nil {
 		return err
 	}
+	s.logger.InfoContext(ctx, "internaltoolgrpc: provider tool invoked",
+		"request_id", request.GetRequestId(), "family", toolkit.Type, "tool", tool,
+		"toolkit_id", request.GetToolkitId(), "invocation_id", invocation)
 	sender := newSender(func(stage string) error {
 		return stream.Send(&runtimev1.ProviderToolInvokeFrameV1{Frame: &runtimev1.ProviderToolInvokeFrameV1_Progress{Progress: &runtimev1.InternalToolProgressV1{Stage: stage}}})
 	})
@@ -277,6 +329,8 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 type providerRoute struct {
 	facade                *ProviderFacade
 	project, family, tool string
+	// requestID is the worker's label of the call, for the logs.
+	requestID string
 }
 
 func (r providerRoute) fill(pattern, invocation string) string {
@@ -310,21 +364,31 @@ func (s *Server) startProviderInvocation(ctx context.Context, route providerRout
 	return accepted.InvocationID, nil
 }
 
-// awaitProviderInvocation polls until the invocation ends. A caller that
-// goes away cancels it on the provider.
+// awaitProviderInvocation polls until the invocation ends. Every way this
+// stops waiting short of an end (the caller gone, a failed poll, the call
+// over providerMaxWait) cancels the invocation on the provider, so nothing
+// runs on and spends after the bridge has stopped reading it.
 func (s *Server) awaitProviderInvocation(ctx context.Context, sender *sender, route providerRoute, invocation string) (*runtimev1.ProviderToolResultV1, error) {
-	keepalive := time.Now()
+	started := time.Now()
+	keepalive := started
+	empty := 0
 	for {
 		path := route.fill(route.facade.InvocationPath, invocation)
 		body, err := s.get(ctx, path, "invocation poll")
 		if err != nil {
-			if ctx.Err() != nil {
-				s.cancelProviderInvocation(ctx, route, invocation)
-			}
+			s.cancelProviderInvocation(ctx, route, invocation)
 			return nil, err
 		}
 		if result, done := providerTerminal(body); done {
-			return result, nil
+			if result.GetOk() && result.GetResult() == "" && empty < providerEmptyGrace {
+				empty++
+			} else {
+				return result, nil
+			}
+		}
+		if time.Since(started) >= providerMaxWait {
+			s.cancelProviderInvocation(ctx, route, invocation)
+			return nil, status.Errorf(codes.DeadlineExceeded, "the provider did not answer within %s", providerMaxWait)
 		}
 		if time.Since(keepalive) >= keepaliveInterval {
 			sender.running()
@@ -357,6 +421,7 @@ func (s *Server) cancelProviderInvocation(ctx context.Context, route providerRou
 	writer := platformcall.NewBuffer(maxRefusalBytes)
 	if aborted := platformcall.Serve(s.handler, writer, request, s.logger); aborted || !platformcall.Success(writer.Status()) {
 		s.logger.WarnContext(cancelCtx, "internaltoolgrpc: the provider invocation could not be cancelled",
-			"status", writer.Status(), "family", route.family, "tool", route.tool)
+			"status", writer.Status(), "family", route.family, "tool", route.tool,
+			"request_id", route.requestID, "invocation_id", invocation)
 	}
 }

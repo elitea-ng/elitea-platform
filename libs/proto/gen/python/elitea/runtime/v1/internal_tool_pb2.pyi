@@ -261,14 +261,16 @@ class ProviderToolListRequestV1(_message.Message):
     def __init__(self, project_id: _Optional[int] = ..., toolkit_id: _Optional[str] = ...) -> None: ...
 
 class ProviderToolV1(_message.Message):
-    __slots__ = ("name", "description", "input_schema_json")
+    __slots__ = ("name", "description", "input_schema_json", "read_only")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     INPUT_SCHEMA_JSON_FIELD_NUMBER: _ClassVar[int]
+    READ_ONLY_FIELD_NUMBER: _ClassVar[int]
     name: str
     description: str
     input_schema_json: bytes
-    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[bytes] = ...) -> None: ...
+    read_only: bool
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[bytes] = ..., read_only: _Optional[bool] = ...) -> None: ...
 
 class ProviderToolListResponseV1(_message.Message):
     __slots__ = ("toolkit_type", "tools")

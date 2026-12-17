@@ -363,6 +363,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
                 name: "ask".to_owned(),
                 description: "Ask the wiki".to_owned(),
                 input_schema_json: Bytes::from_static(br#"{"type":"object"}"#),
+                read_only: true,
             }],
         })
         .with_provider_result(pb::ProviderToolResultV1 {

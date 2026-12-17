@@ -26,25 +26,38 @@ interface SourceChipContext {
 
 const words = (text: string): string => text.replace(/[-_]+/g, ' ').trim();
 
+/**
+ * The tree's page id (`architecture/router`) a marker's page key names. The
+ * engine may cite the object key (`{wiki}/wiki_pages/architecture/router.md`
+ * or `wiki_pages/…`); a deep link takes the tree id, which is the path under
+ * `wiki_pages/` without `.md` (`features/wiki-browser` wikiTree).
+ */
+function wikiPageId(key: string): string {
+  const marker = key.lastIndexOf('wiki_pages/');
+  const relative = marker >= 0 ? key.slice(marker + 'wiki_pages/'.length) : key;
+  return relative.replace(/\.md$/i, '');
+}
+
 /** `architecture/router-core` is shown as `router core`: the page's own name, not its folder. */
 function pageName(page: string): string {
   return words(page.split('/').filter(Boolean).at(-1) ?? page);
 }
 
 function wikiChip(citation: Extract<WikiCitation, { kind: 'wiki_page' }>, context: SourceChipContext): SourceChipModel {
-  const label = citation.slug === undefined ? pageName(citation.page) : `${pageName(citation.page)} › ${words(citation.slug)}`;
+  const page = wikiPageId(citation.page);
+  const label = citation.slug === undefined ? pageName(page) : `${pageName(page)} › ${words(citation.slug)}`;
   const toolkit = String(context.toolkitId ?? '').trim();
   const hash = citation.slug === undefined ? '' : `#${encodeURIComponent(citation.slug)}`;
   return {
-    id: `wiki:${citation.page}#${citation.slug ?? ''}`,
+    id: `wiki:${page}#${citation.slug ?? ''}`,
     kind: 'wiki',
     label,
-    tooltip: citation.page,
+    tooltip: page,
     ariaLabel: t('shared.sourceChip.aria', '{{kind}}: {{label}}', { kind: t('shared.sourceChip.wiki', 'Wiki page'), label }),
     ...(toolkit === ''
       ? {}
       : {
-          href: `/deepwiki/${encodeURIComponent(toolkit)}?page=${encodeURIComponent(citation.page)}${hash}`,
+          href: `/deepwiki/${encodeURIComponent(toolkit)}?page=${encodeURIComponent(page)}${hash}`,
           internal: true,
         }),
     data: { 'source-kind': 'wiki' },

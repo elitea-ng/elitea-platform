@@ -1568,8 +1568,12 @@ type ProviderToolV1 struct {
 	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// input_schema_json is the tool's arguments as a JSON Schema object.
 	InputSchemaJson []byte `protobuf:"bytes,3,opt,name=input_schema_json,json=inputSchemaJson,proto3" json:"input_schema_json,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// read_only is true when the platform knows the tool only reads: the
+	// worker may run it without a confirmation and beside other calls. False
+	// (the default) treats the tool as one that may act.
+	ReadOnly      bool `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProviderToolV1) Reset() {
@@ -1621,6 +1625,13 @@ func (x *ProviderToolV1) GetInputSchemaJson() []byte {
 		return x.InputSchemaJson
 	}
 	return nil
+}
+
+func (x *ProviderToolV1) GetReadOnly() bool {
+	if x != nil {
+		return x.ReadOnly
+	}
+	return false
 }
 
 type ProviderToolListResponseV1 struct {
@@ -2067,11 +2078,12 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x02 \x01(\tR\ttoolkitIdJ\x04\b\x03\x10\x10\"x\n" +
+	"toolkit_id\x18\x02 \x01(\tR\ttoolkitIdJ\x04\b\x03\x10\x10\"\x95\x01\n" +
 	"\x0eProviderToolV1\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
-	"\x11input_schema_json\x18\x03 \x01(\fR\x0finputSchemaJsonJ\x04\b\x04\x10\x10\"~\n" +
+	"\x11input_schema_json\x18\x03 \x01(\fR\x0finputSchemaJson\x12\x1b\n" +
+	"\tread_only\x18\x04 \x01(\bR\breadOnlyJ\x04\b\x05\x10\x10\"~\n" +
 	"\x1aProviderToolListResponseV1\x12!\n" +
 	"\ftoolkit_type\x18\x01 \x01(\tR\vtoolkitType\x127\n" +
 	"\x05tools\x18\x02 \x03(\v2!.elitea.runtime.v1.ProviderToolV1R\x05toolsJ\x04\b\x03\x10\x10\"\xc7\x01\n" +
