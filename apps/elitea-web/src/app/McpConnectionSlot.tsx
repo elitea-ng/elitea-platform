@@ -18,17 +18,22 @@ function UnknownMcpConnection({ children }: McpConnectionProps): ReactNode {
   return children(MCP_CONNECTION_UNKNOWN);
 }
 
-const gateModule = import('@/features/mcps').then(
-  (module) => ({ default: module.McpConnectionGate }),
-  () => ({ default: UnknownMcpConnection }),
-);
+type GateComponent = (props: McpConnectionProps) => ReactNode;
 
-const McpConnectionGate = lazy(() => gateModule);
-
-export function McpConnectionSlot(props: McpConnectionProps): ReactNode {
-  return (
-    <Suspense fallback={props.children(MCP_CONNECTION_UNKNOWN)}>
-      <McpConnectionGate {...props} />
-    </Suspense>
+/** The slot over a loader of the gate; the load starts now, and a failed load yields the unknown state. */
+export function createMcpConnectionSlot(load: () => Promise<{ readonly McpConnectionGate: GateComponent }>): GateComponent {
+  const gateModule = load().then(
+    (module) => ({ default: module.McpConnectionGate }),
+    () => ({ default: UnknownMcpConnection }),
   );
+  const McpConnectionGate = lazy(() => gateModule);
+  return function McpConnectionSlot(props: McpConnectionProps): ReactNode {
+    return (
+      <Suspense fallback={props.children(MCP_CONNECTION_UNKNOWN)}>
+        <McpConnectionGate {...props} />
+      </Suspense>
+    );
+  };
 }
+
+export const McpConnectionSlot = createMcpConnectionSlot(() => import('@/features/mcps'));
