@@ -1800,6 +1800,10 @@ const GO_CONSTRAINT_PIN_FILES: &[(&str, &str)] = &[
         "// +build linux\n// +build ignore\n\npackage clean\nfunc TwoPlusBuild() {}\n",
     ),
     (
+        "clean/two_plus_build_ignore_first.go",
+        "// +build ignore\n// +build linux\n\npackage clean\nfunc TwoPlusBuildIgnoreFirst() {}\n",
+    ),
+    (
         "clean/plus_linux_then_ignore.go",
         "// +build linux ignore\n\npackage clean\nfunc PlusLinuxThenIgnore() {}\n",
     ),
@@ -1834,6 +1838,7 @@ fn go_build_constraint_expressions_hidden_files_and_mutation_pins() {
         "clean/.dot.go",
         "clean/nested_parens_3.go",
         "clean/two_plus_build.go",
+        "clean/two_plus_build_ignore_first.go",
         "clean/paren_or_ignore_ignore.go",
     ] {
         assert_eq!(
@@ -1896,6 +1901,51 @@ fn go_build_constraint_expressions_hidden_files_and_mutation_pins() {
         Some(&json!(false)),
         "too-deep normal Go file must keep build_ignored=false: {:?}",
         deep_res["clean/too_deep.go"].metadata
+    );
+
+    // Hidden file whose output exceeds the byte budget still reports build_ignored = true.
+    let mut over_budget_body = String::from("package clean\ntype (\n");
+    let pad_comment = "a".repeat(500);
+    for i in 0..760 {
+        let _ = writeln!(over_budget_body, "\tT{i:03} = int // {pad_comment}");
+    }
+    over_budget_body.push_str(")\n");
+    let budget_entries = vec![
+        (
+            "go.mod".to_owned(),
+            "module example.com/m\n\ngo 1.22\n".to_owned(),
+        ),
+        ("clean/_over_budget.go".to_owned(), over_budget_body.clone()),
+        ("clean/over_budget.go".to_owned(), over_budget_body),
+    ];
+    let budget_res = parse_repo_owned("go", &budget_entries, ParseOptions::ekg_v2());
+    assert_eq!(budget_res["clean/_over_budget.go"].errors.len(), 1);
+    assert!(
+        budget_res["clean/_over_budget.go"].errors[0].contains("output limit exceeded"),
+        "{:?}",
+        budget_res["clean/_over_budget.go"].errors
+    );
+    assert_eq!(
+        budget_res["clean/_over_budget.go"]
+            .metadata
+            .get("build_ignored"),
+        Some(&json!(true)),
+        "over-budget hidden Go file must still set build_ignored=true: {:?}",
+        budget_res["clean/_over_budget.go"].metadata
+    );
+    assert_eq!(budget_res["clean/over_budget.go"].errors.len(), 1);
+    assert!(
+        budget_res["clean/over_budget.go"].errors[0].contains("output limit exceeded"),
+        "{:?}",
+        budget_res["clean/over_budget.go"].errors
+    );
+    assert_eq!(
+        budget_res["clean/over_budget.go"]
+            .metadata
+            .get("build_ignored"),
+        Some(&json!(false)),
+        "over-budget normal Go file must keep build_ignored=false: {:?}",
+        budget_res["clean/over_budget.go"].metadata
     );
 
     assert_eq!(

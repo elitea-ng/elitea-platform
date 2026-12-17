@@ -8859,3 +8859,630 @@ fn rust_builtin_named_local_type_methods_are_filtered() {
     );
     assert_has_target_symbol(&out["src/defs.rs"], "LocalText.custom");
 }
+
+fn parse_rust_repo_owned(
+    entries: &[(String, String)],
+    options: ParseOptions,
+) -> BTreeMap<String, ParseResult> {
+    let borrowed: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|(p, s)| (p.as_str(), s.as_str()))
+        .collect();
+    parse_rust_repo(&borrowed, options)
+}
+
+#[test]
+fn rust_refused_file_blocks_dependent_name_and_method_resolution() {
+    let mut huge_derive_file = String::from(
+        "pub trait Tr { fn m(self); }\nimpl<T> Tr for T { fn m(self) {} }\n#[derive(D0",
+    );
+    for i in 1..3_000 {
+        let _ = write!(huge_derive_file, ",D{i}");
+    }
+    huge_derive_file.push_str(")]\npub struct HugeDerive;\n");
+
+    let deep_file = format!(
+        "pub trait DeepTr {{ fn m(self); }}\nimpl<T> DeepTr for T {{ fn m(self) {{}} }}\nconst _: i32 = {}1{};\n",
+        "(".repeat(4_050),
+        ")".repeat(4_050),
+    );
+
+    let entries = vec![
+        (
+            "Cargo.toml".to_owned(),
+            "[package]\nname = \"refused_file_blocks\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
+                .to_owned(),
+        ),
+        (
+            "src/lib.rs".to_owned(),
+            concat!(
+                "pub mod a;\n",
+                "pub mod t;\n",
+                "pub mod t_deep;\n",
+                "pub mod m;\n",
+                "pub mod u;\n",
+                "pub mod ud;\n",
+                "pub mod ub;\n",
+                "pub mod un;\n",
+                "pub mod ua;\n",
+                "pub mod v;\n",
+                "pub mod vm;\n",
+            )
+            .to_owned(),
+        ),
+        (
+            "src/a.rs".to_owned(),
+            "pub struct S;\nimpl S { pub fn m(&self) {} }\n".to_owned(),
+        ),
+        ("src/t.rs".to_owned(), huge_derive_file),
+        ("src/t_deep.rs".to_owned(), deep_file),
+        ("src/m.rs".to_owned(), "pub use crate::t::*;\n".to_owned()),
+        (
+            "src/u.rs".to_owned(),
+            "use crate::a::S;\nuse crate::t::*;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+        (
+            "src/ud.rs".to_owned(),
+            "use crate::a::S;\nuse crate::t_deep::*;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+        (
+            "src/ub.rs".to_owned(),
+            "use crate::a::S;\nuse crate::m::*;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+        (
+            "src/un.rs".to_owned(),
+            "use crate::a::S;\nuse crate::t::Tr;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+        (
+            "src/ua.rs".to_owned(),
+            "use crate::a::S;\nuse crate::t::Tr as _;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+        (
+            "src/v.rs".to_owned(),
+            "use crate::a::S;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+        (
+            "src/vm.rs".to_owned(),
+            "use crate::a::S;\nuse crate::t;\npub fn f(s: S) { s.m(); }\n".to_owned(),
+        ),
+    ];
+
+    let out = parse_rust_repo_owned(&entries, ParseOptions::ekg_v2());
+    assert_eq!(out["src/t.rs"].errors.len(), 1);
+    assert!(out["src/t.rs"].errors[0].contains("output limit exceeded"));
+    assert_eq!(out["src/t_deep.rs"].errors.len(), 1);
+    assert!(out["src/t_deep.rs"].errors[0].contains("maximum recursion depth exceeded"));
+
+    for blocked in [
+        "src/u.rs",
+        "src/ud.rs",
+        "src/ub.rs",
+        "src/un.rs",
+        "src/ua.rs",
+    ] {
+        assert_eq!(
+            find_call(&out[blocked], "f", "s.m").target_file,
+            None,
+            "{blocked} must not resolve inherent method across refused import"
+        );
+    }
+    for allowed in ["src/v.rs", "src/vm.rs"] {
+        assert_eq!(
+            find_call(&out[allowed], "f", "S.m").target_file.as_deref(),
+            Some("src/a.rs"),
+            "{allowed} must still resolve inherent method"
+        );
+    }
+}
+
+#[test]
+fn rust_glob_reexport_cycles_propagate_traits_to_all_callers() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"glob_cycles\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod s;\npub mod a;\npub mod b;\npub mod c;\npub mod ua;\npub mod ub;\npub mod uc;\n",
+            ),
+            (
+                "src/s.rs",
+                concat!(
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn fa(&self) {}\n",
+                    "    pub fn fb(&self) {}\n",
+                    "    pub fn fc(&self) {}\n",
+                    "    pub fn unrelated(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/a.rs",
+                "pub use crate::b::*;\npub trait Ta { fn fa(self); }\nimpl<T> Ta for T { fn fa(self) {} }\n",
+            ),
+            (
+                "src/b.rs",
+                "pub use crate::c::*;\npub trait Tb { fn fb(self); }\nimpl<T> Tb for T { fn fb(self) {} }\n",
+            ),
+            (
+                "src/c.rs",
+                "pub use crate::a::*;\npub trait Tc { fn fc(self); }\nimpl<T> Tc for T { fn fc(self) {} }\n",
+            ),
+            (
+                "src/ua.rs",
+                "use crate::s::S;\nuse crate::a::*;\npub fn run(s: S) { s.fa(); s.fb(); s.fc(); s.unrelated(); }\n",
+            ),
+            (
+                "src/ub.rs",
+                "use crate::s::S;\nuse crate::b::*;\npub fn run(s: S) { s.fa(); s.fb(); s.fc(); s.unrelated(); }\n",
+            ),
+            (
+                "src/uc.rs",
+                "use crate::s::S;\nuse crate::c::*;\npub fn run(s: S) { s.fa(); s.fb(); s.fc(); s.unrelated(); }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    for caller_path in ["src/ua.rs", "src/ub.rs", "src/uc.rs"] {
+        let caller = &out[caller_path];
+        for blocked in ["s.fa", "s.fb", "s.fc"] {
+            assert_eq!(
+                find_call(caller, "run", blocked).target_file,
+                None,
+                "{caller_path} {blocked} must stay blocked across glob cycle"
+            );
+        }
+        assert_eq!(
+            find_call(caller, "run", "S.unrelated")
+                .target_file
+                .as_deref(),
+            Some("src/s.rs"),
+            "{caller_path} S.unrelated must resolve"
+        );
+    }
+}
+
+#[test]
+fn rust_ancestor_glob_super_receives_public_names_from_parent() {
+    let ws_out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"anc_pub_ws\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod dep;\npub mod p;\n"),
+            (
+                "src/a.rs",
+                concat!(
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn m_dep(&self) {}\n",
+                    "    pub fn m_pub(&self) {}\n",
+                    "    pub fn m_safe(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/dep.rs",
+                "pub trait DepTr { fn m_dep(self); }\nimpl<T> DepTr for T { fn m_dep(self) {} }\n",
+            ),
+            (
+                "src/p/mod.rs",
+                concat!(
+                    "pub use crate::dep::*;\n",
+                    "pub trait DirectPub { fn m_pub(self); }\n",
+                    "impl<T> DirectPub for T { fn m_pub(self) {} }\n",
+                    "pub mod child;\n",
+                ),
+            ),
+            (
+                "src/p/child.rs",
+                concat!(
+                    "use crate::a::S;\n",
+                    "use super::*;\n",
+                    "pub fn run(s: S) {\n",
+                    "    s.m_dep();\n",
+                    "    s.m_pub();\n",
+                    "    s.m_safe();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let ws_child = &ws_out["src/p/child.rs"];
+    assert_eq!(find_call(ws_child, "run", "s.m_dep").target_file, None);
+    assert_eq!(find_call(ws_child, "run", "s.m_pub").target_file, None);
+    assert_eq!(
+        find_call(ws_child, "run", "S.m_safe")
+            .target_file
+            .as_deref(),
+        Some("src/a.rs")
+    );
+
+    let ext_out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"anc_pub_ext\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod dep;\npub mod p;\n"),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl S { pub fn m_safe(&self) {} }\n",
+            ),
+            ("src/dep.rs", "pub use ext_pkg::UnknownExt;\n"),
+            ("src/p/mod.rs", "pub use crate::dep::*;\npub mod child;\n"),
+            (
+                "src/p/child.rs",
+                "use crate::a::S;\nuse super::*;\npub fn run(s: S) { s.m_safe(); }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    assert_eq!(
+        find_call(&ext_out["src/p/child.rs"], "run", "s.m_safe").target_file,
+        None
+    );
+}
+
+#[test]
+fn rust_many_globs_in_scope_spill_past_shared_set_cap() {
+    const MOD_COUNT: usize = 18;
+    let mut entries = vec![(
+        "Cargo.toml".to_owned(),
+        "[package]\nname = \"many_globs_cap\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
+            .to_owned(),
+    )];
+    let mut lib_rs = String::from("pub mod a;\npub mod u;\n");
+    let mut a_rs = String::from("pub struct S;\nimpl S {\n");
+    let mut u_rs = String::from("use crate::a::S;\n");
+
+    for i in 0..MOD_COUNT {
+        let _ = writeln!(lib_rs, "pub mod m{i:02};");
+        let _ = writeln!(a_rs, "    pub fn f{i:02}(&self) {{}}");
+        let _ = writeln!(u_rs, "use crate::m{i:02}::*;");
+        entries.push((
+            format!("src/m{i:02}.rs"),
+            format!(
+                "pub trait Tr{i:02} {{ fn f{i:02}(self); }}\nimpl<T> Tr{i:02} for T {{ fn f{i:02}(self) {{}} }}\n"
+            ),
+        ));
+    }
+    a_rs.push_str("    pub fn safe(&self) {}\n}\n");
+    u_rs.push_str(
+        "pub fn run(s: S) {\n    s.f00();\n    s.f15();\n    s.f16();\n    s.f17();\n    s.safe();\n}\n",
+    );
+    entries.push(("src/lib.rs".to_owned(), lib_rs));
+    entries.push(("src/a.rs".to_owned(), a_rs));
+    entries.push(("src/u.rs".to_owned(), u_rs));
+
+    let out = parse_rust_repo_owned(&entries, ParseOptions::ekg_v2());
+    let u = &out["src/u.rs"];
+    for blocked in ["s.f00", "s.f15", "s.f16", "s.f17"] {
+        assert_eq!(
+            find_call(u, "run", blocked).target_file,
+            None,
+            "{blocked} must stay blocked past shared set cap"
+        );
+    }
+    assert_eq!(
+        find_call(u, "run", "S.safe").target_file.as_deref(),
+        Some("src/a.rs")
+    );
+}
+
+#[test]
+fn rust_glob_summary_cache_separates_ancestor_private_from_public_views() {
+    for child_first in [true, false] {
+        let mut ws_entries = vec![
+            (
+                "Cargo.toml",
+                "[package]\nname = \"ws_cache_split\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod d1;\npub mod d2;\npub mod p;\npub mod outside;\n",
+            ),
+            (
+                "src/a.rs",
+                concat!(
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn d1(&self) {}\n",
+                    "    pub fn d2(&self) {}\n",
+                    "    pub fn priv_m(&self) {}\n",
+                    "    pub fn safe(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/d1.rs",
+                "pub trait D1 { fn d1(self); }\nimpl<T> D1 for T { fn d1(self) {} }\n",
+            ),
+            (
+                "src/d2.rs",
+                "pub trait D2 { fn d2(self); }\nimpl<T> D2 for T { fn d2(self) {} }\n",
+            ),
+            (
+                "src/p/mod.rs",
+                concat!(
+                    "pub use crate::d1::*;\n",
+                    "pub use crate::d2::*;\n",
+                    "trait PrivTr { fn priv_m(self); }\n",
+                    "impl<T> PrivTr for T { fn priv_m(self) {} }\n",
+                    "pub mod child;\n",
+                ),
+            ),
+        ];
+        let child_entry = (
+            "src/p/child.rs",
+            concat!(
+                "use crate::a::S;\n",
+                "use super::*;\n",
+                "pub fn run(s: S) { s.d1(); s.priv_m(); s.safe(); }\n",
+            ),
+        );
+        let outside_entry = (
+            "src/outside.rs",
+            concat!(
+                "use crate::a::S;\n",
+                "use crate::p::*;\n",
+                "pub fn run(s: S) { s.d1(); s.priv_m(); s.safe(); }\n",
+            ),
+        );
+        if child_first {
+            ws_entries.push(child_entry);
+            ws_entries.push(outside_entry);
+        } else {
+            ws_entries.push(outside_entry);
+            ws_entries.push(child_entry);
+        }
+
+        let ws_out = parse_rust_repo(&ws_entries, ParseOptions::ekg_v2());
+        let child = &ws_out["src/p/child.rs"];
+        let outside = &ws_out["src/outside.rs"];
+        assert_eq!(find_call(child, "run", "s.d1").target_file, None);
+        assert_eq!(find_call(child, "run", "s.priv_m").target_file, None);
+        assert_eq!(
+            find_call(child, "run", "S.safe").target_file.as_deref(),
+            Some("src/a.rs")
+        );
+        assert_eq!(find_call(outside, "run", "s.d1").target_file, None);
+        assert_eq!(
+            find_call(outside, "run", "S.priv_m").target_file.as_deref(),
+            Some("src/a.rs")
+        );
+        assert_eq!(
+            find_call(outside, "run", "S.safe").target_file.as_deref(),
+            Some("src/a.rs")
+        );
+
+        let mut ext_entries = vec![
+            (
+                "Cargo.toml",
+                "[package]\nname = \"ext_cache_split\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod p;\npub mod outside;\n"),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl S { pub fn take(&self) {} pub fn priv_only(&self) {} }\n",
+            ),
+            (
+                "src/p/mod.rs",
+                "pub use std::io::Read;\nuse ext_priv::UnknownPriv;\npub mod child;\n",
+            ),
+        ];
+        let ext_child = (
+            "src/p/child.rs",
+            "use crate::a::S;\nuse super::*;\npub fn run(s: S) { s.take(); s.priv_only(); }\n",
+        );
+        let ext_outside = (
+            "src/outside.rs",
+            "use crate::a::S;\nuse crate::p::*;\npub fn run(s: S) { s.take(); s.priv_only(); }\n",
+        );
+        if child_first {
+            ext_entries.push(ext_child);
+            ext_entries.push(ext_outside);
+        } else {
+            ext_entries.push(ext_outside);
+            ext_entries.push(ext_child);
+        }
+
+        let ext_out = parse_rust_repo(&ext_entries, ParseOptions::ekg_v2());
+        assert_eq!(
+            find_call(&ext_out["src/p/child.rs"], "run", "s.priv_only").target_file,
+            None
+        );
+        assert_eq!(
+            find_call(&ext_out["src/outside.rs"], "run", "s.take").target_file,
+            None
+        );
+        assert_eq!(
+            find_call(&ext_out["src/outside.rs"], "run", "S.priv_only")
+                .target_file
+                .as_deref(),
+            Some("src/a.rs")
+        );
+    }
+}
+
+#[test]
+fn rust_glob_propagates_macro_body_trait_flag() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"glob_macro_trait\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod ws_other;\npub mod m;\npub mod barrel;\npub mod u;\npub mod p;\n",
+            ),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl S { pub fn m(&self) {} pub fn only_inherent(&self) {} }\n",
+            ),
+            (
+                "src/ws_other.rs",
+                "pub trait OtherTrait { fn m(self); }\nimpl<T> OtherTrait for T { fn m(self) {} }\n",
+            ),
+            ("src/m.rs", "pub trait MacroTr { gen_methods!(); }\n"),
+            ("src/barrel.rs", "pub use crate::m::*;\n"),
+            (
+                "src/u.rs",
+                "use crate::a::S;\nuse crate::barrel::*;\npub fn run(s: S) { s.m(); s.only_inherent(); }\n",
+            ),
+            (
+                "src/p/mod.rs",
+                "trait PrivMacro { gen_methods!(); }\npub mod child;\n",
+            ),
+            (
+                "src/p/child.rs",
+                "use crate::a::S;\nuse super::*;\npub fn run(s: S) { s.m(); s.only_inherent(); }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_eq!(find_call(&out["src/u.rs"], "run", "s.m").target_file, None);
+    assert_eq!(
+        find_call(&out["src/u.rs"], "run", "S.only_inherent")
+            .target_file
+            .as_deref(),
+        Some("src/a.rs")
+    );
+    assert_eq!(
+        find_call(&out["src/p/child.rs"], "run", "s.m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(&out["src/p/child.rs"], "run", "S.only_inherent")
+            .target_file
+            .as_deref(),
+        Some("src/a.rs")
+    );
+}
+
+#[test]
+fn rust_self_assoc_call_uses_alias_impl_owner_symbol() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"self_alias_owner\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod b;\npub mod c;\n"),
+            (
+                "src/a.rs",
+                concat!(
+                    "use std::marker::PhantomData;\n",
+                    "pub struct Real;\n",
+                    "pub struct Gen<T = u8>(pub PhantomData<T>);\n",
+                ),
+            ),
+            (
+                "src/b.rs",
+                concat!(
+                    "pub type Alias = crate::a::Real;\n",
+                    "impl Alias {\n",
+                    "    pub fn helper_alias() {}\n",
+                    "    pub fn entry() { Self::helper_alias(); }\n",
+                    "}\n",
+                    "pub type SmallGen = crate::a::Gen<u8>;\n",
+                    "impl SmallGen {\n",
+                    "    pub fn helper_gen() {}\n",
+                    "    pub fn entry() { Self::helper_gen(); }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/c.rs",
+                concat!(
+                    "use crate::a::Real as UseAlias;\n",
+                    "impl UseAlias {\n",
+                    "    pub fn helper_use() {}\n",
+                    "    pub fn entry() { Self::helper_use(); }\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let b = &out["src/b.rs"];
+    assert_has_target_symbol(b, "Alias.helper_alias");
+    let alias_call = find_call(b, "Alias.entry", "Alias.helper_alias");
+    assert_eq!(alias_call.target_file.as_deref(), Some("src/b.rs"));
+    assert_eq!(
+        alias_call.annotations.get("receiver_type"),
+        Some(&Value::String("Real".to_owned()))
+    );
+
+    assert_has_target_symbol(b, "SmallGen.helper_gen");
+    let gen_call = find_call(b, "SmallGen.entry", "SmallGen.helper_gen");
+    assert_eq!(gen_call.target_file.as_deref(), Some("src/b.rs"));
+    assert_eq!(
+        gen_call.annotations.get("receiver_type"),
+        Some(&Value::String("Gen".to_owned()))
+    );
+
+    let c = &out["src/c.rs"];
+    assert_has_target_symbol(c, "UseAlias.helper_use");
+    let use_call = find_call(c, "UseAlias.entry", "UseAlias.helper_use");
+    assert_eq!(use_call.target_file.as_deref(), Some("src/c.rs"));
+    assert_eq!(
+        use_call.annotations.get("receiver_type"),
+        Some(&Value::String("Real".to_owned()))
+    );
+}
+
+#[test]
+fn rust_external_type_also_used_in_trait_zone_still_blocks_inherent_method() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"ext_type_and_trait\"\nversion = \"0.1.0\"\nedition = \"2018\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod f1;\npub mod f2;\npub mod caller;\npub mod p;\npub mod u;\n",
+            ),
+            ("src/a.rs", "pub struct S;\nimpl S { pub fn m(&self) {} }\n"),
+            ("src/f1.rs", "use ext_pkg::Extra;\npub fn g(_: &Extra) {}\n"),
+            (
+                "src/f2.rs",
+                "use ext_pkg::Extra;\npub struct Dummy;\nimpl Extra for Dummy {}\n",
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::a::S;\n",
+                    "use ext_pkg::Extra;\n",
+                    "pub fn run(s: S) { s.m(); }\n",
+                ),
+            ),
+            (
+                "src/p.rs",
+                "pub use ext_pkg::Extra;\npub fn g(_: &Extra) {}\n",
+            ),
+            (
+                "src/u.rs",
+                "use crate::a::S;\nuse crate::p::*;\npub fn run(s: S) { s.m(); }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_eq!(
+        find_call(&out["src/caller.rs"], "run", "s.m").target_file,
+        None
+    );
+    assert_eq!(find_call(&out["src/u.rs"], "run", "s.m").target_file, None);
+}
