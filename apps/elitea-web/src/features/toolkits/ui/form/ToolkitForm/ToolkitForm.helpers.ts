@@ -1,6 +1,7 @@
 import { ConfigurationMode } from '@/entities/toolkit';
 
 import type { ConfigurationWire } from '../../../api/configurations';
+import type { ToolCustomDetail } from '../ToolCustom';
 
 import type { ToolkitConfigurationState, ToolkitFormEditDetail } from './ToolkitForm.types';
 
@@ -223,4 +224,28 @@ export function resolveCredentialReverts(currentSettings: Readonly<Record<string
     }
   }
   return reverts;
+}
+
+/** The first of `values` that is a text — the live form value, then the detail's own. */
+function firstText(...values: readonly unknown[]): string | undefined {
+  return values.find((value): value is string => typeof value === 'string');
+}
+
+/**
+ * The detail the Raw Json view shows. `name` and `description` are top-level
+ * fields of the toolkit, not settings: they were read from
+ * `settings.description`, which no toolkit has, so Raw Json dropped the
+ * description (#3951). The create page keeps both in `formValues` rather than
+ * in `editToolDetail`, so that is read first; on the edit page the two are
+ * the same object.
+ */
+export function toToolCustomDetail(editToolDetail: ToolkitFormEditDetail, formValues: Readonly<Record<string, unknown>> | undefined): ToolCustomDetail {
+  return {
+    index: editToolDetail.index,
+    id: editToolDetail.id,
+    name: firstText(formValues?.['name'], editToolDetail.name),
+    description: firstText(formValues?.['description'], editToolDetail['description']),
+    settings: editToolDetail.settings,
+    type: editToolDetail.type,
+  };
 }

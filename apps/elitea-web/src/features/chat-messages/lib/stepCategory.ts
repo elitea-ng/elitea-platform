@@ -1,5 +1,7 @@
 import { t } from '@/shared/i18n';
 
+import { savedChildCallPresentation } from './savedChildCall';
+
 export type SemanticStepCategory = 'context' | 'skill' | 'mcp' | 'toolkit';
 
 const ORCHESTRATOR_PLUMBING_TOOL_NAMES = new Set([
@@ -295,6 +297,8 @@ export function resolveSemanticStepPresentation(
       target: firstText(inputs, ['script_path', 'path', 'file', 'skill', 'skill_name', 'name']) || metaTarget || loadedSkill || rawArgText || 'Skill',
     };
   }
+  const savedChild = savedChildCallPresentation(rawName, lower, isRunning, action.toolMeta);
+  if (savedChild) return savedChild;
   const toolkitName = asText(action.toolMeta?.['display_name']) || asText(action.toolMeta?.['toolkit_name']);
   const target = toolkitName && rawName && toolkitName.toLowerCase() !== rawName.toLowerCase()
     ? `${toolkitName} · ${rawName}`

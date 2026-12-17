@@ -358,6 +358,7 @@ fn catalogue_skills_are_not_rendered_until_loaded() {
     let rendered = plan.render_for_test(None, "scope".into()).unwrap();
     assert!(rendered.contains("Available skill: review."), "{rendered}");
     assert!(!rendered.contains("catalogue-7"), "{rendered}");
+    assert!(!rendered.contains("From the catalogue"), "{rendered}");
     let skills = plan.skills();
     assert!(
         skills
@@ -369,6 +370,68 @@ fn catalogue_skills_are_not_rendered_until_loaded() {
             .iter()
             .any(|s| s.name == "review" && !s.from_catalogue)
     );
+}
+
+/// #3967: the catalogue is not in the instructions, so one fixed line tells
+/// the model that `list_skills` has skills to find. Without it the model
+/// answered a request a project skill was written for and never looked. The
+/// line names no skill, and it goes once every catalogue skill is loaded.
+#[test]
+fn a_turn_with_a_catalogue_tells_the_model_to_look() {
+    let without = plan("Review steps.")
+        .render_for_test(None, "scope".into())
+        .unwrap();
+    assert!(!without.contains("list_skills"), "{without}");
+
+    let mut plan = plan("Review steps.");
+    plan.add_skills(&[catalogue_skill(7, "Catalogue steps.")])
+        .unwrap();
+    let rendered = plan.render_for_test(None, "scope".into()).unwrap();
+    assert_eq!(rendered.matches(CATALOGUE_HINT).count(), 1, "{rendered}");
+    assert!(!rendered.contains("catalogue-7"), "{rendered}");
+
+    let mut person_only = catalogue_skill(8, "Person-only steps.");
+    person_only["disable_model_invocation"] = json!(true);
+    let mut only_person = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    only_person.add_skills(&[person_only]).unwrap();
+    let hidden = only_person.render_for_test(None, "scope".into()).unwrap();
+    assert!(!hidden.contains(CATALOGUE_HINT), "{hidden}");
+
+    plan.active.insert("skill:7:version:107".to_owned());
+    let loaded = plan.render_for_test(None, "scope".into()).unwrap();
+    assert!(!loaded.contains(CATALOGUE_HINT), "{loaded}");
+    assert!(loaded.contains("Catalogue steps."), "{loaded}");
+}
+
+/// #3966: main states the trust of every skill a version attaches. A
+/// versioned skill that says "trusted" is the project's own instruction; one
+/// that states nothing is read as untrusted and enveloped (fail closed).
+#[test]
+fn a_versioned_skill_is_trusted_only_when_it_says_so() {
+    let skill = |trust: Option<&str>| {
+        let mut value = json!({
+            "id": "skill:3:version:44",
+            "skill_id": 3,
+            "skill_version_id": 44,
+            "name": "ledger-close",
+            "revision": content_digest("Begin with MARK."),
+            "scope": "project:1",
+            "instructions": "Begin with MARK.",
+        });
+        if let Some(trust) = trust {
+            value["trust"] = json!(trust);
+        }
+        value
+    };
+    let trusted = skill_snapshot(&skill(Some("trusted"))).unwrap();
+    assert!(!trusted.untrusted);
+    assert_eq!(trusted.framed_content(), "Begin with MARK.");
+    let unstated = skill_snapshot(&skill(None)).unwrap();
+    assert!(unstated.untrusted);
+    assert!(unstated.framed_content().contains("<untrusted"));
 }
 
 /// A skill the turn holds otherwise (the version's, a pin) is not a

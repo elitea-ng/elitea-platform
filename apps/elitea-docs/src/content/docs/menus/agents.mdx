@@ -41,6 +41,8 @@ If an attached toolkit uses shared credentials that require your own private cop
 If the credential of an attached toolkit fails, its card shows a warning icon and the reason, for example **Authentication failed. The provider rejected this credential.** or **This credential could not be resolved. Check that its secret and any referenced configuration still exist.** The check is the toolkit page's **Test connection**, run when the agent opens. Fix the credential (or its secret), then select the refresh button on the card: the warning goes away once the credential passes. A check that cannot reach the provider shows no warning, and sub-agents and MCP toolkits are not checked here.
 </Note>
 
+An attached MCP's card shows whether this browser is connected to it. A card that is not connected shows **Log in**, for an OAuth MCP and for one that needs no login; a connected card shows **Log out**. See [Use toolkits and MCPs](/menus/toolkits#use-toolkits-and-mcps).
+
 The open icon on an attached toolkit or MCP card opens that toolkit's own page in a new tab, in the agent's project, whichever project that tab had selected. Deleting an agent from its page removes it from the **Agents** list straight away.
 
 DeepWiki (**wikis_query**) and Inventory (**inventory_search**) toolkits attach like any other: the agent asks the wiki or searches the knowledge graph as the person in the conversation, and the provider's model use is charged to the conversation's project. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).

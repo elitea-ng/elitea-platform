@@ -415,6 +415,9 @@ describe('ChatPage context budget slot', () => {
 
     await waitFor(() => expect(screen.getByTestId('context-budget-panel')).toBeTruthy(), { timeout: 5000 });
     expect(screen.getByTestId('context-budget-tokens').textContent).toBe('12\u00a0000 / 128\u00a0000 tokens');
+    // #3939: the card starts compact; its breakdown opens on request.
+    expect(screen.queryByTestId('context-budget-stat-summaries')).toBeNull();
+    fireEvent.click(screen.getByTestId('context-budget-toggle'));
     expect(screen.getByTestId('context-budget-stat-summaries').textContent).toBe('Summaries:1');
   });
 

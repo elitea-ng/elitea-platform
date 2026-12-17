@@ -269,7 +269,7 @@ export function ChatWithEditors(): ReactNode {
           ) : (
           <ChatPage
             key={`chat-${String(resetToken)}`}
-            entitySubmenus={{ ...plusMenu.entities, onOpen: plusMenu.onOpen }}
+            entitySubmenus={{ ...plusMenu.entities, onOpen: plusMenu.onOpen, onSearch: plusMenu.onSearch }}
             editorCallbacks={{
               onShowAgentEditor: handleShowAgentEditor,
               onShowPipelineEditor: handleShowPipelineEditor,

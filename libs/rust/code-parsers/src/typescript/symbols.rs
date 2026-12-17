@@ -116,6 +116,15 @@ impl SymParentKind {
     }
 }
 
+#[derive(Clone)]
+pub(super) struct TsNsMemberFact {
+    pub(super) full_name: String,
+    pub(super) stripped_name: String,
+    pub(super) ns_container_id: usize,
+    pub(super) ns_body_id: usize,
+    pub(super) is_exported: bool,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum TsRetPropSource {
     NamedType(String),
@@ -123,7 +132,8 @@ pub(super) enum TsRetPropSource {
 }
 
 type FnTypeReturn = (Option<String>, Option<String>);
-type FnTypeAliasUndoFrame = Vec<(String, Option<FnTypeReturn>)>;
+type FnTypeAliasEntry = (FnTypeReturn, usize);
+type FnTypeAliasUndoFrame = Vec<(String, Option<FnTypeAliasEntry>)>;
 
 pub(super) struct SymbolExtractor<'a> {
     source: &'a Source,
@@ -131,19 +141,23 @@ pub(super) struct SymbolExtractor<'a> {
     stem: String,
     tsx_mode: bool,
     enhanced_graph: bool,
+    reopened_ns: &'a super::TsReopenedNsMaps,
     pub(super) symbols: Vec<Symbol>,
     pub(super) relationships: Vec<Relationship>,
     pub(super) field_receiver_types: HashMap<(super::FieldOwnerKey, String), String>,
     pub(super) type_prop_types: HashMap<(String, String), String>,
     pub(super) exported_iterable_elems: HashMap<String, String>,
     pub(super) exported_map_values: HashMap<String, String>,
-    fn_type_aliases: HashMap<String, FnTypeReturn>,
+    fn_type_aliases: HashMap<String, FnTypeAliasEntry>,
     fn_type_alias_undo: Vec<FnTypeAliasUndoFrame>,
     pub(super) exports_complete: bool,
     pub(super) fn_returns: HashMap<String, Option<String>>,
     pub(super) fn_awaited_returns: HashMap<String, Option<String>>,
     pub(super) fn_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) fn_awaited_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
+    pub(super) ns_member_facts: Vec<TsNsMemberFact>,
+    var_decl_counts: HashMap<String, usize>,
+    self_typed_interface_const_candidates: Vec<(String, String)>,
     scope_stack: Vec<String>,
     blocked_types: super::TsBlockedTypeScopes,
     current_decorators: Vec<Value>,
@@ -154,6 +168,7 @@ pub(super) struct SymbolExtractor<'a> {
     lexical_container_ids: Vec<usize>,
     active_ns_prefix: Vec<String>,
     saved_ns_prefixes: Vec<Vec<String>>,
+    active_direct_ns: Vec<Option<(usize, usize)>>,
     class_owner_stack: Vec<super::FieldOwnerKey>,
     parent_kinds: Vec<(SymParentKind, bool)>,
     stmt_containers: Vec<usize>,
@@ -168,13 +183,19 @@ pub(super) struct SymbolExtractor<'a> {
 }
 
 impl<'a> SymbolExtractor<'a> {
-    pub(super) fn new(source: &'a Source, file_path: &'a str, enhanced_graph: bool) -> Self {
+    pub(super) fn new(
+        source: &'a Source,
+        file_path: &'a str,
+        enhanced_graph: bool,
+        reopened_ns: &'a super::TsReopenedNsMaps,
+    ) -> Self {
         Self {
             source,
             file_path,
             stem: stem(file_path),
             tsx_mode: is_tsx(file_path),
             enhanced_graph,
+            reopened_ns,
             symbols: Vec::new(),
             relationships: Vec::new(),
             field_receiver_types: HashMap::new(),
@@ -188,6 +209,9 @@ impl<'a> SymbolExtractor<'a> {
             fn_awaited_returns: HashMap::new(),
             fn_obj_returns: HashMap::new(),
             fn_awaited_obj_returns: HashMap::new(),
+            ns_member_facts: Vec::new(),
+            var_decl_counts: HashMap::new(),
+            self_typed_interface_const_candidates: Vec::new(),
             scope_stack: Vec::new(),
             blocked_types: super::TsBlockedTypeScopes::default(),
             current_decorators: Vec::new(),
@@ -198,6 +222,7 @@ impl<'a> SymbolExtractor<'a> {
             lexical_container_ids: Vec::new(),
             active_ns_prefix: Vec::new(),
             saved_ns_prefixes: Vec::new(),
+            active_direct_ns: Vec::new(),
             class_owner_stack: Vec::new(),
             parent_kinds: Vec::new(),
             stmt_containers: Vec::new(),
@@ -214,6 +239,69 @@ impl<'a> SymbolExtractor<'a> {
 
     fn current_container_id(&self) -> usize {
         self.lexical_container_ids.last().copied().unwrap_or(0)
+    }
+
+    fn record_self_typed_interface_const(
+        &mut self,
+        node: Node<'_>,
+        var_name: &str,
+        full_name: &str,
+    ) {
+        if self.enhanced_graph
+            && self.fn_body_depth == 0
+            && self.local_block_depth == 0
+            && find_child(node, &["type_annotation"]).is_some_and(|ann| {
+                super::ts_single_named_type(
+                    ann,
+                    self.source,
+                    &super::TsBlockedTypeScopes::default(),
+                )
+                .as_deref()
+                    == Some(var_name)
+            })
+        {
+            self.self_typed_interface_const_candidates
+                .push((full_name.to_owned(), var_name.to_owned()));
+        }
+    }
+
+    pub(super) fn take_self_typed_interface_consts(&mut self) -> HashMap<String, bool> {
+        let mut out = HashMap::new();
+        for (full_name, var_name) in self.self_typed_interface_const_candidates.drain(..) {
+            if self.var_decl_counts.get(&var_name).copied() == Some(1) {
+                out.insert(full_name, true);
+            }
+        }
+        out
+    }
+
+    fn record_direct_ns_member(&mut self, name: &str, full_name: &str, is_exported: bool) {
+        if self.enhanced_graph
+            && !name.is_empty()
+            && let Some(Some((ns_container_id, ns_body_id))) = self.active_direct_ns.last().copied()
+        {
+            let mut rel_prefix = String::new();
+            for seg in self.scope_stack.iter().skip(1) {
+                if !seg.is_empty() {
+                    if !rel_prefix.is_empty() {
+                        rel_prefix.push('.');
+                    }
+                    rel_prefix.push_str(seg);
+                }
+            }
+            let stripped_name = if rel_prefix.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{rel_prefix}.{name}")
+            };
+            self.ns_member_facts.push(TsNsMemberFact {
+                full_name: full_name.to_owned(),
+                stripped_name,
+                ns_container_id,
+                ns_body_id,
+                is_exported,
+            });
+        }
     }
 
     fn top_level_prop_owner(&self, bare_name: &str) -> Option<String> {
@@ -289,6 +377,7 @@ impl<'a> SymbolExtractor<'a> {
             self.saved_ns_prefixes
                 .push(std::mem::take(&mut self.active_ns_prefix));
             self.local_block_depth += 1;
+            self.active_direct_ns.push(None);
             self.blocked_types.push_local_types(parent, self.source);
             self.push_fn_type_alias_scope_from_blocked();
         }
@@ -298,6 +387,7 @@ impl<'a> SymbolExtractor<'a> {
         if pushed_local_types {
             self.pop_fn_type_alias_scope();
             self.blocked_types.pop();
+            self.active_direct_ns.pop();
             self.local_block_depth -= 1;
             if let Some(prev_ns) = self.saved_ns_prefixes.pop() {
                 self.active_ns_prefix = prev_ns;
@@ -1009,6 +1099,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.declared_containers.insert(full_name.clone(), true);
         }
+        self.record_direct_ns_member(&name, &full_name, is_exported);
         self.symbols.push(symbol);
 
         let owner_key = (
@@ -1018,11 +1109,13 @@ impl<'a> SymbolExtractor<'a> {
         );
         self.push_type_params(node);
         self.class_owner_stack.push(owner_key);
+        self.active_direct_ns.push(None);
         self.scope_stack.push(name);
         if let Some(body) = find_child(node, &["class_body"]) {
             self.visit_children_with_ctx(body);
         }
         self.scope_stack.pop();
+        self.active_direct_ns.pop();
         self.class_owner_stack.pop();
         self.pop_type_params();
 
@@ -1069,11 +1162,13 @@ impl<'a> SymbolExtractor<'a> {
         self.symbols.push(symbol);
 
         self.push_type_params(node);
+        self.active_direct_ns.push(None);
         self.scope_stack.push(name);
         if let Some(body) = find_child(node, &["interface_body"]) {
             self.visit_children_with_ctx(body);
         }
         self.scope_stack.pop();
+        self.active_direct_ns.pop();
         self.pop_type_params();
 
         for target in extends_types {
@@ -1143,6 +1238,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph
             && let Some(rhs_node) = Self::unwrap_type_alias_rhs(node)
         {
+            let def_depth = self.blocked_types.depth();
             self.push_type_params(node);
             if let Some(prop_owner) = self.top_level_prop_owner(&name) {
                 let mut props = HashMap::new();
@@ -1157,7 +1253,8 @@ impl<'a> SymbolExtractor<'a> {
             let fn_ret = super::ts_function_type_return(rhs_node, self.source, &self.blocked_types);
             let has_ret = fn_ret.0.is_some() || fn_ret.1.is_some();
             let prev = if has_ret {
-                self.fn_type_aliases.insert(name.clone(), fn_ret)
+                self.fn_type_aliases
+                    .insert(name.clone(), (fn_ret, def_depth))
             } else {
                 self.fn_type_aliases.remove(&name)
             };
@@ -1209,6 +1306,7 @@ impl<'a> SymbolExtractor<'a> {
             metadata.insert("is_exported".to_owned(), Value::Bool(true));
         }
         symbol.metadata = metadata;
+        self.record_direct_ns_member(&name, &full_name, is_exported);
         self.symbols.push(symbol);
 
         self.scope_stack.push(name);
@@ -1272,6 +1370,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.declared_containers.insert(full_name.clone(), true);
         }
+        self.record_direct_ns_member(&name, &full_name, is_exported);
         self.symbols.push(symbol);
         self.push_type_params(node);
         self.record_return_type(&full_name, node);
@@ -1279,6 +1378,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
+            self.active_direct_ns.push(None);
             self.scope_stack.push(name);
             self.in_non_top_ctx += 1;
             self.fn_body_depth += 1;
@@ -1286,6 +1386,7 @@ impl<'a> SymbolExtractor<'a> {
             self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
+            self.active_direct_ns.pop();
         }
         self.pop_type_params();
     }
@@ -1332,6 +1433,7 @@ impl<'a> SymbolExtractor<'a> {
         self.take_decorators(&mut metadata);
         symbol.metadata = metadata;
         self.declared_containers.insert(full_name.clone(), true);
+        self.record_direct_ns_member(&name, &full_name, is_exported);
         self.symbols.push(symbol);
         self.push_type_params(node);
         self.record_return_type(&full_name, node);
@@ -1400,6 +1502,7 @@ impl<'a> SymbolExtractor<'a> {
             if is_object_method {
                 self.push_active_object_segments();
             }
+            self.active_direct_ns.push(None);
             self.scope_stack.push(name);
             self.in_non_top_ctx += 1;
             self.fn_body_depth += 1;
@@ -1407,6 +1510,7 @@ impl<'a> SymbolExtractor<'a> {
             self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.truncate(saved_len);
+            self.active_direct_ns.pop();
         }
         self.pop_type_params();
     }
@@ -1459,6 +1563,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
+            self.active_direct_ns.push(None);
             self.scope_stack.push("constructor".to_owned());
             self.in_non_top_ctx += 1;
             self.fn_body_depth += 1;
@@ -1466,6 +1571,7 @@ impl<'a> SymbolExtractor<'a> {
             self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
+            self.active_direct_ns.pop();
         }
     }
 
@@ -2094,6 +2200,7 @@ impl<'a> SymbolExtractor<'a> {
             self.scope_stack.push(name.to_owned());
         }
         self.push_type_params(fn_node);
+        self.active_direct_ns.push(None);
         self.in_non_top_ctx += 1;
         self.fn_body_depth += 1;
         if let Some(body) = find_child(fn_node, &["statement_block"]) {
@@ -2117,6 +2224,7 @@ impl<'a> SymbolExtractor<'a> {
         }
         self.fn_body_depth -= 1;
         self.in_non_top_ctx -= 1;
+        self.active_direct_ns.pop();
         self.pop_type_params();
         if scope_push.is_some() {
             self.scope_stack.pop();
@@ -2141,32 +2249,43 @@ impl<'a> SymbolExtractor<'a> {
                 continue;
             }
             let lhs = declarator.child_by_field_name("name");
-            if let Some(lhs) = lhs
-                && lhs.kind() == "identifier"
-            {
-                let var_name = self.text(lhs);
-                let val_node = declarator.child_by_field_name("value");
-                if let Some(val) = val_node
-                    && let Some(callable) = self.unwrap_callable_initializer(val)
-                {
-                    let parent_symbol = self.parent_symbol();
-                    let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
-                    self.claimed_callables.insert(callable.id(), true);
-                    self.extract_arrow_function(
-                        declarator,
-                        callable,
-                        &var_name,
-                        &full_name,
-                        parent_symbol,
-                        is_exported,
-                    );
-                    continue;
-                }
-                if let Some(val) = val_node
-                    && let Some(obj_node) = Self::unwrap_object_expr(val)
-                    && !var_name.is_empty()
-                {
-                    self.claimed_object_names.insert(obj_node.id(), var_name);
+            if let Some(lhs) = lhs {
+                if lhs.kind() == "identifier" {
+                    let var_name = self.text(lhs);
+                    if !var_name.is_empty() {
+                        *self.var_decl_counts.entry(var_name.clone()).or_insert(0) += 1;
+                    }
+                    let val_node = declarator.child_by_field_name("value");
+                    if let Some(val) = val_node
+                        && let Some(callable) = self.unwrap_callable_initializer(val)
+                    {
+                        let parent_symbol = self.parent_symbol();
+                        let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
+                        self.claimed_callables.insert(callable.id(), true);
+                        self.extract_arrow_function(
+                            declarator,
+                            callable,
+                            &var_name,
+                            &full_name,
+                            parent_symbol,
+                            is_exported,
+                        );
+                        continue;
+                    }
+                    if let Some(val) = val_node
+                        && let Some(obj_node) = Self::unwrap_object_expr(val)
+                        && !var_name.is_empty()
+                    {
+                        self.claimed_object_names.insert(obj_node.id(), var_name);
+                    }
+                } else {
+                    let mut bound = Vec::new();
+                    self.collect_ts_pattern_idents(lhs, &mut bound);
+                    for nm in bound {
+                        if !nm.is_empty() {
+                            *self.var_decl_counts.entry(nm).or_insert(0) += 1;
+                        }
+                    }
                 }
             }
             if emit_non_callable {
@@ -2176,9 +2295,11 @@ impl<'a> SymbolExtractor<'a> {
                 self.parent_kinds
                     .push((SymParentKind::from_kind(declarator.kind()), false));
                 self.stmt_containers.push(declarator.id());
+                self.active_direct_ns.push(None);
                 self.in_non_top_ctx += 1;
                 self.visit(val);
                 self.in_non_top_ctx -= 1;
+                self.active_direct_ns.pop();
                 self.stmt_containers.pop();
                 self.parent_kinds.pop();
             }
@@ -2399,25 +2520,16 @@ impl<'a> SymbolExtractor<'a> {
                 true
             }
             "ambient_declaration" => {
-                let is_global = find_child(node, &["property_identifier", "identifier"])
-                    .is_some_and(|n| self.text(n) == "global");
-                if is_global && let Some(body) = find_child(node, &["statement_block"]) {
-                    let parent = self.parent_symbol();
-                    let full_name = Self::qualify(parent.as_ref(), "global");
-                    let mut sym =
-                        self.new_symbol("global", SymbolType::Namespace, Scope::Global, node);
-                    sym.parent_symbol = parent;
-                    sym.full_name = Some(full_name);
-                    self.symbols.push(sym);
-                    self.scope_stack.push("global".to_owned());
-                    self.active_ns_prefix.push("global".to_owned());
-                    self.namespace_depth += 1;
+                if super::is_declare_global(node)
+                    && let Some(body) = find_child(node, &["statement_block"])
+                {
+                    self.active_direct_ns.push(None);
                     self.blocked_types.push_local_types(body, self.source);
+                    self.push_fn_type_alias_scope_from_blocked();
                     self.visit_children_with_ctx(body);
+                    self.pop_fn_type_alias_scope();
                     self.blocked_types.pop();
-                    self.namespace_depth -= 1;
-                    self.active_ns_prefix.pop();
-                    self.scope_stack.pop();
+                    self.active_direct_ns.pop();
                     return true;
                 }
                 false
@@ -2435,7 +2547,9 @@ impl<'a> SymbolExtractor<'a> {
                         )
                     };
                 self.object_stack.push((self.scope_stack.len(), seg, loc));
+                self.active_direct_ns.push(None);
                 self.visit_children_with_ctx(node);
+                self.active_direct_ns.pop();
                 self.object_stack.pop();
                 true
             }
@@ -2497,9 +2611,13 @@ impl<'a> SymbolExtractor<'a> {
                         let parent = custom_parent.clone().or_else(|| self.parent_symbol());
                         let syn = is_syn.then_some("is_cjs_export");
                         self.claimed_callables.insert(callable.id(), true);
-                        self.emit_ts_callable_symbol(
+                        let is_direct_ns_assign = custom_parent.is_none() && recv_loc.is_none();
+                        let fn_name = self.emit_ts_callable_symbol(
                             node, callable, &name, sym_type, parent, false, syn,
                         );
+                        if is_direct_ns_assign {
+                            self.record_direct_ns_member(&name, &fn_name, false);
+                        }
                         if let Some(loc) = recv_loc
                             && let Some(sym) = self.symbols.last_mut()
                         {
@@ -2583,7 +2701,9 @@ impl<'a> SymbolExtractor<'a> {
                     String::new(),
                     own_name.clone().unwrap_or_default(),
                 ));
+                self.active_direct_ns.push(None);
                 self.visit_children_with_ctx(node);
+                self.active_direct_ns.pop();
                 self.class_owner_stack.pop();
                 if own_name.is_some() {
                     self.blocked_types.pop();
@@ -2602,31 +2722,63 @@ impl<'a> SymbolExtractor<'a> {
         let segs = self.ts_namespace_segments(node);
         if segs.is_empty() {
             if let Some(body) = find_child(node, &["statement_block"]) {
+                self.active_direct_ns.push(None);
                 self.blocked_types.push_local_types(body, self.source);
                 self.visit_children_with_ctx(body);
                 self.blocked_types.pop();
+                self.active_direct_ns.pop();
             }
             return;
         }
+        let is_exported = self.is_exported_decl(node);
+        let cid = self.current_container_id();
         let saved_len = self.scope_stack.len();
         let saved_ns_len = self.active_ns_prefix.len();
-        for seg in &segs {
+        let mut extra_blocked = 0usize;
+        let last_seg = segs.len().saturating_sub(1);
+        for (i, seg) in segs.iter().enumerate() {
             let parent = self.parent_symbol();
             let full_name = Self::qualify(parent.as_ref(), seg);
             let mut sym = self.new_symbol(seg, SymbolType::Namespace, Scope::Global, node);
             sym.parent_symbol = parent;
             sym.full_name = Some(full_name);
+            if is_exported {
+                sym.metadata
+                    .insert("is_exported".to_owned(), Value::Bool(true));
+            }
             self.symbols.push(sym);
             self.scope_stack.push(seg.clone());
             self.active_ns_prefix.push(seg.clone());
+            if self.enhanced_graph && i < last_seg {
+                let prefix_path = self.active_ns_prefix.join(".");
+                if let Some(shared) = self.reopened_ns.exported_types.get(&(cid, prefix_path)) {
+                    self.blocked_types.push_shared_local_types(shared.clone());
+                    extra_blocked += 1;
+                }
+            }
         }
         if let Some(body) = find_child(node, &["statement_block"]) {
-            self.blocked_types.push_local_types(body, self.source);
+            let shared_types = if self.enhanced_graph {
+                let ns_path = self.active_ns_prefix.join(".");
+                self.reopened_ns
+                    .exported_types
+                    .get(&(cid, ns_path))
+                    .cloned()
+            } else {
+                None
+            };
+            self.active_direct_ns.push(Some((cid, body.id())));
+            self.blocked_types
+                .push_local_types_with_shared(body, self.source, shared_types);
             self.push_fn_type_alias_scope_from_blocked();
             self.namespace_depth += 1;
             self.visit_children_with_ctx(body);
             self.namespace_depth -= 1;
             self.pop_fn_type_alias_scope();
+            self.blocked_types.pop();
+            self.active_direct_ns.pop();
+        }
+        for _ in 0..extra_blocked {
             self.blocked_types.pop();
         }
         self.active_ns_prefix.truncate(saved_ns_len);
@@ -3009,6 +3161,7 @@ impl<'a> SymbolExtractor<'a> {
                 }
             }
             let var_type = annotation_text(self.source, node);
+            self.record_self_typed_interface_const(node, &var_name, &full_name);
             let symbol_type = if kind == Some("const") {
                 SymbolType::Constant
             } else {
@@ -3066,6 +3219,7 @@ impl<'a> SymbolExtractor<'a> {
                 }
             }
             let var_type = annotation_text(self.source, node);
+            self.record_self_typed_interface_const(node, &var_name, &full_name);
             let symbol_type = if kind == Some("const") {
                 SymbolType::Constant
             } else {
@@ -3077,6 +3231,7 @@ impl<'a> SymbolExtractor<'a> {
                 Scope::Global
             };
             let mut symbol = self.new_symbol(&var_name, symbol_type, scope, node);
+            self.record_direct_ns_member(&var_name, &full_name, is_exported);
             symbol.parent_symbol = parent_symbol;
             symbol.full_name = Some(full_name);
             symbol.return_type = var_type;
@@ -3103,6 +3258,7 @@ impl<'a> SymbolExtractor<'a> {
         };
         for var_name in bound {
             let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
+            self.record_direct_ns_member(&var_name, &full_name, is_exported);
             let mut symbol = self.new_symbol(&var_name, symbol_type, scope, node);
             symbol.parent_symbol.clone_from(&parent_symbol);
             symbol.full_name = Some(full_name);
@@ -3114,6 +3270,30 @@ impl<'a> SymbolExtractor<'a> {
                 .insert("is_exported".to_owned(), Value::Bool(is_exported));
             self.symbols.push(symbol);
         }
+    }
+
+    fn resolve_decl_arrow_return(
+        &self,
+        declarator: Node<'_>,
+        arrow: Node<'_>,
+    ) -> Option<(Option<String>, Option<String>)> {
+        if !self.enhanced_graph || find_child(arrow, &["type_annotation"]).is_some() {
+            return None;
+        }
+        let ann = find_child(declarator, &["type_annotation"])?;
+        let direct = super::ts_function_type_return(ann, self.source, &self.blocked_types);
+        if direct.0.is_some() || direct.1.is_some() {
+            return Some(direct);
+        }
+        let empty = super::TsBlockedTypeScopes::default();
+        super::ts_single_named_type(ann, self.source, &empty)
+            .filter(|n| !self.blocked_types.is_type_param_or_poisoned(n))
+            .and_then(|alias_name| {
+                self.fn_type_aliases
+                    .get(&alias_name)
+                    .filter(|(_, d)| !self.blocked_types.is_blocked_above(&alias_name, *d))
+                    .map(|(ret, _)| ret.clone())
+            })
     }
 
     /// `const f = (...) => ...`: a `function` symbol spanning the declarator.
@@ -3140,22 +3320,7 @@ impl<'a> SymbolExtractor<'a> {
         if parameters.is_empty() && !react_prop_types.is_empty() {
             parameters = react_prop_types;
         }
-        let decl_fn_ret = if self.enhanced_graph
-            && find_child(arrow, &["type_annotation"]).is_none()
-            && let Some(ann) = find_child(declarator, &["type_annotation"])
-        {
-            let direct = super::ts_function_type_return(ann, self.source, &self.blocked_types);
-            if direct.0.is_some() || direct.1.is_some() {
-                Some(direct)
-            } else {
-                let empty = super::TsBlockedTypeScopes::default();
-                super::ts_single_named_type(ann, self.source, &empty)
-                    .filter(|n| !self.blocked_types.is_type_param_or_poisoned(n))
-                    .and_then(|alias_name| self.fn_type_aliases.get(&alias_name).cloned())
-            }
-        } else {
-            None
-        };
+        let decl_fn_ret = self.resolve_decl_arrow_return(declarator, arrow);
         self.push_type_params(arrow);
         if let Some((fn_sync, fn_await)) = decl_fn_ret {
             self.record_return_pair(full_name, fn_sync, fn_await);
@@ -3195,8 +3360,10 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.declared_containers.insert(full_name.to_owned(), true);
         }
+        self.record_direct_ns_member(name, full_name, is_exported);
         self.symbols.push(symbol);
         if self.enhanced_graph {
+            self.active_direct_ns.push(None);
             self.scope_stack.push(name.to_owned());
             self.in_non_top_ctx += 1;
             self.fn_body_depth += 1;
@@ -3224,6 +3391,7 @@ impl<'a> SymbolExtractor<'a> {
             self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
+            self.active_direct_ns.pop();
         }
         self.pop_type_params();
         let _ = fallback;

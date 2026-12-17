@@ -81,19 +81,27 @@ const UserMentionItem = memo(function UserMentionItem({ user, onClick, isActive 
 
   const avatarName = user.avatarName ?? user.name;
 
+  // #3931: the row Enter picks is plainly marked, a selected wash and a
+  // border, even when it is the only match. It used to differ from the others
+  // by the faint hover tint alone, so a typed name could look picked while
+  // Enter had nothing visibly chosen. The border is always drawn (transparent
+  // when inactive) so the rows do not shift as the pick moves.
   return (
     <Box
+      data-mention-row=""
+      data-active={isActive}
       onClick={handleClick}
       sx={(theme: Theme) => ({
         display: 'flex',
         flexDirection: 'row',
         alignItems: 'center',
         gap: '0.5rem',
-        padding: '0.375rem 0.5rem',
+        padding: '0.3125rem 0.4375rem',
         borderRadius: theme.vars.shape.radiusMd,
+        border: `0.0625rem solid ${isActive ? theme.vars.palette.role.primary : 'transparent'}`,
         cursor: 'pointer',
-        backgroundColor: isActive ? theme.vars.palette.action.hover : 'transparent',
-        '&:hover': { backgroundColor: theme.vars.palette.action.hover },
+        backgroundColor: isActive ? theme.vars.palette.role.selected : 'transparent',
+        '&:hover': { backgroundColor: isActive ? theme.vars.palette.role.selected : theme.vars.palette.role.hover },
       })}
     >
       {user.avatarUrl ? (

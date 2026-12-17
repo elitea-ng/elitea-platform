@@ -49,6 +49,9 @@ func newCurrentAgentVersionFreezer(
 	if err != nil {
 		return nil, err
 	}
+	// #3966: every attached skill's trust is stated at the freeze, so a
+	// version's own skill is never read as foreign text.
+	service = service.WithSkillTrust(repos.NewProjectSkillsRepo(pool))
 	if indexes != nil {
 		service = service.WithIndexCatalog(indexes)
 	}

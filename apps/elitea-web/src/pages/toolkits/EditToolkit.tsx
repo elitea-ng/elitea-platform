@@ -278,9 +278,15 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
     // A renamed or reconfigured toolkit must show in the list the user goes back to (#2144).
     void queryClient.invalidateQueries({ queryKey: getListToolkitInstancesQueryKey(projectId ?? '') }).catch(() => undefined);
   }, [queryClient, projectId]);
+  // #3953: Discard must also remount the form's views. Raw Json seeds its
+  // editor text once, on mount, so resetting `editToolDetail` alone reverted
+  // the Form view and left the discarded edit in Raw Json. Bumping the key
+  // `ToolkitForm` remounts its view under is what re-seeds it.
+  const [discardCount, setDiscardCount] = useState(0);
   const handleDiscarded = useCallback(() => {
     setEditToolDetail(toEditDetail(detail));
     setIsToolDirty(false);
+    setDiscardCount((count) => count + 1);
   }, [detail]);
   const saveControls = useToolkitSaveControls({ isDirty: isToolDirty, onSaved: handleSaved, onDiscarded: handleDiscarded });
 
@@ -367,6 +373,7 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
             applicationId={undefined}
             toolkitId={toolkitId}
             toolDetailState={{ editToolDetail, onChangeToolDetail: handleChangeToolDetail, isToolDirty, originalToolDetail }}
+            updateKey={discardCount}
             isMCP={isMCP}
             projectId={projectId}
             isTeamProject={isTeamProject}

@@ -104,7 +104,7 @@ pub(super) struct ParsedRustFile {
     pub type_generic_arity: HashMap<(Vec<String>, String), usize>,
     pub type_generic_defaults: HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
     pub type_alias_targets: Vec<super::AstTypeAliasDef>,
-    pub macro_trait_fn_names: Vec<String>,
+    pub macro_trait_fn_names: HashMap<String, bool>,
     pub non_trait_ident_uses: HashMap<String, bool>,
     pub strict_type_non_trait_uses: HashMap<String, bool>,
     pub trait_zone_ident_uses: HashMap<String, bool>,
@@ -155,7 +155,7 @@ fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
         type_generic_arity: HashMap::new(),
         type_generic_defaults: HashMap::new(),
         type_alias_targets: Vec::new(),
-        macro_trait_fn_names: Vec::new(),
+        macro_trait_fn_names: HashMap::new(),
         non_trait_ident_uses: HashMap::new(),
         strict_type_non_trait_uses: HashMap::new(),
         trait_zone_ident_uses: HashMap::new(),
@@ -482,7 +482,7 @@ pub(super) struct Visitor<'s> {
     pub(super) type_generic_defaults:
         HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
     pub(super) type_alias_targets: Vec<super::AstTypeAliasDef>,
-    pub(super) macro_trait_fn_names: Vec<String>,
+    pub(super) macro_trait_fn_names: HashMap<String, bool>,
     pub(super) non_trait_ident_uses: HashMap<String, bool>,
     pub(super) strict_type_non_trait_uses: HashMap<String, bool>,
     pub(super) trait_zone_ident_uses: HashMap<String, bool>,
@@ -560,7 +560,7 @@ impl<'s> Visitor<'s> {
             type_generic_arity: HashMap::new(),
             type_generic_defaults: HashMap::new(),
             type_alias_targets: Vec::new(),
-            macro_trait_fn_names: Vec::new(),
+            macro_trait_fn_names: HashMap::new(),
             non_trait_ident_uses: HashMap::new(),
             strict_type_non_trait_uses: HashMap::new(),
             trait_zone_ident_uses: HashMap::new(),
@@ -694,6 +694,32 @@ impl<'s> Visitor<'s> {
         annotations: Map<String, Value>,
         fact: Option<super::AstRelFact>,
     ) {
+        const EDGE_FIXED_BYTES: usize = 128;
+        if limits::is_exceeded() {
+            return;
+        }
+        let ann_bytes: usize = annotations
+            .iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "type_parameters" | "const_parameters"))
+            .map(|(_, v)| annotation_value_bytes(v))
+            .fold(0usize, usize::saturating_add);
+        let cfg_bytes = if self.enhanced_graph && !self.active_cfgs.is_empty() {
+            self.active_cfgs
+                .iter()
+                .map(String::len)
+                .fold(0usize, usize::saturating_add)
+        } else {
+            0
+        };
+        let edge_bytes = source
+            .len()
+            .saturating_add(target.len())
+            .saturating_add(ann_bytes)
+            .saturating_add(cfg_bytes)
+            .saturating_add(EDGE_FIXED_BYTES);
+        if !limits::charge(edge_bytes) {
+            return;
+        }
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
         relationship.target_file = Some(self.file.to_owned());
         relationship.source_range = Some(self.node_range(node));
@@ -726,6 +752,9 @@ impl<'s> Visitor<'s> {
 
     fn visit_top_level(&mut self, root: Node<'_>) {
         for child in children(root) {
+            if limits::is_exceeded() {
+                return;
+            }
             match child.kind() {
                 "attribute_item" => self.attribute(child),
                 "struct_item" => self.struct_item(child),
@@ -1424,6 +1453,9 @@ impl<'s> Visitor<'s> {
     /// `ANNOTATES` edges from each non-builtin derive to the type.
     fn derive_edges(&mut self, name: &str, node: Node<'_>, derives: &[String]) {
         for derive in derives {
+            if limits::is_exceeded() {
+                return;
+            }
             if !is_builtin_type(derive) {
                 let annotations = object([("derives", strings(derives))]);
                 self.relate(derive, name, RelationshipType::Annotates, node, annotations);
@@ -1524,6 +1556,9 @@ impl<'s> Visitor<'s> {
     /// `_extract_struct_fields`.
     fn struct_fields(&mut self, struct_name: &str, list: Node<'_>) {
         for decl in children_of_kind(list, "field_declaration") {
+            if limits::is_exceeded() {
+                return;
+            }
             let Some(name_node) = child_of_kind(decl, "field_identifier") else {
                 continue;
             };
@@ -1570,6 +1605,9 @@ impl<'s> Visitor<'s> {
         let visibility = self.visibility(list);
         let mut index = 0usize;
         for child in children(list) {
+            if limits::is_exceeded() {
+                return;
+            }
             if !TUPLE_FIELD_KINDS.contains(&child.kind()) {
                 continue;
             }
@@ -1714,6 +1752,9 @@ impl<'s> Visitor<'s> {
         }
         if let Some(list) = child_of_kind(node, "enum_variant_list") {
             for variant in children_of_kind(list, "enum_variant") {
+                if limits::is_exceeded() {
+                    break;
+                }
                 self.enum_variant(name, variant);
             }
         }
@@ -1771,6 +1812,9 @@ impl<'s> Visitor<'s> {
 
         if let Some(list) = field_list {
             for decl in children_of_kind(list, "field_declaration") {
+                if limits::is_exceeded() {
+                    return;
+                }
                 if self.enhanced_graph {
                     if let Some(ty_node) = decl.child_by_field_name("type").or_else(|| {
                         children(decl).into_iter().rev().find(|c| {
@@ -1786,6 +1830,9 @@ impl<'s> Visitor<'s> {
             }
         } else if let Some(list) = ordered_list {
             for child in children(list) {
+                if limits::is_exceeded() {
+                    return;
+                }
                 if VARIANT_TUPLE_KINDS.contains(&child.kind())
                     || (self.enhanced_graph && child.kind() == "pointer_type")
                 {
@@ -2010,6 +2057,9 @@ impl<'s> Visitor<'s> {
         }
         if let Some(bounds) = child_of_kind(node, "trait_bounds") {
             for bound in children(bounds) {
+                if limits::is_exceeded() {
+                    break;
+                }
                 if matches!(bound.kind(), "type_identifier" | "scoped_type_identifier") {
                     let supertrait = self.text(bound);
                     if !supertrait.is_empty() && !is_builtin_type(supertrait) {
@@ -2083,6 +2133,9 @@ impl<'s> Visitor<'s> {
         let mut trait_methods = Vec::new();
         let mut has_macro_body = false;
         for child in children(list) {
+            if limits::is_exceeded() {
+                break;
+            }
             match child.kind() {
                 "function_signature_item" => {
                     if let Some(mn) =
@@ -2194,7 +2247,7 @@ impl<'s> Visitor<'s> {
             annotations,
         );
         self.signature_type_references(&full_name, node);
-        if self.enhanced_graph {
+        if self.enhanced_graph && !limits::is_exceeded() {
             self.collect_fn_sig_type_idents(&full_name, node, sym_range);
         }
     }
@@ -2278,8 +2331,36 @@ impl<'s> Visitor<'s> {
             impl_trait_path.as_deref(),
             impl_generics.as_ref(),
         );
+        self.push_enhanced_impl_record(
+            &target,
+            (target_kind, target_ref_kind, ref_inner_segs),
+            trait_segs,
+            impl_methods,
+            (trait_name.is_some(), inherent_form),
+        );
+        self.pop_cfgs(cfg_pushed);
+        self.type_param_names = saved_tps;
+        self.impl_target = saved;
+        self.impl_target_segs = saved_segs;
+        self.impl_target_is_allowlisted = saved_allowlisted;
+    }
+
+    fn push_enhanced_impl_record(
+        &mut self,
+        target: &str,
+        shape: (
+            super::ImplTargetKind,
+            super::ImplTargetRefKind,
+            Option<Vec<super::AstPathSeg>>,
+        ),
+        trait_segs: Option<Vec<super::AstPathSeg>>,
+        methods: Vec<super::ImplMethodInfo>,
+        form_info: (bool, super::InherentImplForm),
+    ) {
+        let (target_kind, target_ref_kind, ref_inner_segs) = shape;
+        let (is_trait_impl, inherent_form) = form_info;
         if self.enhanced_graph
-            && (!impl_methods.is_empty() || trait_name.is_some())
+            && (!methods.is_empty() || is_trait_impl)
             && let Some(target_segs) = ref_inner_segs
                 .as_ref()
                 .or(self.impl_target_segs.as_ref())
@@ -2288,25 +2369,21 @@ impl<'s> Visitor<'s> {
             let rec_target_name = ref_inner_segs
                 .as_ref()
                 .and_then(|s| s.last().map(super::AstPathSeg::as_str))
-                .unwrap_or_else(|| super::strip_raw_ident(&target))
+                .unwrap_or_else(|| super::strip_raw_ident(target))
                 .to_owned();
             self.impl_records.push(super::ImplRecord {
                 scope: self.current_lexical_scope(),
                 target_name: rec_target_name,
+                symbol_owner: target.to_owned(),
                 target_segs: target_segs.clone(),
                 trait_segs,
-                methods: impl_methods,
-                is_trait_impl: trait_name.is_some(),
+                methods,
+                is_trait_impl,
                 target_kind,
                 target_ref_kind,
                 inherent_form,
             });
         }
-        self.pop_cfgs(cfg_pushed);
-        self.type_param_names = saved_tps;
-        self.impl_target = saved;
-        self.impl_target_segs = saved_segs;
-        self.impl_target_is_allowlisted = saved_allowlisted;
     }
 
     fn is_concrete_builtin_trait_target(&self, mut tn: Node<'_>) -> bool {
@@ -2609,6 +2686,9 @@ impl<'s> Visitor<'s> {
             return impl_methods;
         };
         for child in children(list) {
+            if limits::is_exceeded() {
+                break;
+            }
             match child.kind() {
                 "function_item" => {
                     if self.enhanced_graph
@@ -2842,10 +2922,12 @@ impl<'s> Visitor<'s> {
             );
         }
         self.signature_type_references(&full_name, node);
-        if self.enhanced_graph {
+        if self.enhanced_graph && !limits::is_exceeded() {
             self.collect_fn_sig_type_idents(&full_name, node, sym_range);
         }
-        self.walk_function_body(node, &full_name);
+        if !limits::is_exceeded() {
+            self.walk_function_body(node, &full_name);
+        }
         self.type_param_names = saved_tps;
         self.pop_cfgs(cfg_pushed);
     }
@@ -3239,6 +3321,9 @@ impl<'s> Visitor<'s> {
             self.in_test_depth += 1;
         }
         for child in children(list) {
+            if limits::is_exceeded() {
+                break;
+            }
             match child.kind() {
                 "struct_item" => self.struct_item(child),
                 "enum_item" => self.enum_item(child),
@@ -4279,6 +4364,21 @@ fn count_non_lifetime_type_params(node: Node<'_>) -> usize {
         .count()
 }
 
+fn annotation_value_bytes(v: &Value) -> usize {
+    match v {
+        Value::String(s) => s.len(),
+        Value::Array(items) => items
+            .iter()
+            .map(annotation_value_bytes)
+            .fold(0usize, usize::saturating_add),
+        Value::Object(map) => map
+            .iter()
+            .map(|(k, val)| k.len().saturating_add(annotation_value_bytes(val)))
+            .fold(0usize, usize::saturating_add),
+        Value::Null | Value::Bool(_) | Value::Number(_) => 0,
+    }
+}
+
 fn pairs_byte_cost(pairs: &[Pair]) -> usize {
     pairs.iter().fold(0usize, |acc, (n, t)| {
         acc.saturating_add(n.len())
@@ -4459,7 +4559,7 @@ fn record_leading_path_non_trait_ident(
 }
 
 type MacroLocalScanResult = (
-    Vec<String>,
+    HashMap<String, bool>,
     HashMap<String, bool>,
     HashMap<String, bool>,
     HashMap<String, bool>,
@@ -4478,8 +4578,7 @@ fn collect_macro_local_traits_and_non_trait_uses(
         in_macro: bool,
     }
 
-    let mut fn_names = Vec::new();
-    let mut fn_seen = HashSet::new();
+    let mut fn_names = HashMap::new();
     let mut type_non_trait_uses = HashMap::new();
     let mut strict_type_non_trait_uses = HashMap::new();
     let mut expr_non_trait_uses = HashMap::new();
@@ -4533,8 +4632,8 @@ fn collect_macro_local_traits_and_non_trait_uses(
                             crate::visit_support::ident(source, ch)
                                 .unwrap_or_else(|| crate::visit_support::raw_node_text(source, ch)),
                         );
-                        if !clean.is_empty() && fn_seen.insert(clean.to_owned()) {
-                            fn_names.push(clean.to_owned());
+                        if !clean.is_empty() {
+                            fn_names.insert(clean.to_owned(), true);
                         }
                         prev_fn = false;
                     } else {
@@ -4554,8 +4653,8 @@ fn collect_macro_local_traits_and_non_trait_uses(
                             crate::visit_support::ident(source, nn)
                                 .unwrap_or_else(|| crate::visit_support::raw_node_text(source, nn)),
                         );
-                        if !clean.is_empty() && fn_seen.insert(clean.to_owned()) {
-                            fn_names.push(clean.to_owned());
+                        if !clean.is_empty() {
+                            fn_names.insert(clean.to_owned(), true);
                         }
                     }
                 }
@@ -5095,5 +5194,47 @@ mod tests {
             stopped > 0 && stopped < 64,
             "expected bound building to stop once budget refuses: got {stopped}"
         );
+    }
+
+    #[test]
+    fn relate_stops_emitting_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let owner = "S".repeat(1_024);
+        let mut struct_src = format!("pub struct {owner} {{\n");
+        for i in 0..40 {
+            let _ = writeln!(struct_src, "    pub f{i:02}: u8,");
+        }
+        struct_src.push('}');
+
+        let full_struct =
+            limits::with_output_budget(|| parse_source_with("t.rs", &struct_src, true))
+                .expect("struct fits full budget");
+        assert_eq!(full_struct.symbols.len(), 41);
+        assert_eq!(full_struct.relationships.len(), 40);
+
+        let tight_struct_budget = struct_src.len() + 5 * (owner.len() * 2 + 128);
+        let res_struct = limits::with_test_output_budget(tight_struct_budget, || {
+            parse_source_with("t.rs", &struct_src, true)
+        });
+        assert!(
+            res_struct.is_err(),
+            "expected budget exceeded for struct fields"
+        );
+
+        let mut fn_src = format!("pub fn {owner}() {{\n");
+        for i in 0..40 {
+            let _ = writeln!(fn_src, "    c{i:02}();");
+        }
+        fn_src.push('}');
+        let full_fn = limits::with_output_budget(|| parse_source_with("t.rs", &fn_src, true))
+            .expect("fn fits full budget");
+        assert_eq!(full_fn.relationships.len(), 40);
+
+        let tight_fn_budget = fn_src.len() + 5 * (owner.len() + 128);
+        let res_fn = limits::with_test_output_budget(tight_fn_budget, || {
+            parse_source_with("t.rs", &fn_src, true)
+        });
+        assert!(res_fn.is_err(), "expected budget exceeded for fn calls");
     }
 }
