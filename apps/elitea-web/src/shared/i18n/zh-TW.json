@@ -5164,6 +5164,7 @@
   "shared.ui.markdown.copyHeadingLink": "複製此章節的連結",
   "shared.ui.markdown.linkCopied": "已複製連結",
   "deepwiki.page.empty": "此頁面為空白。",
+  "pipelines.toolPicker.checkingAvailability": "正在檢查此工具包能否執行…",
   "shared.sourceChip.sources": "來源",
   "shared.sourceChip.wiki": "Wiki 頁面",
   "shared.sourceChip.code": "程式碼",

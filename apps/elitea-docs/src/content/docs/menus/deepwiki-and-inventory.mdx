@@ -85,14 +85,20 @@ Inventory builds a knowledge graph of your codebase — components, dependencies
 - Each Ask conversation is saved server-side and survives closing the panel and reloading the page. List, resume, or delete this inventory's earlier Ask conversations from the panel's history button.
 - Review ingestion statistics for each connected source.
 
-## Using DeepWiki and Inventory from agents and chats
+## Using DeepWiki and Inventory from agents, chats and pipelines
 
-DeepWiki and Inventory publish toolkits for agents and chats: **wikis_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Attach one to an agent, a pipeline, or a chat as any other toolkit, from the toolkit picker or the chat **+** menu. The agent can then call its tools:
+DeepWiki and Inventory publish toolkits for agents, chats and pipelines: **wikis_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Attach one to an agent, a pipeline node, or a chat as any other toolkit, from the toolkit picker, a pipeline node's toolkit picker, or the chat **+** menu. The agent can then call its tools:
 
 - **wikis_query**: **ask** (a short answer from the wiki) and **deep_research** (a longer, multi-step report).
 - **inventory_search**: **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph**, **list_entity_types**, and **investigate** (a multi-step answer over the graph, as Inventory's Ask panel gives).
 
 The tools the agent sees are the ones you selected in the toolkit, with the descriptions and arguments the provider declares. A tool the provider adds later shows up on its own.
+
+The DeepWiki and Inventory toolkits that agents cannot run yet, **wiki_query** and the Inventory ingestion toolkit **inventory**, stay unavailable:
+
+- The toolkit picker in the agent editor, the chat **+** menu and the toolkit pickers of pipeline nodes list them as unavailable, with the reason, and do not attach them.
+- On the **Toolkits** page their tiles are greyed out with the same reason.
+- An agent, chat or pipeline that already has one attached keeps it. The agent editor, the chat participant list and the pipeline's **Tools** list mark it unavailable, and you can still remove it there. A run leaves it out.
 
 **Whose access is used.** A call runs as the person whose conversation it is, in the conversation's project, with the same checks the `/deepwiki` and `/inventory` pages apply: that person must be able to open the toolkit and use the provider's app in that project. For **wikis_query** that means the permission to generate DeepWiki wikis in the project, the same one the DeepWiki page needs to ask a question; for **inventory_search**, the permission to run Inventory tools. An agent never gets more access to a wiki or a graph than its user has on those pages. If they cannot, the toolkit is left out of the run and the conversation says why. The toolkit's settings and the credentials it uses stay on the platform: the agent runner and the model never receive them.
 
@@ -104,7 +110,7 @@ The tools the agent sees are the ones you selected in the toolkit, with the desc
 
 **Limits.**
 
-- **wiki_query** (the multi-wiki toolkit, which can also delete wikis) is not available to agents and chats: the picker marks it unavailable. Use **wikis_query**, one per wiki.
+- **wiki_query** (the multi-wiki toolkit, which can also delete wikis) is not available to agents, chats and pipelines: the pickers mark it unavailable. Use **wikis_query**, one per wiki.
 - A run under the enterprise credential profile leaves provider toolkits out, as it does other toolkits without a governed adapter.
 - A saved agent or pipeline that another agent calls as a tool cannot use provider toolkits yet; they are left out of that nested run and named.
 
@@ -114,8 +120,8 @@ The same applies to agent toolkits from any other provider your administrator ad
 
 <AccordionGroup>
   <Accordion title="/deepwiki or /inventory shows an empty state">No toolkit of that type is configured yet in this project — configure one from [Applications](/menus/applications).</Accordion>
-  <Accordion title="An agent or chat shows a DeepWiki or Inventory toolkit as unavailable">**wiki_query** is not available to agents and chats; use a **wikis_query** toolkit for the wiki instead (see above).</Accordion>
-  <Accordion title="A run says a DeepWiki or Inventory toolkit was left out">The platform refused the toolkit for the conversation's user: check that they can open the toolkit and use DeepWiki or Inventory in the conversation's project. A run under the enterprise credential profile, and a nested saved agent or pipeline, also leave these toolkits out.</Accordion>
+  <Accordion title="An agent, chat or pipeline shows a DeepWiki or Inventory toolkit as unavailable">**wiki_query** and **inventory** are not available to agents, chats and pipelines; use a **wikis_query** toolkit for the wiki, or an **inventory_search** toolkit for the graph, instead (see above).</Accordion>
+  <Accordion title="A run says a DeepWiki or Inventory toolkit was left out">The platform refused the toolkit for the conversation's user: check that they can open the toolkit and use DeepWiki or Inventory in the conversation's project. A run under the enterprise credential profile, a nested saved agent or pipeline, and the desktop app's local agent also leave these toolkits out, and name the reason.</Accordion>
   <Accordion title="Generation or ingestion never completes">Confirm the underlying repository toolkit's credentials are still valid, and check for a completion notification.</Accordion>
 </AccordionGroup>
 

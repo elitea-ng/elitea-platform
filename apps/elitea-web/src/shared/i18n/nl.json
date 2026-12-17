@@ -5164,6 +5164,7 @@
   "shared.ui.markdown.copyHeadingLink": "Link naar deze sectie kopiëren",
   "shared.ui.markdown.linkCopied": "Link gekopieerd",
   "deepwiki.page.empty": "Deze pagina is leeg.",
+  "pipelines.toolPicker.checkingAvailability": "Controleren of deze toolkit kan worden uitgevoerd…",
   "shared.sourceChip.sources": "Bronnen",
   "shared.sourceChip.wiki": "Wikipagina",
   "shared.sourceChip.code": "Code",

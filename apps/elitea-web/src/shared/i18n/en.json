@@ -9589,6 +9589,7 @@
   "shared.ui.markdown.copyHeadingLink": "Copy link to this section",
   "shared.ui.markdown.linkCopied": "Link copied",
   "deepwiki.page.empty": "This page is empty.",
+  "pipelines.toolPicker.checkingAvailability": "Checking whether this toolkit can run…",
   "shared.sourceChip.sources": "Sources",
   "shared.sourceChip.wiki": "Wiki page",
   "shared.sourceChip.code": "Code",

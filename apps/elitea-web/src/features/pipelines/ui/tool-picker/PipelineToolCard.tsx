@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { ArrowRightIcon } from '@/shared/ui/icons/arrow-right-icon';
 import { TypographyWithConditionalTooltip } from '@/shared/ui/TypographyWithConditionalTooltip';
 
@@ -37,6 +38,12 @@ export interface PipelineToolCardProps {
   readonly validationOverride?: ToolValidationOverride | null | undefined;
   readonly onMcpLoginClick?: ((mcp: PickerToolEntry | ToolkitListRow) => void) | undefined;
   readonly createCredentialHref?: string | undefined;
+  /**
+   * #3998: the type catalogue's reason the agent worker cannot run this toolkit's TYPE, or
+   * `undefined` when it can. The attachment stays listed (and removable when no node uses it);
+   * the banner says a run will skip it.
+   */
+  readonly unavailableReason?: string | undefined;
 }
 
 const headerSx: SxProps<Theme> = (theme: Theme) => ({
@@ -240,7 +247,8 @@ function PipelineToolCardUsage({
 
 /**
  * Read-only card of a pipeline attachment: icon, name, version or expandable "Show tools",
- * "Used by" node chips, hover actions, MCP status, and EL-7516 misconfigured-toolkit warning banner.
+ * "Used by" node chips, hover actions, MCP status, EL-7516 misconfigured-toolkit warning banner,
+ * and the #3998 banner for a toolkit whose type the agent worker cannot run.
  */
 export const PipelineToolCard = memo(function PipelineToolCard({
   tool,
@@ -252,6 +260,7 @@ export const PipelineToolCard = memo(function PipelineToolCard({
   validationOverride,
   onMcpLoginClick,
   createCredentialHref,
+  unavailableReason,
 }: PipelineToolCardProps): ReactNode {
   const [showTools, setShowTools] = useState(false);
   const toggleTools = useCallback(() => setShowTools((prev) => !prev), []);
@@ -323,12 +332,18 @@ export const PipelineToolCard = memo(function PipelineToolCard({
           </Box>
         ) : null}
       </Box>
-      <PipelineToolValidationBanner
-        tool={tool}
-        projectId={projectId}
-        validationOverride={validationOverride}
-        createCredentialHref={createCredentialHref}
-      />
+      {/* #3998: a toolkit the worker cannot run is skipped whatever its configuration, so that
+          banner takes the place of the misconfiguration one: one banner, the blocking reason. */}
+      {unavailableReason === undefined ? (
+        <PipelineToolValidationBanner
+          tool={tool}
+          projectId={projectId}
+          validationOverride={validationOverride}
+          createCredentialHref={createCredentialHref}
+        />
+      ) : (
+        <BannerMessage message={unavailableReason} />
+      )}
     </>
   );
 });

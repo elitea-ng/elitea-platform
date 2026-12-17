@@ -162,7 +162,7 @@ describe('resolveActiveSubmenuView', () => {
   // type catalogue's reason. Not attached: disabled, so it cannot be attached.
   // Attached: the reason shows and the switch still takes it off.
   it('lists a toolkit the worker cannot run disabled with the reason, and still lets an attached one be removed', () => {
-    const reason = 'Agents and chats cannot use this toolkit yet.';
+    const reason = "Agents, chats and pipelines can't use this toolkit yet.";
     const onToggle = vi.fn();
     const entities = {
       toolkits: [
