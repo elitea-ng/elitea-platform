@@ -16,8 +16,8 @@ import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/ap
 
 const TOOLKITS_URL = `${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`;
 
-/** The sentence `settings_validation.go`'s `refuseMissingMCPURL` sends. */
-const MISSING_URL = 'Enter the URL of the MCP server.';
+/** What the form shows for `settings_validation.go`'s `missing_url`: the tool-list banner's sentence for the same condition (issue 3954). */
+const MISSING_URL = 'This MCP has no server URL. Add the URL in the configuration and save.';
 
 test.describe('Remote MCP create and edit form', () => {
   test('MCP05 (#3950): Save without a URL creates nothing and says why under URL', async ({ page }, testInfo) => {

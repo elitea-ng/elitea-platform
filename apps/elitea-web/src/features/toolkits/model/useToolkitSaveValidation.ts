@@ -74,6 +74,8 @@ function readSettingsErrors(body: unknown): readonly ValidationErrorEntry[] | un
   const entries = raw.filter(isRecord).map((entry) => ({
     ...(typeof entry['msg'] === 'string' ? { msg: entry['msg'] } : {}),
     ...(Array.isArray(entry['loc']) ? { loc: entry['loc'] as readonly unknown[] } : {}),
+    // `code` names the refusal (`missing_url`), so the field can say it in the client's words.
+    ...(typeof entry['code'] === 'string' ? { code: entry['code'] } : {}),
   }));
   return entries.length > 0 ? entries : undefined;
 }

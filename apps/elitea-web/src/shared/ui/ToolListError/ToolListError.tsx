@@ -34,9 +34,14 @@ export interface ToolListErrorProps {
   readonly message?: string;
   /** Tool discovery is turned off on this deployment (`useToolkitTools().isDiscoveryDisabled`). Names that, and offers no retry. */
   readonly discoveryDisabled?: boolean;
+  /**
+   * The read was refused for a stated reason (`useToolkitTools().failure`, issue 3954): its sentence
+   * replaces the default one, and a failure that a read again cannot fix offers no retry.
+   */
+  readonly failure?: { readonly message: string; readonly retryable: boolean } | undefined;
 }
 
-export function ToolListError({ onRetry, testId = 'tool-list-error', message, discoveryDisabled = false }: ToolListErrorProps): ReactNode {
+export function ToolListError({ onRetry, testId = 'tool-list-error', message, discoveryDisabled = false, failure }: ToolListErrorProps): ReactNode {
   if (discoveryDisabled) {
     return (
       <Alert
@@ -53,7 +58,7 @@ export function ToolListError({ onRetry, testId = 'tool-list-error', message, di
     <Alert
       severity="error"
       data-testid={testId}
-      action={
+      action={failure?.retryable === false ? undefined : (
         <BaseBtn
           variant={BUTTON_VARIANTS.tertiary}
           size="small"
@@ -61,9 +66,9 @@ export function ToolListError({ onRetry, testId = 'tool-list-error', message, di
         >
           {t('shared.ui.toolListError.retry', 'Retry')}
         </BaseBtn>
-      }
+      )}
     >
-      {message ?? t('shared.ui.toolListError.message', 'The tool list did not load. Try again.')}
+      {failure?.message ?? message ?? t('shared.ui.toolListError.message', 'The tool list did not load. Try again.')}
     </Alert>
   );
 }

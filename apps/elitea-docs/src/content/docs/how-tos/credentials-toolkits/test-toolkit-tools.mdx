@@ -12,8 +12,9 @@ Before attaching a toolkit to an agent or a chat, you can run one of its tools d
 2. Open its **Test tools** pane.
 3. Pick a tool from the list and fill in its arguments.
 4. Choose a model if the tool needs one, and run it.
-5. Read the result in the transcript alongside the run.
+5. Read the result below the run. It starts with the tool's name and the round trip of the call, for example `resolve-library-id (3.86 s round trip)`: the time from pressing **Run** to the answer, queueing included. A result fetched after the run outlived the wait shows the tool's name only. A result that is a single piece of text (an MCP tool returns one as `{"output": "…"}`; `result`, `content` and `text` are read the same way) is shown as that text, with its line breaks; any other result is shown as formatted JSON.
 6. To keep the result, select the copy button next to "The tool ran and returned:". The pane confirms "Text copied to clipboard." (or says the copy failed, for example when the browser denies clipboard access).
+7. To empty the result, select **Clear the result** (the sweep icon next to the tool name).
 </Steps>
 
 <Screenshot id="test-tools-pane-result" alt="Test tools pane on a toolkit showing a tool argument form and a run result" />
@@ -21,6 +22,10 @@ Before attaching a toolkit to an agent or a chat, you can run one of its tools d
 <Warning>
 **Index Data can't be tested here.** The Go backend routes it through a separate, asynchronous endpoint owned by the toolkit's [Indexes tab](/how-tos/indexing/using-indexes-tab-interface); running it from Test tools returns that route's own refusal instead of an actual index run.
 </Warning>
+
+<Note>
+A test run calls the tool directly, with no model in between, so an MCP's Test Settings have no model selector.
+</Note>
 
 <Note>
 There's no history of individual **Test tools** runs to come back to — a run's result only exists in this session's transcript. The toolkit's own **History** tab (the clock icon on its Configuration tab) is a different, related record: every past *conversation* that attached this toolkit, with its recorded trace of tool calls and thinking steps.

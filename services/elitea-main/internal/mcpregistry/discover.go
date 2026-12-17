@@ -232,7 +232,7 @@ func readRPCResult(response *http.Response, id int) (json.RawMessage, error) {
 		return nil, authorizationRequired(response.Header.Values("WWW-Authenticate"))
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("mcpregistry: MCP server answered %d", response.StatusCode)
+		return nil, &ServerStatusError{Status: response.StatusCode}
 	}
 	limited := io.LimitReader(response.Body, maxResponseBytes)
 
@@ -328,6 +328,18 @@ func decodeRPCResult(payload []byte, id int) (json.RawMessage, error) {
 		return nil, fmt.Errorf("mcpregistry: MCP server answered request %d with no result", id)
 	}
 	return response.Result, nil
+}
+
+// ServerStatusError is an MCP server that answered a JSON-RPC request with a
+// non-2xx status other than 401 (which is AuthorizationRequired). The status
+// is what lets the caller say what to fix (issue 3954): a 404 is a wrong path,
+// a 403 refused credentials, a 5xx is the server's own fault.
+type ServerStatusError struct {
+	Status int
+}
+
+func (e *ServerStatusError) Error() string {
+	return fmt.Sprintf("mcpregistry: MCP server answered %d", e.Status)
 }
 
 // RetiredSSEEndpoint reports a URL that names the deprecated HTTP+SSE transport

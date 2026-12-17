@@ -42,6 +42,12 @@ describe('useToolkitTestToolRun', () => {
     expect(seen).toEqual({ request_id: expect.any(String) as unknown, tool_name: 'list_branches_in_repo', tool_params: { repository: 'a/b' } });
     expect(result.current.outcome).toEqual({ kind: 'ok', result: { branches: ['main'] }, truncated: false });
     expect(result.current.isRunning).toBe(false);
+    // Issue 3955: the settled run names its tool and how long it took, and a
+    // reset drops it with the result.
+    expect(result.current.lastRun).toEqual({ toolName: 'list_branches_in_repo', durationMs: expect.any(Number) as unknown });
+    act(() => result.current.reset());
+    expect(result.current.lastRun).toBeUndefined();
+    expect(result.current.outcome).toBeUndefined();
   });
 
   it('starts index_data through the index start route instead of the inline tool run', async () => {
@@ -113,6 +119,7 @@ describe('useToolkitTestToolRun', () => {
     });
 
     expect(result.current.outcome).toEqual({ kind: 'toolError', message: 'the repository does not exist' });
+    expect(result.current.lastRun).toMatchObject({ toolName: 'list_branches_in_repo' });
   });
 
   it('keeps the job id of a run that outlived the bounded wait', async () => {
@@ -202,6 +209,8 @@ it('retrieves the recovered result without a second submission', async () => {
   await waitFor(() => { expect(result.current.outcome).toMatchObject({ kind: 'ok', result: 'recovered' }); }, { timeout: 7000 });
   expect(submissions).toBe(1);
   expect(reads).toBe(2);
+  // A polled result names its tool; this page did not see it settle, so no duration.
+  expect(result.current.lastRun).toEqual({ toolName: 'slow_tool' });
 }, testTimeout(10000));
 
 

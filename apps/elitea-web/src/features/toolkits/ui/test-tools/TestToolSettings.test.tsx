@@ -163,6 +163,27 @@ describe('TestToolSettings', () => {
       expect(screen.queryByLabelText('Tool')).not.toBeInTheDocument();
     });
 
+    // Issue 3954: a refusal with a reason says what to fix, and keeps the retry.
+    it('shows why the tool list could not be read from the toolkit’s server', async () => {
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ ok: false, reason: 'discovery_failed', error: 'server words' }, { status: 503 })));
+
+      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+
+      expect(await screen.findByText(/^The tools could not be listed: the toolkit's server/)).toBeInTheDocument();
+      expect(screen.queryByText('The tool list did not load. Try again.')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    // A missing URL is not fixed by reading again: no retry.
+    it('offers no retry for an MCP that has no URL', async () => {
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ ok: false, reason: 'mcp_url_missing', error: 'x' }, { status: 422 })));
+
+      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+
+      expect(await screen.findByText('This MCP has no server URL. Add the URL in the configuration and save.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    });
+
     it('keeps the generic message and the retry when the toolkit schema read fails too', async () => {
       server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ error: 'schemas unavailable' }, { status: 500 })));
       server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ error: 'toolkit discovery unavailable' }, { status: 503 })));

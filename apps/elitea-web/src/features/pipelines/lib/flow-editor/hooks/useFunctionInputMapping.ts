@@ -113,6 +113,8 @@ export interface UseFunctionInputMappingResult {
   readonly dynamicToolsReadFailed: boolean;
   /** `dynamicToolsReadFailed` because this deployment turned tool discovery off. A retry cannot help. */
   readonly dynamicToolsDiscoveryDisabled: boolean;
+  /** The catalogue read was refused for a stated reason (issue 3954). */
+  readonly dynamicToolsFailure: { readonly message: string; readonly retryable: boolean } | undefined;
   /** Reads the catalogue again. Connect it to the retry control of the error state. */
   readonly retryDynamicToolsRead: () => void;
   readonly dynamicArgsSchemas: Readonly<Record<string, unknown>>;
@@ -370,6 +372,7 @@ export function useFunctionInputMapping({ id, yamlJsonObject, setYamlJsonObject,
     dynamicToolNames,
     dynamicToolsReadFailed: dynamicTools.isError,
     dynamicToolsDiscoveryDisabled: dynamicTools.isDiscoveryDisabled,
+    dynamicToolsFailure: dynamicTools.failure,
     retryDynamicToolsRead: dynamicTools.refetch,
     dynamicArgsSchemas,
     selectedTool,
