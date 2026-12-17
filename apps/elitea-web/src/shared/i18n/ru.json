@@ -5146,5 +5146,22 @@
   "deepwiki.tree.overview": "Обзор",
   "deepwiki.version.button": "Версия",
   "deepwiki.version.label": "Версия: {{version}}",
-  "deepwiki.version.latest": "{{label}} (последняя)"
+  "deepwiki.version.latest": "{{label}} (последняя)",
+  "deepwiki.citation.open": "Открыть {{source}} на хостинге кода",
+  "deepwiki.diagram.label": "Диаграмма",
+  "deepwiki.editor.edited": "Изменено {{when}}",
+  "deepwiki.page.failedToGenerate": "Не удалось сгенерировать эту страницу.",
+  "deepwiki.sources.title": "Связанные исходные файлы ({{count}})",
+  "deepwiki.toc.title": "На этой странице",
+  "shared.ui.diagramViewport.exitFullscreen": "Выйти из полноэкранного режима",
+  "shared.ui.diagramViewport.fit": "Вписать (0)",
+  "shared.ui.diagramViewport.fullscreen": "Во весь экран (F)",
+  "shared.ui.diagramViewport.label": "Диаграмма",
+  "shared.ui.diagramViewport.roleDescription": "масштабируемая диаграмма",
+  "shared.ui.diagramViewport.toolbar": "Управление диаграммой",
+  "shared.ui.diagramViewport.zoomIn": "Увеличить (+)",
+  "shared.ui.diagramViewport.zoomOut": "Уменьшить (−)",
+  "shared.ui.markdown.copyHeadingLink": "Копировать ссылку на этот раздел",
+  "shared.ui.markdown.linkCopied": "Ссылка скопирована",
+  "deepwiki.page.empty": "Эта страница пуста."
 }

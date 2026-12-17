@@ -9,6 +9,7 @@ import { combineSx } from '../lib/combineSx';
 import { spokenOverlapWithin, stampTokenPositions, type SpokenRange } from '../lib/spokenRange';
 import { splitStreamingMarkdown } from '../lib/streamingMarkdown';
 import { Token } from '../Token';
+import type { HeadingAnchor } from '../Token/Heading';
 
 /** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
 export interface MarkdownProps {
@@ -30,6 +31,40 @@ export interface MarkdownProps {
    * block is the plain `<pre><code>` it always was.
    */
   copyableCode?: boolean;
+  /**
+   * Heading ids, assigned by the caller (issue 3986). OFF BY DEFAULT: without
+   * it headings render exactly as before, with no id. A caller that renders a
+   * document in several runs numbers the WHOLE document once and hands each
+   * run the ids of its own headings, in order; a run cannot do that itself.
+   *
+   * Only top-level headings are anchored, and the markdown is treated as
+   * settled (no streaming split), since only a finished document has a table
+   * of contents to link into.
+   */
+  headingAnchors?: MarkdownHeadingAnchors | undefined;
+}
+
+/** @public */
+export interface MarkdownHeadingAnchors {
+  /** The ids of the run's top-level headings, in order. A heading past the end gets none. */
+  readonly ids: readonly string[];
+  /** The URL a heading's "copy link" button copies. Without it there is no button. */
+  readonly linkFor?: ((id: string) => string) | undefined;
+}
+
+/** The anchor of each top-level heading token, by position. */
+function anchorsFor(
+  tokens: readonly { readonly token: MarkedToken }[],
+  anchors: MarkdownHeadingAnchors | undefined,
+): (HeadingAnchor | undefined)[] {
+  if (anchors === undefined) return tokens.map(() => undefined);
+  let next = 0;
+  return tokens.map(({ token }) => {
+    if (token.type !== 'heading') return undefined;
+    const id = anchors.ids[next];
+    next += 1;
+    return id === undefined ? undefined : { id, link: anchors.linkFor?.(id) };
+  });
 }
 
 function tokenSpokenSlice(
@@ -47,10 +82,22 @@ interface MemoizedTokenProps {
   readonly startPos: number;
   readonly tokenSpokenRange: SpokenRange | undefined;
   readonly copyableCode: boolean;
+  readonly headingAnchor: HeadingAnchor | undefined;
+}
+
+function sameAnchor(a: HeadingAnchor | undefined, b: HeadingAnchor | undefined): boolean {
+  return a?.id === b?.id && a?.link === b?.link;
 }
 
 const MemoizedToken = memo(
-  function MemoizedToken({ token, renderHtml, startPos, tokenSpokenRange, copyableCode }: MemoizedTokenProps): ReactNode {
+  function MemoizedToken({
+    token,
+    renderHtml,
+    startPos,
+    tokenSpokenRange,
+    copyableCode,
+    headingAnchor,
+  }: MemoizedTokenProps): ReactNode {
     return (
       <Token
         token={token}
@@ -58,12 +105,14 @@ const MemoizedToken = memo(
         spokenRange={tokenSpokenRange}
         startPos={startPos}
         copyableCode={copyableCode}
+        headingAnchor={headingAnchor}
       />
     );
   },
   (prev, next) =>
     prev.renderHtml === next.renderHtml &&
     prev.copyableCode === next.copyableCode &&
+    sameAnchor(prev.headingAnchor, next.headingAnchor) &&
     prev.startPos === next.startPos &&
     prev.token.type === next.token.type &&
     prev.token.raw === next.token.raw &&
@@ -76,6 +125,7 @@ interface BlocksProps {
   readonly renderHtml: boolean;
   readonly spokenRange: SpokenRange | undefined;
   readonly copyableCode: boolean;
+  readonly headingAnchors?: MarkdownHeadingAnchors | undefined;
 }
 
 const CompletedMarkdownBlocks = memo(function CompletedMarkdownBlocks({
@@ -83,13 +133,15 @@ const CompletedMarkdownBlocks = memo(function CompletedMarkdownBlocks({
   renderHtml,
   spokenRange,
   copyableCode,
+  headingAnchors,
 }: BlocksProps): ReactNode {
   const stamped = useMemo(
     () => (source ? stampTokenPositions(marked.lexer(source) as MarkedToken[]) : []),
     [source],
   );
+  const anchors = useMemo(() => anchorsFor(stamped, headingAnchors), [stamped, headingAnchors]);
   if (stamped.length === 0) return null;
-  return stamped.map(({ token, startPos }) => (
+  return stamped.map(({ token, startPos }, index) => (
     <MemoizedToken
       key={startPos}
       token={token}
@@ -97,6 +149,7 @@ const CompletedMarkdownBlocks = memo(function CompletedMarkdownBlocks({
       startPos={startPos}
       tokenSpokenRange={tokenSpokenSlice(spokenRange, startPos, token.raw.length)}
       copyableCode={copyableCode}
+      headingAnchor={anchors[index]}
     />
   ));
 });
@@ -150,10 +203,11 @@ export function Markdown({
   'data-testid': dataTestId,
   spokenRange,
   copyableCode = false,
+  headingAnchors,
 }: MarkdownProps): ReactNode {
   const { completedSource, trailingSource } = useMemo(
-    () => splitStreamingMarkdown(children),
-    [children],
+    () => (headingAnchors === undefined ? splitStreamingMarkdown(children) : { completedSource: children, trailingSource: '' }),
+    [children, headingAnchors],
   );
   const completedSpokenRange = useMemo(
     () => (spokenRange && spokenRange.start < completedSource.length ? spokenRange : undefined),
@@ -187,6 +241,7 @@ export function Markdown({
         renderHtml={renderHtml}
         spokenRange={completedSpokenRange}
         copyableCode={copyableCode}
+        headingAnchors={headingAnchors}
       />
       <TrailingMarkdownBlock
         source={trailingSource}
