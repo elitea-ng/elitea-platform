@@ -7,7 +7,7 @@
 //! vectors under its own generation
 //! ([`crate::storage::build::Build::stage_section_vectors`]); the publish
 //! replaces the wiki's live sections in the transaction that replaces its
-//! nodes ([`publish`]), so a reader sees the sections of the index it
+//! nodes (`publish`), so a reader sees the sections of the index it
 //! reads. The wiki deletion removes them with the other live rows.
 //!
 //! # The search
