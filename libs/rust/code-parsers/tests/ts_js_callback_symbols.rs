@@ -4594,12 +4594,17 @@ export function useOtherTop() {
         "bare namespace-internal call must still resolve: {calls:#?}"
     );
     assert!(
-        calls.iter().any(|r| {
-            r.source_symbol == "main.NsShadowsImport.runAll"
-                && r.target_symbol == "Db.run"
-                && r.annotations.get("local") == Some(&json!(true))
-        }),
-        "namespace-shadowed Db.run should be marked local: {calls:#?}"
+        calls
+            .iter()
+            .filter(|r| {
+                r.source_symbol == "main.NsShadowsImport.runAll"
+                    && r.target_symbol == "main.NsShadowsImport.Db.run"
+                    && r.target_file.is_none()
+                    && r.annotations.get("local") != Some(&json!(true))
+            })
+            .count()
+            == 2,
+        "namespace class Db static and instance calls in same block must resolve to main.NsShadowsImport.Db.run: {calls:#?}"
     );
     assert!(
         calls.iter().any(|r| {
@@ -5513,4 +5518,615 @@ fn ts_reopened_namespace_scales_linearly() {
         ratio_4x_x100 < max_ratio,
         "reopened namespace scaling superlinear: 1k={d_small}us 4k={d_large}us (ratio={ratio_4x_x100})"
     );
+}
+
+#[test]
+fn ts_unnamed_class_expr_this_calls_resolve_own_members() {
+    let mod_ts = r"
+export function beta() {}
+export function missing() {}
+export function mix(Base: any) {
+  return class extends Base {
+    alpha() {
+      this.beta();
+      this.missing();
+    }
+    beta() {}
+    static sa() {
+      this.sb();
+      this.beta();
+    }
+    static sb() {}
+  };
+}
+export const anonConst = class {
+  iota() {
+    this.kappa();
+  }
+  kappa() {}
+};
+export class Outer {
+  make() {
+    return class {
+      ping() {
+        this.pong();
+      }
+      pong() {}
+    };
+  }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("mod_cls.ts", mod_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let calls: Vec<_> = res["mod_cls.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
+        r.annotations.get("local") == Some(&json!(true))
+    };
+
+    for (src, tgt) in [
+        ("mod_cls.mix.alpha", "mod_cls.mix.beta"),
+        ("mod_cls.mix.sa", "mod_cls.mix.sb"),
+        ("mod_cls.iota", "mod_cls.kappa"),
+        ("mod_cls.Outer.make.ping", "mod_cls.Outer.make.pong"),
+    ] {
+        assert!(
+            calls
+                .iter()
+                .any(|r| { r.source_symbol == src && r.target_symbol == tgt && !is_local(r) }),
+            "expected unnamed class `this` call {src} -> {tgt}: {calls:#?}"
+        );
+    }
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "mod_cls.mix.alpha"
+                && r.target_symbol.ends_with("missing")
+                && is_local(r)
+        }) && !calls.iter().any(|r| {
+            r.source_symbol == "mod_cls.mix.alpha"
+                && r.target_symbol == "mod_cls.missing"
+                && !is_local(r)
+        }),
+        "missing method on unnamed class must stay local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "mod_cls.mix.sa"
+                && is_local(r)
+                && leaf_name(&r.target_symbol) != "sb"
+        }) && !calls.iter().any(|r| {
+            r.source_symbol == "mod_cls.mix.sa"
+                && r.target_symbol == "mod_cls.mix.beta"
+                && !is_local(r)
+        }),
+        "static method calling instance member on unnamed class must stay local: {calls:#?}"
+    );
+}
+
+#[test]
+fn ts_reopened_namespace_container_and_export_visibility() {
+    let dep_ts = r"
+export class Db {
+  run() {}
+  static mk() {}
+}
+";
+    let ns_ts = r"
+import { Db } from './dep';
+export namespace Alpha {
+  export class Box {
+    static make() {}
+    work() {}
+  }
+  class Hidden {
+    static secret() {}
+  }
+}
+export namespace Alpha {
+  export function runBox() {
+    Box.make();
+    new Box().work();
+    const b = new Box();
+    b.work();
+    Hidden.secret();
+  }
+}
+export namespace Alpha.Sub {
+  export function helper() {}
+  export function innerWork() {
+    Alpha.Sub.helper();
+    Sub.helper();
+    Box.make();
+  }
+}
+export namespace ExportedShadow {
+  export class Db {
+    run() {}
+    static mk() {}
+  }
+}
+export namespace ExportedShadow {
+  export function callDb(d: Db) {
+    d.run();
+    Db.mk();
+    new Db().run();
+  }
+}
+export namespace PrivateShadow {
+  class Db {
+    run() {}
+  }
+}
+export namespace PrivateShadow {
+  export function callDb(d: Db) {
+    d.run();
+    Db.mk();
+  }
+}
+export namespace BoxNs {
+  export const store = { save() {} };
+  export namespace Nested {
+    export function fire() {}
+  }
+}
+export namespace BoxNs {
+  export function runStore() {
+    store.save();
+    Nested.fire();
+  }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("dep.ts", dep_ts), ("ns_mod.ts", ns_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let calls: Vec<_> = res["ns_mod.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
+        r.annotations.get("local") == Some(&json!(true))
+    };
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.Alpha.runBox"
+                && r.target_symbol == "ns_mod.Alpha.Box.make"
+                && r.target_file.is_none()
+                && !is_local(r)
+        }),
+        "exported namespace class static method must resolve across blocks: {calls:#?}"
+    );
+    let box_work_count = calls
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "ns_mod.Alpha.runBox"
+                && r.target_symbol == "ns_mod.Alpha.Box.work"
+                && r.target_file.is_none()
+                && !is_local(r)
+        })
+        .count();
+    assert_eq!(
+        box_work_count, 2,
+        "expected both `new Box().work()` and `const b = new Box(); b.work()` to resolve across blocks: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.Alpha.runBox"
+                && r.target_symbol == "ns_mod.Alpha.Hidden.secret"
+                && !is_local(r)
+        }),
+        "non-exported class must not be visible in sibling namespace block: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.Alpha.Sub.innerWork"
+                && r.target_symbol == "ns_mod.Alpha.Box.make"
+                && !is_local(r)
+        }) && calls
+            .iter()
+            .filter(|r| {
+                r.source_symbol == "ns_mod.Alpha.Sub.innerWork"
+                    && r.target_symbol == "ns_mod.Alpha.Sub.helper"
+                    && !is_local(r)
+            })
+            .count()
+            == 2,
+        "nested dotted namespace must resolve outer exported class and own sub-namespace member: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.ExportedShadow.callDb"
+                && r.target_file.as_deref() == Some("dep.ts")
+        }) && calls
+            .iter()
+            .filter(|r| {
+                r.source_symbol == "ns_mod.ExportedShadow.callDb"
+                    && r.target_symbol == "ns_mod.ExportedShadow.Db.run"
+                    && r.target_file.is_none()
+            })
+            .count()
+            == 2
+            && calls.iter().any(|r| {
+                r.source_symbol == "ns_mod.ExportedShadow.callDb"
+                    && r.target_symbol == "ns_mod.ExportedShadow.Db.mk"
+                    && r.target_file.is_none()
+            }),
+        "exported namespace class must resolve param/new/static calls within namespace without leaking to import: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.PrivateShadow.callDb"
+                && r.target_file.as_deref() == Some("dep.ts")
+                && r.target_symbol == "dep.Db.run"
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.PrivateShadow.callDb"
+                && r.target_file.as_deref() == Some("dep.ts")
+                && r.target_symbol == "dep.Db.mk"
+        }),
+        "non-exported class in block 1 must not shadow imported Db in block 2: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.BoxNs.runStore"
+                && r.target_symbol == "ns_mod.BoxNs.store.save"
+                && !is_local(r)
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "ns_mod.BoxNs.runStore"
+                && r.target_symbol == "ns_mod.BoxNs.Nested.fire"
+                && !is_local(r)
+        }),
+        "exported const object and nested namespace must be visible across reopened blocks: {calls:#?}"
+    );
+}
+
+#[test]
+fn js_reassignment_updates_object_and_opaque_receivers() {
+    let b_js = r"
+export const O = { go() {} };
+export function helper() {
+  return { go() {} };
+}
+";
+    let a_js = r"
+import { helper, O } from './b';
+export const top = { go() {} };
+export function c7() {
+  let o = { go() {} };
+  o.go();
+  o = helper();
+  o.go();
+}
+export function c8() {
+  let o;
+  o = { go() {} };
+  o.go();
+}
+export function c9() {
+  let p = helper();
+  p.go();
+  p = { go() {} };
+  p.go();
+}
+export function c10() {
+  let O = { go() {} };
+  O.go();
+  O = helper();
+  O.go();
+}
+";
+    let res = parse_repo(
+        "javascript",
+        &[("b.js", b_js), ("a.js", a_js)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["a.js"];
+    let calls: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
+        r.annotations.get("local") == Some(&json!(true))
+    };
+
+    for expected_sym in ["a.c7.o.go", "a.c8.o.go", "a.c9.p.go", "a.c10.O.go"] {
+        assert!(
+            doc.symbols
+                .iter()
+                .any(|s| s.full_name.as_deref() == Some(expected_sym)),
+            "missing object method symbol {expected_sym}: {:?}",
+            doc.symbols
+        );
+    }
+
+    let c7_gos: Vec<_> = calls
+        .iter()
+        .filter(|r| r.source_symbol == "a.c7" && r.target_symbol == "o.go")
+        .collect();
+    assert_eq!(
+        c7_gos.len(),
+        2,
+        "expected 2 o.go() calls in c7: {c7_gos:#?}"
+    );
+    assert!(
+        !is_local(c7_gos[0]) && c7_gos[0].target_file.is_none(),
+        "pre-reassignment o.go() must not be local: {c7_gos:#?}"
+    );
+    assert!(
+        is_local(c7_gos[1]) && c7_gos[1].target_file.is_none(),
+        "post-reassignment o.go() must stay local: {c7_gos:#?}"
+    );
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "a.c8"
+                && r.target_symbol == "o.go"
+                && r.target_file.is_none()
+                && !is_local(r)
+        }),
+        "assigned object literal variable o.go() must stay non-local: {calls:#?}"
+    );
+
+    let c9_gos: Vec<_> = calls
+        .iter()
+        .filter(|r| r.source_symbol == "a.c9" && r.target_symbol == "p.go")
+        .collect();
+    assert_eq!(
+        c9_gos.len(),
+        2,
+        "expected 2 p.go() calls in c9: {c9_gos:#?}"
+    );
+    assert!(
+        is_local(c9_gos[0]) && c9_gos[0].target_file.is_none(),
+        "opaque p.go() before literal assignment must stay local: {c9_gos:#?}"
+    );
+    assert!(
+        !is_local(c9_gos[1]) && c9_gos[1].target_file.is_none(),
+        "post-assignment literal p.go() must clear local flag: {c9_gos:#?}"
+    );
+
+    let c10_gos: Vec<_> = calls
+        .iter()
+        .filter(|r| r.source_symbol == "a.c10" && leaf_name(&r.target_symbol) == "go")
+        .collect();
+    assert_eq!(
+        c10_gos.len(),
+        2,
+        "expected 2 O.go() calls in c10: {c10_gos:#?}"
+    );
+    assert!(
+        c10_gos.iter().all(|r| r.target_file.is_none()),
+        "shadowed local O.go() must never bind imported b.O: {c10_gos:#?}"
+    );
+    assert!(!is_local(c10_gos[0]) && is_local(c10_gos[1]));
+}
+
+#[test]
+fn ts_interface_const_pair_binding_forms_and_exact_targets() {
+    let api_ts = r"
+export interface CtorShape {
+  make(): void;
+  go(): void;
+}
+export function makeApi(): any {
+  return { go() {} };
+}
+export interface FromCall {
+  go(): void;
+}
+export const FromCall = makeApi();
+export interface FromClassExpr {
+  go(): void;
+}
+export const FromClassExpr = class {
+  static go() {}
+};
+export const BaseObj = {
+  go() {},
+  extra() {},
+};
+export interface SpreadObj {
+  go(): void;
+}
+export const SpreadObj = {
+  ...BaseObj,
+  open() {},
+};
+export interface DirectObj {
+  go(): void;
+  only(): void;
+}
+export const DirectObj = {
+  go() {},
+  only() {},
+};
+export interface SelfTyped {
+  go(): void;
+}
+export const SelfTyped: SelfTyped = makeApi();
+export interface AmbientSelf {
+  go(): void;
+}
+export declare const AmbientSelf: AmbientSelf;
+export interface SplitPair {
+  go(): void;
+  own(): void;
+}
+export const SplitPair: CtorShape = {
+  make() {},
+  go() {},
+};
+export interface NsMerged {
+  go(): void;
+}
+export namespace NsMerged {
+  export function go() {}
+}
+interface Priv {
+  go(): void;
+}
+const Priv: CtorShape = SplitPair;
+export function ownFromCall() {
+  FromCall.go();
+  FromClassExpr.go();
+  SpreadObj.go();
+  SpreadObj.open();
+  DirectObj.go();
+  SelfTyped.go();
+  AmbientSelf.go();
+  Priv.go();
+  NsMerged.go();
+}
+";
+    let caller_ts = r"
+import {
+  FromCall,
+  FromClassExpr,
+  SpreadObj,
+  DirectObj,
+  SelfTyped,
+  AmbientSelf,
+  SplitPair,
+  NsMerged,
+} from './api';
+import * as ApiNs from './api';
+
+export function callNamed() {
+  FromCall.go();
+  FromClassExpr.go();
+  SpreadObj.go();
+  SpreadObj.open();
+  DirectObj.go();
+  DirectObj.only();
+  SelfTyped.go();
+  AmbientSelf.go();
+  SplitPair.go();
+  SplitPair.make();
+  SplitPair.own();
+  NsMerged.go();
+}
+export function callTypedParam(p: SplitPair) {
+  p.own();
+}
+export function callNs() {
+  ApiNs.FromCall.go();
+  ApiNs.FromClassExpr.go();
+  ApiNs.SpreadObj.go();
+  ApiNs.SpreadObj.open();
+  ApiNs.DirectObj.go();
+  ApiNs.SelfTyped.go();
+  ApiNs.AmbientSelf.go();
+  ApiNs.NsMerged.go();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("api.ts", api_ts), ("caller.ts", caller_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
+        r.annotations.get("local") == Some(&json!(true))
+    };
+
+    let api_calls: Vec<_> = res["api.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    for local_sym in ["FromCall.go", "FromClassExpr.go", "SpreadObj.go"] {
+        assert!(
+            api_calls
+                .iter()
+                .any(|r| r.target_symbol == local_sym && is_local(r)),
+            "same-file opaque/interface-only call `{local_sym}` must be local: {api_calls:#?}"
+        );
+    }
+    for (tgt, present) in [
+        ("api.SpreadObj.open", true),
+        ("api.DirectObj.go", true),
+        ("api.SelfTyped.go", true),
+        ("api.AmbientSelf.go", true),
+        ("api.CtorShape.go", true),
+        ("api.NsMerged.go", true),
+    ] {
+        assert_eq!(
+            api_calls
+                .iter()
+                .any(|r| r.target_symbol == tgt && !is_local(r)),
+            present,
+            "same-file visible call `{tgt}` check failed: {api_calls:#?}"
+        );
+    }
+
+    let caller_calls: Vec<_> = res["caller.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    for (src, local_tgt) in [
+        ("caller.callNamed", "FromCall.go"),
+        ("caller.callNamed", "FromClassExpr.go"),
+        ("caller.callNamed", "SpreadObj.go"),
+        ("caller.callNamed", "SplitPair.own"),
+    ] {
+        assert!(
+            caller_calls.iter().any(|r| {
+                r.source_symbol == src
+                    && r.target_symbol == local_tgt
+                    && r.target_file.is_none()
+                    && is_local(r)
+            }),
+            "cross-file `{src}` call `{local_tgt}` must be local and unlinked: {caller_calls:#?}"
+        );
+    }
+    for ns_unexported in [
+        "ApiNs.FromCall.go",
+        "ApiNs.FromClassExpr.go",
+        "ApiNs.SpreadObj.go",
+        "ApiNs.SpreadObj.open",
+        "ApiNs.DirectObj.go",
+        "ApiNs.SelfTyped.go",
+        "ApiNs.AmbientSelf.go",
+    ] {
+        assert!(
+            caller_calls.iter().any(|r| {
+                r.source_symbol == "caller.callNs"
+                    && r.target_symbol == ns_unexported
+                    && r.target_file.is_none()
+                    && r.annotations.get("unexported") == Some(&json!(true))
+            }),
+            "namespace star-import non-namespace member `{ns_unexported}` should stay unlinked: {caller_calls:#?}"
+        );
+    }
+    for (src, exact_tgt) in [
+        ("caller.callNamed", "api.SpreadObj.open"),
+        ("caller.callNamed", "api.DirectObj.go"),
+        ("caller.callNamed", "api.DirectObj.only"),
+        ("caller.callNamed", "api.SelfTyped.go"),
+        ("caller.callNamed", "api.AmbientSelf.go"),
+        ("caller.callNamed", "api.SplitPair.go"),
+        ("caller.callNamed", "api.SplitPair.make"),
+        ("caller.callNamed", "api.NsMerged.go"),
+        ("caller.callTypedParam", "api.SplitPair.own"),
+        ("caller.callNs", "api.NsMerged.go"),
+    ] {
+        assert!(
+            caller_calls.iter().any(|r| {
+                r.source_symbol == src
+                    && r.target_symbol == exact_tgt
+                    && r.target_file.as_deref() == Some("api.ts")
+                    && !is_local(r)
+            }),
+            "cross-file `{src}` must resolve exact target `{exact_tgt}`: {caller_calls:#?}"
+        );
+    }
 }

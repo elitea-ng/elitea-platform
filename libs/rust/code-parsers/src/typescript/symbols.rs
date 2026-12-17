@@ -123,6 +123,8 @@ pub(super) struct TsNsMemberFact {
     pub(super) ns_container_id: usize,
     pub(super) ns_body_id: usize,
     pub(super) is_exported: bool,
+    pub(super) is_type: bool,
+    pub(super) is_value: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -156,6 +158,7 @@ pub(super) struct SymbolExtractor<'a> {
     pub(super) fn_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) fn_awaited_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) ns_member_facts: Vec<TsNsMemberFact>,
+    pub(super) self_typed_interface_consts: HashMap<String, bool>,
     scope_stack: Vec<String>,
     blocked_types: super::TsBlockedTypeScopes,
     current_decorators: Vec<Value>,
@@ -208,6 +211,7 @@ impl<'a> SymbolExtractor<'a> {
             fn_obj_returns: HashMap::new(),
             fn_awaited_obj_returns: HashMap::new(),
             ns_member_facts: Vec::new(),
+            self_typed_interface_consts: HashMap::new(),
             scope_stack: Vec::new(),
             blocked_types: super::TsBlockedTypeScopes::default(),
             current_decorators: Vec::new(),
@@ -237,32 +241,53 @@ impl<'a> SymbolExtractor<'a> {
         self.lexical_container_ids.last().copied().unwrap_or(0)
     }
 
-    fn record_direct_ns_member(&mut self, name: &str, full_name: &str, is_exported: bool) {
+    fn relative_scope_name(&self, name: &str) -> String {
+        let mut rel_prefix = String::new();
+        for seg in self.scope_stack.iter().skip(1) {
+            if !seg.is_empty() {
+                if !rel_prefix.is_empty() {
+                    rel_prefix.push('.');
+                }
+                rel_prefix.push_str(seg);
+            }
+        }
+        if rel_prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{rel_prefix}.{name}")
+        }
+    }
+
+    fn record_direct_ns_member(
+        &mut self,
+        name: &str,
+        full_name: &str,
+        is_exported: bool,
+        is_type: bool,
+        is_value: bool,
+    ) {
         if self.enhanced_graph
             && !name.is_empty()
             && let Some(Some((ns_container_id, ns_body_id))) = self.active_direct_ns.last().copied()
         {
-            let mut rel_prefix = String::new();
-            for seg in self.scope_stack.iter().skip(1) {
-                if !seg.is_empty() {
-                    if !rel_prefix.is_empty() {
-                        rel_prefix.push('.');
-                    }
-                    rel_prefix.push_str(seg);
-                }
-            }
-            let stripped_name = if rel_prefix.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{rel_prefix}.{name}")
-            };
+            let stripped_name = self.relative_scope_name(name);
             self.ns_member_facts.push(TsNsMemberFact {
                 full_name: full_name.to_owned(),
                 stripped_name,
                 ns_container_id,
                 ns_body_id,
                 is_exported,
+                is_type,
+                is_value,
             });
+        }
+    }
+
+    fn record_ns_import_alias(&mut self, node: Node<'_>, is_exported: bool) {
+        if let Some(id) = find_child(node, &["identifier", "type_identifier"]) {
+            let name = self.text(id);
+            let exp = is_exported || has_child(node, "export");
+            self.record_direct_ns_member(&name, "", exp, true, true);
         }
     }
 
@@ -924,6 +949,14 @@ impl<'a> SymbolExtractor<'a> {
                 true
             }
             "import_statement" => {
+                if self.enhanced_graph {
+                    let is_exp = self.is_exported_decl(node);
+                    for inner in children(node) {
+                        if inner.kind() == "import_alias" {
+                            self.record_ns_import_alias(inner, is_exp);
+                        }
+                    }
+                }
                 self.visit_import(node);
                 true
             }
@@ -1061,7 +1094,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.declared_containers.insert(full_name.clone(), true);
         }
-        self.record_direct_ns_member(&name, &full_name, is_exported);
+        self.record_direct_ns_member(&name, &full_name, is_exported, true, true);
         self.symbols.push(symbol);
 
         let owner_key = (
@@ -1121,6 +1154,7 @@ impl<'a> SymbolExtractor<'a> {
         self.generic_metadata(node, &mut metadata);
         self.take_decorators(&mut metadata);
         symbol.metadata = metadata;
+        self.record_direct_ns_member(&name, &full_name, is_exported, true, false);
         self.symbols.push(symbol);
 
         self.push_type_params(node);
@@ -1196,6 +1230,7 @@ impl<'a> SymbolExtractor<'a> {
             },
         );
         symbol.metadata = metadata;
+        self.record_direct_ns_member(&name, &full_name, is_exported, true, false);
         self.symbols.push(symbol);
         if self.enhanced_graph
             && let Some(rhs_node) = Self::unwrap_type_alias_rhs(node)
@@ -1268,7 +1303,7 @@ impl<'a> SymbolExtractor<'a> {
             metadata.insert("is_exported".to_owned(), Value::Bool(true));
         }
         symbol.metadata = metadata;
-        self.record_direct_ns_member(&name, &full_name, is_exported);
+        self.record_direct_ns_member(&name, &full_name, is_exported, true, true);
         self.symbols.push(symbol);
 
         self.scope_stack.push(name);
@@ -1332,7 +1367,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.declared_containers.insert(full_name.clone(), true);
         }
-        self.record_direct_ns_member(&name, &full_name, is_exported);
+        self.record_direct_ns_member(&name, &full_name, is_exported, false, true);
         self.symbols.push(symbol);
         self.push_type_params(node);
         self.record_return_type(&full_name, node);
@@ -1395,7 +1430,7 @@ impl<'a> SymbolExtractor<'a> {
         self.take_decorators(&mut metadata);
         symbol.metadata = metadata;
         self.declared_containers.insert(full_name.clone(), true);
-        self.record_direct_ns_member(&name, &full_name, is_exported);
+        self.record_direct_ns_member(&name, &full_name, is_exported, false, true);
         self.symbols.push(symbol);
         self.push_type_params(node);
         self.record_return_type(&full_name, node);
@@ -2470,6 +2505,10 @@ impl<'a> SymbolExtractor<'a> {
                 self.visit_ts_namespace(node);
                 true
             }
+            "import_alias" => {
+                self.record_ns_import_alias(node, self.is_exported_decl(node));
+                false
+            }
             "ambient_declaration" => {
                 if super::is_declare_global(node)
                     && let Some(body) = find_child(node, &["statement_block"])
@@ -2567,7 +2606,7 @@ impl<'a> SymbolExtractor<'a> {
                             node, callable, &name, sym_type, parent, false, syn,
                         );
                         if is_direct_ns_assign {
-                            self.record_direct_ns_member(&name, &fn_name, false);
+                            self.record_direct_ns_member(&name, &fn_name, false, false, true);
                         }
                         if let Some(loc) = recv_loc
                             && let Some(sym) = self.symbols.last_mut()
@@ -2690,6 +2729,21 @@ impl<'a> SymbolExtractor<'a> {
         for (i, seg) in segs.iter().enumerate() {
             let parent = self.parent_symbol();
             let full_name = Self::qualify(parent.as_ref(), seg);
+            if self.enhanced_graph && !seg.is_empty() {
+                if i == 0 {
+                    self.record_direct_ns_member(seg, &full_name, is_exported, true, true);
+                } else {
+                    self.ns_member_facts.push(TsNsMemberFact {
+                        full_name: full_name.clone(),
+                        stripped_name: self.relative_scope_name(seg),
+                        ns_container_id: cid,
+                        ns_body_id: 0,
+                        is_exported: true,
+                        is_type: true,
+                        is_value: true,
+                    });
+                }
+            }
             let mut sym = self.new_symbol(seg, SymbolType::Namespace, Scope::Global, node);
             sym.parent_symbol = parent;
             sym.full_name = Some(full_name);
@@ -3112,6 +3166,18 @@ impl<'a> SymbolExtractor<'a> {
                 }
             }
             let var_type = annotation_text(self.source, node);
+            if find_child(node, &["type_annotation"]).is_some_and(|ann| {
+                super::ts_single_named_type(
+                    ann,
+                    self.source,
+                    &super::TsBlockedTypeScopes::default(),
+                )
+                .as_deref()
+                    == Some(var_name.as_str())
+            }) {
+                self.self_typed_interface_consts
+                    .insert(full_name.clone(), true);
+            }
             let symbol_type = if kind == Some("const") {
                 SymbolType::Constant
             } else {
@@ -3169,6 +3235,18 @@ impl<'a> SymbolExtractor<'a> {
                 }
             }
             let var_type = annotation_text(self.source, node);
+            if find_child(node, &["type_annotation"]).is_some_and(|ann| {
+                super::ts_single_named_type(
+                    ann,
+                    self.source,
+                    &super::TsBlockedTypeScopes::default(),
+                )
+                .as_deref()
+                    == Some(var_name.as_str())
+            }) {
+                self.self_typed_interface_consts
+                    .insert(full_name.clone(), true);
+            }
             let symbol_type = if kind == Some("const") {
                 SymbolType::Constant
             } else {
@@ -3180,7 +3258,7 @@ impl<'a> SymbolExtractor<'a> {
                 Scope::Global
             };
             let mut symbol = self.new_symbol(&var_name, symbol_type, scope, node);
-            self.record_direct_ns_member(&var_name, &full_name, is_exported);
+            self.record_direct_ns_member(&var_name, &full_name, is_exported, false, true);
             symbol.parent_symbol = parent_symbol;
             symbol.full_name = Some(full_name);
             symbol.return_type = var_type;
@@ -3207,7 +3285,7 @@ impl<'a> SymbolExtractor<'a> {
         };
         for var_name in bound {
             let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
-            self.record_direct_ns_member(&var_name, &full_name, is_exported);
+            self.record_direct_ns_member(&var_name, &full_name, is_exported, false, true);
             let mut symbol = self.new_symbol(&var_name, symbol_type, scope, node);
             symbol.parent_symbol.clone_from(&parent_symbol);
             symbol.full_name = Some(full_name);
@@ -3309,7 +3387,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.declared_containers.insert(full_name.to_owned(), true);
         }
-        self.record_direct_ns_member(name, full_name, is_exported);
+        self.record_direct_ns_member(name, full_name, is_exported, false, true);
         self.symbols.push(symbol);
         if self.enhanced_graph {
             self.active_direct_ns.push(None);

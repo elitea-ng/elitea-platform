@@ -141,6 +141,12 @@ impl TsParentKind {
 struct TsShadowFrame {
     own: HashMap<String, bool>,
     shared: Option<Rc<HashMap<String, bool>>>,
+    is_ns_frame: bool,
+}
+
+enum TsClassRelCtx {
+    Named(String),
+    Expr(HashMap<(String, bool), String>),
 }
 
 type TypeUndoFrame = Vec<(String, Option<String>)>;
@@ -200,7 +206,7 @@ pub(super) struct RelationshipExtractor<'a> {
     active_ns_prefix: Vec<String>,
     saved_ns_prefixes: Vec<Vec<String>>,
     enclosing_ns_scopes: Vec<(String, usize, usize)>,
-    class_rel_path_stack: Vec<String>,
+    class_rel_path_stack: Vec<TsClassRelCtx>,
     this_is_static_stack: Vec<bool>,
 }
 
@@ -289,7 +295,7 @@ impl<'a> RelationshipExtractor<'a> {
             var_depth_undo: Vec::new(),
             local_var_bindings: Vec::new(),
             scoped_shadow_names: Vec::new(),
-            blocked_types: super::TsBlockedTypeScopes::default(),
+            blocked_types: super::TsBlockedTypeScopes::for_relations(),
             class_field_types,
             type_props_by_owner,
             imported_names,
@@ -543,6 +549,16 @@ impl<'a> RelationshipExtractor<'a> {
         self.scoped_shadow_names.iter().rev().any(|f| {
             f.own.contains_key(name) || f.shared.as_deref().is_some_and(|m| m.contains_key(name))
         })
+    }
+
+    fn is_shadowed_by_non_ns_local(&self, name: &str) -> bool {
+        for f in self.scoped_shadow_names.iter().rev() {
+            if f.own.contains_key(name) || f.shared.as_deref().is_some_and(|m| m.contains_key(name))
+            {
+                return !f.is_ns_frame;
+            }
+        }
+        false
     }
 
     fn is_var_shadowed_by_shared(&self, name: &str) -> bool {
@@ -1074,6 +1090,20 @@ impl<'a> RelationshipExtractor<'a> {
                 let own_name = find_child(node, &["type_identifier", "identifier"])
                     .map(|id| self.text(id))
                     .filter(|s| !s.is_empty());
+                let mut own_methods: HashMap<(String, bool), String> = HashMap::new();
+                if let Some(body) = find_child(node, &["class_body"]) {
+                    for ch in children(body) {
+                        if let Some(&sym_idx) = self.by_range.get(&range(ch)) {
+                            let sym = &self.symbols[sym_idx];
+                            if sym.symbol_type == SymbolType::Method {
+                                own_methods.insert(
+                                    (sym.name.clone(), sym.is_static),
+                                    sym.full_name.clone().unwrap_or_else(|| sym.name.clone()),
+                                );
+                            }
+                        }
+                    }
+                }
                 self.push_type_params(node);
                 if let Some(ref nm) = own_name {
                     self.blocked_types.push_single_local_type(nm);
@@ -1082,6 +1112,7 @@ impl<'a> RelationshipExtractor<'a> {
                     self.scoped_shadow_names.push(TsShadowFrame {
                         own: HashMap::from([(nm.clone(), true)]),
                         shared: None,
+                        is_ns_frame: false,
                     });
                 }
                 self.class_scope_stack.push((
@@ -1089,7 +1120,8 @@ impl<'a> RelationshipExtractor<'a> {
                     String::new(),
                     own_name.clone().unwrap_or_default(),
                 ));
-                self.class_rel_path_stack.push(String::new());
+                self.class_rel_path_stack
+                    .push(TsClassRelCtx::Expr(own_methods));
                 for child in children(node) {
                     self.visit(child);
                 }
@@ -1259,6 +1291,7 @@ impl<'a> RelationshipExtractor<'a> {
                 self.scoped_shadow_names.push(TsShadowFrame {
                     own: block_shadows,
                     shared: None,
+                    is_ns_frame: false,
                 });
                 let pushed_local_types = matches!(node.kind(), "statement_block" | "switch_body");
                 if pushed_local_types {
@@ -1347,6 +1380,7 @@ impl<'a> RelationshipExtractor<'a> {
         self.scoped_shadow_names.push(TsShadowFrame {
             own: block_shadows,
             shared: shared_values,
+            is_ns_frame: true,
         });
         self.blocked_types
             .push_local_types_with_shared(body, self.source, shared_types);
@@ -1434,6 +1468,7 @@ impl<'a> RelationshipExtractor<'a> {
                     self.scoped_shadow_names.push(TsShadowFrame {
                         own: HashMap::new(),
                         shared: Some(shared_values.clone()),
+                        is_ns_frame: true,
                     });
                     extra_shadow_frames += 1;
                 }
@@ -1537,7 +1572,8 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 cls_rel.push_str(&rel_seg);
             }
-            self.class_rel_path_stack.push(cls_rel);
+            self.class_rel_path_stack
+                .push(TsClassRelCtx::Named(cls_rel));
         }
         self.push_type_params(node);
         if self.enhanced_graph
@@ -1549,6 +1585,7 @@ impl<'a> RelationshipExtractor<'a> {
             self.scoped_shadow_names.push(TsShadowFrame {
                 own: HashMap::from([(nm.clone(), true)]),
                 shared: None,
+                is_ns_frame: false,
             });
         }
         self.scope_stack.push(name);
@@ -2284,7 +2321,7 @@ impl<'a> RelationshipExtractor<'a> {
         if base.is_empty()
             || super::is_ts_excluded_receiver_type(&base)
             || self.blocked_types.has_type_param(&base)
-            || self.is_shadowed_by_local(&base)
+            || self.is_shadowed_by_non_ns_local(&base)
             || self.is_local_binding(&base)
         {
             return None;
@@ -2762,20 +2799,38 @@ impl<'a> RelationshipExtractor<'a> {
                             })
                             .flatten();
                             if unwrapped_obj.kind() == "this" {
-                                if let Some(cls_rel) = self.class_rel_path_stack.last() {
-                                    if cls_rel.is_empty() {
-                                        extra_anns.push(("_shadowed_root", "true".to_owned()));
-                                    } else {
-                                        out = format!("{cls_rel}.{meth}");
-                                        if self
+                                match self.class_rel_path_stack.last() {
+                                    Some(TsClassRelCtx::Named(cls_rel)) => {
+                                        if cls_rel.is_empty() {
+                                            extra_anns.push(("_shadowed_root", "true".to_owned()));
+                                        } else {
+                                            out = format!("{cls_rel}.{meth}");
+                                            if self
+                                                .this_is_static_stack
+                                                .last()
+                                                .copied()
+                                                .unwrap_or(false)
+                                            {
+                                                extra_anns
+                                                    .push(("_this_in_static", "true".to_owned()));
+                                            }
+                                        }
+                                    }
+                                    Some(TsClassRelCtx::Expr(own_methods)) => {
+                                        let is_static = self
                                             .this_is_static_stack
                                             .last()
                                             .copied()
-                                            .unwrap_or(false)
+                                            .unwrap_or(false);
+                                        if let Some(full_name) =
+                                            own_methods.get(&(meth.clone(), is_static))
                                         {
-                                            extra_anns.push(("_this_in_static", "true".to_owned()));
+                                            out.clone_from(full_name);
+                                        } else {
+                                            extra_anns.push(("_shadowed_root", "true".to_owned()));
                                         }
                                     }
+                                    None => {}
                                 }
                             } else if let Some(field_name) = this_field
                                 && let Some(owner_key) = self.class_scope_stack.last()
@@ -2864,7 +2919,7 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                     if resolved_recv_type.is_none()
                         && let Some(root_id) = crate::visit_support::member_root_ident(function)
-                        && self.is_shadowed_by_local(&self.text(root_id))
+                        && self.is_shadowed_by_non_ns_local(&self.text(root_id))
                     {
                         extra_anns.push(("_shadowed_root", "true".to_owned()));
                     }
@@ -3002,7 +3057,7 @@ impl<'a> RelationshipExtractor<'a> {
                 "member_expression" => {
                     if self.enhanced_graph
                         && let Some(root_id) = crate::visit_support::member_root_ident(child)
-                        && self.is_shadowed_by_local(&self.text(root_id))
+                        && self.is_shadowed_by_non_ns_local(&self.text(root_id))
                     {
                         shadowed_member_new = true;
                     }
