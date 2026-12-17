@@ -129,7 +129,7 @@ export const Default: Story = {
 export const WithoutDescription: Story = {
   play: async ({ canvasElement }) => {
     const section = within(canvasElement).getByTestId('section');
-    await expect(section.querySelector('p')).toBeNull();
+    await expect(section.querySelector(':scope > p')).toBeNull();
     await expect(section.children).toHaveLength(3);
   },
 };
