@@ -5721,11 +5721,11 @@ test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
 file = "rust_lang/body.rs"
-fn = "call_expression"
+fn = "call_expression_enhanced"
 pattern = "contains"
 max_hits = 1
 class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `rust_lang/body.rs::call_expression`."
+reason = "Checks local binding membership in `rust_lang/body.rs::call_expression_enhanced`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
@@ -5802,21 +5802,21 @@ test = "rust_ast_attributes_modifiers_fields_and_body_types"
 
 [[allow]]
 file = "rust_lang/body.rs"
+fn = "infer_expr_receiver_fact"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks local binding set membership in `rust_lang/body.rs::infer_expr_receiver_fact`."
+test = "neg_round4_p1_s1_block_and_pattern_scoping"
+
+[[allow]]
+file = "rust_lang/body.rs"
 fn = "has_self_parameter"
 pattern = "starts_with"
 max_hits = 1
 class = "A-ident"
 reason = "Checks constructed prefix/suffix or keyword marker in `rust_lang/body.rs::has_self_parameter` via `starts_with` (`super::visitor::py_strip(self.text(c`)."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/body.rs"
-fn = "infer_expr_type"
-pattern = "starts_with"
-max_hits = 4
-class = "A-ident"
-reason = "Checks constructed prefix/suffix or keyword marker in `rust_lang/body.rs::infer_expr_type` via `starts_with` (`method.starts_with('with_')`)."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
 file = "rust_lang/body.rs"
@@ -5894,6 +5894,15 @@ class = "B-tracked"
 reason = "Slices Rust macro token_tree up to first depth-0 comma."
 test = "rust_ast_attributes_modifiers_fields_and_body_types"
 issue = "#3575"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "ident_has_ext_suffix"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-ident"
+reason = "Checks `Ext` naming convention on unannotated external import identifiers in `rust_lang/mod.rs::ident_has_ext_suffix` via `strip_suffix`."
+test = "rust_trait_impl_poisoning_wrappers_aliases_and_external_defaults"
 
 [[allow]]
 file = "rust_lang/mod.rs"
@@ -5989,63 +5998,18 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 file = "rust_lang/mod.rs"
 fn = "discover"
 pattern = "replace"
-max_hits = 2
+max_hits = 1
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::discover` via `replace`."
+reason = "Normalizes crate fallback identifiers in `rust_lang/mod.rs::discover` via `replace`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
 fn = "discover"
 pattern = "rsplit"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::discover` via `rsplit`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "discover"
-pattern = "strip_prefix"
 max_hits = 1
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::discover` via `strip_prefix`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "discover"
-pattern = "strip_suffix"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::discover` via `strip_suffix`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "follow_reexport"
-pattern = "split"
-max_hits = 1
-class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `rust_lang/mod.rs::follow_reexport` via `split`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "follow_reexport"
-pattern = "strip_prefix"
-max_hits = 1
-class = "A-ident"
-reason = "Strips known syntactic/qualifier wrapper or whitespace on extracted tokens in `rust_lang/mod.rs::follow_reexport` via `strip_prefix`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "follow_reexport"
-pattern = "trim_start_matches"
-max_hits = 1
-class = "A-ident"
-reason = "Strips known syntactic/qualifier wrapper or whitespace on extracted tokens in `rust_lang/mod.rs::follow_reexport` via `trim_start_matches`."
+reason = "Extracts crate fallback directory name in `rust_lang/mod.rs::discover` via `rsplit`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
@@ -6068,173 +6032,74 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "link_enhanced"
-pattern = "contains"
+fn = "glob_match_segment"
+pattern = "chars"
 max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `rust_lang/mod.rs::link_enhanced`."
+class = "A-path"
+reason = "Matches Cargo workspace member glob character classes in `rust_lang/mod.rs::glob_match_segment` via `chars`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "link_enhanced"
-pattern = "range_slice"
-max_hits = 2
+fn = "has_glob_meta"
+pattern = "chars"
+max_hits = 1
+class = "A-path"
+reason = "Checks Cargo workspace manifest pattern metacharacters in `rust_lang/mod.rs::has_glob_meta` via `chars`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "tokenize_glob_segment"
+pattern = "chars"
+max_hits = 1
+class = "A-path"
+reason = "Tokenizes Cargo workspace glob path segments in `rust_lang/mod.rs::tokenize_glob_segment` via `chars`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "sanitize_unresolved_call_rel"
+pattern = "rsplit_once"
+max_hits = 1
 class = "A-ident"
-reason = "Operates on AST token kinds, qualified symbol names, or scope tables in `rust_lang/mod.rs::link_enhanced` via `range_slice`."
+reason = "Strips dotted qualifier prefix on unresolved call target symbols in `rust_lang/mod.rs::sanitize_unresolved_call_rel` via `rsplit_once`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
 fn = "link_enhanced"
 pattern = "replace"
-max_hits = 4
+max_hits = 2
 class = "A-ident"
 reason = "Normalizes `::` scope delimiters to `.` on constructed names in `rust_lang/mod.rs::link_enhanced`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "link_enhanced"
-pattern = "rsplit_once"
-max_hits = 3
-class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `rust_lang/mod.rs::link_enhanced` via `rsplit_once`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "link_enhanced"
-pattern = "split"
+fn = "rel_path_to_mod_segs"
+pattern = "strip_suffix"
 max_hits = 1
-class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `rust_lang/mod.rs::link_enhanced` via `split`."
+class = "A-path"
+reason = "Strips `.rs` file extension from filesystem path component in `rust_lang/mod.rs::rel_path_to_mod_segs`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "link_enhanced"
+fn = "collect_toml_patches"
 pattern = "split_once"
-max_hits = 3
-class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `rust_lang/mod.rs::link_enhanced` via `split_once`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "link_enhanced"
-pattern = "trim_start_matches"
-max_hits = 2
-class = "A-ident"
-reason = "Strips known syntactic/qualifier wrapper or whitespace on extracted tokens in `rust_lang/mod.rs::link_enhanced` via `trim_start_matches`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "ends_with"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `ends_with`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "lines"
 max_hits = 1
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `lines`."
+reason = "Parses optional version specifiers on `[replace]` keys in `rust_lang/mod.rs::collect_toml_patches` via `split_once`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "range_slice"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `range_slice`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
+fn = "norm_cargo_ident"
 pattern = "replace"
-max_hits = 4
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `replace`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "split"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `split`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "split_once"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `split_once`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "starts_with"
 max_hits = 1
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `starts_with`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "strip_prefix"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `strip_prefix`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "trim"
-max_hits = 4
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `trim`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "trim_matches"
-max_hits = 3
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `trim_matches`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "trim_start"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `trim_start`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "trim_start_matches"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::parse_cargo_toml_meta` via `trim_start_matches`."
+reason = "Normalizes hyphenated crate identifiers in `rust_lang/mod.rs::norm_cargo_ident` via `replace`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
@@ -6257,74 +6122,11 @@ test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "resolve_init_type"
+fn = "resolve_unfactored_rel"
 pattern = "split_once"
 max_hits = 1
 class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `rust_lang/mod.rs::resolve_init_type` via `split_once`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_init_type"
-pattern = "strip_prefix"
-max_hits = 4
-class = "A-ident"
-reason = "Strips known syntactic/qualifier wrapper or whitespace on extracted tokens in `rust_lang/mod.rs::resolve_init_type` via `strip_prefix`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_module_path"
-pattern = "contains"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::resolve_module_path` via `contains`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_module_path"
-pattern = "rsplit_once"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::resolve_module_path` via `rsplit_once`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_module_path"
-pattern = "split_once"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::resolve_module_path` via `split_once`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_module_path"
-pattern = "starts_with"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::resolve_module_path` via `starts_with`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_module_path"
-pattern = "strip_prefix"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::resolve_module_path` via `strip_prefix`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_module_path"
-pattern = "trim_start_matches"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `rust_lang/mod.rs::resolve_module_path` via `trim_start_matches`."
+reason = "Splits dotted fallback target names in `rust_lang/mod.rs::resolve_unfactored_rel` via `split_once`."
 test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
@@ -6335,6 +6137,15 @@ max_hits = 1
 class = "A-ident"
 reason = "Normalizes Rust raw identifier prefix `r#` on AST identifier tokens via `strip_prefix`."
 test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "update_import_edge_targets"
+pattern = "replace"
+max_hits = 2
+class = "A-ident"
+reason = "Normalizes `::` scope delimiters to `.` on import relationship symbols in `rust_lang/mod.rs::update_import_edge_targets`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/visitor.rs"
@@ -6642,6 +6453,15 @@ max_hits = 1
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `rust_lang/visitor.rs::push_cfgs`."
 test = "field_types_split_into_composition_and_aggregation"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "push_impl_target_segs"
+pattern = "replace"
+max_hits = 1
+class = "A-ident"
+reason = "Saves and restores Option<Vec<AstPathSeg>> state via Option::replace in `rust_lang/visitor.rs::push_impl_target_segs`."
+test = "attributes_leak_to_the_next_consuming_item"
 
 [[allow]]
 file = "rust_lang/visitor.rs"
