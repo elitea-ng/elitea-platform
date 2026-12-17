@@ -20,6 +20,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import type { parseWikiDocument } from '@/entities/wiki';
 
 import type { CitationSource } from '../lib/citationMarkup';
+import { headingIn } from '../lib/useHeadingAnchors';
 import { useScrollSpy } from '../lib/useScrollSpy';
 import { WikiPageBlocks } from './WikiPageBlocks';
 import { WikiSourceFiles } from './WikiSourceFiles';
@@ -56,14 +57,16 @@ export function WikiReaderLayout({ doc, wiki, linkFor, onSelectSlug, renderDiagr
   const entries = useMemo(() => tocEntries(doc.headings), [doc.headings]);
   const slugs = useMemo(() => entries.map((entry) => entry.slug), [entries]);
   const articleRef = useRef<HTMLDivElement>(null);
-  const active = useScrollSpy(articleRef, slugs);
+  const [active, setActive] = useScrollSpy(articleRef, slugs);
   const select = useCallback(
     (slug: string) => {
-      const heading = articleRef.current?.ownerDocument.getElementById(slug);
+      const root = articleRef.current;
+      const heading = root === null ? null : headingIn(root, slug);
       if (typeof heading?.scrollIntoView === 'function') heading.scrollIntoView({ block: 'start' });
+      setActive(slug);
       onSelectSlug?.(slug);
     },
-    [onSelectSlug],
+    [onSelectSlug, setActive],
   );
 
   const article = (

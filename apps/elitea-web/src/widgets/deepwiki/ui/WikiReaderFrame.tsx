@@ -11,8 +11,6 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 
-import { formatDistanceToNow } from 'date-fns';
-
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
@@ -31,7 +29,7 @@ import {
   type WikiTree,
   type WikiTreePage,
 } from '@/features/wiki-browser';
-import { t } from '@/shared/i18n';
+import { currentLocale, t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { StatusChip } from '@/shared/ui/status-chip';
 
@@ -98,10 +96,19 @@ interface AnchoredReaderProps {
   readonly onOpen: WikiReaderFrameProps['onOpen'];
 }
 
+/** A click the browser should keep: another button, or a modifier (new tab, new window, download). */
+function isBrowserClick(event: MouseEvent): boolean {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
 /**
  * A chip that names another wiki page opens it here, not by reloading the app.
  * Delegated from the page, because the chips are sanitised HTML rather than
  * React elements; they are links, so the keyboard reaches them as links.
+ *
+ * A modified click is the browser's (a new tab opens the same `?page=` link).
+ * A chip naming a page this wiki does not have goes nowhere: following its
+ * href would reload the app onto a page that is not there.
  */
 function useWikiPageChips(
   ref: React.RefObject<HTMLElement | null>,
@@ -114,12 +121,13 @@ function useWikiPageChips(
     const root = ref.current;
     if (root === null) return;
     const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || isBrowserClick(event)) return;
       const chip = event.target instanceof Element ? event.target.closest('a[href^="?page="]') : null;
-      const link = chip === null ? null : wikiPageOfHref(chip.getAttribute('href') ?? '');
-      const target = link === null ? undefined : treePageNamed(latest.current.tree, link.page);
-      if (link === null || target === undefined) return;
+      if (chip === null) return;
       event.preventDefault();
-      latest.current.onOpen(target, link.slug);
+      const link = wikiPageOfHref(chip.getAttribute('href') ?? '');
+      const target = link === null ? undefined : treePageNamed(latest.current.tree, link.page);
+      if (link !== null && target !== undefined) latest.current.onOpen(target, link.slug);
     };
     root.addEventListener('click', onClick);
     return () => {
@@ -150,15 +158,29 @@ function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, 
   );
 }
 
-/** `e` opens the editor, anywhere on the page except where the user types. */
-function useEditKey(onEdit: () => void): void {
+/**
+ * Whether a key pressed with focus on `target` is the reader's: focus on
+ * nothing (the body) or inside the reader. Focus anywhere else — a menu, a
+ * drawer, the tree, a dialog, all portaled outside the reader — keeps its
+ * keys, so `e` there type-ahead-selects or does nothing rather than editing.
+ */
+function isReaderTarget(target: EventTarget | null, reader: HTMLElement | null): boolean {
+  if (!(target instanceof Node) || reader === null) return false;
+  const { body, documentElement } = reader.ownerDocument;
+  if (target === body || target === documentElement) return true;
+  if (!reader.contains(target)) return false;
+  // A dialog inside the reader (a fix review rendered in place) keeps its keys too.
+  return !(target instanceof Element && target.closest('[role="dialog"]') !== null);
+}
+
+/** `e` opens the editor, from the reader or with nothing focused, except where the user types. */
+function useEditKey(reader: React.RefObject<HTMLElement | null>, onEdit: () => void): void {
   const latest = useRef(onEdit);
   latest.current = onEdit;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'e' || event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
-      // A dialog over the page (the editor itself, a fix review) keeps its keys.
-      if (event.target instanceof Element && event.target.closest('[role="dialog"]') !== null) return;
+      if (!isReaderTarget(event.target, reader.current)) return;
       event.preventDefault();
       latest.current();
     };
@@ -166,7 +188,17 @@ function useEditKey(onEdit: () => void): void {
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, []);
+  }, [reader]);
+}
+
+/**
+ * When the page was saved, as a clock time in the app's language. Absolute,
+ * not "2 minutes ago": a relative time would need a timer to stay true.
+ */
+function editedLabel(at: Date): string {
+  const sameDay = at.toDateString() === new Date().toDateString();
+  const when = new Intl.DateTimeFormat(currentLocale(), sameDay ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' }).format(at);
+  return t('deepwiki.editor.edited', 'Edited {{when}}', { when });
 }
 
 function Pager({
@@ -238,15 +270,17 @@ function FailedPage({ error }: { readonly error: string | null }): React.JSX.Ele
 }
 
 function PageTop({
+  reader,
   crumb,
   editedAt,
   onEdit,
 }: {
+  readonly reader: React.RefObject<HTMLElement | null>;
   readonly crumb: string;
   readonly editedAt: Date | undefined;
   readonly onEdit: () => void;
 }): React.JSX.Element {
-  useEditKey(onEdit);
+  useEditKey(reader, onEdit);
   return (
     <Box sx={topSx}>
       <Typography variant="bodySmall" sx={crumbSx} noWrap data-testid="wiki-breadcrumb">
@@ -255,7 +289,7 @@ function PageTop({
       {editedAt === undefined ? null : (
         <StatusChip
           tone="success"
-          label={t('deepwiki.editor.edited', 'Edited {{when}}', { when: formatDistanceToNow(editedAt, { addSuffix: true }) })}
+          label={editedLabel(editedAt)}
           data-testid="wiki-page-edited"
         />
       )}
@@ -284,12 +318,14 @@ export function WikiReaderFrame({
 }: WikiReaderFrameProps): React.JSX.Element {
   const section = sectionTitle(tree, page);
   const crumb = section === '' ? pageTitle(page) : `${section} › ${pageTitle(page)}`;
+  const readerRef = useRef<HTMLElement>(null);
   if (page.failed) {
     // Not fetched: the engine wrote no body. The edit action stays, to write one.
     const pageKey = wikiPageObjectKey(wiki.wiki_id ?? '', page.key);
     return (
-      <Box component="article" data-testid="wiki-reader" data-page-id={page.id}>
+      <Box component="article" ref={readerRef} data-testid="wiki-reader" data-page-id={page.id}>
         <PageTop
+          reader={readerRef}
           crumb={crumb}
           editedAt={edited?.pageKey === pageKey ? edited.at : undefined}
           onEdit={() => {
@@ -302,7 +338,7 @@ export function WikiReaderFrame({
     );
   }
   return (
-    <Box component="article" data-testid="wiki-reader" data-page-id={page.id}>
+    <Box component="article" ref={readerRef} data-testid="wiki-reader" data-page-id={page.id}>
       <WikiPageView
         projectId={projectId}
         wiki={wiki}
@@ -310,6 +346,7 @@ export function WikiReaderFrame({
         renderContent={(markdown, pageKey) => (
           <>
             <PageTop
+              reader={readerRef}
               crumb={crumb}
               editedAt={edited?.pageKey === pageKey ? edited.at : undefined}
               onEdit={() => {

@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomIn": "Збільшити (+)",
   "shared.ui.diagramViewport.zoomOut": "Зменшити (−)",
   "shared.ui.markdown.copyHeadingLink": "Копіювати посилання на цей розділ",
-  "shared.ui.markdown.linkCopied": "Посилання скопійовано"
+  "shared.ui.markdown.linkCopied": "Посилання скопійовано",
+  "deepwiki.page.empty": "Ця сторінка порожня."
 }

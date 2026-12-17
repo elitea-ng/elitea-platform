@@ -9,7 +9,17 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { fitView, IDENTITY_VIEW, keyAction, panBy, wheelZoom, zoomStep, type Size, type ViewState } from './viewportMath';
+import {
+  clampView,
+  fitView,
+  IDENTITY_VIEW,
+  keyAction,
+  panBy,
+  wheelZoom,
+  zoomStep,
+  type Size,
+  type ViewState,
+} from './viewportMath';
 
 interface DragStart {
   readonly pointerId: number;
@@ -47,20 +57,27 @@ export interface DiagramViewportControls {
 export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportControls {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const [view, setView] = useState<ViewState>(IDENTITY_VIEW);
+  const [view, setRawView] = useState<ViewState>(IDENTITY_VIEW);
   const [drag, setDrag] = useState<DragStart | null>(null);
+  // Every move is clamped, so neither a drag nor the arrows lose the diagram.
+  const setView = useCallback((next: ViewState | ((current: ViewState) => ViewState)) => {
+    setRawView((current) => {
+      const target = typeof next === 'function' ? next(current) : next;
+      return clampView(target, contentSizeOf(contentRef.current), sizeOf(viewportRef.current));
+    });
+  }, []);
 
   const zoomIn = useCallback(() => {
     setView((current) => zoomStep(current, 1, sizeOf(viewportRef.current)));
-  }, []);
+  }, [setView]);
   const zoomOut = useCallback(() => {
     setView((current) => zoomStep(current, -1, sizeOf(viewportRef.current)));
-  }, []);
+  }, [setView]);
   // Fit is also the reset: inline, where the content already fills the
   // column, the fitted view is 1×.
   const fit = useCallback(() => {
     setView(fitView(contentSizeOf(contentRef.current), sizeOf(viewportRef.current)));
-  }, []);
+  }, [setView]);
 
   useEffect(() => {
     const element = viewportRef.current;
@@ -78,7 +95,7 @@ export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportCo
     return () => {
       element.removeEventListener('wheel', onWheel);
     };
-  }, []);
+  }, [setView]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
@@ -91,7 +108,7 @@ export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportCo
       else if (action.kind === 'pan') setView((current) => panBy(current, action.dx, action.dy));
       else onFullscreen?.();
     },
-    [fit, onFullscreen],
+    [fit, onFullscreen, setView],
   );
 
   const onPointerDown = useCallback(
@@ -108,7 +125,7 @@ export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportCo
       if (drag?.pointerId !== event.pointerId) return;
       setView(panBy(drag.view, event.clientX - drag.x, event.clientY - drag.y));
     },
-    [drag],
+    [drag, setView],
   );
   const onPointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {

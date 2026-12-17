@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomIn": "زوم اِن (+)",
   "shared.ui.diagramViewport.zoomOut": "زوم آؤٹ (−)",
   "shared.ui.markdown.copyHeadingLink": "اس حصے کا لنک کاپی کریں",
-  "shared.ui.markdown.linkCopied": "لنک کاپی ہو گیا"
+  "shared.ui.markdown.linkCopied": "لنک کاپی ہو گیا",
+  "deepwiki.page.empty": "یہ صفحہ خالی ہے۔"
 }

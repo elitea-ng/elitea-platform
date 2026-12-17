@@ -109,17 +109,41 @@ export function keyAction(event: {
   return pan === undefined ? null : { kind: 'pan', dx: pan[0], dy: pan[1] };
 }
 
+/** Pixels per wheel line and per wheel page, for `deltaMode` 1 and 2. */
+const LINE_PX = 16;
+const PAGE_PX = 800;
+/** Zoom per pixel of wheel delta: a mouse notch (~100px) is about one 1.2× step. */
+const WHEEL_RATE = 0.002;
+
 /**
  * A wheel event zooms only with Ctrl or ⌘ held (a trackpad pinch arrives as
  * Ctrl + wheel too). Without one it is the page's scroll, and null.
+ *
+ * PROPORTIONAL TO THE DELTA, capped at one step. A pinch sends dozens of
+ * small-delta events per gesture; a fixed step per event would race to a
+ * limit in a fraction of a second. A mouse notch is still one 1.2× step.
  */
 export function wheelZoom(
   view: ViewState,
-  event: { readonly deltaY: number; readonly ctrlKey: boolean; readonly metaKey: boolean },
+  event: { readonly deltaY: number; readonly deltaMode?: number; readonly ctrlKey: boolean; readonly metaKey: boolean },
   anchor: { x: number; y: number },
 ): ViewState | null {
   if (!event.ctrlKey && !event.metaKey) return null;
   if (event.deltaY === 0) return view;
-  const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+  const unit = event.deltaMode === 1 ? LINE_PX : event.deltaMode === 2 ? PAGE_PX : 1;
+  const factor = Math.min(ZOOM_STEP, Math.max(1 / ZOOM_STEP, Math.exp(-event.deltaY * unit * WHEEL_RATE)));
   return zoomAt(view, view.scale * factor, anchor);
+}
+
+/**
+ * Keep the content reachable: content larger than the viewport always covers
+ * it (no blank frame after a long drag), content smaller stays inside it.
+ * Sizes of zero (not laid out) leave the view as it is.
+ */
+export function clampView(view: ViewState, content: Size, viewport: Size): ViewState {
+  if (content.width <= 0 || content.height <= 0 || viewport.width <= 0 || viewport.height <= 0) return view;
+  const bound = (offset: number, room: number) => Math.min(Math.max(offset, Math.min(0, room)), Math.max(0, room));
+  const x = bound(view.x, viewport.width - content.width * view.scale);
+  const y = bound(view.y, viewport.height - content.height * view.scale);
+  return x === view.x && y === view.y ? view : { ...view, x, y };
 }

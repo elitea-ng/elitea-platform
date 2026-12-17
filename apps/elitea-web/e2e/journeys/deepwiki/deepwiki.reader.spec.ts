@@ -111,7 +111,8 @@ test.describe('DeepWiki reader', () => {
   test('DWIKI-022: a diagram zooms, fits and opens fullscreen', async ({ page }) => {
     await openDeepWiki(page, PAGE_PATH);
     const diagram = page.getByTestId('wiki-diagram');
-    await expect(diagram.locator('svg')).toBeVisible({ timeout: 30_000 });
+    // The rendered diagram itself, not the toolbar's icon SVGs.
+    await expect(diagram.getByTestId('diagram-content').getByRole('figure')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('diagram-zoom-level').first()).toHaveText('100%');
 
     await diagram.getByTestId('diagram-zoom-in').click();
@@ -127,7 +128,7 @@ test.describe('DeepWiki reader', () => {
     // Fullscreen opens in a dialog with the same toolbar; Esc closes it.
     await diagram.getByTestId('diagram-fullscreen').click();
     const full = page.getByTestId('diagram-viewport-fullscreen');
-    await expect(full.locator('svg')).toBeVisible({ timeout: 30_000 });
+    await expect(full.getByTestId('diagram-content').getByRole('figure')).toBeVisible({ timeout: 30_000 });
     await expect(full.getByTestId('diagram-zoom-in')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(full).toHaveCount(0);

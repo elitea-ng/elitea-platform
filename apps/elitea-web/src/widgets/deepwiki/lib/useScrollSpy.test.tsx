@@ -18,11 +18,21 @@ describe('activeSlug', () => {
     ).toBe('b');
     expect(activeSlug([{ slug: 'a', top: 200 }])).toBe('a');
   });
+
+  it('is the last heading at the bottom of the scroll, even below the line', () => {
+    const positions = [
+      { slug: 'a', top: -300 },
+      { slug: 'b', top: 10 },
+      { slug: 'c', top: 400 },
+    ];
+    expect(activeSlug(positions, true)).toBe('c');
+    expect(activeSlug([], true)).toBeNull();
+  });
 });
 
 function Spy({ slugs }: { readonly slugs: readonly string[] }) {
   const ref = useRef<HTMLDivElement>(null);
-  const active = useScrollSpy(ref, slugs);
+  const [active] = useScrollSpy(ref, slugs);
   return (
     <div style={{ overflowY: 'auto' }} data-testid="scroller">
       <div ref={ref}>
@@ -57,6 +67,25 @@ describe('useScrollSpy', () => {
       expect(screen.getByTestId('active')).toHaveTextContent('two');
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it('ignores an element elsewhere in the app that carries the same id', () => {
+    const outside = document.createElement('h2');
+    outside.id = 'two';
+    document.body.prepend(outside);
+    const tops: Record<string, number> = { one: -400, two: -100, three: 200 };
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+      // The stray element would read as "passed"; the article's own heading is below the line.
+      if (this === outside) return { top: -50 } as DOMRect;
+      return { top: this.id === 'two' ? 300 : (tops[this.id] ?? 0) } as DOMRect;
+    });
+    try {
+      render(<Spy slugs={SLUGS} />);
+      expect(screen.getByTestId('active')).toHaveTextContent('one');
+    } finally {
+      spy.mockRestore();
+      outside.remove();
     }
   });
 

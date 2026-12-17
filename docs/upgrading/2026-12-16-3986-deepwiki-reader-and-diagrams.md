@@ -18,10 +18,13 @@ instead of passing the raw text to the Markdown renderer:
   It is built from heading tokens, so `#` lines inside fenced code and the
   `(Lx-Ly)` ranges and source markers of a heading never appear in it.
 - Mermaid diagrams sit in a viewport with zoom (25%–400%), fit, pan and a
-  fullscreen dialog; Ctrl/⌘ + wheel zooms. The diagram quick fix is unchanged.
-- The edit action takes the `e` key, shows **Edited** and the time after a save, and
-  a page the generation failed to write (an empty object, or a v3 manifest
-  entry with `status: failed`) says so, with the entry's `error` when present.
+  fullscreen dialog; Ctrl/⌘ + wheel (or a trackpad pinch) zooms in proportion
+  to the gesture. The diagram quick fix is unchanged.
+- The edit action takes the `e` key (from the reader, not from a menu, drawer
+  or dialog), shows **Edited** and the time after a save. A page the generation
+  failed to write (an empty object, or a v3 manifest entry with
+  `status: failed`) says so, with the entry's `error` when present; a page
+  whose text is blank says it is empty.
 
 **Not changed.** No API, contract, configuration or migration change. The
 engine's output is read as before; line ranges in headings are stripped in

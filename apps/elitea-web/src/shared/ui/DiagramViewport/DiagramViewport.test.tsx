@@ -47,7 +47,7 @@ describe('DiagramViewport (issue 3987)', () => {
     await user.keyboard('+');
     expect(scaleOf(frame)).toBeCloseTo(1.2);
     await user.keyboard('{ArrowLeft}');
-    const content = surface.firstElementChild as HTMLElement;
+    const content = within(surface).getByTestId('diagram-content');
     expect(content.style.transform).toContain('translate(');
     await user.keyboard('0');
     // Not laid out in jsdom: fit falls back to the identity view.
@@ -74,7 +74,7 @@ describe('DiagramViewport (issue 3987)', () => {
   it('pans by dragging once zoomed in, not before', async () => {
     const user = userEvent.setup();
     const { frame, surface } = renderViewport();
-    const content = surface.firstElementChild as HTMLElement;
+    const content = within(surface).getByTestId('diagram-content');
     fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(surface, { pointerId: 1, clientX: 60, clientY: 30 });
     expect(content.style.transform).toContain('translate(0px, 0px)');

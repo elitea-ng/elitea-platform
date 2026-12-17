@@ -9,6 +9,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { headingIn } from './useHeadingAnchors';
+
 /** How far below the container's top a heading still counts as "reached", in CSS pixels. */
 const BAND = 24;
 
@@ -21,8 +23,23 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The active slug for headings at these offsets from the container's top. */
-export function activeSlug(positions: readonly { readonly slug: string; readonly top: number }[]): string | null {
+/** Whether the scroll container (or the window) cannot scroll further down. */
+function atBottom(scroller: HTMLElement | null, root: HTMLElement): boolean {
+  if (scroller !== null) return scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+  const page = root.ownerDocument.documentElement;
+  return window.scrollY > 0 && window.scrollY + window.innerHeight >= page.scrollHeight - 1;
+}
+
+/**
+ * The active slug for headings at these offsets from the container's top.
+ * At the bottom of the scroll the last heading is active: a short final
+ * section never reaches the top line, and would otherwise never light up.
+ */
+export function activeSlug(
+  positions: readonly { readonly slug: string; readonly top: number }[],
+  bottom = false,
+): string | null {
+  if (bottom && positions.length > 0) return positions[positions.length - 1]?.slug ?? null;
   let active: string | null = null;
   for (const { slug, top } of positions) {
     if (top > BAND) break;
@@ -31,7 +48,14 @@ export function activeSlug(positions: readonly { readonly slug: string; readonly
   return active ?? positions[0]?.slug ?? null;
 }
 
-export function useScrollSpy(container: React.RefObject<HTMLElement | null>, slugs: readonly string[]): string | null {
+/**
+ * The active slug, and a setter for it: a TOC click marks its entry at once,
+ * not only when the smooth scroll it starts happens to end on the line.
+ */
+export function useScrollSpy(
+  container: React.RefObject<HTMLElement | null>,
+  slugs: readonly string[],
+): readonly [string | null, (slug: string) => void] {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
     const root = container.current;
@@ -43,10 +67,10 @@ export function useScrollSpy(container: React.RefObject<HTMLElement | null>, slu
     const measure = () => {
       const origin = scroller === null ? 0 : scroller.getBoundingClientRect().top;
       const positions = slugs.flatMap((slug) => {
-        const element = root.ownerDocument.getElementById(slug);
+        const element = headingIn(root, slug);
         return element === null ? [] : [{ slug, top: element.getBoundingClientRect().top - origin }];
       });
-      setActive(activeSlug(positions));
+      setActive(activeSlug(positions, atBottom(scroller, root)));
     };
     measure();
     const target: HTMLElement | Window = scroller ?? window;
@@ -55,5 +79,5 @@ export function useScrollSpy(container: React.RefObject<HTMLElement | null>, slu
       target.removeEventListener('scroll', measure);
     };
   }, [container, slugs]);
-  return active;
+  return [active, setActive] as const;
 }

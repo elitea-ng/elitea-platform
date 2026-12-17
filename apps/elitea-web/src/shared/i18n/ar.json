@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomIn": "تكبير (+)",
   "shared.ui.diagramViewport.zoomOut": "تصغير (−)",
   "shared.ui.markdown.copyHeadingLink": "نسخ رابط هذا القسم",
-  "shared.ui.markdown.linkCopied": "تم نسخ الرابط"
+  "shared.ui.markdown.linkCopied": "تم نسخ الرابط",
+  "deepwiki.page.empty": "هذه الصفحة فارغة."
 }

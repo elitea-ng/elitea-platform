@@ -77,7 +77,8 @@ function viewportSx(fullscreen: boolean, scale: number, dragging: boolean): SxPr
     overflow: 'hidden',
     '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.focus.ring}`, outlineOffset: '-0.125rem' },
     ...(fullscreen ? { flex: 1, minHeight: 0 } : {}),
-    ...(scale > 1 ? { cursor: dragging ? 'grabbing' : 'grab' } : {}),
+    // Zoomed in, a touch drag pans the diagram instead of scrolling the page.
+    ...(scale > 1 ? { cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' } : {}),
   });
 }
 
@@ -155,6 +156,7 @@ function ViewportFrame({ children, label, fullscreen, onToggleFullscreen, testId
         <Box
           ref={viewport.contentRef}
           sx={contentSx}
+          data-testid="diagram-content"
           style={{ transform: `translate(${String(view.x)}px, ${String(view.y)}px) scale(${String(view.scale)})` }}
         >
           {children}

@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomIn": "放大 (+)",
   "shared.ui.diagramViewport.zoomOut": "缩小 (−)",
   "shared.ui.markdown.copyHeadingLink": "复制此章节的链接",
-  "shared.ui.markdown.linkCopied": "已复制链接"
+  "shared.ui.markdown.linkCopied": "已复制链接",
+  "deepwiki.page.empty": "此页面为空。"
 }

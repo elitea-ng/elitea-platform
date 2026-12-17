@@ -141,6 +141,18 @@ describe('the edit action', () => {
     input.remove();
   });
 
+  it('leaves e to a menu or drawer outside the reader', async () => {
+    show();
+    await screen.findByText(/Only a paragraph/);
+    const menu = document.createElement('ul');
+    menu.setAttribute('role', 'menu');
+    menu.tabIndex = -1;
+    document.body.append(menu);
+    fireEvent.keyDown(menu, { key: 'e' });
+    expect(screen.queryByTestId('wiki-page-editor')).toBeNull();
+    menu.remove();
+  });
+
   it('shows when the page was edited after a save', async () => {
     const user = userEvent.setup();
     show();
@@ -166,10 +178,21 @@ describe('the page', () => {
     const user = userEvent.setup();
     show();
     await screen.findByText(/Only a paragraph/);
+    // A v2 manifest's empty object is the engine's failed page.
     await user.click(await screen.findByRole('treeitem', { name: /Broken/ }));
     expect(await screen.findByTestId('wiki-page-failed')).toHaveTextContent('This page failed to generate.');
     expect(screen.queryByTestId('wiki-page-failed-error')).toBeNull();
     expect(screen.getByTestId('wiki-page-edit')).toBeVisible();
+  });
+
+  it('leaves a modified click on a wiki page chip to the browser', async () => {
+    const onChange = show();
+    const chip = await screen.findByText('guide');
+    const calls = onChange.mock.calls.length;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    chip.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(onChange.mock.calls.length).toBe(calls);
   });
 
   it('shows the error a v3 manifest records for a failed page', async () => {

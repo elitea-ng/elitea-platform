@@ -7,10 +7,18 @@
  */
 import { useEffect, useRef } from 'react';
 
-/** The element with this id inside `container`, if it is rendered. */
-function headingIn(container: HTMLElement, slug: string): HTMLElement | null {
-  const element = container.ownerDocument.getElementById(slug);
-  return element !== null && container.contains(element) ? element : null;
+/**
+ * The element with this id inside `container`, if it is rendered.
+ *
+ * SEARCHED IN THE ARTICLE, NOT THE DOCUMENT. Slugs are page text ("overview",
+ * "root"…), so another element of the app may carry the same id; a
+ * document-wide lookup would find that one first and miss the heading.
+ */
+export function headingIn(container: HTMLElement, slug: string): HTMLElement | null {
+  for (const element of container.querySelectorAll<HTMLElement>('[id]')) {
+    if (element.id === slug) return element;
+  }
+  return null;
 }
 
 /**

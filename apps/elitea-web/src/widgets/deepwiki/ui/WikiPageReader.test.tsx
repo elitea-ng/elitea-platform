@@ -122,9 +122,10 @@ describe('WikiPageReader', () => {
     expect(within(block).getByTestId('canvas-mermaid-quick-fix')).toBeInTheDocument();
   }, MERMAID_TIMEOUT + 5000);
 
-  it('says a page with no text failed to generate', () => {
+  it('says a page with no text is empty, without calling it a failure', () => {
     show(<WikiPageReader {...CONTEXT} projectId={PROJECT} pageKey={KEY} markdown={'  \n'} />);
-    expect(screen.getByTestId('wiki-page-failed')).toHaveTextContent('This page failed to generate.');
+    expect(screen.getByTestId('wiki-page-empty')).toHaveTextContent('This page is empty.');
+    expect(screen.queryByTestId('wiki-page-failed')).toBeNull();
   });
 
   it('shows the proposed fix as a diff and discards it without saving', async () => {

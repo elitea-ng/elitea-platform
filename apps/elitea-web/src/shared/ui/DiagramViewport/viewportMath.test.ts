@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   clampScale,
+  clampView,
   fitView,
   IDENTITY_VIEW,
   keyAction,
@@ -97,11 +98,40 @@ describe('key handling', () => {
   });
 });
 
+describe('pan bounds', () => {
+  const content = { width: 100, height: 50 };
+  const viewport = { width: 100, height: 50 };
+
+  it('keeps zoomed-in content covering the viewport', () => {
+    expect(clampView({ scale: 2, x: 500, y: -500 }, content, viewport)).toEqual({ scale: 2, x: 0, y: -50 });
+  });
+
+  it('keeps zoomed-out content inside the viewport', () => {
+    expect(clampView({ scale: 0.5, x: -20, y: 80 }, content, viewport)).toEqual({ scale: 0.5, x: 0, y: 25 });
+  });
+
+  it('leaves a view in bounds, or one not laid out, alone', () => {
+    const inside = { scale: 2, x: -10, y: -10 };
+    expect(clampView(inside, content, viewport)).toBe(inside);
+    expect(clampView({ scale: 2, x: 999, y: 0 }, { width: 0, height: 0 }, viewport)).toEqual({ scale: 2, x: 999, y: 0 });
+  });
+});
+
 describe('wheel with and without a modifier', () => {
   const anchor = { x: 50, y: 50 };
 
   it('a plain wheel is the page scroll: no zoom', () => {
     expect(wheelZoom(IDENTITY_VIEW, { deltaY: -100, ctrlKey: false, metaKey: false }, anchor)).toBeNull();
+  });
+
+  it('a trackpad pinch zooms by its delta, not one step per event', () => {
+    let view = IDENTITY_VIEW;
+    for (let i = 0; i < 20; i += 1) view = wheelZoom(view, { deltaY: -2, ctrlKey: true, metaKey: false }, anchor) ?? view;
+    // 20 events of 2px: about 1.08×, not 1.2^20.
+    expect(view.scale).toBeGreaterThan(1);
+    expect(view.scale).toBeLessThan(1.2);
+    // A line-mode notch is capped at one step.
+    expect(wheelZoom(IDENTITY_VIEW, { deltaY: -10, deltaMode: 1, ctrlKey: true, metaKey: false }, anchor)?.scale).toBeCloseTo(1.2);
   });
 
   it('Ctrl or ⌘ + wheel up zooms in, down zooms out', () => {

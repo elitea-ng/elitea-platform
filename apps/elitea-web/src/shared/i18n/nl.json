@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomIn": "Inzoomen (+)",
   "shared.ui.diagramViewport.zoomOut": "Uitzoomen (−)",
   "shared.ui.markdown.copyHeadingLink": "Link naar deze sectie kopiëren",
-  "shared.ui.markdown.linkCopied": "Link gekopieerd"
+  "shared.ui.markdown.linkCopied": "Link gekopieerd",
+  "deepwiki.page.empty": "Deze pagina is leeg."
 }

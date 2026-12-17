@@ -11,8 +11,9 @@
  * `DiagramViewport` (issue 3987), and the fix control beside the block that
  * failed, exactly as the canvas composes the same pieces.
  *
- * A page with no text is one the engine failed to write (it writes a failed
- * page as an empty object), and says so rather than rendering nothing.
+ * A page with no text says it is empty rather than rendering nothing. It is
+ * not called a failure here: a user may have saved it empty, and a page the
+ * engine failed to write is the frame's to report (the manifest marks it).
  *
  * THE FIX IS PROPOSED, NOT APPLIED. The legacy flow (DeepWikiApp.jsx:3205-3341)
  * showed the repaired block against the current one and saved only on Accept;
@@ -208,8 +209,8 @@ export function WikiPageReader({
       )}
 
       {content.trim() === '' ? (
-        <Alert severity="warning" data-testid="wiki-page-failed">
-          {t('deepwiki.page.failedToGenerate', 'This page failed to generate.')}
+        <Alert severity="info" data-testid="wiki-page-empty">
+          {t('deepwiki.page.empty', 'This page is empty.')}
         </Alert>
       ) : (
         <WikiReaderLayout

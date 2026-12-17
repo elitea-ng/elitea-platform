@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomIn": "Vergrößern (+)",
   "shared.ui.diagramViewport.zoomOut": "Verkleinern (−)",
   "shared.ui.markdown.copyHeadingLink": "Link zu diesem Abschnitt kopieren",
-  "shared.ui.markdown.linkCopied": "Link kopiert"
+  "shared.ui.markdown.linkCopied": "Link kopiert",
+  "deepwiki.page.empty": "Diese Seite ist leer."
 }
