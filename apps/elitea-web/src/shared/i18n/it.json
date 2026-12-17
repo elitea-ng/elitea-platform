@@ -5227,5 +5227,22 @@
   "inventory.nodes.filter": "Filtra i nodi",
   "inventory.nodes.label": "Nodi nella vista",
   "inventory.tab.entities": "Entità",
-  "inventory.canvas.readFailed": "Impossibile leggere il grafo."
+  "inventory.canvas.readFailed": "Impossibile leggere il grafo.",
+  "deepwiki.citation.open": "Apri {{source}} sull’host del codice",
+  "deepwiki.diagram.label": "Diagramma",
+  "deepwiki.editor.edited": "Modificata {{when}}",
+  "deepwiki.page.failedToGenerate": "Impossibile generare questa pagina.",
+  "deepwiki.sources.title": "File sorgente rilevanti ({{count}})",
+  "deepwiki.toc.title": "In questa pagina",
+  "shared.ui.diagramViewport.exitFullscreen": "Esci da schermo intero",
+  "shared.ui.diagramViewport.fit": "Adatta (0)",
+  "shared.ui.diagramViewport.fullscreen": "Schermo intero (F)",
+  "shared.ui.diagramViewport.label": "Diagramma",
+  "shared.ui.diagramViewport.roleDescription": "diagramma ingrandibile",
+  "shared.ui.diagramViewport.toolbar": "Controlli del diagramma",
+  "shared.ui.diagramViewport.zoomIn": "Ingrandisci (+)",
+  "shared.ui.diagramViewport.zoomOut": "Riduci (−)",
+  "shared.ui.markdown.copyHeadingLink": "Copia il link a questa sezione",
+  "shared.ui.markdown.linkCopied": "Link copiato",
+  "deepwiki.page.empty": "Questa pagina è vuota."
 }

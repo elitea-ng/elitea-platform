@@ -5227,5 +5227,22 @@
   "inventory.nodes.filter": "篩選節點",
   "inventory.nodes.label": "檢視中的節點",
   "inventory.tab.entities": "實體",
-  "inventory.canvas.readFailed": "無法讀取圖譜。"
+  "inventory.canvas.readFailed": "無法讀取圖譜。",
+  "deepwiki.citation.open": "在程式碼託管平台上開啟 {{source}}",
+  "deepwiki.diagram.label": "圖表",
+  "deepwiki.editor.edited": "編輯於 {{when}}",
+  "deepwiki.page.failedToGenerate": "此頁面產生失敗。",
+  "deepwiki.sources.title": "相關原始檔 ({{count}})",
+  "deepwiki.toc.title": "本頁內容",
+  "shared.ui.diagramViewport.exitFullscreen": "結束全螢幕",
+  "shared.ui.diagramViewport.fit": "符合大小 (0)",
+  "shared.ui.diagramViewport.fullscreen": "全螢幕 (F)",
+  "shared.ui.diagramViewport.label": "圖表",
+  "shared.ui.diagramViewport.roleDescription": "可縮放圖表",
+  "shared.ui.diagramViewport.toolbar": "圖表控制項",
+  "shared.ui.diagramViewport.zoomIn": "放大 (+)",
+  "shared.ui.diagramViewport.zoomOut": "縮小 (−)",
+  "shared.ui.markdown.copyHeadingLink": "複製此章節的連結",
+  "shared.ui.markdown.linkCopied": "已複製連結",
+  "deepwiki.page.empty": "此頁面為空白。"
 }

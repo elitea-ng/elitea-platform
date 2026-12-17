@@ -5227,5 +5227,22 @@
   "inventory.nodes.filter": "فیلتر گره‌ها",
   "inventory.nodes.label": "گره‌ها در نما",
   "inventory.tab.entities": "موجودیت‌ها",
-  "inventory.canvas.readFailed": "گراف خوانده نشد."
+  "inventory.canvas.readFailed": "گراف خوانده نشد.",
+  "deepwiki.citation.open": "باز کردن {{source}} در میزبان کد",
+  "deepwiki.diagram.label": "نمودار",
+  "deepwiki.editor.edited": "ویرایش‌شده {{when}}",
+  "deepwiki.page.failedToGenerate": "ایجاد این صفحه ناموفق بود.",
+  "deepwiki.sources.title": "فایل‌های منبع مرتبط ({{count}})",
+  "deepwiki.toc.title": "در این صفحه",
+  "shared.ui.diagramViewport.exitFullscreen": "خروج از تمام‌صفحه",
+  "shared.ui.diagramViewport.fit": "جای‌گیری (0)",
+  "shared.ui.diagramViewport.fullscreen": "تمام‌صفحه (F)",
+  "shared.ui.diagramViewport.label": "نمودار",
+  "shared.ui.diagramViewport.roleDescription": "نمودار قابل بزرگ‌نمایی",
+  "shared.ui.diagramViewport.toolbar": "کنترل‌های نمودار",
+  "shared.ui.diagramViewport.zoomIn": "بزرگ‌نمایی (+)",
+  "shared.ui.diagramViewport.zoomOut": "کوچک‌نمایی (−)",
+  "shared.ui.markdown.copyHeadingLink": "کپی پیوند این بخش",
+  "shared.ui.markdown.linkCopied": "پیوند کپی شد",
+  "deepwiki.page.empty": "این صفحه خالی است."
 }

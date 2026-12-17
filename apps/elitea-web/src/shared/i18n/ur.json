@@ -5227,5 +5227,22 @@
   "inventory.nodes.filter": "نوڈز فلٹر کریں",
   "inventory.nodes.label": "منظر میں نوڈز",
   "inventory.tab.entities": "اینٹٹیز",
-  "inventory.canvas.readFailed": "گراف پڑھا نہیں جا سکا۔"
+  "inventory.canvas.readFailed": "گراف پڑھا نہیں جا سکا۔",
+  "deepwiki.citation.open": "کوڈ ہوسٹ پر {{source}} کھولیں",
+  "deepwiki.diagram.label": "خاکہ",
+  "deepwiki.editor.edited": "ترمیم شدہ {{when}}",
+  "deepwiki.page.failedToGenerate": "یہ صفحہ تیار نہیں ہو سکا۔",
+  "deepwiki.sources.title": "متعلقہ سورس فائلیں ({{count}})",
+  "deepwiki.toc.title": "اس صفحے پر",
+  "shared.ui.diagramViewport.exitFullscreen": "مکمل اسکرین سے باہر نکلیں",
+  "shared.ui.diagramViewport.fit": "فٹ کریں (0)",
+  "shared.ui.diagramViewport.fullscreen": "مکمل اسکرین (F)",
+  "shared.ui.diagramViewport.label": "خاکہ",
+  "shared.ui.diagramViewport.roleDescription": "زوم ہونے والا خاکہ",
+  "shared.ui.diagramViewport.toolbar": "خاکے کے کنٹرولز",
+  "shared.ui.diagramViewport.zoomIn": "زوم اِن (+)",
+  "shared.ui.diagramViewport.zoomOut": "زوم آؤٹ (−)",
+  "shared.ui.markdown.copyHeadingLink": "اس حصے کا لنک کاپی کریں",
+  "shared.ui.markdown.linkCopied": "لنک کاپی ہو گیا",
+  "deepwiki.page.empty": "یہ صفحہ خالی ہے۔"
 }

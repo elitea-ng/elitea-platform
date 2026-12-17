@@ -151,6 +151,36 @@ export function parseCitations(text: string): WikiCitation[] {
   return locateCitations(text).map((located) => located.citation);
 }
 
+/**
+ * A run of page markdown cut at its citation markers (issue 3986): the reader
+ * renders each `citation` part as a chip and the `text` parts as they are, so
+ * no marker reaches the screen as raw text and none silently disappears.
+ */
+export type WikiTextPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | {
+      readonly kind: 'citation';
+      readonly citation: WikiCitation;
+      /** The symbol the marker named (`Registry` of `` `Registry` (L24-L81) ``), shown before the chip; may be empty. */
+      readonly keep: string;
+    };
+
+/**
+ * `text` as parts. `inline: true` reads a heading, where a symbol with a bare
+ * range is a citation too (see `locateCitations`).
+ */
+export function splitCitations(text: string, options: { readonly inline?: boolean } = {}): WikiTextPart[] {
+  const parts: WikiTextPart[] = [];
+  let cursor = 0;
+  for (const item of locateCitations(text, options)) {
+    if (item.start > cursor) parts.push({ kind: 'text', text: text.slice(cursor, item.start) });
+    parts.push({ kind: 'citation', citation: item.citation, keep: item.keep });
+    cursor = item.end;
+  }
+  if (cursor < text.length) parts.push({ kind: 'text', text: text.slice(cursor) });
+  return parts;
+}
+
 /** Markdown links `[text](url)` keep their text. */
 const LINK = /\[([^\]]*)\]\([^)]*\)/g;
 

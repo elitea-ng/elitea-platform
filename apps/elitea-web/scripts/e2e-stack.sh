@@ -2680,7 +2680,8 @@ DEEPWIKI_SQL
   "repository": "acme/e2e-service",
   "branch": "main",
   "provider_type": "github",
-  "pages": ["wiki_pages/architecture/router.md", "wiki_pages/architecture/request-flow.md"]
+  "commit_hash": "0123456789abcdef0123456789abcdef01234567",
+  "pages": ["wiki_pages/architecture/router.md", "wiki_pages/architecture/request-flow.md", "wiki_pages/architecture/components.md"]
 }
 WIKI_MANIFEST
     # A page whose diagram does not parse: what the mermaid quick-fix journey
@@ -2708,6 +2709,45 @@ The HTTP router is assembled in `internal/api/router.go`.
 
 This page is a seeded fixture. It exists so the DeepWiki journey can read a
 wiki page that a provider would have written, on a stack that runs no provider.
+WIKI_PAGE
+    # Every citation form the engine writes, a code block with a `# From:`
+    # header, a fenced `#` line that is not a heading, and a diagram that
+    # parses: what the reader journey (DWIKI-021/022, issues 3986 and 3987)
+    # clicks, navigates and zooms. The manifest's commit pins every link.
+    cat > "${WIKI_TMP}/${WIKI_ID}/wiki_pages/architecture/components.md" <<'WIKI_PAGE'
+# Components
+
+The `Router` (L12-L40) in `<code_source: internal/api/router.go>` wires every route.
+Handlers live in <code_source: internal/api/handlers.go:L5-L30>; the design is in <document_source: docs/architecture.md:L1-L20>.
+
+## Request handling
+
+```go
+// From: <code_source: internal/api/router.go>
+// Router.Handle (L20-L28)
+func (r *Router) Handle() {}
+```
+
+```bash
+# Not a heading
+make run
+```
+
+### Middleware
+
+Every request passes the middleware chain first.
+
+## Request diagram
+
+```mermaid
+graph TD
+  A[Client] --> B[Router]
+  B --> C[Handler]
+```
+
+## Storage
+
+Pages are stored as objects.
 WIKI_PAGE
 
     # mktemp -d creates WIKI_TMP mode 0700, owned by this user. The rc

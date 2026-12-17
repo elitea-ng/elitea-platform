@@ -13,6 +13,8 @@ use std::{
 use tokio::signal::unix::{SignalKind, signal};
 
 const CLEANUP_LIMIT: Duration = Duration::from_secs(2);
+/// Exit code a hydration helper uses when its phase deadline expired.
+const DEADLINE_EXIT: i32 = 124;
 
 struct OwnedGroup {
     // Keep the unreaped group leader alive as a PID identity until group cleanup.
@@ -49,13 +51,14 @@ impl OwnedGroup {
             }
         }
     }
-    fn completed(&self) -> io::Result<Option<bool>> {
+    /// The leader's exit code once it has exited; `Some(None)` for a signal death.
+    fn completed(&self) -> io::Result<Option<Option<i32>>> {
         // NOWAIT prevents PID reuse before the entire owned group is killed.
         let status = waitid(
             WaitId::Pid(self.group),
             WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
         )?;
-        Ok(status.map(|status| status.exited() && status.exit_status() == Some(0)))
+        Ok(status.map(|status| status.exit_status()))
     }
     fn close(&mut self) -> io::Result<()> {
         self.closed = true;
@@ -126,8 +129,10 @@ pub(super) async fn run(command: Command, base: &Path, deadline: Instant) -> io:
             _ = interrupt.recv() => break Err(io::Error::new(io::ErrorKind::Interrupted, "native finalization cancelled")),
             () = &mut expiry => break Err(io::Error::new(io::ErrorKind::TimedOut, "native finalization deadline exceeded")),
             _ = poll.tick() => match owner.completed() {
-                Ok(Some(true)) => break Ok(()),
-                Ok(Some(false)) => break Err(io::Error::other("native hydration failed")),
+                Ok(Some(Some(0))) => break Ok(()),
+                // The helper spent the shared phase budget first: a deadline, not a mismatch.
+                Ok(Some(Some(DEADLINE_EXIT))) => break Err(io::Error::new(io::ErrorKind::TimedOut, "native finalization deadline exceeded")),
+                Ok(Some(_)) => break Err(io::Error::other("native hydration failed")),
                 Ok(None) => {},
                 Err(error) => break Err(error),
             }
@@ -214,6 +219,24 @@ mod tests {
         let child = child_pid(&path).await;
         retry.await.unwrap().unwrap();
         gone(&path, child);
+    }
+    #[tokio::test]
+    async fn helper_deadline_exit_reports_timed_out_not_failure() {
+        let base = tempfile::tempdir().unwrap();
+        let path = base.path().to_owned();
+        let mut command = Command::new("/bin/sh");
+        command.arg("-c").arg("exit 124").current_dir(&path);
+        let error = run(command, &path, Instant::now() + Duration::from_secs(10))
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let mut command = Command::new("/bin/sh");
+        command.arg("-c").arg("exit 1").current_dir(&path);
+        let error = run(command, &path, Instant::now() + Duration::from_secs(10))
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(!path.join(".elitea-native-finalizing").exists());
     }
     #[tokio::test]
     async fn owner_drop_reaps_descendants_before_join_and_retry() {
