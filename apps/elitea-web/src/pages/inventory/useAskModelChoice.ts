@@ -35,7 +35,11 @@ export interface AskModelChoice {
 export function useAskModelChoice(projectId: string, toolkitId: string, toolkitModel: string): AskModelChoice {
   const storage = useMemo(() => createStorage('session'), []);
   const key = `inventory.askModel.${projectId}.${toolkitId}`;
-  const [value, setValue] = useState(() => storage.get(key) ?? '');
+  // The choice is the KEY's: on another toolkit (same page instance, new
+  // route param) the state of the last one is not this one's, so it is read
+  // from storage again instead of shown under the new toolkit.
+  const [choice, setChoice] = useState(() => ({ key, value: storage.get(key) ?? '' }));
+  const value = choice.key === key ? choice.value : (storage.get(key) ?? '');
   const catalogue = useListModelsQuery({ projectId, include_shared: true }, { enabled: projectId !== '' });
 
   const fallback = useMemo<LLMModel>(
@@ -58,7 +62,7 @@ export function useAskModelChoice(projectId: string, toolkitId: string, toolkitM
   const onSelect = useCallback(
     (model: LLMModel) => {
       const next = model.id === TOOLKIT_DEFAULT_ID ? '' : model.name;
-      setValue(next);
+      setChoice({ key, value: next });
       if (next === '') storage.remove(key);
       else storage.set(key, next);
     },

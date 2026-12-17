@@ -91,7 +91,10 @@ export function toolForFilter(
   paging: GraphPaging,
 ): { readonly tool: string; readonly params: Record<string, unknown> } {
   const page = pagingParams(filter, paging);
-  if (filter.query.trim() !== '') {
+  // A search, or a type AND a layer: each listing tool narrows by one facet
+  // (and the source), so two facets go to `search_graph`, whose empty query
+  // matches everything and which applies every filter it is given.
+  if (filter.query.trim() !== '' || (filter.entityType !== '' && filter.layer !== '')) {
     return {
       tool: 'search_graph',
       params: {

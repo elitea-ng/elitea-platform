@@ -6,7 +6,7 @@
  * events meet the workspace — a node click is the workspace's selection, a
  * menu's "Ask about this" fills the Ask panel, "Open in list" switches tab.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -28,6 +28,8 @@ import { t } from '@/shared/i18n';
 import { triggerBlobDownload } from '@/shared/lib/download';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+
+import { useCentreOnSelection } from '../model/useCentreOnSelection';
 
 const areaSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1, flex: 1, minWidth: 0, minHeight: 0 };
 const topSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 };
@@ -91,11 +93,12 @@ export function GraphCanvasArea({
   const [menu, setMenu] = useState<GraphMenuAnchor | null>(null);
   const { graph } = explorer;
 
-  // Whatever moved the selection — the Nodes list, a citation, the list tab —
-  // the canvas brings it into view.
-  useEffect(() => {
-    if (selectedId !== null) canvas.current?.center(selectedId);
-  }, [selectedId]);
+  // A selection made elsewhere comes into view; one made on the canvas does not move it.
+  const selectOnCanvas = useCentreOnSelection(
+    selectedId,
+    (id) => canvas.current?.center(id),
+    actions.onSelect,
+  );
 
   return (
     <Box sx={areaSx}>
@@ -139,7 +142,7 @@ export function GraphCanvasArea({
           layout={layout}
           focus={explorer.focus}
           describedBy={statusId}
-          onSelect={actions.onSelect}
+          onSelect={selectOnCanvas}
           // A double-click expands by the Filters tab's depth.
           onExpand={(id) => {
             explorer.expand(id, depth);

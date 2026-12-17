@@ -346,6 +346,41 @@ describe('InventoryWorkspace', () => {
     expect(invoked).not.toContain('get_cache_stats');
   });
 
+  it('on a phone, walks the graph only once the canvas is shown (issue 3972 review)', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    // Every max-width query matches: a phone-sized screen.
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      const user = userEvent.setup();
+      const invoked = serveInventory();
+      renderWorkspace(TOOLKIT, SETTINGS, { tab: 'graph' });
+      await screen.findByTestId('inventory-entity-list', undefined, { timeout: 10_000 });
+      expect(invoked).not.toContain('get_subgraph');
+      await user.click(screen.getByTestId('inventory-graph-show-canvas'));
+      await waitFor(
+        () => {
+          expect(invoked).toContain('get_subgraph');
+        },
+        { timeout: 10_000 },
+      );
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(window, 'matchMedia');
+      else Object.defineProperty(window, 'matchMedia', original);
+    }
+  });
+
   it('opens the entity a reader chooses in the list', async () => {
     serveInventory();
     renderWorkspace();

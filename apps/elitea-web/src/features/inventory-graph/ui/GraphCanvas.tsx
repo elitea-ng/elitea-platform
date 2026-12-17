@@ -15,13 +15,13 @@
  * keyboard twin of the canvas — selecting and expanding nodes — is the Nodes
  * list in the inspector, and the canvas mirrors its selection.
  */
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import type { SxProps, Theme } from '@mui/material/styles';
-import type { Core, EventObject, SingularElementArgument } from 'cytoscape';
+import type { Core, EventObject, LayoutOptions, SingularElementArgument } from 'cytoscape';
 
 import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
@@ -150,6 +150,23 @@ export function GraphCanvas({
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const layoutRef = useRef<GraphLayoutName | null>(null);
+  // The layout running now, if any. ONE at a time: a new layout cancels the
+  // last, and only a layout's own end clears the overlay — a graph change
+  // that adds no node (a highlight fading, a node hidden) leaves a running
+  // layout alone, so the overlay cannot be left up by a cancelled run.
+  const layoutRun = useRef<{ readonly cancel: () => void } | null>(null);
+  const startLayout = useCallback((instance: Core, options: LayoutOptions, after?: () => void) => {
+    layoutRun.current?.cancel();
+    setLaying(true);
+    const run = {
+      cancel: runLayout(instance, options, () => {
+        if (layoutRun.current === run) layoutRun.current = null;
+        setLaying(false);
+        after?.();
+      }),
+    };
+    layoutRun.current = run;
+  }, []);
 
   // Create on mount, destroy on unmount.
   useEffect(() => {
@@ -168,6 +185,9 @@ export function GraphCanvas({
       });
     return () => {
       cancelled = true;
+      // A running layout (or its fallback timer) must not touch a destroyed instance.
+      layoutRun.current?.cancel();
+      layoutRun.current = null;
       instance?.destroy();
       setCy(null);
     };
@@ -175,15 +195,13 @@ export function GraphCanvas({
 
   // Draw what the graph holds; lay it out when it gained nodes or the layout changed.
   useEffect(() => {
-    if (cy === null) return undefined;
+    if (cy === null) return;
     const added = syncElements(cy, graph);
     const layoutChanged = layoutRef.current !== layout;
     layoutRef.current = layout;
-    if (added === 0 && !layoutChanged) return undefined;
-    setLaying(true);
+    if (added === 0 && !layoutChanged) return;
     const fresh = added === cy.nodes().length;
-    return runLayout(cy, layoutOptions(layout, !reducedMotion && !fresh, fresh), () => {
-      setLaying(false);
+    startLayout(cy, layoutOptions(layout, !reducedMotion && !fresh, fresh), () => {
       updateEdgeLabels(cy);
       const ids = focusRef.current?.ids ?? [];
       const target = cy.nodes().filter((node) => ids.includes(node.id()));
@@ -192,7 +210,7 @@ export function GraphCanvas({
         else cy.animate({ fit: { eles: target, padding: 48 } }, { duration: 300 });
       }
     });
-  }, [cy, graph, layout, reducedMotion]);
+  }, [cy, graph, layout, reducedMotion, startLayout]);
 
   // Colours, selection and highlight.
   useEffect(() => {
@@ -208,11 +226,7 @@ export function GraphCanvas({
       zoomIn: () => cy?.zoom({ level: cy.zoom() * ZOOM_STEP, renderedPosition: center(cy) }),
       zoomOut: () => cy?.zoom({ level: cy.zoom() / ZOOM_STEP, renderedPosition: center(cy) }),
       relayout: () => {
-        if (cy === null) return;
-        setLaying(true);
-        runLayout(cy, layoutOptions(layout, !reducedMotion, false), () => {
-          setLaying(false);
-        });
+        if (cy !== null) startLayout(cy, layoutOptions(layout, !reducedMotion, false));
       },
       center: (id: string) => {
         const node = cy?.getElementById(id);
@@ -222,7 +236,7 @@ export function GraphCanvas({
       },
       exportPng: () => (cy === null ? null : cy.png({ output: 'blob', full: true, scale: 2, bg: tokens?.labelBackground ?? '' })),
     }),
-    [cy, layout, reducedMotion, tokens],
+    [cy, layout, reducedMotion, tokens, startLayout],
   );
 
   if (loadFailed) {

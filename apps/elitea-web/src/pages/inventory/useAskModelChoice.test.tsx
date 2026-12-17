@@ -82,4 +82,24 @@ describe('useAskModelChoice', () => {
     expect(again.result.current.value).toBe('');
     expect(again.result.current.models[0]?.display_name).toBe('Default (toolkit)');
   });
+
+  it("shows the new toolkit's own choice when the toolkit changes under the same mounted page", async () => {
+    serveCatalogue();
+    window.sessionStorage.clear();
+    const view = renderHook(({ toolkit }: { toolkit: string }) => useAskModelChoice('7', toolkit, ''), {
+      wrapper,
+      initialProps: { toolkit: '42' },
+    });
+    await waitFor(() => {
+      expect(view.result.current.models).toHaveLength(3);
+    });
+    const sonnet = view.result.current.models.find((model) => model.name === 'claude-sonnet');
+    act(() => {
+      if (sonnet !== undefined) view.result.current.onSelect(sonnet);
+    });
+    view.rerender({ toolkit: '43' });
+    expect(view.result.current.value).toBe('');
+    view.rerender({ toolkit: '42' });
+    expect(view.result.current.value).toBe('claude-sonnet');
+  });
 });

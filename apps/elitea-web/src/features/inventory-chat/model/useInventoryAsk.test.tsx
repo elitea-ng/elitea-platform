@@ -169,6 +169,17 @@ describe('useInventoryAsk', () => {
       ],
     });
     expect(result.current.pendingQuestion).toBeNull();
+    // The answer is NEW: the one signal the canvas merges on (issue 3972 review).
+    expect(result.current.answered).toBe(result.current.turns[0]);
+  });
+
+  it('marks no answer as new when a stored conversation is resumed', () => {
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    act(() => {
+      result.current.resume([{ question: 'q', answer: 'a', citations: [] }], 'stored-key');
+    });
+    expect(result.current.turns).toHaveLength(1);
+    expect(result.current.answered).toBeNull();
   });
 
   it('falls back to the peeled text when the engine answered no document', async () => {

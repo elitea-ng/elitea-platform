@@ -125,6 +125,21 @@ describe('toolForFilter', () => {
     });
   });
 
+  it('sends a type AND a layer to search_graph, which applies both, not a listing that drops one', () => {
+    expect(toolForFilter({ ...EMPTY_GRAPH_FILTER, entityType: 'class', layer: 'code', sourceToolkit: 'repo' }, FIRST)).toEqual({
+      tool: 'search_graph',
+      params: {
+        query: '',
+        top_k: 50,
+        offset: 0,
+        show_all_edges: false,
+        entity_type: 'class',
+        layer: 'code',
+        source_toolkit: 'repo',
+      },
+    });
+  });
+
   it('omits an unset facet rather than sending an empty string', () => {
     expect(toolForFilter({ ...EMPTY_GRAPH_FILTER, query: 'checkout' }, FIRST).params).toEqual({
       query: 'checkout',
@@ -168,12 +183,12 @@ describe('toolForFilter', () => {
     });
   });
 
-  it('prefers the type over the layer, so ONE read runs', () => {
-    // Calling all four and merging would quadruple the load for one list, and
-    // the four disagree about ordering, so the merge would have no order.
+  it('still runs ONE read for a type and a layer: search_graph, not a merge of two listings', () => {
+    // Calling two listings and merging would double the load for one list,
+    // and they disagree about ordering, so the merge would have no order.
     expect(
       toolForFilter({ ...EMPTY_GRAPH_FILTER, entityType: 'class', layer: 'application' }, FIRST).tool,
-    ).toBe('list_entities_by_type');
+    ).toBe('search_graph');
   });
 });
 

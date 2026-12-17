@@ -74,6 +74,10 @@ export function InventoryToolkit({
 
   return (
     <InventoryWorkspace
+      // One workspace per toolkit: Back or a link to another toolkit keeps
+      // this page mounted, and the canvas, the list, the Ask transcript and
+      // the filters of the last toolkit must not carry over to this one.
+      key={`${projectId}:${toolkitId}`}
       projectId={projectId}
       toolkitId={toolkitId}
       name={query.data.name}

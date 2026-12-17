@@ -56,21 +56,31 @@ export interface InventoryGraphTabProps {
   readonly phoneList: React.ReactNode;
   readonly askOpen: boolean;
   readonly exportName: string;
+  /**
+   * On a phone, whether the canvas is shown instead of the list. The
+   * workspace holds it: the graph is read only once the canvas is shown.
+   */
+  readonly phoneGraph: { readonly shown: boolean; readonly onToggle: () => void };
 }
 
-/** The relation types on the canvas now, for the Filters tab. */
+/**
+ * The relation choices for the Filters tab: every relation the walks have
+ * returned, and every relation ticked — never just the canvas's edges, which
+ * shrink with the filter and would take away the other choices, or the
+ * ticked one when the filtered walk found none.
+ */
 function relationTypes(explorer: GraphExplorer): readonly string[] {
-  return [...new Set(explorer.graph.edges.map((edge) => edge.type).filter((type) => type !== ''))].sort();
+  return [...new Set([...explorer.relations, ...explorer.scope.relations])].sort();
 }
 
 export function InventoryGraphTab(props: InventoryGraphTabProps): React.JSX.Element {
-  const { explorer, facets, depth, limit, onBounds, selectedId, actions, details, phoneList, askOpen, exportName } = props;
+  const { explorer, facets, depth, limit, onBounds, selectedId, actions, details, phoneList, askOpen, exportName, phoneGraph } =
+    props;
   const desktop = useMediaQuery((theme: Theme) => theme.breakpoints.up('lg'));
   const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
   const roomy = useMediaQuery((theme: Theme) => theme.breakpoints.up(BOTH_PANELS_MIN_PX));
   const [tab, setTab] = useState<InspectorTab>('details');
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [showGraph, setShowGraph] = useState(false);
   // The layers in colour order, the graph's own (#3972): one order for the
   // canvas, the legend and the Nodes list, so a colour means one layer.
   const nodes = explorer.graph.nodes;
@@ -160,18 +170,16 @@ export function InventoryGraphTab(props: InventoryGraphTabProps): React.JSX.Elem
           <BaseBtn
             variant="secondary"
             size="small"
-            aria-pressed={showGraph}
+            aria-pressed={phoneGraph.shown}
             data-testid="inventory-graph-show-canvas"
-            onClick={() => {
-              setShowGraph((current) => !current);
-            }}
+            onClick={phoneGraph.onToggle}
           >
-            {showGraph ? t('inventory.graph.showList', 'Show list') : t('inventory.graph.showGraph', 'Show graph')}
+            {phoneGraph.shown ? t('inventory.graph.showList', 'Show list') : t('inventory.graph.showGraph', 'Show graph')}
           </BaseBtn>
         ) : null}
         {inspectorButton}
       </Box>
-      {phone && !showGraph ? phoneList : <Box sx={rowSx}>{canvasArea}</Box>}
+      {phone && !phoneGraph.shown ? phoneList : <Box sx={rowSx}>{canvasArea}</Box>}
       <Drawer
         anchor={phone ? 'bottom' : 'right'}
         open={inspectorOpen}

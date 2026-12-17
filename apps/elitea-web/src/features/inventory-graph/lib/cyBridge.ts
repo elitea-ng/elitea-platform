@@ -147,8 +147,12 @@ export function runLayout(
     onDone(false);
   });
   layout.run();
+  // Cancel: stop the layout and its fallback. `onDone` is not called — the
+  // caller cancels because it starts another layout or goes away.
   return () => {
+    if (settled) return;
     settled = true;
     clearTimeout(timer);
+    layout.stop();
   };
 }

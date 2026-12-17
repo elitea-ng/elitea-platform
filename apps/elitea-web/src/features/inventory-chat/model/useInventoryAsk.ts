@@ -107,6 +107,13 @@ export interface InventoryAskOptions {
 /** What the ask panel renders and drives. */
 export interface InventoryAskController {
   readonly turns: readonly AskTurn[];
+  /**
+   * The turn this panel's last question was answered with: a new object per
+   * answer, untouched by resume and clear — the signal that an answer is NEW,
+   * which a change in `turns` alone cannot give (a resumed transcript can
+   * also grow by one).
+   */
+  readonly answered: AskTurn | null;
   /** The question being answered, or null. */
   readonly pendingQuestion: string | null;
   /** What the agent has said it is doing, for the question in flight. */
@@ -142,6 +149,7 @@ export function useInventoryAsk(
   options: InventoryAskOptions = {},
 ): InventoryAskController {
   const [turns, setTurns] = useState<readonly AskTurn[]>([]);
+  const [answered, setAnswered] = useState<AskTurn | null>(null);
   // Refs, read when a question is SENT: the history is the transcript the
   // question starts from, and the model the one chosen at that moment.
   const turnsRef = useRef<readonly AskTurn[]>(turns);
@@ -286,15 +294,14 @@ export function useInventoryAsk(
       // Falling back to the peeled message keeps a working engine usable
       // instead of showing an empty bubble.
       : inventoryDocuments.text(outcome.result);
-    setTurns((current) => [
-      ...current,
-      {
-        question: questionRef.current,
-        answer,
-        citations: citedSources(document),
-        ...entityIdsField(document),
-      },
-    ]);
+    const turn: AskTurn = {
+      question: questionRef.current,
+      answer,
+      citations: citedSources(document),
+      ...entityIdsField(document),
+    };
+    setTurns((current) => [...current, turn]);
+    setAnswered(turn);
   }, []);
 
   useInvocationPoll(invocationId, {
@@ -305,5 +312,5 @@ export function useInventoryAsk(
 
   const resolveEntity = useCallback((name: string) => resolveCitedEntity(target, name), [target]);
 
-  return { turns, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
+  return { turns, answered, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
 }

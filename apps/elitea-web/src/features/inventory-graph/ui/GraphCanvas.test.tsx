@@ -94,6 +94,33 @@ describe('GraphCanvas', () => {
     expect(core.layouts[1]?.options).toMatchObject({ randomize: false });
   });
 
+  it('clears the overlay when a running layout ends, though the graph changed meanwhile without new nodes (issue 3972 review)', async () => {
+    const view = show(graphOf(['a', 'b']));
+    const core = await ready();
+    expect(await screen.findByTestId('inventory-graph-laying-out')).toBeInTheDocument();
+    // A highlight fading or a node hidden: a new graph object, no new node.
+    view.rerender(<GraphCanvas {...view.props} graph={graphOf(['a', 'b'])} />);
+    expect(core.layouts).toHaveLength(1);
+    expect(core.layouts[0]?.stopped).toBe(false);
+    act(() => {
+      core.layouts[0]?.settle();
+    });
+    expect(screen.queryByTestId('inventory-graph-laying-out')).not.toBeInTheDocument();
+  });
+
+  it('stops the layout it replaces, and the one running when it unmounts', async () => {
+    const ref = createRef<GraphCanvasHandle>();
+    const view = show(graphOf(['a']), { ref });
+    const core = await ready();
+    act(() => {
+      ref.current?.relayout();
+    });
+    expect(core.layouts[0]?.stopped).toBe(true);
+    expect(core.layouts[1]?.stopped).toBe(false);
+    view.unmount();
+    expect(core.layouts[1]?.stopped).toBe(true);
+  });
+
   it('reports a tapped node, a tapped background, a double tap and a context menu', async () => {
     const { props } = show(graphOf(['a']));
     const core = await ready();

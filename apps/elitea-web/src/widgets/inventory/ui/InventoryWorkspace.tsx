@@ -101,6 +101,7 @@ export function InventoryWorkspace({
   const docked = useMediaQuery((theme: Theme) => theme.breakpoints.up('lg'));
   const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
   const [askOpen, setAskOpen] = useState(false);
+  const [phoneGraphShown, setPhoneGraphShown] = useState(false);
   const [prefill, setPrefill] = useState<{ readonly text: string; readonly nonce: number } | undefined>(undefined);
   const nonce = useRef(0);
 
@@ -115,7 +116,7 @@ export function InventoryWorkspace({
   }, [queryClient, target]);
   const sources = useWorkspaceSources(target, toolkit, { open: tab === 'sources', onGraphChanged: invalidateGraph });
 
-  const reads = tabReads(tab, phone);
+  const reads = tabReads(tab, { phone, graphShown: phoneGraphShown });
   const browser = useGraphBrowser(target, view.filter, view.paging, { enabled: reads.list });
   const detail = useEntityDetail(target, reads.detail ? selectedId : null);
   const stats = useInventoryStats(target, { enabled: tab === 'stats' });
@@ -123,10 +124,10 @@ export function InventoryWorkspace({
   const explorer = useGraphExplorer(
     target,
     { seed: view.seed, query: view.filter.query, depth: view.depth, limit: view.limit },
-    { enabled: tab === 'graph' },
+    { enabled: reads.canvas },
   );
   const ask = useInventoryAsk(target, { model: askModel });
-  useAnswerToGraph(ask.turns, tab === 'graph' ? explorer.showEntities : null);
+  useAnswerToGraph(ask.answered, tab === 'graph' ? explorer.showEntities : null);
 
   const actions = workspaceActions({
     onSearchChange,
@@ -187,6 +188,12 @@ export function InventoryWorkspace({
             phoneList={entitiesTab}
             askOpen={askOpen && docked}
             exportName={name}
+            phoneGraph={{
+              shown: phoneGraphShown,
+              onToggle: () => {
+                setPhoneGraphShown((current) => !current);
+              },
+            }}
           />
         ) : null}
 
@@ -239,11 +246,22 @@ export function InventoryWorkspace({
 
 /**
  * Which reads a tab needs: the entity list (the Entities tab, and the Graph
- * tab on a phone, which shows the list first) and the open entity's detail.
+ * tab on a phone, which shows the list first), the open entity's detail, and
+ * the graph walk. A phone's Graph tab shows the entity list until "Show
+ * graph" (`phoneList`), so it reads the list, and the graph only once the
+ * canvas is shown — a walk of up to 2,000 nodes nobody sees is not read.
  */
-function tabReads(tab: string | null, phone: boolean): { readonly list: boolean; readonly detail: boolean } {
+function tabReads(
+  tab: string | null,
+  screen: { readonly phone: boolean; readonly graphShown: boolean },
+): { readonly list: boolean; readonly detail: boolean; readonly canvas: boolean } {
+  const phoneList = screen.phone && !screen.graphShown;
   const browsing = tab === 'graph' || tab === 'entities';
-  return { list: tab === 'entities' || (tab === 'graph' && phone), detail: browsing };
+  return {
+    list: tab === 'entities' || (tab === 'graph' && phoneList),
+    detail: browsing,
+    canvas: tab === 'graph' && !phoneList,
+  };
 }
 
 /** The question "Ask about this" starts with. */

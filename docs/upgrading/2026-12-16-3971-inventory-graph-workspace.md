@@ -25,6 +25,9 @@ a `tab` in the URL wins.
   Each question carries the conversation so far as `history` (the last 10
   messages). The panel docks beside the workspace on a wide screen.
 - Ask no longer polls after its panel is closed mid-run (#4001).
+- The Entities list applies a type and a layer together: with both set it
+  reads `search_graph` (empty query, both filters) instead of a listing tool
+  that filters by one facet only.
 - Table paginations keep their previous and next arrows in one row: the
   theme's `MuiTablePagination` actions slot is now a flex row (the arrows
   stacked because the theme's icon buttons are block level). This also

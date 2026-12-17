@@ -21,9 +21,16 @@
  * again. Only ids are kept — the graph itself is read again, so a reload
  * never shows a stale entity.
  *
- * THE LATEST READ WINS. Each read takes a number; an answer to a read that
- * was overtaken is dropped, so a slow seed cannot land on top of the
- * expansion the user made after it.
+ * THE LATEST ORIGIN WINS, AND NO MERGE IS LOST. A read that REPLACES the
+ * graph (a new origin, a refresh) starts a new generation; any answer from
+ * an older generation is dropped, so a slow read of the old origin cannot
+ * land on the new one. Reads that MERGE (an expansion, an Ask answer) never
+ * cancel each other — two quick expansions both land — and if the origin's
+ * own read answers after them, they are applied again on top of it.
+ *
+ * THE STORED IDS BELONG TO THE ORIGIN THE GRAPH WAS READ FROM, not to the
+ * origin the URL names now: the hook stays mounted on every tab, and a search
+ * made on another tab must not file the old graph under the new search.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -42,6 +49,7 @@ import { createStorage } from '@/shared/lib/storage';
 import {
   EMPTY_EXPLORED_GRAPH,
   mergeGraph,
+  type MergeOptions,
   withoutHighlight,
   withoutNode,
   type ExploredGraph,
@@ -85,6 +93,12 @@ export interface GraphExplorer {
   readonly lastMs: number | null;
   readonly focus: GraphFocus | null;
   readonly scope: GraphScope;
+  /**
+   * Every relation type the walks have returned so far, sorted: the Filters
+   * tab's choices. Not the canvas's edges, which shrink with the filter and
+   * would take the other choices (or the ticked one) away.
+   */
+  readonly relations: readonly string[];
   readonly setScope: (scope: GraphScope) => void;
   /** Merge the neighbourhood of `id`, `depth` hops out. */
   readonly expand: (id: string, depth: number) => void;
@@ -117,6 +131,27 @@ function scopeParams(scope: GraphScope): Record<string, unknown> {
     ...(scope.relations.length === 0 ? {} : { relation_types: scope.relations.join(',') }),
     ...(scope.source === '' ? {} : { source_toolkit: scope.source }),
   };
+}
+
+/** How an answer is applied: replacing the graph for an origin, or merged into it. */
+type ReadMode =
+  | { readonly replace: true; readonly origin: string }
+  | { readonly replace: false; readonly highlight?: readonly string[] };
+
+/** A merge applied in the current generation, kept to re-apply over a late origin read. */
+interface AppliedMerge {
+  readonly answer: InventorySubgraph;
+  readonly highlight: readonly string[] | undefined;
+}
+
+function mergeOptions(limit: number, highlight: readonly string[] | undefined): MergeOptions {
+  return highlight === undefined ? { limit, replace: false } : { limit, replace: false, highlight };
+}
+
+/** `known` with the relation types `answer`'s edges add, sorted; the same array when none is new. */
+function withRelations(known: readonly string[], answer: InventorySubgraph): readonly string[] {
+  const fresh = answer.edges.map((edge) => edge.type).filter((type) => type !== '' && !known.includes(type));
+  return fresh.length === 0 ? known : [...new Set([...known, ...fresh])].sort();
 }
 
 function readGraph(target: InventoryTarget, tool: string, params: Record<string, unknown>): Promise<InventorySubgraph> {
@@ -168,38 +203,81 @@ export function useGraphExplorer(
   const [lastMs, setLastMs] = useState<number | null>(null);
   const [focus, setFocus] = useState<GraphFocus | null>(null);
   const [scope, setScope] = useState<GraphScope>(EMPTY_GRAPH_SCOPE);
-  const requestRef = useRef(0);
+  const [graphOrigin, setGraphOrigin] = useState<string | null>(null);
+  const [relations, setRelations] = useState<readonly string[]>([]);
+  const generationRef = useRef(0);
+  const mergesRef = useRef<AppliedMerge[]>([]);
+  const inflightRef = useRef(0);
+  const focusNonceRef = useRef(0);
   const storage = useMemo(() => createStorage('session'), []);
   const storageKey = `inventory.graph.${target.projectId}.${target.toolkitId}`;
-  const openKey = JSON.stringify([origin.seed, origin.query, origin.depth, origin.limit, scope]);
+  const openKey = JSON.stringify([target.projectId, target.toolkitId, origin.seed, origin.query, origin.depth, origin.limit, scope]);
+  const limit = origin.limit;
 
-  /** Run one read; apply its answer unless a later read overtook it. */
+  const settle = useCallback(() => {
+    inflightRef.current = Math.max(0, inflightRef.current - 1);
+    if (inflightRef.current === 0) setPending(false);
+  }, []);
+
+  /** Apply one answer: a replace with the merges made meanwhile on top, or one merge. */
+  const apply = useCallback(
+    (answer: InventorySubgraph, mode: ReadMode) => {
+      setRelations((known) => withRelations(known, answer));
+      if (mode.replace) {
+        setGraph(() =>
+          mergesRef.current.reduce(
+            (current, merge) => mergeGraph(current, merge.answer, mergeOptions(limit, merge.highlight)),
+            mergeGraph(EMPTY_EXPLORED_GRAPH, answer, { limit, replace: true }),
+          ),
+        );
+        setGraphOrigin(mode.origin);
+        return;
+      }
+      mergesRef.current.push({ answer, highlight: mode.highlight });
+      setGraph((current) => mergeGraph(current, answer, mergeOptions(limit, mode.highlight)));
+    },
+    [limit],
+  );
+
+  /** Run one read and apply its answer, unless a newer origin overtook it. */
   const load = useCallback(
-    (read: () => Promise<InventorySubgraph>, apply: (current: ExploredGraph, answer: InventorySubgraph) => ExploredGraph) => {
-      requestRef.current += 1;
-      const id = requestRef.current;
+    (read: () => Promise<InventorySubgraph>, mode: ReadMode) => {
+      if (mode.replace) {
+        generationRef.current += 1;
+        mergesRef.current = [];
+      }
+      const generation = generationRef.current;
       const started = performance.now();
+      inflightRef.current += 1;
       setPending(true);
       setError(null);
+      const failed = (message: string) => {
+        setError(message);
+        // A failed origin leaves no graph of another origin behind it.
+        if (mode.replace) {
+          setGraph(EMPTY_EXPLORED_GRAPH);
+          setGraphOrigin(null);
+        }
+      };
       read()
         .then((answer) => {
-          if (id !== requestRef.current) return;
-          setPending(false);
+          settle();
+          if (generation !== generationRef.current) return;
           setLastMs(Math.round(performance.now() - started));
           if (answer.error !== '') {
-            setError(answer.error);
+            failed(answer.error);
             return;
           }
-          setGraph((current) => apply(current, answer));
-          setFocus({ ids: answer.nodes.map((node) => node.id), nonce: id });
+          apply(answer, mode);
+          focusNonceRef.current += 1;
+          setFocus({ ids: answer.nodes.map((node) => node.id), nonce: focusNonceRef.current });
         })
         .catch((reason: unknown) => {
-          if (id !== requestRef.current) return;
-          setPending(false);
-          setError(messageOf(reason));
+          settle();
+          if (generation === generationRef.current) failed(messageOf(reason));
         });
     },
-    [],
+    [apply, settle],
   );
 
   const open = useCallback(
@@ -214,14 +292,11 @@ export function useGraphExplorer(
               include_bridging: false,
               max_nodes: origin.limit,
             }),
-          (current, answer) => mergeGraph(current, answer, { limit: origin.limit, replace: true }),
+          { replace: true, origin: openKey },
         );
         return;
       }
-      load(
-        () => originSubgraph(target, origin, scope),
-        (current, answer) => mergeGraph(current, answer, { limit: origin.limit, replace: true }),
-      );
+      load(() => originSubgraph(target, origin, scope), { replace: true, origin: openKey });
     },
     [load, storage, storageKey, openKey, target, origin, scope],
   );
@@ -236,9 +311,9 @@ export function useGraphExplorer(
 
   // Keep the explored ids for a reload, filed under the origin they grew from.
   useEffect(() => {
-    if (graph.nodes.length === 0) return;
-    storage.setJSON(storageKey, { origin: openKey, ids: graph.nodes.map((node) => node.id) });
-  }, [graph.nodes, storage, storageKey, openKey]);
+    if (graph.nodes.length === 0 || graphOrigin === null) return;
+    storage.setJSON(storageKey, { origin: graphOrigin, ids: graph.nodes.map((node) => node.id) });
+  }, [graph.nodes, graphOrigin, storage, storageKey]);
 
   // The ring fades after a few seconds (and on the next merge, which replaces it).
   useEffect(() => {
@@ -254,11 +329,11 @@ export function useGraphExplorer(
   const expand = useCallback(
     (id: string, depth: number) => {
       load(
-        () => readGraph(target, 'get_subgraph', { seeds: [id], depth, max_nodes: origin.limit, ...scopeParams(scope) }),
-        (current, answer) => mergeGraph(current, answer, { limit: origin.limit, replace: false }),
+        () => readGraph(target, 'get_subgraph', { seeds: [id], depth, max_nodes: limit, ...scopeParams(scope) }),
+        { replace: false },
       );
     },
-    [load, target, origin.limit, scope],
+    [load, target, limit, scope],
   );
 
   const showEntities = useCallback(
@@ -270,12 +345,12 @@ export function useGraphExplorer(
             entity_ids: ids,
             include_edges: true,
             include_bridging: true,
-            max_nodes: origin.limit,
+            max_nodes: limit,
           }),
-        (current, answer) => mergeGraph(current, answer, { limit: origin.limit, replace: false, highlight: ids }),
+        { replace: false, highlight: ids },
       );
     },
-    [load, target, origin.limit],
+    [load, target, limit],
   );
 
   const hide = useCallback((id: string) => {
@@ -283,9 +358,11 @@ export function useGraphExplorer(
   }, []);
 
   const clear = useCallback(() => {
-    requestRef.current += 1;
+    generationRef.current += 1;
+    mergesRef.current = [];
     storage.remove(storageKey);
     setGraph(EMPTY_EXPLORED_GRAPH);
+    setGraphOrigin(null);
     setPending(false);
     setError(null);
   }, [storage, storageKey]);
@@ -295,5 +372,5 @@ export function useGraphExplorer(
     open(false);
   }, [storage, storageKey, open]);
 
-  return { graph, pending, error, lastMs, focus, scope, setScope, expand, showEntities, hide, clear, refresh };
+  return { graph, pending, error, lastMs, focus, scope, relations, setScope, expand, showEntities, hide, clear, refresh };
 }
