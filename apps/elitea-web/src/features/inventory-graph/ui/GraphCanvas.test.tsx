@@ -50,9 +50,19 @@ function show(graph: ExploredGraph, overrides: Partial<React.ComponentProps<type
   return { ...view, props };
 }
 
-async function ready(): Promise<FakeCore> {
+/**
+ * The instance once it has DRAWN the graph: every node `ids` names is on it.
+ *
+ * `data-ready` is not enough. It flips when the instance exists (its events
+ * are bound by then), but the nodes, the first layout and the stylesheet come
+ * in the passive effects after that commit. A busy runner's Scheduler yields
+ * between the two, `waitFor`'s MutationObserver sees `data-ready` first, and a
+ * tap on node `a` then finds no node `a` (issue 4025).
+ */
+async function ready(ids: readonly string[]): Promise<FakeCore> {
   await waitFor(() => {
     expect(screen.getByTestId('inventory-graph-canvas')).toHaveAttribute('data-ready', 'true');
+    expect([...(created[0]?.elementsById.keys() ?? [])]).toEqual(expect.arrayContaining([...ids]));
   });
   const core = created[0];
   if (core === undefined) throw new Error('no instance');
@@ -71,7 +81,7 @@ describe('GraphCanvas', () => {
 
   it('draws the graph, lays it out, and clears the overlay when the layout settles', async () => {
     show(graphOf(['a', 'b']));
-    const core = await ready();
+    const core = await ready(['a', 'b']);
     expect([...core.elementsById.keys()].sort()).toEqual(['a', 'b']);
     expect(core.layouts[0]?.options).toMatchObject({ name: 'fcose', randomize: true });
     expect(await screen.findByTestId('inventory-graph-laying-out')).toHaveTextContent('Calculating layout');
@@ -83,7 +93,7 @@ describe('GraphCanvas', () => {
 
   it('lays out again only when nodes were added, keeping positions', async () => {
     const view = show(graphOf(['a']));
-    const core = await ready();
+    const core = await ready(['a']);
     act(() => {
       core.layouts[0]?.settle();
     });
@@ -102,7 +112,7 @@ describe('GraphCanvas', () => {
     // canvas and the Ask panel with it).
     cytoscapeDouble.settleOnRun = true;
     show(graphOf(['a', 'b']));
-    const core = await ready();
+    const core = await ready(['a', 'b']);
     expect(core.layouts).toHaveLength(1);
     expect(screen.queryByTestId('inventory-graph-laying-out')).not.toBeInTheDocument();
     expect([...core.elementsById.keys()].sort()).toEqual(['a', 'b']);
@@ -110,7 +120,7 @@ describe('GraphCanvas', () => {
 
   it('clears the overlay when a running layout ends, though the graph changed meanwhile without new nodes (issue 3972 review)', async () => {
     const view = show(graphOf(['a', 'b']));
-    const core = await ready();
+    const core = await ready(['a', 'b']);
     expect(await screen.findByTestId('inventory-graph-laying-out')).toBeInTheDocument();
     // A highlight fading or a node hidden: a new graph object, no new node.
     view.rerender(<GraphCanvas {...view.props} graph={graphOf(['a', 'b'])} />);
@@ -125,7 +135,7 @@ describe('GraphCanvas', () => {
   it('stops the layout it replaces, and the one running when it unmounts', async () => {
     const ref = createRef<GraphCanvasHandle>();
     const view = show(graphOf(['a']), { ref });
-    const core = await ready();
+    const core = await ready(['a']);
     act(() => {
       ref.current?.relayout();
     });
@@ -137,7 +147,7 @@ describe('GraphCanvas', () => {
 
   it('reports a tapped node, a tapped background, a double tap and a context menu', async () => {
     const { props } = show(graphOf(['a']));
-    const core = await ready();
+    const core = await ready(['a']);
     core.emit('tap', 'a');
     expect(props.onSelect).toHaveBeenLastCalledWith('a');
     core.emit('tap', null);
@@ -150,7 +160,7 @@ describe('GraphCanvas', () => {
 
   it('mirrors the selection onto the instance', async () => {
     const view = show(graphOf(['a', 'b']));
-    const core = await ready();
+    const core = await ready(['a', 'b']);
     view.rerender(<GraphCanvas {...view.props} selectedId="b" />);
     expect(core.elementsById.get('b')?.selectedFlag).toBe(true);
     expect(core.elementsById.get('a')?.selectedFlag).toBe(false);
@@ -158,7 +168,7 @@ describe('GraphCanvas', () => {
 
   it('paints with a stylesheet whose layer blocks follow the layer order, and repaints when it changes', async () => {
     const view = show(graphOf(['a']));
-    const core = await ready();
+    const core = await ready(['a']);
     const layerSelectors = () =>
       ((core.styleSheet ?? []) as { selector: string }[]).map((block) => block.selector).filter((selector) => selector.startsWith('node[layer'));
     await waitFor(() => {
@@ -172,7 +182,7 @@ describe('GraphCanvas', () => {
 
   it('zooms and fits from the keyboard', async () => {
     show(graphOf(['a']));
-    const core = await ready();
+    const core = await ready(['a']);
     const canvas = screen.getByTestId('inventory-graph-canvas');
     fireEvent.keyDown(canvas, { key: '+' });
     expect(core.zoomLevel).toBeGreaterThan(1);
@@ -186,7 +196,7 @@ describe('GraphCanvas', () => {
   it('offers fit, zoom, centre and export through its handle', async () => {
     const ref = createRef<GraphCanvasHandle>();
     show(graphOf(['a']), { ref });
-    const core = await ready();
+    const core = await ready(['a']);
     act(() => {
       ref.current?.fit();
       ref.current?.zoomIn();
@@ -201,7 +211,7 @@ describe('GraphCanvas', () => {
 
   it('destroys the instance on unmount', async () => {
     const view = show(graphOf(['a']));
-    const core = await ready();
+    const core = await ready(['a']);
     view.unmount();
     expect(core.destroyed).toBe(true);
   });
