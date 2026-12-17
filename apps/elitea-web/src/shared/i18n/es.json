@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Este agente publicado se ha eliminado.",
   "chat-participants.warning.reconnect": "para volver a conectar.",
   "chat-participants.warning.remoteMcpExpired": "La sesión de MCP remoto ha caducado.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "La sesión de MCP remoto ha caducado. ",
   "chat-participants.warning.sharepointExpired": "La sesión de OAuth de SharePoint ha caducado.",
   "chat-participants.warning.sharepointExpiredPrefix": "La sesión de OAuth de SharePoint ha caducado. ",
   "chat-participants.warning.skippedContainer": "Su cadena de subagentes está en el límite de anidamiento (3 niveles), por lo que aquí solo se ejecuta como agente activo; selecciónalo para ejecutarlo.",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "Buscar en esta wiki",
   "deepwiki.slots.free": "{{free}} de {{total}} espacios de generación libres",
   "deepwiki.generation.pages": "{{done}} de {{total}} páginas",
-  "deepwiki.generation.stopped": "Generación detenida"
+  "deepwiki.generation.stopped": "Generación detenida",
+  "mcps.connection.loginFailed": "No se pudo conectar con el servidor MCP: {{message}}"
 }

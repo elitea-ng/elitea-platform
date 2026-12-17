@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Цього опублікованого агента видалено.",
   "chat-participants.warning.reconnect": "щоб підключитися знову.",
   "chat-participants.warning.remoteMcpExpired": "Сеанс віддаленого MCP завершився.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Сеанс віддаленого MCP завершився. ",
   "chat-participants.warning.sharepointExpired": "Сеанс OAuth SharePoint завершився.",
   "chat-participants.warning.sharepointExpiredPrefix": "Сеанс OAuth SharePoint завершився. ",
   "chat-participants.warning.skippedContainer": "Ланцюжок його субагентів досяг межі вкладеності (3 рівні), тому тут він працює лише як активний агент — виберіть його для запуску.",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "Пошук у цій вікі",
   "deepwiki.slots.free": "Вільно слотів генерації: {{free}} з {{total}}",
   "deepwiki.generation.pages": "{{done}} з {{total}} сторінок",
-  "deepwiki.generation.stopped": "Генерацію зупинено"
+  "deepwiki.generation.stopped": "Генерацію зупинено",
+  "mcps.connection.loginFailed": "Не вдалося підключитися до сервера MCP: {{message}}"
 }

@@ -282,11 +282,11 @@ export const ProjectToolkitsMultiPicker = memo(function ProjectToolkitsMultiPick
         selected={value.includes(item.name)}
         onSelect={handleToggle}
         icon={<PickerEntityIcon source={item.source} mcp={item.mcp} />}
-        status={item.mcp ? <PickerMcpStatus mcp={item.source} onLoginClick={onMcpLoginClick} /> : null}
+        status={item.mcp ? <PickerMcpStatus mcp={item.source} onLoginClick={onMcpLoginClick} projectId={projectId} /> : null}
         data-testid={testId ? `${testId}-option` : undefined}
       />
     ),
-    [handleToggle, onMcpLoginClick, testId, value],
+    [handleToggle, onMcpLoginClick, projectId, testId, value],
   );
 
   const loadState = useMemo(

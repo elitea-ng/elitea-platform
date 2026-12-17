@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Этот опубликованный агент удалён.",
   "chat-participants.warning.reconnect": "чтобы подключиться снова.",
   "chat-participants.warning.remoteMcpExpired": "Сеанс удалённого MCP истёк.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Сеанс удалённого MCP истёк. ",
   "chat-participants.warning.sharepointExpired": "Сеанс OAuth SharePoint истёк.",
   "chat-participants.warning.sharepointExpiredPrefix": "Сеанс OAuth SharePoint истёк. ",
   "chat-participants.warning.skippedContainer": "Цепочка его субагентов достигла предела вложенности (3 уровня), поэтому здесь он работает только как активный агент — выберите его для запуска.",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "Поиск по этой вики",
   "deepwiki.slots.free": "Свободно слотов генерации: {{free}} из {{total}}",
   "deepwiki.generation.pages": "{{done}} из {{total}} страниц",
-  "deepwiki.generation.stopped": "Генерация остановлена"
+  "deepwiki.generation.stopped": "Генерация остановлена",
+  "mcps.connection.loginFailed": "Не удалось подключиться к серверу MCP: {{message}}"
 }

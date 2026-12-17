@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { McpConnection } from '@/entities/mcp';
 import { t } from '@/shared/i18n';
 import { BaseBtn, BUTTON_VARIANTS } from '@/shared/ui/BaseBtn';
 import { OfflineIcon } from '@/shared/ui/icons/offline-icon';
@@ -18,6 +19,8 @@ export interface PickerMcpStatusProps {
   readonly onLoginClick?: ((mcp: PickerToolEntry | ToolkitListRow) => void) | undefined;
   /** Optional custom login action slot (e.g. `McpLogInButton` injected from a higher layer). */
   readonly renderLoginAction?: ((mcp: PickerToolEntry | ToolkitListRow) => ReactNode) | undefined;
+  /** The project the "Log in" of the connection slot loads the MCP's tools in. */
+  readonly projectId?: string | number | undefined;
   readonly 'data-testid'?: string | undefined;
 }
 
@@ -40,23 +43,32 @@ const loginBtnSx: SxProps<Theme> = (theme: Theme) => ({
   paddingInline: theme.spacing(0.5),
 });
 
-/** Connection state of an MCP with an inline "Log in" action, matching the tool card. */
-export const PickerMcpStatus = memo(function PickerMcpStatus({
+type PickerMcp = PickerToolEntry | ToolkitListRow;
+
+interface OfflineMcpStatusProps {
+  readonly mcp: PickerMcp;
+  readonly onLoginClick?: PickerMcpStatusProps['onLoginClick'];
+  readonly renderLoginAction?: PickerMcpStatusProps['renderLoginAction'];
+  /** The connection slot's own Log in, used when the host passes neither of the two above. */
+  readonly slotLoginAction?: ReactNode;
+  readonly 'data-testid'?: string | undefined;
+}
+
+/** The offline icon of a disconnected MCP, with its inline "Log in". */
+export function OfflineMcpStatus({
   mcp,
-  isLoggedIn = false,
   onLoginClick,
   renderLoginAction,
+  slotLoginAction,
   'data-testid': testId,
-}: PickerMcpStatusProps): ReactNode {
+}: OfflineMcpStatusProps): ReactNode {
   const stopPropagation = useCallback((event: SyntheticEvent) => {
     event.stopPropagation();
   }, []);
 
   const handleLogin = useCallback(() => {
-    if (mcp) onLoginClick?.(mcp);
+    onLoginClick?.(mcp);
   }, [mcp, onLoginClick]);
-
-  if (!mcp || mcp.online || isLoggedIn) return null;
 
   const mcpName = mcp.name || 'MCP';
   const disconnectedTitle = t(
@@ -64,6 +76,22 @@ export const PickerMcpStatus = memo(function PickerMcpStatus({
     'The {{name}} server is disconnected. Log in to use it.',
     { name: mcpName },
   );
+
+  let loginAction: ReactNode = slotLoginAction;
+  if (renderLoginAction) {
+    loginAction = renderLoginAction(mcp);
+  } else if (onLoginClick) {
+    loginAction = (
+      <BaseBtn
+        variant={BUTTON_VARIANTS.tertiary}
+        onClick={handleLogin}
+        sx={loginBtnSx}
+        data-testid={testId ? `${testId}-login` : undefined}
+      >
+        {t('pipelines.toolPicker.mcpLogin', 'Log in')}
+      </BaseBtn>
+    );
+  }
 
   return (
     <Box
@@ -78,18 +106,35 @@ export const PickerMcpStatus = memo(function PickerMcpStatus({
           <OfflineIcon />
         </Box>
       </Tooltip>
-      {renderLoginAction ? (
-        renderLoginAction(mcp)
-      ) : onLoginClick ? (
-        <BaseBtn
-          variant={BUTTON_VARIANTS.tertiary}
-          onClick={handleLogin}
-          sx={loginBtnSx}
-          data-testid={testId ? `${testId}-login` : undefined}
-        >
-          {t('pipelines.toolPicker.mcpLogin', 'Log in')}
-        </BaseBtn>
-      ) : null}
+      {loginAction}
     </Box>
+  );
+}
+
+/**
+ * Connection state of an MCP with an inline "Log in", matching the tool card.
+ *
+ * Issue 3961: the server reports no connection state (`online` is null for
+ * every MCP), so `online !== true` used to mark every MCP disconnected, a
+ * connected one and one that needs no login included. The state now comes
+ * from `entities/mcp`'s `McpConnection` slot (this browser's grant or
+ * verified connection, as the MCP page shows it). Only an explicit
+ * `online: false` still reads as disconnected without asking the slot.
+ */
+export const PickerMcpStatus = memo(function PickerMcpStatus({
+  mcp,
+  isLoggedIn = false,
+  projectId,
+  ...rest
+}: PickerMcpStatusProps): ReactNode {
+  if (!mcp || mcp.online === true || isLoggedIn) return null;
+  if (mcp.online === false) return <OfflineMcpStatus mcp={mcp} {...rest} />;
+  return (
+    <McpConnection
+      mcp={mcp}
+      projectId={projectId}
+    >
+      {(state) => (state.isConnected === false ? <OfflineMcpStatus mcp={mcp} {...rest} slotLoginAction={state.loginAction} /> : null)}
+    </McpConnection>
   );
 });

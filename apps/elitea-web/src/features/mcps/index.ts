@@ -26,8 +26,14 @@ export { McpAuthModal } from './ui/McpAuthModal';
 export type { McpAuthModalProps } from './ui/McpAuthModal';
 export { McpLogoutModal } from './ui/McpLogoutModal';
 export { McpAuthStatusBadge } from './ui/McpAuthStatusBadge';
-export { McpLogInButton } from './ui/McpLogInButton';
-export { McpLogInLink } from './ui/McpLogInLink';
+/**
+ * The connection state and Log in/Log out actions of an MCP where it is used
+ * (issues 3959, 3961); `app/App.tsx` fills `entities/mcp`'s
+ * `McpConnectionContext` with it. It takes the place of `McpLogInButton` and
+ * `McpLogInLink` on this surface: neither had an importer outside this slice,
+ * and the gate composes both (budget: 19/20).
+ */
+export { McpConnectionGate } from './ui/McpConnectionGate';
 export { McpLogoutButton } from './ui/McpLogoutButton';
 
 // model — the one hook a caller composing its own MCP-login affordance needs.

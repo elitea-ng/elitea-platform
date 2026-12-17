@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "הסוכן המפורסם הזה הוסר.",
   "chat-participants.warning.reconnect": "כדי להתחבר מחדש.",
   "chat-participants.warning.remoteMcpExpired": "מפגש ה-MCP המרוחק פג.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "מפגש ה-MCP המרוחק פג. ",
   "chat-participants.warning.sharepointExpired": "מפגש ה-OAuth של SharePoint פג.",
   "chat-participants.warning.sharepointExpiredPrefix": "מפגש ה-OAuth של SharePoint פג. ",
   "chat-participants.warning.skippedContainer": "שרשרת סוכני המשנה שלו הגיעה למגבלת ההקינון (3 רמות), ולכן הוא רץ כאן רק כסוכן הפעיל — בחר בו כדי להריץ.",
@@ -5269,5 +5268,6 @@
   "deepwiki.search.title": "חיפוש בוויקי הזה",
   "deepwiki.slots.free": "{{free}} מתוך {{total}} משבצות יצירה פנויות",
   "deepwiki.generation.pages": "{{done}} מתוך {{total}} דפים",
-  "deepwiki.generation.stopped": "היצירה נעצרה"
+  "deepwiki.generation.stopped": "היצירה נעצרה",
+  "mcps.connection.loginFailed": "לא ניתן להתחבר לשרת ה-MCP: {{message}}"
 }

@@ -313,7 +313,7 @@ export const PipelineToolCard = memo(function PipelineToolCard({
             onRemove={onRemove}
           />
           {kind === PICKER_KINDS.mcp ? (
-            <PickerMcpStatus mcp={tool} onLoginClick={onMcpLoginClick} />
+            <PickerMcpStatus mcp={tool} onLoginClick={onMcpLoginClick} projectId={projectId} />
           ) : null}
         </Box>
 
