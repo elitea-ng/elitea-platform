@@ -98,16 +98,24 @@ function buildInventoryRequest(target: InventoryTarget, params: ToolParams) {
   };
 }
 
-/** Start one invocation and answer its id. */
+/**
+ * Start one invocation and answer its id.
+ *
+ * `headers` are extra request headers for the facade's own bookkeeping — the
+ * Ask panel's `X-Elitea-Inventory-Chat`/`X-Elitea-Inventory-Toolkit`, which
+ * save the question as a conversation (issue 3973). The facade reads and
+ * strips them; they never reach the engine.
+ */
 export async function startInventoryTool(
   target: InventoryTarget,
   family: string,
   tool: string,
   params: ToolParams,
+  headers?: Readonly<Record<string, string>>,
 ): Promise<string> {
   const response = await eliteaFetch<unknown>(invokePath(target, family, tool), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify(buildInventoryRequest(target, params)),
   });
   return invocationIdFrom(

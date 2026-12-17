@@ -648,7 +648,7 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 	bodies, cfg := provider(t, http.StatusOK)
 	built, err := inventory.NewRoute(cfg, authConfig(),
 		permissions(inventory.ReadPermission, inventory.InvokePermission),
-		sources(t, settings, minter, config()),
+		sources(t, settings, minter, config()), nil,
 		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)
@@ -694,7 +694,7 @@ func grantRoute(
 	bodies, cfg := provider(t, providerStatus)
 	built, err := inventory.NewRoute(cfg, authConfig(),
 		permissions(inventory.ReadPermission, inventory.InvokePermission),
-		sourcesRecording(t, &countingSettings{}, minter, grants, config()),
+		sourcesRecording(t, &countingSettings{}, minter, grants, config()), nil,
 		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)
@@ -960,7 +960,7 @@ func invoke(
 	bodies, cfg := provider(t, providerStatus)
 	built, err := inventory.NewRoute(cfg, authConfig(),
 		permissions(inventory.ReadPermission, inventory.InvokePermission),
-		sources(t, settings, minter, config()),
+		sources(t, settings, minter, config()), nil,
 		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
 	if err != nil {
 		t.Fatalf("compose the Inventory route: %v", err)

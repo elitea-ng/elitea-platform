@@ -274,9 +274,44 @@ describe('useInventoryAsk', () => {
       result.current.stop();
     });
     await waitFor(() => {
-      expect(cancels).toEqual([
-        '/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1',
-      ]);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+    });
+  });
+
+  it('cancels the run as soon as it has a name when Stop was pressed while the invoke was in flight', async () => {
+    let release: () => void = () => undefined;
+    const invoked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(INVOKE_ROUTE, async () => {
+        await invoked;
+        return HttpResponse.json({ invocation_id: 'inv-1', status: 'Started' });
+      }),
+    );
+    const cancels: string[] = [];
+    server.use(
+      http.get(INVOCATION_ROUTE, () => HttpResponse.json({ status: 'Stopped' })),
+      http.delete(INVOCATION_ROUTE, ({ request }) => {
+        cancels.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    act(() => {
+      result.current.stop();
+    });
+    expect(cancels).toEqual([]);
+    release();
+    await waitFor(() => {
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory_search/investigate/inv-1']);
+    });
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBeNull();
     });
   });
 
@@ -308,6 +343,101 @@ describe('useInventoryAsk', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('saves every question under the session key, and Clear starts a new session', async () => {
+    // Issue 3973: the facade files the question under X-Elitea-Inventory-Chat.
+    const headers: Headers[] = [];
+    server.use(
+      http.post(INVOKE_ROUTE, ({ request }) => {
+        headers.push(request.headers);
+        return HttpResponse.json({ invocation_id: `inv-${String(headers.length)}`, status: 'Started' });
+      }),
+    );
+    servePoll(answered(ANSWER));
+
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    const first = result.current.chatKey;
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    await waitFor(() => {
+      expect(result.current.turns).toHaveLength(1);
+    });
+    expect(headers[0]?.get('X-Elitea-Inventory-Chat')).toBe(first);
+    expect(headers[0]?.get('X-Elitea-Inventory-Toolkit')).toBe('42');
+
+    act(() => {
+      result.current.clear();
+    });
+    expect(result.current.turns).toEqual([]);
+    expect(result.current.chatKey).not.toBe(first);
+    const second = result.current.chatKey;
+    act(() => {
+      result.current.ask('And who pays?');
+    });
+    await waitFor(() => {
+      expect(headers).toHaveLength(2);
+    });
+    expect(headers[1]?.get('X-Elitea-Inventory-Chat')).toBe(second);
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBeNull();
+    });
+  });
+
+  it('refuses to switch sessions while a question is running', async () => {
+    serveInvoke();
+    let polls = 0;
+    server.use(
+      http.get(INVOCATION_ROUTE, () => {
+        polls += 1;
+        return HttpResponse.json({ status: 'InProgress' });
+      }),
+    );
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    const key = result.current.chatKey;
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    // Before the invoke has even answered, and after.
+    act(() => {
+      result.current.clear();
+      result.current.resume([{ question: 'q', answer: 'a', citations: [] }], 'other-key');
+    });
+    expect(result.current.chatKey).toBe(key);
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBe('What places orders?');
+    });
+    act(() => {
+      result.current.clear();
+    });
+    expect(result.current.chatKey).toBe(key);
+
+    // Let the run settle before the test ends: a poll still ticking after the
+    // client is reset rejects unhandled and fails the file.
+    await waitFor(() => {
+      expect(polls).toBeGreaterThan(0);
+    });
+    servePoll(answered(ANSWER));
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBeNull();
+    });
+    expect(result.current.turns).toHaveLength(1);
+  });
+
+  it('mints the session key without randomUUID, which a plain-http page lacks', () => {
+    const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+    try {
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      expect(result.current.chatKey).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      if (original === undefined) {
+        Reflect.deleteProperty(crypto, 'randomUUID');
+      } else {
+        Object.defineProperty(crypto, 'randomUUID', original);
+      }
+    }
+  });
+
   describe('resolveEntity', () => {
     it('resolves a cited name to the id of the entity get_entity answers', async () => {
       const invokes = serveInvoke();
@@ -317,6 +447,14 @@ describe('useInventoryAsk', () => {
       await expect(result.current.resolveEntity('CheckoutService')).resolves.toBe('code:checkout-service');
       expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory/get_entity/invoke');
       expect(invokes[0]?.parameters).toMatchObject({ entity_name: 'CheckoutService' });
+    });
+
+    it('answers null when get_entity answers no entity', async () => {
+      serveInvoke();
+      servePoll(answered({ count: 0 }));
+
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      await expect(result.current.resolveEntity('CheckoutService')).resolves.toBeNull();
     });
 
     it('answers null for a cited name the graph does not hold', async () => {
