@@ -127,3 +127,69 @@ test.describe('Inventory ask', () => {
     await expect(page.getByTestId('inventory-entity-file')).toHaveText(FOLLOWED.filePath);
   });
 });
+
+/**
+ * Journey INV-011 (issue 3973): an Ask conversation is SAVED. It survives a
+ * reload, resumes with its turns, takes a follow-up in the same conversation,
+ * and can be deleted.
+ *
+ * The question carries a stamp so the session is this run's own: the member
+ * account is shared with INV-010 and with earlier runs against the same stack.
+ * Each answer is asserted by CONTENT (the fixture echoes the question), so a
+ * resumed transcript rendered from the composer's own text cannot pass.
+ */
+test.describe('Inventory ask sessions', () => {
+  test.use({ storageState: STORAGE_STATE.member });
+  test.describe.configure({ timeout: 240_000 });
+
+  test('INV-011: an ask is saved, resumed after a reload, continued and deleted', async ({ page }) => {
+    const stamp = Date.now();
+    const first = `checkout session ${String(stamp)}`;
+    const followUp = `place-order follow-up ${String(stamp)}`;
+
+    await openReadOnlyWorkspace(page);
+    await page.getByTestId('inventory-open-ask').click();
+    await page.getByTestId('inventory-ask-input').fill(first);
+    await page.getByTestId('inventory-ask-send').click();
+    await expect(page.getByTestId('inventory-ask-answer').last()).toContainText(`Answer to '${first}'`, {
+      timeout: 90_000,
+    });
+
+    // A reload loses the in-memory transcript; the server's copy is what
+    // brings it back.
+    await page.reload();
+    await expect(page.getByTestId('inventory-workspace')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('inventory-open-ask').click();
+    await expect(page.getByTestId('inventory-ask-empty')).toBeVisible({ timeout: 30_000 });
+
+    await page.getByTestId('inventory-ask-sessions-button').click();
+    const options = page.getByTestId('inventory-ask-session-option');
+    await options.filter({ hasText: first }).click();
+    const answers = page.getByTestId('inventory-ask-answer');
+    await expect(answers).toHaveCount(1, { timeout: 30_000 });
+    await expect(answers.first()).toContainText(`Answer to '${first}'`);
+
+    // The follow-up joins the SAME conversation: still one row for it.
+    await page.getByTestId('inventory-ask-input').fill(followUp);
+    await page.getByTestId('inventory-ask-send').click();
+    await expect(answers).toHaveCount(2, { timeout: 90_000 });
+    await expect(answers.last()).toContainText(`Answer to '${followUp}'`);
+
+    await page.getByTestId('inventory-ask-sessions-button').click();
+    await expect(options.filter({ hasText: first })).toHaveCount(1);
+    await expect(options.filter({ hasText: followUp })).toHaveCount(0);
+
+    // Delete it, confirmed; the panel starts afresh and the row is gone.
+    await options.filter({ hasText: first }).getByTestId('inventory-ask-session-delete').click();
+    await page
+      .getByTestId('inventory-ask-session-delete-modal')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    await expect(page.getByTestId('inventory-ask-empty')).toBeVisible({ timeout: 30_000 });
+    const button = page.getByTestId('inventory-ask-sessions-button');
+    if ((await button.count()) > 0) {
+      await button.click();
+      await expect(page.getByTestId('inventory-ask-session-option').filter({ hasText: first })).toHaveCount(0);
+    }
+  });
+});

@@ -7,3 +7,5 @@
  */
 export { useInventoryAsk, type AskTurn, type InventoryAskController } from './model/useInventoryAsk';
 export { InventoryAskPanel } from './ui/InventoryAskPanel';
+export { useAskSessions, type AskSessionsController } from './model/useAskSessions';
+export { InventoryAskSessions } from './ui/InventoryAskSessions';
