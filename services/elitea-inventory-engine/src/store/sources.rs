@@ -333,6 +333,17 @@ async fn commit_prepared(
     .bind(warning)
     .execute(&mut *transaction)
     .await?;
+    // The run is in the graph now: its extraction checkpoints are spent,
+    // but those of the files it records as incomplete (#3925): the next
+    // run reads them again, and reuses what was finished of them.
+    let incomplete: Vec<&str> = completion
+        .documents
+        .iter()
+        .filter(|(_, state)| state.version == elitea_inventory_core::ingest::INCOMPLETE_VERSION)
+        .map(|(document, _)| document.as_str())
+        .collect();
+    super::checkpoints::clear_source(&mut transaction, key, completion.source_name, &incomplete)
+        .await?;
     transaction.commit().await?;
     Ok(revision)
 }
@@ -400,6 +411,7 @@ async fn remove_prepared(
     .bind(toolkit_id)
     .execute(&mut *transaction)
     .await?;
+    super::checkpoints::clear_source(&mut transaction, key, source_name, &[]).await?;
     transaction.commit().await?;
     Ok(revision)
 }
