@@ -64,7 +64,9 @@ test.describe('Inventory ingestion', () => {
   test('INV-009: starting an ingestion reports the provider’s own answer, readably', async ({
     page,
   }) => {
-    await openInventory(page, `/app/inventory/${SEEDED.mutable.toolkitId}`);
+    // Sources by name: the workspace opens on Graph when the graph holds
+    // entities (issue 3972), and the fixture graph always does.
+    await openInventory(page, `/app/inventory/${SEEDED.mutable.toolkitId}?tab=sources`);
     await expect(page.getByTestId('inventory-workspace')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('inventory-toolkit-error')).toHaveCount(0);
 

@@ -33,7 +33,7 @@
 import { expect, test } from '@playwright/test';
 
 import { STORAGE_STATE } from '../../../playwright.config';
-import { openInventory, openReadOnlyWorkspace, SEEDED } from './helpers';
+import { openInventory, openReadOnlyWorkspace, openTab, SEEDED } from './helpers';
 
 test.describe('Inventory routes', () => {
   test.use({ storageState: STORAGE_STATE.member });
@@ -65,13 +65,20 @@ test.describe('Inventory routes', () => {
     await expect(page.getByTestId('inventory-toolkits-error')).toHaveCount(0);
   });
 
-  test('INV-002: the workspace opens on Sources and reads the provider’s status', async ({
+  test('INV-002: the workspace opens on Graph when the graph holds entities, and Sources reads the provider’s status', async ({
     page,
   }) => {
     await openReadOnlyWorkspace(page);
 
-    // Sources is the tab the workspace opens on, so no click is needed. The
-    // PANEL, not the tab label: the label is there before any read lands.
+    // The opening tab follows the graph (issue 3972): Graph when it holds
+    // entities, Sources when it is empty. Every fixture runner here answers
+    // the canned six-entity graph, so this stack can only show the first case;
+    // the empty case is covered by the workspace's unit tests (`openingTab`).
+    await expect(page.getByTestId('inventory-workspace')).toHaveAttribute('data-tab', 'graph', { timeout: 60_000 });
+
+    // Then Sources. The PANEL, not the tab label: the label is there before
+    // any read lands.
+    await openTab(page, 'sources');
     await expect(page.getByTestId('inventory-sources-panel')).toBeVisible({ timeout: 60_000 });
     const table = page.getByTestId('inventory-sources-table');
     await expect(table).toBeVisible({ timeout: 60_000 });

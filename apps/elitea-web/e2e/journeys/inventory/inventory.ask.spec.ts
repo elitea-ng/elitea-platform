@@ -207,6 +207,9 @@ test.describe('Inventory ask sessions', () => {
  * catalogue. The request body is the evidence: a picker that changed its
  * label and sent nothing would pass any on-screen assertion.
  */
+/** The model the seed puts in project 90300's catalogue. */
+const CATALOGUE_MODEL = 'E2E-INVENTORY-MODEL';
+
 test.describe('Inventory ask model', () => {
   test.use({ storageState: STORAGE_STATE.member });
   test.describe.configure({ timeout: 120_000 });
@@ -233,22 +236,21 @@ test.describe('Inventory ask model', () => {
     });
     expect(sent[0]).not.toHaveProperty('llm_model');
 
-    // Then a catalogue model: the second row of the menu, the first after "Default".
+    // Then the catalogue model the seed gives project 90300
+    // (`e2e-inventory-model-llm` in scripts/e2e-stack.sh), chosen by name.
     await picker.click();
-    const rows = page.getByRole('menuitemradio');
-    await expect(rows.nth(1)).toBeVisible({ timeout: 30_000 });
-    const chosen = (await rows.nth(1).innerText()).trim();
-    await rows.nth(1).click();
-    await expect(picker).not.toContainText('Default');
+    const chosen = page.getByRole('menuitemradio', { name: CATALOGUE_MODEL });
+    await expect(chosen).toBeVisible({ timeout: 30_000 });
+    await chosen.click();
+    await expect(picker).toContainText(CATALOGUE_MODEL);
 
     await page.getByTestId('inventory-ask-input').fill('checkout chosen');
     await page.getByTestId('inventory-ask-send').click();
     await expect(page.getByTestId('inventory-ask-answer').last()).toContainText("Answer to 'checkout chosen'", {
       timeout: 90_000,
     });
-    expect(typeof sent[1]?.['llm_model']).toBe('string');
-    expect(String(sent[1]?.['llm_model'])).not.toBe('');
-    expect(chosen).not.toBe('');
+    // The chosen model's name is what goes on the wire.
+    expect(sent[1]?.['llm_model']).toBe(CATALOGUE_MODEL);
     // The follow-up carried the first exchange as history.
     expect(sent[1]?.['history']).toEqual([
       { role: 'user', content: 'checkout default' },

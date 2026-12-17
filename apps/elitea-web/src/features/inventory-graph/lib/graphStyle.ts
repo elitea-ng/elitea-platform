@@ -13,8 +13,11 @@
  * THE LAYER COLOURS are a categorical set of four, checked (graphStyle.test)
  * for contrast against the canvas in both schemes and for distance from each
  * other: chart series 1 and 2 (indigo, cyan or teal), the success role
- * (green) and chart series 4 (slate). Chart series 3 (violet) is left out:
- * it sits too close to indigo to tell two layers apart. The chart series are
+ * (green) and the warning role (amber). Chart series 3 (violet) is left out:
+ * it sits too close to indigo to tell two layers apart. Chart series 4
+ * (slate) is left out too: it is the muted text colour the shape legend and
+ * the "other" outline use, so a slate layer read as "no layer". The chart
+ * series are
  * not theme variables, so they are read from the token file per scheme.
  *
  * "OTHER" IS HOLLOW: the canvas colour with a dashed muted outline. Slate
@@ -74,10 +77,10 @@ export function activeScheme(attribute: string): 'light' | 'dark' {
   return document.documentElement.getAttribute(attribute) === 'dark' ? 'dark' : 'light';
 }
 
-/** The categorical set for `scheme`, given the success role's value. */
-export function layerPalette(scheme: 'light' | 'dark', success: string): readonly string[] {
+/** The categorical set for `scheme`, given the success and warning roles' values. */
+export function layerPalette(scheme: 'light' | 'dark', success: string, warning: string): readonly string[] {
   const series = BRAND_TOKENS.chart[scheme];
-  const palette = [series[0], series[1], success, series[3]].map((colour) => colour ?? '');
+  const palette = [series[0], series[1], success, warning].map((colour) => colour ?? '');
   return palette.slice(0, LAYER_PALETTE_SIZE);
 }
 
@@ -87,7 +90,7 @@ export function readGraphTokens(theme: Theme, element: Element, scheme: 'light' 
   // (theme gate, check 7) finds the variables the tree uses by that path.
   const resolve = (expression: string) => resolveCssValue(expression, element);
   return {
-    layers: layerPalette(scheme, resolve(theme.vars.palette.role.success)),
+    layers: layerPalette(scheme, resolve(theme.vars.palette.role.success), resolve(theme.vars.palette.role.warning)),
     otherFill: resolve(theme.vars.palette.role.bg),
     otherOutline: resolve(theme.vars.palette.role.textMuted),
     // The text colour, not primary: primary is the first layer's fill, and a

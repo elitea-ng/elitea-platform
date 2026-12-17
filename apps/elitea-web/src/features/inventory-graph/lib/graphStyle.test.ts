@@ -1,14 +1,16 @@
 /**
  * Node colours come from the theme (#3972), resolved to values a canvas can
  * paint: the four layer colours are a categorical set from the brand's chart
- * series and the success role for the active scheme, and every other colour
+ * series and the success and warning roles for the active scheme, and every other colour
  * is a theme CSS variable read off the canvas element — so a brand or scheme
  * change repaints the graph, and no colour is written in this feature.
  *
  * The set is CHECKED, in both schemes: every colour stands out from the
  * canvas (3:1, WCAG 1.4.11) and from every other layer colour, and "other"
- * is hollow so it cannot equal a layer. The old set (chart series 1-4) fails
- * both: violet is indigo's near twin, and slate is the dark "other" grey.
+ * is hollow so it cannot equal a layer. No layer is the muted grey the shape
+ * legend and the "other" outline are drawn in. The old set (chart series 1-4)
+ * fails: violet is indigo's near twin, and slate IS that grey in the dark
+ * scheme (the e2e graph baseline showed the infrastructure layer in it).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -113,11 +115,11 @@ describe('readGraphTokens', () => {
   const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
   it('takes the layer colours from the scheme shown, the success role resolved off the element', () => {
-    stubComputedStyle({ '--el-palette-role-success': 'resolved-success' });
+    stubComputedStyle({ '--el-palette-role-success': 'resolved-success', '--el-palette-role-warning': 'resolved-warning' });
     const light = readGraphTokens(theme, document.body, 'light');
     const dark = readGraphTokens(theme, document.body, 'dark');
-    expect(light.layers).toEqual(layerPalette('light', 'resolved-success'));
-    expect(dark.layers).toEqual(layerPalette('dark', 'resolved-success'));
+    expect(light.layers).toEqual(layerPalette('light', 'resolved-success', 'resolved-warning'));
+    expect(dark.layers).toEqual(layerPalette('dark', 'resolved-success', 'resolved-warning'));
     expect(light.layers).not.toEqual(dark.layers);
     expect(light.layers).toHaveLength(4);
   });
@@ -135,7 +137,11 @@ describe('readGraphTokens', () => {
 describe('layerPalette', () => {
   for (const scheme of SCHEMES) {
     const roles = BRAND_TOKENS.schemes[scheme];
-    const palette = layerPalette(scheme, roles.success);
+    const palette = layerPalette(scheme, roles.success, roles.warning);
+
+    it(`keeps every ${scheme} layer colour apart from the muted grey of "other" and the shape legend`, () => {
+      for (const colour of palette) expect(distance(colour, roles.textMuted)).toBeGreaterThanOrEqual(MIN_DISTANCE);
+    });
 
     it(`stands out from the ${scheme} canvas`, () => {
       for (const colour of palette) expect(contrast(colour, roles.bg)).toBeGreaterThanOrEqual(MIN_CONTRAST);
