@@ -117,12 +117,17 @@ type Invocation struct {
 	// credential would mint a callback grant for work that asks for none.
 	// Empty rewrites every tool, which is DeepWiki's shape.
 	Tools []string
+	// FamilyTools are tools rewritten for one toolkit family only, beside
+	// Tools: the same tool of another family forwards plainly.
+	FamilyTools map[string][]string
 }
 
 // Handler is Serve with the tool filter applied.
 func (in Invocation) Handler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if len(in.Tools) > 0 && !allowed(in.Tools, chi.URLParam(r, "tool_name")) {
+		tool := chi.URLParam(r, "tool_name")
+		if len(in.Tools) > 0 && !allowed(in.Tools, tool) &&
+			!allowed(in.FamilyTools[chi.URLParam(r, "toolkit_name")], tool) {
 			ObservedForward(in.Forward)(w, r, in.Path(r),
 				chi.URLParam(r, "project_id"), facade.UserID(r))
 			return

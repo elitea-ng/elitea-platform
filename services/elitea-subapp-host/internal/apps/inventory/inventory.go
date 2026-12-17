@@ -45,11 +45,13 @@
 // `max_nodes` on get_entities_by_ids. The tool arguments are a passthrough,
 // so none of it touches the platform API contract.
 //
-// REVISION legacy-v3 (#4008) adds two tools to the `inventory_search` family,
-// after `investigate`, and changes nothing else:
+// REVISION legacy-v3 (#4008) adds three tools to the `inventory_search`
+// family, after `investigate`, and changes nothing else:
 //
-//	read_file     a source file's lines, numbered
-//	search_code   lines containing a text in the sources' files
+//	read_file           a source file's lines, numbered
+//	search_code         lines containing a text in the sources' files
+//	get_entity_content  the lines an entity is cited at (the `inventory`
+//	                    family's tool, which agents do not get)
 //
 // They were tools inside Ask (#3974) only. The engine reads the Inventory
 // toolkit's own sources on demand with each source's credential, which the
@@ -142,7 +144,7 @@ var Toolkits = spi.Toolkits{
 			Aliases: []string{"inventory_search"},
 			Tools: []string{
 				"search_knowledge_graph", "get_entity_details", "get_related_entities", "query_graph",
-				"list_entity_types", "investigate", "read_file", "search_code",
+				"list_entity_types", "investigate", "read_file", "search_code", "get_entity_content",
 			},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "inventory_search",

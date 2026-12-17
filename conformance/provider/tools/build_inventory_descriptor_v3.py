@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Derive Inventory descriptor revision legacy-v3 from legacy-v2.
 
-TWO TOOLS, ON THE SEARCH FAMILY (#4008). `inventory_search` gains, after
+THREE TOOLS, ON THE SEARCH FAMILY (#4008). `inventory_search` gains, after
 `investigate`:
 
-    read_file     a source file's lines, numbered, in the untrusted envelope
-    search_code   lines containing a text in the sources' files
+    read_file           a source file's lines, numbered, in the untrusted envelope
+    search_code         lines containing a text in the sources' files
+    get_entity_content  the lines an entity is cited at; a byte copy of the
+                        `inventory` family's tool, which agents do not get
 
 Both were tools INSIDE Ask (`investigate`, #3974): the engine reads the
 Inventory toolkit's own sources on demand, with each source's own
@@ -17,7 +19,7 @@ investigate/mod.rs, `file_tools`), and their limits are the engine's
 (src/files.rs `Limits`).
 
 Generated rather than hand-edited, so the diff against legacy-v2 is exactly
-these two tools. The host's conformance test diffs the two revisions and
+these three tools. The host's conformance test diffs the two revisions and
 fails on any other difference.
 
     python tools/build_inventory_descriptor_v3.py            rewrite v3 and the served copy
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
 import json
 import sys
 from pathlib import Path
@@ -51,6 +54,9 @@ SERVED = (
 
 #: The family that gains the tools, and the tool they follow.
 SEARCH_FAMILY = "inventory_search"
+#: The ingestion family whose get_entity_content the search family copies.
+INGESTION_FAMILY = "inventory"
+ENTITY_CONTENT = "get_entity_content"
 INSERT_AFTER = "investigate"
 
 
@@ -143,6 +149,13 @@ NEW_TOOLS = [
 
 def build() -> str:
     document = json.loads(V2.read_text(encoding="utf-8"), object_pairs_hook=collections.OrderedDict)
+    (entity_content,) = [
+        copy.deepcopy(tool)
+        for toolkit in document["provided_toolkits"]
+        if toolkit["name"] == INGESTION_FAMILY
+        for tool in toolkit["provided_tools"]
+        if tool["name"] == ENTITY_CONTENT
+    ]
     inserted = 0
     for toolkit in document["provided_toolkits"]:
         if toolkit["name"] != SEARCH_FAMILY:
@@ -152,6 +165,7 @@ def build() -> str:
             expanded.append(tool)
             if tool["name"] == INSERT_AFTER:
                 expanded.extend(NEW_TOOLS)
+                expanded.append(entity_content)
                 inserted += 1
         toolkit["provided_tools"] = expanded
     if inserted != 1:

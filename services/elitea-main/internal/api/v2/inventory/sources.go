@@ -75,6 +75,14 @@ var ExpandingTools = []string{"run_ingestion", "delta_update", "remove_source_en
 // those calls with the chat-time execute permission rather than tool.patch.
 var GrantTools = []string{"investigate", "smart_normalize_types", "import_graph", "export_graph"}
 
+// SearchFamilyReadTools read sources on ONE family only, the search family,
+// which alone declares them (#4008, legacy-v3): read_file, search_code and
+// get_entity_content get the expanded sources. The same names on the
+// `inventory` family expand nothing and forward plainly: its
+// get_entity_content stays graph-only, and the other two are not its tools,
+// so no vault is opened for a call the provider then refuses.
+var SearchFamilyReadTools = map[string][]string{"inventory_search": {"read_file", "search_code", "get_entity_content"}}
+
 // SourceKinds is what this facade knows how to project, by toolkit type. The
 // descriptor admits four (github, ado_repos, gitlab, bitbucket); two are
 // wired, and the field lists come from the SDK toolkits' own config models
@@ -140,7 +148,8 @@ func NewSources(
 		// toolkit its `inventory_toolkit` names: the provider bridge (#3992)
 		// invokes with the agent's inventory_search toolkit as application_id,
 		// where the web's Ask names the Inventory toolkit itself (#4008).
-		OwnerReferences: map[string]string{"inventory_search": "inventory_toolkit"},
+		OwnerReferences:     map[string]string{"inventory_search": "inventory_toolkit"},
+		OwnerReferenceTypes: []string{"inventory"},
 	}}, nil
 }
 
@@ -210,15 +219,16 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 		// call no model. They are rewritten, never forwarded plainly, so a
 		// caller-sent expanded_sources cannot reach the engine through them.
 		// Their permission is the route's InvokePermission, Ask's.
-		RewriteFor: s.ToolRewriteFor("investigate", GrantTools, material.SourceReadTools),
+		RewriteFor: s.ToolRewriteFor("investigate", GrantTools, nil, SearchFamilyReadTools),
 		Forward:    forward,
 		Path: func(r *http.Request) string {
 			return spi.InvokePath(
 				chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
 		},
-		Minter: s.Minter,
-		Status: sourcesError,
-		Logger: logger,
-		Tools:  slices.Concat(ExpandingTools, GrantTools, material.SourceReadTools),
+		Minter:      s.Minter,
+		Status:      sourcesError,
+		Logger:      logger,
+		Tools:       slices.Concat(ExpandingTools, GrantTools),
+		FamilyTools: SearchFamilyReadTools,
 	}.Handler()
 }

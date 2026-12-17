@@ -50,6 +50,12 @@ var (
 	WikisQueryToolkits = []string{"wikis_query", "deepwiki_query", "DeepwikiQuery", "deepwiki-query"}
 	// WikiQueryToolkits reference nothing: they read the wiki bucket.
 	WikiQueryToolkits = []string{"wiki_query", "WikiQuery", "wiki-query"}
+	// WikiIndexTools are the wikis_query tools that read only the index a
+	// generation built (#4015): they call no model and never reach the
+	// repository, so their invoke expands no credential and mints no
+	// callback grant, for every run. `ask`, `deep_research` and any tool
+	// not named here keep the full expansion.
+	WikiIndexTools = []string{"search_wiki", "read_wiki_page", "search_code"}
 )
 
 // AdmittedWikisToolkitTypes are the toolkit types a `wikis_toolkit` id may
@@ -72,12 +78,14 @@ var ErrWikisToolkitNotResolvable = errors.New("DeepWiki wikis toolkit is not res
 // than to "no rewrite": the PROVIDER refuses an unknown toolkit itself, with
 // the legacy message naming every accepted alias, and duplicating that
 // refusal here would be a second place for the alias list to be wrong.
-func (rw *InvokeRewriter) For(toolkitName, _ string) material.Rewriter {
+func (rw *InvokeRewriter) For(toolkitName, toolName string) material.Rewriter {
 	switch {
 	case rw == nil:
 		return nil
 	case slices.Contains(WikiQueryToolkits, toolkitName):
 		return rw.bucketQuery.Rewrite
+	case slices.Contains(WikisQueryToolkits, toolkitName) && slices.Contains(WikiIndexTools, toolName):
+		return rw.wikisIndex.Rewrite
 	case slices.Contains(WikisQueryToolkits, toolkitName):
 		return rw.wikisQuery.Rewrite
 	default:
@@ -107,4 +115,19 @@ func (rw *InvokeRewriter) expandWikisToolkit(
 	// `configuration.parameters`, so `code_toolkit` is what must be in it
 	// (elitea-subapp-host, run/params.go::TransformQueryRequest).
 	return map[string]any{"code_toolkit": resolved.Payload}, nil
+}
+
+// describeWikisToolkit is expandWikisToolkit for an index read (#4015): the
+// same row, repository and branch, with no credential (Describe).
+func (rw *InvokeRewriter) describeWikisToolkit(
+	ctx context.Context, project, reference int32,
+	owner map[string]any, _ map[string]json.RawMessage,
+) (any, error) {
+	described, err := rw.credentials.Describe(ctx, project, reference,
+		material.Text(owner["repository"]),
+		material.FirstText(owner, "active_branch", "branch", "base_branch"))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"code_toolkit": described}, nil
 }

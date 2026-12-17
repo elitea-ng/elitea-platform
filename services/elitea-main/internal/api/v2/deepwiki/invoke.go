@@ -59,6 +59,9 @@ type InvokeRewriter struct {
 	credentials *CredentialResolver
 	main        material.ReferenceRewriter
 	wikisQuery  material.ReferenceRewriter
+	// wikisIndex is wikisQuery for the index reads (WikiIndexTools): the
+	// same reference, expanded without the vault, and no callback grant.
+	wikisIndex  material.ReferenceRewriter
 	bucketQuery material.ReferenceRewriter
 }
 
@@ -104,6 +107,10 @@ func NewInvokeRewriter(
 		Keys: []string{"code_toolkit", "toolkit_configuration_code_toolkit"},
 	}
 	rewriter.wikisQuery.Expand = rewriter.expandWikisToolkit
+
+	rewriter.wikisIndex = rewriter.wikisQuery
+	rewriter.wikisIndex.Expand = rewriter.describeWikisToolkit
+	rewriter.wikisIndex.NoCallback = true
 
 	// No Field: a wiki_query toolkit names no reference at all.
 	rewriter.bucketQuery = shared

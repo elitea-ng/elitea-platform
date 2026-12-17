@@ -106,7 +106,7 @@ ingestion". No engine did. Its v2 description says so.
 
 ## `legacy-v3` — the source file reads (what the host serves, #4008)
 
-`legacy-v2` plus two tools on the `inventory_search` family, right after
+`legacy-v2` plus three tools on the `inventory_search` family, right after
 `investigate`, and nothing else. The Go host's embedded
 `internal/apps/inventory/descriptor.json` is a byte-for-byte copy, pinned by
 `internal/spi/conformance_inventory_test.go`, which also diffs v2 against v3.
@@ -115,9 +115,11 @@ ingestion". No engine did. Its v2 description says so.
 |---|---|
 | `read_file` | a source file's lines, numbered (`path`, optional `source`, `line_start`, `line_end`) |
 | `search_code` | the lines containing a text in the sources' files (`query`, optional `source`, `path_glob`, `max_results`) |
+| `get_entity_content` | the lines an entity is cited at (`entity_name`); a byte copy of the `inventory` family's tool |
 
-They were tools inside Ask (`investigate`, #3974) only. elitea-main's facade
-expands the Inventory toolkit's sources into `expanded_sources` for these two
+They were tools inside Ask (`investigate`, #3974) only. The `inventory`
+family's `get_entity_content` keeps its graph-only answer (the location). elitea-main's facade
+expands the Inventory toolkit's sources into `expanded_sources` for these three
 tools as for `investigate` (a caller's copy never crosses) and mints no
 bearer; the engine reads the files with each source's own credential, within
 Ask's limits and the document ACL, and stores nothing.

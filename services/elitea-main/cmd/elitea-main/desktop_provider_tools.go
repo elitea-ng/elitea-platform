@@ -53,11 +53,16 @@ func providerRefusal(err error) *desktopopsapi.ProviderToolRefusal {
 	httpStatus := http.StatusBadGateway
 	switch answer.Code() {
 	case codes.PermissionDenied, codes.Unauthenticated:
+		// Unauthenticated too: the route already authenticated this caller,
+		// so a credential refused further in (and signalled where it was
+		// decided) is a refusal of this call, not a sign-in to retry.
 		httpStatus = http.StatusForbidden
 	case codes.NotFound:
 		httpStatus = http.StatusNotFound
-	case codes.InvalidArgument, codes.FailedPrecondition:
-		httpStatus = http.StatusForbidden
+	case codes.InvalidArgument:
+		httpStatus = http.StatusBadRequest
+	case codes.FailedPrecondition:
+		httpStatus = http.StatusUnprocessableEntity
 	case codes.Unavailable, codes.ResourceExhausted:
 		httpStatus = http.StatusServiceUnavailable
 	case codes.DeadlineExceeded, codes.Canceled:

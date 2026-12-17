@@ -176,10 +176,10 @@ func withSecuritySignalReports(services []runtimegrpc.PlatformService, raw strin
 // required; the artifact and internal-tool services register only when their
 // list names someone (an entry that is not an identity is refused either way).
 func platformServices(publicHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
-	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, clients, logger)
+	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, nil, clients, logger)
 }
 
-func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
+func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler, governedProviders http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
 	if errors.Is(err, grpcauth.ErrNoClients) && credentialOnlyListener(clients) {
 		// The gateway-only listener (issue #2973): the runtime is off, so no
@@ -242,6 +242,11 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 			server.WithInternalOBO(oboValidator)
 		}
 		server.WithProviderFacades(agentProviderFacades()...)
+		// A governed run's index reads (#4015, ADR-0039 A1.6): nil where no
+		// governed run can be served, and the bridge then refuses them.
+		if governedProviders != nil {
+			server.WithGovernedProviderHandler(governedProviders)
+		}
 		services = append(services, server.PlatformService(tools))
 	}
 	return services, nil
@@ -282,7 +287,7 @@ func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 			// demand, as Ask does, and store nothing.
 			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeInventorySearch: {
 				"search_knowledge_graph", "get_entity_details", "get_related_entities",
-				"query_graph", "list_entity_types", "investigate", "read_file", "search_code",
+				"query_graph", "list_entity_types", "investigate", "read_file", "search_code", "get_entity_content",
 			}},
 		},
 	}

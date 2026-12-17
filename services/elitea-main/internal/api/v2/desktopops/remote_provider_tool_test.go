@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -82,11 +83,19 @@ func TestRemoteToolkitRunsAProviderToolThroughTheBridge(t *testing.T) {
 		t.Fatalf("refusal status = %d, body %s", response.Code, response.Body)
 	}
 
+	// Arguments the bridge refused read as a call to fix, not an unusable tool.
+	providers.err = &ProviderToolRefusal{HTTPStatus: http.StatusBadRequest, Message: "tool_params_json is not a JSON object"}
+	response = serveWith(t, http.MethodPost, RemoteToolkitPath, remoteURL,
+		remoteBody(`"tool_name":"search_wiki","arguments":{}`), desktopToken(), withBearer("desktop-token", h.serve))
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_remote_toolkit_call") {
+		t.Fatalf("invalid arguments: %d %s", response.Code, response.Body)
+	}
+
 	// Any other toolkit still goes to the cloud worker.
 	authorizer.grant = storage.RemoteToolGrant{ToolkitType: "github", ToolkitName: "gh"}
 	_ = serveWith(t, http.MethodPost, RemoteToolkitPath, remoteURL,
 		remoteBody(`"tool_name":"read_file","arguments":{}`), desktopToken(), withBearer("desktop-token", h.serve))
-	if runs.calls != 1 || len(providers.calls) != 2 {
+	if runs.calls != 1 || len(providers.calls) != 3 {
 		t.Fatalf("worker runs %d, provider calls %d", runs.calls, len(providers.calls))
 	}
 }

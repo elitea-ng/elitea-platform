@@ -147,6 +147,18 @@ func (h *remoteToolkitHandler) runProviderTool(
 			body["reason"] = "worker_refused"
 			body["message"] = refusal.Message
 			desktopwire.WriteJSON(writer, http.StatusUnprocessableEntity, body)
+		case http.StatusBadRequest:
+			// The call itself (its arguments, its size) is what the bridge
+			// refused: the model can fix it and call again.
+			call.outcome = "invalid"
+			desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_remote_toolkit_call", refusal.Message)
+		case http.StatusUnprocessableEntity:
+			// Not a toolkit the bridge serves to agents.
+			call.outcome = "refused"
+			body["error"] = "remote_tool_unsupported"
+			body["reason"] = "unsupported_toolkit"
+			body["message"] = refusal.Message
+			desktopwire.WriteJSON(writer, http.StatusUnprocessableEntity, body)
 		case http.StatusNotImplemented:
 			desktopwire.WriteError(writer, http.StatusNotImplemented, "remote_toolkit_unavailable", refusal.Message)
 		case http.StatusServiceUnavailable, http.StatusTooManyRequests:

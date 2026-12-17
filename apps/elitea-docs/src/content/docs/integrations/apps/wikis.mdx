@@ -60,13 +60,13 @@ Only the newest generation of a wiki is indexed this way. A wiki generated befor
 
 ### Wiki tools for API callers
 
-The `wikis_query` toolkit has three more tools besides `ask` and `deep_research`. None calls a model: the first two read the section index, the third the code the wiki indexed:
+The `wikis_query` toolkit has three more tools besides `ask` and `deep_research`. They read only the index the wiki's generation built (the first two its sections, the third its code), so they use neither the repository's credential nor a model: their search ranks by keywords. A run under the enterprise credential profile can use these three, and no other wiki tool:
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
 | `search_wiki` | `query` (required), `k` (1 to 20, default 8) | The best sections, each with its marker, title, heading path and a short snippet |
 | `read_wiki_page` | `page_key` (required), `section` (a slug, optional) | The page's or the section's markdown, cut at 24,000 characters with a visible marker |
-| `search_code` | `query` (required), `k` (1 to 20, default 8) | The repository code that best matches the query, by keywords and meaning, from the code the wiki's generation indexed |
+| `search_code` | `query` (required), `k` (1 to 20, default 8) | The repository code that best matches the query's keywords, from the code the wiki's generation indexed |
 
 `page_key` can also be a whole marker body, `page_key#slug`, to read one section. Agents, chats and pipelines can call these tools too, through a **wikis_query** toolkit (see below).
 

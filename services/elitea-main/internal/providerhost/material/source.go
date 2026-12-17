@@ -213,6 +213,10 @@ type SourceRewriter struct {
 	// source. One hop, in the same project, read as the caller's project
 	// reads any toolkit; a type not listed is its own owner.
 	OwnerReferences map[string]string
+	// OwnerReferenceTypes are the (lower-case) types a referenced toolkit
+	// must have for its sources to be read; a reference to any other row
+	// expands no source.
+	OwnerReferenceTypes []string
 }
 
 // Rewrite reads the body and returns the one to forward, plus the grant it

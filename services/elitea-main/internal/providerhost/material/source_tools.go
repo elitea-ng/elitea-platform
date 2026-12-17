@@ -86,13 +86,16 @@ func (rw SourceRewriter) GrantRewriteFor(sourceTool string, tools ...string) fun
 var SourceReadTools = []string{"read_file", "search_code"}
 
 // ToolRewriteFor is GrantRewriteFor(sourceTool, grantTools...) with the
-// source READ tools (ReadRewrite, #4008) beside it: a tool in readTools gets
-// the expanded sources alone.
-func (rw SourceRewriter) ToolRewriteFor(sourceTool string, grantTools, readTools []string) func(toolkitName, toolName string) Rewriter {
+// source READ tools (ReadRewrite, #4008) beside it: a tool in readTools, or
+// in familyReadTools of the invoking toolkit family, gets the expanded
+// sources alone. familyReadTools names a tool that reads sources in one
+// family only (Inventory's get_entity_content on inventory_search, which the
+// `inventory` family serves graph-only).
+func (rw SourceRewriter) ToolRewriteFor(sourceTool string, grantTools, readTools []string, familyReadTools map[string][]string) func(toolkitName, toolName string) Rewriter {
 	grants := rw.GrantRewriteFor(sourceTool, grantTools...)
 	read := rw.ReadRewrite()
 	return func(toolkitName, toolName string) Rewriter {
-		if slices.Contains(readTools, toolName) {
+		if slices.Contains(readTools, toolName) || slices.Contains(familyReadTools[toolkitName], toolName) {
 			return read
 		}
 		return grants(toolkitName, toolName)
@@ -251,7 +254,11 @@ func (rw SourceRewriter) grantSources(
 		if err != nil {
 			return 0, nil, rows, toolkitError(err, referenced)
 		}
-		if _, chained := rw.OwnerReferences[strings.ToLower(row.Type)]; chained {
+		// The referenced row must be a toolkit that owns sources of this
+		// provider (OwnerReferenceTypes): any other row's `sources` list is
+		// not one the toolkit owner attached to the provider.
+		if _, chained := rw.OwnerReferences[strings.ToLower(row.Type)]; chained ||
+			!slices.Contains(rw.OwnerReferenceTypes, strings.ToLower(row.Type)) {
 			return 0, []int32{}, rows, nil
 		}
 		owner = referenced

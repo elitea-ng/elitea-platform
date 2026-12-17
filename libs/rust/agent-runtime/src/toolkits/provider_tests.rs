@@ -87,6 +87,7 @@ async fn tools(fake: &FakeInternalTools, selected: &[&str]) -> Vec<Arc<dyn Tool>
         41,
         &selection(selected),
         &policy(),
+        None,
     )
     .await
     .expect("toolset");
@@ -198,6 +199,7 @@ async fn a_refused_listing_leaves_the_toolkit_out_as_refused() {
         41,
         &Map::new(),
         &policy(),
+        None,
     )
     .await;
     assert!(matches!(refused, Err(ProviderListingFailure::Refused)));
@@ -211,6 +213,7 @@ async fn a_refused_listing_leaves_the_toolkit_out_as_refused() {
         41,
         &Map::new(),
         &policy(),
+        None,
     )
     .await;
     assert!(matches!(refused, Err(ProviderListingFailure::Refused)));
@@ -272,10 +275,8 @@ fn the_bridged_types_are_dispatched_and_declared() {
         );
     }
     // Not bridged: ingestion. `wiki_query` is (#4015), its read tools only.
-    for tool_type in ["inventory"] {
-        assert!(
-            !declared.iter().any(|name| name == tool_type),
-            "{tool_type}"
-        );
-    }
+    assert!(
+        !declared.iter().any(|name| name == "inventory"),
+        "inventory"
+    );
 }

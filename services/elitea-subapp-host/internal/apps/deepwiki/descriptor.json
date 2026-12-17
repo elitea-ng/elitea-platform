@@ -396,7 +396,7 @@
               "default": 8
             }
           },
-          "description": "Search the referenced wiki's pages, split into heading sections, by keywords and meaning. Returns the best sections with a snippet and the marker that cites each one (<wiki_page: page_key#slug>). The referenced Wikis toolkit must have a wiki already generated.",
+          "description": "Search the referenced wiki's pages, split into heading sections, by keywords (use the words the wiki would use). Returns the best sections with a snippet and the marker that cites each one (<wiki_page: page_key#slug>). The referenced Wikis toolkit must have a wiki already generated.",
           "tool_metadata": {
             "result_composition": "single_object",
             "result_objects": [
@@ -455,7 +455,7 @@
               "default": 8
             }
           },
-          "description": "Search the referenced wiki's indexed source code (the repository the wiki was generated from) by keywords and meaning. Returns the best matching symbols and documents with their file, lines and code. The referenced Wikis toolkit must have a wiki already generated.",
+          "description": "Search the referenced wiki's indexed source code (the repository the wiki was generated from) by keywords (use names and words from the code). Returns the best matching symbols and documents with their file, lines and code. The referenced Wikis toolkit must have a wiki already generated.",
           "tool_metadata": {
             "result_composition": "single_object",
             "result_objects": [

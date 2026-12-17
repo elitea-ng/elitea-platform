@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
 )
 
@@ -106,10 +107,14 @@ func TestCallProviderToolRunsAsTheGivenCallerAndOnlyReads(t *testing.T) {
 	if !errors.Is(err, internaltoolgrpc.ErrProviderToolNotReadOnly) {
 		t.Fatalf("a tool not marked read-only must be refused, got %v", err)
 	}
-	if _, err := server.CallProviderTool(context.Background(), "", internaltoolgrpc.ProviderToolCall{
+	signals := &refusalSink{}
+	if _, err := server.CallProviderTool(accesssignal.WithSink(context.Background(), signals), "", internaltoolgrpc.ProviderToolCall{
 		ProjectID: 7, ToolkitID: 41, Tool: "ask",
 	}); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("no bearer: %v", err)
+	}
+	if len(signals.got) != 1 || signals.got[0].Kind != accesssignal.KindAuthnFailed {
+		t.Fatalf("the refusal raised %+v, want one authentication signal", signals.got)
 	}
 	if _, err := server.CallProviderTool(context.Background(), "someone-else", internaltoolgrpc.ProviderToolCall{
 		ProjectID: 7, ToolkitID: 41, Tool: "ask",
@@ -117,3 +122,8 @@ func TestCallProviderToolRunsAsTheGivenCallerAndOnlyReads(t *testing.T) {
 		t.Fatal("another caller's call must be refused by the routes")
 	}
 }
+
+// refusalSink records the access refusals a call raises.
+type refusalSink struct{ got []accesssignal.Refusal }
+
+func (r *refusalSink) AccessRefused(refusal accesssignal.Refusal) { r.got = append(r.got, refusal) }

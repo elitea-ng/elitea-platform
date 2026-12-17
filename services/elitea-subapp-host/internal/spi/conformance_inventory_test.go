@@ -303,9 +303,10 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		}
 	})
 
-	// legacy-v3 differs from legacy-v2 by two tools appended to the
+	// legacy-v3 differs from legacy-v2 by three tools appended to the
 	// inventory_search family after investigate (#4008), and nothing else.
-	t.Run("legacy-v3 adds read_file and search_code to inventory_search and changes nothing else", func(t *testing.T) {
+	readTools := []string{"read_file", "search_code", "get_entity_content"}
+	t.Run("legacy-v3 adds the three read tools to inventory_search and changes nothing else", func(t *testing.T) {
 		var v2, v3 map[string]any
 		if err := json.Unmarshal(inventoryFixture(t, "descriptor", "legacy-v2", "provider_descriptor.json"), &v2); err != nil {
 			t.Fatal(err)
@@ -324,7 +325,7 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 				tool, _ := rawTool.(map[string]any)
 				name, _ := tool["name"].(string)
 				names = append(names, name)
-				if toolkit["name"] == "inventory_search" && (name == "read_file" || name == "search_code") {
+				if toolkit["name"] == "inventory_search" && slices.Contains(readTools, name) {
 					added++
 					continue
 				}
@@ -332,19 +333,19 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 			}
 			if toolkit["name"] == "inventory_search" {
 				at := slices.Index(names, "investigate")
-				if at < 0 || at+2 >= len(names) || names[at+1] != "read_file" || names[at+2] != "search_code" {
-					t.Fatalf("inventory_search tools %v: read_file and search_code must follow investigate", names)
+				if at < 0 || at+len(readTools) >= len(names) || !slices.Equal(names[at+1:at+1+len(readTools)], readTools) {
+					t.Fatalf("inventory_search tools %v: %v must follow investigate", names, readTools)
 				}
 			}
 			toolkit["provided_tools"] = kept
 		}
-		if added != 2 {
-			t.Fatalf("legacy-v3 adds %d of the 2 tools", added)
+		if added != len(readTools) {
+			t.Fatalf("legacy-v3 adds %d of the %d tools", added, len(readTools))
 		}
 		before, _ := json.Marshal(v2)
 		after, _ := json.Marshal(v3)
 		if !bytes.Equal(before, after) {
-			t.Fatalf("legacy-v3 changed more than the two inventory_search tools")
+			t.Fatalf("legacy-v3 changed more than the three inventory_search tools")
 		}
 	})
 

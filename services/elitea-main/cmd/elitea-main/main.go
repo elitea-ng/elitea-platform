@@ -2130,6 +2130,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 
 	var inventoryRoute *v2inventory.Route
+	// The facade instances the provider bridge serves a governed run's index
+	// reads on (#4015, ADR-0039 A1.6): the same facades, built with the run
+	// token's provider-tools scope, never mounted on the public router.
+	// Assigned through nil interfaces, so an unbuilt one reads as absent.
+	var governedInventory, governedDeepwiki http.Handler
 	inventoryConfig, err := facade.ConfigFromEnv(v2inventory.EnvNames, os.LookupEnv)
 	if err != nil {
 		return fmt.Errorf("read Inventory facade configuration: %w", err)
@@ -2210,6 +2215,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		)
 		if err != nil {
 			return fmt.Errorf("build the Inventory facade: %w", err)
+		}
+		if runTokens.Validator != nil {
+			route, err := v2inventory.NewRoute(inventoryConfig,
+				governedProviderAuth(apiGroupAuth, runTokens.Validator),
+				legacyrbac.NewPostgresResolver(pool), inventorySources, nil, logger,
+				providerproxy.WithHop(inventoryHop))
+			if err != nil {
+				return fmt.Errorf("build the governed Inventory facade: %w", err)
+			}
+			governedInventory = route
 		}
 	}
 
@@ -2327,7 +2342,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return fmt.Errorf("compose DeepWiki facade: %w", err)
 		}
+		if runTokens.Validator != nil {
+			route, err := v2deepwiki.NewRoute(deepwikiConfig,
+				governedProviderAuth(apiGroupAuth, runTokens.Validator),
+				legacyrbac.NewPostgresResolver(pool), deepwikiCredentials, deepwikiToolkitReader,
+				deepwikiMinter, slog.Default(), v2deepwiki.WithHop(deepwikiHop))
+			if err != nil {
+				return fmt.Errorf("compose the governed DeepWiki facade: %w", err)
+			}
+			governedDeepwiki = route
+		}
 	}
+	// The toolkit reads of the same governed handler, bound by the router.
+	governedToolkits := api.NewGovernedProviderToolkits()
 	// The application engines' platform services (#1243, #1244): the gRPC
 	// clients that delete a project's (and a toolkit's) data in DeepWiki and
 	// Inventory, read beside the two facades whose mTLS material they present.
@@ -3735,6 +3762,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CurrentRemoteToolkit:           currentRemoteToolkit,
 		CurrentChildTurns:              currentChildTurns,
 		PlatformMCPTools:               platformMCPTools,
+		GovernedProviderToolkits:       governedToolkits,
 		CurrentNodeRecovery:            currentNodeRecovery,
 		CurrentExecutionInterrupts:     currentExecutionInterrupts,
 		CurrentApplicationTask:         currentApplicationTask,
@@ -3905,7 +3933,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if internalOBO.Verifier != nil {
 			grpcOBO = internalOBO.Verifier
 		}
-		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, grpcOBO, platformClientLists, logger)
+		var governedProviders http.Handler
+		if runTokens.Validator != nil {
+			governedProviders = governedProviderHandler(governedToolkits, governedDeepwiki, governedInventory)
+		}
+		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, governedProviders, grpcOBO, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}

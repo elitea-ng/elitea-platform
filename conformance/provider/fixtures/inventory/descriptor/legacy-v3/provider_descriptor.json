@@ -1309,6 +1309,20 @@
           "tool_result_type": "String",
           "sync_invocation_supported": true,
           "async_invocation_supported": true
+        },
+        {
+          "name": "get_entity_content",
+          "description": "Retrieve the source code for an entity using its citation",
+          "args_schema": {
+            "entity_name": {
+              "type": "String",
+              "required": true,
+              "description": "Entity reference - copy from search results. Supports 'Name', 'Name (type)', or 'Name (type) @ source - path'"
+            }
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
         }
       ],
       "toolkit_metadata": {

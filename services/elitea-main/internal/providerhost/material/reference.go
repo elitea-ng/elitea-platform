@@ -92,6 +92,11 @@ type ReferenceRewriter struct {
 	// Reasoning, when set, adds the model's catalogue reasoning control to
 	// the callback block (SettleReasoning). Nil keeps the block as before.
 	Reasoning ModelReasoning
+	// NoCallback is for a tool that calls no model and needs no platform
+	// callback (#4015: DeepWiki's index reads). No grant is minted, and any
+	// llm_settings the caller sent, at either level, is dropped: a block the
+	// facade did not write must not reach the provider as if it had.
+	NoCallback bool
 }
 
 // Rewrite is the Rewriter this configuration describes.
@@ -121,7 +126,25 @@ func (rw ReferenceRewriter) Rewrite(
 			}
 		}
 	}
+	if rw.NoCallback {
+		return Unsettled(envelope)
+	}
 	return Settle(ctx, envelope, rw.Minter, rw.Reasoning, rw.Provider, rw.CallbackBase, rw.Lifetime, projectID, userID)
+}
+
+// Unsettled encodes the body of a call that gets no callback block: no grant
+// is minted, and the caller's llm_settings is dropped from the toolkit
+// parameters and from the tool's own arguments.
+func Unsettled(envelope *Envelope) ([]byte, Grant, error) {
+	delete(envelope.Parameters(), "llm_settings")
+	if err := envelope.DropToolParameter("llm_settings"); err != nil {
+		return nil, Grant{}, err
+	}
+	rewritten, err := envelope.Encode()
+	if err != nil {
+		return nil, Grant{}, err
+	}
+	return rewritten, Grant{}, nil
 }
 
 // folderInto handles a body that names an artifact folder rather than a

@@ -48,7 +48,7 @@ pub(super) fn provider_tool_host(
 /// The artifact authority a nested agent or saved pipeline of this claim
 /// gets: FU-353 D4(a)'s plain pinned one (no Office, web or browser host)
 /// and, since #4015, the claim's provider bridge when it has one, so a
-/// sub-agent's DeepWiki or Inventory toolkit runs as the root's does. The
+/// sub-agent's `DeepWiki` or Inventory toolkit runs as the root's does. The
 /// child's snapshot is frozen only when it is built, so the bridge is lent
 /// whenever there is one; it calls nothing until a provider toolkit is
 /// materialized.

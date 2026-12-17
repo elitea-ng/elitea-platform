@@ -166,7 +166,7 @@ ADDED_TOOLS = [
     _single_message(
         "search_wiki",
         "Search the referenced wiki's pages, split into heading sections, by "
-        "keywords and meaning. Returns the best sections with a snippet and "
+        "keywords (use the words the wiki would use). Returns the best sections with a snippet and "
         "the marker that cites each one (<wiki_page: page_key#slug>). The "
         "referenced Wikis toolkit must have a wiki already generated.",
         _od(
@@ -214,7 +214,8 @@ ADDED_TOOLS = [
     _single_message(
         "search_code",
         "Search the referenced wiki's indexed source code (the repository the "
-        "wiki was generated from) by keywords and meaning. Returns the best "
+        "wiki was generated from) by keywords (use names and words from the "
+        "code). Returns the best "
         "matching symbols and documents with their file, lines and code. The "
         "referenced Wikis toolkit must have a wiki already generated.",
         _od(

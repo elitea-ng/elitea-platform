@@ -1415,14 +1415,22 @@ async fn materialize(
     let attachments = artifacts
         .and_then(ArtifactToolAuthority::office)
         .map(|host| AttachmentHost::new(Arc::clone(host)));
-    // A provider toolkit (#4015) on a governed run: the bridge acts with the
-    // run's token, which ADR-0039 A1.4 confines to the model gateway and the
-    // run's artifacts, so the toolkit is left out with that reason rather
-    // than as one with no credential adapter (it holds no credential here).
+    // A provider toolkit (#4015) on a governed run (ADR-0039 A1.6): admitted
+    // with the governed allowlist's tools only, through the bridge, which
+    // enforces the same list. A type with none (`wiki_query`), or a toolkit
+    // that selects none of them, is left out under ADR-0039's named refusal
+    // with the sentence that says why. It holds no credential here, so it
+    // never goes to a credential adapter.
     if governed.is_some() && provider::is_provider_toolkit_type(reference.tool_type()) {
-        return Err(ToolsetMaterializationError::refused(
-            UnsupportedSetting::ProviderToolkitNotGoverned,
-        ));
+        let Some(allowed) = provider::governed_provider_tools(reference.tool_type()) else {
+            return Err(ToolsetMaterializationError::refused(
+                UnsupportedSetting::ProviderToolkitNotGoverned,
+            ));
+        };
+        let toolset =
+            materialize_provider(reference, name, settings, policy, artifacts, Some(allowed))
+                .await?;
+        return Ok((toolset, DelegatedAuthorizationCatalog::default()));
     }
     // A governed run (#1120): no claim-time credential reaches a family.
     // A credentialed toolkit is served through its adapter, per invocation,
@@ -1481,7 +1489,8 @@ async fn materialize(
         || reference.tool_type() == "inventory_search"
         || reference.tool_type() == "wiki_query"
     {
-        let toolset = materialize_provider(reference, name, settings, policy, artifacts).await?;
+        let toolset =
+            materialize_provider(reference, name, settings, policy, artifacts, None).await?;
         return Ok((toolset, DelegatedAuthorizationCatalog::default()));
     }
     if matches!(
@@ -1648,6 +1657,7 @@ async fn materialize_provider(
     settings: &serde_json::Map<String, serde_json::Value>,
     policy: &Arc<ToolAdmissionPolicy>,
     artifacts: Option<&ArtifactToolAuthority>,
+    governed: Option<&[&str]>,
 ) -> Result<Arc<dyn Toolset>, ToolsetMaterializationError> {
     let host = artifacts
         .and_then(ArtifactToolAuthority::provider_tools)
@@ -1664,6 +1674,7 @@ async fn materialize_provider(
         toolkit_id,
         settings,
         policy,
+        governed,
     ))
     .await
     .map_err(|failure| {
@@ -1672,6 +1683,7 @@ async fn materialize_provider(
             ProviderListingFailure::Unavailable | ProviderListingFailure::Invalid => {
                 UnsupportedSetting::ProviderToolkitUnavailable
             }
+            ProviderListingFailure::NotGoverned => UnsupportedSetting::ProviderToolkitNotGoverned,
         })
     })?;
     Ok(Arc::new(toolset))

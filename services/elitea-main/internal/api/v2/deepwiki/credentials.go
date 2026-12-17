@@ -248,6 +248,47 @@ func (r *CredentialResolver) Resolve(
 	return ResolvedToolkit{Payload: payload, Host: host}, nil
 }
 
+// Describe is Resolve without the vault (#4015): the repository toolkit's
+// provider, with an EMPTY provider configuration, plus the repository and
+// branch. It is what an index read (search_wiki, read_wiki_page,
+// search_code) needs to name the wiki: those read the index a generation
+// already built, in the engine's own store, and never reach the repository,
+// so no credential is decrypted and no host is contacted (the same
+// empty-configuration shape wiki_query's retrieval has always sent, see the
+// host's RepoConfigFor). The row is still read, and must still be a
+// repository toolkit of this project.
+func (r *CredentialResolver) Describe(
+	ctx context.Context, projectID, toolkitID int32, repository, branch string,
+) (map[string]any, error) {
+	if r == nil {
+		return nil, ErrCredentialsUnavailable
+	}
+	if projectID <= 0 || toolkitID <= 0 {
+		return nil, fmt.Errorf("%w: project %d toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
+	}
+	configuration, err := r.configurations.Get(ctx, projectID, toolkitID)
+	if err != nil {
+		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
+			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
+			return nil, fmt.Errorf("%w: configuration %d in project %d", ErrToolkitNotResolvable, toolkitID, projectID)
+		}
+		return nil, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
+	}
+	provider, ok := providerFor(configuration.Type)
+	if !ok {
+		return nil, fmt.Errorf("%w: configuration %d is a %q configuration, not a repository toolkit",
+			ErrToolkitNotResolvable, toolkitID, configuration.Type)
+	}
+	payload := map[string]any{provider.engineKey: map[string]any{}}
+	if repository != "" {
+		payload["repository"] = repository
+	}
+	if branch != "" {
+		payload["active_branch"] = branch
+	}
+	return payload, nil
+}
+
 // providerHost reads the host the clone will reach, from the UNEXPANDED
 // row: a host is not a secret, and reading it before the vault is opened is
 // what makes the check-before-decrypt order possible. The parse, and the

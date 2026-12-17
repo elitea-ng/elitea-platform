@@ -1217,7 +1217,9 @@ func TestARefusedModelOpensNoVaultForInvestigate(t *testing.T) {
 // both tools forwarded plainly, so the caller's tool-level expanded_sources
 // crossed the hop and the configuration carried none.
 func TestTheReadToolsGetTheExpandedSourcesAndNoBearer(t *testing.T) {
-	for _, tool := range material.SourceReadTools {
+	// get_entity_content reads the cited lines on the search family since
+	// legacy-v3; before, it forwarded plainly there too.
+	for _, tool := range append(slices.Clone(material.SourceReadTools), inventory.SearchFamilyReadTools["inventory_search"]...) {
 		for owner, configuration := range map[string]string{
 			// The web's shape: the Inventory toolkit itself.
 			"inventory": `{"application_id":7,"parameters":{"sources":[999]}}`,
@@ -1276,6 +1278,43 @@ func TestTheReadToolsGetTheExpandedSourcesAndNoBearer(t *testing.T) {
 	}
 }
 
+// #4008: the `inventory` family's get_entity_content keeps its graph-only
+// path: it forwards plainly, opens no vault and expands no source. Only the
+// search family's tool of that name reads the cited lines.
+func TestTheIngestionFamilysEntityContentForwardsPlainly(t *testing.T) {
+	settings := &countingSettings{}
+	minter, grants := &recordingMinter{}, &recordingGrants{}
+	bodies, cfg := provider(t, http.StatusOK)
+	built, err := inventory.NewRoute(cfg, authConfig(),
+		permissions(inventory.ReadPermission, inventory.InvokePermission),
+		sourcesRecording(t, settings, minter, grants, config()), nil,
+		slog.New(slog.NewTextHandler(&strings.Builder{}, nil)))
+	if err != nil {
+		t.Fatalf("compose the Inventory route: %v", err)
+	}
+	body := `{"configuration":{"application_id":7},"parameters":{"entity_name":"Checkout"}}`
+	response := post(built, "/api/v2/inventory/tools/42/inventory/get_entity_content/invoke", body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", response.Code, response.Body.String())
+	}
+	// read_file and search_code are the search family's alone: on the
+	// ingestion family they open no vault for a call the provider refuses.
+	for _, tool := range []string{"read_file", "search_code"} {
+		response := post(built, "/api/v2/inventory/tools/42/inventory/"+tool+"/invoke",
+			`{"configuration":{"application_id":7},"parameters":{"path":"a.go","query":"x"}}`)
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s: want 200, got %d: %s", tool, response.Code, response.Body.String())
+		}
+	}
+	*bodies = (*bodies)[:1]
+	if _, decrypts := settings.counts(); decrypts != 0 {
+		t.Errorf("the ingestion family's get_entity_content decrypted %d source(s)", decrypts)
+	}
+	if len(*bodies) != 1 || strings.Contains((*bodies)[0], material.ExpandedSourcesField) {
+		t.Errorf("want the body forwarded unchanged, got %v", *bodies)
+	}
+}
+
 // #4008: an inventory_search toolkit whose reference names nothing usable
 // (another inventory_search toolkit, or none) expands no source; it never
 // reads the referencing row's own settings as an Inventory toolkit's.
@@ -1283,14 +1322,22 @@ func TestAReferenceThatNamesNoInventoryToolkitExpandsNothing(t *testing.T) {
 	for name, configuration := range map[string]string{
 		"no reference":   `{"application_id":8,"parameters":{}}`,
 		"self reference": `{"application_id":8,"parameters":{"inventory_toolkit":8}}`,
+		// A reference to a row that is not an Inventory toolkit, though it
+		// carries a sources list: its sources are not Inventory's to read.
+		"not an inventory toolkit": `{"application_id":8,"parameters":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			settings := &countingSettings{}
 			rows := toolkits()
-			if name == "self reference" {
+			switch name {
+			case "self reference":
 				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
 					Settings: decode(`{"inventory_toolkit": 8, "sources": [101]}`)}
-			} else {
+			case "not an inventory toolkit":
+				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
+					Settings: decode(`{"inventory_toolkit": 77}`)}
+				rows.rows[77] = repos.CurrentToolkit{ID: 77, Type: "wikis", Settings: decode(`{"sources": [101, 102]}`)}
+			default:
 				rows.rows[searchRow] = repos.CurrentToolkit{ID: searchRow, Type: "inventory_search",
 					Settings: decode(`{"sources": [101]}`)}
 			}

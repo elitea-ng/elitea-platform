@@ -162,9 +162,9 @@ pub(crate) enum UnsupportedSetting {
     /// credential cannot travel). Nested agents and pipelines, and the
     /// desktop app's remote calls, reach the bridge since #4015.
     ProviderToolkitNotLent,
-    /// A provider toolkit (#4015) on a governed run (ADR-0039): the run's
-    /// token reaches only the model gateway and the run's own artifacts
-    /// (ADR-0039 A1.4), so the bridge cannot act for it.
+    /// A provider toolkit (#4015) on a governed run (ADR-0039 A1.6) with no
+    /// tool on the governed allowlist: the run's token reaches only the
+    /// provider bridge's index reads, so the toolkit is left out.
     ProviderToolkitNotGoverned,
 }
 
@@ -260,7 +260,7 @@ impl UnsupportedSetting {
                 "this worker has no connection to the platform's provider bridge for this run, so this provider toolkit's tools were left out; check that the worker's platform channel is configured"
             }
             Self::ProviderToolkitNotGoverned => {
-                "this run is governed by the enterprise credential profile, whose run token reaches only the model gateway and the run's own artifacts, so this DeepWiki or Inventory toolkit's tools were left out; run the agent without the governed profile to use them"
+                "this run is governed by the enterprise credential profile, which lets DeepWiki and Inventory toolkits only search and read an already generated wiki or graph; this toolkit has none of those tools, so it was left out (asking, research and reading the repository need a run without the governed profile)"
             }
             Self::ProviderToolkitUnavailable => {
                 "the platform could not list this provider toolkit's tools; try again, and if it persists check that the provider is enabled in this deployment"

@@ -119,9 +119,10 @@ async fn file_call(
     }
 }
 
-/// A direct `read_file` or `search_code` call of the `inventory_search`
-/// family (#4008): the same reader, arguments and limits as Ask's tool, over
-/// the sources this one call expanded. `None` for another tool.
+/// A direct `read_file`, `search_code` or `get_entity_content` call of the
+/// `inventory_search` family (#4008): the same reader, arguments and limits
+/// as Ask's tool, over the sources this one call expanded. `None` for
+/// another tool.
 ///
 /// # Errors
 ///
@@ -137,6 +138,7 @@ pub async fn direct_file_call(
     let tool = match tool {
         "read_file" => FileTool::Read,
         "search_code" => FileTool::Search,
+        "get_entity_content" => FileTool::EntityContent,
         _ => return None,
     };
     Some(file_call(files, view, tool, arguments).await)

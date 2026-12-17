@@ -40,6 +40,40 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 /// lists and runs its read tools only, never `delete_wiki`.
 pub const PROVIDER_TOOLKIT_TYPES: [&str; 3] = ["inventory_search", "wiki_query", "wikis_query"];
 
+/// The governed allowlist (#4015, ADR-0039 A1.6): on a run governed by the
+/// enterprise credential profile, a provider toolkit is admitted with these
+/// tools only, the same list elitea-main's bridge enforces. Each reads
+/// derived, pre-indexed, project-scoped data, resolves no credential and calls
+/// no model. Every other tool (`ask`, `deep_research`, `investigate`,
+/// `read_file`, Inventory's `search_code` and `get_entity_content`, any
+/// `wiki_query` tool, a tool added later) stays out of a governed run.
+pub const GOVERNED_PROVIDER_TOOLS: [(&str, &[&str]); 2] = [
+    (
+        "inventory_search",
+        &[
+            "search_knowledge_graph",
+            "get_entity_details",
+            "get_related_entities",
+            "query_graph",
+            "list_entity_types",
+        ],
+    ),
+    (
+        "wikis_query",
+        &["search_wiki", "read_wiki_page", "search_code"],
+    ),
+];
+
+/// The tools a governed run may use of `tool_type`; `None` when it may use
+/// none of that type's tools.
+#[must_use]
+pub fn governed_provider_tools(tool_type: &str) -> Option<&'static [&'static str]> {
+    GOVERNED_PROVIDER_TOOLS
+        .iter()
+        .find(|(governed, _)| *governed == tool_type)
+        .map(|(_, tools)| *tools)
+}
+
 /// Whether `tool_type` is served through the provider bridge.
 #[must_use]
 pub fn is_provider_toolkit_type(tool_type: &str) -> bool {
@@ -98,10 +132,15 @@ pub(crate) enum ProviderListingFailure {
     Unavailable,
     /// The listing is not usable (a schema that is not an object).
     Invalid,
+    /// A governed run (#4015) and no tool of the toolkit on the governed
+    /// allowlist.
+    NotGoverned,
 }
 
 /// The admitted toolset of one provider toolkit: its listed tools, narrowed
-/// to the stored selection, behind the run's tool admission policy.
+/// to the stored selection and, when `allowed` is set, to a governed run's
+/// allowlist (#4015), behind the run's tool admission policy. A governed
+/// toolkit left with no tool is [`ProviderListingFailure::NotGoverned`].
 pub(crate) async fn build_provider_toolset(
     host: &ProviderToolHost,
     toolkit_name: &str,
@@ -109,6 +148,7 @@ pub(crate) async fn build_provider_toolset(
     toolkit_id: u64,
     settings: &Map<String, Value>,
     policy: &Arc<ToolAdmissionPolicy>,
+    allowed: Option<&[&str]>,
 ) -> Result<adk_tool::BasicToolset, ProviderListingFailure> {
     let toolkit_id = toolkit_id.to_string();
     let listing = host
@@ -130,7 +170,16 @@ pub(crate) async fn build_provider_toolset(
     if listing.toolkit_type != toolkit_type {
         return Err(ProviderListingFailure::Invalid);
     }
-    let tools = provider_tools(host, &toolkit_id, &listing, &selected_tools(settings))?;
+    let tools = provider_tools(
+        host,
+        &toolkit_id,
+        &listing,
+        &selected_tools(settings),
+        allowed,
+    )?;
+    if allowed.is_some() && tools.is_empty() {
+        return Err(ProviderListingFailure::NotGoverned);
+    }
     admit_materialized_toolset(toolkit_name, toolkit_type, policy, tools)
         .map_err(|_| ProviderListingFailure::Invalid)
 }
@@ -155,6 +204,7 @@ fn provider_tools(
     toolkit_id: &str,
     listing: &ProviderToolListing,
     selected: &[String],
+    allowed: Option<&[&str]>,
 ) -> Result<Vec<Arc<dyn Tool>>, ProviderListingFailure> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::with_capacity(listing.tools.len());
     // The run's frozen selection narrows the listing, which elitea-main has
@@ -164,6 +214,9 @@ fn provider_tools(
     // edit made while the run is in flight, which the platform then refuses.
     for tool in &listing.tools {
         if !selected.is_empty() && !selected.contains(&tool.name) {
+            continue;
+        }
+        if allowed.is_some_and(|allowed| !allowed.contains(&tool.name.as_str())) {
             continue;
         }
         let schema: Value = serde_json::from_slice(&tool.input_schema)

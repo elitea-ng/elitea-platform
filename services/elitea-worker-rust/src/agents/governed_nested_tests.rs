@@ -807,7 +807,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     ))
     .await;
     assert_eq!(lent.configured.len(), 1);
-    assert!(lent.left_out.is_empty());
+    assert_eq!(lent.left_out.len(), 0);
     let context: Arc<dyn ToolContext> =
         Arc::new(SimpleToolContext::new("nested").with_function_call_id("call-wiki"));
     let readonly: Arc<dyn ReadonlyContext> = context.clone();
@@ -834,6 +834,6 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
         None,
     ))
     .await;
-    assert!(unlent.configured.is_empty());
+    assert_eq!(unlent.configured.len(), 0);
     assert_eq!(unlent.left_out.len(), 1);
 }

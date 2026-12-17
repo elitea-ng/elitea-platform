@@ -734,10 +734,12 @@ async fn a_file_cut_at_its_size_limit_does_not_claim_its_length() {
     );
 }
 
-/// #4008: `read_file` and `search_code` called directly as `inventory_search`
-/// tools answer with Ask's reader over the call's sources, in the untrusted
-/// envelope, and remove the checkout when the call's reader drops. Any other
-/// tool is not a direct file read.
+/// #4008: `read_file`, `search_code` and `get_entity_content` called directly
+/// as `inventory_search` tools answer with Ask's reader over the call's
+/// sources, in the untrusted envelope, and remove the checkout when the call's
+/// reader drops. Any other tool is not a direct file read. Before,
+/// `get_entity_content` was not a direct file read: it answered the location
+/// only.
 #[tokio::test]
 async fn the_direct_read_tools_answer_with_asks_reader_and_leave_no_checkout() {
     use elitea_inventory_engine::investigate::direct_file_call;
@@ -777,8 +779,19 @@ async fn the_direct_read_tools_answer_with_asks_reader_and_leave_no_checkout() {
     .await
     .expect("read_file is a direct file tool");
     assert!(message(hidden).contains("not available to you"));
+    let content = direct_file_call(
+        Some(&reader),
+        &view,
+        "get_entity_content",
+        &arguments(json!({"entity_name": "issue_refund"})),
+    )
+    .await
+    .expect("get_entity_content is a direct file tool")
+    .expect("the cited span is read");
+    assert!(content.contains("Location: src/refund.py:3-5"), "{content}");
+    assert!(content.contains("     3\tline 3 of refund"), "{content}");
     assert!(
-        direct_file_call(Some(&reader), &view, "get_entity_content", &Map::new())
+        direct_file_call(Some(&reader), &view, "get_entity_details", &Map::new())
             .await
             .is_none()
     );

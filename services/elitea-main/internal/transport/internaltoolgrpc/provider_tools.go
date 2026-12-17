@@ -39,6 +39,9 @@ import (
 	"google.golang.org/grpc/status"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/platformcall"
 )
 
@@ -61,6 +64,80 @@ type ProviderFacade struct {
 	// toolkit selects. `wiki_query` keeps delete_wiki out this way. A type
 	// not named here offers every tool its catalogue entry offers.
 	AgentTools map[string][]string
+}
+
+// GovernedRefusalCode is ADR-0039's named refusal, which a governed run's
+// call of a tool off the governed allowlist answers with (the code the
+// worker's left-out toolkit notice carries for the same case).
+const GovernedRefusalCode = "toolkit_not_governable"
+
+// governedProviderTools is the governed allowlist (#4015, ADR-0039 A1.6):
+// the only provider tools a governed run's token may list or call. Each
+// reads derived, pre-indexed, project-scoped data the toolkit owner
+// authorised at index time, resolves no credential and calls no model.
+// Everything else (ask, deep_research, investigate, read_file, Inventory's
+// search_code and get_entity_content, read_source, every wiki_query tool, a
+// tool added later) is refused on a governed run.
+var governedProviderTools = map[string][]string{
+	"inventory_search": {
+		"search_knowledge_graph", "get_entity_details", "get_related_entities", "query_graph", "list_entity_types",
+	},
+	"wikis_query": {"search_wiki", "read_wiki_page", "search_code"},
+}
+
+// GovernedProviderTools is a copy of the governed allowlist, by type.
+func GovernedProviderTools() map[string][]string {
+	copied := make(map[string][]string, len(governedProviderTools))
+	for toolkitType, tools := range governedProviderTools {
+		copied[toolkitType] = slices.Clone(tools)
+	}
+	return copied
+}
+
+// WithGovernedProviderHandler attaches the handler the bridge serves a
+// governed run's calls on: the toolkit row and type catalogue reads and the
+// provider facades, each admitting the run token for AudienceProviderTools
+// in the token's own project. It is not the public handler, which refuses
+// that token on every route.
+func (s *Server) WithGovernedProviderHandler(handler http.Handler) *Server {
+	s.governedProviders = handler
+	return s
+}
+
+// providerHandlerKey carries the handler one provider RPC serves its
+// in-process requests on.
+type providerHandlerKey struct{}
+
+// governedCall reports whether the call's bearer is a governed run's token.
+func governedCall(ctx context.Context) bool {
+	bearer, err := grpcauth.BearerToken(ctx)
+	return err == nil && runtoken.HasPrefix(bearer)
+}
+
+// withProviderHandler picks the handler for one provider RPC: the governed
+// one for a run token, the public one otherwise.
+func (s *Server) withProviderHandler(ctx context.Context) (context.Context, error) {
+	if !governedCall(ctx) {
+		return context.WithValue(ctx, providerHandlerKey{}, s.handler), nil
+	}
+	if s.governedProviders == nil {
+		return nil, status.Error(codes.PermissionDenied, GovernedRefusalCode+": this deployment serves no provider tool to a governed run")
+	}
+	return context.WithValue(ctx, providerHandlerKey{}, s.governedProviders), nil
+}
+
+// providerHandler is the handler withProviderHandler chose; the public one
+// when none was chosen.
+func (s *Server) providerHandler(ctx context.Context) http.Handler {
+	if handler, ok := ctx.Value(providerHandlerKey{}).(http.Handler); ok && handler != nil {
+		return handler
+	}
+	return s.handler
+}
+
+// governedMay reports whether a governed run may run tool of toolkitType.
+func governedMay(toolkitType, tool string) bool {
+	return slices.Contains(governedProviderTools[toolkitType], tool)
 }
 
 // agentMay reports whether the facade lets agents run tool of toolkitType.
@@ -179,6 +256,17 @@ func (s *Server) readProviderToolkit(ctx context.Context, projectID int64, toolk
 	return toolkit, facade, nil
 }
 
+// serveProvider is serve on the handler the RPC chose (providerHandler).
+func (s *Server) serveProvider(ctx context.Context, writer http.ResponseWriter, request *http.Request) error {
+	if aborted := platformcall.Serve(s.providerHandler(ctx), writer, request, s.logger); aborted {
+		if err := platformcall.ContextStatus(ctx); err != nil {
+			return err
+		}
+		return status.Error(codes.Unavailable, "the tool call broke")
+	}
+	return platformcall.ContextStatus(ctx)
+}
+
 // get serves one in-process GET and answers its body, or the refusal.
 func (s *Server) get(ctx context.Context, path, what string) ([]byte, error) {
 	request, err := platformcall.NewRequest(ctx, http.MethodGet, path, nil, nil)
@@ -187,7 +275,7 @@ func (s *Server) get(ctx context.Context, path, what string) ([]byte, error) {
 	}
 	request.Header.Set("Accept", "application/json")
 	writer := platformcall.NewBuffer(maxAnswerBytes)
-	if err := s.serve(ctx, writer, request); err != nil {
+	if err := s.serveProvider(ctx, writer, request); err != nil {
 		return nil, err
 	}
 	if !platformcall.Success(writer.Status()) {
@@ -204,6 +292,11 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
 		return nil, err
 	}
+	ctx, err := s.withProviderHandler(ctx)
+	if err != nil {
+		return nil, err
+	}
+	governed := governedCall(ctx)
 	toolkit, facade, err := s.readProviderToolkit(ctx, request.GetProjectId(), request.GetToolkitId())
 	if err != nil {
 		return nil, err
@@ -215,7 +308,8 @@ func (s *Server) ListProviderTools(ctx context.Context, request *runtimev1.Provi
 	tools := make([]*runtimev1.ProviderToolV1, 0, len(selection.Items.Enum))
 	for _, name := range selection.Items.Enum {
 		schema, ok := selection.ArgsSchemas[name]
-		if !ok || !toolkit.selected(name) || !facade.agentMay(toolkit.Type, name) {
+		if !ok || !toolkit.selected(name) || !facade.agentMay(toolkit.Type, name) ||
+			(governed && !governedMay(toolkit.Type, name)) {
 			continue
 		}
 		var described struct {
@@ -276,6 +370,10 @@ func (s *Server) InvokeProviderTool(request *runtimev1.ProviderToolInvokeRequest
 	sender := newSender(func(stage string) error {
 		return stream.Send(&runtimev1.ProviderToolInvokeFrameV1{Frame: &runtimev1.ProviderToolInvokeFrameV1_Progress{Progress: &runtimev1.InternalToolProgressV1{Stage: stage}}})
 	})
+	ctx, err := s.withProviderHandler(ctx)
+	if err != nil {
+		return err
+	}
 	result, err := s.runProviderTool(ctx, sender, request, false)
 	if err != nil {
 		return err
@@ -314,6 +412,13 @@ func (s *Server) IsProviderToolkitType(toolkitType string) bool {
 // refusal is a gRPC status naming why.
 func (s *Server) CallProviderTool(ctx context.Context, bearer string, call ProviderToolCall) (*runtimev1.ProviderToolResultV1, error) {
 	if bearer == "" {
+		// The route admits token callers only, so a call with no bearer to
+		// run as is a credential the edge read and this path cannot use:
+		// refused with the authentication signal the edge's own malformed
+		// authorization raises.
+		accesssignal.Emit(ctx, accesssignal.Refusal{
+			Kind: accesssignal.KindAuthnFailed, Reason: "authorization_header_malformed", Plane: "bearer_token",
+		})
 		return nil, status.Error(codes.Unauthenticated, "the call carries no bearer")
 	}
 	ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("authorization", "Bearer "+bearer))
@@ -352,6 +457,10 @@ func (s *Server) runProviderTool(ctx context.Context, sender *sender, request *r
 	}
 	if !facade.agentMay(toolkit.Type, tool) {
 		return nil, status.Error(codes.PermissionDenied, "the tool is not one agents may run on this toolkit")
+	}
+	if governedCall(ctx) && !governedMay(toolkit.Type, tool) {
+		return nil, status.Error(codes.PermissionDenied, GovernedRefusalCode+
+			": a run governed by the enterprise credential profile may call only the provider's index reads, and this tool is not one")
 	}
 	if readOnlyOnly && !facade.readOnly(toolkit.Type, tool) {
 		return nil, ErrProviderToolNotReadOnly
@@ -421,7 +530,7 @@ func (s *Server) startProviderInvocation(ctx context.Context, route providerRout
 		return "", err
 	}
 	writer := platformcall.NewBuffer(maxAnswerBytes)
-	if err := s.serve(ctx, writer, request); err != nil {
+	if err := s.serveProvider(ctx, writer, request); err != nil {
 		return "", err
 	}
 	if !platformcall.Success(writer.Status()) {
@@ -491,7 +600,7 @@ func (s *Server) cancelProviderInvocation(ctx context.Context, route providerRou
 		return
 	}
 	writer := platformcall.NewBuffer(maxRefusalBytes)
-	if aborted := platformcall.Serve(s.handler, writer, request, s.logger); aborted || !platformcall.Success(writer.Status()) {
+	if aborted := platformcall.Serve(s.providerHandler(ctx), writer, request, s.logger); aborted || !platformcall.Success(writer.Status()) {
 		s.logger.WarnContext(cancelCtx, "internaltoolgrpc: the provider invocation could not be cancelled",
 			"status", writer.Status(), "family", route.family, "tool", route.tool,
 			"request_id", route.requestID, "invocation_id", invocation)
