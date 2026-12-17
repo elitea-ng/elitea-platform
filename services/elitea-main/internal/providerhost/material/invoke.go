@@ -5,6 +5,7 @@ package material
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -93,7 +94,9 @@ type Invocation struct {
 	// request because it carries the toolkit and tool names.
 	Path   func(*http.Request) string
 	Minter Minter
-	// Status maps a rewrite failure to a status a caller can act on.
+	// Status maps a rewrite failure to a status a caller can act on. A
+	// refusal every facade shares (ErrModelNotAvailable) is mapped here, in
+	// Status, before this hook is asked.
 	Status func(error) (int, string)
 	Logger *slog.Logger
 	// RewriteFor, when set, CHOOSES the rewrite from the toolkit and tool
@@ -190,7 +193,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 	rewritten, grant, err := rewrite(rewriteCtx, body, projectID, userID)
 	if err != nil {
 		Revoke(r.Context(), in.Minter, logger, userID, grant.UUID)
-		status, message := in.Status(err)
+		status, message := Status(err, in.Status)
 		logger.Warn(in.Provider+" invoke rejected",
 			"project", projectID, "status", status, "error", err)
 		WriteError(w, status, message)
@@ -382,4 +385,18 @@ func quoteJSON(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// Status maps a rewrite failure to a status: the refusals every facade shares
+// first, then the facade's own mapping.
+//
+// A tool-level llm_model outside the project's catalogue (#3970) is the
+// caller's input and the caller's fix, so 400 with the reason, whichever
+// facade settled it.
+func Status(err error, own func(error) (int, string)) (int, string) {
+	if errors.Is(err, ErrModelNotAvailable) {
+		return http.StatusBadRequest,
+			"Model not available: the chosen llm_model is not in this project's model catalogue."
+	}
+	return own(err)
 }

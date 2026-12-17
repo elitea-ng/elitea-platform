@@ -12,6 +12,7 @@ package material
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -61,6 +62,38 @@ func (m reasoningMinter) ModelReasoning(ctx context.Context, projectID int64, mo
 	return m.reasoning.ModelReasoning(ctx, projectID, model)
 }
 
+// ModelAvailable answers from the carried reader when it can; a reader that
+// cannot check the catalogue is an error, never an admission.
+func (m reasoningMinter) ModelAvailable(ctx context.Context, projectID int64, model string) (bool, error) {
+	available, ok := m.reasoning.(ModelAvailability)
+	if !ok {
+		return false, errNoCatalogue
+	}
+	return available.ModelAvailable(ctx, projectID, model)
+}
+
+// ModelAvailability answers whether a model is in a project's LLM catalogue
+// (its own rows and the shared ones): the resolution the chat and predict
+// paths apply (configurationapp.FindModelCatalogItem). Settle checks a
+// model a client chose per call with it (#3970).
+type ModelAvailability interface {
+	ModelAvailable(ctx context.Context, projectID int64, model string) (bool, error)
+}
+
+// errNoCatalogue is a deployment that wired no catalogue reader: a model
+// the client chose cannot be checked, so it is not used.
+var errNoCatalogue = errors.New("this deployment cannot check the model catalogue")
+
+// availabilityFor is the catalogue a rewrite checks a chosen model in: its
+// own reader's, else the one its minter carries.
+func availabilityFor(own ModelReasoning, minter Minter) ModelAvailability {
+	if available, ok := own.(ModelAvailability); ok {
+		return available
+	}
+	available, _ := minter.(ModelAvailability)
+	return available
+}
+
 // reasoningFor is the reader a rewrite settles with: its own, else the one
 // its minter carries.
 func reasoningFor(own ModelReasoning, minter Minter) ModelReasoning {
@@ -78,20 +111,35 @@ type CatalogueReasoning struct {
 	PublicProjectID int32
 }
 
-// ModelReasoning implements ModelReasoning.
-func (c CatalogueReasoning) ModelReasoning(ctx context.Context, projectID int64, model string) (Reasoning, error) {
+// item is the catalogue row a model name resolves to for the project, or
+// nil when the catalogue has none of that name.
+func (c CatalogueReasoning) item(ctx context.Context, projectID int64, model string) (*configurationapp.CurrentModelCatalogItem, error) {
 	project, ok := NarrowRowID(projectID)
 	if !ok {
-		return Reasoning{}, fmt.Errorf("project %s is out of range", strconv.FormatInt(projectID, 10))
+		return nil, fmt.Errorf("project %s is out of range", strconv.FormatInt(projectID, 10))
 	}
 	catalog, err := c.Models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section: configurationapp.CurrentModelSectionLLM, ProjectID: project,
 		PublicProjectID: c.PublicProjectID, IncludeShared: true,
 	})
 	if err != nil {
+		return nil, err
+	}
+	return configurationapp.FindModelCatalogItem(catalog.Items, model, project), nil
+}
+
+// ModelAvailable implements ModelAvailability.
+func (c CatalogueReasoning) ModelAvailable(ctx context.Context, projectID int64, model string) (bool, error) {
+	item, err := c.item(ctx, projectID, model)
+	return item != nil, err
+}
+
+// ModelReasoning implements ModelReasoning.
+func (c CatalogueReasoning) ModelReasoning(ctx context.Context, projectID int64, model string) (Reasoning, error) {
+	item, err := c.item(ctx, projectID, model)
+	if err != nil {
 		return Reasoning{}, err
 	}
-	item := configurationapp.FindModelCatalogItem(catalog.Items, model, project)
 	if item == nil {
 		return Reasoning{}, nil
 	}

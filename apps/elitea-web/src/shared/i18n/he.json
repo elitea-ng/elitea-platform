@@ -5145,5 +5145,22 @@
   "deepwiki.tree.overview": "סקירה",
   "deepwiki.version.button": "גרסה",
   "deepwiki.version.label": "גרסה: {{version}}",
-  "deepwiki.version.latest": "{{label}} (האחרונה)"
+  "deepwiki.version.latest": "{{label}} (האחרונה)",
+  "deepwiki.citation.open": "פתיחת {{source}} במארח הקוד",
+  "deepwiki.diagram.label": "תרשים",
+  "deepwiki.editor.edited": "נערך {{when}}",
+  "deepwiki.page.failedToGenerate": "יצירת הדף נכשלה.",
+  "deepwiki.sources.title": "קובצי מקור רלוונטיים ({{count}})",
+  "deepwiki.toc.title": "בדף זה",
+  "shared.ui.diagramViewport.exitFullscreen": "יציאה ממסך מלא",
+  "shared.ui.diagramViewport.fit": "התאמה (0)",
+  "shared.ui.diagramViewport.fullscreen": "מסך מלא (F)",
+  "shared.ui.diagramViewport.label": "תרשים",
+  "shared.ui.diagramViewport.roleDescription": "תרשים עם זום",
+  "shared.ui.diagramViewport.toolbar": "פקדי התרשים",
+  "shared.ui.diagramViewport.zoomIn": "הגדלה (+)",
+  "shared.ui.diagramViewport.zoomOut": "הקטנה (−)",
+  "shared.ui.markdown.copyHeadingLink": "העתקת קישור לסעיף זה",
+  "shared.ui.markdown.linkCopied": "הקישור הועתק",
+  "deepwiki.page.empty": "הדף הזה ריק."
 }

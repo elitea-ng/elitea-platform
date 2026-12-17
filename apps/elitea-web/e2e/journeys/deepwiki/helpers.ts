@@ -26,6 +26,10 @@ export const SEEDED = {
     pageHeading: 'Router',
     brokenPage: 'wiki_pages/architecture/request-flow.md',
     brokenPageId: 'architecture/request-flow',
+    /** Every citation form, a `# From:` code block and a diagram that parses (issues 3986, 3987). */
+    citedPageId: 'architecture/components',
+    /** The manifest's `commit_hash`: every code link is pinned to it. */
+    commit: '0123456789abcdef0123456789abcdef01234567',
   },
   mutable: {
     toolkitId: '9002',

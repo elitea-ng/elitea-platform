@@ -16,12 +16,13 @@ import { waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { manifestPages, type WikiManifest } from '@/entities/wiki';
+import type { WikiManifest } from '@/entities/wiki';
 import { getListObjectsResponseMock } from '@/shared/api/generated/artifacts/artifacts.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
 import { renderHookWithProviders } from '../__tests__/testUtils';
+import { manifestPages } from '../lib/manifestPages';
 import { useWikiList } from './useWikiList';
 
 const PROJECT = '1';

@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,11 @@ afterEach(() => {
 import { WikiPageReader } from './WikiPageReader';
 
 const PROJECT = '7';
+/** The open wiki: GitHub, pinned to a commit, so chips link. */
+const CONTEXT = {
+  wiki: { repository: 'acme/svc', provider_type: 'github', commit_hash: 'abc1234def' },
+  linkFor: (slug: string) => `https://elitea.test/deepwiki/1?page=overview#${slug}`,
+} as const;
 const KEY = 'acme--svc--main/wiki_pages/overview/getting-started.md';
 const BROKEN = 'graph TD\n  A -->';
 const FIXED = 'graph TD\n  A --> B';
@@ -83,7 +88,7 @@ async function appendedText(append: AppendSpy, call: number): Promise<string> {
 
 /** Renders the page and waits for mermaid to reject the broken block, which is what surfaces the quick fix. */
 async function renderBrokenPage(): Promise<ReturnType<typeof show>> {
-  const view = show(<WikiPageReader projectId={PROJECT} pageKey={KEY} markdown={PAGE} />);
+  const view = show(<WikiPageReader {...CONTEXT} projectId={PROJECT} pageKey={KEY} markdown={PAGE} />);
   await waitFor(() => expect(screen.getByTestId('canvas-mermaid-quick-fix')).toBeInTheDocument(), {
     timeout: MERMAID_TIMEOUT,
   });
@@ -93,9 +98,9 @@ async function renderBrokenPage(): Promise<ReturnType<typeof show>> {
 describe('WikiPageReader', () => {
   it('follows the page when it is re-read underneath — an editor save must show without a reload', () => {
     installQuickFix();
-    const view = show(<WikiPageReader projectId={PROJECT} pageKey={KEY} markdown="# Before" />);
+    const view = show(<WikiPageReader {...CONTEXT} projectId={PROJECT} pageKey={KEY} markdown="# Before" />);
     expect(screen.getByText('Before')).toBeInTheDocument();
-    view.rerender(<WikiPageReader projectId={PROJECT} pageKey={KEY} markdown="# After the save" />);
+    view.rerender(<WikiPageReader {...CONTEXT} projectId={PROJECT} pageKey={KEY} markdown="# After the save" />);
     expect(screen.getByText('After the save')).toBeInTheDocument();
     expect(screen.queryByText('Before')).toBeNull();
   });
@@ -110,7 +115,18 @@ describe('WikiPageReader', () => {
     expect(screen.getByText('Intro text.')).toBeInTheDocument();
     expect(screen.getByText('After text.')).toBeInTheDocument();
     expect(screen.getAllByTestId('wiki-mermaid-block')).toHaveLength(1);
+    // Issue 3987: the diagram sits in a zoomable viewport; the quick fix stays beside it.
+    const block = screen.getByTestId('wiki-mermaid-block');
+    expect(within(block).getByTestId('wiki-diagram')).toBeInTheDocument();
+    expect(within(block).getByRole('button', { name: /zoom in/i })).toBeInTheDocument();
+    expect(within(block).getByTestId('canvas-mermaid-quick-fix')).toBeInTheDocument();
   }, MERMAID_TIMEOUT + 5000);
+
+  it('says a page with no text is empty, without calling it a failure', () => {
+    show(<WikiPageReader {...CONTEXT} projectId={PROJECT} pageKey={KEY} markdown={'  \n'} />);
+    expect(screen.getByTestId('wiki-page-empty')).toHaveTextContent('This page is empty.');
+    expect(screen.queryByTestId('wiki-page-failed')).toBeNull();
+  });
 
   it('shows the proposed fix as a diff and discards it without saving', async () => {
     installQuickFix();
@@ -155,7 +171,7 @@ describe('WikiPageReader', () => {
 
     // The parent refetches the page after the save and hands the reader the
     // text it just wrote: the echo of its own save must not take the undo away.
-    view.rerender(<WikiPageReader projectId={PROJECT} pageKey={KEY} markdown={saved} />);
+    view.rerender(<WikiPageReader {...CONTEXT} projectId={PROJECT} pageKey={KEY} markdown={saved} />);
     expect(screen.getByTestId('wiki-fix-undo')).toBeInTheDocument();
 
     await user.click(screen.getByTestId('wiki-fix-undo'));

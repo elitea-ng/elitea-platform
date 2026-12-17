@@ -23,10 +23,12 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import { useQuery } from '@tanstack/react-query';
 
-import { fetchWikiPage, manifestPages, wikiPageObjectKey, type WikiManifest } from '@/entities/wiki';
+import { fetchWikiPage, wikiPageObjectKey, type WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
 import { Markdown } from '@/shared/ui/Markdown';
+
+import { manifestPages } from '../lib/manifestPages';
 
 export interface WikiPageViewProps {
   readonly projectId: string | number;

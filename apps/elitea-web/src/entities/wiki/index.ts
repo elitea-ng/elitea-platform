@@ -22,11 +22,13 @@ export { getArtifactSource, readArtifactSource } from './lib/artifactSource';
 export { wikiPageObjectKey } from './lib/pageKey';
 // Added with real versions (#3985): a manifest lists keys (v2) or page
 // descriptions (v3), and every reader goes through one normaliser.
-export { manifestPages } from './lib/manifestPages';
 export { chatPinsFor } from './lib/chatPins';
 // Added with the workspace layout (issue 3984): the page tree's titles, and
 // the heading slugs deep links scroll to.
 export { parseWikiDocument } from './lib/wikiDocument';
+// Added with the reader (issue 3986): a citation chip opens the cited lines on
+// the code host, at the wiki's commit.
+export { buildSourceLink } from './lib/sourceLink';
 export {
   fetchWikiManifest,
   fetchWikiPage,

@@ -4,11 +4,12 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { manifestPages, type WikiManifest } from '@/entities/wiki';
+import type { WikiManifest } from '@/entities/wiki';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
+import { manifestPages } from '../lib/manifestPages';
 import { WikiPageView } from './WikiPageView';
 
 const BASE = 'http://elitea.test/api/v2';

@@ -39,6 +39,12 @@
 // import_graph (run.ResolveGraphDocument), because the host holds the
 // artifact transport.
 //
+// Within legacy-v2, #3970 adds one tool, `get_subgraph` (the graph canvas's
+// bounded neighbourhood), and optional arguments: `history` and `llm_model` on
+// investigate, `offset` and `sort` on search_graph and the three list tools,
+// `max_nodes` on get_entities_by_ids. The tool arguments are a passthrough,
+// so none of it touches the platform API contract.
+//
 // The ENGINE reaches this host as a sidecar (services/elitea-inventory-engine) over a
 // Unix socket; internal/apps/inventory/run is the runner in front of it. A host
 // with no socket configured runs the unavailable runner (the default), so
@@ -113,7 +119,7 @@ var Toolkits = spi.Toolkits{
 				"query_graph", "get_cross_source_relations", "get_stats", "list_entities_by_type",
 				"list_entities_by_layer", "list_entities_by_source", "list_presets", "get_preset_info",
 				"get_cache_stats", "cleanup_cache", "get_ingestion_status", "get_sources_status",
-				"get_entities_by_ids", "get_entity_neighbors", "normalize_types", "rebuild_indices",
+				"get_entities_by_ids", "get_entity_neighbors", "get_subgraph", "normalize_types", "rebuild_indices",
 				"smart_normalize_types", "import_graph", "export_graph", "get_type_stats", "link_toolkits_to_tools",
 				"connect_orphan_nodes", "validate_relationships",
 			},

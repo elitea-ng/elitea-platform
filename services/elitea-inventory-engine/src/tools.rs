@@ -4,14 +4,15 @@
 //! `tests/fixtures/PROVENANCE.md`): the `inventory` family (ingestion, graph
 //! management, retrieval, presets, cache, status, maintenance, and — since
 //! descriptor revision `legacy-v2` — graph transfer) and the
-//! `inventory_search` family the agent surfaces call. The five tools the descriptor advertises and no
+//! `inventory_search` family the agent surfaces call; `get_subgraph` (the
+//! canvas's bounded neighbourhood, #3970) is this engine's own. The five tools the descriptor advertises and no
 //! implementation ever served (`delta_update` and four never-routed ones) are
 //! not here: the Go host refuses them before the socket (`DeferredTools` in
 //! `internal/apps/inventory/run`). `tests/descriptor.rs` holds this table to
 //! the descriptor the host serves.
 
 /// The `inventory` family.
-pub const INVENTORY_TOOLS: [&str; 29] = [
+pub const INVENTORY_TOOLS: [&str; 30] = [
     "run_ingestion",
     "remove_source_entities",
     "list_ingested_sources",
@@ -36,6 +37,7 @@ pub const INVENTORY_TOOLS: [&str; 29] = [
     "get_sources_status",
     "get_entities_by_ids",
     "get_entity_neighbors",
+    "get_subgraph",
     "normalize_types",
     "rebuild_indices",
     "smart_normalize_types",

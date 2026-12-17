@@ -87,6 +87,55 @@ func TestRemoveSourceEntitiesReadsTheDeclaredToolkitID(t *testing.T) {
 	}
 }
 
+// #3970's arguments are declared where the engine reads them, and the
+// fixture answers get_subgraph by the descriptor's own seed argument: a
+// canvas that follows the descriptor gets the seed's neighbourhood, capped.
+func TestTheAskAndCanvasArgumentsAreDeclared(t *testing.T) {
+	declared := declaredArguments(t)
+	for tool, arguments := range map[string][]string{
+		"investigate":             {"question", "history", "llm_model"},
+		"search_graph":            {"offset", "sort"},
+		"list_entities_by_type":   {"offset", "sort", "limit"},
+		"list_entities_by_layer":  {"offset", "sort", "limit"},
+		"list_entities_by_source": {"offset", "sort", "limit"},
+		"get_entities_by_ids":     {"entity_ids", "max_nodes"},
+		"get_subgraph":            {"seeds", "query", "depth", "max_nodes", "relation_types"},
+	} {
+		for _, argument := range arguments {
+			if !declared[tool][argument] {
+				t.Errorf("the descriptor does not declare %q for %s; it declares %s",
+					argument, tool, keysOf(declared[tool]))
+			}
+		}
+	}
+
+	h := fixtureHarness(t)
+	body, err := h.invoke("inventory", "inventory", "get_subgraph",
+		read(map[string]any{"seeds": []any{"code:place-order"}, "max_nodes": 2, "output_format": "json"}))
+	if err != nil {
+		t.Fatalf("get_subgraph: %v", err)
+	}
+	answer := document(t, body)
+	nodes, _ := answer["nodes"].([]any)
+	if len(nodes) != 2 || answer["truncated"] != true {
+		t.Fatalf("get_subgraph did not answer the capped neighbourhood of the seed: %v", answer)
+	}
+
+	// The fixture's Ask answers the engine's report: #3976's citations, and
+	// #3970's entity ids and wall time.
+	body, err = h.invoke("inventory_search", "inventory_search", "investigate",
+		read(map[string]any{"question": "checkout", "output_format": "json"}))
+	if err != nil {
+		t.Fatalf("investigate: %v", err)
+	}
+	report := document(t, body)
+	entities, _ := report["entities"].([]any)
+	citations, _ := report["citations"].([]any)
+	if len(entities) == 0 || len(citations) == 0 || report["duration_ms"] == nil {
+		t.Fatalf("investigate does not answer entities, citations and duration_ms: %v", report)
+	}
+}
+
 // run_FirstFixtureEntityID is the id of the first canned entity, which every
 // retrieval tool must be able to resolve.
 func run_FirstFixtureEntityID() string { return "code:checkout-service" }

@@ -38,7 +38,7 @@ export interface RepositoryMatchInfo {
  * the key under `key` — under `{wiki_id}/versions/{wiki_version_id}/`, so
  * each version reads its own page bodies.
  */
-export interface WikiManifestPage {
+interface WikiManifestPage {
   key: string;
   /** `index` is the README the engine writes first. */
   kind?: 'index' | 'page';
@@ -68,7 +68,7 @@ export interface WikiManifest {
   branch?: string;
   /**
    * Object keys (`schema_version` 2) or page descriptions (3, issue 3985):
-   * `manifestPages` and the page tree (`buildWikiTree`) read both.
+   * `features/wiki-browser`'s `manifestPages` and page tree (`buildWikiTree`) read both.
    */
   pages?: (string | WikiManifestPage)[];
   provider_type?: string;

@@ -11,7 +11,10 @@
  * entries.) An entry this reader cannot use (no key) is dropped rather
  * than shown as a page that cannot load.
  */
-import type { WikiManifest, WikiManifestPage } from '../model/types';
+import type { WikiManifest } from '@/entities/wiki';
+
+/** A version-3 page description: the manifest's `pages` entries that are not bare keys. */
+type WikiManifestPage = Exclude<NonNullable<WikiManifest['pages']>[number], string>;
 
 /** One page of a wiki version, whichever schema listed it. */
 interface WikiPageEntry {

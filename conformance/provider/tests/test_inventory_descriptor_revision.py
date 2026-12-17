@@ -36,12 +36,13 @@ def test_the_generator_agrees_with_both_committed_copies() -> None:
 
 def test_v2_declares_the_graph_transfer_tools_on_the_inventory_family_only() -> None:
     v1, v2 = _tools("legacy-v1"), _tools("legacy-v2")
+    before = [tool["name"] for tool in v1["inventory"]]
+    after = before.index("get_entity_neighbors") + 1
+    before = before[:after] + ["get_subgraph"] + before[after:]
     names = [tool["name"] for tool in v2["inventory"]]
-    assert names == [tool["name"] for tool in v1["inventory"]][: names.index("import_graph")] + [
-        "import_graph",
-        "export_graph",
-    ] + [tool["name"] for tool in v1["inventory"]][names.index("import_graph") :]
-    assert v2["inventory_search"] == v1["inventory_search"]
+    at = names.index("import_graph")
+    assert names == before[:at] + ["import_graph", "export_graph"] + before[at:]
+    assert [t["name"] for t in v2["inventory_search"]] == [t["name"] for t in v1["inventory_search"]]
     schema = {tool["name"]: tool["args_schema"] for tool in v2["inventory"]}
     assert schema["import_graph"]["artifact_name"]["default"] == "graph.json"
     assert schema["import_graph"]["replace_ingestion_state"]["default"] is False
@@ -60,3 +61,39 @@ def test_run_ingestion_declares_the_estimate_and_the_confirmation() -> None:
     for added in ("estimate_only", "confirm"):
         assert schema.pop(added)["type"] == "Boolean"
     assert schema == before["args_schema"]
+
+
+#: The arguments #3970 adds to existing tools; nothing else of them changes.
+ADDED_ARGS = {
+    ("inventory", "search_graph"): ["offset", "sort"],
+    ("inventory", "list_entities_by_type"): ["offset", "sort"],
+    ("inventory", "list_entities_by_layer"): ["offset", "sort"],
+    ("inventory", "list_entities_by_source"): ["offset", "sort"],
+    ("inventory", "get_entities_by_ids"): ["max_nodes"],
+    ("inventory_search", "investigate"): ["history", "llm_model"],
+}
+
+
+def test_the_ask_and_canvas_arguments_are_declared_and_nothing_else_changes() -> None:
+    v1, v2 = _tools("legacy-v1"), _tools("legacy-v2")
+    for (family, name), added in ADDED_ARGS.items():
+        (before,) = [t for t in v1[family] if t["name"] == name]
+        (after,) = [t for t in v2[family] if t["name"] == name]
+        schema = dict(after["args_schema"])
+        assert list(schema)[-len(added) :] == added, name
+        for argument in added:
+            assert schema.pop(argument)["required"] is False, (name, argument)
+        assert schema == before["args_schema"], name
+        assert after["description"] == before["description"], name
+    history = next(t for t in v2["inventory_search"] if t["name"] == "investigate")["args_schema"]["history"]
+    assert history["type"] == "JSON" and history["default"] == []
+
+
+def test_get_subgraph_is_bounded_and_follows_get_entity_neighbors() -> None:
+    names = [tool["name"] for tool in _tools("legacy-v2")["inventory"]]
+    assert names[names.index("get_entity_neighbors") + 1] == "get_subgraph"
+    (tool,) = [t for t in _tools("legacy-v2")["inventory"] if t["name"] == "get_subgraph"]
+    schema = tool["args_schema"]
+    assert schema["max_nodes"]["default"] == 500
+    assert schema["depth"]["default"] == 1
+    assert not any(argument["required"] for argument in schema.values())
