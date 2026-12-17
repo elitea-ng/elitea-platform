@@ -91,6 +91,9 @@
     "previewDelegationGrant",
     "getSecuritySignal",
     "getProjectSecuritySignal",
-    "reportClientError"
+    "reportClientError",
+    "getToolkit",
+    "listObjects",
+    "downloadObject"
   ]
 }

@@ -1,4 +1,5 @@
 import { FRAME_TYPE, TOOL_CALL_TYPES } from '@elitea/client-core/stream';
+import { INVENTORY_SEARCH_TOOLKIT_TYPE, WIKI_QUERY_TOOLKIT_TYPE, inventoryCitationsOf, wikiToolkitIdOf } from '@elitea/client-core/wiki';
 
 import type { NodeEvent } from '@/features/chat/frames';
 
@@ -13,6 +14,8 @@ import type { NodeEvent } from '@/features/chat/frames';
 
 /** In-memory cap per step for inputs and for output (8 KiB of UTF-16 text). */
 export const MAX_TOOL_TEXT = 8 * 1024;
+/** The most text of a provider tool's chunked output kept for `providerFields` (1 MiB of UTF-16). */
+export const MAX_PROVIDER_TEXT = 1024 * 1024;
 /** At most this many output chunks are taken per tool call (a larger declared total is shown as partial). */
 export const MAX_TOOL_CHUNKS = 4096;
 /** Longest tool, toolkit or agent name kept. */
@@ -55,6 +58,21 @@ export interface ToolStep {
   /** The step was built from an end frame whose start was lost, or its chunks are incomplete. */
   partial: boolean;
   error: string | null;
+  /**
+   * The toolkit's type and id (`metadata.toolkit_type` / `toolkit_id`, or a provider tool's
+   * output wrapper), for the answer's source chips (#4016): a `wikis_query` call names the wiki,
+   * an `inventory_search` call the graph. Absent when the call named neither.
+   */
+  toolkitType?: string;
+  toolkitId?: string;
+  /** The Inventory entities an `inventory_search` output cites (read before the output is capped). */
+  citedEntities?: readonly string[];
+  /**
+   * A provider tool's (`wikis_query`, `inventory_search`) output chunks, uncapped up to
+   * `MAX_PROVIDER_TEXT`, read once at the call's end by `providerFields` and then dropped:
+   * `chunks` stops at `MAX_TOOL_TEXT`, which can cut the wrapper's `toolkit_id` and citations.
+   */
+  providerChunks?: Readonly<Record<number, string>>;
   /** Output chunks received so far (`agent_tool_output_chunk`), by index. */
   chunks: {
     total: number;
@@ -126,6 +144,31 @@ function emptyStep(id: string, name: string): ToolStep {
   };
 }
 
+/** A toolkit id as text (the worker writes a number; a provider wrapper a string). */
+export function toolkitIdText(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value);
+  return typeof value === 'string' && /^\d{1,15}$/.test(value) ? value : null;
+}
+
+/** The toolkit a call's metadata names (`toolkit_type`, `toolkit_id`), as spreadable step fields. */
+export function toolkitFields(meta: Record<string, unknown>): Pick<ToolStep, 'toolkitType' | 'toolkitId'> {
+  const type = asName(meta.toolkit_type);
+  const id = toolkitIdText(meta.toolkit_id);
+  return { ...(type === null ? {} : { toolkitType: type }), ...(id === null ? {} : { toolkitId: id }) };
+}
+
+/**
+ * What a provider tool's whole output says (#4016), read before the output is capped: the wiki
+ * a `wikis_query` call answered from, or the graph and entities an `inventory_search` call cited.
+ */
+export function providerFields(output: string | null): Pick<ToolStep, 'toolkitType' | 'toolkitId' | 'citedEntities'> {
+  if (output === null || output === '') return {};
+  const wiki = wikiToolkitIdOf([output]);
+  if (wiki !== null) return { toolkitType: WIKI_QUERY_TOOLKIT_TYPE, toolkitId: wiki };
+  const inventory = inventoryCitationsOf(output);
+  return inventory === null ? {} : { toolkitType: INVENTORY_SEARCH_TOOLKIT_TYPE, toolkitId: inventory.toolkitId, citedEntities: inventory.entities };
+}
+
 function toolMeta(rm: Record<string, unknown>) {
   const meta = asRecord(rm.metadata) ?? asRecord(asRecord(rm.tool_meta)?.metadata) ?? {};
   return {
@@ -133,6 +176,7 @@ function toolMeta(rm: Record<string, unknown>) {
     displayName: asName(meta.display_name),
     toolkit: asName(meta.toolkit_name),
     parentAgent: asName(meta.parent_agent_name),
+    ...toolkitFields(meta),
   };
 }
 
@@ -158,6 +202,31 @@ function assembled(chunks: ToolStep['chunks']): { text: string; complete: boolea
   return { text, complete };
 }
 
+const PROVIDER_TYPES: ReadonlySet<string> = new Set([WIKI_QUERY_TOOLKIT_TYPE, INVENTORY_SEARCH_TOOLKIT_TYPE]);
+
+/** A provider tool's chunk kept uncapped (up to `MAX_PROVIDER_TEXT`); any other step unchanged. */
+function withProviderChunk(step: ToolStep, index: number, slice: string): ToolStep {
+  if (step.toolkitType === undefined || !PROVIDER_TYPES.has(step.toolkitType)) return step;
+  const kept = step.providerChunks ?? {};
+  if (kept[index] !== undefined) return step;
+  const size = Object.values(kept).reduce((sum, text) => sum + text.length, 0);
+  if (size + slice.length > MAX_PROVIDER_TEXT) return step;
+  return { ...step, providerChunks: { ...kept, [index]: slice } };
+}
+
+/** The whole provider output from its kept chunks, or null when one is missing. */
+function providerText(step: ToolStep, total: number): string | null {
+  const kept = step.providerChunks;
+  if (kept === undefined) return null;
+  let text = '';
+  for (let i = 0; i < total; i++) {
+    const slice = kept[i];
+    if (slice === undefined) return null;
+    text += slice;
+  }
+  return text;
+}
+
 /** Folds one tool frame into the step list (keyed by `tool_run_id`). */
 export function reduceToolFrame(steps: readonly ToolStep[], node: NodeEvent): ToolStep[] {
   const rm = asRecord(node.response_metadata) ?? {};
@@ -178,10 +247,11 @@ export function reduceToolFrame(steps: readonly ToolStep[], node: NodeEvent): To
     // Bounded: once the cap is filled the rest is not recorded (the assembled
     // output is already over it and reads as truncated), and a repeated index
     // changes nothing.
-    if (chunks.kept > MAX_TOOL_TEXT || chunks.received[index] !== undefined) return [...steps];
+    const provider = withProviderChunk(existing, index, slice);
+    if (chunks.kept > MAX_TOOL_TEXT || chunks.received[index] !== undefined) return provider === existing ? [...steps] : upsert(steps, provider);
     const kept = slice.slice(0, MAX_TOOL_TEXT + 1);
     const received = { ...chunks.received, [index]: kept };
-    return upsert(steps, { ...existing, chunks: { total, received, kept: chunks.kept + kept.length } });
+    return upsert(steps, { ...provider, chunks: { total, received, kept: chunks.kept + kept.length } });
   }
 
   const id = asString(rm.tool_run_id) ?? asString(rm.run_id);
@@ -195,6 +265,8 @@ export function reduceToolFrame(steps: readonly ToolStep[], node: NodeEvent): To
     displayName: meta.displayName ?? step.displayName,
     toolkit: meta.toolkit ?? asName(rm.toolkit_name) ?? step.toolkit,
     parentAgent: meta.parentAgent ?? step.parentAgent,
+    ...(meta.toolkitType === undefined ? {} : { toolkitType: meta.toolkitType }),
+    ...(meta.toolkitId === undefined ? {} : { toolkitId: meta.toolkitId }),
     startedAt: step.startedAt ?? parseTime(rm.timestamp_start),
   };
   step = withInputs(step, rm.tool_inputs);
@@ -206,6 +278,7 @@ export function reduceToolFrame(steps: readonly ToolStep[], node: NodeEvent): To
       const declared = asRecord(rm.tool_output_chunks);
       const declaredTotal = asCount(declared?.total);
       let output = displayValue(rm.tool_output);
+      let whole = output;
       let partial = step.partial;
       if ((output === null || output === '') && declaredTotal !== null && declaredTotal > MAX_TOOL_CHUNKS) {
         output = '';
@@ -214,11 +287,14 @@ export function reduceToolFrame(steps: readonly ToolStep[], node: NodeEvent): To
         const chunks = step.chunks && step.chunks.total === declaredTotal ? step.chunks : { total: declaredTotal, received: {}, kept: 0 };
         const joined = assembled(chunks);
         output = joined?.text ?? '';
+        whole = providerText(step, declaredTotal) ?? output;
         partial = partial || !joined?.complete;
       }
       const capped = output === null ? null : capText(output);
+      const { providerChunks: _read, ...ended } = step;
       return upsert(steps, {
-        ...step,
+        ...ended,
+        ...providerFields(whole),
         status: 'done',
         endedAt: parseTime(rm.timestamp_finish),
         output: capped?.text ?? null,

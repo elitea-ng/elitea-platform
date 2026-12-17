@@ -113,6 +113,20 @@ The chat opens beside the page you are reading, from **Ask** in the header or fr
 - Open an earlier version of the wiki. Each generation keeps its own pages, so an older version shows the pages as they were generated then, and editing a page changes only the version you are reading. Versions generated before this change share one set of pages. DeepWiki keeps the five newest versions of each wiki and removes older ones when a new generation finishes. Deleting a wiki removes every version.
 - See which pages failed. A page that could not be generated says so, with the reason, instead of showing as empty.
 
+### DeepWiki on the mobile app
+
+The mobile app reads wikis; it does not generate, edit or chat with them. Open **Settings** › **Wikis** (shown on a workspace on client contract 1.65 or later, with a project selected):
+
+- **Wikis** lists the project's DeepWiki toolkits. Select one to open its wiki.
+- The wiki shows **Version**, every generation newest first by time and commit, with the newest marked **Latest**, and the page tree of the version you pick: **Overview** first, then each section's pages. A page that failed to generate says so.
+- A page shows its text. A code citation is a link to those lines on the code host at the wiki's commit, or the file and lines without a link when the commit is not known. A wiki page citation opens that page in the app, at the section it names. **Previous** and **Next** walk the tree.
+- Diagrams are drawn on the page, also offline: the app carries its own copy of the diagram library and fetches nothing to draw them. A diagram that does not draw shows its source with **View in the web app**.
+- A link to a page that the version you read does not have (the wiki was generated again without it) says **This page is not in this version**, with **Show all pages**.
+- A **Sources** chip on a chat answer that names a wiki page opens the page here, at its section.
+- **View in the web app** and an Inventory entity chip open the web app in the in-app browser, which does not share the app's sign-in: sign in there the first time.
+
+The app reads wikis online only and keeps no copy on the device.
+
 ## Inventory
 
 Inventory builds a knowledge graph of your codebase — components, dependencies, and ownership — so you can understand the code estate before planning a migration or refactor.
@@ -151,7 +165,7 @@ The DeepWiki and Inventory toolkits that agents cannot run yet, **wiki_query** a
 
 **What the model reads.** The answer comes back as text that the model treats as untrusted content, like any other tool result. A long answer is cut and marked as cut.
 
-**Sources in the answer.** When an answer cites wiki pages or code, the chat shows the sources as chips under it. A wiki page chip shows `Page › Section` and opens that page and section in DeepWiki. A code chip shows `path · L45–120`. In the DeepWiki chat it opens those lines on the code host, at the commit of the wiki version you are reading. Elsewhere the commit is not known, so the chip is a label, never a link to lines that may have moved. Inventory Ask shows its entity and file chips with the same component.
+**Sources in the answer.** When an answer cites wiki pages or code, the chat shows the sources as chips under it. A wiki page chip shows `Page › Section` and opens that page and section in DeepWiki. A code chip shows `path · L45–120`. In the DeepWiki chat it opens those lines on the code host, at the commit of the wiki version you are reading. Elsewhere the commit is not known, so the chip is a label, never a link to lines that may have moved. Inventory Ask shows its entity and file chips with the same component. The mobile app shows the row too: its wiki page chips open the app's wiki reader, and the entities an **inventory_search** call cited open the graph in the web app, searched for the entity.
 
 **Limits.**
 
