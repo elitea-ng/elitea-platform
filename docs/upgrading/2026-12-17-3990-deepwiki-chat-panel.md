@@ -21,6 +21,9 @@ a modal drawer, and has a page of its own:
 - Entry points: **Ask** in the header (whole wiki), **Ask about this page**
   under the table of contents with up to three questions from the page's H2
   headings, and an **Ask about this section** button on every heading.
+  The search palette's Ask row (#3988) goes through the same scope: asked
+  from a page it opens the chat scoped to that page, instead of adding the
+  page to the hand-picked attachments.
 - A model picker: **Default** sends the toolkit's `llm_model` as before; any
   other choice sends that model as the tool-level `llm_model` (and
   `llm_settings.model_name`). elitea-main already checks a tool-level model

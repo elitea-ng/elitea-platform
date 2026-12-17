@@ -108,13 +108,13 @@ export function useOpenWiki(projectId: string, identity: RepositoryIdentity | nu
   // early return there unmounted the settings panel and its "saved" notice.
   const data = query.isSuccess ? query.data : undefined;
   const open: WikiManifest | undefined = openVersion(data?.wikis, chosen ?? versionStorage.load());
-  return { query, data, open, versionStorage, setChosen };
+  const tree = useWikiTree(projectId, open, data?.objects ?? EMPTY_OBJECTS);
+  return { query, data, open, tree, versionStorage, setChosen };
 }
 
 export function useWikiWorkspace({ projectId, identity, toolkitId, link, onLinkChange }: WikiWorkspaceInput) {
-  const { query, data, open, versionStorage, setChosen } = useOpenWiki(projectId, identity, toolkitId);
+  const { query, data, open, tree, versionStorage, setChosen } = useOpenWiki(projectId, identity, toolkitId);
   const versions = useMemo(() => versionOptions(data?.wikis ?? []), [data?.wikis]);
-  const tree = useWikiTree(projectId, open, data?.objects ?? EMPTY_OBJECTS);
 
   const [current, setLink] = useLink(link, onLinkChange);
   const activePage = activePageOf(tree, current.page);

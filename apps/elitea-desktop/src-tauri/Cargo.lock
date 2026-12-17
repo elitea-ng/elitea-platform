@@ -1852,6 +1852,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "toml",
  "tree-sitter",
  "tree-sitter-c-sharp",
  "tree-sitter-cpp",

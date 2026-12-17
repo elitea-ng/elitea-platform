@@ -68,10 +68,9 @@ export function WikiChatPanel({
         mode={chat.state.mode}
         onModeChange={chat.setMode}
         onSend={chat.send}
-        onRegenerate={chat.regenerate}
+        onRegenerate={panel.canRegenerate ? chat.regenerate : undefined}
         onClear={history.startNewConversation}
         isLoading={chat.state.isLoading}
-        canRegenerate={panel.canRegenerate}
         attach={{
           contextPages,
           contextPaths: panel.contextPaths,

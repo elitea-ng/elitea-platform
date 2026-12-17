@@ -56,11 +56,14 @@
 //! shape the legacy runtime leaves behind, and it is also the shape this module
 //! produces, so a replayed turn does not pay for the read twice.
 //!
-//! Reporting extracted text back onto the stored row (#607) is a separate,
-//! unowned platform boundary; `agents/result.rs` returns no
-//! `attachment_contents`, and this module writes none. Until it does, a file
-//! attached two turns ago reaches the model as its name alone, and every turn
-//! that carries a file re-pays its read — the same gap the Python worker has.
+//! THE TEXT IS WRITTEN BACK (#607, #3933). [`attachment_writebacks`] turns
+//! every document read whole into an `attachment_contents` entry of the
+//! terminal frame (`agents/result.rs`), and elitea-main stores it on the
+//! attachment row. A later turn's history then carries the header followed by
+//! the text, and [`history_attachment_text`] shows that text to the model in
+//! the same untrusted block the attaching turn used. A document too large for
+//! the frame, or only partly extracted, is not written back and reaches a
+//! later turn as its name alone, as before.
 //!
 //! # Why a marker is STRIPPED and an unknown chunk `type` is REFUSED
 //!
@@ -253,7 +256,13 @@ pub(super) fn append_attachment_parts(
         };
         match object.get("type").and_then(Value::as_str) {
             Some("text") => {
-                if let Some(text) = object.get("text").and_then(Value::as_str) {
+                // Text this worker stored after a header (#3933) is shown in
+                // the attachment block, as on the turn that read it.
+                if is_stored_text(object)
+                    && let Some(block) = history_attachment_text(input_attachments, index)
+                {
+                    content = content.with_text(&block);
+                } else if let Some(text) = object.get("text").and_then(Value::as_str) {
                     // The marker is a sibling key and is never copied — reading
                     // `text` alone is what strips it before the model.
                     content = content.with_text(text);
@@ -794,6 +803,16 @@ fn extraction_reference(
     index: usize,
     object: &Map<String, Value>,
 ) -> Option<AttachmentReference> {
+    let reference = marker_reference(object)?;
+    if carries_extracted_text(input_attachments, index) {
+        return None;
+    }
+    Some(reference)
+}
+
+/// The reference a header's marker names when it asks for extraction,
+/// whether or not its text already follows it.
+fn marker_reference(object: &Map<String, Value>) -> Option<AttachmentReference> {
     let marker = object.get(ATTACHMENT_MARKER_KEY)?.as_object()?;
     if marker.get(ATTACHMENT_MARKER_EXTRACT_FIELD) != Some(&Value::Bool(true)) {
         return None;
@@ -804,13 +823,122 @@ fn extraction_reference(
     let name = marker
         .get("name")
         .filter(|value| bounded_reference_text(value))?;
-    if carries_extracted_text(input_attachments, index) {
-        return None;
-    }
     Some(AttachmentReference {
         bucket: bucket.as_str()?.to_owned(),
         name: name.as_str()?.to_owned(),
     })
+}
+
+/// The marker field that names a text chunk as the stored text of the header
+/// before it (#3933). The chunk says so itself, so a document whose text
+/// opens like an attachment header is still read as that document's text.
+const STORED_TEXT_MARKER_FIELD: &str = "stored_text";
+
+/// Whether `object` is a text chunk this worker wrote back after a header.
+fn is_stored_text(object: &Map<String, Value>) -> bool {
+    object.get("type").and_then(Value::as_str) == Some("text")
+        && object
+            .get(ATTACHMENT_MARKER_KEY)
+            .and_then(Value::as_object)
+            .and_then(|marker| marker.get(STORED_TEXT_MARKER_FIELD))
+            == Some(&Value::Bool(true))
+}
+
+/// The marker keys elitea-main adds to the RUN INPUT only (ADR-0058 E1.18a):
+/// they depend on who asks, so they are never part of the stored row.
+const RUN_ONLY_MARKER_FIELDS: [&str; 2] = ["record", "author_is_actor"];
+
+/// What this turn writes back onto its attachment rows (#607, #3933).
+///
+/// One entry per header chunk whose document was read whole: the header as
+/// admission stored it (the run-only author marks removed, the
+/// `elitea_attachment` marker kept, because it is what tells a later turn the
+/// file was read) followed by the text as a second `{"type":"text"}` chunk
+/// whose own marker names it stored text ([`STORED_TEXT_MARKER_FIELD`]), which
+/// [`carries_extracted_text`] recognises whatever the text says. An entry bigger than Main accepts is
+/// left out whole; the binding leaves out more if the frame has no room.
+#[must_use]
+pub(crate) fn attachment_writebacks(
+    input_attachments: &[Value],
+    stored: &AttachmentContents,
+) -> Vec<crate::protocol::elitea::runtime::v1::AgentExecutionAttachmentContentV1> {
+    let mut entries = Vec::new();
+    let mut written = std::collections::BTreeSet::new();
+    for (index, chunk) in input_attachments.iter().enumerate() {
+        let Some(object) = chunk.as_object() else {
+            continue;
+        };
+        let Some(reference) = extraction_reference(input_attachments, index, object) else {
+            continue;
+        };
+        let Some(text) = stored.get(&reference) else {
+            continue;
+        };
+        let Some(item_id) = object
+            .get(ATTACHMENT_MARKER_KEY)
+            .and_then(|marker| marker.get("item_id"))
+            .and_then(Value::as_str)
+            .filter(|id| uuid::Uuid::try_parse(id).is_ok_and(|parsed| parsed.to_string() == *id))
+        else {
+            continue;
+        };
+        if !written.insert(item_id.to_owned()) {
+            continue;
+        }
+        let mut header = object.clone();
+        if let Some(marker) = header
+            .get_mut(ATTACHMENT_MARKER_KEY)
+            .and_then(Value::as_object_mut)
+        {
+            for field in RUN_ONLY_MARKER_FIELDS {
+                marker.remove(field);
+            }
+        }
+        let Ok(content) = serde_json::to_vec(&serde_json::json!([
+            Value::Object(header),
+            {
+                "type": "text",
+                "text": text,
+                ATTACHMENT_MARKER_KEY: {STORED_TEXT_MARKER_FIELD: true},
+            },
+        ])) else {
+            continue;
+        };
+        if content.len() > super::result::MAX_ATTACHMENT_CONTENT_WRITEBACK_BYTES {
+            continue;
+        }
+        entries.push(
+            crate::protocol::elitea::runtime::v1::AgentExecutionAttachmentContentV1 {
+                item_id: item_id.to_owned(),
+                content,
+            },
+        );
+    }
+    entries
+}
+
+/// The text part at `index` of an earlier turn's message as the model reads
+/// it (#3933): when it is the text stored after an attachment's header, the
+/// untrusted attachment block around it, with the marks Main put on that
+/// header for this run; `None` for every other part.
+pub(super) fn history_attachment_text(parts: &[Value], index: usize) -> Option<String> {
+    let header_index = index.checked_sub(1)?;
+    let header = parts.get(header_index)?.as_object()?;
+    let reference = marker_reference(header)?;
+    if !carries_extracted_text(parts, header_index) {
+        return None;
+    }
+    let body = parts.get(index)?.get("text")?.as_str()?;
+    let marks = header
+        .get(ATTACHMENT_MARKER_KEY)
+        .and_then(Value::as_object)
+        .and_then(|marker| elitea_agent_runtime::untrusted::AuthorMarks::from_object(marker).ok())
+        .unwrap_or_default();
+    Some(super::attachment_context::stored_attachment_block(
+        &reference,
+        &marks.fields(),
+        body,
+    ))
 }
 
 /// Whether the chunk at `index` STILL asks for a read by the time it is
@@ -829,9 +957,10 @@ fn needs_unavailable_read(
     extraction_reference(input_attachments, index, object).is_some()
 }
 
-/// Whether the header at `index` is already followed by its own extracted text —
-/// a plain `text` chunk with no marker of its own, the shape the legacy runtime
-/// leaves behind after its extraction step ran.
+/// Whether the header at `index` is already followed by its own extracted text:
+/// the text chunk this worker wrote back, which says so in its own marker
+/// (#3933), or a plain `text` chunk with no marker, the shape the legacy
+/// runtime leaves behind after its extraction step ran.
 ///
 /// A plain text chunk is NOT this file's text when it is the header of the
 /// NEXT attachment (#3560). An embedded image's header carries no marker (it
@@ -843,6 +972,9 @@ fn carries_extracted_text(input_attachments: &[Value], index: usize) -> bool {
         .get(index + 1)
         .and_then(Value::as_object)
         .is_some_and(|successor| {
+            if is_stored_text(successor) {
+                return true;
+            }
             successor.get("type").and_then(Value::as_str) == Some("text")
                 && !successor.contains_key(ATTACHMENT_MARKER_KEY)
                 && !successor

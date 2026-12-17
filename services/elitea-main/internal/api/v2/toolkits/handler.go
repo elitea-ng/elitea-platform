@@ -19,14 +19,17 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitnaming"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
@@ -396,17 +399,22 @@ var toolkitTypeSchemas = map[string]map[string]any{
 				"type": "string", "title": "Client ID", "default": nil,
 				"description": "Optional OAuth client identifier. Leave it empty for dynamic registration.",
 			},
+			// `secret: true` is what moves the value into the project vault on
+			// save (builtInSecretProperties); this entry wins over the
+			// projection's, so it must say so itself (#4043).
 			"client_secret": map[string]any{
 				"type": "string", "title": "Client Secret", "default": nil,
-				"format": "password", "writeOnly": true,
+				"format": "password", "writeOnly": true, "secret": true,
 			},
 			"scopes": map[string]any{
 				"type": "array", "title": "Scopes", "default": nil,
 				"items": map[string]any{"type": "string"},
 			},
+			// The descriptions are the form's info tooltips (#3951).
 			"timeout": map[string]any{
 				"type": "integer", "title": "Timeout", "default": 300,
 				"minimum": 1, "maximum": 3600,
+				"description": "Request timeout in seconds (1-3600)",
 			},
 			"selected_tools": map[string]any{
 				"type": "array", "title": "Selected Tools", "default": []any{},
@@ -414,14 +422,25 @@ var toolkitTypeSchemas = map[string]map[string]any{
 			},
 			"enable_caching": map[string]any{
 				"type": "boolean", "title": "Enable Caching", "default": true,
+				"description": "Enable caching of tool schemas and responses",
 			},
 			"cache_ttl": map[string]any{
 				"type": "integer", "title": "Cache TTL", "default": 300,
 				"minimum": 60, "maximum": 3600,
+				"description": "Cache TTL in seconds (60-3600)",
 			},
 			"ssl_verify": map[string]any{
 				"type": "boolean", "title": "Verify TLS Certificates", "default": true,
 				"description": "Native execution requires verified TLS certificates.",
+			},
+			// #3952: the SDK's setting, honoured by the native worker
+			// (libs/rust/agent-runtime/src/toolkits/mcp.rs, capped_description).
+			"max_tool_description_length": map[string]any{
+				"type": "integer", "title": "Max Tool Description Length", "default": 0,
+				"minimum":     0,
+				"description": "Maximum agent-facing MCP tool description length in characters (0 keeps the full description)",
+				"tooltip": "Use 0 to preserve full MCP tool descriptions. A positive value " +
+					"shortens descriptions at a readable boundary and logs a warning.",
 			},
 		},
 	},
@@ -1187,6 +1206,10 @@ type InstanceListFilter struct {
 	// Types keeps the rows whose `type` equals one of these exactly (the
 	// repeatable `type` parameter, #2189); empty applies no type filter.
 	Types []string
+	// ActorID is the caller's user id: the toolkits and MCPs that caller
+	// pinned come first (#3957). Zero, for a caller with no owning user or an
+	// internal read, orders by age alone.
+	ActorID int64
 }
 
 // parseInstanceListFilter reads the optional `mcp` and `query` parameters. The
@@ -1276,6 +1299,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	// The public project's lists have no pins (the web offers none there), so
+	// it keeps the age order, as the web list does.
+	if user, ok := auth.UserFromContext(r.Context()); ok && projectID != publicproject.IDString() {
+		if actor, ok := user.OwningUserID(); ok {
+			filter.ActorID = actor
+		}
+	}
 
 	items, total, err := h.repo.ListToolkitInstances(r.Context(), projectID, filter, page, limit)
 	if err != nil {
@@ -1326,11 +1356,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if h.refuseUnapprovedConnector(w, r, "create_toolkit", projectID, createdType, createdSettings) {
 		return
 	}
-	// A create with no settings at all has no bucket either (review S2): a
-	// file-store toolkit is judged as if it sent empty settings. An update
-	// without settings is a rename and stays unjudged.
+	// A create with no settings at all has no bucket or URL either (review
+	// S2): a file-store toolkit or a Remote MCP is judged as if it sent empty
+	// settings. An update without settings is a rename and stays unjudged.
 	if _, hasSettings := body["settings"].(map[string]any); !hasSettings &&
-		h.refuseMissingToolkitBucket(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
+		h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
 		return
 	}
 	// The credential gate, between the type refusal and the write, so a refused
@@ -1457,12 +1487,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// An update that changes the TYPE to a file-store type and sends no
-	// settings keeps the stored settings, so it is judged against them: a
-	// toolkit must not become a bucketless pptx through a type-only PATCH
-	// (review round 2). A rename (no type, no settings) stays unjudged.
+	// An update that changes the TYPE to a file-store type (or to a Remote
+	// MCP) and sends no settings keeps the stored settings, so it is judged
+	// against them: a toolkit must not become a bucketless pptx or a URL-less
+	// MCP through a type-only PATCH (review round 2). A body that restates
+	// the type the row already has changes nothing and stays unjudged like a
+	// rename, so a stored row that predates the rule can still be renamed by
+	// a client that always sends the type (B3 review).
 	if _, hasSettings := body["settings"].(map[string]any); !hasSettings && updatedType != "" {
-		if _, stores := toolkitBucketSetting[updatedType]; stores {
+		if judgesRequiredSetting(updatedType) {
 			// Fails CLOSED (review round 3): a stored row that cannot be
 			// read is not saved unjudged.
 			stored, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
@@ -1478,7 +1511,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			if storedSettings == nil {
 				storedSettings = map[string]any{}
 			}
-			if h.refuseMissingToolkitBucket(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, storedSettings) {
+			storedType, _ := stored["type"].(string)
+			if storedType != updatedType && h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, storedSettings) {
 				return
 			}
 		}
@@ -1525,6 +1559,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			updatedType, _ = stored["type"].(string)
+			// storedToolkitType degraded to "" above, so the settings were
+			// judged without a type. The presence rules need none of the
+			// configurations graph: apply them now that the type is known,
+			// so a failed read cannot let a URL-less Remote MCP through.
+			if ok && h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, settings) {
+				return
+			}
 		}
 		sealed, mutations, failure := h.sealToolkitSettings(r.Context(), updatedType, settings)
 		if failure != nil {
@@ -1916,6 +1957,31 @@ func instanceWhere(filter InstanceListFilter) (string, []any) {
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
 
+// instanceOrderBy is the list's ORDER BY and the arguments with its binds
+// appended. The caller's pinned toolkits and MCPs come first, whatever their
+// age, as on the agents, pipelines and skills lists (#3957): "Pin to top" is a
+// promise about the order, not only about the Pinned group. A pin is stored
+// under the list it was made in (`toolkit` or `mcp`); both name an
+// elitea_tools id, so the unfiltered listing (which no web list asks for: the
+// Toolkits and MCPs pages always send `mcp`) honours either.
+func instanceOrderBy(schema string, filter InstanceListFilter, args []any) (string, []any) {
+	const byAge = `created_at DESC NULLS LAST, id DESC`
+	if filter.ActorID <= 0 {
+		return byAge, args
+	}
+	kinds := []string{string(entityfolders.KindToolkit), string(entityfolders.KindMCP)}
+	switch {
+	case filter.MCP == nil:
+	case *filter.MCP:
+		kinds = []string{string(entityfolders.KindMCP)}
+	default:
+		kinds = []string{string(entityfolders.KindToolkit)}
+	}
+	args = append(args, kinds, filter.ActorID)
+	pinned := repos.PinnedFirstSQL(schema, "id", "$"+strconv.Itoa(len(args)-1), "$"+strconv.Itoa(len(args)))
+	return pinned + ` DESC, ` + byAge, args
+}
+
 func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, filter InstanceListFilter, page, pageSize int) ([]map[string]any, int, error) {
 	s, err := tenantschema.Quote(projectID)
 	if err != nil {
@@ -1935,7 +2001,9 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 	// sort_order=desc): a toolkit someone has just created is on page one, not
 	// wherever its name sorts in a project of more than one page. id breaks
 	// created_at ties (and orders a NULL created_at, which sorts last), so offset
-	// paging neither skips nor repeats a row.
+	// paging neither skips nor repeats a row. The count above does not order, so
+	// the pin binds follow it only here.
+	orderBy, args := instanceOrderBy(s, filter, args)
 	limitN := strconv.Itoa(len(args) + 1)
 	offsetN := strconv.Itoa(len(args) + 2)
 	q := `
@@ -1943,7 +2011,7 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 		       COALESCE(settings::text,'{}'), COALESCE(meta::text,'{}'),
 		       created_at, author_id
 		FROM ` + s + `.elitea_tools` + where + `
-		ORDER BY created_at DESC NULLS LAST, id DESC LIMIT $` + limitN + ` OFFSET $` + offsetN
+		ORDER BY ` + orderBy + ` LIMIT $` + limitN + ` OFFSET $` + offsetN
 	args = append(args, pageSize, offset)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {

@@ -86,72 +86,93 @@ impl LanguageParser for GoParser {
         sources: Sources<'_>,
         options: ParseOptions,
     ) -> BTreeMap<String, ParseResult> {
-        let parsed_files: Vec<visitor::ParsedGoFile> = files
-            .par_iter()
-            .map(|path| match read_python_text(path, sources) {
-                Ok(source) => limits::with_output_budget(|| {
-                    visitor::parse_source_with_facts(path, &source, options.enhanced_graph)
-                })
-                .unwrap_or_else(|error| visitor::ParsedGoFile {
-                    result: visitor::failed(path, error),
-                    package_name: None,
-                    build_ignored: is_go_ignored_filename(path),
-                    func_returns: HashMap::new(),
-                    method_returns: HashMap::new(),
-                    struct_fields: HashMap::new(),
-                    fn_sig_types: HashMap::new(),
-                }),
-                Err(error) => visitor::ParsedGoFile {
-                    result: visitor::failed(path, error),
-                    package_name: None,
-                    build_ignored: is_go_ignored_filename(path),
-                    func_returns: HashMap::new(),
-                    method_returns: HashMap::new(),
-                    struct_fields: HashMap::new(),
-                    fn_sig_types: HashMap::new(),
-                },
-            })
-            .collect();
-        let mut results: Vec<ParseResult> = Vec::with_capacity(parsed_files.len());
-        let mut package_names: Vec<Option<String>> = Vec::with_capacity(parsed_files.len());
-        let mut build_ignored: Vec<bool> = Vec::with_capacity(parsed_files.len());
-        let mut ast_func_returns: Vec<HashMap<String, String>> =
-            Vec::with_capacity(parsed_files.len());
-        let mut ast_method_returns: Vec<HashMap<(String, String), String>> =
-            Vec::with_capacity(parsed_files.len());
-        let mut ast_struct_fields: Vec<HashMap<(String, String), String>> =
-            Vec::with_capacity(parsed_files.len());
-        let mut ast_fn_sig_types: Vec<HashMap<String, Vec<String>>> =
-            Vec::with_capacity(parsed_files.len());
-        for pf in parsed_files {
-            results.push(pf.result);
-            package_names.push(pf.package_name);
-            build_ignored.push(pf.build_ignored);
-            ast_func_returns.push(pf.func_returns);
-            ast_method_returns.push(pf.method_returns);
-            ast_struct_fields.push(pf.struct_fields);
-            ast_fn_sig_types.push(pf.fn_sig_types);
-        }
-        if options.enhanced_graph {
-            link_enhanced(
-                files,
-                sources,
-                &mut results,
-                &package_names,
-                &build_ignored,
-                &ast_func_returns,
-                &ast_method_returns,
-                &ast_struct_fields,
-                &ast_fn_sig_types,
-            );
-            return files.iter().cloned().zip(results).collect();
-        }
-        let registries = Registries::build(&results);
-        link_methods_cross_file(files, &mut results, &registries);
-        detect_implicit_interfaces(files, &mut results, &registries);
-        resolve_cross_file_calls(files, &mut results, &registries);
-        files.iter().cloned().zip(results).collect()
+        parse_with_inner(files, sources, options, None)
     }
+}
+
+fn parse_with_inner(
+    files: &[String],
+    sources: Sources<'_>,
+    options: ParseOptions,
+    pkg_steps: Option<&mut usize>,
+) -> BTreeMap<String, ParseResult> {
+    let parsed_files: Vec<visitor::ParsedGoFile> = files
+        .par_iter()
+        .map(|path| match read_python_text(path, sources) {
+            Ok(source) => limits::with_output_budget(|| {
+                visitor::parse_source_with_facts(path, &source, options.enhanced_graph)
+            })
+            .unwrap_or_else(|error| visitor::ParsedGoFile {
+                result: visitor::failed(path, error),
+                package_name: None,
+                build_ignored: is_go_ignored_filename(path),
+                func_returns: HashMap::new(),
+                method_returns: HashMap::new(),
+                struct_fields: HashMap::new(),
+                fn_sig_types: HashMap::new(),
+            }),
+            Err(error) => visitor::ParsedGoFile {
+                result: visitor::failed(path, error),
+                package_name: None,
+                build_ignored: is_go_ignored_filename(path),
+                func_returns: HashMap::new(),
+                method_returns: HashMap::new(),
+                struct_fields: HashMap::new(),
+                fn_sig_types: HashMap::new(),
+            },
+        })
+        .collect();
+    let mut results: Vec<ParseResult> = Vec::with_capacity(parsed_files.len());
+    let mut package_names: Vec<Option<String>> = Vec::with_capacity(parsed_files.len());
+    let mut build_ignored: Vec<bool> = Vec::with_capacity(parsed_files.len());
+    let mut ast_func_returns: Vec<HashMap<String, String>> = Vec::with_capacity(parsed_files.len());
+    let mut ast_method_returns: Vec<HashMap<(String, String), String>> =
+        Vec::with_capacity(parsed_files.len());
+    let mut ast_struct_fields: Vec<HashMap<(String, String), String>> =
+        Vec::with_capacity(parsed_files.len());
+    let mut ast_fn_sig_types: Vec<HashMap<String, Vec<String>>> =
+        Vec::with_capacity(parsed_files.len());
+    for pf in parsed_files {
+        results.push(pf.result);
+        package_names.push(pf.package_name);
+        build_ignored.push(pf.build_ignored);
+        ast_func_returns.push(pf.func_returns);
+        ast_method_returns.push(pf.method_returns);
+        ast_struct_fields.push(pf.struct_fields);
+        ast_fn_sig_types.push(pf.fn_sig_types);
+    }
+    if options.enhanced_graph {
+        let mut ignored_steps = 0usize;
+        let steps_ref = pkg_steps.unwrap_or(&mut ignored_steps);
+        link_enhanced(
+            files,
+            sources,
+            &mut results,
+            &package_names,
+            &build_ignored,
+            &ast_func_returns,
+            &ast_method_returns,
+            &ast_struct_fields,
+            &ast_fn_sig_types,
+            steps_ref,
+        );
+        return files.iter().cloned().zip(results).collect();
+    }
+    let registries = Registries::build(&results);
+    link_methods_cross_file(files, &mut results, &registries);
+    detect_implicit_interfaces(files, &mut results, &registries);
+    resolve_cross_file_calls(files, &mut results, &registries);
+    files.iter().cloned().zip(results).collect()
+}
+
+#[cfg(test)]
+pub(super) fn parse_with_pkg_steps(
+    files: &[String],
+    sources: Sources<'_>,
+) -> (BTreeMap<String, ParseResult>, usize) {
+    let mut pkg_steps = 0usize;
+    let res = parse_with_inner(files, sources, ParseOptions::ekg_v2(), Some(&mut pkg_steps));
+    (res, pkg_steps)
 }
 
 /// Read a file as Python's `open(path, encoding='utf-8', errors='replace')`
@@ -436,6 +457,38 @@ fn is_external_test_pkg(pkg: &str) -> bool {
         .is_some_and(|prefix| !prefix.is_empty())
 }
 
+struct GoPkgIndex<'a> {
+    by_dir: HashMap<&'a str, Vec<usize>>,
+    steps: usize,
+}
+
+impl<'a> GoPkgIndex<'a> {
+    fn new() -> Self {
+        Self {
+            by_dir: HashMap::new(),
+            steps: 0,
+        }
+    }
+
+    fn insert(&mut self, dir: &'a str, idx: usize) {
+        self.steps += 1;
+        self.by_dir.entry(dir).or_default().push(idx);
+    }
+
+    fn get(&mut self, dir: &str) -> Option<&Vec<usize>> {
+        self.steps += 1;
+        self.by_dir.get(dir)
+    }
+
+    fn len(&self) -> usize {
+        self.by_dir.len()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&'a str, &Vec<usize>)> {
+        self.by_dir.iter().map(|(&dir, files)| (dir, files))
+    }
+}
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn link_enhanced(
     files: &[String],
@@ -447,9 +500,10 @@ fn link_enhanced(
     ast_method_returns: &[HashMap<(String, String), String>],
     ast_struct_fields: &[HashMap<(String, String), String>],
     ast_fn_sig_types: &[HashMap<String, Vec<String>>],
+    pkg_steps: &mut usize,
 ) {
     let registries = Registries::build(results);
-    let mut pkg_files: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut pkg_files = GoPkgIndex::new();
     let mut pkg_types: HashMap<(String, String), usize> = HashMap::new();
     let mut pkg_type_aliases: HashSet<(String, String)> = HashSet::new();
     let mut pkg_funcs: HashMap<(String, String), usize> = HashMap::new();
@@ -463,7 +517,7 @@ fn link_enhanced(
 
     for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
         let dir = go_pkg_dir(path);
-        pkg_files.entry(dir).or_default().push(idx);
+        pkg_files.insert(dir, idx);
         for (fname, ret) in &ast_func_returns[idx] {
             pkg_func_returns.insert((dir.to_owned(), fname.clone()), ret.clone());
         }
@@ -519,7 +573,7 @@ fn link_enhanced(
     }
 
     let mut pkg_expected_pkg: HashMap<&str, Option<&str>> = HashMap::with_capacity(pkg_files.len());
-    for (&dir, dir_files) in &pkg_files {
+    for (dir, dir_files) in pkg_files.iter() {
         let mut found: Option<&str> = None;
         let mut ambiguous = false;
         for &f in dir_files {
@@ -954,4 +1008,5 @@ fn link_enhanced(
         }
         result.relationships.extend(sig_refs);
     }
+    *pkg_steps += pkg_files.steps;
 }

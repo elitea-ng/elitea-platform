@@ -219,7 +219,22 @@ fn read_tree(root: &Path) -> BTreeMap<String, String> {
 /// every call under a fresh grant, the env on stdin only.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_workspace_run_starts_hydrates_serves_packs_and_is_destroyed() {
+    full_run(harness(4).await).await;
+}
+
+/// The service starts each exec on its own task, so the runner's serve may
+/// begin after the unpack the worker opened next: the run is the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_serve_that_starts_after_the_unpack_still_serves_the_run() {
     let harness = harness(4).await;
+    harness
+        .backend
+        .serve_after_unpack
+        .store(true, Ordering::SeqCst);
+    full_run(harness).await;
+}
+
+async fn full_run(harness: Harness) {
     let grants = TestGrants::new("execution-1");
     let spec = spec("0123456789abcdef01234567");
     let env = SecretEnv::new(vec![("API_TOKEN".into(), "tok-123456".into())]);
@@ -272,14 +287,18 @@ async fn a_workspace_run_starts_hydrates_serves_packs_and_is_destroyed() {
     assert_eq!(env_lines.len(), 1);
     assert!(env_lines[0].contains("tok-123456"));
     let argvs = harness.backend.argv_seen.lock().expect("argv").clone();
-    let operations: Vec<&str> = argvs.iter().map(|argv| argv[1].as_str()).collect();
-    assert_eq!(operations, ["serve", "unpack", "pack"]);
+    // Serve and unpack start in either order (no ready signal orders the
+    // two execs); both come before the pack, which is last.
+    let mut operations: Vec<&str> = argvs.iter().map(|argv| argv[1].as_str()).collect();
+    assert_eq!(operations.pop(), Some("pack"), "{operations:?}");
+    operations.sort_unstable();
+    assert_eq!(operations, ["serve", "unpack"]);
     for argv in &argvs {
         assert!(!argv.join(" ").contains("tok-123456"), "{argv:?}");
         assert!(argv.contains(&"--max-workspace-bytes".to_owned()));
         assert!(argv.contains(&spec.workspace_bytes.to_string()));
     }
-    let serve = &argvs[0];
+    let serve = argvs.iter().find(|argv| argv[1] == "serve").expect("serve");
     assert!(serve.contains(&"--env-stdin".to_owned()));
     // start, serve, unpack, pack, destroy: each call its own grant.
     assert_eq!(grants.issued.load(Ordering::SeqCst), 5);

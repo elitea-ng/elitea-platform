@@ -6,19 +6,22 @@
       "file": "ask_workflow.txt",
       "source": "src/elitea_deepwiki/engine/ask_prompts.py",
       "symbol": "ASK_WORKFLOW_INSTRUCTIONS",
-      "sha256": "ee79b747e30de22dbd3954552167d434a74d0b6f4135bfc2c381ec8b331bc530"
+      "sha256": "ebed47f69965aa45e2942b670778c5ca0e15efec1b55a64bab7c8a48160f4feb",
+      "amended": "Amended by issue #3991 (grounded ask): the wiki tools search_wiki / read_wiki_page, and inline <wiki_page: page_key#slug> / <code_source: path:Lx-Ly> citation markers instead of a closing list of files. The sha256 is of the amended text; the Python value is history."
     },
     {
       "file": "ask_tools.txt",
       "source": "src/elitea_deepwiki/engine/ask_prompts.py",
       "symbol": "ASK_TOOL_INSTRUCTIONS",
-      "sha256": "2e63db7ffc77c28caab019067a1d3e97291a46526992d28bbdb11f396f0c5cb3"
+      "sha256": "81e22e65ea8604fbd9b9ce5f5795f3a03fb5fd60bffc634c473f66a7ecf252d8",
+      "amended": "Amended by issue #3991 (grounded ask): the wiki tools search_wiki / read_wiki_page, and inline <wiki_page: page_key#slug> / <code_source: path:Lx-Ly> citation markers instead of a closing list of files. The sha256 is of the amended text; the Python value is history."
     },
     {
       "file": "ask_output.txt",
       "source": "src/elitea_deepwiki/engine/ask_prompts.py",
       "symbol": "ASK_OUTPUT_INSTRUCTIONS",
-      "sha256": "b8bd950b03b18ef56e2ab83a1d5323e34c5add488863f9f69bf1cfaa896894e3"
+      "sha256": "ec09e677d48e9da55a7d744e5b79648f03bc19d8795e5d9d3a5eaad0ee793859",
+      "amended": "Amended by issue #3991 (grounded ask): the wiki tools search_wiki / read_wiki_page, and inline <wiki_page: page_key#slug> / <code_source: path:Lx-Ly> citation markers instead of a closing list of files. The sha256 is of the amended text; the Python value is history."
     },
     {
       "file": "research_workflow.txt",
@@ -30,7 +33,8 @@
       "file": "research_tools.txt",
       "source": "src/elitea_deepwiki/engine/deep_research/research_prompts.py",
       "symbol": "TOOL_USAGE_INSTRUCTIONS",
-      "sha256": "2cecc25da999f717d9cc839b2bc32ff52113a8da52f610a35e8f41d71494b24e"
+      "sha256": "e8bfc98525658526bcb356d198ab64d4c7d36487a32c06f90a01d87ef726c44d",
+      "amended": "Amended by issue #3991 (grounded ask): the wiki tools search_wiki / read_wiki_page, and inline <wiki_page: page_key#slug> / <code_source: path:Lx-Ly> citation markers instead of a closing list of files. The sha256 is of the amended text; the Python value is history."
     },
     {
       "file": "research_stopping.txt",
@@ -42,7 +46,8 @@
       "file": "research_output.txt",
       "source": "src/elitea_deepwiki/engine/deep_research/research_prompts.py",
       "symbol": "OUTPUT_FORMAT_INSTRUCTIONS",
-      "sha256": "57458462c22b8c6f8333e2ba4590f7a478f07fb0308bb897bbb713bd61d8a0a0"
+      "sha256": "a4b12ea37e6c3f5b405cc173ccc32d31c97db68985b19a86935bc1c6a3a1c5e8",
+      "amended": "Amended by issue #3991 (grounded ask): the wiki tools search_wiki / read_wiki_page, and inline <wiki_page: page_key#slug> / <code_source: path:Lx-Ly> citation markers instead of a closing list of files. The sha256 is of the amended text; the Python value is history."
     },
     {
       "file": "research_type_general.txt",

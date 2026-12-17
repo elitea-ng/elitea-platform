@@ -6,6 +6,8 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
+import type { ComponentType } from 'react';
+import { McpConnectionContext, type McpConnectionProps } from '@/entities/mcp';
 
 import { buildFlowEditorContextValue, renderWithRouterAndProject } from '../../__tests__/testUtils';
 import { FlowEditorContext, NodeConfigPanelContext, type FlowEditorContextValue } from '../../lib/flow-editor/flowEditorContext';
@@ -43,6 +45,7 @@ const versionTools: readonly PipelineToolEntry[] = [
 function renderBaseToolNode(
   props: Partial<BaseToolNodeProps>,
   flowEditorOverrides: Partial<FlowEditorContextValue> = {},
+  mcpConnection: ComponentType<McpConnectionProps> | null = null,
 ): RenderResult {
   const yamlJsonObject: YamlPipelineDocument = flowEditorOverrides.yamlJsonObject ?? {
     nodes: [{ id: 'Node1', toolkit_name: 'my-github' }],
@@ -57,24 +60,26 @@ function renderBaseToolNode(
   };
 
   return renderWithRouterAndProject(
-    <ReactFlowProvider>
-      <FlowEditorContext.Provider value={flowEditorValue}>
-        <ReactFlow
-          nodes={[{ id: 'Node1', type: 'testNode', position: { x: 0, y: 0 }, data: fullProps.data ?? {} }]}
-          edges={[]}
-          nodeTypes={{
-            testNode: () => (
-              <>
-                <BaseToolNode {...fullProps} />
-                <NodeConfigPanelContext.Provider value={{ isEntrypoint: false, isLegacyLayout: false }}>
+    <McpConnectionContext.Provider value={mcpConnection}>
+      <ReactFlowProvider>
+        <FlowEditorContext.Provider value={flowEditorValue}>
+          <ReactFlow
+            nodes={[{ id: 'Node1', type: 'testNode', position: { x: 0, y: 0 }, data: fullProps.data ?? {} }]}
+            edges={[]}
+            nodeTypes={{
+              testNode: () => (
+                <>
                   <BaseToolNode {...fullProps} />
-                </NodeConfigPanelContext.Provider>
-              </>
-            ),
-          }}
-        />
-      </FlowEditorContext.Provider>
-    </ReactFlowProvider>,
+                  <NodeConfigPanelContext.Provider value={{ isEntrypoint: false, isLegacyLayout: false }}>
+                    <BaseToolNode {...fullProps} />
+                  </NodeConfigPanelContext.Provider>
+                </>
+              ),
+            }}
+          />
+        </FlowEditorContext.Provider>
+      </ReactFlowProvider>
+    </McpConnectionContext.Provider>,
     PROJECT_ID,
   );
 }
@@ -397,24 +402,48 @@ describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
     expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
   });
 
-  it('shows the disconnected MCP hint when online status is omitted (not true)', async () => {
-    const mcpTools = [
-      {
-        id: 21,
-        name: 'UnknownStatusMCP',
-        type: 'mcp',
-        toolkit_name: 'UnknownStatusMCP',
-        settings: { selected_tools: ['ping'] },
-      },
-    ];
-    const yamlJsonObject: YamlPipelineDocument = {
-      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'UnknownStatusMCP', tool: 'ping' }],
+  // Issue 3961: the server sends `online: null` for every MCP, so the hint
+  // asks the connection slot instead of reading "not true" as disconnected.
+  const unknownStatusMcp = () => ({
+    tools: [{ id: 21, name: 'NoAuthMCP', type: 'mcp', toolkit_name: 'NoAuthMCP', settings: { url: 'https://mcp.example.com/mcp', selected_tools: ['ping'] } }],
+    yamlJsonObject: { nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'NoAuthMCP', tool: 'ping' }] } as YamlPipelineDocument,
+  });
+  const gateSaying = (isConnected: boolean): ComponentType<McpConnectionProps> =>
+    function FakeGate({ children }: McpConnectionProps) {
+      return children({ isConnected, loginAction: isConnected ? null : <button type="button">Fake log in</button>, logoutAction: null });
     };
-    const { findByTestId } = renderBaseToolNode(
-      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+
+  it('hides the hint for a connected MCP whose server sends no online status (issue 3961)', async () => {
+    const { tools, yamlJsonObject } = unknownStatusMcp();
+    const { findAllByText, queryByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: tools as never },
+      { yamlJsonObject },
+      gateSaying(true),
+    );
+    expect((await findAllByText('NoAuthMCP')).length).toBeGreaterThan(0);
+    expect(queryByTestId('pipeline-mcp-node-disconnected-hint')).toBeNull();
+  });
+
+  it('shows the hint with the slot\'s Log in for an MCP that is not connected', async () => {
+    const { tools, yamlJsonObject } = unknownStatusMcp();
+    const { findAllByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: tools as never },
+      { yamlJsonObject },
+      gateSaying(false),
+    );
+    const [hint] = await findAllByTestId('pipeline-mcp-node-disconnected-hint');
+    // By text: React Flow keeps an unmeasured node hidden from the accessibility tree.
+    expect(within(hint as HTMLElement).getByText('Fake log in', { selector: 'button' })).toBeInTheDocument();
+  });
+
+  it('claims nothing while the connection state is unknown (no slot)', async () => {
+    const { tools, yamlJsonObject } = unknownStatusMcp();
+    const { findAllByText, queryByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: tools as never },
       { yamlJsonObject },
     );
-    expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
+    expect((await findAllByText('NoAuthMCP')).length).toBeGreaterThan(0);
+    expect(queryByTestId('pipeline-mcp-node-disconnected-hint')).toBeNull();
   });
 
   it('hides the disconnected MCP hint when the MCP server is online', () => {

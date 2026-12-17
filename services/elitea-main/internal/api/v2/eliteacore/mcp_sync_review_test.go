@@ -145,6 +145,9 @@ func TestMCPSyncToolsRefusesInternalDestinationsByDefault(t *testing.T) {
 		"instance metadata":     "https://169.254.169.254/latest/meta-data",
 		"private via hostname":  "https://internal.example/mcp",
 		"loopback via hostname": "https://localhost:1/mcp",
+		// Issue 3954: a name that does not resolve reads exactly like an
+		// internal address the guard refuses, so the sentence is no oracle.
+		"unresolvable hostname": "https://nonexistent.invalid/mcp",
 	} {
 		t.Run(name, func(t *testing.T) {
 			handler := NewHandler(nil, WithMCPEgressGuard(webhook.NewDestinationGuardWithResolver(egress.SurfaceMCP, nil, resolver)))
@@ -154,7 +157,7 @@ func TestMCPSyncToolsRefusesInternalDestinationsByDefault(t *testing.T) {
 			var result map[string]any
 			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
 			require.Equal(t, false, result["success"])
-			require.Equal(t, "MCP tool discovery failed", result["error"])
+			require.Equal(t, mcpUnreachableHostMessage, result["error"])
 		})
 	}
 	require.Zero(t, hits.Load(), "the guard let a loopback request through")

@@ -217,7 +217,13 @@ test.describe('DeepWiki chat', () => {
     // The drawer is still settling (the pinned version's manifest arrives
     // after it opens), and a click in that window can land on a picker that
     // re-renders without its menu: the person clicks again, so does the test.
-    const option = page.getByText('architecture / router', { exact: true });
+    // The option is found by its page KEY, the secondary line the picker
+    // keeps under each title: the title is the tree's ("Router", from the
+    // file name, as this seeded wiki has no structure file), and two
+    // sections may hold a page of the same title.
+    const option = page
+      .getByTestId('wiki-chat-context-option')
+      .filter({ hasText: 'wiki_pages/architecture/router.md' });
     await expect(async () => {
       await drawer.getByRole('button', { name: 'Attach wiki pages' }).click();
       await expect(option).toBeVisible({ timeout: 2_000 });
@@ -226,7 +232,8 @@ test.describe('DeepWiki chat', () => {
     await page.keyboard.press('Escape');
 
     // The chip is the reader's own record of what the next question carries.
-    await expect(drawer.getByTestId('wiki-chat-context-chips')).toContainText('architecture / router');
+    await expect(option).toContainText('Router');
+    await expect(drawer.getByTestId('wiki-chat-context-chips')).toContainText('Router');
 
     const question = 'Which file assembles the router?';
     await drawer.getByPlaceholder('Ask about this repository').fill(question);

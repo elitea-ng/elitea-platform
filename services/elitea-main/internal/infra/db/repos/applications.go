@@ -495,7 +495,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 
 	selectArgs := append([]any{}, args...)
 	selectArgs = append(selectArgs, kinds, access.ActorID)
-	pinnedFirst := pinnedFirstSQL(s, "a.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
+	pinnedFirst := PinnedFirstSQL(s, "a.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
 	limitIdx := len(selectArgs) + 1
 	// Every tag of every version of the application, by name, deduplicated
 	// and sorted.

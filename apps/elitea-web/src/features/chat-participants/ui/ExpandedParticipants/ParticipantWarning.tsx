@@ -25,6 +25,8 @@ export interface ParticipantWarningProps {
   isPublishedAgentGone?: boolean;
   isVersionUnavailable?: boolean;
   hasMisconfigurationErrors?: boolean;
+  /** #4029: why it is misconfigured; replaces the generic sentence before "Check the …". */
+  misconfigurationReason?: string;
   shouldDisableThisItem?: boolean;
   mcpIsDisconnected?: boolean;
   someToolsAreUnavailable?: boolean;
@@ -95,15 +97,19 @@ function resolveMcpDisconnected(participant: Record<string, unknown> | undefined
   );
 }
 
-function resolveRemoteMcpExpired(mcpLoginSlot: ReactNode | undefined): ReactNode {
+/**
+ * An MCP this browser holds no grant or verified connection for (issue 3959).
+ * With the login slot (the app's `McpConnection`, see
+ * `ParticipantMcpConnection.tsx`) it reads as v1 did: "… is disconnected.
+ * Reconnect it to use. Log in." — the slot is the real Log in link. It used to
+ * render a "Login" span whose click did nothing.
+ */
+function resolveRemoteMcpExpired(mcpLoginSlot: ReactNode | undefined, participant: Record<string, unknown> | undefined): ReactNode {
   if (mcpLoginSlot) {
     return (
       <>
-        {t('chat-participants.warning.remoteMcpExpiredPrefix', 'Remote MCP session expired. ')}
-        <Typography component="span" sx={{ cursor: 'pointer', color: 'primary.main', textDecoration: 'underline' }} onClick={() => {}}>
-          {t('chat-participants.warning.login', 'Login')}
-        </Typography>{' '}
-        {t('chat-participants.warning.reconnect', 'to reconnect.')}
+        {resolveMcpDisconnected(participant)}{' '}
+        {mcpLoginSlot}
       </>
     );
   }
@@ -154,12 +160,13 @@ function resolveConfigIssues(
   participant: Record<string, unknown> | undefined,
   isToolkitParticipant: boolean | undefined,
   handleEditClick: ((event: React.MouseEvent) => void) | undefined,
+  reason?: string,
 ): ReactNode {
   if (handleEditClick) {
     const typeText = getParticipantTypeText(participant, isToolkitParticipant);
     return (
       <>
-        {t('chat-participants.warning.misconfiguredPrefix', 'Misconfiguration errors found. ')}
+        {reason === undefined ? t('chat-participants.warning.misconfiguredPrefix', 'Misconfiguration errors found. ') : `${reason} `}
         <Typography component="span" sx={{ cursor: 'pointer', color: 'primary.main', textDecoration: 'underline' }} onClick={handleEditClick}>
           {t('chat-participants.warning.checkThe', `Check the ${typeText}`, { type: typeText })}
         </Typography>
@@ -167,7 +174,7 @@ function resolveConfigIssues(
       </>
     );
   }
-  return t('chat-participants.warning.misconfigured', 'Misconfiguration errors found.');
+  return reason ?? t('chat-participants.warning.misconfigured', 'Misconfiguration errors found.');
 }
 
 function resolveToolsUnavailable(): ReactNode {
@@ -225,6 +232,7 @@ function getWarningText(props: ParticipantWarningProps): ReactNode {
     spOAuthLoggedOut,
     spConfig,
     hasMisconfigurationErrors,
+    misconfigurationReason,
     someToolsAreUnavailable,
     blockedToolkitNames,
     shouldDisableThisItem,
@@ -237,7 +245,7 @@ function getWarningText(props: ParticipantWarningProps): ReactNode {
   if (isSkippedContainer) return resolveSkippedContainer();
   if (isPublishedAgentGone) return resolvePublishedAgentGone();
   if (isVersionUnavailable) return resolveVersionUnavailable();
-  if (hasMisconfigurationErrors) return resolveConfigIssues(participant, isToolkitParticipant, handleEditClick);
+  if (hasMisconfigurationErrors) return resolveConfigIssues(participant, isToolkitParticipant, handleEditClick, misconfigurationReason);
   if (shouldDisableThisItem) return resolveCannotBeAdded(participant);
 
   // MCP checks — extract combined condition to avoid && in if
@@ -247,7 +255,7 @@ function getWarningText(props: ParticipantWarningProps): ReactNode {
   if (blockedToolkitNames?.length) return resolveBlockedToolkitNames(blockedToolkitNames);
   if (someToolsAreUnavailable) return resolveToolsUnavailable();
   if (checkRemoteMcpLoggedOut(remoteMcpLoggedOut, isToolkitParticipant)) {
-    return resolveRemoteMcpExpired(mcpLoginSlot);
+    return resolveRemoteMcpExpired(mcpLoginSlot, participant);
   }
   if (checkSpOAuthExpired(spOAuthLoggedOut, spConfig)) {
     return resolveSpOAuthExpired(sharepointLoginSlot);

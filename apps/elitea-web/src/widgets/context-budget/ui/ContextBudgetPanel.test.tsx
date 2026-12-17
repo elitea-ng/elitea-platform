@@ -69,6 +69,37 @@ describe('ContextBudgetPanel', () => {
     expect(getByTestId('context-budget-stat-strategy').textContent).toBe('Strategy:sliding window with summary');
   });
 
+  // #3939: the compact card keeps the reading and folds the breakdown away.
+  it('keeps the token line and the bar but hides the breakdown while folded', () => {
+    const { getByTestId, queryByTestId } = renderWithTheme(
+      <ContextBudgetPanel stats={statsFrom()} expanded={false} onToggleExpanded={() => {}} />,
+    );
+
+    expect(getByTestId('context-budget-utilization').textContent).toBe('9%');
+    expect(getByTestId('context-budget-progress')).toBeInTheDocument();
+    expect(queryByTestId('context-budget-details')).toBeNull();
+    expect(queryByTestId('context-budget-stat-messages')).toBeNull();
+  });
+
+  it('keeps a compaction notice visible while folded', () => {
+    const compacting = statsFrom({ runtime_context: { active: true, measurement: {
+      version: 1, phase: 'compacting', budget_mode: 'balanced', total_tokens: 128000, reserved_output_tokens: 4096, safety_margin_tokens: 1024,
+    } } });
+    const { getByText, queryByTestId } = renderWithTheme(
+      <ContextBudgetPanel stats={compacting} expanded={false} onToggleExpanded={() => {}} />,
+    );
+
+    expect(getByText('Compacting context…')).toBeInTheDocument();
+    expect(queryByTestId('context-budget-details')).toBeNull();
+  });
+
+  it('offers no fold control where the card cannot be folded', () => {
+    const { queryByTestId } = renderWithTheme(<ContextBudgetPanel stats={statsFrom()} />);
+
+    expect(queryByTestId('context-budget-toggle')).toBeNull();
+    expect(queryByTestId('context-budget-details')).not.toBeNull();
+  });
+
   it('shows unknown usage without a percentage or progress bar when capacity is unavailable', () => {
     const { getByTestId, queryByTestId } = renderWithTheme(
       <ContextBudgetPanel stats={statsFrom({ max_tokens: 0 })} />,

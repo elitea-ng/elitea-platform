@@ -5,6 +5,19 @@ import { renderWithTheme } from '../lib/testTheme';
 import { ToolListError } from '.';
 
 describe('ToolListError', () => {
+  // Issue 3954: a refusal with a stated reason says it, and one a read again cannot fix offers no retry.
+  it('names a stated failure and drops the retry when reading again cannot help', () => {
+    const { getByText, queryByRole } = renderWithTheme(<ToolListError onRetry={vi.fn()} failure={{ message: 'This MCP has no server URL.', retryable: false }} />);
+
+    expect(getByText('This MCP has no server URL.')).toBeInTheDocument();
+    expect(queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the retry for a stated failure that may heal', () => {
+    const { getByRole } = renderWithTheme(<ToolListError onRetry={vi.fn()} failure={{ message: 'The server did not answer.', retryable: true }} />);
+    expect(getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
   it('names the failure and offers a retry', () => {
     const onRetry = vi.fn();
     const { getByTestId, getByText, getByRole } = renderWithTheme(<ToolListError onRetry={onRetry} />);

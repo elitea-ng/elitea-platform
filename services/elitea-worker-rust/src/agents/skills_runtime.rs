@@ -1506,12 +1506,24 @@ impl Tool for ListSkillsTool {
             .and_then(|v| usize::try_from(v).ok())
             .map_or(MAX_LIST_SKILLS_LIMIT, |v| v.clamp(1, MAX_LIST_SKILLS_LIMIT));
 
+        // The best match first (#3967); a skill that matches nothing of the
+        // query is left out. With no query every skill matches equally, so
+        // the stable sort keeps the turn's order.
+        let mut ranked: Vec<(usize, &ResolvedSkillSnapshot)> = self
+            .ctx
+            .skills
+            .iter()
+            .filter(|skill| !skill.disable_model_invocation)
+            .filter_map(|skill| {
+                let score = query.as_deref().map_or(1, |q| list_query_score(skill, q));
+                (score > 0).then_some((score, skill))
+            })
+            .collect();
+        ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+
         let mut seen_names = BTreeSet::new();
         let mut items = ListedSkills::new(limit);
-        for skill in &self.ctx.skills {
-            if skill.disable_model_invocation || !list_query_matches(skill, query.as_deref()) {
-                continue;
-            }
+        for (_, skill) in ranked {
             let lower = skill.name.trim().to_ascii_lowercase();
             if !seen_names.insert(lower) {
                 continue;
@@ -1528,16 +1540,63 @@ impl Tool for ListSkillsTool {
     }
 }
 
-/// Whether an admitted skill matches the `list_skills` query: its name, its
-/// argument hint or (a trusted skill's) description.
-fn list_query_matches(skill: &ResolvedSkillSnapshot, query: Option<&str>) -> bool {
-    let Some(q) = query else {
-        return true;
-    };
-    let contains = |text: &str| text.to_ascii_lowercase().contains(q);
-    contains(&skill.name)
-        || skill.argument_hint.as_deref().is_some_and(contains)
-        || (!skill.untrusted && contains(&skill.description))
+/// Query words too common to tell one skill from another.
+const LIST_QUERY_STOP_WORDS: &[&str] = &[
+    "about", "and", "for", "from", "please", "project", "skill", "skills", "that", "the", "this",
+    "use", "using", "with",
+];
+
+/// The words of `value`, lowercased: split at anything that is not a letter or
+/// a digit.
+fn query_words(value: &str) -> Vec<String> {
+    value
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether `needle` occurs in `haystack` as a run of whole words.
+fn contains_words(haystack: &[String], needle: &[String]) -> bool {
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+}
+
+/// How well an admitted skill matches the `list_skills` query (0: not at
+/// all). It reads the skill's name, its argument hint and (a trusted skill's)
+/// description, word by word. The whole query found there as whole words, or
+/// the skill's whole name found in the query, is the best match. Otherwise the
+/// score is how many of the query's words begin a word there ("write" finds
+/// "writer", "sea" does not find "research"): a model asks in its own words
+/// ("sea poem", "haiku poet"), so asking for the query as one exact phrase left
+/// out the skill it was looking for (#3967). A hyphenated name is the words it
+/// is made of.
+fn list_query_score(skill: &ResolvedSkillSnapshot, query: &str) -> usize {
+    let name = query_words(&skill.name);
+    let mut text = name.clone();
+    if let Some(hint) = skill.argument_hint.as_deref() {
+        text.extend(query_words(hint));
+    }
+    if !skill.untrusted {
+        text.extend(query_words(&skill.description));
+    }
+    let query = query_words(query);
+    if contains_words(&text, &query) || contains_words(&query, &name) {
+        return usize::MAX;
+    }
+    let mut terms: Vec<&String> = query
+        .iter()
+        .filter(|term| term.chars().count() >= 3 && !LIST_QUERY_STOP_WORDS.contains(&term.as_str()))
+        .collect();
+    terms.sort_unstable();
+    terms.dedup();
+    terms
+        .into_iter()
+        .filter(|term| text.iter().any(|word| word.starts_with(term.as_str())))
+        .count()
 }
 
 /// One admitted skill as `list_skills` shows it. An untrusted skill's

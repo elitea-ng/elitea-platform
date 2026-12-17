@@ -5,6 +5,8 @@
  */
 import { chatPinsFor, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
 
+import type { WikiTree } from '@/features/wiki-browser';
+
 import type { WikiChatTarget } from '../api/wikiChatApi';
 
 /** The provider's toolkit name — the SPI addresses it lowercased. */
@@ -33,4 +35,13 @@ export function chatTargetFor(
     // page attached to a question resolves against the version being read.
     ...(open?.wiki_version_id ? { wikiVersionId: open.wiki_version_id } : {}),
   };
+}
+
+/**
+ * The pages a question can attach, titled as the tree shows them. A FAILED
+ * page is left out (#3985): its object is empty, so attaching it would ground
+ * an answer in a page it never saw.
+ */
+export function attachablePages(tree: WikiTree): readonly { readonly id: string; readonly title: string }[] {
+  return tree.order.filter((page) => !page.failed).map((page) => ({ id: page.key, title: page.title }));
 }

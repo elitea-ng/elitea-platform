@@ -25,8 +25,9 @@
 //!    active generation added to `wiki_stale_generations`;
 //! 5. refuse an empty build, before anything is deleted;
 //! 6. delete the wiki's live rows of THIS project: `wiki_bm25_*`, edges,
-//!    nodes (rows of other projects are not touched);
-//! 7. `INSERT ... SELECT` the staged nodes and edges;
+//!    nodes, sections (rows of other projects are not touched);
+//! 7. `INSERT ... SELECT` the staged nodes and edges, and the staged wiki
+//!    page sections (migration 0011, [`crate::storage::sections`]);
 //! 8. write the `wiki_bm25_*` statistics of the `'fts'` branch;
 //! 9. delete the build row, which cascades to every staged row.
 //!
@@ -258,6 +259,8 @@ pub struct PublishCounts {
     /// transaction; none is a row of this database).
     pub embeddings: u64,
     pub fts_documents: u64,
+    /// The wiki page sections published (migration 0011).
+    pub sections: u64,
     /// Every live table was `ANALYZE`d after the commit. `false` when one
     /// was skipped (another `ANALYZE` or a vacuum held it); autovacuum
     /// catches up.
@@ -1040,12 +1043,17 @@ const EDGE_COPY: &str = "COPY deepwiki_build.wiki_edges (build_id, source_id, ta
      rel_type, edge_class, weight) FROM STDIN";
 
 /// The staged tables, `ANALYZE`d before a publish reads them.
-const STAGING_TABLES: [&str; 2] = ["deepwiki_build.wiki_nodes", "deepwiki_build.wiki_edges"];
+const STAGING_TABLES: [&str; 3] = [
+    "deepwiki_build.wiki_nodes",
+    "deepwiki_build.wiki_edges",
+    "deepwiki_build.wiki_sections",
+];
 
 /// The live tables, `ANALYZE`d after a publish commits.
-pub const LIVE_TABLES: [&str; 6] = [
+pub const LIVE_TABLES: [&str; 7] = [
     "wiki_nodes",
     "wiki_edges",
+    "wiki_sections",
     "wiki_bm25_meta",
     "wiki_bm25_docs",
     "wiki_bm25_terms",
@@ -1261,6 +1269,112 @@ impl Build {
             self.vectors.ids.push(node_id.to_owned());
         }
         Ok(rows.len() as u64)
+    }
+
+    /// Stage the heading sections of the pages this build's run generated
+    /// (wiki version `version`), published with the graph (migration 0011,
+    /// [`crate::wiki::sections`]).
+    ///
+    /// # Errors
+    ///
+    /// [`StorageError::Publish`] for a build the sweep removed;
+    /// [`StorageError::Database`], e.g. for a repeated section id. On an
+    /// error nothing stays staged.
+    pub async fn stage_sections(
+        &mut self,
+        version: &str,
+        sections: &[crate::wiki::sections::WikiSection],
+    ) -> Result<u64> {
+        let mut staged = 0;
+        for batch in sections.chunks(crate::storage::sections::STAGE_BATCH) {
+            let done = match self.heartbeat().await {
+                Ok(()) => {
+                    crate::storage::sections::stage(&self.pool, &self.id, version, batch).await
+                }
+                Err(error) => Err(error),
+            };
+            match done {
+                Ok(rows) => staged += rows,
+                Err(error) => {
+                    if let Err(cleanup) =
+                        crate::storage::sections::unstage(&self.pool, &self.id).await
+                    {
+                        tracing::warn!(%cleanup, build = %self.id, "removing the staged wiki sections failed");
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(staged)
+    }
+
+    /// Write the vectors of staged sections (`(section id, vector)`) to the
+    /// dense store under this build's generation, as section points of the
+    /// wiki's namespace. They must be of the model and dimension of the
+    /// build's node vectors: a build without node vectors publishes no
+    /// generation, so its sections get none either (0 is returned), and
+    /// without a dense store nothing is written. Section vectors are not
+    /// Phase 2's and are not kept.
+    ///
+    /// # Errors
+    ///
+    /// [`StorageError::Publish`] for another model or dimension, a
+    /// non-finite value or a section that was not staged;
+    /// [`StorageError::Vector`] when the dense store refused the write.
+    pub async fn stage_section_vectors(
+        &mut self,
+        model: &str,
+        vectors: &[(String, Vec<f32>)],
+    ) -> Result<u64> {
+        self.heartbeat().await?;
+        let (Some(store), Some(space)) = (&self.dense, &self.vectors.space) else {
+            return Ok(0);
+        };
+        if vectors.is_empty() {
+            return Ok(0);
+        }
+        if self.vectors.model.as_deref() != Some(model) {
+            return Err(StorageError::Publish(format!(
+                "build {} holds vectors of another model; section vectors of '{model}' cannot join them",
+                self.id
+            )));
+        }
+        for (id, vector) in vectors {
+            if vector.len() != space.dimension as usize {
+                return Err(StorageError::Publish(format!(
+                    "section {id}: {} dimensions, the build's vectors have {}",
+                    vector.len(),
+                    space.dimension
+                )));
+            }
+            if vector.iter().any(|value| !value.is_finite()) {
+                return Err(StorageError::Publish(format!(
+                    "section {id}: the embedding has a non-finite component"
+                )));
+            }
+        }
+        let ids: Vec<&str> = vectors.iter().map(|(id, _)| id.as_str()).collect();
+        let staged = crate::storage::sections::staged_ids(&self.pool, &self.id, &ids).await?;
+        if let Some(missing) = ids.iter().find(|id| !staged.contains(**id)) {
+            return Err(StorageError::Publish(format!(
+                "section {missing}: build {} staged no such section",
+                self.id
+            )));
+        }
+        let generation =
+            dense::generation_of(&self.id).map_err(|e| StorageError::Vector(e.to_string()))?;
+        let points: Vec<(&str, &[f32])> = vectors
+            .iter()
+            .map(|(id, vector)| (id.as_str(), vector.as_slice()))
+            .collect();
+        store
+            .upsert_sections(&self.key, &generation, space, &points)
+            .await
+            .map_err(|e| {
+                StorageError::Vector(format!(
+                    "writing the section vectors to elitea-vector failed: {e}"
+                ))
+            })
     }
 
     /// Vectors only for staged nodes, as the staged vector table's foreign
@@ -1560,6 +1674,7 @@ impl Build {
         .execute(&mut *tx)
         .await?
         .rows_affected();
+        let sections = crate::storage::sections::publish(&mut tx, build, key).await?;
         let embeddings = self.vectors.len() as u64;
 
         // The postings (millions of rows for a large repository) are
@@ -1599,6 +1714,7 @@ impl Build {
             edges,
             embeddings,
             fts_documents,
+            sections,
             statistics_refreshed,
         })
     }
@@ -1674,6 +1790,7 @@ pub(crate) async fn delete_live(tx: &mut PgConnection, key: &WikiKey) -> Result<
             _ => removed.nodes += done,
         }
     }
+    removed.sections = crate::storage::sections::delete_live(tx, key).await?;
     Ok(removed)
 }
 
@@ -1687,6 +1804,8 @@ pub struct LiveRows {
     pub embeddings: u64,
     /// Rows of the four `wiki_bm25_*` tables together.
     pub statistics: u64,
+    /// Wiki page sections (migration 0011).
+    pub sections: u64,
 }
 
 /// The publish transaction's first steps: set the publish settings, lock

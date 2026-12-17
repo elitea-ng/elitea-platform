@@ -74,9 +74,40 @@ type Pair = (String, String);
 
 pub(super) struct ParsedRustFile {
     pub result: ParseResult,
-    pub fn_returns: HashMap<String, super::FnReturnPair>,
-    pub struct_fields: HashMap<(String, String), String>,
+    pub struct_typed_fields: Vec<(
+        Vec<String>,
+        String,
+        String,
+        super::ScopedTypeRef,
+        super::SurfaceRefForm,
+    )>,
+    pub typed_fn_returns: Vec<super::TypedFnReturn>,
     pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
+    pub rel_facts: Vec<Option<super::AstRelFact>>,
+    pub use_facts: Vec<super::AstUseFact>,
+    pub inline_modules: Vec<Vec<String>>,
+    pub type_defs: HashMap<(Vec<String>, String), super::TypeDefKind>,
+    pub duplicate_type_defs: HashMap<(Vec<String>, String), bool>,
+    pub value_defs: HashMap<(Vec<String>, String), super::ValueDefKind>,
+    pub duplicate_value_defs: HashMap<(Vec<String>, String), bool>,
+    pub opaque_scopes: HashMap<super::LexicalScope, bool>,
+    pub exported_macro_defs: Vec<String>,
+    pub top_macro_defs: Vec<String>,
+    pub macro_use_mods: Vec<(Vec<String>, String)>,
+    pub scoped_enum_variants: HashMap<(Vec<String>, String, String), bool>,
+    pub impl_records: Vec<super::ImplRecord>,
+    pub trait_records: Vec<super::TraitRecord>,
+    pub extern_crate_facts: Vec<(String, String)>,
+    pub derived_defaults: HashMap<(Vec<String>, String), bool>,
+    pub copy_types: HashMap<(Vec<String>, String), bool>,
+    pub defs_by_inline_mod: HashMap<Vec<String>, Vec<String>>,
+    pub type_generic_arity: HashMap<(Vec<String>, String), usize>,
+    pub type_generic_defaults: HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
+    pub type_alias_targets: Vec<super::AstTypeAliasDef>,
+    pub macro_trait_fn_names: HashMap<String, bool>,
+    pub non_trait_ident_uses: HashMap<String, bool>,
+    pub strict_type_non_trait_uses: HashMap<String, bool>,
+    pub trait_zone_ident_uses: HashMap<String, bool>,
 }
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
@@ -97,67 +128,168 @@ pub(super) fn parse_source_with(
     parse_source_with_facts(file_path, source, enhanced_graph).result
 }
 
+fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
+    ParsedRustFile {
+        result,
+        struct_typed_fields: Vec::new(),
+        typed_fn_returns: Vec::new(),
+        fn_sig_types: Vec::new(),
+        rel_facts: Vec::new(),
+        use_facts: Vec::new(),
+        inline_modules: Vec::new(),
+        type_defs: HashMap::new(),
+        duplicate_type_defs: HashMap::new(),
+        value_defs: HashMap::new(),
+        duplicate_value_defs: HashMap::new(),
+        opaque_scopes: HashMap::new(),
+        exported_macro_defs: Vec::new(),
+        top_macro_defs: Vec::new(),
+        macro_use_mods: Vec::new(),
+        scoped_enum_variants: HashMap::new(),
+        impl_records: Vec::new(),
+        trait_records: Vec::new(),
+        extern_crate_facts: Vec::new(),
+        derived_defaults: HashMap::new(),
+        copy_types: HashMap::new(),
+        defs_by_inline_mod: HashMap::new(),
+        type_generic_arity: HashMap::new(),
+        type_generic_defaults: HashMap::new(),
+        type_alias_targets: Vec::new(),
+        macro_trait_fn_names: HashMap::new(),
+        non_trait_ident_uses: HashMap::new(),
+        strict_type_non_trait_uses: HashMap::new(),
+        trait_zone_ident_uses: HashMap::new(),
+    }
+}
+
 pub(super) fn parse_source_with_facts(
     file_path: &str,
     source: &str,
     enhanced_graph: bool,
 ) -> ParsedRustFile {
-    let empty_facts = |result: ParseResult| ParsedRustFile {
-        result,
-        fn_returns: HashMap::new(),
-        struct_fields: HashMap::new(),
-        fn_sig_types: Vec::new(),
-    };
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
-        return empty_facts(failed(file_path, "Tree-sitter Rust parser not available"));
+        return empty_parsed_rust_file(failed(file_path, "Tree-sitter Rust parser not available"));
     }
     let Some(tree) = parser.parse(source, None) else {
-        return empty_facts(failed(
+        return empty_parsed_rust_file(failed(
             file_path,
             "Tree-sitter Rust parser returned no tree",
         ));
     };
     if limits::too_deep(tree.root_node()) {
-        return empty_facts(failed(file_path, limits::RECURSION_ERROR));
+        return empty_parsed_rust_file(failed(file_path, limits::RECURSION_ERROR));
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
     if enhanced_graph {
         visitor.precollect_file_signatures(tree.root_node());
+        visitor.local_macro_defs.clear();
+        let (macro_fns, non_trait_uses, strict_type_uses, trait_zone_uses) =
+            collect_macro_local_traits_and_non_trait_uses(tree.root_node(), source);
+        visitor.macro_trait_fn_names = macro_fns;
+        visitor.non_trait_ident_uses = non_trait_uses;
+        visitor.strict_type_non_trait_uses = strict_type_uses;
+        visitor.trait_zone_ident_uses = trait_zone_uses;
     }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
-        let mut seen = std::collections::HashSet::new();
-        visitor.relationships.retain(|r| {
+        visitor.dedup_enhanced_relationships();
+    }
+    visitor.into_parsed_rust_file(file_path)
+}
+
+impl Visitor<'_> {
+    fn dedup_enhanced_relationships(&mut self) {
+        let mut seen = HashSet::new();
+        let mut kept_rels = Vec::with_capacity(self.relationships.len());
+        let mut kept_facts = Vec::with_capacity(self.rel_facts.len());
+        let mut facts_iter = std::mem::take(&mut self.rel_facts).into_iter();
+        for r in std::mem::take(&mut self.relationships) {
+            let fact = facts_iter.next().flatten();
             let line = r.source_range.map_or(0, |rng| rng.start.line);
             let col = r.source_range.map_or(0, |rng| rng.start.column);
-            seen.insert((
+            if seen.insert((
                 r.source_symbol.clone(),
                 r.target_symbol.clone(),
                 r.relationship_type,
                 line,
                 col,
-            ))
-        });
+            )) {
+                kept_rels.push(r);
+                kept_facts.push(fact);
+            }
+        }
+        self.relationships = kept_rels;
+        self.rel_facts = kept_facts;
     }
-    let result = ParseResult {
-        imports: visitor.imports.values().cloned().collect(),
-        symbols: visitor.symbols,
-        relationships: visitor.relationships,
-        ..ParseResult::new(file_path, "rust")
-    };
-    let fn_returns = visitor
-        .fn_return_types
-        .into_iter()
-        .map(|(k, (val_opt, _, iter_opt))| (k, (val_opt, iter_opt)))
-        .collect();
-    ParsedRustFile {
-        result,
-        fn_returns,
-        struct_fields: visitor.file_struct_fields,
-        fn_sig_types: visitor.fn_sig_types,
+
+    fn into_parsed_rust_file(self, file_path: &str) -> ParsedRustFile {
+        let result = ParseResult {
+            imports: self.imports.values().cloned().collect(),
+            symbols: self.symbols,
+            relationships: self.relationships,
+            ..ParseResult::new(file_path, "rust")
+        };
+        let mut defs_by_inline_mod: HashMap<Vec<String>, Vec<String>> = HashMap::new();
+        if self.enhanced_graph {
+            let mut seen_mod_defs: HashSet<(Vec<String>, String)> = HashSet::new();
+            for (mod_path, name) in self.type_defs.keys().chain(self.value_defs.keys()) {
+                if seen_mod_defs.insert((mod_path.clone(), name.clone())) {
+                    defs_by_inline_mod
+                        .entry(mod_path.clone())
+                        .or_default()
+                        .push(name.clone());
+                }
+            }
+            for defs in defs_by_inline_mod.values_mut() {
+                defs.sort();
+            }
+        }
+        let mut exported_macro_defs: Vec<String> = if self.enhanced_graph {
+            self.exported_macro_defs.keys().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        exported_macro_defs.sort();
+        let mut top_macro_defs: Vec<String> = if self.enhanced_graph {
+            self.top_macro_defs.keys().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        top_macro_defs.sort();
+        ParsedRustFile {
+            result,
+            struct_typed_fields: self.struct_typed_fields,
+            typed_fn_returns: self.typed_fn_returns,
+            fn_sig_types: self.fn_sig_types,
+            rel_facts: self.rel_facts,
+            use_facts: self.use_facts,
+            inline_modules: self.inline_modules,
+            type_defs: self.type_defs,
+            duplicate_type_defs: self.duplicate_type_defs,
+            value_defs: self.value_defs,
+            duplicate_value_defs: self.duplicate_value_defs,
+            opaque_scopes: self.opaque_scopes,
+            exported_macro_defs,
+            top_macro_defs,
+            macro_use_mods: self.macro_use_mods,
+            scoped_enum_variants: self.scoped_enum_variants,
+            impl_records: self.impl_records,
+            trait_records: self.trait_records,
+            extern_crate_facts: self.extern_crate_facts,
+            derived_defaults: self.derived_defaults,
+            copy_types: self.copy_types,
+            defs_by_inline_mod,
+            type_generic_arity: self.type_generic_arity,
+            type_generic_defaults: self.type_generic_defaults,
+            type_alias_targets: self.type_alias_targets,
+            macro_trait_fn_names: self.macro_trait_fn_names,
+            non_trait_ident_uses: self.non_trait_ident_uses,
+            strict_type_non_trait_uses: self.strict_type_non_trait_uses,
+            trait_zone_ident_uses: self.trait_zone_ident_uses,
+        }
     }
 }
 
@@ -252,13 +384,24 @@ pub(super) struct MethodContext<'a> {
     pub parent: Option<&'a str>,
     pub impl_kind: Option<&'a str>,
     pub impl_trait: Option<&'a str>,
+    pub impl_trait_path: Option<&'a str>,
     pub is_trait_default: bool,
     pub inherited_generics: Option<&'a EnhancedGenerics>,
 }
 
-pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>);
+pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>, bool);
 
 /// Per-file visitor state (the Python parser's `_current_*` / `_pending_*`).
+pub(super) type ModuleAliasErrMap =
+    HashMap<(Vec<String>, String), Option<(super::ScopedTypeRef, String)>>;
+
+#[derive(Clone, Default)]
+pub(super) struct BlockTypeAliasFrame {
+    pub(super) use_names: HashMap<String, bool>,
+    pub(super) type_alias_errs: HashMap<String, Option<(super::ScopedTypeRef, String)>>,
+    pub(super) opaque: bool,
+}
+
 pub(super) struct Visitor<'s> {
     pub(super) file: &'s str,
     source: &'s str,
@@ -271,6 +414,8 @@ pub(super) struct Visitor<'s> {
     pub(super) imports: IndexMap<String, String>,
     /// The impl block being visited, for `Self` resolution.
     pub(super) impl_target: Option<String>,
+    pub(super) impl_target_segs: Option<Vec<super::AstPathSeg>>,
+    pub(super) impl_target_is_allowlisted: bool,
     /// Python quirk: pending derives and attributes live on the parser, so
     /// an attribute that no item consumes (one before a `use`, or the last
     /// member of an impl) is applied to the next item that consumes them.
@@ -283,15 +428,65 @@ pub(super) struct Visitor<'s> {
     active_cfgs: Vec<String>,
     pub(super) local_vars: HashMap<String, String>,
     pub(super) local_inits: HashMap<String, String>,
+    pub(super) local_var_refs: HashMap<String, super::ScopedTypeRef>,
+    pub(super) local_surface_forms: HashMap<String, super::SurfaceRefForm>,
+    pub(super) local_init_facts: HashMap<String, super::MethodReceiverFact>,
     pub(super) local_bindings: HashSet<String>,
+    pub(super) local_var_unqual_macros: HashMap<String, Vec<String>>,
     pub(super) fn_return_types: HashMap<String, FnSignatureInfo>,
+    pub(super) poisoned_fn_returns: HashMap<String, bool>,
     pub(super) file_struct_fields: HashMap<(String, String), String>,
-    pub(super) file_type_aliases: HashMap<String, String>,
-    pub(super) current_fn_err_type: Option<String>,
+    pub(super) struct_typed_fields: Vec<(
+        Vec<String>,
+        String,
+        String,
+        super::ScopedTypeRef,
+        super::SurfaceRefForm,
+    )>,
+    pub(super) typed_fn_returns: Vec<super::TypedFnReturn>,
+    pub(super) same_file_struct_fields: HashMap<(String, String), super::ScopedTypeRef>,
+    pub(super) poisoned_struct_fields: HashMap<(String, String), bool>,
+    pub(super) module_type_alias_errs: ModuleAliasErrMap,
+    pub(super) module_use_names: HashMap<(Vec<String>, String), bool>,
+    pub(super) module_opaque_scopes: HashMap<Vec<String>, bool>,
+    pub(super) block_alias_stack: Vec<BlockTypeAliasFrame>,
+    pub(super) local_macro_defs: HashMap<String, bool>,
+    pub(super) exported_macro_defs: HashMap<String, bool>,
+    pub(super) top_macro_defs: HashMap<String, bool>,
+    pub(super) macro_use_mods: Vec<(Vec<String>, String)>,
+    pub(super) macro_use_depth: usize,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
     pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
-    inline_mod_stack: Vec<String>,
+    pub(super) inline_mod_stack: Vec<String>,
+    pub(super) block_scope_stack: Vec<u32>,
+    pub(super) next_block_scope_id: u32,
+    pub(super) type_param_names: HashMap<String, bool>,
+    pub(super) rel_facts: Vec<Option<super::AstRelFact>>,
+    pub(super) use_facts: Vec<super::AstUseFact>,
+    pub(super) inline_modules: Vec<Vec<String>>,
+    pub(super) file_enum_variants: HashMap<(String, String), bool>,
+    pub(super) file_tuple_structs: HashMap<String, bool>,
+    pub(super) type_defs: HashMap<(Vec<String>, String), super::TypeDefKind>,
+    pub(super) duplicate_type_defs: HashMap<(Vec<String>, String), bool>,
+    pub(super) value_defs: HashMap<(Vec<String>, String), super::ValueDefKind>,
+    pub(super) duplicate_value_defs: HashMap<(Vec<String>, String), bool>,
+    pub(super) opaque_scopes: HashMap<super::LexicalScope, bool>,
+    pub(super) scoped_enum_variants: HashMap<(Vec<String>, String, String), bool>,
+    pub(super) impl_records: Vec<super::ImplRecord>,
+    pub(super) trait_records: Vec<super::TraitRecord>,
+    pub(super) extern_crate_facts: Vec<(String, String)>,
+    pub(super) derived_defaults: HashMap<(Vec<String>, String), bool>,
+    pub(super) copy_types: HashMap<(Vec<String>, String), bool>,
+    pub(super) type_generic_arity: HashMap<(Vec<String>, String), usize>,
+    pub(super) type_generic_defaults:
+        HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
+    pub(super) type_alias_targets: Vec<super::AstTypeAliasDef>,
+    pub(super) macro_trait_fn_names: HashMap<String, bool>,
+    pub(super) non_trait_ident_uses: HashMap<String, bool>,
+    pub(super) strict_type_non_trait_uses: HashMap<String, bool>,
+    pub(super) trait_zone_ident_uses: HashMap<String, bool>,
+    pub(super) block_unqual_macros: Vec<String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -308,6 +503,8 @@ impl<'s> Visitor<'s> {
             relationships: Vec::new(),
             imports: IndexMap::new(),
             impl_target: None,
+            impl_target_segs: None,
+            impl_target_is_allowlisted: false,
             pending_derives: Vec::new(),
             pending_attributes: Vec::new(),
             extern_crate_aliases: HashMap::new(),
@@ -316,15 +513,123 @@ impl<'s> Visitor<'s> {
             active_cfgs: Vec::new(),
             local_vars: HashMap::new(),
             local_inits: HashMap::new(),
+            local_var_refs: HashMap::new(),
+            local_surface_forms: HashMap::new(),
+            local_init_facts: HashMap::new(),
             local_bindings: HashSet::new(),
+            local_var_unqual_macros: HashMap::new(),
             fn_return_types: HashMap::new(),
+            poisoned_fn_returns: HashMap::new(),
             file_struct_fields: HashMap::new(),
-            file_type_aliases: HashMap::new(),
-            current_fn_err_type: None,
+            struct_typed_fields: Vec::new(),
+            typed_fn_returns: Vec::new(),
+            same_file_struct_fields: HashMap::new(),
+            poisoned_struct_fields: HashMap::new(),
+            module_type_alias_errs: HashMap::new(),
+            module_use_names: HashMap::new(),
+            module_opaque_scopes: HashMap::new(),
+            block_alias_stack: Vec::new(),
+            local_macro_defs: HashMap::new(),
+            exported_macro_defs: HashMap::new(),
+            top_macro_defs: HashMap::new(),
+            macro_use_mods: Vec::new(),
+            macro_use_depth: 0,
             macro_reparse_depth: 0,
             macro_row_offset: None,
             fn_sig_types: Vec::new(),
             inline_mod_stack: Vec::new(),
+            block_scope_stack: Vec::new(),
+            next_block_scope_id: 0,
+            type_param_names: HashMap::new(),
+            rel_facts: Vec::new(),
+            use_facts: Vec::new(),
+            inline_modules: Vec::new(),
+            file_enum_variants: HashMap::new(),
+            file_tuple_structs: HashMap::new(),
+            type_defs: HashMap::new(),
+            duplicate_type_defs: HashMap::new(),
+            value_defs: HashMap::new(),
+            duplicate_value_defs: HashMap::new(),
+            opaque_scopes: HashMap::new(),
+            scoped_enum_variants: HashMap::new(),
+            impl_records: Vec::new(),
+            trait_records: Vec::new(),
+            extern_crate_facts: Vec::new(),
+            derived_defaults: HashMap::new(),
+            copy_types: HashMap::new(),
+            type_generic_arity: HashMap::new(),
+            type_generic_defaults: HashMap::new(),
+            type_alias_targets: Vec::new(),
+            macro_trait_fn_names: HashMap::new(),
+            non_trait_ident_uses: HashMap::new(),
+            strict_type_non_trait_uses: HashMap::new(),
+            trait_zone_ident_uses: HashMap::new(),
+            block_unqual_macros: Vec::new(),
+        }
+    }
+
+    pub(super) fn current_lexical_scope(&self) -> super::LexicalScope {
+        super::LexicalScope {
+            inline_mods: self.inline_mod_stack.clone(),
+            block_ids: self.block_scope_stack.clone(),
+        }
+    }
+
+    fn record_type_def(&mut self, mod_path: Vec<String>, name: String, kind: super::TypeDefKind) {
+        let key = (mod_path, name);
+        if let Some(prev) = self.type_defs.insert(key.clone(), kind)
+            && (prev != kind || kind == super::TypeDefKind::TypeAlias)
+        {
+            self.duplicate_type_defs.insert(key, true);
+        }
+    }
+
+    fn record_value_def(&mut self, mod_path: Vec<String>, name: String, kind: super::ValueDefKind) {
+        let key = (mod_path, name);
+        if let Some(prev) = self.value_defs.insert(key.clone(), kind)
+            && prev != kind
+        {
+            self.duplicate_value_defs.insert(key, true);
+        }
+    }
+
+    pub(super) fn push_type_param_scope(&mut self, node: Node<'_>) -> HashMap<String, bool> {
+        let saved = self.type_param_names.clone();
+        if self.enhanced_graph
+            && let Some(list) = child_of_kind(node, "type_parameters")
+        {
+            for child in children(list) {
+                if matches!(
+                    child.kind(),
+                    "type_parameter" | "constrained_type_parameter"
+                ) && let Some(tp_node) = child_of_kind(child, "type_identifier")
+                {
+                    let tp = super::strip_raw_ident(
+                        crate::visit_support::ident(self.source, tp_node)
+                            .unwrap_or_else(|| self.text(tp_node)),
+                    );
+                    if !tp.is_empty() {
+                        self.type_param_names.insert(tp.to_owned(), true);
+                    }
+                } else if child.kind() == "type_identifier" {
+                    let tp = super::strip_raw_ident(
+                        crate::visit_support::ident(self.source, child)
+                            .unwrap_or_else(|| self.text(child)),
+                    );
+                    if !tp.is_empty() {
+                        self.type_param_names.insert(tp.to_owned(), true);
+                    }
+                }
+            }
+        }
+        saved
+    }
+
+    pub(super) fn norm_ident<'b>(&self, raw: &'b str) -> &'b str {
+        if self.enhanced_graph {
+            super::strip_raw_ident(raw)
+        } else {
+            raw
         }
     }
 
@@ -365,6 +670,56 @@ impl<'s> Visitor<'s> {
         node: Node<'_>,
         annotations: Map<String, Value>,
     ) {
+        self.relate_inner(source, target, rel_type, node, annotations, None);
+    }
+
+    pub(super) fn relate_with_fact(
+        &mut self,
+        source: &str,
+        target: &str,
+        rel_type: RelationshipType,
+        node: Node<'_>,
+        annotations: Map<String, Value>,
+        fact: Option<super::AstRelFact>,
+    ) {
+        self.relate_inner(source, target, rel_type, node, annotations, fact);
+    }
+
+    fn relate_inner(
+        &mut self,
+        source: &str,
+        target: &str,
+        rel_type: RelationshipType,
+        node: Node<'_>,
+        annotations: Map<String, Value>,
+        fact: Option<super::AstRelFact>,
+    ) {
+        const EDGE_FIXED_BYTES: usize = 128;
+        if limits::is_exceeded() {
+            return;
+        }
+        let ann_bytes: usize = annotations
+            .iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "type_parameters" | "const_parameters"))
+            .map(|(_, v)| annotation_value_bytes(v))
+            .fold(0usize, usize::saturating_add);
+        let cfg_bytes = if self.enhanced_graph && !self.active_cfgs.is_empty() {
+            self.active_cfgs
+                .iter()
+                .map(String::len)
+                .fold(0usize, usize::saturating_add)
+        } else {
+            0
+        };
+        let edge_bytes = source
+            .len()
+            .saturating_add(target.len())
+            .saturating_add(ann_bytes)
+            .saturating_add(cfg_bytes)
+            .saturating_add(EDGE_FIXED_BYTES);
+        if !limits::charge(edge_bytes) {
+            return;
+        }
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
         relationship.target_file = Some(self.file.to_owned());
         relationship.source_range = Some(self.node_range(node));
@@ -379,6 +734,7 @@ impl<'s> Visitor<'s> {
             );
         }
         self.relationships.push(relationship);
+        self.rel_facts.push(fact);
     }
 
     pub(super) fn node_range(&self, node: Node<'_>) -> Range {
@@ -396,6 +752,9 @@ impl<'s> Visitor<'s> {
 
     fn visit_top_level(&mut self, root: Node<'_>) {
         for child in children(root) {
+            if limits::is_exceeded() {
+                return;
+            }
             match child.kind() {
                 "attribute_item" => self.attribute(child),
                 "struct_item" => self.struct_item(child),
@@ -1094,6 +1453,9 @@ impl<'s> Visitor<'s> {
     /// `ANNOTATES` edges from each non-builtin derive to the type.
     fn derive_edges(&mut self, name: &str, node: Node<'_>, derives: &[String]) {
         for derive in derives {
+            if limits::is_exceeded() {
+                return;
+            }
             if !is_builtin_type(derive) {
                 let annotations = object([("derives", strings(derives))]);
                 self.relate(derive, name, RelationshipType::Annotates, node, annotations);
@@ -1105,7 +1467,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (derives, attributes) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&attributes);
         let type_params = self.type_parameters(node);
@@ -1137,10 +1499,55 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
 
         self.derive_edges(name, node, &derives);
+        if self.enhanced_graph {
+            let clean_name = super::strip_raw_ident(name).to_owned();
+            if derives.iter().any(|d| {
+                matches!(
+                    d.as_str(),
+                    "Default" | "std::default::Default" | "core::default::Default"
+                )
+            }) {
+                self.derived_defaults
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
+            }
+            if derives.iter().any(|d| {
+                matches!(
+                    d.as_str(),
+                    "Copy" | "std::marker::Copy" | "core::marker::Copy"
+                )
+            }) {
+                self.copy_types
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
+            }
+            let arity = count_non_lifetime_type_params(node);
+            if arity > 0 {
+                self.type_generic_arity
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), arity);
+                if let Some(defaults) = self.extract_type_param_defaults(node) {
+                    self.type_generic_defaults.insert(
+                        (self.inline_mod_stack.clone(), clean_name.clone()),
+                        defaults,
+                    );
+                }
+            }
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                clean_name,
+                super::TypeDefKind::Struct,
+            );
+        }
         if let Some(list) = child_of_kind(node, "field_declaration_list") {
             self.struct_fields(name, list);
         }
         if let Some(list) = child_of_kind(node, "ordered_field_declaration_list") {
+            if self.enhanced_graph {
+                self.file_tuple_structs.insert(name.to_owned(), true);
+                self.record_value_def(
+                    self.inline_mod_stack.clone(),
+                    super::strip_raw_ident(name).to_owned(),
+                    super::ValueDefKind::TupleStruct,
+                );
+            }
             self.tuple_struct_fields(name, list);
         }
         self.pop_cfgs(cfg_pushed);
@@ -1149,10 +1556,13 @@ impl<'s> Visitor<'s> {
     /// `_extract_struct_fields`.
     fn struct_fields(&mut self, struct_name: &str, list: Node<'_>) {
         for decl in children_of_kind(list, "field_declaration") {
+            if limits::is_exceeded() {
+                return;
+            }
             let Some(name_node) = child_of_kind(decl, "field_identifier") else {
                 continue;
             };
-            let field_name = self.text(name_node);
+            let field_name = self.norm_ident(self.text(name_node));
             let field_type = field_type_string(self, decl);
             let full_name = format!("{struct_name}.{field_name}");
             let mut symbol = self.symbol(field_name, SymbolType::Field, Scope::Class, decl);
@@ -1195,6 +1605,9 @@ impl<'s> Visitor<'s> {
         let visibility = self.visibility(list);
         let mut index = 0usize;
         for child in children(list) {
+            if limits::is_exceeded() {
+                return;
+            }
             if !TUPLE_FIELD_KINDS.contains(&child.kind()) {
                 continue;
             }
@@ -1272,7 +1685,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (derives, attributes) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&attributes);
         let type_params = self.type_parameters(node);
@@ -1300,8 +1713,48 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
 
         self.derive_edges(name, node, &derives);
+        if self.enhanced_graph {
+            let clean_name = super::strip_raw_ident(name).to_owned();
+            if derives.iter().any(|d| {
+                matches!(
+                    d.as_str(),
+                    "Default" | "std::default::Default" | "core::default::Default"
+                )
+            }) {
+                self.derived_defaults
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
+            }
+            if derives.iter().any(|d| {
+                matches!(
+                    d.as_str(),
+                    "Copy" | "std::marker::Copy" | "core::marker::Copy"
+                )
+            }) {
+                self.copy_types
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
+            }
+            let arity = count_non_lifetime_type_params(node);
+            if arity > 0 {
+                self.type_generic_arity
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), arity);
+                if let Some(defaults) = self.extract_type_param_defaults(node) {
+                    self.type_generic_defaults.insert(
+                        (self.inline_mod_stack.clone(), clean_name.clone()),
+                        defaults,
+                    );
+                }
+            }
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                clean_name,
+                super::TypeDefKind::Enum,
+            );
+        }
         if let Some(list) = child_of_kind(node, "enum_variant_list") {
             for variant in children_of_kind(list, "enum_variant") {
+                if limits::is_exceeded() {
+                    break;
+                }
                 self.enum_variant(name, variant);
             }
         }
@@ -1313,7 +1766,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
-        let variant_name = self.text(name_node);
+        let variant_name = self.norm_ident(self.text(name_node));
         let field_list = child_of_kind(node, "field_declaration_list");
         let ordered_list = child_of_kind(node, "ordered_field_declaration_list");
         let kind = if field_list.is_some() {
@@ -1324,6 +1777,18 @@ impl<'s> Visitor<'s> {
             "unit"
         };
         let full_name = format!("{enum_name}.{variant_name}");
+        if self.enhanced_graph {
+            self.file_enum_variants
+                .insert((enum_name.to_owned(), variant_name.to_owned()), true);
+            self.scoped_enum_variants.insert(
+                (
+                    self.inline_mod_stack.clone(),
+                    super::strip_raw_ident(enum_name).to_owned(),
+                    super::strip_raw_ident(variant_name).to_owned(),
+                ),
+                true,
+            );
+        }
         let mut symbol = self.symbol(variant_name, SymbolType::Field, Scope::Class, node);
         symbol.full_name = Some(full_name.clone());
         symbol.parent_symbol = Some(enum_name.to_owned());
@@ -1347,6 +1812,9 @@ impl<'s> Visitor<'s> {
 
         if let Some(list) = field_list {
             for decl in children_of_kind(list, "field_declaration") {
+                if limits::is_exceeded() {
+                    return;
+                }
                 if self.enhanced_graph {
                     if let Some(ty_node) = decl.child_by_field_name("type").or_else(|| {
                         children(decl).into_iter().rev().find(|c| {
@@ -1362,6 +1830,9 @@ impl<'s> Visitor<'s> {
             }
         } else if let Some(list) = ordered_list {
             for child in children(list) {
+                if limits::is_exceeded() {
+                    return;
+                }
                 if VARIANT_TUPLE_KINDS.contains(&child.kind())
                     || (self.enhanced_graph && child.kind() == "pointer_type")
                 {
@@ -1376,6 +1847,175 @@ impl<'s> Visitor<'s> {
         }
     }
 
+    pub(super) fn typed_self_param_node(params: Node<'_>) -> Option<Node<'_>> {
+        let first = children(params).into_iter().find(|c| {
+            c.is_named()
+                && !matches!(
+                    c.kind(),
+                    "attribute_item" | "line_comment" | "block_comment"
+                )
+        })?;
+        if first.kind() == "parameter"
+            && first
+                .child_by_field_name("pattern")
+                .is_some_and(|p| p.kind() == "self")
+        {
+            Some(first)
+        } else {
+            None
+        }
+    }
+
+    fn smart_ptr_self_kind(
+        &self,
+        ty_node: Node<'_>,
+        is_shared_ref: bool,
+    ) -> Option<super::SelfParamKind> {
+        if ty_node.kind() != "generic_type" {
+            return None;
+        }
+        let type_head = ty_node.child_by_field_name("type")?;
+        let name_node = match type_head.kind() {
+            "type_identifier" => type_head,
+            "scoped_type_identifier" => type_head
+                .child_by_field_name("name")
+                .filter(|n| n.kind() == "type_identifier")?,
+            _ => return None,
+        };
+        let ptr_name = super::strip_raw_ident(self.text(name_node));
+        let args_node = child_of_kind(ty_node, "type_arguments")?;
+        let mut non_lt = children(args_node)
+            .into_iter()
+            .filter(|c| c.is_named() && !matches!(c.kind(), "lifetime" | "use_bounds"));
+        let arg = non_lt.next()?;
+        if non_lt.next().is_some()
+            || arg.kind() != "type_identifier"
+            || super::strip_raw_ident(self.text(arg)) != "Self"
+        {
+            return None;
+        }
+        match (ptr_name, is_shared_ref) {
+            ("Arc", false) => Some(super::SelfParamKind::Arc),
+            ("Arc", true) => Some(super::SelfParamKind::RefArc),
+            ("Rc", false) => Some(super::SelfParamKind::Rc),
+            ("Rc", true) => Some(super::SelfParamKind::RefRc),
+            ("Box", false) => Some(super::SelfParamKind::Box),
+            ("Box", true) => Some(super::SelfParamKind::RefBox),
+            _ => None,
+        }
+    }
+
+    pub(super) fn extract_self_param_kind(&self, fn_node: Node<'_>) -> super::SelfParamKind {
+        let Some(params) = child_of_kind(fn_node, "parameters") else {
+            return super::SelfParamKind::None;
+        };
+        let ty_node = if let Some(sp) = child_of_kind(params, "self_parameter") {
+            let has_colon = children(sp)
+                .iter()
+                .any(|c| !c.is_named() && c.kind() == ":");
+            if !has_colon {
+                let has_amp = children(sp)
+                    .iter()
+                    .any(|c| !c.is_named() && c.kind() == "&");
+                return if has_amp {
+                    if child_of_kind(sp, "mutable_specifier").is_some() {
+                        super::SelfParamKind::MutRef
+                    } else {
+                        super::SelfParamKind::SharedRef
+                    }
+                } else {
+                    super::SelfParamKind::ByValue
+                };
+            }
+            let mut tn = sp.child_by_field_name("type");
+            if tn.is_none() {
+                let mut seen_colon = false;
+                for c in children(sp) {
+                    if !c.is_named() && c.kind() == ":" {
+                        seen_colon = true;
+                    } else if seen_colon && c.is_named() {
+                        tn = Some(c);
+                        break;
+                    }
+                }
+            }
+            tn
+        } else if let Some(tp) = Self::typed_self_param_node(params) {
+            tp.child_by_field_name("type")
+        } else {
+            return super::SelfParamKind::None;
+        };
+        match ty_node {
+            Some(t)
+                if t.kind() == "type_identifier"
+                    && super::strip_raw_ident(self.text(t)) == "Self" =>
+            {
+                super::SelfParamKind::ByValue
+            }
+            Some(t) if t.kind() == "reference_type" => {
+                let Some(inner) = t.child_by_field_name("type") else {
+                    return super::SelfParamKind::Arbitrary;
+                };
+                if child_of_kind(t, "mutable_specifier").is_some() {
+                    if inner.kind() == "type_identifier"
+                        && super::strip_raw_ident(self.text(inner)) == "Self"
+                    {
+                        super::SelfParamKind::MutRef
+                    } else {
+                        super::SelfParamKind::Arbitrary
+                    }
+                } else if inner.kind() == "type_identifier"
+                    && super::strip_raw_ident(self.text(inner)) == "Self"
+                {
+                    super::SelfParamKind::SharedRef
+                } else {
+                    self.smart_ptr_self_kind(inner, true)
+                        .unwrap_or(super::SelfParamKind::Arbitrary)
+                }
+            }
+            Some(t) => self
+                .smart_ptr_self_kind(t, false)
+                .unwrap_or(super::SelfParamKind::Arbitrary),
+            None => super::SelfParamKind::Arbitrary,
+        }
+    }
+
+    fn extract_item_vis(&self, item_node: Node<'_>) -> super::ItemVis {
+        let Some(vis) = child_of_kind(item_node, "visibility_modifier") else {
+            return super::ItemVis::Private;
+        };
+        if children(vis)
+            .iter()
+            .any(|c| !c.is_named() && c.kind() == "in")
+        {
+            let path_node = children(vis).into_iter().find(|c| {
+                c.is_named()
+                    && matches!(
+                        c.kind(),
+                        "identifier" | "scoped_identifier" | "crate" | "super" | "self"
+                    )
+            });
+            let mut segs = Vec::new();
+            let mut truncated = false;
+            if let Some(p) = path_node {
+                self.collect_ast_path_segs(p, &mut segs, &mut truncated);
+            }
+            if !truncated && !segs.is_empty() {
+                return super::ItemVis::PubIn(segs);
+            }
+            return super::ItemVis::PubIn(Vec::new());
+        }
+        if child_of_kind(vis, "crate").is_some() {
+            super::ItemVis::PubCrate
+        } else if child_of_kind(vis, "super").is_some() {
+            super::ItemVis::PubSuper
+        } else if child_of_kind(vis, "self").is_some() {
+            super::ItemVis::Private
+        } else {
+            super::ItemVis::Pub
+        }
+    }
+
     /// `_handle_trait_item`. The derives and attributes are consumed and
     /// dropped. Only `type_identifier` and `scoped_type_identifier`
     /// supertraits give `inheritance` edges (a generic one does not).
@@ -1384,7 +2024,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let type_params = self.type_parameters(node);
@@ -1407,48 +2047,140 @@ impl<'s> Visitor<'s> {
         }
         self.symbols.push(symbol);
 
+        let saved_tps = self.push_type_param_scope(node);
+        if self.enhanced_graph {
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
+                super::TypeDefKind::Trait,
+            );
+        }
         if let Some(bounds) = child_of_kind(node, "trait_bounds") {
             for bound in children(bounds) {
+                if limits::is_exceeded() {
+                    break;
+                }
                 if matches!(bound.kind(), "type_identifier" | "scoped_type_identifier") {
                     let supertrait = self.text(bound);
                     if !supertrait.is_empty() && !is_builtin_type(supertrait) {
                         let annotations = object([("supertrait", Value::Bool(true))]);
-                        self.relate(
+                        let fact = if self.enhanced_graph {
+                            let mut segs = Vec::new();
+                            let mut truncated = false;
+                            self.collect_ast_path_segs(bound, &mut segs, &mut truncated);
+                            (!truncated && !segs.is_empty()).then(|| {
+                                let head_is_tp = segs.first().is_some_and(|s| {
+                                    self.type_param_names.contains_key(s.as_str())
+                                });
+                                super::AstRelFact::ScopedPath {
+                                    segs,
+                                    scope: self.current_lexical_scope(),
+                                    via_self: false,
+                                    head_is_type_param: head_is_tp,
+                                    guard_macros: Vec::new(),
+                                }
+                            })
+                        } else {
+                            None
+                        };
+                        self.relate_with_fact(
                             name,
                             supertrait,
                             RelationshipType::Inheritance,
                             bound,
                             annotations,
+                            fact,
                         );
                     }
                 }
             }
         }
 
+        let qualified_trait_path = if self.inline_mod_stack.is_empty() {
+            name.to_owned()
+        } else {
+            let mut parts = self.inline_mod_stack.clone();
+            parts.push(name.to_owned());
+            parts.join("::")
+        };
         let inherited = trait_generics.as_ref();
-        if let Some(list) = child_of_kind(node, "declaration_list") {
-            for child in children(list) {
-                match child.kind() {
-                    "function_signature_item" => {
-                        self.trait_method_signature(name, child, inherited);
+        let (trait_methods, has_macro_body) =
+            if let Some(list) = child_of_kind(node, "declaration_list") {
+                self.visit_trait_members(name, &qualified_trait_path, list, inherited)
+            } else {
+                (Vec::new(), false)
+            };
+        if self.enhanced_graph {
+            self.trait_records.push(super::TraitRecord {
+                inline_mod: self.inline_mod_stack.clone(),
+                trait_name: super::strip_raw_ident(name).to_owned(),
+                methods: trait_methods,
+                is_private: self.visibility(node) == "private",
+                has_macro_body,
+            });
+        }
+        self.type_param_names = saved_tps;
+        self.pop_cfgs(cfg_pushed);
+    }
+
+    fn visit_trait_members(
+        &mut self,
+        trait_name: &str,
+        trait_path: &str,
+        list: Node<'_>,
+        inherited_generics: Option<&EnhancedGenerics>,
+    ) -> (Vec<super::TraitMethodInfo>, bool) {
+        let mut trait_methods = Vec::new();
+        let mut has_macro_body = false;
+        for child in children(list) {
+            if limits::is_exceeded() {
+                break;
+            }
+            match child.kind() {
+                "function_signature_item" => {
+                    if let Some(mn) =
+                        child_of_kind(child, "identifier").or_else(|| child_of_kind(child, "name"))
+                    {
+                        let m = super::strip_raw_ident(self.text(mn));
+                        if !m.is_empty() {
+                            trait_methods.push(super::TraitMethodInfo {
+                                name: m.to_owned(),
+                                self_kind: self.extract_self_param_kind(child),
+                            });
+                        }
                     }
-                    "function_item" => self.function_item(
+                    self.trait_method_signature(trait_name, trait_path, child, inherited_generics);
+                }
+                "function_item" => {
+                    if let Some(mn) = child_of_kind(child, "identifier") {
+                        let m = super::strip_raw_ident(self.text(mn));
+                        if !m.is_empty() {
+                            trait_methods.push(super::TraitMethodInfo {
+                                name: m.to_owned(),
+                                self_kind: self.extract_self_param_kind(child),
+                            });
+                        }
+                    }
+                    self.function_item(
                         child,
                         MethodContext {
-                            parent: Some(name),
+                            parent: Some(trait_name),
+                            impl_trait: Some(trait_name),
+                            impl_trait_path: Some(trait_path),
                             is_trait_default: true,
-                            inherited_generics: inherited,
+                            inherited_generics,
                             ..MethodContext::default()
                         },
-                    ),
-                    "type_item" => self.type_item(child, Some(name), inherited),
-                    "const_item" => self.const_item(child, Some(name), inherited),
-                    "attribute_item" => self.attribute(child),
-                    _ => {}
+                    );
                 }
+                "type_item" => self.type_item(child, Some(trait_name), inherited_generics),
+                "const_item" => self.const_item(child, Some(trait_name), inherited_generics),
+                "attribute_item" => self.attribute(child),
+                "macro_invocation" => has_macro_body = true,
+                _ => {}
             }
         }
-        self.pop_cfgs(cfg_pushed);
+        (trait_methods, has_macro_body)
     }
 
     /// `_handle_trait_method_signature`: an abstract method, always public,
@@ -1456,6 +2188,7 @@ impl<'s> Visitor<'s> {
     fn trait_method_signature(
         &mut self,
         trait_name: &str,
+        trait_path: &str,
         node: Node<'_>,
         inherited_generics: Option<&EnhancedGenerics>,
     ) {
@@ -1464,7 +2197,7 @@ impl<'s> Visitor<'s> {
         else {
             return;
         };
-        let method_name = self.text(name_node);
+        let method_name = self.norm_ident(self.text(name_node));
         let modifiers = self.function_modifiers(node);
         let return_type = self.return_type(node);
         let full_name = format!("{trait_name}.{method_name}");
@@ -1480,6 +2213,20 @@ impl<'s> Visitor<'s> {
         symbol.return_type = return_type.map(str::to_owned);
         symbol.parameter_types = self.parameter_types(node);
         let mut metadata = object([("is_abstract", Value::Bool(true))]);
+        if self.enhanced_graph {
+            metadata.insert(
+                "impl_kind".to_owned(),
+                Value::String("trait_decl".to_owned()),
+            );
+            metadata.insert(
+                "impl_trait".to_owned(),
+                Value::String(trait_name.to_owned()),
+            );
+            metadata.insert(
+                "impl_trait_path".to_owned(),
+                Value::String(trait_path.to_owned()),
+            );
+        }
         metadata.extend(modifiers);
         if self.enhanced_graph {
             self.merge_and_insert_enhanced_generics(&mut metadata, inherited_generics, node);
@@ -1500,7 +2247,7 @@ impl<'s> Visitor<'s> {
             annotations,
         );
         self.signature_type_references(&full_name, node);
-        if self.enhanced_graph {
+        if self.enhanced_graph && !limits::is_exceeded() {
             self.collect_fn_sig_type_idents(&full_name, node, sym_range);
         }
     }
@@ -1527,7 +2274,7 @@ impl<'s> Visitor<'s> {
             )
         };
 
-        if target.as_deref().is_none_or(str::is_empty) {
+        if !self.enhanced_graph && target.as_deref().is_none_or(str::is_empty) {
             let type_ids = children_of_kind(node, "type_identifier");
             let has_for = children(node)
                 .iter()
@@ -1550,77 +2297,505 @@ impl<'s> Visitor<'s> {
         };
         let trait_name = trait_name.filter(|t| !t.is_empty());
 
+        let ty_node = node.child_by_field_name("type");
+        let saved_tps = self.push_type_param_scope(node);
         let impl_generics = self
             .enhanced_graph
             .then(|| self.enhanced_own_generics(node));
+        let (target_kind, target_ref_kind, ref_inner_segs) =
+            self.classify_impl_target_shape(ty_node, trait_name.is_some());
+        let inherent_form = if trait_name.is_none() {
+            self.classify_inherent_impl_form(node, ty_node)
+        } else {
+            super::InherentImplForm::ConstrainedOrComplex
+        };
+        let impl_allowlisted = target_kind == super::ImplTargetKind::Allowlisted;
+        let trait_segs = self.extract_impl_trait_segs(node);
+        let impl_trait_path = trait_segs
+            .as_ref()
+            .map(|s| super::segs_join_colon(s))
+            .or_else(|| trait_name.clone());
         let saved = self.impl_target.replace(target.clone());
+        let saved_allowlisted = self.impl_target_is_allowlisted;
+        self.impl_target_is_allowlisted = impl_allowlisted;
+        let saved_segs = self.push_impl_target_segs(node, &target);
         let impl_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&impl_cfg_attrs);
         if let Some(trait_name) = trait_name.as_deref() {
-            let mut annotations = object([
-                ("trait_name", Value::String(trait_name.to_owned())),
-                ("target", Value::String(target.clone())),
-                ("impl_kind", Value::String("trait".to_owned())),
-            ]);
-            if let Some(ref generics) = impl_generics {
-                insert_enhanced_generics(&mut annotations, generics);
-            }
-            self.relate(
-                &target,
-                trait_name,
-                RelationshipType::Implementation,
-                node,
-                annotations,
-            );
+            self.emit_impl_trait_edge(node, &target, trait_name, impl_generics.as_ref());
         }
-        let inherited = impl_generics.as_ref();
-        if let Some(list) = child_of_kind(node, "declaration_list") {
-            for child in children(list) {
+        let impl_methods = self.collect_impl_body_items(
+            node,
+            &target,
+            trait_name.as_deref(),
+            impl_trait_path.as_deref(),
+            impl_generics.as_ref(),
+        );
+        self.push_enhanced_impl_record(
+            &target,
+            (target_kind, target_ref_kind, ref_inner_segs),
+            trait_segs,
+            impl_methods,
+            (trait_name.is_some(), inherent_form),
+        );
+        self.pop_cfgs(cfg_pushed);
+        self.type_param_names = saved_tps;
+        self.impl_target = saved;
+        self.impl_target_segs = saved_segs;
+        self.impl_target_is_allowlisted = saved_allowlisted;
+    }
+
+    fn push_enhanced_impl_record(
+        &mut self,
+        target: &str,
+        shape: (
+            super::ImplTargetKind,
+            super::ImplTargetRefKind,
+            Option<Vec<super::AstPathSeg>>,
+        ),
+        trait_segs: Option<Vec<super::AstPathSeg>>,
+        methods: Vec<super::ImplMethodInfo>,
+        form_info: (bool, super::InherentImplForm),
+    ) {
+        let (target_kind, target_ref_kind, ref_inner_segs) = shape;
+        let (is_trait_impl, inherent_form) = form_info;
+        if self.enhanced_graph
+            && (!methods.is_empty() || is_trait_impl)
+            && let Some(target_segs) = ref_inner_segs
+                .as_ref()
+                .or(self.impl_target_segs.as_ref())
+                .filter(|s| !s.is_empty())
+        {
+            let rec_target_name = ref_inner_segs
+                .as_ref()
+                .and_then(|s| s.last().map(super::AstPathSeg::as_str))
+                .unwrap_or_else(|| super::strip_raw_ident(target))
+                .to_owned();
+            self.impl_records.push(super::ImplRecord {
+                scope: self.current_lexical_scope(),
+                target_name: rec_target_name,
+                symbol_owner: target.to_owned(),
+                target_segs: target_segs.clone(),
+                trait_segs,
+                methods,
+                is_trait_impl,
+                target_kind,
+                target_ref_kind,
+                inherent_form,
+            });
+        }
+    }
+
+    fn is_concrete_builtin_trait_target(&self, mut tn: Node<'_>) -> bool {
+        for _ in 0..4 {
+            match tn.kind() {
+                "parenthesized_type" => {
+                    let Some(inner) = children(tn).into_iter().find(Node::is_named) else {
+                        return false;
+                    };
+                    tn = inner;
+                }
+                "reference_type" | "pointer_type" => {
+                    let Some(inner) = tn.child_by_field_name("type") else {
+                        return false;
+                    };
+                    tn = inner;
+                }
+                _ => break,
+            }
+        }
+        match tn.kind() {
+            "primitive_type" | "unit_type" | "never_type" => true,
+            "type_identifier" => {
+                let id = super::strip_raw_ident(self.text(tn));
+                !self.type_param_names.contains_key(id)
+                    && matches!(id, "String" | "str" | "bool" | "char")
+            }
+            _ => false,
+        }
+    }
+
+    #[allow(clippy::too_many_lines, clippy::manual_contains)]
+    fn classify_inherent_impl_form(
+        &self,
+        impl_node: Node<'_>,
+        ty_node: Option<Node<'_>>,
+    ) -> super::InherentImplForm {
+        if !self.enhanced_graph {
+            return super::InherentImplForm::ConstrainedOrComplex;
+        }
+        let mut had_constraints = child_of_kind(impl_node, "where_clause").is_some();
+        let mut impl_type_params: Vec<String> = Vec::new();
+        if let Some(tp_list) = child_of_kind(impl_node, "type_parameters") {
+            for child in children(tp_list) {
+                if !child.is_named() {
+                    continue;
+                }
                 match child.kind() {
-                    "function_item" => self.function_item(
+                    "lifetime_parameter" | "lifetime" => {
+                        if child_of_kind(child, "trait_bounds").is_some()
+                            || children(child)
+                                .iter()
+                                .any(|c| !c.is_named() && c.kind() == ":")
+                        {
+                            had_constraints = true;
+                        }
+                    }
+                    "const_parameter" => {
+                        let Some(tp_n) = child
+                            .child_by_field_name("name")
+                            .or_else(|| child_of_kind(child, "identifier"))
+                        else {
+                            return super::InherentImplForm::ConstrainedOrComplex;
+                        };
+                        let name = super::strip_raw_ident(self.text(tp_n));
+                        if name.is_empty() || impl_type_params.iter().any(|p| p == name) {
+                            return super::InherentImplForm::ConstrainedOrComplex;
+                        }
+                        impl_type_params.push(name.to_owned());
+                    }
+                    "type_parameter" | "type_identifier" | "constrained_type_parameter" => {
+                        if child.kind() == "constrained_type_parameter"
+                            || child_of_kind(child, "trait_bounds").is_some()
+                            || children(child)
+                                .iter()
+                                .any(|c| !c.is_named() && c.kind() == ":")
+                        {
+                            had_constraints = true;
+                        }
+                        let tp_n = if child.kind() == "type_identifier" {
+                            Some(child)
+                        } else {
+                            child
+                                .child_by_field_name("left")
+                                .and_then(|n| {
+                                    if n.kind() == "type_identifier" {
+                                        Some(n)
+                                    } else {
+                                        child_of_kind(n, "type_identifier")
+                                    }
+                                })
+                                .or_else(|| child_of_kind(child, "type_identifier"))
+                        };
+                        let Some(tp_n) = tp_n else {
+                            return super::InherentImplForm::ConstrainedOrComplex;
+                        };
+                        let name = super::strip_raw_ident(self.text(tp_n));
+                        if name.is_empty() || impl_type_params.iter().any(|p| p == name) {
+                            return super::InherentImplForm::ConstrainedOrComplex;
+                        }
+                        impl_type_params.push(name.to_owned());
+                    }
+                    _ => return super::InherentImplForm::ConstrainedOrComplex,
+                }
+            }
+        }
+        let Some(mut ty) = ty_node else {
+            return super::InherentImplForm::ConstrainedOrComplex;
+        };
+        for _ in 0..4 {
+            if ty.kind() == "parenthesized_type"
+                && let Some(inner) = children(ty).into_iter().find(Node::is_named)
+            {
+                ty = inner;
+            } else {
+                break;
+            }
+        }
+        if ty.kind() == "generic_type" {
+            let Some(head) = ty.child_by_field_name("type") else {
+                return super::InherentImplForm::ConstrainedOrComplex;
+            };
+            if !self.is_valid_nominal_core_type_node(head, false, false) {
+                return super::InherentImplForm::ConstrainedOrComplex;
+            }
+            let Some(args_node) = ty.child_by_field_name("type_arguments") else {
+                return if impl_type_params.is_empty() {
+                    if had_constraints {
+                        super::InherentImplForm::Bounded { arity: 0 }
+                    } else {
+                        super::InherentImplForm::Unconstrained { arity: 0 }
+                    }
+                } else {
+                    super::InherentImplForm::ConstrainedOrComplex
+                };
+            };
+            let type_args = super::body::non_lifetime_type_arg_nodes(args_node);
+            if !impl_type_params.is_empty() {
+                if type_args.len() != impl_type_params.len() {
+                    return super::InherentImplForm::ConstrainedOrComplex;
+                }
+                let mut seen: Vec<&str> = Vec::new();
+                for arg in type_args {
+                    if arg.kind() != "type_identifier" && arg.kind() != "identifier" {
+                        return super::InherentImplForm::ConstrainedOrComplex;
+                    }
+                    let id = super::strip_raw_ident(self.text(arg));
+                    if !impl_type_params.iter().any(|p| p == id) || seen.iter().any(|p| *p == id) {
+                        return super::InherentImplForm::ConstrainedOrComplex;
+                    }
+                    seen.push(id);
+                }
+                return if had_constraints {
+                    super::InherentImplForm::Bounded {
+                        arity: impl_type_params.len(),
+                    }
+                } else {
+                    super::InherentImplForm::Unconstrained {
+                        arity: impl_type_params.len(),
+                    }
+                };
+            }
+            if had_constraints {
+                return super::InherentImplForm::ConstrainedOrComplex;
+            }
+            let Some(concrete) = self.extract_raw_type_args_from_nodes(&type_args) else {
+                return super::InherentImplForm::ConstrainedOrComplex;
+            };
+            if concrete.is_empty() {
+                return super::InherentImplForm::Unconstrained { arity: 0 };
+            }
+            return super::InherentImplForm::Concrete(concrete);
+        }
+        if impl_type_params.is_empty() && self.is_valid_nominal_core_type_node(ty, false, false) {
+            if had_constraints {
+                super::InherentImplForm::Bounded { arity: 0 }
+            } else {
+                super::InherentImplForm::Unconstrained { arity: 0 }
+            }
+        } else {
+            super::InherentImplForm::ConstrainedOrComplex
+        }
+    }
+
+    fn classify_impl_target_shape(
+        &self,
+        ty_node: Option<Node<'_>>,
+        has_trait: bool,
+    ) -> (
+        super::ImplTargetKind,
+        super::ImplTargetRefKind,
+        Option<Vec<super::AstPathSeg>>,
+    ) {
+        let impl_allowlisted =
+            self.enhanced_graph && ty_node.is_some_and(|t| self.is_allowlisted_impl_target_node(t));
+        let mut target_ref_kind = if impl_allowlisted {
+            super::ImplTargetRefKind::Value
+        } else {
+            super::ImplTargetRefKind::Other
+        };
+        let mut target_kind = if impl_allowlisted {
+            super::ImplTargetKind::Allowlisted
+        } else {
+            super::ImplTargetKind::Other
+        };
+        let mut ref_inner_segs: Option<Vec<super::AstPathSeg>> = None;
+        if self.enhanced_graph
+            && has_trait
+            && let Some(tn) = ty_node
+        {
+            if tn.kind() == "reference_type" {
+                target_ref_kind = if child_of_kind(tn, "mutable_specifier").is_some() {
+                    super::ImplTargetRefKind::MutRef
+                } else {
+                    super::ImplTargetRefKind::SharedRef
+                };
+                if let Some(inner) = tn.child_by_field_name("type") {
+                    if inner.kind() == "type_identifier"
+                        && self
+                            .type_param_names
+                            .contains_key(super::strip_raw_ident(self.text(inner)))
+                    {
+                        target_kind = super::ImplTargetKind::BlanketTypeParam;
+                    } else if matches!(
+                        inner.kind(),
+                        "generic_type" | "reference_type" | "pointer_type"
+                    ) && let Some((core_node, wrappers, false)) =
+                        self.unwrap_allowlisted_type_node(inner, false, false, false)
+                        && (!wrappers.is_empty()
+                            || matches!(inner.kind(), "reference_type" | "pointer_type"))
+                    {
+                        let mut segs = Vec::new();
+                        let mut truncated = false;
+                        self.collect_ast_path_segs(core_node, &mut segs, &mut truncated);
+                        if !truncated && !segs.is_empty() {
+                            ref_inner_segs = Some(segs);
+                            target_kind = super::ImplTargetKind::WrappedInnerAllowlisted;
+                        }
+                    } else if self.is_allowlisted_impl_target_node(inner) {
+                        let mut segs = Vec::new();
+                        let mut truncated = false;
+                        self.collect_ast_path_segs(inner, &mut segs, &mut truncated);
+                        if !truncated && !segs.is_empty() {
+                            ref_inner_segs = Some(segs);
+                            target_kind = super::ImplTargetKind::RefInnerAllowlisted;
+                        }
+                    } else if self.is_concrete_builtin_trait_target(inner) {
+                        target_kind = super::ImplTargetKind::ConcreteBuiltin;
+                    }
+                }
+            } else if tn.kind() == "type_identifier"
+                && self
+                    .type_param_names
+                    .contains_key(super::strip_raw_ident(self.text(tn)))
+            {
+                target_kind = super::ImplTargetKind::BlanketTypeParam;
+                target_ref_kind = super::ImplTargetRefKind::Value;
+            } else if target_kind == super::ImplTargetKind::Other {
+                if let Some((core_node, wrappers, false)) =
+                    self.unwrap_allowlisted_type_node(tn, false, false, false)
+                    && (!wrappers.is_empty() || tn.kind() == "pointer_type")
+                {
+                    let mut segs = Vec::new();
+                    let mut truncated = false;
+                    self.collect_ast_path_segs(core_node, &mut segs, &mut truncated);
+                    if !truncated && !segs.is_empty() {
+                        ref_inner_segs = Some(segs);
+                        target_kind = super::ImplTargetKind::WrappedInnerAllowlisted;
+                    }
+                } else if self.is_concrete_builtin_trait_target(tn) {
+                    target_kind = super::ImplTargetKind::ConcreteBuiltin;
+                }
+            }
+        }
+        (target_kind, target_ref_kind, ref_inner_segs)
+    }
+
+    fn extract_impl_trait_segs(&self, node: Node<'_>) -> Option<Vec<super::AstPathSeg>> {
+        if !self.enhanced_graph {
+            return None;
+        }
+        node.child_by_field_name("trait").and_then(|tr_node| {
+            let mut segs = Vec::new();
+            let mut truncated = false;
+            self.collect_ast_path_segs(tr_node, &mut segs, &mut truncated);
+            (!truncated && !segs.is_empty()).then_some(segs)
+        })
+    }
+
+    fn collect_impl_body_items(
+        &mut self,
+        node: Node<'_>,
+        target: &str,
+        impl_trait: Option<&str>,
+        impl_trait_path: Option<&str>,
+        inherited_generics: Option<&EnhancedGenerics>,
+    ) -> Vec<super::ImplMethodInfo> {
+        let mut impl_methods = Vec::new();
+        let Some(list) = child_of_kind(node, "declaration_list") else {
+            return impl_methods;
+        };
+        for child in children(list) {
+            if limits::is_exceeded() {
+                break;
+            }
+            match child.kind() {
+                "function_item" => {
+                    if self.enhanced_graph
+                        && let Some(mn) = child_of_kind(child, "identifier")
+                    {
+                        let m = super::strip_raw_ident(self.text(mn));
+                        if !m.is_empty() {
+                            impl_methods.push(super::ImplMethodInfo {
+                                name: m.to_owned(),
+                                self_kind: self.extract_self_param_kind(child),
+                                vis: self.extract_item_vis(child),
+                            });
+                        }
+                    }
+                    self.function_item(
                         child,
                         MethodContext {
-                            parent: Some(&target),
-                            impl_kind: Some(if trait_name.is_some() {
+                            parent: Some(target),
+                            impl_kind: Some(if impl_trait.is_some() {
                                 "trait"
                             } else {
                                 "inherent"
                             }),
-                            impl_trait: trait_name.as_deref(),
+                            impl_trait,
+                            impl_trait_path,
                             is_trait_default: false,
-                            inherited_generics: inherited,
+                            inherited_generics,
                         },
-                    ),
-                    "type_item" => self.type_item(child, Some(&target), inherited),
-                    "const_item" => self.const_item(child, Some(&target), inherited),
-                    "attribute_item" => self.attribute(child),
-                    _ => {}
+                    );
                 }
+                "type_item" => self.type_item(child, Some(target), inherited_generics),
+                "const_item" => self.const_item(child, Some(target), inherited_generics),
+                "attribute_item" => self.attribute(child),
+                _ => {}
             }
         }
-        self.pop_cfgs(cfg_pushed);
-        self.impl_target = saved;
+        impl_methods
     }
 
-    /// `_handle_function_item`: a free function, or a method when it has a
-    /// parent (impl target or trait). A method is always `public`; one
-    /// without a `self` parameter is static.
-    pub(super) fn function_item(&mut self, node: Node<'_>, context: MethodContext<'_>) {
-        let Some(name_node) = child_of_kind(node, "identifier") else {
-            return;
-        };
-        let func_name = self.text(name_node);
-        let (_, pending_attrs) = self.consume_pending();
-        let cfg_pushed = self.push_cfgs(&pending_attrs);
-        let is_test_fn = Self::attrs_mark_test(&pending_attrs);
-        let modifiers = self.function_modifiers(node);
-        let is_method = context.parent.is_some();
-        let is_static_method = is_method && !self.has_self_parameter(node);
-        let return_type = self.return_type(node);
-        let full_name = context
-            .parent
-            .map_or_else(|| func_name.to_owned(), |p| format!("{p}.{func_name}"));
+    fn push_impl_target_segs(
+        &mut self,
+        node: Node<'_>,
+        target: &str,
+    ) -> Option<Vec<super::AstPathSeg>> {
+        if !self.enhanced_graph {
+            return None;
+        }
+        let mut segs = Vec::new();
+        if let Some(ty_node) = node.child_by_field_name("type") {
+            let mut dummy = false;
+            self.collect_ast_path_segs(ty_node, &mut segs, &mut dummy);
+        }
+        if segs.is_empty() {
+            segs.push(super::AstPathSeg::simple_ident(target));
+        }
+        self.impl_target_segs.replace(segs)
+    }
 
+    fn emit_impl_trait_edge(
+        &mut self,
+        node: Node<'_>,
+        target: &str,
+        trait_name: &str,
+        impl_generics: Option<&EnhancedGenerics>,
+    ) {
+        let mut annotations = object([
+            ("trait_name", Value::String(trait_name.to_owned())),
+            ("target", Value::String(target.to_owned())),
+            ("impl_kind", Value::String("trait".to_owned())),
+        ]);
+        if let Some(generics) = impl_generics {
+            insert_enhanced_generics(&mut annotations, generics);
+        }
+        let fact = if self.enhanced_graph {
+            node.child_by_field_name("trait").and_then(|tr_node| {
+                let mut segs = Vec::new();
+                let mut truncated = false;
+                self.collect_ast_path_segs(tr_node, &mut segs, &mut truncated);
+                (!truncated && !segs.is_empty()).then(|| super::AstRelFact::ScopedPath {
+                    segs,
+                    scope: self.current_lexical_scope(),
+                    via_self: false,
+                    head_is_type_param: false,
+                    guard_macros: Vec::new(),
+                })
+            })
+        } else {
+            None
+        };
+        self.relate_with_fact(
+            target,
+            trait_name,
+            RelationshipType::Implementation,
+            node,
+            annotations,
+            fact,
+        );
+    }
+
+    fn build_fn_symbol_metadata(
+        &self,
+        modifiers: &Map<String, Value>,
+        node: Node<'_>,
+        context: MethodContext<'_>,
+        is_static_method: bool,
+        is_test_fn: bool,
+    ) -> Map<String, Value> {
         let mut metadata = modifiers.clone();
         if self.enhanced_graph {
             self.merge_and_insert_enhanced_generics(
@@ -1636,11 +2811,26 @@ impl<'s> Visitor<'s> {
         }
         if let Some(kind) = context.impl_kind {
             metadata.insert("impl_kind".to_owned(), Value::String(kind.to_owned()));
+        } else if self.enhanced_graph && context.is_trait_default {
+            metadata.insert(
+                "impl_kind".to_owned(),
+                Value::String("trait_decl".to_owned()),
+            );
         }
-        if let Some(trait_name) = context.impl_trait {
+        if let Some(trait_name) = context.impl_trait
+            && (context.impl_kind.is_some() || self.enhanced_graph)
+        {
             metadata.insert(
                 "impl_trait".to_owned(),
                 Value::String(trait_name.to_owned()),
+            );
+        }
+        if self.enhanced_graph
+            && let Some(trait_path) = context.impl_trait_path
+        {
+            metadata.insert(
+                "impl_trait_path".to_owned(),
+                Value::String(trait_path.to_owned()),
             );
         }
         if context.is_trait_default {
@@ -1652,6 +2842,29 @@ impl<'s> Visitor<'s> {
         if self.enhanced_graph && (self.in_test_depth > 0 || is_test_fn) {
             metadata.insert("is_test".to_owned(), Value::Bool(true));
         }
+        metadata
+    }
+
+    /// `_handle_function_item`: a free function, or a method when it has a
+    /// parent (impl target or trait). A method is always `public`; one
+    /// without a `self` parameter is static.
+    pub(super) fn function_item(&mut self, node: Node<'_>, context: MethodContext<'_>) {
+        let Some(name_node) = child_of_kind(node, "identifier") else {
+            return;
+        };
+        let func_name = self.norm_ident(self.text(name_node));
+        let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
+        let is_test_fn = Self::attrs_mark_test(&pending_attrs);
+        let modifiers = self.function_modifiers(node);
+        let is_method = context.parent.is_some();
+        let is_static_method = is_method && !self.has_self_parameter(node);
+        let return_type = self.return_type(node);
+        let full_name = context
+            .parent
+            .map_or_else(|| func_name.to_owned(), |p| format!("{p}.{func_name}"));
+        let metadata =
+            self.build_fn_symbol_metadata(&modifiers, node, context, is_static_method, is_test_fn);
 
         let (symbol_type, scope) = if is_method {
             (SymbolType::Method, Scope::Class)
@@ -1700,11 +2913,22 @@ impl<'s> Visitor<'s> {
             );
         }
 
+        let saved_tps = self.push_type_param_scope(node);
+        if self.enhanced_graph && context.parent.is_none() && self.block_scope_stack.is_empty() {
+            self.record_value_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(func_name).to_owned(),
+                super::ValueDefKind::Function,
+            );
+        }
         self.signature_type_references(&full_name, node);
-        if self.enhanced_graph {
+        if self.enhanced_graph && !limits::is_exceeded() {
             self.collect_fn_sig_type_idents(&full_name, node, sym_range);
         }
-        self.walk_function_body(node, &full_name);
+        if !limits::is_exceeded() {
+            self.walk_function_body(node, &full_name);
+        }
+        self.type_param_names = saved_tps;
         self.pop_cfgs(cfg_pushed);
     }
 
@@ -1715,19 +2939,42 @@ impl<'s> Visitor<'s> {
         let saved_state = if self.enhanced_graph {
             let saved_locals = std::mem::take(&mut self.local_vars);
             let saved_inits = std::mem::take(&mut self.local_inits);
+            let saved_var_refs = std::mem::take(&mut self.local_var_refs);
+            let saved_surface_forms = std::mem::take(&mut self.local_surface_forms);
+            let saved_init_facts = std::mem::take(&mut self.local_init_facts);
             let saved_bindings = std::mem::take(&mut self.local_bindings);
-            let saved_err = self.current_fn_err_type.take();
+            let saved_unqual_macros = std::mem::take(&mut self.local_var_unqual_macros);
             self.seed_param_types(node);
-            Some((saved_locals, saved_inits, saved_bindings, saved_err))
+            Some((
+                saved_locals,
+                saved_inits,
+                saved_var_refs,
+                saved_surface_forms,
+                saved_init_facts,
+                saved_bindings,
+                saved_unqual_macros,
+            ))
         } else {
             None
         };
         self.walk_body(block, full_name);
-        if let Some((saved_locals, saved_inits, saved_bindings, saved_err)) = saved_state {
+        if let Some((
+            saved_locals,
+            saved_inits,
+            saved_var_refs,
+            saved_surface_forms,
+            saved_init_facts,
+            saved_bindings,
+            saved_unqual_macros,
+        )) = saved_state
+        {
             self.local_vars = saved_locals;
             self.local_inits = saved_inits;
+            self.local_var_refs = saved_var_refs;
+            self.local_surface_forms = saved_surface_forms;
+            self.local_init_facts = saved_init_facts;
             self.local_bindings = saved_bindings;
-            self.current_fn_err_type = saved_err;
+            self.local_var_unqual_macros = saved_unqual_macros;
         }
     }
 
@@ -1741,7 +2988,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let full_name = parent.map_or_else(|| name.to_owned(), |p| format!("{p}.{name}"));
@@ -1762,6 +3009,13 @@ impl<'s> Visitor<'s> {
             Self::insert_inherited_enhanced_generics(&mut symbol.metadata, generics);
         }
         self.symbols.push(symbol);
+        if self.enhanced_graph && parent.is_none() && self.block_scope_stack.is_empty() {
+            self.record_value_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
+                super::ValueDefKind::ConstOrStatic,
+            );
+        }
 
         if let Some(parent) = parent {
             let annotations = object([("member_type", Value::String("constant".to_owned()))]);
@@ -1781,7 +3035,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let mut symbol = self.symbol(name, SymbolType::Constant, Scope::Global, node);
@@ -1794,6 +3048,13 @@ impl<'s> Visitor<'s> {
             .metadata
             .extend(object([("is_static", Value::Bool(true))]));
         self.symbols.push(symbol);
+        if self.enhanced_graph && self.block_scope_stack.is_empty() {
+            self.record_value_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
+                super::ValueDefKind::ConstOrStatic,
+            );
+        }
         self.pop_cfgs(cfg_pushed);
     }
 
@@ -1801,6 +3062,7 @@ impl<'s> Visitor<'s> {
     /// the BARE name to the aliased type's core name and, for a generic
     /// target, to each plain type argument that is not one of the alias's
     /// own parameters.
+    #[allow(clippy::too_many_lines)]
     fn type_item(
         &mut self,
         node: Node<'_>,
@@ -1810,7 +3072,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let full_name = parent.map_or_else(|| name.to_owned(), |p| format!("{p}.{name}"));
@@ -1829,6 +3091,63 @@ impl<'s> Visitor<'s> {
             self.merge_and_insert_enhanced_generics(&mut symbol.metadata, inherited_generics, node);
         }
         self.symbols.push(symbol);
+
+        if self.enhanced_graph && parent.is_none() {
+            let alias_name = super::strip_raw_ident(name).to_owned();
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                alias_name.clone(),
+                super::TypeDefKind::TypeAlias,
+            );
+            let mut alias_type_params = Vec::new();
+            if let Some(tp_list) = child_of_kind(node, "type_parameters") {
+                for tp in children(tp_list) {
+                    if !tp.is_named() {
+                        continue;
+                    }
+                    let tp_name_node = match tp.kind() {
+                        "type_identifier" => Some(tp),
+                        "const_parameter" => tp
+                            .child_by_field_name("name")
+                            .or_else(|| child_of_kind(tp, "identifier")),
+                        "type_parameter"
+                        | "constrained_type_parameter"
+                        | "optional_type_parameter" => tp
+                            .child_by_field_name("name")
+                            .or_else(|| child_of_kind(tp, "type_identifier")),
+                        _ => None,
+                    };
+                    if let Some(n) = tp_name_node {
+                        let pn = super::strip_raw_ident(self.text(n));
+                        if !pn.is_empty() {
+                            alias_type_params.push(pn.to_owned());
+                        }
+                    }
+                }
+            }
+            let target_ty_node = children(node)
+                .into_iter()
+                .rev()
+                .find(|c| ALIAS_TARGET_KINDS.contains(&c.kind()) && *c != name_node);
+            if let Some(ty_n) = target_ty_node
+                && !alias_name.is_empty()
+            {
+                let raw_arg = self.extract_raw_type_arg_node(ty_n);
+                let saved_alias_tps = self.push_type_param_scope(node);
+                let target = self.scoped_type_ref_from_node(ty_n, None);
+                self.type_param_names = saved_alias_tps;
+                if target.is_some() || raw_arg.is_some() {
+                    self.type_alias_targets.push(super::AstTypeAliasDef {
+                        inline_mod: self.inline_mod_stack.clone(),
+                        name: alias_name,
+                        scope: self.current_lexical_scope(),
+                        type_params: alias_type_params,
+                        target,
+                        raw_arg,
+                    });
+                }
+            }
+        }
 
         if let Some(parent) = parent {
             let annotations = object([("member_type", Value::String("type".to_owned()))]);
@@ -1925,14 +3244,29 @@ impl<'s> Visitor<'s> {
         })
     }
 
+    fn attrs_have_exact_path(attrs: &[Value], target: &str) -> bool {
+        attrs.iter().any(|attr| {
+            if attr.get("name").and_then(Value::as_str) == Some(target) {
+                return true;
+            }
+            let raw = attr.get("text").and_then(Value::as_str).unwrap_or("");
+            with_parsed_rust_attribute(raw, |src, attr_node| {
+                rust_attribute_path(src, attr_node) == target
+            })
+            .unwrap_or(false)
+        })
+    }
+
     fn mod_item(&mut self, node: Node<'_>) {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let is_cfg_test = Self::attrs_mark_test(&pending_attrs) || name == "tests";
+        let is_macro_use =
+            self.enhanced_graph && Self::attrs_have_exact_path(&pending_attrs, "macro_use");
         let list = child_of_kind(node, "declaration_list");
         let mut symbol = self.symbol(name, SymbolType::Module, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
@@ -1943,6 +3277,13 @@ impl<'s> Visitor<'s> {
             .metadata
             .extend(object([("is_inline", Value::Bool(list.is_some()))]));
         if self.enhanced_graph && list.is_none() {
+            if is_macro_use {
+                let clean_mod = super::strip_raw_ident(name);
+                if !clean_mod.is_empty() {
+                    self.macro_use_mods
+                        .push((self.inline_mod_stack.clone(), clean_mod.to_owned()));
+                }
+            }
             if let Some(mod_path) = Self::extract_path_attribute(&pending_attrs) {
                 symbol
                     .metadata
@@ -1967,12 +3308,22 @@ impl<'s> Visitor<'s> {
             return;
         };
         if self.enhanced_graph {
-            self.inline_mod_stack.push(name.to_owned());
+            self.inline_mod_stack
+                .push(super::strip_raw_ident(name).to_owned());
+            self.inline_modules.push(self.inline_mod_stack.clone());
+        }
+        let saved_macros =
+            (self.enhanced_graph && !is_macro_use).then(|| self.local_macro_defs.clone());
+        if is_macro_use {
+            self.macro_use_depth += 1;
         }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth += 1;
         }
         for child in children(list) {
+            if limits::is_exceeded() {
+                break;
+            }
             match child.kind() {
                 "struct_item" => self.struct_item(child),
                 "enum_item" => self.enum_item(child),
@@ -1989,6 +3340,12 @@ impl<'s> Visitor<'s> {
                 _ => {}
             }
         }
+        if is_macro_use {
+            self.macro_use_depth = self.macro_use_depth.saturating_sub(1);
+        }
+        if let Some(prev_macros) = saved_macros {
+            self.local_macro_defs = prev_macros;
+        }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth = self.in_test_depth.saturating_sub(1);
         }
@@ -2003,9 +3360,24 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
+        if self.enhanced_graph {
+            let clean_name = super::strip_raw_ident(name);
+            if !clean_name.is_empty() {
+                let item_free = super::body::macro_def_is_provably_item_free(node, self.source);
+                self.local_macro_defs
+                    .insert(clean_name.to_owned(), item_free);
+                if Self::attrs_have_exact_path(&pending_attrs, "macro_export")
+                    || self.macro_use_depth > 0
+                {
+                    self.exported_macro_defs.insert(clean_name.to_owned(), true);
+                } else if self.inline_mod_stack.is_empty() {
+                    self.top_macro_defs.insert(clean_name.to_owned(), true);
+                }
+            }
+        }
         let mut symbol = self.symbol(name, SymbolType::Macro, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
         symbol.visibility = Some("public".to_owned());
@@ -2024,7 +3396,7 @@ impl<'s> Visitor<'s> {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
-        let name = self.text(name_node);
+        let name = self.norm_ident(self.text(name_node));
         let (derives, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let mut metadata = object([("is_union", Value::Bool(true))]);
@@ -2081,6 +3453,19 @@ impl<'s> Visitor<'s> {
             ("extern_crate", Value::Bool(true)),
         ]);
         let stem = self.stem.clone();
+        if self.enhanced_graph {
+            let is_self_alias =
+                alias.is_some() && children(node).iter().any(|c| c.kind() == "self");
+            let eff_target = if is_self_alias { "self" } else { crate_name };
+            let eff_local =
+                super::strip_raw_ident(alias.filter(|a| !a.is_empty()).unwrap_or(eff_target));
+            if eff_local != "_" && !eff_local.is_empty() {
+                self.extern_crate_facts.push((
+                    eff_local.to_owned(),
+                    super::strip_raw_ident(eff_target).to_owned(),
+                ));
+            }
+        }
         self.relate(
             &stem,
             crate_name,
@@ -2096,10 +3481,27 @@ impl<'s> Visitor<'s> {
 
     /// `_handle_use_declaration`: `re_export` only for a plain `pub`.
     fn use_declaration(&mut self, node: Node<'_>) {
-        let is_pub = self.visibility(node) == "public";
+        let vis = self.visibility(node);
+        let is_pub = vis == "public";
+        let is_reexport = vis != "private";
         let use_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&use_cfg_attrs);
-        self.use_paths(node, "", is_pub);
+        if self.enhanced_graph {
+            let mut bound_names = Vec::new();
+            super::body::collect_use_bound_names_ast(node, self.source, &mut bound_names);
+            for bn in bound_names {
+                self.local_macro_defs.remove(&bn);
+            }
+            for child in children(node) {
+                if !child.is_named()
+                    || matches!(child.kind(), "attribute_item" | "visibility_modifier")
+                {
+                    continue;
+                }
+                self.collect_use_tree_ast(child, &[], is_reexport);
+            }
+        }
+        self.use_paths(node, "", &[], is_pub);
         self.pop_cfgs(cfg_pushed);
     }
 
@@ -2110,19 +3512,231 @@ impl<'s> Visitor<'s> {
         extra: &[(&str, Value)],
         is_pub: bool,
     ) {
+        self.import_edge_with_segs(full_path, node, extra, is_pub, None);
+    }
+
+    fn import_edge_with_segs(
+        &mut self,
+        full_path: &str,
+        node: Node<'_>,
+        extra: &[(&str, Value)],
+        is_pub: bool,
+        segs: Option<Vec<super::AstPathSeg>>,
+    ) {
         let mut annotations = object([("path", Value::String(full_path.to_owned()))]);
         for (key, value) in extra {
             annotations.insert((*key).to_owned(), value.clone());
         }
         annotations.insert("re_export".to_owned(), Value::Bool(is_pub));
         let stem = self.stem.clone();
-        self.relate(
+        let fact = if self.enhanced_graph {
+            segs.filter(|s| !s.is_empty())
+                .map(|s| super::AstRelFact::ScopedPath {
+                    segs: s,
+                    scope: self.current_lexical_scope(),
+                    via_self: false,
+                    head_is_type_param: false,
+                    guard_macros: Vec::new(),
+                })
+        } else {
+            None
+        };
+        self.relate_with_fact(
             &stem,
             full_path,
             RelationshipType::Imports,
             node,
             annotations,
+            fact,
         );
+    }
+
+    pub(super) fn collect_use_tree_ast(
+        &mut self,
+        node: Node<'_>,
+        prefix: &[super::AstPathSeg],
+        is_pub: bool,
+    ) {
+        if prefix.len() >= super::MAX_RUST_PATH_SEGMENTS {
+            return;
+        }
+        match node.kind() {
+            "identifier" | "crate" | "super" | "self" | "scoped_identifier" => {
+                self.push_simple_use_fact(node, prefix, is_pub);
+            }
+            "use_as_clause" => {
+                if let (Some(path_node), Some(alias_node)) = (
+                    node.child_by_field_name("path"),
+                    node.child_by_field_name("alias"),
+                ) {
+                    let alias = crate::visit_support::ident(self.source, alias_node)
+                        .map_or("", super::strip_raw_ident)
+                        .to_owned();
+                    let segs = self.ast_use_segs(path_node, prefix);
+                    if alias == "_" && !segs.is_empty() {
+                        self.use_facts.push(super::AstUseFact {
+                            segs,
+                            local_name: None,
+                            scope: self.current_lexical_scope(),
+                            is_pub,
+                            is_glob: false,
+                            is_local_mod_shadow: false,
+                            is_anon_trait: true,
+                        });
+                    } else if !alias.is_empty() && alias != "_" && !segs.is_empty() {
+                        self.push_use_fact(segs, Some(alias), is_pub, false, false);
+                    }
+                }
+            }
+            "scoped_use_list" => {
+                let mut next_prefix = prefix.to_vec();
+                if let Some(path_node) = node.child_by_field_name("path") {
+                    let mut truncated = false;
+                    self.collect_ast_path_segs(path_node, &mut next_prefix, &mut truncated);
+                    if truncated {
+                        return;
+                    }
+                }
+                if let Some(list_node) = node.child_by_field_name("list") {
+                    for child in children(list_node) {
+                        if child.is_named() {
+                            self.collect_use_tree_ast(child, &next_prefix, is_pub);
+                        }
+                    }
+                }
+            }
+            "use_list" => {
+                for child in children(node) {
+                    if child.is_named() {
+                        self.collect_use_tree_ast(child, prefix, is_pub);
+                    }
+                }
+            }
+            "use_wildcard" => {
+                let mut segs = prefix.to_vec();
+                let mut truncated = false;
+                for child in children(node) {
+                    if child.is_named() {
+                        self.collect_ast_path_segs(child, &mut segs, &mut truncated);
+                        break;
+                    }
+                }
+                if !truncated && !segs.is_empty() {
+                    self.push_use_fact(segs, None, is_pub, true, false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn push_simple_use_fact(&mut self, node: Node<'_>, prefix: &[super::AstPathSeg], is_pub: bool) {
+        let mut segs = prefix.to_vec();
+        let mut truncated = false;
+        if node.kind() != "self" || segs.is_empty() {
+            self.collect_ast_path_segs(node, &mut segs, &mut truncated);
+        }
+        if truncated || segs.is_empty() {
+            return;
+        }
+        let local_name = segs
+            .last()
+            .and_then(super::AstPathSeg::is_ident_without_generics)
+            .map(str::to_owned);
+        self.push_use_fact(segs, local_name, is_pub, false, false);
+    }
+
+    pub(super) fn push_use_fact(
+        &mut self,
+        segs: Vec<super::AstPathSeg>,
+        local_name: Option<String>,
+        is_pub: bool,
+        is_glob: bool,
+        is_local_mod_shadow: bool,
+    ) {
+        self.use_facts.push(super::AstUseFact {
+            segs,
+            local_name,
+            scope: self.current_lexical_scope(),
+            is_pub,
+            is_glob,
+            is_local_mod_shadow,
+            is_anon_trait: false,
+        });
+    }
+
+    fn ast_use_segs(
+        &self,
+        node: Node<'_>,
+        prefix_segs: &[super::AstPathSeg],
+    ) -> Vec<super::AstPathSeg> {
+        let mut segs = prefix_segs.to_vec();
+        if node.kind() != "self" || segs.is_empty() {
+            let mut dummy = false;
+            self.collect_ast_path_segs(node, &mut segs, &mut dummy);
+        }
+        segs
+    }
+
+    fn opt_use_segs(
+        &self,
+        node: Node<'_>,
+        prefix_segs: &[super::AstPathSeg],
+    ) -> Option<Vec<super::AstPathSeg>> {
+        self.enhanced_graph
+            .then(|| self.ast_use_segs(node, prefix_segs))
+    }
+
+    fn ast_use_wildcard_segs(
+        &self,
+        wildcard_node: Node<'_>,
+        prefix_segs: &[super::AstPathSeg],
+        initial: Option<Vec<super::AstPathSeg>>,
+    ) -> Option<Vec<super::AstPathSeg>> {
+        if !self.enhanced_graph {
+            return None;
+        }
+        let mut s = initial.unwrap_or_else(|| prefix_segs.to_vec());
+        if s.len() == prefix_segs.len() {
+            for wc_child in children(wildcard_node) {
+                if wc_child.is_named() {
+                    s = self.ast_use_segs(wc_child, prefix_segs);
+                    break;
+                }
+            }
+        }
+        Some(s)
+    }
+
+    fn use_as_clause_enhanced(
+        &mut self,
+        child: Node<'_>,
+        prefix: &str,
+        prefix_segs: &[super::AstPathSeg],
+        is_pub: bool,
+    ) -> bool {
+        let (Some(path_node), Some(alias_node)) = (
+            child.child_by_field_name("path"),
+            child.child_by_field_name("alias"),
+        ) else {
+            return false;
+        };
+        let segs = self.ast_use_segs(path_node, prefix_segs);
+        let full_path = if segs.is_empty() {
+            format!("{prefix}{}", self.text(path_node))
+        } else {
+            super::segs_join_colon(&segs)
+        };
+        let alias = crate::visit_support::ident(self.source, alias_node)
+            .unwrap_or_else(|| self.text(alias_node));
+        self.imports.insert(alias.to_owned(), full_path.clone());
+        self.import_edge_with_segs(
+            &full_path,
+            child,
+            &[("alias", Value::String(alias.to_owned()))],
+            is_pub,
+            Some(segs),
+        );
+        true
     }
 
     /// `_extract_use_paths`, also called on a `use_as_clause` inside a
@@ -2133,7 +3747,13 @@ impl<'s> Visitor<'s> {
     /// * in `{a::b as c}` the recursion records `…a::b` (short name `b`)
     ///   and then `…c`, the alias as if it were a path;
     /// * a bare top-level `use {…}` list skips `a::b` and nested lists.
-    fn use_paths(&mut self, node: Node<'_>, prefix: &str, is_pub: bool) {
+    fn use_paths(
+        &mut self,
+        node: Node<'_>,
+        prefix: &str,
+        prefix_segs: &[super::AstPathSeg],
+        is_pub: bool,
+    ) {
         let all = children(node);
         for (position, &child) in all.iter().enumerate() {
             match child.kind() {
@@ -2142,9 +3762,15 @@ impl<'s> Visitor<'s> {
                     let full_path = format!("{prefix}{path}");
                     let short = path.rsplit_once("::").map_or(path, |(_, r)| r);
                     self.imports.insert(short.to_owned(), full_path.clone());
-                    self.import_edge(&full_path, child, &[], is_pub);
+                    let segs = self.opt_use_segs(child, prefix_segs);
+                    self.import_edge_with_segs(&full_path, child, &[], is_pub, segs);
                 }
                 "use_as_clause" => {
+                    if self.enhanced_graph
+                        && self.use_as_clause_enhanced(child, prefix, prefix_segs, is_pub)
+                    {
+                        continue;
+                    }
                     let path_node = child_of_kind(child, "scoped_identifier")
                         .or_else(|| child_of_kind(child, "identifier"));
                     let identifiers = children_of_kind(child, "identifier");
@@ -2152,55 +3778,62 @@ impl<'s> Visitor<'s> {
                         let full_path = format!("{prefix}{}", self.text(path_node));
                         let alias = self.text(*alias_node);
                         self.imports.insert(alias.to_owned(), full_path.clone());
-                        self.import_edge(
-                            &full_path,
-                            child,
-                            &[("alias", Value::String(alias.to_owned()))],
-                            is_pub,
-                        );
+                        let extra = [("alias", Value::String(alias.to_owned()))];
+                        self.import_edge(&full_path, child, &extra, is_pub);
                     }
                 }
                 "use_list" => {
                     let mut scope_path = String::new();
+                    let mut scope_segs = prefix_segs.to_vec();
                     for sibling in &all[..position] {
                         if matches!(sibling.kind(), "scoped_identifier" | "identifier") {
                             scope_path = format!("{}::", self.text(*sibling));
+                            if self.enhanced_graph {
+                                scope_segs = self.ast_use_segs(*sibling, prefix_segs);
+                            }
                         }
                     }
                     for item in children(child) {
                         match item.kind() {
                             "identifier" => {
-                                let item_name = self.text(item);
-                                let full_path = format!("{prefix}{scope_path}{item_name}");
-                                self.imports.insert(item_name.to_owned(), full_path.clone());
-                                self.import_edge(&full_path, item, &[], is_pub);
+                                let full = format!("{prefix}{scope_path}{}", self.text(item));
+                                self.imports
+                                    .insert(self.text(item).to_owned(), full.clone());
+                                let segs = self.opt_use_segs(item, &scope_segs);
+                                self.import_edge_with_segs(&full, item, &[], is_pub, segs);
                             }
                             "self" => self.import_self(prefix, &scope_path),
                             "use_as_clause" => {
-                                self.use_paths(item, &format!("{prefix}{scope_path}"), is_pub);
+                                let pfx = format!("{prefix}{scope_path}");
+                                self.use_paths(item, &pfx, &scope_segs, is_pub);
                             }
                             _ => {}
                         }
                     }
                 }
-                "scoped_use_list" => self.scoped_use_list(child, prefix, is_pub),
+                "scoped_use_list" => self.scoped_use_list(child, prefix, prefix_segs, is_pub),
                 "use_wildcard" => {
                     let mut path = prefix.trim_end_matches(':');
+                    let mut wc_segs = None;
                     for sibling in &all[..position] {
                         if matches!(sibling.kind(), "scoped_identifier" | "identifier") {
                             path = self.text(*sibling);
+                            wc_segs = self.opt_use_segs(*sibling, prefix_segs);
                         }
                     }
+                    let segs = self.ast_use_wildcard_segs(child, prefix_segs, wc_segs);
                     let glob = format!("{path}::*");
                     self.imports.insert(glob.clone(), glob.clone());
-                    self.import_edge(&glob, child, &[("glob", Value::Bool(true))], is_pub);
+                    let extra = [("glob", Value::Bool(true))];
+                    self.import_edge_with_segs(&glob, child, &extra, is_pub, segs);
                 }
                 "identifier" if position + 1 == all.len() => {
                     let name = self.text(child);
                     if name != "use" && name != "pub" {
                         let full_path = format!("{prefix}{name}");
                         self.imports.insert(name.to_owned(), full_path.clone());
-                        self.import_edge(&full_path, child, &[], is_pub);
+                        let segs = self.opt_use_segs(child, prefix_segs);
+                        self.import_edge_with_segs(&full_path, child, &[], is_pub, segs);
                     }
                 }
                 _ => {}
@@ -2222,14 +3855,25 @@ impl<'s> Visitor<'s> {
     /// `_handle_scoped_use_list`: `a::b::{…}`. Python quirk: inside the
     /// braces only plain names, nested lists, `self` and `*` count — an
     /// `x::Y` or `x as y` item is dropped.
-    fn scoped_use_list(&mut self, node: Node<'_>, prefix: &str, is_pub: bool) {
+    fn scoped_use_list(
+        &mut self,
+        node: Node<'_>,
+        prefix: &str,
+        prefix_segs: &[super::AstPathSeg],
+        is_pub: bool,
+    ) {
         let mut parts = Vec::new();
+        let mut full_segs = prefix_segs.to_vec();
         let mut use_list = None;
         for child in children(node) {
             match child.kind() {
                 "use_list" => use_list = Some(child),
                 "identifier" | "scoped_identifier" | "self" | "crate" | "super" => {
                     parts.push(self.text(child));
+                    if self.enhanced_graph {
+                        let mut dummy = false;
+                        self.collect_ast_path_segs(child, &mut full_segs, &mut dummy);
+                    }
                 }
                 _ => {}
             }
@@ -2249,17 +3893,29 @@ impl<'s> Visitor<'s> {
                     let item_name = self.text(item);
                     let full_path = format!("{full_prefix}{item_name}");
                     self.imports.insert(item_name.to_owned(), full_path.clone());
-                    self.import_edge(&full_path, item, &[], is_pub);
+                    let segs = self
+                        .enhanced_graph
+                        .then(|| self.ast_use_segs(item, &full_segs));
+                    self.import_edge_with_segs(&full_path, item, &[], is_pub, segs);
                 }
-                "scoped_use_list" => self.scoped_use_list(item, &full_prefix, is_pub),
+                "scoped_use_list" => {
+                    self.scoped_use_list(item, &full_prefix, &full_segs, is_pub);
+                }
                 "use_as_clause" if self.enhanced_graph => {
-                    self.use_paths(item, &full_prefix, is_pub);
+                    self.use_paths(item, &full_prefix, &full_segs, is_pub);
                 }
                 "self" => self.import_self(prefix, &scope_path),
                 "use_wildcard" => {
                     let glob = format!("{}::*", full_prefix.trim_end_matches(':'));
                     self.imports.insert(glob.clone(), glob.clone());
-                    self.import_edge(&glob, item, &[("glob", Value::Bool(true))], is_pub);
+                    let segs = self.enhanced_graph.then(|| full_segs.clone());
+                    self.import_edge_with_segs(
+                        &glob,
+                        item,
+                        &[("glob", Value::Bool(true))],
+                        is_pub,
+                        segs,
+                    );
                 }
                 _ => {}
             }
@@ -2689,6 +4345,40 @@ fn pairs_value(pairs: &[Pair]) -> Value {
     )
 }
 
+fn count_non_lifetime_type_params(node: Node<'_>) -> usize {
+    let Some(list) = child_of_kind(node, "type_parameters") else {
+        return 0;
+    };
+    children(list)
+        .into_iter()
+        .filter(|c| {
+            matches!(
+                c.kind(),
+                "type_parameter"
+                    | "constrained_type_parameter"
+                    | "optional_type_parameter"
+                    | "const_parameter"
+                    | "type_identifier"
+            )
+        })
+        .count()
+}
+
+fn annotation_value_bytes(v: &Value) -> usize {
+    match v {
+        Value::String(s) => s.len(),
+        Value::Array(items) => items
+            .iter()
+            .map(annotation_value_bytes)
+            .fold(0usize, usize::saturating_add),
+        Value::Object(map) => map
+            .iter()
+            .map(|(k, val)| k.len().saturating_add(annotation_value_bytes(val)))
+            .fold(0usize, usize::saturating_add),
+        Value::Null | Value::Bool(_) | Value::Number(_) => 0,
+    }
+}
+
 fn pairs_byte_cost(pairs: &[Pair]) -> usize {
     pairs.iter().fold(0usize, |acc, (n, t)| {
         acc.saturating_add(n.len())
@@ -2734,23 +4424,13 @@ fn insert_enhanced_generics(map: &mut Map<String, Value>, generics: &EnhancedGen
 fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
     match node.kind() {
         "type_identifier" | "primitive_type" => crate::visit_support::ident(source, node)
+            .map(super::strip_raw_ident)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
-        "scoped_type_identifier" => {
-            let name = node
-                .child_by_field_name("name")
-                .and_then(|n| ast_impl_type_name(n, source))?;
-            if let Some(path) = node.child_by_field_name("path")
-                && let Some(pfx) = ast_impl_scoped_path(path, source)
-            {
-                return Some(format!("{pfx}::{name}"));
-            }
-            Some(name)
-        }
-        "generic_type" => node
-            .child_by_field_name("type")
-            .and_then(|t| ast_impl_type_name(t, source)),
-        "reference_type" | "pointer_type" => node
+        "scoped_type_identifier" => node
+            .child_by_field_name("name")
+            .and_then(|n| ast_impl_type_name(n, source)),
+        "generic_type" | "reference_type" | "pointer_type" => node
             .child_by_field_name("type")
             .and_then(|t| ast_impl_type_name(t, source)),
         "dynamic_type" | "abstract_type" => node
@@ -2765,30 +4445,572 @@ fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
     }
 }
 
-fn ast_impl_scoped_path(node: Node<'_>, source: &str) -> Option<String> {
-    match node.kind() {
-        "identifier" | "type_identifier" | "crate" | "super" | "self" => {
-            crate::visit_support::ident(source, node)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-        }
-        "scoped_type_identifier" | "scoped_identifier" => {
-            let name = node
-                .child_by_field_name("name")
-                .map(|n| crate::visit_support::raw_node_text(source, n))
-                .filter(|s| !s.is_empty())?;
-            if let Some(path) = node.child_by_field_name("path")
-                && let Some(pfx) = ast_impl_scoped_path(path, source)
-            {
-                return Some(format!("{pfx}::{name}"));
+impl Visitor<'_> {
+    fn extract_type_param_defaults(
+        &self,
+        node: Node<'_>,
+    ) -> Option<Vec<Option<super::RawTypeArg>>> {
+        let list = child_of_kind(node, "type_parameters")?;
+        let mut defaults = Vec::new();
+        for child in children(list) {
+            if !matches!(
+                child.kind(),
+                "type_parameter"
+                    | "constrained_type_parameter"
+                    | "optional_type_parameter"
+                    | "const_parameter"
+                    | "type_identifier"
+            ) {
+                continue;
             }
-            Some(name.to_owned())
+            let def_arg = match child.kind() {
+                "optional_type_parameter" | "type_parameter" => child
+                    .child_by_field_name("default_type")
+                    .and_then(|dt| self.extract_raw_type_arg_node(dt)),
+                _ => None,
+            };
+            defaults.push(def_arg);
         }
-        "generic_type" => node
-            .child_by_field_name("type")
-            .and_then(|t| ast_impl_scoped_path(t, source)),
-        _ => None,
+        defaults.iter().any(Option::is_some).then_some(defaults)
     }
+}
+
+fn collect_pattern_bound_idents(root: Node<'_>, source: &str, out: &mut HashSet<String>) {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        let kind = node.kind();
+        match kind {
+            "identifier" | "shorthand_field_identifier" => {
+                let clean = super::strip_raw_ident(
+                    crate::visit_support::ident(source, node)
+                        .unwrap_or_else(|| crate::visit_support::raw_node_text(source, node)),
+                );
+                if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_")
+                {
+                    out.insert(clean.to_owned());
+                }
+            }
+            "tuple_struct_pattern" | "struct_pattern" => {
+                let type_child = node.child_by_field_name("type");
+                let mut cursor = node.walk();
+                for ch in node.named_children(&mut cursor) {
+                    if type_child != Some(ch) {
+                        stack.push(ch);
+                    }
+                }
+            }
+            "field_pattern" => {
+                if let Some(pat) = node.child_by_field_name("pattern") {
+                    stack.push(pat);
+                } else if let Some(sh) = child_of_kind(node, "shorthand_field_identifier") {
+                    stack.push(sh);
+                }
+            }
+            "match_pattern" => {
+                let skip_cond = node.child_by_field_name("condition");
+                let mut cursor = node.walk();
+                for ch in node.named_children(&mut cursor) {
+                    if skip_cond != Some(ch) {
+                        stack.push(ch);
+                    }
+                }
+            }
+            "scoped_identifier"
+            | "scoped_type_identifier"
+            | "type_identifier"
+            | "const_block"
+            | "range_pattern" => {}
+            _ => {
+                let mut cursor = node.walk();
+                for ch in node.named_children(&mut cursor) {
+                    stack.push(ch);
+                }
+            }
+        }
+    }
+}
+
+fn record_leading_path_non_trait_ident(
+    mut cur: Node<'_>,
+    source: &str,
+    type_non_trait_uses: &mut HashMap<String, bool>,
+    strict_type_non_trait_uses: &mut HashMap<String, bool>,
+) {
+    while let Some(p) = cur.child_by_field_name("path") {
+        cur = p;
+    }
+    let ident_node = match cur.kind() {
+        "identifier" | "type_identifier" => Some(cur),
+        "generic_type" | "generic_type_with_turbofish" => cur
+            .child_by_field_name("type")
+            .filter(|t| matches!(t.kind(), "identifier" | "type_identifier")),
+        _ => None,
+    };
+    if let Some(n) = ident_node {
+        let clean = super::strip_raw_ident(
+            crate::visit_support::ident(source, n)
+                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, n)),
+        );
+        if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_") {
+            type_non_trait_uses.insert(clean.to_owned(), true);
+            strict_type_non_trait_uses.insert(clean.to_owned(), true);
+        }
+    }
+}
+
+type MacroLocalScanResult = (
+    HashMap<String, bool>,
+    HashMap<String, bool>,
+    HashMap<String, bool>,
+    HashMap<String, bool>,
+);
+
+#[allow(clippy::too_many_lines)]
+fn collect_macro_local_traits_and_non_trait_uses(
+    root: Node<'_>,
+    source: &str,
+) -> MacroLocalScanResult {
+    #[derive(Clone, Copy)]
+    struct Frame<'a> {
+        node: Node<'a>,
+        in_trait_zone: bool,
+        track_trait_zone: bool,
+        in_macro: bool,
+    }
+
+    let mut fn_names = HashMap::new();
+    let mut type_non_trait_uses = HashMap::new();
+    let mut strict_type_non_trait_uses = HashMap::new();
+    let mut expr_non_trait_uses = HashMap::new();
+    let mut trait_zone_uses: HashMap<String, bool> = HashMap::new();
+    let mut local_value_bindings = HashSet::new();
+
+    let record_non_trait = |n: Node<'_>, map: &mut HashMap<String, bool>| {
+        let clean = super::strip_raw_ident(
+            crate::visit_support::ident(source, n)
+                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, n)),
+        );
+        if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_") {
+            map.insert(clean.to_owned(), true);
+        }
+    };
+
+    let mut stack = vec![Frame {
+        node: root,
+        in_trait_zone: false,
+        track_trait_zone: false,
+        in_macro: false,
+    }];
+    while let Some(frame) = stack.pop() {
+        let node = frame.node;
+        let kind = node.kind();
+
+        if !frame.in_macro
+            && frame.track_trait_zone
+            && matches!(kind, "identifier" | "type_identifier")
+        {
+            let clean = super::strip_raw_ident(
+                crate::visit_support::ident(source, node)
+                    .unwrap_or_else(|| crate::visit_support::raw_node_text(source, node)),
+            );
+            if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_") {
+                trait_zone_uses.insert(clean.to_owned(), true);
+            }
+        }
+
+        if frame.in_macro {
+            if matches!(kind, "token_tree" | "macro_rule" | "token_repetition") {
+                let mut cursor = node.walk();
+                let mut prev_fn = false;
+                for ch in node.children(&mut cursor) {
+                    let ck = ch.kind();
+                    if matches!(ck, "line_comment" | "block_comment") {
+                        continue;
+                    }
+                    if prev_fn && ck == "identifier" {
+                        let clean = super::strip_raw_ident(
+                            crate::visit_support::ident(source, ch)
+                                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, ch)),
+                        );
+                        if !clean.is_empty() {
+                            fn_names.insert(clean.to_owned(), true);
+                        }
+                        prev_fn = false;
+                    } else {
+                        prev_fn = ck == "fn";
+                    }
+                }
+            }
+        } else if kind == "trait_item" {
+            if let Some(decl_list) = child_of_kind(node, "declaration_list") {
+                let mut cursor = decl_list.walk();
+                for ch in decl_list.named_children(&mut cursor) {
+                    if matches!(ch.kind(), "function_item" | "function_signature_item")
+                        && let Some(nn) = child_of_kind(ch, "identifier")
+                            .or_else(|| ch.child_by_field_name("name"))
+                    {
+                        let clean = super::strip_raw_ident(
+                            crate::visit_support::ident(source, nn)
+                                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, nn)),
+                        );
+                        if !clean.is_empty() {
+                            fn_names.insert(clean.to_owned(), true);
+                        }
+                    }
+                }
+            }
+        } else if kind == "attribute_item" {
+            if let Some(attr) = child_of_kind(node, "attribute")
+                && let Some(head) = attr.named_child(0)
+            {
+                let head_txt = crate::visit_support::raw_node_text(source, head);
+                if !matches!(
+                    head_txt,
+                    "derive"
+                        | "cfg"
+                        | "cfg_attr"
+                        | "allow"
+                        | "warn"
+                        | "deny"
+                        | "forbid"
+                        | "expect"
+                        | "deprecated"
+                        | "doc"
+                        | "inline"
+                        | "must_use"
+                        | "allow_internal"
+                        | "test"
+                        | "bench"
+                ) {
+                    match head.kind() {
+                        "identifier" => record_non_trait(head, &mut type_non_trait_uses),
+                        "scoped_identifier" => {
+                            if let Some(leaf) = head.child_by_field_name("name") {
+                                record_non_trait(leaf, &mut type_non_trait_uses);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        } else {
+            if kind == "scoped_type_identifier"
+                && !matches!(
+                    node.parent().map(|p| p.kind()),
+                    Some("scoped_type_identifier")
+                )
+                && let Some(path_node) = node.child_by_field_name("path")
+            {
+                record_leading_path_non_trait_ident(
+                    path_node,
+                    source,
+                    &mut type_non_trait_uses,
+                    &mut strict_type_non_trait_uses,
+                );
+            }
+            if !frame.in_trait_zone {
+                match kind {
+                    "let_declaration" | "parameter" | "for_expression" | "let_condition" => {
+                        if let Some(pat) = node.child_by_field_name("pattern") {
+                            collect_pattern_bound_idents(pat, source, &mut local_value_bindings);
+                        }
+                    }
+                    "closure_parameters" | "match_pattern" => {
+                        collect_pattern_bound_idents(node, source, &mut local_value_bindings);
+                    }
+                    _ => {}
+                }
+                match kind {
+                    "identifier" => {
+                        if let Some(parent) = node.parent()
+                            && matches!(
+                                parent.kind(),
+                                "arguments"
+                                    | "binary_expression"
+                                    | "unary_expression"
+                                    | "reference_expression"
+                                    | "parenthesized_expression"
+                                    | "await_expression"
+                                    | "try_expression"
+                                    | "range_expression"
+                                    | "expression_statement"
+                                    | "tuple_expression"
+                                    | "array_expression"
+                                    | "return_expression"
+                                    | "shorthand_field_initializer"
+                                    | "index_expression"
+                                    | "assignment_expression"
+                                    | "compound_assignment_expr"
+                            )
+                        {
+                            record_non_trait(node, &mut expr_non_trait_uses);
+                        } else if let Some(parent) = node.parent()
+                            && matches!(
+                                parent.kind(),
+                                "let_declaration"
+                                    | "const_item"
+                                    | "static_item"
+                                    | "field_initializer"
+                                    | "field_expression"
+                                    | "match_expression"
+                                    | "if_expression"
+                                    | "closure_expression"
+                            )
+                        {
+                            let role_is_val = match parent.kind() {
+                                "let_declaration" | "const_item" | "static_item"
+                                | "field_initializer" | "field_expression" | "match_expression" => {
+                                    parent.child_by_field_name("value") == Some(node)
+                                }
+                                "if_expression" => {
+                                    parent.child_by_field_name("condition") == Some(node)
+                                }
+                                "closure_expression" => {
+                                    parent.child_by_field_name("body") == Some(node)
+                                }
+                                _ => false,
+                            };
+                            if role_is_val {
+                                record_non_trait(node, &mut expr_non_trait_uses);
+                            }
+                        }
+                    }
+                    "struct_expression" => {
+                        if let Some(nn) = node.child_by_field_name("name") {
+                            record_leading_path_non_trait_ident(
+                                nn,
+                                source,
+                                &mut type_non_trait_uses,
+                                &mut strict_type_non_trait_uses,
+                            );
+                        }
+                    }
+                    "struct_pattern" | "tuple_struct_pattern" => {
+                        if let Some(tn) = node.child_by_field_name("type") {
+                            record_leading_path_non_trait_ident(
+                                tn,
+                                source,
+                                &mut type_non_trait_uses,
+                                &mut strict_type_non_trait_uses,
+                            );
+                        }
+                    }
+                    "call_expression" | "generic_function" => {
+                        if let Some(f) = node.child_by_field_name("function")
+                            && f.kind() == "identifier"
+                        {
+                            record_non_trait(f, &mut type_non_trait_uses);
+                        }
+                    }
+                    "macro_invocation" => {
+                        if let Some(m) = node.child_by_field_name("macro")
+                            && m.kind() == "identifier"
+                        {
+                            record_non_trait(m, &mut type_non_trait_uses);
+                        }
+                    }
+                    "scoped_identifier" | "scoped_type_identifier" => {
+                        if !matches!(
+                            node.parent().map(|p| p.kind()),
+                            Some("scoped_identifier" | "scoped_type_identifier")
+                        ) {
+                            let in_pattern_pos = kind == "scoped_identifier"
+                                && node.parent().is_some_and(|p| {
+                                    matches!(
+                                        p.kind(),
+                                        "match_pattern"
+                                            | "or_pattern"
+                                            | "tuple_pattern"
+                                            | "slice_pattern"
+                                            | "ref_pattern"
+                                            | "mut_pattern"
+                                            | "captured_pattern"
+                                    ) || (matches!(p.kind(), "field_pattern" | "let_condition")
+                                        && p.child_by_field_name("pattern") == Some(node))
+                                });
+                            let mut cur = node;
+                            while let Some(p) = cur.child_by_field_name("path") {
+                                cur = p;
+                            }
+                            match cur.kind() {
+                                "identifier" | "type_identifier" => {
+                                    record_non_trait(cur, &mut type_non_trait_uses);
+                                    if in_pattern_pos {
+                                        record_non_trait(cur, &mut strict_type_non_trait_uses);
+                                    }
+                                }
+                                "generic_type" | "generic_type_with_turbofish" => {
+                                    if let Some(t) = cur.child_by_field_name("type")
+                                        && matches!(t.kind(), "identifier" | "type_identifier")
+                                    {
+                                        record_non_trait(t, &mut type_non_trait_uses);
+                                        if in_pattern_pos {
+                                            record_non_trait(t, &mut strict_type_non_trait_uses);
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    "type_identifier" => {
+                        if let Some(parent) = node.parent()
+                            && matches!(
+                                parent.kind(),
+                                "parameter"
+                                    | "parameters"
+                                    | "function_type"
+                                    | "let_declaration"
+                                    | "field_declaration"
+                                    | "ordered_field_declaration_list"
+                                    | "type_arguments"
+                                    | "type_binding"
+                                    | "array_type"
+                                    | "reference_type"
+                                    | "pointer_type"
+                                    | "tuple_type"
+                                    | "generic_type"
+                                    | "generic_type_with_turbofish"
+                                    | "bracketed_type"
+                                    | "type_cast_expression"
+                                    | "impl_item"
+                                    | "qualified_type"
+                                    | "const_item"
+                                    | "static_item"
+                                    | "type_item"
+                                    | "function_item"
+                                    | "function_signature_item"
+                                    | "closure_parameters"
+                                    | "associated_type"
+                                    | "struct_pattern"
+                                    | "tuple_struct_pattern"
+                            )
+                        {
+                            record_non_trait(node, &mut type_non_trait_uses);
+                            record_non_trait(node, &mut strict_type_non_trait_uses);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let next_in_macro =
+            frame.in_macro || matches!(kind, "macro_definition" | "macro_invocation");
+        let is_derive_attr = kind == "attribute"
+            && node
+                .named_child(0)
+                .is_some_and(|head| crate::visit_support::raw_node_text(source, head) == "derive");
+        let trait_node = if kind == "impl_item" {
+            node.child_by_field_name("trait")
+        } else {
+            None
+        };
+        let qual_alias = if kind == "qualified_type" {
+            node.child_by_field_name("alias")
+        } else {
+            None
+        };
+        let bounds_child = if matches!(kind, "where_predicate" | "trait_item") {
+            node.child_by_field_name("bounds")
+                .or_else(|| child_of_kind(node, "trait_bounds"))
+        } else {
+            None
+        };
+        let fn_trait_child = if kind == "function_type" {
+            node.child_by_field_name("trait")
+                .or_else(|| node.child_by_field_name("type"))
+        } else {
+            None
+        };
+        let scoped_path_child = if matches!(kind, "scoped_type_identifier" | "scoped_identifier") {
+            node.child_by_field_name("path")
+        } else {
+            None
+        };
+
+        let mut cursor = node.walk();
+        for ch in node.named_children(&mut cursor) {
+            let ck = ch.kind();
+            let (child_trait_zone, child_track_trait_zone) = if next_in_macro {
+                (true, false)
+            } else if (is_derive_attr && ck == "token_tree")
+                || matches!(ck, "trait_bounds" | "dynamic_type" | "abstract_type")
+            {
+                (true, true)
+            } else if matches!(ck, "use_declaration" | "attribute_item" | "token_tree") {
+                (true, false)
+            } else if kind == "function_type" {
+                if fn_trait_child == Some(ch) {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                } else {
+                    (false, false)
+                }
+            } else if scoped_path_child == Some(ch) {
+                (frame.in_trait_zone, false)
+            } else if kind == "higher_ranked_trait_bound" && ck == "type_parameters" {
+                (true, false)
+            } else if kind == "impl_item" {
+                if trait_node == Some(ch) {
+                    (true, true)
+                } else if ck == "type_parameters" {
+                    (true, false)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if kind == "qualified_type" {
+                if qual_alias == Some(ch) {
+                    (true, true)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if kind == "trait_item" {
+                if bounds_child == Some(ch) {
+                    (true, true)
+                } else if ck == "type_parameters" {
+                    (true, false)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if kind == "where_predicate" {
+                if bounds_child == Some(ch) {
+                    (true, true)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if ck == "type_arguments" {
+                (false, false)
+            } else {
+                (frame.in_trait_zone, frame.track_trait_zone)
+            };
+            stack.push(Frame {
+                node: ch,
+                in_trait_zone: child_trait_zone,
+                track_trait_zone: child_track_trait_zone,
+                in_macro: next_in_macro,
+            });
+        }
+    }
+
+    for name in &local_value_bindings {
+        expr_non_trait_uses.remove(name);
+    }
+    let mut non_trait_uses = type_non_trait_uses;
+    for (name, v) in expr_non_trait_uses {
+        non_trait_uses.insert(name.clone(), v);
+        strict_type_non_trait_uses.insert(name, v);
+    }
+    for name in trait_zone_uses.keys() {
+        non_trait_uses.remove(name);
+        strict_type_non_trait_uses.remove(name);
+    }
+
+    (
+        fn_names,
+        non_trait_uses,
+        strict_type_non_trait_uses,
+        trait_zone_uses,
+    )
 }
 
 #[cfg(test)]
@@ -2972,5 +5194,47 @@ mod tests {
             stopped > 0 && stopped < 64,
             "expected bound building to stop once budget refuses: got {stopped}"
         );
+    }
+
+    #[test]
+    fn relate_stops_emitting_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let owner = "S".repeat(1_024);
+        let mut struct_src = format!("pub struct {owner} {{\n");
+        for i in 0..40 {
+            let _ = writeln!(struct_src, "    pub f{i:02}: u8,");
+        }
+        struct_src.push('}');
+
+        let full_struct =
+            limits::with_output_budget(|| parse_source_with("t.rs", &struct_src, true))
+                .expect("struct fits full budget");
+        assert_eq!(full_struct.symbols.len(), 41);
+        assert_eq!(full_struct.relationships.len(), 40);
+
+        let tight_struct_budget = struct_src.len() + 5 * (owner.len() * 2 + 128);
+        let res_struct = limits::with_test_output_budget(tight_struct_budget, || {
+            parse_source_with("t.rs", &struct_src, true)
+        });
+        assert!(
+            res_struct.is_err(),
+            "expected budget exceeded for struct fields"
+        );
+
+        let mut fn_src = format!("pub fn {owner}() {{\n");
+        for i in 0..40 {
+            let _ = writeln!(fn_src, "    c{i:02}();");
+        }
+        fn_src.push('}');
+        let full_fn = limits::with_output_budget(|| parse_source_with("t.rs", &fn_src, true))
+            .expect("fn fits full budget");
+        assert_eq!(full_fn.relationships.len(), 40);
+
+        let tight_fn_budget = fn_src.len() + 5 * (owner.len() + 128);
+        let res_fn = limits::with_test_output_budget(tight_fn_budget, || {
+            parse_source_with("t.rs", &fn_src, true)
+        });
+        assert!(res_fn.is_err(), "expected budget exceeded for fn calls");
     }
 }

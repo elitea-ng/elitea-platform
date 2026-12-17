@@ -504,7 +504,11 @@ impl PipelineExecutionProfile {
             .map(super::graph::DirectToolSelection::alias)
             .map(|alias| (alias, invalid_direct_tool_scope as ScopeError));
         for (alias, invalid_scope) in llm_aliases.chain(direct_aliases) {
+            // #4028: a toolkit Main left out (its credential is gone) is a
+            // known alias; materialization names it and the nodes that
+            // select it handle it as any left-out toolkit.
             if alias == ASK_USER_TOOLSET_NAME
+                || snapshot.leaves_out(alias)
                 || snapshot
                     .iter()
                     .any(|reference| reference.toolkit_name() == alias)
@@ -537,6 +541,10 @@ impl PipelineExecutionProfile {
                 .iter()
                 .filter(|reference| reference.toolkit_name() == selection.alias());
             let Some(reference) = matches.next() else {
+                // #4028: the node runs without a toolkit Main left out.
+                if snapshot.leaves_out(selection.alias()) {
+                    continue;
+                }
                 return Err(invalid_pipeline_tool_scope());
             };
             if matches.next().is_some() || reference.kind() == FrozenToolKind::Application {
@@ -594,6 +602,11 @@ impl PipelineExecutionProfile {
                 .iter()
                 .filter(|reference| reference.toolkit_name() == selection.alias());
             let Some(reference) = matches.next() else {
+                // #4028: refused at assembly as an unavailable tool, with
+                // the toolkit named on the notice (the left-out path).
+                if snapshot.leaves_out(selection.alias()) {
+                    continue;
+                }
                 return Err(invalid_direct_tool_scope());
             };
             let expected_kind = match selection.kind() {
@@ -1232,6 +1245,12 @@ impl PipelineNativeAgentAssembler {
             .map_err(|()| unsupported_pipeline_runtime())?;
         materialized.append(&mut mcp);
         let mut toolsets = toolsets_by_alias(materialized)?;
+        guard_unauthorized_direct_toolkits(
+            profile,
+            &mut toolsets,
+            &delegated_authorization,
+            tool_policy,
+        )?;
         // `None`: a PIPELINE node does not bind the builder tools (#940 A8).
         // Both cases the modules exist for are chat turns, and a pipeline's
         // node profile carries no conversation the user toggled anything on
@@ -3772,6 +3791,12 @@ async fn materialize_saved_pipeline_toolsets(
     .await?;
     materialized.append(&mut mcp);
     let mut toolsets = toolsets_by_alias(materialized)?;
+    guard_unauthorized_direct_toolkits(
+        profile,
+        &mut toolsets,
+        &delegated_authorization,
+        &runtime.tool_policy,
+    )?;
     // `None`, for the reason `bind_nested_pipeline_runtimes` states: a nested
     // pipeline's shell carries no conversation the user toggled anything on for.
     for toolset in profile.shell().internal_tools().toolsets(None) {
@@ -3968,6 +3993,53 @@ async fn freeze_toolsets_by_alias(
         }
     }
     Ok(by_alias)
+}
+
+/// #3960: a toolkit whose server asked for authorization before it listed its
+/// tools has no toolset, and finding none used to refuse the run as a node
+/// type this deployment cannot serve (an MCP node) or as unavailable (an LLM
+/// node naming the toolkit's tools). The nodes name the tools they use, so
+/// the toolkit gets exactly those tools, each guarded by the server's
+/// requirement: calling one pauses the run for the authorization card, as the
+/// same MCP does for an agent. The tools of every node on the alias are
+/// served together, so an LLM node and an MCP node on one toolkit both find
+/// theirs.
+fn guard_unauthorized_direct_toolkits(
+    profile: &PipelineExecutionProfile,
+    toolsets: &mut BTreeMap<String, Arc<dyn Toolset>>,
+    authorization: &DelegatedAuthorizationCatalog,
+    policy: &Arc<ToolAdmissionPolicy>,
+) -> Result<(), NativeAgentAssemblyError> {
+    let mut unserved = BTreeMap::<&str, BTreeSet<&str>>::new();
+    for selection in profile.definition().direct_tool_selections() {
+        if !toolsets.contains_key(selection.alias()) {
+            unserved
+                .entry(selection.alias())
+                .or_default()
+                .insert(selection.tool());
+        }
+    }
+    // An LLM node's tools join the guarded toolset only where an MCP node
+    // already needs one: an alias only LLM nodes select keeps the LLM path's
+    // own handling.
+    for selection in profile.definition().llm_tool_selections() {
+        if let Some(tools) = unserved.get_mut(selection.alias()) {
+            tools.extend(selection.tools().iter().map(String::as_str));
+        }
+    }
+    for (alias, tools) in unserved {
+        let Some(requirement) = tools
+            .iter()
+            .find_map(|tool| authorization.requirement_for_direct(alias, tool))
+        else {
+            continue;
+        };
+        let tools = tools.into_iter().collect::<Vec<_>>();
+        let toolset = crate::toolkits::authorization_required_toolset(requirement, &tools, policy)
+            .map_err(|error| mcp_materialization_error(&error))?;
+        toolsets.insert(alias.to_owned(), toolset);
+    }
+    Ok(())
 }
 
 /// The aliases of the whole toolkits a materialization left out (#3598), as

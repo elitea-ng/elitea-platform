@@ -14,6 +14,8 @@
  * comment) — re-exported below for this module's callers instead of a
  * second, independently-maintained copy.
  */
+import { t } from '@/shared/i18n';
+
 export { CONFIGURATION_VIEW_OPTIONS } from '@/entities/toolkit';
 
 const VALUE_ERROR_PREFIX = 'Value error, ';
@@ -77,6 +79,17 @@ function parseErrorBody(body: string): ParsedErrorBody | null {
 export interface ValidationErrorEntry {
   readonly msg?: string;
   readonly loc?: readonly unknown[];
+  readonly code?: string;
+}
+
+/**
+ * A save refused because a Remote MCP has no server URL (`missing_url`, #3950)
+ * and a tool list refused for the same reason (`mcp_url_missing`, issue 3954)
+ * are one condition, so the field and the banner say it in one sentence: the
+ * same key `useToolkitTools` reads.
+ */
+function mcpUrlMissingSentence(): string {
+  return t('entities.toolkit.toolList.mcpUrlMissing', 'This MCP has no server URL. Add the URL in the configuration and save.');
 }
 
 export interface ParsedValidationError {
@@ -118,8 +131,9 @@ function resolveStructuredError(parsed: ParsedErrorBody, outerFieldKey: string |
 }
 
 export function parseValidationError(curr: ValidationErrorEntry): ParsedValidationError | null {
-  const msg = curr.msg ?? '';
   const fieldKey = locFieldKey(curr.loc);
+  if (curr.code === 'missing_url') return { fieldKey, message: mcpUrlMissingSentence() };
+  const msg = curr.msg ?? '';
 
   const body = msg.startsWith(VALUE_ERROR_PREFIX) ? msg.slice(VALUE_ERROR_PREFIX.length) : msg;
 

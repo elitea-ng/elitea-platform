@@ -36,6 +36,7 @@ var (
 	_ agentexecutionapp.CurrentProjectSkillResolver      = (*ProjectSkillsRepo)(nil)
 	_ agentexecutionapp.CurrentSkillPackageResolver      = (*ProjectSkillsRepo)(nil)
 	_ agentexecutionapp.CurrentVisibleProjectSkillLister = (*ProjectSkillsRepo)(nil)
+	_ agentexecutionapp.CurrentSkillVersionTrustResolver = (*ProjectSkillsRepo)(nil)
 )
 
 // ResolveCurrentProjectSkills answers the skills in the order of skillIDs.
@@ -302,6 +303,63 @@ WHERE sv.id = ANY($1::bigint[])%[2]s`, schema, predicate), args...)
 	for versionID, meta := range out {
 		meta.FilesManifest = filesByVersion[versionID]
 		out[versionID] = meta
+	}
+	return out, nil
+}
+
+// ResolveSkillVersionTrust reads the trust facts of each skill version in
+// projectID (ADR-0051 amendment 1, A1.6): whether it was forked from another
+// project, whether that publisher is trusted, and the revisions the project
+// trusts for the skill. The caller judges the text it froze against them, so a
+// trust record for a later edit never covers older text. A version made in the
+// project, under any version name, is not foreign (#3966). It reads lineage
+// and trust rows only, so no folder rule applies and no caller is needed in
+// ctx. A version id that is not in the project is left out of the answer.
+func (r *ProjectSkillsRepo) ResolveSkillVersionTrust(
+	ctx context.Context,
+	projectID int64,
+	versionIDs []int64,
+) (map[int64]agentexecutionapp.CurrentSkillVersionTrust, error) {
+	if r == nil || r.pool == nil {
+		return nil, errors.New("project skills: no pool")
+	}
+	if projectID <= 0 || len(versionIDs) == 0 {
+		return nil, nil
+	}
+	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+SELECT sv.id, COALESCE(sv.meta ->> 'parent_project_id', ''),
+       COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
+                 WHERE st.skill_id = sv.skill_id AND st.revoked_at IS NULL), '{}'::text[])
+FROM %[1]s.skill_versions sv
+WHERE sv.id = ANY($1::bigint[])`, schema), versionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("project skills: version trust: %w", err)
+	}
+	defer rows.Close()
+	publishers := trustedSkillPublishers(ctx, r.pool)
+	out := make(map[int64]agentexecutionapp.CurrentSkillVersionTrust, len(versionIDs))
+	for rows.Next() {
+		var versionID int64
+		var parentProject string
+		var trusted []string
+		if err := rows.Scan(&versionID, &parentProject, &trusted); err != nil {
+			return nil, fmt.Errorf("project skills: scan version trust: %w", err)
+		}
+		var fact agentexecutionapp.CurrentSkillVersionTrust
+		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
+			fact.Foreign = true
+			fact.PublisherProjectID = publisher
+			fact.PublisherTrusted = skilltrust.PublisherTrusted(publisher, publishers)
+			fact.TrustedRevisions = trusted
+		}
+		out[versionID] = fact
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("project skills: version trust rows: %w", err)
 	}
 	return out, nil
 }

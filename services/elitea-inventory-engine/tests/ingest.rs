@@ -1816,3 +1816,69 @@ async fn a_github_app_source_clones_with_its_installation_token() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// #3974: an investigation's file reads clone the source the way a run does
+// (the same credential path, allowlist and limits), read the branch head,
+// and leave nothing on disk once the reader is gone. No database.
+#[cfg(feature = "loopback-git-http")]
+#[tokio::test]
+async fn an_investigation_checkout_reads_the_clone_and_is_removed() {
+    use elitea_inventory_engine::files::{Checkout, Limits, Opener, SourceFiles};
+    use std::sync::Arc;
+
+    let root = scratch("files-checkout");
+    repository(&root);
+    let port = serve(&root).await;
+    let jobs = root.join("jobs");
+    std::fs::create_dir_all(&jobs).expect("jobs");
+    let ingest_settings = settings(&jobs, "127.0.0.1");
+    let key = GraphKey::new(7, 74).expect("key");
+    let opener: Opener = Arc::new(move |source: Source| {
+        let ingest_settings = ingest_settings.clone();
+        Box::pin(async move {
+            let (scratch, tree) =
+                ingest::checkout(&ingest_settings, &source, key, &StopSignal::default()).await?;
+            Checkout::open(tree, source.active_branch(), scratch).await
+        })
+    });
+    let mut params = serde_json::Map::new();
+    params.insert(
+        "expanded_sources".to_owned(),
+        json!([{"toolkit_id": 5, "type": "github", "name": "repo", "repository": "o/r",
+                "github_configuration": {"base_url": format!("http://127.0.0.1:{port}")}}]),
+    );
+    let files = SourceFiles::from_params(
+        &params,
+        &["github".to_owned()],
+        opener,
+        elitea_content_source::Caller::default(),
+        &elitea_inventory_engine::retrieval::view::GraphView::default(),
+        Limits::default(),
+    )
+    .expect("a source");
+    let text = files
+        .read_file("repo", "src/app.py", None, None)
+        .await
+        .expect("the clone is read");
+    assert!(text.contains("     1\tdef hello():"), "{text}");
+    let missing = files
+        .read_file("repo", "src/none.py", None, None)
+        .await
+        .expect_err("no such file");
+    assert!(
+        missing
+            .message
+            .contains("is not a file of source 'repo' (branch main)"),
+        "{}",
+        missing.message
+    );
+    let cloned = std::fs::read_dir(&jobs).expect("jobs").count();
+    assert_eq!(cloned, 1, "one checkout for both reads");
+    drop(files);
+    assert_eq!(
+        std::fs::read_dir(&jobs).expect("jobs").count(),
+        0,
+        "the checkout is removed with the reader"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

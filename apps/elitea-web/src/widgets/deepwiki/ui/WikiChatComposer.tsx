@@ -6,7 +6,7 @@
  * and what every chat surface in this app does; a question about code is often
  * several lines, so the modifier matters.
  */
-import { memo, useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useState, type KeyboardEvent } from 'react';
 
 import IconButton from '@mui/material/IconButton';
 import SendIcon from '@mui/icons-material/Send';
@@ -23,7 +23,7 @@ import type { ChatCapability } from '@/features/wiki-chat';
 
 import type { WikiChatScope } from '../model/chatScope';
 import { WikiChatScopeChip } from './WikiChatScopeChip';
-import { WikiContextPicker } from './WikiContextPicker';
+import { WikiContextPicker, type WikiContextPage } from './WikiContextPicker';
 import { WikiFileAttach, type WikiFileAttachment } from './WikiFileAttach';
 
 /** What the next question carries besides its text: wiki pages and files. */
@@ -33,7 +33,7 @@ export interface WikiChatAttach {
    * (or a wiki with no pages) hides the control entirely rather than
    * offering a picker with nothing in it.
    */
-  readonly contextPages: readonly string[];
+  readonly contextPages: readonly WikiContextPage[];
   /** The ids attached to the NEXT question, in selection order. */
   readonly contextPaths: readonly string[];
   readonly onContextPathsChange: (selected: readonly string[]) => void;
@@ -46,10 +46,10 @@ export interface WikiChatComposerProps {
   readonly mode: ChatCapability;
   readonly onModeChange: (mode: ChatCapability) => void;
   readonly onSend: (question: string) => void;
-  readonly onRegenerate: () => void;
+  /** Re-ask the last question; absent while there is none to re-ask. */
+  readonly onRegenerate: (() => void) | undefined;
   readonly onClear: () => void;
   readonly isLoading: boolean;
-  readonly canRegenerate: boolean;
   readonly attach: WikiChatAttach;
   /** What the next question is about (issue 3990); the chip clears it. */
   readonly scope: WikiChatScope;
@@ -60,15 +60,6 @@ export interface WikiChatComposerProps {
   readonly prefill?: { readonly text: string; readonly nonce: number } | undefined;
 }
 
-/** Puts a prefill in the draft, once per request: an equal re-render must not overwrite what the user typed. */
-function usePrefill(prefill: WikiChatComposerProps['prefill'], setQuestion: (text: string) => void): void {
-  const nonce = prefill?.nonce;
-  const text = prefill?.text;
-  useEffect(() => {
-    if (text !== undefined) setQuestion(text);
-  }, [nonce, text, setQuestion]);
-}
-
 export const WikiChatComposer = memo(function WikiChatComposer({
   mode,
   onModeChange,
@@ -76,7 +67,6 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   onRegenerate,
   onClear,
   isLoading,
-  canRegenerate,
   attach,
   scope,
   onClearScope,
@@ -84,7 +74,14 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   prefill,
 }: WikiChatComposerProps) {
   const [question, setQuestion] = useState('');
-  usePrefill(prefill, setQuestion);
+  // A question handed over from an entry point (a heading's Ask, the search
+  // palette's Ask row): put in the box once per nonce, so a re-render never
+  // overwrites what the user has typed since.
+  const [handedOver, setHandedOver] = useState<number | undefined>(undefined);
+  if (prefill?.nonce !== undefined && prefill.nonce !== handedOver) {
+    setHandedOver(prefill.nonce);
+    setQuestion(prefill.text);
+  }
   const { contextPages, contextPaths, onContextPathsChange, attachments, onAttachmentsChange } = attach;
 
   const send = useCallback(() => {
@@ -144,7 +141,7 @@ export const WikiChatComposer = memo(function WikiChatComposer({
               <IconButton
                 size="small"
                 onClick={onRegenerate}
-                disabled={isLoading || !canRegenerate}
+                disabled={isLoading || onRegenerate === undefined}
                 aria-label={t('widgets.deepwiki.chat.regenerate', 'Ask again')}
               >
                 <RefreshIcon fontSize="small" />

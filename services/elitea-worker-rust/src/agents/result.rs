@@ -4,8 +4,9 @@ use super::request::AgentInputBinding;
 use crate::protocol::{
     ProtocolError as AgentProtocolError,
     elitea::runtime::v1::{
-        AgentExecutionArtifactReferenceV1, AgentExecutionOutputAttachmentV1,
-        AgentExecutionResultV1, AgentExecutionTerminalStateV1, DigestAlgorithmV1, DigestV1,
+        AgentExecutionArtifactReferenceV1, AgentExecutionAttachmentContentV1,
+        AgentExecutionOutputAttachmentV1, AgentExecutionResultV1, AgentExecutionTerminalStateV1,
+        DigestAlgorithmV1, DigestV1,
     },
 };
 
@@ -16,6 +17,11 @@ const MAX_RESULT_METADATA_BYTES: usize = 256;
 const MAX_RESULT_ARTIFACT_BYTES: u64 = 64 * 1024;
 pub(crate) const MAX_OUTPUT_ATTACHMENTS: usize = 32;
 pub(crate) const MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES: usize = 48 * 1024;
+/// The most attachment text one terminal frame writes back (#607, #3933):
+/// elitea-main's `MaxAgentExecutionAttachmentContentBytes`, for one entry and
+/// for the whole list. Main drops the WHOLE list when the sum is over it, so
+/// this side keeps under it by leaving whole entries out.
+pub(crate) const MAX_ATTACHMENT_CONTENT_WRITEBACK_BYTES: usize = 32 * 1024;
 
 /// Terminal states currently accepted end to end by Main.
 ///
@@ -101,6 +107,60 @@ impl OutputAttachmentCollector {
     }
 }
 
+/// The text this turn extracted from its attached documents, for elitea-main
+/// to store on each attachment row (#607, #3933), so a LATER turn's history
+/// carries the document and not only its name.
+///
+/// Set once, by the attachment read before admission; read when the terminal
+/// frame is bound. Shared through the claim-bound runtime context like
+/// [`OutputAttachmentCollector`], because the read and the binding happen in
+/// different owners of the same run.
+#[derive(Clone, Default)]
+pub(crate) struct AttachmentContentCollector {
+    entries: std::sync::Arc<std::sync::Mutex<Vec<AgentExecutionAttachmentContentV1>>>,
+}
+
+impl AttachmentContentCollector {
+    #[must_use]
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Replace the turn's write-backs. A later read of the same turn (an
+    /// assembly retried after a failure) states the whole list again.
+    pub(crate) fn set(&self, entries: Vec<AgentExecutionAttachmentContentV1>) {
+        if let Ok(mut guard) = self.entries.lock() {
+            *guard = entries;
+        }
+    }
+
+    /// The entries that fit in `budget` bytes of content, in order. An entry
+    /// that does not fit is left out WHOLE, never cut: a partial chunk that
+    /// still claims to be the file is worse than none (agent.proto).
+    #[must_use]
+    pub(crate) fn snapshot_within(&self, budget: usize) -> Vec<AgentExecutionAttachmentContentV1> {
+        let Ok(guard) = self.entries.lock() else {
+            return Vec::new();
+        };
+        let mut used = 0_usize;
+        let mut kept = Vec::new();
+        for entry in guard.iter() {
+            if entry.content.len() > MAX_ATTACHMENT_CONTENT_WRITEBACK_BYTES {
+                continue;
+            }
+            let Some(total) = used.checked_add(entry.content.len()) else {
+                continue;
+            };
+            if total > budget {
+                continue;
+            }
+            used = total;
+            kept.push(entry.clone());
+        }
+        kept
+    }
+}
+
 fn valid_output_attachment(item: &AgentExecutionOutputAttachmentV1) -> bool {
     uuid::Uuid::try_parse(&item.item_id).is_ok()
         && !item.name.is_empty()
@@ -135,6 +195,7 @@ pub(crate) struct AgentResultBinding {
     request_immutable_version: String,
     request_content_digest: [u8; 32],
     output_attachments: Option<OutputAttachmentCollector>,
+    attachment_contents: Option<AttachmentContentCollector>,
 }
 
 impl AgentResultBinding {
@@ -148,12 +209,22 @@ impl AgentResultBinding {
             request_immutable_version: binding.request_immutable_version.clone(),
             request_content_digest: binding.request_content_digest,
             output_attachments: None,
+            attachment_contents: None,
         }
     }
 
     #[must_use]
     pub(crate) fn with_output_attachments(mut self, collector: OutputAttachmentCollector) -> Self {
         self.output_attachments = Some(collector);
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_attachment_contents(
+        mut self,
+        collector: AttachmentContentCollector,
+    ) -> Self {
+        self.attachment_contents = Some(collector);
         self
     }
 
@@ -167,6 +238,7 @@ impl AgentResultBinding {
             request_immutable_version: binding.request_immutable_version.clone(),
             request_content_digest: binding.request_content_digest,
             output_attachments: None,
+            attachment_contents: None,
         }
     }
 
@@ -180,6 +252,26 @@ impl AgentResultBinding {
             .output_attachments
             .as_ref()
             .map_or_else(Vec::new, OutputAttachmentCollector::snapshot);
+        // The write-backs share ONE frame with the output attachments, and
+        // Main refuses a whole terminal frame over 64 KiB encoded
+        // (`MaxAgentExecutionResultBytes`; the worker's own
+        // RUNTIME_OUTPUT_FRAME_BYTES). Together they stay within the 48 KiB
+        // of it the output attachments may use, which leaves the identity,
+        // digest and settlement fields their room; and the list never takes
+        // more than Main accepts for it (32 KiB).
+        let output_bytes = output_attachments
+            .iter()
+            .map(|item| item.content.len())
+            .sum::<usize>();
+        let writeback_budget = MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES
+            .saturating_sub(output_bytes)
+            .min(MAX_ATTACHMENT_CONTENT_WRITEBACK_BYTES);
+        let attachment_contents = self
+            .attachment_contents
+            .as_ref()
+            .map_or_else(Vec::new, |collector| {
+                collector.snapshot_within(writeback_budget)
+            });
         Ok(BoundAgentExecutionResult(AgentExecutionResultV1 {
             input_bundle_id: self.input_bundle_id.clone(),
             input_bundle_digest: Some(digest(self.input_bundle_digest)),
@@ -188,11 +280,7 @@ impl AgentResultBinding {
             request_content_digest: Some(digest(self.request_content_digest)),
             terminal_state: terminal_state_value(terminal_state),
             result_artifact: Some(artifact_reference(artifact)),
-            // Main can now persist attachment text that a worker consumed, but
-            // the Rust worker does not yet own the attachment read/write path.
-            // Keep the protocol field explicit and empty until that platform
-            // boundary is wired end to end.
-            attachment_contents: Vec::new(),
+            attachment_contents,
             output_attachments,
         }))
     }
@@ -299,6 +387,21 @@ pub(crate) fn validate_agent_execution_result(
     {
         return Err(AgentProtocolError::InvalidInput(
             "the agent output attachments exceed bounds or are malformed",
+        ));
+    }
+    if result
+        .attachment_contents
+        .iter()
+        .any(|entry| uuid::Uuid::try_parse(&entry.item_id).is_err() || entry.content.is_empty())
+        || result
+            .attachment_contents
+            .iter()
+            .map(|entry| entry.content.len())
+            .sum::<usize>()
+            > MAX_ATTACHMENT_CONTENT_WRITEBACK_BYTES
+    {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent attachment write-backs exceed bounds or are malformed",
         ));
     }
     Ok(())

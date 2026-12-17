@@ -46,21 +46,22 @@ describe('WikiVersionPicker', () => {
       'Dec 15, 09:05 · aaaaaaaa',
     ]);
     expect(options[1]).toHaveClass('Mui-selected');
-    expect(screen.getByTestId('wiki-version-note')).toHaveTextContent(/latest generation/);
+    // Versions keep their own pages (issue 3985): no note says otherwise.
+    expect(screen.queryByTestId('wiki-version-note')).toBeNull();
 
     await user.click(options[0] as HTMLElement);
     expect(onSelect).toHaveBeenCalledWith(NEW);
     expect(screen.queryByTestId('wiki-version-option')).toBeNull();
   });
 
-  it('falls back to the newest when the selected id is not listed, and has no note for one version', async () => {
+  it('falls back to the newest when the selected id is not listed', async () => {
     const user = userEvent.setup();
     show([NEW], 'gone');
     expect(screen.getByTestId('wiki-version-picker')).toHaveAccessibleName(
       'Version: Dec 16, 14:02 · 1a2b3c4d (Latest)',
     );
     await user.click(screen.getByTestId('wiki-version-picker'));
-    expect(screen.queryByTestId('wiki-version-note')).toBeNull();
+    expect(screen.getAllByTestId('wiki-version-option')).toHaveLength(1);
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('wiki-version-option')).toBeNull();
   });

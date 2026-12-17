@@ -126,6 +126,10 @@ type CurrentApplicationToolSnapshotService struct {
 	// request alone cannot say (a continuation, a nested child). nil: only
 	// the process profile and request.GovernedRun govern.
 	governance CurrentAgentRunGovernance
+	// skillTrust says whether each attached skill version's text is the
+	// project's own (#3966). nil: the freeze states no trust, and the worker
+	// reads a versioned skill as untrusted.
+	skillTrust CurrentSkillVersionTrustResolver
 }
 
 // CurrentAgentRunGovernance answers whether a run carries the governed
@@ -144,6 +148,15 @@ func (service *CurrentApplicationToolSnapshotService) WithRunGovernance(
 	governance CurrentAgentRunGovernance,
 ) *CurrentApplicationToolSnapshotService {
 	service.governance = governance
+	return service
+}
+
+// WithSkillTrust makes the freeze state the trust of every skill the version
+// attaches (#3966).
+func (service *CurrentApplicationToolSnapshotService) WithSkillTrust(
+	resolver CurrentSkillVersionTrustResolver,
+) *CurrentApplicationToolSnapshotService {
+	service.skillTrust = resolver
 	return service
 }
 
@@ -451,6 +464,16 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 					"toolkit_type", toolType,
 					"toolkit_id", toolID,
 					"project_id", request.ProjectID)
+				continue
+			}
+			// #4028: a deleted or unshared credential leaves THIS toolkit
+			// out, named on the turn's notice; the turn runs without it.
+			if toolkitCredentialUnavailable(ctx, err) {
+				entry, entryErr := service.unavailableToolkitEntry(ctx, request, tool, toolType, toolID, settings)
+				if entryErr != nil {
+					return nil, entryErr
+				}
+				frozenTools = append(frozenTools, entry)
 				continue
 			}
 			return nil, unsupportedStartBecause("toolkit settings resolution", err)

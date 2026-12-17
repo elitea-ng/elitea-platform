@@ -86,18 +86,27 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 			return nil, Grant{}, err
 		}
 		project, projectOK := NarrowRowID(projectID)
-		if _, userOK := NarrowRowID(userID); !projectOK || !userOK {
+		user, userOK := NarrowRowID(userID)
+		if !projectOK || !userOK {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
 				ErrSourceRefused, projectID, userID)
 		}
-		owner, sources, err := rw.grantSources(ctx, envelope, project)
+		// The model first: a refused model opens no vault.
+		model, err := SettleModel(ctx, envelope, availabilityFor(rw.Reasoning, rw.Minter), projectID)
 		if err != nil {
+			return nil, Grant{}, err
+		}
+		owner, sources, rows, err := rw.grantSources(ctx, envelope, project)
+		if err != nil {
+			return nil, Grant{}, err
+		}
+		if err := rw.expandForReads(ctx, envelope, project, user, sources, rows); err != nil {
 			return nil, Grant{}, err
 		}
 		// The token after the reads, as everywhere: a refused read leaves no
 		// bearer behind.
-		rewritten, grant, err := Settle(ctx, envelope, rw.Minter, rw.Reasoning,
-			rw.Provider, rw.CallbackBase, rw.Lifetime, projectID, userID)
+		rewritten, grant, err := settleAs(ctx, envelope, rw.Minter, rw.Reasoning,
+			rw.Provider, rw.CallbackBase, rw.Lifetime, projectID, userID, model)
 		if err != nil || owner == 0 {
 			// No invoking toolkit named: the bearer reaches the model and
 			// nothing else; source calls take the route's ordinary gate.
@@ -118,33 +127,100 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 	}
 }
 
+// ExpandedSourcesField is where the recorded tool's sources (Inventory's
+// investigate; GrantRewriteFor) arrive, expanded, for the engine's own file
+// reads (#3974). The engine reads the same name
+// (services/elitea-inventory-engine/src/files.rs, EXPANDED_SOURCES).
+const ExpandedSourcesField = "expanded_sources"
+
+// expandForReads writes ExpandedSourcesField for one invocation (#3974):
+// every source the grant names, expanded exactly as run_ingestion's sources
+// are (type allowed, egress, then decrypt; Decorate applied), or an empty
+// list. It expands the rows grantSources already read, so a grant costs no
+// toolkit read beyond the cap; each expanded source costs its two settings
+// resolutions, as a run's does. It lives in memory for this call only. Only
+// the facade writes it: a caller's copy in the tool's arguments is dropped,
+// and the configuration's is overwritten. A source that cannot be expanded
+// is listed with the reason (never the underlying error, which may name a
+// configuration detail), so the engine can say why it cannot read it; one
+// refused source does not refuse the question. The caller checks the model
+// first, so a refused model opens no vault.
+func (rw SourceRewriter) expandForReads(
+	ctx context.Context, envelope *Envelope, project, user int32, sources []int32, rows grantRows,
+) error {
+	if err := envelope.DropToolParameter(ExpandedSourcesField); err != nil {
+		return err
+	}
+	expanded := []map[string]any{}
+	for _, id := range sources {
+		row := rows.sources[id]
+		source, err := rw.Expander.expandRow(ctx, project, user, id, row)
+		if err != nil {
+			expanded = append(expanded, refusedSource(id, row, err))
+			continue
+		}
+		if rw.Decorate != nil {
+			rw.Decorate(source, rows.owner, nil, id)
+		}
+		expanded = append(expanded, source)
+	}
+	return envelope.Set(ExpandedSourcesField, expanded)
+}
+
+// refusedSource is a source the engine is told it cannot read, and why.
+func refusedSource(id int32, row repos.CurrentToolkit, err error) map[string]any {
+	entry := map[string]any{"toolkit_id": id, "type": row.Type, "error": expandRefusal(err)}
+	if row.Name != nil {
+		entry["name"] = *row.Name
+	}
+	return entry
+}
+
+// expandRefusal names a refused expansion without its error text.
+func expandRefusal(err error) string {
+	switch {
+	case errors.Is(err, ErrEgressRefused):
+		return "this deployment may not reach that repository host (the Git host allowlist refuses it)"
+	case errors.Is(err, ErrSourceNotAdmitted):
+		return "it is not one of this Inventory toolkit's sources"
+	case errors.Is(err, ErrSourceRefused):
+		return "this deployment does not allow this source type to be read"
+	default:
+		return "its credentials could not be resolved"
+	}
+}
+
 // grantSources reads the invoking toolkit (OwnerField, where the host reads
 // it: configuration first, then the tool's and the toolkit's parameters) and
 // the source toolkits its own list names whose type this facade could ever
 // have ingested. 0 means the body names no invoking toolkit.
-func (rw SourceRewriter) grantSources(ctx context.Context, envelope *Envelope, project int32) (int32, []int32, error) {
+func (rw SourceRewriter) grantSources(
+	ctx context.Context, envelope *Envelope, project int32,
+) (int32, []int32, grantRows, error) {
+	rows := grantRows{sources: map[int32]repos.CurrentToolkit{}}
 	tool, err := envelope.ToolParameters()
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, rows, err
 	}
 	encoded := firstPresent(envelope.Configuration()[rw.OwnerField], tool[rw.OwnerField],
 		envelope.Parameters()[rw.OwnerField])
 	if encoded == nil {
-		return 0, nil, nil
+		return 0, nil, rows, nil
 	}
 	owner, err := RowID(encoded, rw.OwnerField)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, rows, err
 	}
 	toolkits := rw.Expander.Toolkits
 	if toolkits == nil {
-		return 0, nil, ErrSourceUnavailable
+		return 0, nil, rows, ErrSourceUnavailable
 	}
 	row, err := toolkits.Get(ctx, project, owner)
 	if err != nil {
-		return 0, nil, toolkitError(err, owner)
+		return 0, nil, rows, toolkitError(err, owner)
 	}
-	list, _ := ObjectOf(row.Settings)[rw.Expander.SourcesField].([]any)
+	rows.owner = ObjectOf(row.Settings)
+	list, _ := rows.owner[rw.Expander.SourcesField].([]any)
 	sources := []int32{}
 	lookups := 0
 	for _, entry := range list {
@@ -163,14 +239,22 @@ func (rw SourceRewriter) grantSources(ctx context.Context, envelope *Envelope, p
 			if isToolkitAbsent(err) {
 				continue
 			}
-			return 0, nil, toolkitError(err, id)
+			return 0, nil, rows, toolkitError(err, id)
 		}
 		if _, known := rw.Expander.Kinds[strings.ToLower(source.Type)]; known &&
 			allowed(rw.Expander.Allowed, source.Type) {
 			sources = append(sources, id)
+			rows.sources[id] = source
 		}
 	}
-	return owner, sources, nil
+	return owner, sources, rows, nil
+}
+
+// grantRows are the rows grantSources read: the invoking toolkit's settings
+// and each granted source's row, for expandForReads.
+type grantRows struct {
+	owner   map[string]any
+	sources map[int32]repos.CurrentToolkit
 }
 
 // maxGrantSourceLookups bounds the source toolkits one grant considers. An

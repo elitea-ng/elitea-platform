@@ -260,6 +260,9 @@ pub struct RemoteMcpConfig {
     /// a session is opened wherever the toolsets are assembled. `None` falls
     /// back to the scope's run ([`crate::egress::current`]).
     egress: Option<Arc<crate::egress::RunEgress>>,
+    /// `max_tool_description_length` (#3952): the most characters an
+    /// agent-facing tool description may have; `0` keeps it whole.
+    max_description_chars: usize,
 }
 
 impl RemoteMcpConfig {
@@ -357,6 +360,9 @@ impl RemoteMcpConfig {
                 .map_err(|()| invalid_configuration())?,
             assertions: None,
             egress: None,
+            max_description_chars: parse_max_description_length(
+                settings.get("max_tool_description_length"),
+            ),
         })
     }
 
@@ -419,6 +425,12 @@ impl RemoteMcpConfig {
     #[must_use]
     pub(crate) const fn timeout(&self) -> Duration {
         self.timeout
+    }
+
+    /// The configured description cap in characters; `0` is off (#3952).
+    #[must_use]
+    pub(crate) const fn max_description_chars(&self) -> usize {
+        self.max_description_chars
     }
 
     #[must_use]
@@ -997,6 +1009,7 @@ pub(super) async fn materialize_discovered_session(
             Ok(Arc::new(BoundedMcpTool::new(
                 tool,
                 reference.toolkit_name(),
+                config.max_description_chars(),
                 config.timeout(),
                 Arc::clone(&redaction),
             )?) as Arc<dyn Tool>)
@@ -1315,6 +1328,36 @@ impl Tool for McpEgressRefusedTool {
     }
 }
 
+/// The tools `tool_names` of a toolkit whose server asked for authorization
+/// before it listed any tool, each raising that requirement when called
+/// (#3960). A pipeline's MCP node names its tool itself, so it can be guarded
+/// even though discovery named none; the node then pauses for the
+/// authorization card instead of finding no toolkit.
+///
+/// # Errors
+///
+/// The admission errors of any materialized toolset.
+pub fn authorization_required_toolset(
+    requirement: &DelegatedAuthorizationRequirement,
+    tool_names: &[&str],
+    policy: &Arc<ToolAdmissionPolicy>,
+) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
+    let tools = tool_names
+        .iter()
+        .map(|name| {
+            Arc::new(McpAuthorizationRequiredTool::new(name, requirement.clone())) as Arc<dyn Tool>
+        })
+        .collect();
+    let admitted = admit_materialized_toolset(
+        requirement.toolkit_name(),
+        requirement.toolkit_type(),
+        policy,
+        tools,
+    )
+    .map_err(|error| materialized_toolset_error(error.code()))?;
+    Ok(Arc::new(admitted))
+}
+
 fn authorization_error(requirement: &DelegatedAuthorizationRequirement) -> adk_core::Result<Value> {
     Err(delegated_authorization_error(requirement))
 }
@@ -1336,10 +1379,12 @@ impl BoundedMcpTool {
     fn new(
         inner: Arc<dyn Tool>,
         toolkit_name: &str,
+        max_description_chars: usize,
         timeout: Duration,
         redaction: Arc<McpErrorRedaction>,
     ) -> Result<Self, McpMaterializationError> {
-        let description = selection_description(inner.as_ref(), toolkit_name)?;
+        let description =
+            selection_description(inner.as_ref(), toolkit_name, max_description_chars)?;
         Ok(Self {
             name: inner.name().into(),
             parameters_schema: inner.parameters_schema(),
@@ -1410,20 +1455,124 @@ impl Tool for BoundedMcpTool {
 fn selection_description(
     tool: &dyn Tool,
     toolkit_name: &str,
+    max_chars: usize,
 ) -> Result<String, McpMaterializationError> {
     let effect_guidance = if tool.is_read_only() {
         "The MCP server marks this operation read-only; policy may still require authorization."
     } else {
         "This remote operation may cause effects; do not retry after an unknown outcome without reconciliation."
     };
-    let description = format!(
-        "{}\nMCP server: {toolkit_name}. {effect_guidance}",
-        tool.description().trim()
-    );
+    let context = format!("MCP server: {toolkit_name}. {effect_guidance}");
+    let description = capped_description(tool.description().trim(), &context, max_chars);
     if description.len() > MAX_DESCRIPTION_BYTES {
         return Err(resource_exhausted());
     }
     Ok(description)
+}
+
+/// `max_tool_description_length` as the SDK reads it (#3952): an integer, or
+/// an integer string; absent, unreadable or negative is `0`, which keeps
+/// every description whole. Never a refusal: the setting only shortens.
+fn parse_max_description_length(value: Option<&Value>) -> usize {
+    let parsed = match value {
+        None | Some(Value::Null) => return 0,
+        // A whole float (`500.0`, as some clients store numbers) counts.
+        Some(Value::Number(number)) => number.as_i64().or_else(|| {
+            number
+                .to_string()
+                .strip_suffix(".0")
+                .and_then(|whole| whole.parse::<i64>().ok())
+        }),
+        Some(Value::String(text)) => text.trim().parse::<i64>().ok(),
+        Some(_) => None,
+    };
+    // The SDK's `safe_int` floors a negative to 0, which is "off".
+    if let Some(value) = parsed {
+        return usize::try_from(value).unwrap_or(0);
+    }
+    tracing::warn!(
+        event = "mcp_max_tool_description_length_ignored",
+        "the MCP toolkit's max_tool_description_length is not a whole \
+         number; descriptions are not shortened"
+    );
+    0
+}
+
+/// The agent-facing description under a cap of `max_chars` characters, the
+/// SDK's `_build_tool_description` (#3952). `0` keeps it whole. When the
+/// server's description must be cut, the toolkit line is kept whole so the
+/// description stays attributable, and the server's text is shortened at a
+/// readable boundary; when even the toolkit line does not fit, the whole
+/// text is shortened.
+pub(crate) fn capped_description(base: &str, context: &str, max_chars: usize) -> String {
+    let full = if base.is_empty() {
+        context.to_owned()
+    } else {
+        format!("{base}\n{context}")
+    };
+    let full_chars = full.chars().count();
+    if max_chars == 0 || full_chars <= max_chars {
+        return full;
+    }
+    let context_chars = context.chars().count();
+    let description = if max_chars > context_chars + 4 && !base.is_empty() {
+        let base_limit = max_chars - context_chars - 1;
+        format!("{}\n{context}", shorten_description(base, base_limit))
+    } else {
+        shorten_description(&full, max_chars)
+    };
+    tracing::warn!(
+        event = "mcp_tool_description_shortened",
+        from = full_chars,
+        to = description.chars().count(),
+        maximum = max_chars,
+        "an MCP tool description was shortened to the toolkit's configured maximum"
+    );
+    description
+}
+
+/// The SDK's `_shorten_description`: at most `max_chars` characters, ending
+/// in `...`, cut after the last sentence end (`.`, `!` or `?` followed by
+/// whitespace or the end) in the last 40 % of the room, else at the last line
+/// break or space there, else exactly at the room.
+fn shorten_description(text: &str, max_chars: usize) -> String {
+    let chars = text.chars().collect::<Vec<_>>();
+    if chars.len() <= max_chars {
+        return text.to_owned();
+    }
+    if max_chars <= 3 {
+        return ".".repeat(max_chars);
+    }
+    let cutoff = max_chars - 3;
+    let candidate = &chars[..cutoff];
+    let nearby = cutoff * 6 / 10;
+    let sentence_end = (0..candidate.len())
+        .rev()
+        .find(|&index| {
+            index + 1 >= nearby
+                && matches!(candidate[index], '.' | '!' | '?')
+                // The character after the stop in the WHOLE text: a stop at
+                // the edge of the cut (`v1.` of `v1.2`) is not a sentence end.
+                && chars
+                    .get(index + 1)
+                    .is_none_or(|next| next.is_whitespace())
+        })
+        .map(|index| index + 1);
+    let boundary = sentence_end
+        .or_else(|| last_at_or_after(candidate, '\n', nearby))
+        .or_else(|| last_at_or_after(candidate, ' ', nearby))
+        .unwrap_or(cutoff);
+    let shortened = candidate[..boundary].iter().collect::<String>();
+    let shortened = shortened.trim_end().trim_end_matches(['.', '!', '?']);
+    format!("{shortened}...")
+}
+
+/// The index of the last `needle` in `chars` at or after `from`.
+fn last_at_or_after(chars: &[char], needle: char, from: usize) -> Option<usize> {
+    chars
+        .iter()
+        .rposition(|character| *character == needle)
+        .filter(|&index| index >= from)
 }
 
 fn parse_mcp_authority(tool_type: &str) -> Result<bool, McpMaterializationError> {

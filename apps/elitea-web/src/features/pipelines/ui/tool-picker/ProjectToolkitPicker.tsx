@@ -227,11 +227,11 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
         selected={item.name === value}
         onSelect={handleSelect}
         icon={<PickerEntityIcon source={item.source} mcp={mcp} />}
-        status={mcp ? <PickerMcpStatus mcp={item.source} onLoginClick={onMcpLoginClick} /> : null}
+        status={mcp ? <PickerMcpStatus mcp={item.source} onLoginClick={onMcpLoginClick} projectId={projectId} /> : null}
         data-testid={suffixTestId(testId, 'option')}
       />
     ),
-    [handleSelect, mcp, onMcpLoginClick, testId, value],
+    [handleSelect, mcp, onMcpLoginClick, projectId, testId, value],
   );
 
   const loadState = useMemo(

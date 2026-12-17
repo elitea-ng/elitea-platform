@@ -18,16 +18,19 @@ import (
 // image from.
 //
 //   - `mode`: `open` loads an image from any host (the behaviour before this
-//     setting, and the default of a deployment that never saved it);
-//     `allowlist` loads one only from the deployment's own origin, the
-//     hosts below and the artifact hosts the server adds.
+//     setting); `allowlist` loads one only from the deployment's own origin,
+//     the hosts below and the artifact hosts the server adds, and is the
+//     default of a deployment that never saved the section.
 //   - `hosts`: exact hosts or `*.domain` entries in the egresslib host
 //     grammar (egresslib.ParseHostEntry), at most MaxMarkdownImageHosts. A
 //     wildcard matches names under the domain, never the domain itself and
 //     never an IP address.
 //
 // A fresh install gets `allowlist` with no hosts (shared 0351). An upgrade
-// gets no row and keeps `open`.
+// gets no row, and a deployment with no row is `allowlist` with no hosts too
+// (issue 3938): the web client already treated a missing mode as
+// `allowlist` (issue 3758), and the server answering `open` for the same
+// deployment let outside images load. Only a saved `open` opens.
 //
 // The web client applies the list (story E3.11b, issue 2384); the mobile app
 // never loads a remote image at all (E3.11c, issue 2385), which is stricter.
@@ -66,9 +69,12 @@ type MarkdownImageSettings struct {
 }
 
 // DefaultMarkdownImageSettings is a deployment that never saved the section:
-// `open`, the behaviour before the setting existed.
+// `allowlist` with no configured host (issue 3938), the same answer as a
+// fresh install. It was `open` until then, which let an upgraded deployment
+// load images from any host while the documentation and the client said
+// they show as links.
 func DefaultMarkdownImageSettings() MarkdownImageSettings {
-	return MarkdownImageSettings{Mode: MarkdownImagesOpen, Hosts: []string{}}
+	return MarkdownImageSettings{Mode: MarkdownImagesAllowlist, Hosts: []string{}}
 }
 
 // UnreadableMarkdownImageSettings is the answer while the store cannot be
@@ -82,13 +88,13 @@ func UnreadableMarkdownImageSettings() MarkdownImageSettings {
 // MarkdownImageSettingsFromValues is the overlay of the stored rows on the
 // default. A mode row that is not `open` reads as `allowlist`: a misspelt
 // hand-written row narrows, never widens. A row of the section with no mode
-// key is the default mode.
+// key is the default mode, `allowlist`.
 func MarkdownImageSettingsFromValues(values Values) MarkdownImageSettings {
 	settings := DefaultMarkdownImageSettings()
 	if raw, present := values[KeyMarkdownImagesMode]; present {
 		mode, _ := raw.(string)
-		if MarkdownImageMode(strings.TrimSpace(mode)) != MarkdownImagesOpen {
-			settings.Mode = MarkdownImagesAllowlist
+		if MarkdownImageMode(strings.TrimSpace(mode)) == MarkdownImagesOpen {
+			settings.Mode = MarkdownImagesOpen
 		}
 	}
 	for _, raw := range values.Strings(KeyMarkdownImagesHosts) {
@@ -187,7 +193,9 @@ func ValidateMarkdownImageValues(values map[string]any) string {
 // to `images.example.com`, or `host` to `host:8443`, narrows the list and
 // raises nothing; `host:8443` to `host`, or a new suffix, widens it. prior is the section as stored
 // before the save, saved the keys of the save. A save that narrows, keeps the
-// list, or changes an `open` list widens nothing.
+// list, or changes an `open` list widens nothing. A section never saved is
+// `allowlist` with no host (issue 3938), so its first save of `open` or of a
+// host widens it.
 func MarkdownImagesWidened(prior Values, saved map[string]any) bool {
 	after := Values{}
 	for key, value := range prior {

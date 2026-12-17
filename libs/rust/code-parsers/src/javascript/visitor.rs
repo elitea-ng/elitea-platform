@@ -234,6 +234,7 @@ pub(super) struct FileOutput {
     pub(super) exports: Vec<ExportEntry>,
     pub(super) reexports: Vec<JsReExport>,
     pub(super) exports_complete: bool,
+    pub(super) anon_scope_parents: HashMap<String, String>,
 }
 
 /// A result with only an error, as Python's exception handler builds it.
@@ -246,6 +247,7 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> FileOutput {
         exports: Vec::new(),
         reexports: Vec::new(),
         exports_complete: false,
+        anon_scope_parents: HashMap::new(),
     }
 }
 
@@ -307,6 +309,7 @@ pub(super) fn parse_source_with(
         exports: visitor.exports,
         reexports: visitor.reexports,
         exports_complete,
+        anon_scope_parents: visitor.anon_scope_parents,
     }
 }
 
@@ -317,6 +320,7 @@ fn empty(file_path: &str) -> FileOutput {
         exports: Vec::new(),
         reexports: Vec::new(),
         exports_complete: true,
+        anon_scope_parents: HashMap::new(),
     }
 }
 
@@ -455,6 +459,7 @@ impl JsParentKind {
 enum JsLocalKind {
     OpaqueLocal,
     CallableOrClass,
+    ObjectLiteral,
 }
 
 struct JsRawAssignTarget {
@@ -529,6 +534,7 @@ struct Visitor<'s, 't> {
     declared_containers: HashMap<String, bool>,
     local_binding_scopes: Vec<HashMap<String, JsLocalKind>>,
     scope_ordinals: HashMap<(String, String), usize>,
+    anon_scope_parents: HashMap<String, String>,
 }
 
 impl<'s, 't> Visitor<'s, 't> {
@@ -561,6 +567,7 @@ impl<'s, 't> Visitor<'s, 't> {
             declared_containers: HashMap::new(),
             local_binding_scopes: Vec::new(),
             scope_ordinals: HashMap::new(),
+            anon_scope_parents: HashMap::new(),
         }
     }
 
@@ -594,7 +601,7 @@ impl<'s, 't> Visitor<'s, 't> {
             .find_map(|(sl, _, loc)| (*sl == depth).then(|| loc.clone()).flatten())
     }
 
-    fn unwrap_object_expr(mut expr: Node<'t>) -> Option<Node<'t>> {
+    fn unwrap_object_expr(mut expr: Node<'_>) -> Option<Node<'_>> {
         let mut steps = 0usize;
         while steps < 8 && expr.kind() == "parenthesized_expression" {
             let Some(inner) = children(expr).into_iter().find(Node::is_named) else {
@@ -794,17 +801,22 @@ impl<'s, 't> Visitor<'s, 't> {
         let Some(lhs) = decl.child_by_field_name("name") else {
             return;
         };
-        if lhs.kind() == "identifier"
-            && decl
-                .child_by_field_name("value")
-                .and_then(|v| self.unwrap_js_callable(v))
-                .is_some()
-        {
-            let nm = self.text(lhs).to_owned();
-            if !nm.is_empty() {
-                out.push((nm, JsLocalKind::CallableOrClass));
+        if lhs.kind() == "identifier" {
+            let val = decl.child_by_field_name("value");
+            if val.and_then(|v| self.unwrap_js_callable(v)).is_some() {
+                let nm = self.text(lhs).to_owned();
+                if !nm.is_empty() {
+                    out.push((nm, JsLocalKind::CallableOrClass));
+                }
+                return;
             }
-            return;
+            if val.and_then(Self::unwrap_object_expr).is_some() {
+                let nm = self.text(lhs).to_owned();
+                if !nm.is_empty() {
+                    out.push((nm, JsLocalKind::ObjectLiteral));
+                }
+                return;
+            }
         }
         let is_require = find_child(decl, &["object_pattern"]).is_some()
             && find_child(decl, &["call_expression"])
@@ -885,6 +897,13 @@ impl<'s, 't> Visitor<'s, 't> {
     }
 
     fn is_opaque_local(&self, name: &str) -> bool {
+        matches!(
+            self.lookup_local_kind(name),
+            Some(JsLocalKind::OpaqueLocal | JsLocalKind::ObjectLiteral)
+        )
+    }
+
+    fn is_opaque_member_root(&self, name: &str) -> bool {
         self.lookup_local_kind(name) == Some(JsLocalKind::OpaqueLocal)
     }
 
@@ -980,10 +999,11 @@ impl<'s, 't> Visitor<'s, 't> {
                     } else {
                         let enclosing = self.enclosing_object_parent();
                         let r = self.range(node);
-                        (
-                            next_scope_ordinal(&mut self.scope_ordinals, enclosing, "obj"),
-                            Some(format!("{}:{}", r.start.line, r.start.column)),
-                        )
+                        let seg =
+                            next_scope_ordinal(&mut self.scope_ordinals, enclosing.clone(), "obj");
+                        self.anon_scope_parents
+                            .insert(format!("{enclosing}.{seg}"), enclosing);
+                        (seg, Some(format!("{}:{}", r.start.line, r.start.column)))
                     };
                 self.object_stack.push((self.scope.len(), seg, loc));
                 self.visit_children(node);
@@ -2120,14 +2140,14 @@ impl<'s, 't> Visitor<'s, 't> {
                     let callable_node = val_node.and_then(|v| self.unwrap_js_callable(v));
                     let is_callable = callable_node.is_some();
                     if !is_module_top && let Some(scope) = self.local_binding_scopes.last_mut() {
-                        scope.insert(
-                            name.clone(),
-                            if is_callable {
-                                JsLocalKind::CallableOrClass
-                            } else {
-                                JsLocalKind::OpaqueLocal
-                            },
-                        );
+                        let local_kind = if is_callable {
+                            JsLocalKind::CallableOrClass
+                        } else if val_node.and_then(Self::unwrap_object_expr).is_some() {
+                            JsLocalKind::ObjectLiteral
+                        } else {
+                            JsLocalKind::OpaqueLocal
+                        };
+                        scope.insert(name.clone(), local_kind);
                     }
                     let (sym_type, sym_scope, parent) = if is_callable {
                         (
@@ -2582,9 +2602,11 @@ impl<'s, 't> Visitor<'s, 't> {
         let raw = self.resolve_js_assignment_callable_target(lhs, fn_node)?;
         let (parent, recv_loc) = if let Some(r) = raw.recv_range {
             let enclosing = self.scope_or_module();
-            let recv = next_scope_ordinal(&mut self.scope_ordinals, enclosing, "recv");
+            let recv = next_scope_ordinal(&mut self.scope_ordinals, enclosing.clone(), "recv");
+            let qual = self.qualify(&recv);
+            self.anon_scope_parents.insert(qual.clone(), enclosing);
             (
-                Some(self.qualify(&recv)),
+                Some(qual),
                 Some(format!("{}:{}", r.start.line, r.start.column)),
             )
         } else {
@@ -2597,6 +2619,33 @@ impl<'s, 't> Visitor<'s, 't> {
             is_syn: raw.is_syn,
             recv_loc,
         })
+    }
+
+    fn record_assigned_rhs_state(&mut self, l: Node<'t>, rhs: Node<'t>) {
+        if let Some(obj_node) = Self::unwrap_object_expr(rhs) {
+            let obj_name = if self.is_js_cjs_root(l) {
+                Some("exports".to_owned())
+            } else {
+                self.js_receiver_chain(l)
+            };
+            if let Some(oname) = obj_name {
+                self.claimed_object_names.insert(obj_node.id(), oname);
+            }
+        }
+        if self.enhanced_graph && l.kind() == "identifier" {
+            let lhs_name = self.text(l);
+            let new_kind = if Self::unwrap_object_expr(rhs).is_some() {
+                JsLocalKind::ObjectLiteral
+            } else {
+                JsLocalKind::OpaqueLocal
+            };
+            for scope in self.local_binding_scopes.iter_mut().rev() {
+                if let Some(slot) = scope.get_mut(lhs_name) {
+                    *slot = new_kind;
+                    break;
+                }
+            }
+        }
     }
 
     fn assignment_expression(&mut self, node: Node<'t>) {
@@ -2686,16 +2735,7 @@ impl<'s, 't> Visitor<'s, 't> {
                 }
                 return;
             }
-            if let Some(obj_node) = Self::unwrap_object_expr(rhs) {
-                let obj_name = if self.is_js_cjs_root(l) {
-                    Some("exports".to_owned())
-                } else {
-                    self.js_receiver_chain(l)
-                };
-                if let Some(oname) = obj_name {
-                    self.claimed_object_names.insert(obj_node.id(), oname);
-                }
-            }
+            self.record_assigned_rhs_state(l, rhs);
         }
         self.visit_children(node);
     }
@@ -2751,9 +2791,13 @@ impl<'s, 't> Visitor<'s, 't> {
                     }
                 } else if callee.kind() == "member_expression"
                     && let Some(root_id) = member_root_ident(callee)
-                    && self.is_shadowed_by_local(self.text(root_id))
                 {
-                    shadowed_root = true;
+                    let root_name = self.text(root_id);
+                    if self.is_opaque_member_root(root_name) {
+                        is_local = true;
+                    } else if self.is_shadowed_by_local(root_name) {
+                        shadowed_root = true;
+                    }
                 }
             }
             let mut rel =

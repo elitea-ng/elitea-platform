@@ -232,7 +232,51 @@ fn compared(case: &Value, goldens: &Value) -> bool {
     let by_id = case["params"]["entity_name"]
         .as_str()
         .is_some_and(|name| is_node_id(goldens, name));
-    case["expected"].get("result").is_some() && !unpatched_d3 && !by_id
+    // D8 (#3974): a located entity's answer says the lines were not read.
+    let d8 = tool == "get_entity_content"
+        && case["expected"]["result"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("Could not retrieve content"));
+    case["expected"].get("result").is_some() && !unpatched_d3 && !by_id && !d8
+}
+
+/// D8 (#3974): where Python answered "Could not retrieve content … may not
+/// be accessible locally", the shared handler answers the same location and
+/// source and says the cited lines were not read; it never answers the old
+/// text.
+#[test]
+fn get_entity_content_says_the_lines_were_not_read() {
+    let view = view();
+    let goldens = goldens();
+    let mut seen = 0;
+    for case in goldens["cases"].as_array().unwrap() {
+        let Some(expected) = case["expected"]["result"]
+            .as_str()
+            .filter(|text| text.starts_with("Could not retrieve content"))
+        else {
+            continue;
+        };
+        if case["tool"] != json!("get_entity_content") {
+            continue;
+        }
+        let actual = run(&view, "inventory", "get_entity_content", &case["params"]);
+        let (_, location) = expected.split_once('\n').unwrap();
+        let (location, _) = location.split_once("\n\n").unwrap();
+        let name = case["params"]["entity_name"].as_str().unwrap();
+        assert_eq!(
+            actual,
+            format!(
+                "The content of '{name}' was not read\n{location}\n\n{}",
+                elitea_inventory_core::retrieval::inventory_tools::NOT_READ
+            )
+        );
+        assert!(
+            !actual.contains("may not be accessible locally"),
+            "{actual}"
+        );
+        seen += 1;
+    }
+    assert!(seen >= 4, "{seen}");
 }
 
 #[test]
@@ -373,7 +417,22 @@ fn locations_come_from_citations_where_python_read_the_legacy_key() {
     );
     assert_eq!(
         content,
-        "Could not retrieve content for 'UserService'\nLocation: src/services/user_service.py:10-80\nSource: repo\n\nThe file may not be accessible locally. Ensure base_directory is set or the source toolkit is available."
+        format!(
+            "The content of 'UserService' was not read\nLocation: src/services/user_service.py:10-80\nSource: repo\n\n{}",
+            elitea_inventory_core::retrieval::inventory_tools::NOT_READ
+        )
+    );
+    let location =
+        elitea_inventory_core::retrieval::inventory_tools::entity_location(&view, "UserService")
+            .unwrap();
+    assert_eq!(
+        (
+            location.source.as_str(),
+            location.file_path.as_str(),
+            location.line_start,
+            location.line_end
+        ),
+        ("repo", "src/services/user_service.py", Some(10), Some(80))
     );
 }
 

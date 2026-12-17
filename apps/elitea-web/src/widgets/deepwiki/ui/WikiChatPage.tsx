@@ -22,7 +22,7 @@
  * The whole wiki is the default scope here: there is no page beside it to
  * ask about. Pages can still be attached by hand.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import CloseFullscreenIcon from '@mui/icons-material/CloseFullscreen';
 import Box from '@mui/material/Box';
@@ -37,7 +37,7 @@ import { PageHeader } from '@/shared/ui/page-frame';
 
 import type { WikiChatTarget } from '../api/wikiChatApi';
 import { WHOLE_WIKI, type WikiChatScope } from '../model/chatScope';
-import { chatTargetFor } from '../model/chatTarget';
+import { attachablePages, chatTargetFor } from '../model/chatTarget';
 import { useConversationUrl } from '../model/useConversationUrl';
 import { useWikiChatPanel } from '../model/useWikiChatPanel';
 import { useOpenWiki } from '../model/useWikiWorkspace';
@@ -167,10 +167,9 @@ function FullChat({ target, contextPages, title, conversationId, onConversationC
   );
 }
 
-const EMPTY_PAGES: WikiChatAttach['contextPages'] = [];
-
 export function WikiChatPage({ projectId, identity, toolkitId, settings, ...chat }: WikiChatPageProps): React.JSX.Element {
-  const { query, open } = useOpenWiki(projectId, identity, toolkitId);
+  const { query, open, tree } = useOpenWiki(projectId, identity, toolkitId);
+  const contextPages = useMemo(() => attachablePages(tree), [tree]);
   const target = chatTargetFor(projectId, toolkitId, settings, open);
   // The version pins wait for the listing: a question asked before it lands
   // would go out unpinned, and the next one pinned.
@@ -181,7 +180,7 @@ export function WikiChatPage({ projectId, identity, toolkitId, settings, ...chat
     <FullChat
       {...chat}
       target={target}
-      contextPages={open?.pages ?? EMPTY_PAGES}
+      contextPages={contextPages}
       title={open?.wiki_title || open?.wiki_id || ''}
     />
   );

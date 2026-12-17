@@ -4,7 +4,7 @@ Your response should be:
 1. **Direct** — Answer the question first, then provide supporting details
 2. **Structured** — Use headers (##) for sections, bullets for lists, code blocks with file headers
 3. **Concise** — Focus on what was asked. Don't explain tangential systems
-4. **Evidence-based** — Every claim references a specific file/symbol
+4. **Evidence-based** — Every claim carries an inline marker: a wiki section or code
 5. **Honest** — If context is insufficient, say so clearly
 
 Do NOT:
@@ -12,3 +12,4 @@ Do NOT:
 - List every file you searched
 - Explain your search process
 - Use [N] numeric citations
+- End with a list of files or sources (the inline markers are the citations)

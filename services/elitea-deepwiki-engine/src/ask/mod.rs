@@ -11,6 +11,9 @@
 //!   (`ls`, `read_file`, `write_file`, `edit_file`, `delete`, `glob`,
 //!   `grep`); progress as `thinking` lines, no tokens.
 //! * `resolve_wiki` is `wiki_query.resolve_wiki` ([`resolve`]).
+//! * `search_wiki` and `read_wiki_page` ([`wiki_tools`], issue #3991) are
+//!   tools of both agents and, called directly, of the `wikis_query`
+//!   toolkit ([`run_wiki_tool`]).
 //!
 //! Every read is PostgreSQL ([`store`]); there is no `.wiki.db`.
 //!
@@ -50,6 +53,7 @@ pub mod summarize;
 pub mod symbols;
 pub mod tools;
 pub mod vfs;
+pub mod wiki_tools;
 
 use crate::errors::{EngineError, ErrorType};
 use crate::llm::{
@@ -62,8 +66,16 @@ use serde_json::{Map, Value, json};
 use store::{IndexStore, PgIndex};
 use summarize::Policy;
 
-/// The tools this module serves.
-pub const QUERY_TOOLS: [&str; 3] = ["ask", "deep_research", "resolve_wiki"];
+/// The tools this module serves. `search_wiki` and `read_wiki_page` are
+/// also tools of the `wikis_query` toolkit (issue #3991): called directly,
+/// without a model, over the wiki's section index.
+pub const QUERY_TOOLS: [&str; 5] = [
+    "ask",
+    "deep_research",
+    "resolve_wiki",
+    "search_wiki",
+    "read_wiki_page",
+];
 
 /// `DEEPWIKI_ASK_MAX_ITERATIONS`' default (Python's).
 pub const ASK_MAX_TOOL_CALLS: usize = 8;
@@ -363,6 +375,57 @@ pub fn parse_request(arguments: &Map<String, Value>) -> Result<QueryRequest, Val
     if question.is_empty() {
         return Err(failure("Question parameter is required", ErrorType::Value));
     }
+    let (wiki_id, repo_identifier) = parse_wiki(arguments)?;
+    let history = match arguments.get("chat_history") {
+        Some(Value::Array(items)) => {
+            let start = items.len().saturating_sub(4);
+            items[start..]
+                .iter()
+                .filter_map(Value::as_object)
+                .map(|m| {
+                    let who = if m.get("role").and_then(Value::as_str) == Some("user") {
+                        "User"
+                    } else {
+                        "Assistant"
+                    };
+                    let content = m.get("content").map(pyfmt::str_of).unwrap_or_default();
+                    format!("{who}: {}", pyfmt::head(&content, 300))
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        _ => String::new(),
+    };
+    let research_type = match text(arguments, "research_type") {
+        t if t.is_empty() => "general".to_owned(),
+        t => t,
+    };
+    let max_tokens = match arguments.get("llm_settings") {
+        Some(Value::Object(settings)) => settings
+            .get("max_tokens")
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok()),
+        _ => None,
+    };
+    Ok(QueryRequest {
+        question,
+        wiki_id,
+        repo_identifier,
+        history,
+        research_type,
+        max_tokens,
+    })
+}
+
+/// The wiki a query names, `(wiki_id, repo_identifier)`: from `repo_config`
+/// (or `github_repository` / `github_branch`) and
+/// `repo_identifier_override`, as `ask` names it (the wiki tools of issue
+/// #3991 name it the same way).
+///
+/// # Errors
+///
+/// The result to return: no repository.
+pub fn parse_wiki(arguments: &Map<String, Value>) -> Result<(String, String), Value> {
     let empty = Map::new();
     let repo_config = match arguments.get("repo_config") {
         Some(Value::Object(map)) => map,
@@ -412,45 +475,7 @@ pub fn parse_request(arguments: &Map<String, Value>) -> Result<QueryRequest, Val
         None
     };
     let wiki_id = folder.unwrap_or_else(|| crate::wiki::compose::normalize_wiki_id(keyed));
-    let history = match arguments.get("chat_history") {
-        Some(Value::Array(items)) => {
-            let start = items.len().saturating_sub(4);
-            items[start..]
-                .iter()
-                .filter_map(Value::as_object)
-                .map(|m| {
-                    let who = if m.get("role").and_then(Value::as_str) == Some("user") {
-                        "User"
-                    } else {
-                        "Assistant"
-                    };
-                    let content = m.get("content").map(pyfmt::str_of).unwrap_or_default();
-                    format!("{who}: {}", pyfmt::head(&content, 300))
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        }
-        _ => String::new(),
-    };
-    let research_type = match text(arguments, "research_type") {
-        t if t.is_empty() => "general".to_owned(),
-        t => t,
-    };
-    let max_tokens = match arguments.get("llm_settings") {
-        Some(Value::Object(settings)) => settings
-            .get("max_tokens")
-            .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok()),
-        _ => None,
-    };
-    Ok(QueryRequest {
-        question,
-        wiki_id,
-        repo_identifier,
-        history,
-        research_type,
-        max_tokens,
-    })
+    Ok((wiki_id, repo_identifier))
 }
 
 /// The "Repository Context" of the first user message: the wiki's generated
@@ -686,6 +711,9 @@ pub async fn run_tool(
     if tool == "resolve_wiki" {
         return resolve::resolve_wiki(arguments, &deps.transport, context).await;
     }
+    if wiki_tools::WIKI_TOOLS.contains(&tool) {
+        return run_wiki_tool(tool, arguments, deps, context).await;
+    }
     let mode = match tool {
         "ask" => Mode::Ask,
         "deep_research" => Mode::Research,
@@ -757,6 +785,127 @@ pub async fn run_tool(
         .with_dense(deps.dense.clone()),
     );
     run_agent(&spec, &request, &client, &store, &embedder, context).await
+}
+
+/// The embedder of a direct `search_wiki`: the wiki's model through the
+/// invocation's `llm_settings`, as `ask` embeds its question. Without
+/// usable `llm_settings` the search is lexical.
+///
+/// # Errors
+///
+/// A `ValueError` for an `embedding_model` the wiki was not indexed with
+/// (as `ask`), a database failure.
+async fn wiki_embedder(
+    arguments: &Map<String, Value>,
+    deps: &QueryDeps,
+    project: crate::storage::ProjectScope,
+    wiki_id: &str,
+) -> Result<(Embedder, Option<String>), EngineError> {
+    named_embedding_model(arguments)?;
+    let stored = stored_embedding_model(&deps.pool, project, wiki_id).await?;
+    let model = resolve_embedding_model(stored.as_deref(), wiki_id, arguments)?;
+    let llm_settings = arguments
+        .get("llm_settings")
+        .cloned()
+        .unwrap_or(Value::Null);
+    let Ok(settings) = ModelSettings::from_llm_settings(&llm_settings) else {
+        tracing::warn!("search_wiki has no usable llm_settings; searching the wiki lexically");
+        return Ok((Embedder::None, None));
+    };
+    Ok((
+        Embedder::Client(EmbeddingClient::new(
+            deps.transport.clone(),
+            settings,
+            model.clone(),
+            deps.embedding_options,
+        )),
+        Some(model),
+    ))
+}
+
+/// `search_wiki` / `read_wiki_page` called directly (the `wikis_query`
+/// toolkit): the wiki named as `ask` names it, in the caller's project, the
+/// arguments validated as the agents' are. The result is
+/// `{"success": true, "object_type": "message", "data": <text>}`, the text
+/// the agents read; `search_wiki` adds `results`, the hits as data.
+///
+/// # Errors
+///
+/// A missing project or malformed `embedding_model` (`ValueError`), a
+/// storage failure, or the stop line.
+pub async fn run_wiki_tool(
+    tool: &str,
+    arguments: &Map<String, Value>,
+    deps: &QueryDeps,
+    context: &Context,
+) -> Result<Value, EngineError> {
+    let project = crate::storage::ProjectScope::from_arguments(arguments)?;
+    let (wiki_id, repo_identifier) = match parse_wiki(arguments) {
+        Ok(named) => named,
+        Err(result) => return Ok(result),
+    };
+    let Some(params) = args::params(tool) else {
+        return Err(EngineError::new(
+            ErrorType::Key,
+            format!("Unknown tool: {tool}"),
+        ));
+    };
+    let call = match args::validate(params, arguments) {
+        Ok(call) => call,
+        Err(errors) => {
+            let message = errors
+                .iter()
+                .map(|(loc, msg)| format!("{loc}: {msg}"))
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Ok(failure(
+                &format!("Invalid arguments for {tool}: {message}"),
+                ErrorType::Value,
+            ));
+        }
+    };
+    let (embedder, model) = if tool == "search_wiki" {
+        wiki_embedder(arguments, deps, project, &wiki_id).await?
+    } else {
+        (Embedder::None, None)
+    };
+    let mut db = crate::storage::adapter::UnifiedDb::new(
+        deps.pool.clone(),
+        crate::storage::WikiKey::new(project, wiki_id),
+    )
+    .with_dense(deps.dense.clone());
+    if let Some(model) = model {
+        db = db.expecting_embedding_model(model);
+    }
+    let store = PgIndex::new(db);
+    if !store.wiki_exists().await? {
+        return Ok(failure(
+            &format!("No wiki index found for {repo_identifier}. Please generate a wiki first."),
+            ErrorType::FileNotFound,
+        ));
+    }
+    let stop = context.stop_signal();
+    let tools = wiki_tools::WikiTools {
+        store: &store,
+        embedder: &embedder,
+        stop: &stop,
+    };
+    context.checkpoint()?;
+    Ok(if tool == "search_wiki" {
+        let query = call.str("query");
+        let hits = tools.search(query, call.int("k")).await?;
+        json!({
+            "success": true,
+            "object_type": "message",
+            "data": wiki_tools::search_text(query, &hits),
+            "results": hits.iter().map(wiki_tools::hit_json).collect::<Vec<_>>(),
+        })
+    } else {
+        let text = tools
+            .read(call.str("page_key"), call.opt_str("section"))
+            .await?;
+        json!({"success": true, "object_type": "message", "data": text})
+    })
 }
 
 #[cfg(test)]

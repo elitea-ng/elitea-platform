@@ -34,6 +34,7 @@ use crate::storage::StorageError;
 use crate::storage::adapter::{self, Scope, UnifiedDb};
 pub use crate::storage::adapter::{EdgeRecord, HybridRow, NodeRecord};
 use crate::storage::search::{self, Hybrid, READ_SNAPSHOT, Scores};
+pub use crate::storage::sections::{SectionHit, SectionRecord};
 use crate::storage::text::{self, BRANCH_FTS};
 use serde_json::Value;
 use sqlx::Row;
@@ -169,6 +170,39 @@ pub trait IndexStore: Send + Sync {
         fts_pool: usize,
         vec_pool: usize,
     ) -> impl Future<Output = Result<Vec<HybridRow>, EngineError>> + Send;
+
+    /// `search_wiki` (issue #3991): the wiki page sections that best answer
+    /// `query`, best first, at most `k`.
+    fn search_sections(
+        &self,
+        query: &str,
+        embedding: Option<&[f64]>,
+        k: usize,
+    ) -> impl Future<Output = Result<Vec<SectionHit>, EngineError>> + Send;
+
+    /// `read_wiki_page`: the sections of one page in page order; empty for
+    /// a page the index does not hold.
+    fn page_sections(
+        &self,
+        page_key: &str,
+    ) -> impl Future<Output = Result<Vec<SectionRecord>, EngineError>> + Send;
+
+    /// The pages the index holds, `(page_key, page_title)`, at most `limit`.
+    fn wiki_pages(
+        &self,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<(String, String)>, EngineError>> + Send;
+}
+
+/// A storage failure of a section read: a changed embedding model is the
+/// caller's to fix (ask again), anything else the database's.
+fn section_failure(error: StorageError) -> EngineError {
+    match error {
+        StorageError::EmbeddingModelChanged { .. } | StorageError::Busy(_) => {
+            EngineError::new(ErrorType::Value, error.to_string())
+        }
+        other => database(other),
+    }
 }
 
 /// The live store: one published wiki in PostgreSQL.
@@ -593,6 +627,26 @@ impl IndexStore for PgIndex {
                 other => database(other),
             })
     }
+
+    async fn search_sections(
+        &self,
+        query: &str,
+        embedding: Option<&[f64]>,
+        k: usize,
+    ) -> Result<Vec<SectionHit>, EngineError> {
+        self.db
+            .search_sections(query, embedding, k)
+            .await
+            .map_err(section_failure)
+    }
+
+    async fn page_sections(&self, page_key: &str) -> Result<Vec<SectionRecord>, EngineError> {
+        self.db.page_sections(page_key).await.map_err(database)
+    }
+
+    async fn wiki_pages(&self, limit: usize) -> Result<Vec<(String, String)>, EngineError> {
+        self.db.wiki_pages(limit).await.map_err(database)
+    }
 }
 
 /// A recorded index: the Python run's rows, and its answers to the
@@ -611,6 +665,10 @@ pub struct ReplayIndex {
     pub fts_any: HashMap<String, Vec<String>>,
     /// `search_hybrid` answers by [`ReplayIndex::hybrid_key`].
     pub hybrid: HashMap<String, Vec<(String, Scores)>>,
+    /// The wiki page sections, in page order. `search_sections` ranks them
+    /// by how many of the query's words they hold (no recording: the
+    /// Python engine had no such search).
+    pub sections: Vec<SectionRecord>,
 }
 
 impl ReplayIndex {
@@ -900,6 +958,59 @@ impl IndexStore for ReplayIndex {
                 })
             })
             .collect())
+    }
+
+    async fn search_sections(
+        &self,
+        query: &str,
+        _embedding: Option<&[f64]>,
+        k: usize,
+    ) -> Result<Vec<SectionHit>, EngineError> {
+        let words: Vec<String> = query
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 2)
+            .map(str::to_lowercase)
+            .collect();
+        let mut hits: Vec<SectionHit> = self
+            .sections
+            .iter()
+            .filter_map(|section| {
+                let text = format!(
+                    "{} {} {}",
+                    section.page_title, section.heading, section.markdown
+                )
+                .to_lowercase();
+                let found = words.iter().filter(|w| text.contains(w.as_str())).count();
+                (found > 0).then(|| SectionHit {
+                    section: section.clone(),
+                    score: f64::from(u32::try_from(found).unwrap_or(u32::MAX)),
+                })
+            })
+            .collect();
+        hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+        hits.truncate(k);
+        Ok(hits)
+    }
+
+    async fn page_sections(&self, page_key: &str) -> Result<Vec<SectionRecord>, EngineError> {
+        Ok(self
+            .sections
+            .iter()
+            .filter(|s| s.page_key == page_key)
+            .cloned()
+            .collect())
+    }
+
+    async fn wiki_pages(&self, limit: usize) -> Result<Vec<(String, String)>, EngineError> {
+        let mut pages: Vec<(String, String)> = Vec::new();
+        for section in &self.sections {
+            if !pages.iter().any(|(key, _)| *key == section.page_key) {
+                pages.push((section.page_key.clone(), section.page_title.clone()));
+            }
+        }
+        pages.sort();
+        pages.truncate(limit);
+        Ok(pages)
     }
 }
 

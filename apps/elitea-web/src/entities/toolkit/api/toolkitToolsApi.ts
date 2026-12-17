@@ -41,6 +41,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
+import { t } from '@/shared/i18n';
 
 /**
  * One row of `writeJSON(w, 200, {"tools": tools, "total": len(tools)})` —
@@ -82,6 +83,58 @@ async function fetchBody<T>(url: string, options?: RequestInit): Promise<T> {
  * (`discoveryAbsentAnswer`) matches the same body for the e2e fixtures.
  */
 const TOOLKIT_DISCOVERY_DISABLED_ERROR = 'toolkit discovery unavailable';
+
+/**
+ * A tool-list read the server refused for a stated reason (issue 3954): the
+ * toolkit's server could not be reached, did not answer in time, the MCP has
+ * no URL. Such a body carries a `reason` beside `error`; a 500 carries no
+ * reason and keeps the generic "did not load" sentence.
+ *
+ * The sentence is the client's own, translated, for every reason it knows;
+ * the server's English sentence is the fallback for a reason it does not.
+ * `retryable` is false where reading again cannot change the answer: the
+ * saved settings must change first.
+ */
+interface ToolListFailure {
+  readonly message: string;
+  readonly retryable: boolean;
+}
+
+function reasonSentence(reason: string): string | undefined {
+  switch (reason) {
+    case 'mcp_url_missing':
+      return t('entities.toolkit.toolList.mcpUrlMissing', 'This MCP has no server URL. Add the URL in the configuration and save.');
+    case 'discovery_failed':
+      return t('entities.toolkit.toolList.discoveryFailed', "The tools could not be listed: the toolkit's server, or a service the run needs, did not answer. Check the server URL and that the server is running, then try again.");
+    case 'discovery_timeout':
+      return t('entities.toolkit.toolList.discoveryTimeout', 'The tools could not be listed in time. Try again; if it persists, check that the server is running.');
+    case 'invalid_toolkit_settings':
+      return t('entities.toolkit.toolList.invalidSettings', "The toolkit's saved settings could not be used to list its tools. Check the settings and save the toolkit again.");
+    case 'authorization_failed':
+      return t('entities.toolkit.toolList.authorizationFailed', "The tools could not be listed because the toolkit's credentials were refused. Check them or log in again.");
+    case 'unsupported_tool':
+      return t('entities.toolkit.toolList.unsupported', "This deployment's worker cannot list the tools of this toolkit.");
+    case 'discovery_busy':
+      return t('entities.toolkit.toolList.busy', "The platform is busy and could not list this toolkit's tools. Try again in a moment.");
+    default:
+      return undefined;
+  }
+}
+
+/** Reasons a read again cannot fix: the saved settings, or this deployment, must change first. */
+const SETTLED_REASONS: ReadonlySet<string> = new Set(['mcp_url_missing', 'invalid_toolkit_settings', 'unsupported_tool']);
+
+function listFailure(error: unknown): ToolListFailure | undefined {
+  if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http') return undefined;
+  const { body } = error.failure;
+  if (typeof body !== 'object' || body === null) return undefined;
+  const { reason, error: sentence, support_ref: ref } = body as { readonly reason?: unknown; readonly error?: unknown; readonly support_ref?: unknown };
+  if (typeof reason !== 'string') return undefined;
+  const text = reasonSentence(reason) ?? (typeof sentence === 'string' && sentence !== '' ? sentence : undefined);
+  if (text === undefined) return undefined;
+  const reference = typeof ref === 'string' && ref !== '' ? ` ${t('entities.toolkit.toolList.supportRef', 'Support reference: {{ref}}', { ref })}` : '';
+  return { message: text + reference, retryable: !SETTLED_REASONS.has(reason) };
+}
 
 function isToolkitDiscoveryDisabled(error: unknown): boolean {
   if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http' || error.failure.status !== 503) return false;
@@ -143,6 +196,8 @@ export interface UseToolkitToolsResult {
   readonly isError: boolean;
   /** The read failed because this deployment turned tool discovery off. Retrying cannot help, so show it without a retry. */
   readonly isDiscoveryDisabled: boolean;
+  /** A read the server refused for a stated reason (issue 3954); `undefined` otherwise. */
+  readonly failure: ToolListFailure | undefined;
   /** The read ran, succeeded, and the toolkit offers no tools. Distinct from `isError`. */
   readonly isEmpty: boolean;
   readonly refetch: () => void;
@@ -211,6 +266,7 @@ export function useToolkitTools(params: UseToolkitToolsParams): UseToolkitToolsR
     isFetching: query.isFetching,
     isError: query.isError,
     isDiscoveryDisabled: isToolkitDiscoveryDisabled(query.error),
+    failure: listFailure(query.error),
     isEmpty: discoveryIsEmpty(query.isSuccess, tools, query.data),
     refetch,
   };

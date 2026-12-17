@@ -378,7 +378,10 @@ describe('the drawer', () => {
 
     open({
       target: { ...TARGET, wikiVersionId: 'fixture-1' },
-      contextPages: ['wiki_pages/overview/getting-started.md', 'wiki_pages/components/storage.md'],
+      contextPages: [
+        { id: 'wiki_pages/overview/getting-started.md' },
+        { id: 'wiki_pages/components/storage.md' },
+      ],
     });
 
     await user.click(screen.getByRole('button', { name: 'Attach wiki pages' }));
@@ -394,6 +397,16 @@ describe('the drawer', () => {
         context_wiki_version_id: 'fixture-1',
       });
     });
+  });
+
+  it('labels a page by its manifest title when the manifest has one (#3985)', async () => {
+    const user = userEvent.setup();
+    open({
+      target: { ...TARGET, wikiVersionId: 'v3' },
+      contextPages: [{ id: 'w/versions/v3/wiki_pages/arch/flow.md', title: 'Request flow' }],
+    });
+    await user.click(screen.getByRole('button', { name: 'Attach wiki pages' }));
+    expect(screen.getByText('Request flow')).toBeVisible();
   });
 
   it('offers no attachment control for a wiki with no pages', () => {

@@ -24,11 +24,12 @@
 //!   what was recorded so far.
 
 use super::{
-    ChatModel, Embed, Investigation, LIMIT_MESSAGE, Offered, Question, SourceCall, SourceToolkit,
-    Turn, citations_in, entity_ids, graph_call, investigate_asset, local_call, offered_tools,
-    record,
+    ChatModel, Embed, FileTool, Investigation, LIMIT_MESSAGE, Offered, Question, Reach, SourceCall,
+    Turn, citations_in, entity_ids, files_prompt, graph_call, investigate_asset, local_call,
+    offered_tools, read_file_entities, record, with_read_files,
 };
 use crate::extract::assets::render;
+use crate::files::SourceFiles;
 use crate::retrieval::view::GraphView;
 use adk_agent::LlmAgentBuilder;
 use adk_core::{
@@ -64,6 +65,89 @@ struct Ground {
     view: Arc<GraphView>,
     call_source: SourceCall,
     embed: Option<Embed>,
+    /// The sources' files (#3974); dropping the last reference removes
+    /// every checkout.
+    files: Option<Arc<SourceFiles>>,
+}
+
+/// One file tool's answer.
+async fn file_call(
+    files: Option<&SourceFiles>,
+    view: &GraphView,
+    tool: FileTool,
+    arguments: &Map<String, Value>,
+) -> Result<String, EngineError> {
+    let Some(files) = files else {
+        return Ok("Error: no source files can be read in this investigation".to_owned());
+    };
+    let text = |key: &str| {
+        arguments
+            .get(key)
+            .and_then(Value::as_str)
+            .map_or_else(String::new, |value| value.trim().to_owned())
+    };
+    let number = |key: &str| whole_number(arguments, key);
+    match tool {
+        FileTool::Read => {
+            let path = ["path", "file_path"]
+                .into_iter()
+                .map(&text)
+                .find(|path| !path.is_empty())
+                .unwrap_or_default();
+            files
+                .read_file(
+                    &text("source"),
+                    &path,
+                    number("line_start")?,
+                    number("line_end")?,
+                )
+                .await
+        }
+        FileTool::Search => {
+            let source = text("source");
+            let glob = text("path_glob");
+            files
+                .search_code(
+                    (!source.is_empty()).then_some(source.as_str()),
+                    &text("query"),
+                    (!glob.is_empty()).then_some(glob.as_str()),
+                    number("max_results")?,
+                )
+                .await
+        }
+        FileTool::EntityContent => files.entity_content(view, &text("entity_name")).await,
+    }
+}
+
+/// A tool's whole-number argument: absent (or null, or empty) is `None`; a
+/// whole number of 1 or more, sent as a number (`12` or `12.0`) or a string,
+/// is the value. Anything else is an error the model reads, rather than a
+/// range silently ignored (#3974 review).
+fn whole_number(arguments: &Map<String, Value>, key: &str) -> Result<Option<usize>, EngineError> {
+    let value = match arguments.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(text)) if text.trim().is_empty() => return Ok(None),
+        Some(value) => value,
+    };
+    let parsed = match value {
+        Value::Number(n) => n.as_u64().or_else(|| {
+            n.as_f64()
+                .filter(|f| f.fract() == 0.0 && *f >= 1.0 && *f <= 1e15)
+                .and_then(|f| format!("{f:.0}").parse().ok())
+        }),
+        Value::String(text) => text.trim().parse::<u64>().ok(),
+        _ => None,
+    };
+    parsed
+        .filter(|n| *n >= 1)
+        .and_then(|n| usize::try_from(n).ok())
+        .map(Some)
+        .ok_or_else(|| {
+            EngineError::new(
+                ErrorType::Value,
+                format!("{key} must be a whole number of 1 or more, not {value}"),
+            )
+        })
 }
 
 /// One offered tool.
@@ -117,6 +201,9 @@ impl Tool for InvestigateTool {
             }
             Offered::Source { toolkit_id, tool } => {
                 (ground.call_source)(toolkit_id.clone(), tool.clone(), arguments).await
+            }
+            Offered::Files(tool) => {
+                file_call(ground.files.as_deref(), &ground.view, *tool, &arguments).await
             }
         };
         match answered {
@@ -340,8 +427,8 @@ fn engine_error(error: &AdkError) -> EngineError {
 }
 
 /// The tools the model is offered, each with its route.
-fn tools(ground: &Arc<Ground>, sources: &[SourceToolkit]) -> Vec<Arc<dyn Tool>> {
-    let (definitions, routes) = offered_tools(&ground.view, ground.embed.is_some(), sources);
+fn tools(ground: &Arc<Ground>, reach: &Reach) -> Vec<Arc<dyn Tool>> {
+    let (definitions, routes) = offered_tools(&ground.view, ground.embed.is_some(), reach);
     definitions
         .into_iter()
         .zip(routes)
@@ -425,6 +512,10 @@ impl Reading {
 
 /// Run one investigation.
 ///
+/// `reach.files`, when set, is read on demand and every checkout it made is
+/// removed when the investigation ends, whatever the outcome (the last
+/// reference drops here).
+///
 /// # Errors
 ///
 /// Only a stop; a failed model call ends the investigation with its
@@ -433,8 +524,7 @@ pub async fn investigate(
     question: &Question,
     view: Arc<GraphView>,
     model: &ChatModel,
-    sources: &[SourceToolkit],
-    call_source: &SourceCall,
+    reach: &Reach,
     embed: Option<&Embed>,
     stop: &StopSignal,
 ) -> Result<Investigation, EngineError> {
@@ -442,15 +532,19 @@ pub async fn investigate(
     let template = investigate_asset()["system_prompt"]
         .as_str()
         .unwrap_or_default();
-    let system = render(template, &[("filters", &question.filter_text())]);
+    let mut system = render(template, &[("filters", &question.filter_text())]);
+    if let Some(files) = &reach.files {
+        system.push_str(&files_prompt(files));
+    }
     let max_rounds = investigate_asset()["max_iterations"]
         .as_u64()
         .and_then(|n| usize::try_from(n).ok())
         .unwrap_or(50);
     let ground = Arc::new(Ground {
         view,
-        call_source: Arc::clone(call_source),
+        call_source: Arc::clone(&reach.call_source),
         embed: embed.cloned(),
+        files: reach.files.clone(),
     });
     let gateway = GatewayModel::new(
         model.name.clone(),
@@ -477,7 +571,7 @@ pub async fn investigate(
             Arc::clone(&mirror),
         ))
         .after_model_callback(after_model(Arc::clone(&mirror)));
-    for tool in tools(&ground, sources) {
+    for tool in tools(&ground, reach) {
         builder = builder.tool(tool);
     }
     let failed = |error: &AdkError| EngineError::new(ErrorType::Runtime, error.message.clone());
@@ -517,22 +611,41 @@ pub async fn investigate(
     let outcome = drive(&runner, session.id(), question, stop).await;
     watcher.abort();
     let (mut result, answer, asked) = outcome?;
+    let touched = reach
+        .files
+        .as_ref()
+        .map_or_else(Vec::new, |files| files.touched());
     if limited.load(Ordering::SeqCst) {
         LIMIT_MESSAGE.clone_into(&mut result.answer);
     } else if let Some(answer) = answer {
-        result.citations = citations_in(&answer);
+        result.citations = with_read_files(citations_in(&answer), &touched);
         result.answer = answer;
     }
-    // What the answer cites first, then what the tools were asked about.
-    let names: Vec<String> = result
-        .citations
+    result.entities = answered_entities(&ground.view, &result.citations, asked, &touched);
+    result.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(result)
+}
+
+/// What the answer cites first, then what the tools were asked about, then
+/// the files the agent read, as entity ids.
+fn answered_entities(
+    view: &GraphView,
+    citations: &[Value],
+    asked: Vec<String>,
+    touched: &[crate::files::Touched],
+) -> Vec<String> {
+    let names: Vec<String> = citations
         .iter()
         .filter_map(|citation| citation["entity_name"].as_str().map(str::to_owned))
         .chain(asked)
         .collect();
-    result.entities = entity_ids(&ground.view, &names);
-    result.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    Ok(result)
+    let mut entities = entity_ids(view, &names);
+    for id in read_file_entities(view, touched) {
+        if entities.len() < super::MAX_ENTITIES && !entities.contains(&id) {
+            entities.push(id);
+        }
+    }
+    entities
 }
 
 /// What a run's events said: the record, the final answer, and the
@@ -584,6 +697,39 @@ async fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    // #3974 review: a range the model sends as `12.0` is read as 12, and one
+    // that is not a whole number of 1 or more is an error, not "whole file".
+    #[test]
+    fn line_numbers_are_whole_numbers_or_an_error() {
+        let Value::Object(arguments) = json!({
+            "a": 12, "b": 12.0, "c": " 7 ", "d": null, "e": "",
+            "f": 1.5, "g": -3, "h": 0, "i": "ten", "j": [1],
+        }) else {
+            unreachable!("an object")
+        };
+        assert_eq!(whole_number(&arguments, "a").ok(), Some(Some(12)));
+        assert_eq!(whole_number(&arguments, "b").ok(), Some(Some(12)));
+        assert_eq!(whole_number(&arguments, "c").ok(), Some(Some(7)));
+        for absent in ["d", "e", "missing"] {
+            assert_eq!(
+                whole_number(&arguments, absent).ok(),
+                Some(None),
+                "{absent}"
+            );
+        }
+        for bad in ["f", "g", "h", "i", "j"] {
+            let error = whole_number(&arguments, bad).expect_err(bad);
+            assert!(
+                error
+                    .message
+                    .starts_with(&format!("{bad} must be a whole number of 1 or more")),
+                "{}",
+                error.message
+            );
+        }
+    }
 
     #[test]
     fn the_mirror_round_trips_adk_contents() {
@@ -597,7 +743,7 @@ mod tests {
                     },
                     Part::FunctionCall {
                         name: "search".to_owned(),
-                        args: serde_json::json!({"query": "x"}),
+                        args: json!({"query": "x"}),
                         id: Some("c1".to_owned()),
                         thought_signature: None,
                     },

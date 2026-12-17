@@ -9,7 +9,8 @@
 //!
 //! * [`Runner::Native`] — the Rust engine (ADR-0026): `generate_wiki` in a
 //!   worker child process ([`native`]); `ask`, `deep_research` and
-//!   `resolve_wiki` in this process, over PostgreSQL; the index deletions
+//!   `resolve_wiki`, `search_wiki` and `read_wiki_page` in this process,
+//!   over PostgreSQL; the index deletions
 //!   (`delete_wiki_index`, `delete_project_wikis`, [`maintenance`]) the same.
 
 pub mod fixture;
@@ -22,11 +23,14 @@ use serde_json::{Map, Value};
 pub use elitea_engine_core::stream::{Context, Line, StopSignal};
 
 /// The tools the sidecar serves. The Go host serves everything else itself.
-pub const ENGINE_TOOLS: [&str; 6] = [
+pub const ENGINE_TOOLS: [&str; 8] = [
     "generate_wiki",
     "ask",
     "deep_research",
     "resolve_wiki",
+    // The wiki tools of the `wikis_query` toolkit (issue #3991).
+    "search_wiki",
+    "read_wiki_page",
     // The index deletions (ADR-0031 phase D0, issue #1243).
     "delete_wiki_index",
     "delete_project_wikis",

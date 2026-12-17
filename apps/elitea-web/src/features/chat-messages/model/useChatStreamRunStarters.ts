@@ -162,15 +162,24 @@ function serverFailureMessage(body: unknown, status: number): string {
 }
 
 /**
- * The regeneration refusal of an active suspension (409 with a `suspended`
- * blocked notice, issue 3510): the server ANSWERED, and the older regenerate
- * route would be refused by the same suspension, so it is shown and never
- * retried over another transport. Undefined for every other error, which
- * keeps the fallback it always had, even when its body carries a notice.
+ * A refusal the regenerate route ANSWERED with a coded JSON reason (any status but 404/405): final, never
+ * retried over the older trigger, whose 400 replaced the real reason (#4030; issue 3510 did the same for a
+ * suspension's 409). A failure with no stated reason (bare 502, network, session, cancelled) keeps the fallback.
  */
-function suspendedRefusal(error: unknown): AgentStreamStartAttempt | undefined {
-  if (!(error instanceof EliteaApiError) || error.failure.kind !== "http" || error.failure.status !== 409) return undefined;
-  return blockedNoticeOf(error.failure.body)?.kind === "suspended" ? classifyStartFailure(error) : undefined;
+function answeredRefusal(error: unknown): AgentStreamStartAttempt | undefined {
+  if (!(error instanceof EliteaApiError) || error.failure.kind !== "http" || !statesReason(error.failure.body)) return undefined;
+  const classified = classifyStartFailure(error);
+  return classified.started || classified.reason !== "rejected" ? undefined : classified;
+}
+
+/** Whether a response body is the server's own coded refusal (`error`, `code`, `message` or `safe_message` text). */
+function statesReason(body: unknown): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  const record = body as Readonly<Record<string, unknown>>;
+  return ["error", "code", "message", "safe_message"].some((field) => {
+    const value = record[field];
+    return typeof value === "string" && value.trim() !== "";
+  });
 }
 
 /** @public Exported for its own test: the fallback decision is the contract here. */
@@ -359,13 +368,11 @@ export function useChatStreamRunStarters(
           executionContract: AGENT_REGENERATE_CONTRACT,
         });
       } catch (error) {
-        // ONE failure is singled out, and only because repeating it works: the
-        // still-finalizing 409. Every other error keeps the behaviour this
-        // function has always had — report no-transport and let the caller fall
-        // back — so nothing but the retry decision changes here. A refusal
-        // that carries a blocked notice is the other exception: it is shown.
+        // The still-finalizing 409 is repeated, because repeating it works.
+        // Any other answer of the route is the reason, shown on the answer
+        // (#4030). Only an absent route or no answer at all falls back.
         if (isRegenerationPending(error)) return REGENERATION_PENDING;
-        return suspendedRefusal(error) ?? NO_TRANSPORT;
+        return answeredRefusal(error) ?? NO_TRANSPORT;
       }
       // The contract was accepted, so the run exists even when an older server
       // omits its replay URL. Never start the same regeneration over a socket.

@@ -14,6 +14,9 @@ import { Icon, pressedOverlay, ripple, Text, uiPlatform, type IconName, type Tex
  * status as a symbol AND a word (never colour alone) and opens the call's input and output.
  */
 
+/** The tool name a parent calls a saved child agent or pipeline by. */
+const SAVED_CHILD_TOOL_NAME = /^elitea_agent_\d+_v_\d+$/;
+
 /**
  * "<toolkit> · <tool>". The frames' `metadata.display_name` is the TOOLKIT's
  * display name (the SDK sets it per toolkit), so it names the toolkit when
@@ -23,6 +26,9 @@ export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit
   const byModel = modelLoadedSkill(step);
   if (byModel !== null) return `Skill: ${byModel}, used by the model`;
   const toolkit = step.displayName ?? step.toolkit;
+  // #4019: a saved child agent is called by its selector
+  // (`elitea_agent_<application>_v_<version>`), an internal id: name the agent.
+  if (SAVED_CHILD_TOOL_NAME.test(step.name)) return `Agent: ${toolkit ?? 'saved agent'}`;
   return toolkit ? `${toolkit} · ${step.name}` : step.name;
 }
 

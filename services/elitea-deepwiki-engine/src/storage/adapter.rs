@@ -309,6 +309,52 @@ impl UnifiedDb {
             .collect())
     }
 
+    /// The wiki page sections that best answer `query`, best first
+    /// (`search_wiki`, issue #3991; [`crate::storage::sections::search`]),
+    /// the embedding model checked as [`Self::search_hybrid`] checks it.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::storage::sections::search`].
+    pub async fn search_sections(
+        &self,
+        query: &str,
+        embedding: Option<&[f64]>,
+        k: usize,
+    ) -> Result<Vec<crate::storage::sections::SectionHit>> {
+        crate::storage::sections::search(
+            self.reader.pool(),
+            self.key(),
+            self.reader.dense(),
+            query,
+            embedding,
+            k,
+            self.expected_model.as_deref(),
+        )
+        .await
+    }
+
+    /// One page's sections in page order (`read_wiki_page`).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::storage::StorageError::Database`].
+    pub async fn page_sections(
+        &self,
+        page_key: &str,
+    ) -> Result<Vec<crate::storage::sections::SectionRecord>> {
+        crate::storage::sections::page(self.reader.pool(), self.key(), page_key).await
+    }
+
+    /// The pages the index holds, `(page_key, page_title)`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::storage::StorageError::Database`].
+    pub async fn wiki_pages(&self, limit: usize) -> Result<Vec<(String, String)>> {
+        crate::storage::sections::pages(self.reader.pool(), self.key(), limit).await
+    }
+
     /// One node, or `None`.
     ///
     /// # Errors

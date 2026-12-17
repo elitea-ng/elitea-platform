@@ -868,7 +868,7 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
     let large_us = ts_bench(1200);
 
     let go_bench = |n_pkgs: usize| {
-        let mut entries = Vec::with_capacity(n_pkgs + 2);
+        let mut entries = Vec::with_capacity(n_pkgs + 5);
         let mut reps = String::new();
         let mut imps = String::new();
         for i in 0..n_pkgs {
@@ -887,21 +887,23 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
             "go.mod".to_owned(),
             format!("module example.com/scale\n\ngo 1.23\n\nreplace (\n{reps})\n"),
         ));
-        entries.push((
-            "cmd/main.go".to_owned(),
-            format!("package main\nimport (\n{imps})\nfunc main() {{}}\n"),
-        ));
+        for c in 0..4 {
+            entries.push((
+                format!("cmd/c{c}.go"),
+                format!("package main\nimport (\n{imps})\nfunc main() {{}}\n"),
+            ));
+        }
         let start = Instant::now();
         let out = parse_repo_owned("go", &entries, ParseOptions::ekg_v2());
         let elapsed = start.elapsed().as_micros().max(1);
-        assert_eq!(import_rels(&out["cmd/main.go"]).len(), n_pkgs);
+        assert_eq!(import_rels(&out["cmd/c0.go"]).len(), n_pkgs);
         assert_eq!(
-            import_rels(&out["cmd/main.go"])[0].target_file.as_deref(),
+            import_rels(&out["cmd/c0.go"])[0].target_file.as_deref(),
             Some("p0/f.go")
         );
         elapsed
     };
-    let go_500 = go_bench(500);
+    let go_250 = go_bench(250);
     let go_2000 = go_bench(2000);
     let py_bench = |n_imports: usize| {
         let mut src = String::from("from typing import TYPE_CHECKING\n");
@@ -939,14 +941,19 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
     let py_1200 = py_bench(1200);
     let py_ratio = (py_1200 * 100) / py_300;
     let ts_ratio = (large_us * 100) / small_us;
-    let go_ratio = (go_2000 * 100) / go_500;
+    let go_ratio = (go_2000 * 100) / go_250;
     let max_ratio = if cfg!(not(debug_assertions)) {
         650
     } else {
         800
     };
+    let go_max_ratio = if cfg!(not(debug_assertions)) {
+        1200
+    } else {
+        1400
+    };
     println!(
-        "import_facts scaling: py 300={py_300}us 1200={py_1200}us ratio={py_ratio}x100; ts 300={small_us}us 1200={large_us}us ratio={ts_ratio}x100; go 500={go_500}us 2000={go_2000}us ratio={go_ratio}x100 (limit={max_ratio})"
+        "import_facts scaling: py 300={py_300}us 1200={py_1200}us ratio={py_ratio}x100; ts 300={small_us}us 1200={large_us}us ratio={ts_ratio}x100; go 250={go_250}us 2000={go_2000}us ratio={go_ratio}x100 (limit={go_max_ratio})"
     );
     assert!(
         py_ratio < max_ratio,
@@ -957,7 +964,7 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
         "TS alias scaling superlinear: {ts_ratio}x100"
     );
     assert!(
-        go_ratio < max_ratio,
+        go_ratio < go_max_ratio,
         "Go module import scaling superlinear: {go_ratio}x100"
     );
 }
@@ -1268,10 +1275,13 @@ fn python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports() {
         ("hidden_pkg/__init__.pyi", ""),
         ("hidden_pkg/sub.py", "def secret(): pass\n"),
         ("caller.py", "import sub\ndef g(): sub.secret()\n"),
-        ("scripts/solo_helper.py", "def solo_fn(): pass\n"),
+        (
+            "scripts/solo_helper.py",
+            "def solo_fn(): pass\n\nclass SoloWorker:\n    def work(self): pass\n",
+        ),
         (
             "scripts/sub/caller_script.py",
-            "import solo_helper\ndef h(): solo_helper.solo_fn()\n",
+            "import solo_helper\nfrom solo_helper import SoloWorker\ndef h(): solo_helper.solo_fn()\ndef run():\n    w = SoloWorker()\n    w.work()\n",
         ),
     ];
     let res = parse_repo("python", &files, ParseOptions::ekg_v2());
@@ -1292,6 +1302,24 @@ fn python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports() {
             );
         }
     }
+    let script_work = res["scripts/sub/caller_script.py"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol.contains("work")
+        })
+        .expect("SoloWorker.work call");
+    assert_eq!(script_work.target_file, None);
+    assert_eq!(
+        script_work.annotations.get("receiver_type"),
+        None,
+        "single-candidate bare root check must prevent constructor receiver binding: {script_work:?}"
+    );
+    assert_eq!(
+        script_work.annotations.get("receiver_type_source"),
+        None,
+        "single-candidate bare root check must prevent constructor binding: {script_work:?}"
+    );
     let core_calls: Vec<_> = res["src/proj/core.py"]
         .relationships
         .iter()
@@ -1373,6 +1401,10 @@ fn tsconfig_disk_mode_confines_extends_and_parent_discovery_to_root() {
         "outside/base.json",
         r#"{"compilerOptions":{"baseUrl":".","paths":{"@esc/*":["../workspace/esc_pkg/*"]}}}"#,
     );
+    let _outside_sym_base = write(
+        "outside/sym_base.json",
+        r#"{"compilerOptions":{"paths":{"@esc_sym/*":["../../esc_pkg/*"]}}}"#,
+    );
 
     let above_target = write("workspace/above_pkg/a.ts", "export const a = 1;\n");
     let esc_target = write("workspace/esc_pkg/e.ts", "export const e = 1;\n");
@@ -1437,12 +1469,12 @@ fn tsconfig_disk_mode_confines_extends_and_parent_discovery_to_root() {
         std::os::unix::fs::symlink(root.join("outside"), sym_dir.join("link")).unwrap();
         let _sym_cfg = write(
             "workspace/sym_escape/tsconfig.json",
-            r#"{"extends":"./link/base.json","compilerOptions":{"paths":{"@local/*":["./src/*"]}}}"#,
+            r#"{"extends":"./link/sym_base.json","compilerOptions":{"paths":{"@local/*":["./src/*"]}}}"#,
         );
         let sym_t = write("workspace/sym_escape/src/t.ts", "export const t = 1;\n");
         let sym_u = write(
             "workspace/sym_escape/src/use.ts",
-            "import { e } from '@esc/e';\nimport { t } from '@local/t';\nexport const z = [e, t];\n",
+            "import { e } from '@esc_sym/e';\nimport { t } from '@local/t';\nexport const z = [e, t];\n",
         );
         files.push(sym_t);
         files.push(sym_u.clone());
@@ -1747,6 +1779,38 @@ const GO_CONSTRAINT_PIN_FILES: &[(&str, &str)] = &[
         "clean/after_pkg.go",
         "package clean\n//go:build ignore\n// +build ignore\nfunc AfterPkg() {}\n",
     ),
+    (
+        "clean/not_linux.go",
+        "//go:build !linux\n\npackage clean\nfunc NotLinux() {}\n",
+    ),
+    (
+        "clean/malformed_go_build.go",
+        "//go:build ignore &\n\npackage clean\nfunc MalformedGoBuild() {}\n",
+    ),
+    (
+        "clean/trailing_tokens.go",
+        "//go:build ignore ignore\n\npackage clean\nfunc TrailingTokens() {}\n",
+    ),
+    (
+        "clean/nested_parens_3.go",
+        "//go:build (((ignore)))\n\npackage clean\nfunc NestedParens3() {}\n",
+    ),
+    (
+        "clean/two_plus_build.go",
+        "// +build linux\n// +build ignore\n\npackage clean\nfunc TwoPlusBuild() {}\n",
+    ),
+    (
+        "clean/plus_linux_then_ignore.go",
+        "// +build linux ignore\n\npackage clean\nfunc PlusLinuxThenIgnore() {}\n",
+    ),
+    (
+        "clean/paren_or_ignore_ignore.go",
+        "//go:build (ignore || ignore)\n\npackage clean\nfunc ParenOrBothIgnore() {}\n",
+    ),
+    (
+        "clean/paren_or_linux_ignore.go",
+        "//go:build (linux || ignore)\n\npackage clean\nfunc ParenOrLinuxIgnore() {}\n",
+    ),
     ("clean/clean.go", "package clean\nfunc Run() {}\n"),
     ("weird/real.go", "package weird_test\nfunc W() {}\n"),
     ("testdata/fixture.go", "package helper\nfunc F() {}\n"),
@@ -1768,6 +1832,9 @@ fn go_build_constraint_expressions_hidden_files_and_mutation_pins() {
         "clean/ignored_plus_and.go",
         "clean/_state.go",
         "clean/.dot.go",
+        "clean/nested_parens_3.go",
+        "clean/two_plus_build.go",
+        "clean/paren_or_ignore_ignore.go",
     ] {
         assert_eq!(
             res[ignored_path].metadata.get("build_ignored"),
@@ -1786,6 +1853,11 @@ fn go_build_constraint_expressions_hidden_files_and_mutation_pins() {
         "clean/plus_no_blank.go",
         "clean/bad_prefix.go",
         "clean/after_pkg.go",
+        "clean/not_linux.go",
+        "clean/malformed_go_build.go",
+        "clean/trailing_tokens.go",
+        "clean/plus_linux_then_ignore.go",
+        "clean/paren_or_linux_ignore.go",
         "clean/clean.go",
     ] {
         assert_eq!(
@@ -1795,6 +1867,36 @@ fn go_build_constraint_expressions_hidden_files_and_mutation_pins() {
             res[built_path].metadata
         );
     }
+
+    // Hidden file whose AST exceeds recursion depth still reports build_ignored = true.
+    let too_deep_body = format!(
+        "package clean\nvar x = {}1{}\n",
+        "(".repeat(4_050),
+        ")".repeat(4_050)
+    );
+    let deep_entries = vec![
+        (
+            "go.mod".to_owned(),
+            "module example.com/m\n\ngo 1.22\n".to_owned(),
+        ),
+        ("clean/_too_deep.go".to_owned(), too_deep_body.clone()),
+        ("clean/too_deep.go".to_owned(), too_deep_body),
+    ];
+    let deep_res = parse_repo_owned("go", &deep_entries, ParseOptions::ekg_v2());
+    assert_eq!(deep_res["clean/_too_deep.go"].errors.len(), 1);
+    assert_eq!(
+        deep_res["clean/_too_deep.go"].metadata.get("build_ignored"),
+        Some(&json!(true)),
+        "too-deep hidden Go file must still set build_ignored=true: {:?}",
+        deep_res["clean/_too_deep.go"].metadata
+    );
+    assert_eq!(deep_res["clean/too_deep.go"].errors.len(), 1);
+    assert_eq!(
+        deep_res["clean/too_deep.go"].metadata.get("build_ignored"),
+        Some(&json!(false)),
+        "too-deep normal Go file must keep build_ignored=false: {:?}",
+        deep_res["clean/too_deep.go"].metadata
+    );
 
     assert_eq!(
         res["weird/real.go"].metadata.get("package_name"),

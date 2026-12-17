@@ -5078,6 +5078,66 @@ nodes:
     assert!(!all_json.contains("SUPER-SECRET-TOKEN"));
 }
 
+/// #4028: a toolkit Main left out of the run (its credential was deleted)
+/// is still a known alias. An LLM node or a Toolkit node that selects it is
+/// admitted here; materialization names it and the node runs without it (an
+/// LLM node) or is refused as unavailable (a Toolkit node). An alias that
+/// names nothing at all is still refused.
+#[test]
+fn a_node_selecting_a_toolkit_main_left_out_is_admitted() {
+    let left_out = |request: &mut super::request::AgentExecutionRequest| {
+        let version = request
+            .payload
+            .application
+            .get_mut("version_details")
+            .and_then(Value::as_object_mut)
+            .expect("version details");
+        version.insert(
+            "tools".to_owned(),
+            json!([{
+                "id": 91, "type": "gitlab_org", "toolkit_name": "release_repository",
+                "settings": {}, "unavailable_reason": "toolkit.credential_unavailable"
+            }]),
+        );
+    };
+    let policy = runtime_tool_policy(&json!({}));
+    for mut request in [
+        llm_pipeline_request("release_repository", &["list_branches"], &["list_branches"]),
+        toolkit_pipeline_request("release_repository", &["list_branches"], "list_branches"),
+    ] {
+        left_out(&mut request);
+        let mut profile = PipelineExecutionProfile::validate(&request, false).expect("profile");
+        let frozen = super::super::toolkits::FrozenToolSnapshot::from_version_details(
+            request
+                .payload
+                .application
+                .get("version_details")
+                .and_then(Value::as_object)
+                .expect("version details"),
+        )
+        .expect("frozen snapshot");
+        assert_eq!(frozen.len(), 0);
+        profile
+            .validate_tool_snapshot(&frozen, &policy)
+            .expect("a left-out toolkit is a known alias");
+    }
+
+    let mut unknown =
+        llm_pipeline_request("other_repository", &["list_branches"], &["list_branches"]);
+    left_out(&mut unknown);
+    let mut profile = PipelineExecutionProfile::validate(&unknown, false).expect("profile");
+    let frozen = super::super::toolkits::FrozenToolSnapshot::from_version_details(
+        unknown
+            .payload
+            .application
+            .get("version_details")
+            .and_then(Value::as_object)
+            .expect("version details"),
+    )
+    .expect("frozen snapshot");
+    assert!(profile.validate_tool_snapshot(&frozen, &policy).is_err());
+}
+
 /// #990 review 3 — WHICH pause kinds a nested pipeline can raise.
 ///
 /// An ordinary agent that calls a saved pipeline as a tool resumes the child's
@@ -5687,4 +5747,66 @@ nodes:
             .internal_keys
             .contains(&"router_output".to_owned())
     );
+}
+
+/// #3960 case C: an MCP node on a server that refuses discovery until the
+/// user authorizes it (the toolkit selects no tool of its own) pauses on the
+/// authorization card. It was refused as a node type this deployment cannot
+/// serve, because discovery left the node's toolkit without a toolset.
+#[tokio::test]
+async fn mcp_node_on_a_server_needing_authorization_at_discovery_pauses_for_the_card() {
+    let (assembler, _captured, _connections, tool_calls) =
+        delegated_authorization_llm_assembler("unused", false, false);
+    let request = mcp_pipeline_request("release intelligence", &[], "lookup_release");
+    let invocation = assembler
+        .assemble(authorized(&request))
+        .await
+        .expect("an MCP node needing authorization is admitted");
+    let (paused, graph_interrupt) = collect_pipeline_pause_events(invocation).await;
+    let card = paused
+        .iter()
+        .find(|event| event["type"] == "mcp_authorization_required")
+        .expect("the MCP node's authorization card");
+    assert_eq!(
+        card["response_metadata"]["toolkit_name"].as_str(),
+        Some("release intelligence"),
+        "{card}"
+    );
+    assert!(graph_interrupt.is_some(), "the run pauses at the node");
+    assert_eq!(tool_calls.load(Ordering::Acquire), 0);
+}
+
+/// #3960 case C with an LLM node on the same toolkit: the guard serves the
+/// tools of both nodes, so the MCP node still pauses on the card instead of
+/// being refused because an LLM node also names the toolkit.
+#[tokio::test]
+async fn mcp_node_sharing_its_toolkit_with_an_llm_node_pauses_for_the_card() {
+    let (assembler, _captured, _connections, tool_calls) =
+        delegated_authorization_llm_assembler("unused", false, false);
+    let mut request = mcp_pipeline_request("release intelligence", &[], "lookup_release");
+    request
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(Value::as_object_mut)
+        .expect("application version fixture")
+        .insert(
+            "instructions".to_owned(),
+            json!(
+                "state:\n  records: dict\n  answer: str\n  messages: list\nentry_point: direct\nnodes:\n  - id: direct\n    type: mcp\n    toolkit_name: \"release intelligence\"\n    tool: \"lookup_release\"\n    input_mapping:\n      release: {type: fixed, value: '1.2'}\n    output: [records, messages]\n    structured_output: true\n    transition: answer\n  - id: answer\n    type: llm\n    output: [answer, messages]\n    tool_names:\n      release intelligence: [lookup_release]\n    transition: END\n"
+            ),
+        );
+    let invocation = assembler
+        .assemble(authorized(&request))
+        .await
+        .expect("an MCP node sharing its toolkit with an LLM node is admitted");
+    let (paused, graph_interrupt) = collect_pipeline_pause_events(invocation).await;
+    assert!(
+        paused
+            .iter()
+            .any(|event| event["type"] == "mcp_authorization_required"),
+        "the MCP node's authorization card"
+    );
+    assert!(graph_interrupt.is_some(), "the run pauses at the node");
+    assert_eq!(tool_calls.load(Ordering::Acquire), 0);
 }

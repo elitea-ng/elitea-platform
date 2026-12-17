@@ -130,8 +130,10 @@ pub fn ask_user(question: &str, repo_context: &str, chat_history: &str) -> Strin
         parts.push(format!("## Conversation History\n\n{chat_history}\n"));
     }
     parts.push(
-        "## Getting Started\n\nUse `search_symbols` (call multiple in parallel) to find relevant code, \
+        "## Getting Started\n\nUse `search_wiki` first when the wiki is likely to explain the answer. \
+         Use `search_symbols` (call multiple in parallel) to find relevant code, \
          then `get_relationships` for key symbols, then `get_code` for 2-4 critical symbols. \
+         Cite inline with `<wiki_page: …>` and `<code_source: …>` markers. \
          Answer directly — do not create a research report.\n"
             .to_owned(),
     );
@@ -153,7 +155,7 @@ pub fn research_user(research_type: &str, topic: &str, context: &str) -> String 
     parts.push(format!("## Research Focus\n\n{guidance}\n"));
     parts.push(
         "## Getting Started\n\n\
-         1. Search strategically using `search_codebase` (call multiple in parallel)\n\
+         1. Search the wiki with `search_wiki` and the code with `search_codebase` (call multiple in parallel)\n\
          2. Use `get_symbol_relationships` for code connections\n\
          3. Use `think` briefly after searches to reflect\n\
          4. Return the comprehensive answer directly in your final message\n"

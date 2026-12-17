@@ -7,7 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 
-import { ConfigurationTab, DeleteToolkitButton, ExportToolkitButton, IndexesTab, ToolkitsControls, type ToolkitEditorDeps, useToolkitEdit } from '@/features/toolkits';
+import { ConfigurationTab, ExportToolkitButton, IndexesTab, ToolkitsControls, type ToolkitEditorDeps, useToolkitEdit } from '@/features/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { t } from '@/shared/i18n';
@@ -22,6 +22,7 @@ import { useToolkitActionPermissions } from './lib/useToolkitHeaderActions';
 import { useConnectorRefusal } from './lib/useConnectorRefusal';
 import { useToolkitSaveControls } from './lib/useToolkitSaveControls';
 import { ToolkitSaveBar } from './ui/ToolkitSaveBar';
+import { ToolkitDeleteAction } from './ui/ToolkitDeleteAction';
 import { useConfigurationTabSlots } from './lib/configurationTabSlots';
 import { useMcpLoadTools } from './lib/useMcpLoadTools';
 import { useIsTeamProject } from './lib/usePersonalProjectId';
@@ -218,7 +219,7 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
   const isTeamProject = useIsTeamProject(projectId);
 
   const { detail, isFetching, isMissing } = useToolkitDetail(projectId, toolkitId);
-  const { canExport, canDelete } = useToolkitActionPermissions(projectId);
+  const { canExport } = useToolkitActionPermissions(projectId);
   const copyLinkMenuItems = useCopyLinkMenuItem(projectId);
   const navigate = useNavigate();
 
@@ -278,9 +279,15 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
     // A renamed or reconfigured toolkit must show in the list the user goes back to (#2144).
     void queryClient.invalidateQueries({ queryKey: getListToolkitInstancesQueryKey(projectId ?? '') }).catch(() => undefined);
   }, [queryClient, projectId]);
+  // #3953: Discard must also remount the form's views. Raw Json seeds its
+  // editor text once, on mount, so resetting `editToolDetail` alone reverted
+  // the Form view and left the discarded edit in Raw Json. Bumping the key
+  // `ToolkitForm` remounts its view under is what re-seeds it.
+  const [discardCount, setDiscardCount] = useState(0);
   const handleDiscarded = useCallback(() => {
     setEditToolDetail(toEditDetail(detail));
     setIsToolDirty(false);
+    setDiscardCount((count) => count + 1);
   }, [detail]);
   const saveControls = useToolkitSaveControls({ isDirty: isToolDirty, onSaved: handleSaved, onDiscarded: handleDiscarded });
 
@@ -327,10 +334,10 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
                 name={detail?.name}
                 disabled={!canExport}
               />
-              <DeleteToolkitButton
+              <ToolkitDeleteAction
                 toolkitId={toolkitId}
-                name={detail?.name}
-                disabled={!canDelete}
+                detail={detail}
+                isMCP={isMCP}
               />
               <ToolkitsControls
                 viewMode={ViewMode.Owner}
@@ -367,6 +374,7 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
             applicationId={undefined}
             toolkitId={toolkitId}
             toolDetailState={{ editToolDetail, onChangeToolDetail: handleChangeToolDetail, isToolDirty, originalToolDetail }}
+            updateKey={discardCount}
             isMCP={isMCP}
             projectId={projectId}
             isTeamProject={isTeamProject}
