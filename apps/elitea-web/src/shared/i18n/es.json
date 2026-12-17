@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "Salida usada",
   "widgets.contextBudget.providerHelp": "Entrada y salida informadas por el proveedor para la última llamada al modelo, incluida la entrada en caché y el razonamiento. El margen de seguridad queda excluido de la ventana disponible. La siguiente solicitud se estima por separado para la compactación automática.",
   "widgets.contextBudget.title": "Presupuesto de contexto",
+  "widgets.contextBudget.showDetails": "Mostrar detalles del contexto",
+  "widgets.contextBudget.hideDetails": "Ocultar detalles del contexto",
   "widgets.contextBudget.tokens": "{{tokens}} tokens",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Confirmar",

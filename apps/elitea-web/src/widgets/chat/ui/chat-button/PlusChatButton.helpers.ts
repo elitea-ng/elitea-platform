@@ -32,6 +32,13 @@ export interface PlusChatButtonEntitySubmenus {
    */
   readonly onOpen?: () => void;
   /**
+   * The open submenu's search text, reported as it changes (`''` submenu when
+   * none is open), so the composition root can send it to the server: the
+   * lists hold one page, and a search over that page alone misses an older
+   * entity (#4031). The items handed back are still narrowed here at once.
+   */
+  readonly onSearch?: (submenu: string, query: string) => void;
+  /**
    * "Invite Users" (issue 3708): a direct action row at the foot of the menu, offered only to a new chat in a team
    * project, before its first message. Absent: no row.
    */

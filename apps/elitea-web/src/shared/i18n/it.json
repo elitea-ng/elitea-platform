@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "Output usato",
   "widgets.contextBudget.providerHelp": "Input e output riportati dal provider per l’ultima chiamata al modello, inclusi input in cache e ragionamento. Il margine di sicurezza è escluso dalla finestra disponibile. La richiesta successiva viene stimata separatamente per la compattazione automatica.",
   "widgets.contextBudget.title": "Budget di contesto",
+  "widgets.contextBudget.showDetails": "Mostra i dettagli del contesto",
+  "widgets.contextBudget.hideDetails": "Nascondi i dettagli del contesto",
   "widgets.contextBudget.tokens": "{{tokens}} token",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Conferma",

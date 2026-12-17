@@ -87,6 +87,31 @@ describe('UserMentionList', () => {
     expect(onSelectUser).toHaveBeenCalledWith(USERS[1]);
   });
 
+  // #3931: the row Enter picks must be plainly marked, also when it is the
+  // only match left by a typed name ("#QA5-Scrib" -> one agent).
+  it('marks the row Enter picks, including a single remaining match', () => {
+    const rowsOf = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-mention-row]')];
+    const { rerender } = renderWithProviders(
+      <UserMentionList users={USERS} query="@" onSelectUser={vi.fn()} onClose={vi.fn()} title="Agents in this conversation" />,
+    );
+    let rows = rowsOf();
+    expect(rows.map((row) => row.getAttribute('data-active'))).toEqual(['true', 'false']);
+    const activeBorder = getComputedStyle(rows[0]!).borderTopColor;
+    const idleBorder = getComputedStyle(rows[1]!).borderTopColor;
+    expect(activeBorder).not.toBe(idleBorder);
+    expect(getComputedStyle(rows[0]!).backgroundColor).not.toBe(getComputedStyle(rows[1]!).backgroundColor);
+
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    rows = rowsOf();
+    expect(rows.map((row) => row.getAttribute('data-active'))).toEqual(['false', 'true']);
+
+    rerender(<UserMentionList users={USERS} query="@bob" onSelectUser={vi.fn()} onClose={vi.fn()} title="Agents in this conversation" />);
+    rows = rowsOf();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute('data-active', 'true');
+    expect(getComputedStyle(rows[0]!).borderTopColor).toBe(activeBorder);
+  });
+
   it('calls onClose on an outside click', async () => {
     const onClose = vi.fn();
     renderWithProviders(

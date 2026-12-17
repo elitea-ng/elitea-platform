@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "Użyte wyjście",
   "widgets.contextBudget.providerHelp": "Wejście i wyjście ostatniego wywołania modelu zgłoszone przez dostawcę, w tym wejście z pamięci podręcznej i rozumowanie. Margines bezpieczeństwa jest wyłączony z dostępnego okna. Następne żądanie jest szacowane osobno na potrzeby automatycznego kompaktowania.",
   "widgets.contextBudget.title": "Budżet kontekstu",
+  "widgets.contextBudget.showDetails": "Pokaż szczegóły kontekstu",
+  "widgets.contextBudget.hideDetails": "Ukryj szczegóły kontekstu",
   "widgets.contextBudget.tokens": "Tokeny: {{tokens}}",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Potwierdź",

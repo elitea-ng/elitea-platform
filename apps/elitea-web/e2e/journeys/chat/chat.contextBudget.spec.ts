@@ -82,12 +82,21 @@ async function expectUnmeasuredStatus(request: APIRequestContext, conversationId
   expect(status['runtime_context'], 'an empty conversation must not invent a runtime measurement').toBeUndefined();
 }
 
+/** #3939: the card starts compact; open its breakdown unless the reader already did (the choice is remembered). */
+async function showBudgetDetails(page: Page) {
+  const toggle = page.getByTestId('context-budget-toggle');
+  await expect(toggle).toBeVisible({ timeout: 20_000 });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
 async function openBudgetPanel(page: Page, conversationId: string, mode: BudgetMode) {
   await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
   await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
   await openParticipants(page);
   const panel = page.getByTestId('context-budget-panel');
   await expect(panel).toBeVisible({ timeout: 20_000 });
+  await showBudgetDetails(page);
   await expect(panel.getByTestId('context-budget-stat-mode')).toContainText(mode === 'full' ? 'Full' : 'Balanced');
   await expect(panel.getByTestId('context-budget-tokens')).toHaveText('Usage not yet measured');
   await expect(panel.getByTestId('context-budget-utilization')).toHaveText('—');
@@ -128,6 +137,7 @@ test('profile presets apply to new conversations while existing snapshots and un
     await page.reload();
     await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
     await openParticipants(page);
+    await showBudgetDetails(page);
     await expect(page.getByTestId('context-budget-stat-mode')).toContainText('Full');
     await openBudgetPanel(page, balancedId, 'balanced');
     expect(await readFrozenStrategy(page.request, fullId)).toEqual(fullSnapshot);

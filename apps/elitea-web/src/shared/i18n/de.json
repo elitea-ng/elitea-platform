@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "Ausgabe verbraucht",
   "widgets.contextBudget.providerHelp": "Vom Anbieter gemeldete Eingabe und Ausgabe des letzten Modellaufrufs, einschließlich zwischengespeicherter Eingabe und Reasoning. Der Sicherheitsabstand ist aus dem verfügbaren Fenster ausgenommen. Die nächste Anfrage wird für die automatische Verdichtung separat geschätzt.",
   "widgets.contextBudget.title": "Kontextbudget",
+  "widgets.contextBudget.showDetails": "Kontextdetails anzeigen",
+  "widgets.contextBudget.hideDetails": "Kontextdetails ausblenden",
   "widgets.contextBudget.tokens": "{{tokens}} Token",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Bestätigen",

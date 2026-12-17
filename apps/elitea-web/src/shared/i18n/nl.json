@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "Uitvoer gebruikt",
   "widgets.contextBudget.providerHelp": "Door de provider gemelde invoer en uitvoer van de laatste modelaanroep, inclusief gecachete invoer en redenering. De veiligheidsmarge is uitgesloten van het beschikbare venster. Het volgende verzoek wordt apart geschat voor automatische compactie.",
   "widgets.contextBudget.title": "Contextbudget",
+  "widgets.contextBudget.showDetails": "Contextdetails weergeven",
+  "widgets.contextBudget.hideDetails": "Contextdetails verbergen",
   "widgets.contextBudget.tokens": "{{tokens}} tokens",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Bevestigen",

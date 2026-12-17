@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "使用した出力",
   "widgets.contextBudget.providerHelp": "最新のモデル呼び出しについて、プロバイダーが報告した入力と出力です。キャッシュされた入力と推論を含みます。安全マージンは利用可能なウィンドウから除外されます。次のリクエストは、自動圧縮のために別途推定されます。",
   "widgets.contextBudget.title": "コンテキスト予算",
+  "widgets.contextBudget.showDetails": "コンテキストの詳細を表示",
+  "widgets.contextBudget.hideDetails": "コンテキストの詳細を非表示",
   "widgets.contextBudget.tokens": "{{tokens}} トークン",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "確認",

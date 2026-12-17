@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "已用输出",
   "widgets.contextBudget.providerHelp": "提供方报告的最近一次模型调用的输入和输出，包括缓存的输入和推理。安全边际不计入可用窗口。下一个请求会为自动压缩单独估算。",
   "widgets.contextBudget.title": "上下文预算",
+  "widgets.contextBudget.showDetails": "显示上下文详情",
+  "widgets.contextBudget.hideDetails": "隐藏上下文详情",
   "widgets.contextBudget.tokens": "{{tokens}} 个令牌",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "确认",

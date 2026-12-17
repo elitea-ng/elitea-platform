@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "פלט בשימוש",
   "widgets.contextBudget.providerHelp": "הקלט והפלט של הקריאה האחרונה למודל כפי שדווחו על ידי הספק, כולל קלט ממטמון והנמקה. שולי הביטחון אינם נכללים בחלון הזמין. הבקשה הבאה מוערכת בנפרד לצורך דחיסה אוטומטית.",
   "widgets.contextBudget.title": "תקציב הקשר",
+  "widgets.contextBudget.showDetails": "הצגת פרטי ההקשר",
+  "widgets.contextBudget.hideDetails": "הסתרת פרטי ההקשר",
   "widgets.contextBudget.tokens": "אסימונים: {{tokens}}",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "אישור",

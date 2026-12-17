@@ -2679,6 +2679,8 @@
   "widgets.contextBudget.providerOutput": "Використано на вихід",
   "widgets.contextBudget.providerHelp": "Ввід і вивід останнього виклику моделі за даними провайдера, зокрема кешований ввід та міркування. Запас міцності виключено з доступного вікна. Наступний запит оцінюється окремо для автоматичного ущільнення.",
   "widgets.contextBudget.title": "Бюджет контексту",
+  "widgets.contextBudget.showDetails": "Показати відомості про контекст",
+  "widgets.contextBudget.hideDetails": "Сховати відомості про контекст",
   "widgets.contextBudget.tokens": "Токенів: {{tokens}}",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Підтвердити",
