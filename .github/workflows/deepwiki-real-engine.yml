@@ -58,10 +58,12 @@ on:
       native_ref:
         description: >-
           The floe branch or tag the product clones (it clones a head, never
-          a commit).
+          a commit). The default is the release tag v2.1.0, which points at
+          the pinned commit below, so a dispatch with the defaults keeps
+          working when floe's main moves on.
         type: string
         required: false
-        default: main
+        default: v2.1.0
       native_commit:
         description: >-
           The commit `native_ref` must be at; the run stops before
@@ -111,9 +113,10 @@ jobs:
       # PULL, fails five attempts and fails the job. The bake below writes
       # exactly these tags (TAG=local, the bake file's default REGISTRY).
       DEEPWIKI_ENGINE_IMAGE: ${{ inputs.engine_image || 'ghcr.io/elitea-ng/elitea-deepwiki-engine-native:local' }}
-      # On `schedule` the inputs are null and the fallbacks apply; keep the
-      # commit in step with the input default above.
-      DEEPWIKI_NATIVE_REF: ${{ inputs.native_ref || 'main' }}
+      # On `schedule` the inputs are null and the fallbacks apply: the weekly
+      # run analyses floe's moving main with no pin; a dispatch defaults to
+      # the tag at the pin. Keep both in step with the input defaults above.
+      DEEPWIKI_NATIVE_REF: ${{ github.event_name == 'schedule' && 'main' || inputs.native_ref || 'v2.1.0' }}
       DEEPWIKI_NATIVE_COMMIT: ${{ github.event_name == 'schedule' && 'none' || inputs.native_commit || '89c2197fa88a910c9b8344ae3c4dd06618ed28ae' }}
     steps:
       - uses: actions/checkout@v7

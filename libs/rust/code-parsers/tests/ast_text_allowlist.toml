@@ -4541,15 +4541,6 @@ test = "annotations_are_written_as_get_type_annotation_writes_them"
 
 [[allow]]
 file = "python/extract.rs"
-fn = "fields_and_composition"
-pattern = "ends_with"
-max_hits = 1
-class = "A-ident"
-reason = "Checks constructed prefix/suffix or keyword marker in `python/extract.rs::fields_and_composition` via `ends_with` (`parent_name.ends_with(&format!('.{}'`)."
-test = "calls_of_known_classes_are_creates"
-
-[[allow]]
-file = "python/extract.rs"
 fn = "function"
 pattern = "contains"
 max_hits = 1
