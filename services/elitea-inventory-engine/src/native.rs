@@ -1012,9 +1012,13 @@ impl NativeRunner {
             return outcome.map(|_| Value::Null);
         }
         let seconds = started.elapsed().as_secs_f64();
+        let timing = Timing {
+            seconds,
+            phases: options.progress.phase_seconds(),
+        };
         Ok(json!({
             "success": true,
-            "result": report(&source.name, source.kind.name(), outcome.as_ref(), seconds, json_format(params)),
+            "result": report(&source.name, source.kind.name(), outcome.as_ref(), &timing, json_format(params)),
             "artifacts": [],
         }))
     }
@@ -1350,14 +1354,22 @@ fn mapping_reply(response: &elitea_model_client::chat::ChatResponse) -> Result<V
         })
 }
 
+/// How long a run took: in all, and per step (#3980).
+struct Timing {
+    seconds: f64,
+    /// [`ingest::progress::Progress::phase_seconds`].
+    phases: Value,
+}
+
 /// `_ingestion_report`, from the run's outcome (or its failure).
 fn report(
     name: &str,
     kind: &str,
     outcome: Result<&Outcome, &EngineError>,
-    seconds: f64,
+    timing: &Timing,
     as_json: bool,
 ) -> String {
+    let seconds = timing.seconds;
     let errors: Vec<String> = match outcome {
         Ok(outcome) => outcome.parse_errors.clone(),
         Err(error) => vec![error.message.clone()],
@@ -1384,6 +1396,8 @@ fn report(
             "failed_chunks": counts.failed_model_chunks,
             "errors": errors.iter().take(10).collect::<Vec<_>>(),
             "duration_seconds": seconds,
+            // Each step's seconds, in run order (#3980).
+            "phase_seconds": timing.phases,
         }));
     }
     let Ok(outcome) = outcome else {
@@ -1403,6 +1417,13 @@ fn report(
         outcome.entities_added,
         outcome.relations_added
     );
+    if let Some(phases) = timing.phases.as_object().filter(|p| !p.is_empty()) {
+        let steps: Vec<String> = phases
+            .iter()
+            .map(|(phase, took)| format!("{phase} {:.1}s", took.as_f64().unwrap_or(0.0)))
+            .collect();
+        output.push_str(&format!("**Steps:** {}\n", steps.join(" · ")));
+    }
     if let Some(warning) = ingest::incomplete_warning(outcome) {
         output.push_str(&format!("\n**Warning:** {warning}\n"));
     }
@@ -1695,6 +1716,32 @@ mod tests {
         assert!(mapping_reply(&prose).is_err());
     }
 
+    fn timed(seconds: f64) -> Timing {
+        Timing {
+            seconds,
+            phases: Value::Null,
+        }
+    }
+
+    // #3980: the report carries each step's seconds.
+    #[test]
+    fn reports_time_each_step() {
+        let outcome = Outcome::default();
+        let timing = Timing {
+            seconds: 9.0,
+            phases: json!({"extract": 6.0, "communities": 2.5}),
+        };
+        let text = report("repo", "github", Ok(&outcome), &timing, false);
+        assert!(
+            text.contains("**Steps:** extract 6.0s · communities 2.5s\n"),
+            "{text}"
+        );
+        let as_json: Value =
+            serde_json::from_str(&report("repo", "github", Ok(&outcome), &timing, true))
+                .unwrap_or_default();
+        assert_eq!(as_json["phase_seconds"]["communities"], json!(2.5));
+    }
+
     #[test]
     fn reports_follow_the_python_text() {
         let outcome = Outcome {
@@ -1705,20 +1752,26 @@ mod tests {
             relations_stored: 3,
             ..Outcome::default()
         };
-        let text = report("repo", "github", Ok(&outcome), 1.25, false);
+        let text = report("repo", "github", Ok(&outcome), &timed(1.25), false);
         // The counts are the stored graph's; the extraction is labelled.
         assert!(
             text.starts_with("# Ingestion Complete: repo\n\n**Source:** repo\n**Documents:** 3\n**Entities:** 7\n**Relations:** 3\n**Extracted this run:** 9 entities, 4 relations (before duplicates merged)\n"),
             "{text}"
         );
         assert!(text.contains("**Duration:** 1.2s"));
-        let failed = report("repo", "github", Err(&invalid("clone refused")), 0.0, false);
+        let failed = report(
+            "repo",
+            "github",
+            Err(&invalid("clone refused")),
+            &timed(0.0),
+            false,
+        );
         assert_eq!(
             failed,
             "Ingestion failed for repo\n\nErrors:\n- clone refused"
         );
         let as_json: Value =
-            serde_json::from_str(&report("repo", "github", Ok(&outcome), 2.0, true))
+            serde_json::from_str(&report("repo", "github", Ok(&outcome), &timed(2.0), true))
                 .unwrap_or_default();
         assert_eq!(as_json["entities_added"], json!(9));
         assert_eq!(as_json["entities_in_graph"], json!(7));
@@ -1737,13 +1790,13 @@ mod tests {
             failed_model_chunks: 3,
             ..Outcome::default()
         };
-        let text = report("repo", "github", Ok(&outcome), 1.0, false);
+        let text = report("repo", "github", Ok(&outcome), &timed(1.0), false);
         assert!(
             text.contains("**Warning:** Completed with 2 files failed: the model failed on part of them after every retry. The next run reads them again."),
             "{text}"
         );
         let as_json: Value =
-            serde_json::from_str(&report("repo", "github", Ok(&outcome), 1.0, true))
+            serde_json::from_str(&report("repo", "github", Ok(&outcome), &timed(1.0), true))
                 .unwrap_or_default();
         assert_eq!(as_json["failed_files"], json!(2));
         assert_eq!(as_json["failed_chunks"], json!(3));

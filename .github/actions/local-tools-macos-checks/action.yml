@@ -1,0 +1,50 @@
+name: Local tools checks (macOS, Seatbelt)
+description: >-
+  The body of ci-local-tools-macos.yml's job, shared by its first attempt
+  (`seatbelt`) and by the second attempt that runs only when GitHub never
+  acquired a runner for the first (`seatbelt-second-attempt`,
+  scripts/ci/runner-acquired.mjs). The toolchain assert, elitea-local-tools'
+  tests with Seatbelt required, the check that the Seatbelt tests ran, and
+  elitea-local-index's fmt, clippy and tests. The job keeps the checkout.
+runs:
+  using: composite
+  steps:
+    - name: Assert the pinned toolchain
+      shell: bash
+      working-directory: libs/rust
+      run: |
+        bash "${GITHUB_WORKSPACE}/scripts/ci/assert-rust-toolchain.sh"
+        sw_vers
+
+    # No cargo cache here (scripts/ci/cache-budget.json, measured 2026-11-20): a
+    # registry-only entry is 0.3-0.6 GiB of the 10 GB cap and saves about the
+    # time cargo takes to fetch the crates. The budget goes to target caches.
+
+    # Explicit bash runs with -o pipefail, so `cargo test | tee` fails when
+    # cargo does.
+    - name: Run the crate's tests
+      shell: bash
+      working-directory: libs/rust
+      env:
+        ELITEA_REQUIRE_SEATBELT: "1"
+      run: cargo test --locked -p elitea-local-tools --features handoff --all-targets 2>&1 | tee "$RUNNER_TEMP/local-tools-test.log"
+
+    - name: The Seatbelt tests ran
+      shell: bash
+      working-directory: libs/rust
+      run: |
+        ran=$(grep -cE '^test (workspace_write_confines|read_only_blocks|git_directories_stay|network_is_blocked|path_deny_credentials|network_on_still|checkpoint_refs_and)[a-z_]* \.\.\. ok$' "$RUNNER_TEMP/local-tools-test.log" || true)
+        echo "Seatbelt tests passed: $ran"
+        test "$ran" -eq 7
+
+    # The local workspace index the desktop host links (ADR-0029 decision 7):
+    # the shared GraphStore conformance suite over SQLite, the folder source,
+    # owner-only files. Built alone, so serde_json's `preserve_order` stays off
+    # as in the host. Moved here from ci-desktop.yml's macOS host job.
+    - name: Local index (fmt, clippy, tests)
+      shell: bash
+      working-directory: libs/rust
+      run: |
+        cargo fmt -p elitea-local-index -- --check
+        cargo clippy --locked -p elitea-local-index --all-targets -- -D warnings
+        cargo test --locked -p elitea-local-index --all-targets

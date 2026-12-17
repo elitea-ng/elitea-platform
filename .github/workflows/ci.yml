@@ -161,11 +161,15 @@ jobs:
     if: always()
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     # actions: write only to force-cancel THIS run when a newer one supersedes
-    # it (scripts/ci/ci-gate-superseded.mjs). A fork's token stays read-only;
-    # the cancel then fails and the gate stays red, never green.
+    # it (scripts/ci/ci-gate-superseded.mjs), or when GitHub never gave a job
+    # a runner (no verdict: ci-gate.mjs ends the run grey). A fork's token
+    # stays read-only; the cancel then fails and the gate stays red, never
+    # green. checks: read for the annotations that say a job was never
+    # acquired (scripts/ci/runner-acquired.mjs).
     permissions:
       contents: read
       actions: write
+      checks: read
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -197,6 +201,9 @@ jobs:
         run: node scripts/ci/ci-gate.mjs fast
         env:
           NEEDS: ${{ toJSON(needs) }}
+          # This run's jobs: a job that did not pass is judged from the API
+          # (never acquired by a runner, or a real failure: #3979).
+          GITHUB_TOKEN: ${{ github.token }}
           RUN: ${{ needs.changes.outputs.run }}
           DRAFT: ${{ github.event.pull_request.draft }}
 
@@ -337,6 +344,12 @@ jobs:
   ci-local-tools-macos:
     needs: [changes, fast-gate]
     if: ${{ !cancelled() && needs.fast-gate.result == 'success' && github.event.pull_request.draft == false && fromJSON(needs.changes.outputs.run)['ci-local-tools-macos'] }}
+    permissions:
+      contents: read
+      # `seatbelt-runner` reads this run's jobs and a check run's annotations:
+      # was the macOS job ever given a runner (scripts/ci/runner-acquired.mjs)?
+      actions: read
+      checks: read
     uses: ./.github/workflows/ci-local-tools-macos.yml
     secrets: inherit
 
@@ -393,11 +406,15 @@ jobs:
     if: always() && github.event.pull_request.draft != true
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     # actions: write only to force-cancel THIS run when a newer one supersedes
-    # it (scripts/ci/ci-gate-superseded.mjs). A fork's token stays read-only;
-    # the cancel then fails and the gate stays red, never green.
+    # it (scripts/ci/ci-gate-superseded.mjs), or when GitHub never gave a job
+    # a runner (no verdict: ci-gate.mjs ends the run grey). A fork's token
+    # stays read-only; the cancel then fails and the gate stays red, never
+    # green. checks: read for the annotations that say a job was never
+    # acquired (scripts/ci/runner-acquired.mjs).
     permissions:
       contents: read
       actions: write
+      checks: read
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -429,5 +446,8 @@ jobs:
         run: node scripts/ci/ci-gate.mjs final
         env:
           NEEDS: ${{ toJSON(needs) }}
+          # This run's jobs: a job that did not pass is judged from the API
+          # (never acquired by a runner, or a real failure: #3979).
+          GITHUB_TOKEN: ${{ github.token }}
           RUN: ${{ needs.changes.outputs.run }}
           DRAFT: ${{ github.event.pull_request.draft }}

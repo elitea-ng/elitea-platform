@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomOut": "Pomniejsz (−)",
   "shared.ui.markdown.copyHeadingLink": "Kopiuj link do tej sekcji",
   "shared.ui.markdown.linkCopied": "Skopiowano link",
-  "deepwiki.page.empty": "Ta strona jest pusta."
+  "deepwiki.page.empty": "Ta strona jest pusta.",
+  "pipelines.toolPicker.checkingAvailability": "Sprawdzanie, czy ten zestaw narzędzi może zostać uruchomiony…"
 }

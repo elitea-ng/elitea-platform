@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomOut": "축소 (−)",
   "shared.ui.markdown.copyHeadingLink": "이 섹션 링크 복사",
   "shared.ui.markdown.linkCopied": "링크를 복사했습니다",
-  "deepwiki.page.empty": "이 페이지는 비어 있습니다."
+  "deepwiki.page.empty": "이 페이지는 비어 있습니다.",
+  "pipelines.toolPicker.checkingAvailability": "이 툴킷을 실행할 수 있는지 확인하는 중…"
 }

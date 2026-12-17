@@ -5162,5 +5162,6 @@
   "shared.ui.diagramViewport.zoomOut": "缩小 (−)",
   "shared.ui.markdown.copyHeadingLink": "复制此章节的链接",
   "shared.ui.markdown.linkCopied": "已复制链接",
-  "deepwiki.page.empty": "此页面为空。"
+  "deepwiki.page.empty": "此页面为空。",
+  "pipelines.toolPicker.checkingAvailability": "正在检查此工具包能否运行…"
 }

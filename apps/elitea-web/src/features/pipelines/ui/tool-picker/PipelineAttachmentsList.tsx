@@ -11,6 +11,7 @@ import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetT
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
 import { getAttachmentKey } from '../../lib/tool-picker/attachmentDiff.helpers';
 import { collectToolReferences, groupAttachmentsByKind } from '../../lib/tool-picker/pipelineToolUsage.helpers';
+import { attachmentUnavailableReason } from '../../lib/tool-picker/pickerItems.helpers';
 import { PICKER_KINDS } from '../../lib/tool-picker/toolPicker.constants';
 import type { PickerToolEntry, PipelineYamlDocument } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
@@ -94,6 +95,7 @@ export const PipelineAttachmentsList = memo(function PipelineAttachmentsList({
             usedBy={item.usedBy}
             onSelectNode={selectNode ?? undefined}
             projectId={projectId}
+            unavailableReason={attachmentUnavailableReason(toolkitTypeSchemas, item.kind, item.tool.type)}
             onRemove={canRemove && item.usedBy.length === 0 ? onRemove : undefined}
           />
         )),

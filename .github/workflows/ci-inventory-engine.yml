@@ -37,6 +37,12 @@ on:
   schedule:
     - cron: "31 0 * * *"
   workflow_dispatch:
+    inputs:
+      profile:
+        # #3980: on demand only, never on a pull request or the schedule.
+        description: "Also time the post-extraction steps (release) on this ref and on its merge-base with main"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-inventory-engine-${{ github.ref }}
@@ -179,3 +185,66 @@ jobs:
       - name: Upload the service logs (eng-runner)
         if: failure()
         uses: ./.github/actions/native-services-logs
+
+  # #3980: the post-extraction profile (tests/post_extraction_scale.rs,
+  # ignored by default) in release, on the dispatched ref and on its
+  # merge-base with main, printed one after the other. Only a
+  # workflow_dispatch with `profile` runs it; the build is too long for every
+  # pull request. Base run: the base's engine and shared-crate sources with
+  # this ref's profile test (it calls only APIs the base already had).
+  profile:
+    name: Engine — post-extraction profile (on demand)
+    if: github.event_name == 'workflow_dispatch' && inputs.profile
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: services/elitea-inventory-engine
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          rust: "true"
+      - name: Assert the pinned toolchain
+        run: |
+          bash "${GITHUB_WORKSPACE}/scripts/ci/assert-rust-toolchain.sh"
+      - name: Free runner disk for the release build
+        if: runner.environment == 'github-hosted'
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            || echo "::warning::could not remove every preinstalled toolchain; continuing"
+          df -h / | tail -1
+      # `shell: bash` runs with pipefail: a failed or non-compiling profile
+      # fails the step, not just its `tee`.
+      - name: Profile this ref
+        shell: bash
+        run: |
+          cargo test --release --locked --test post_extraction_scale -- --ignored --nocapture \
+            | tee "${RUNNER_TEMP}/profile-head.txt"
+      # The merge-base in its own clean worktree (no file of this ref left
+      # behind), with this ref's profile test copied in.
+      - name: Profile the merge-base with main
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          base="$(git merge-base HEAD origin/main)"
+          echo "merge-base: ${base}"
+          tree="${RUNNER_TEMP}/base"
+          git worktree add --detach "${tree}" "${base}"
+          cp tests/post_extraction_scale.rs "${tree}/services/elitea-inventory-engine/tests/"
+          cd "${tree}/services/elitea-inventory-engine"
+          CARGO_TARGET_DIR="${GITHUB_WORKSPACE}/services/elitea-inventory-engine/target" \
+            cargo test --release --locked --test post_extraction_scale -- --ignored --nocapture \
+            | tee "${RUNNER_TEMP}/profile-base.txt"
+      - name: Both profiles
+        if: always()
+        shell: bash
+        run: |
+          for side in base head; do
+            echo "=== ${side} ==="
+            grep -E '^(first source|both sources|  )' "${RUNNER_TEMP}/profile-${side}.txt" || true
+          done

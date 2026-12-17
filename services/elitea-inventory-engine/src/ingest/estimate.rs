@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn the_chunks_are_the_chunker_s_and_small_files_cost_no_model_call() {
-        let long = long_text(200);
+        let long = long_text(600);
         let files = [
             file("docs/long.md", &long),
             file("docs/small.md", "# tiny\n"),
