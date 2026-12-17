@@ -17,6 +17,9 @@ test-results-desktop/
 playwright-results/
 playwright-report/
 playwright-report-desktop/
+# Copied in by scripts/deepwiki-e2e.sh from the repository (the Go host's
+# DeepWiki descriptor), for lanes whose Playwright container sees only this app.
+e2e/.generated/
 
 # A build artefact: the legacy DeepWiki reducer, sliced out of apps/deepwiki-ui
 # by scripts/deepwiki-oracle/extract-jsx-reducer.mjs. Regenerated on demand.

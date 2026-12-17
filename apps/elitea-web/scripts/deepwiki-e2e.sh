@@ -24,6 +24,15 @@ export CHAT_STREAM_PORT="${DEEPWIKI_STREAM_PORT:-8086}"
 # status, the panel never shows `running`, and the run lands its wiki. 3s
 # (~15s a run) leaves room for a reload; Stop ends those runs early anyway.
 export DEEPWIKI_FIXTURE_STEP_SECONDS="${DEEPWIKI_FIXTURE_STEP_SECONDS:-3}"
+# DWIKI-013b re-admits the provider with the Go host's own descriptor after
+# revoking it (a stub would leave the catalogue without the DeepWiki toolkit
+# types for every later journey). Playwright may run in a container that
+# mounts only apps/elitea-web, so the host, which has the repository, copies
+# the descriptor in. e2e/.generated/ is gitignored.
+WEB_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "${WEB_ROOT}/e2e/.generated"
+cp "${WEB_ROOT}/../../services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json" \
+  "${WEB_ROOT}/e2e/.generated/deepwiki-descriptor.json"
 # DWIKI-023 runs an AGENT in the E2E seed's project 90200 (the agent calls a
 # wikis_query toolkit there), and a turn resolves its model per project: with
 # no chat model row in 90200 the start is refused 422, `model_unavailable`.

@@ -110,7 +110,10 @@ func newCurrentToolkitSettingsGraphWith(
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	schemas, err := NewCurrentCompositeToolkitSchemaCatalog(builtInSchemas, prebuilt)
+	// The pre-built MCP servers first, then the provider hub's projected
+	// types (#3992), which the worker runs through the provider bridge.
+	schemas, err := NewCurrentCompositeToolkitSchemaCatalog(builtInSchemas,
+		chainedToolkitSchemaSources{prebuilt, newCurrentProviderToolkitSchemas(pool)})
 	if err != nil {
 		return nil, nil, nil, err
 	}

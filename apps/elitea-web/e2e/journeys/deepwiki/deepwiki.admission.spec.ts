@@ -50,19 +50,19 @@ const ADMISSION_SETTLE = 60_000;
  * filed. MEASURED: DWIKI-023's `wikis_query` create answered "unknown toolkit
  * type" after this test.
  *
- * Read when the test runs, never at module load: lanes that mount only
- * apps/elitea-web (visual, the E2E stack) collect this file too, and a read
- * at import would break collection of every spec there. No admin route
- * returns a registered descriptor, so the repository copy is the source.
+ * Read when the test runs, never at module load: a read at import would
+ * break collection of every spec in a lane without the file. No admin route
+ * returns a registered descriptor, so the repository copy is the source;
+ * scripts/deepwiki-e2e.sh copies it into e2e/.generated/ on the host, because
+ * Playwright may run in a container that mounts only apps/elitea-web.
  */
 function wikisDescriptor(): Record<string, unknown> {
-  const path = fileURLToPath(
-    new URL('../../../../../services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json', import.meta.url),
-  );
+  const path = fileURLToPath(new URL('../../.generated/deepwiki-descriptor.json', import.meta.url));
   if (!existsSync(path)) {
     throw new Error(
-      `DWIKI-013b needs the Go host's descriptor at ${path}: run it in the deepwiki-stack lane ` +
-        '(scripts/deepwiki-e2e.sh, ci-web-e2e-native), which has the whole repository checked out.',
+      `DWIKI-013b needs the Go host's descriptor at ${path}: scripts/deepwiki-e2e.sh copies it there ` +
+        'from services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json before Playwright starts. ' +
+        'Run the deepwiki-stack project through that script.',
     );
   }
   return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
