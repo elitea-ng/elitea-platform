@@ -105,18 +105,42 @@ export function judgeCalledWorkflow(id, jobs, annotations) {
   return { verdict: "pass", why: retried };
 }
 
-/** A GET against this repository's REST API. */
-export function githubGet(env, fetchImpl = fetch) {
+// Waits before the 2nd, 3rd and 4th try of a GET the API answered with a 5xx or
+// 429, or that failed in transit. A probe that gave up on one 502 ended PR
+// #4014's macOS host red: the job had never been given a runner, the probe
+// failed, and no second attempt started. A 4xx other than 429 is an answer, not
+// a hiccup, and is not retried.
+export const RETRY_DELAYS_MS = [2000, 5000, 10000];
+
+const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Whether an HTTP status is worth asking again: a server error or a rate limit. */
+export function retryable(status) {
+  return status >= 500 || status === 429;
+}
+
+/** A GET against this repository's REST API, retried on a 5xx, a 429 or a network error. */
+export function githubGet(env, fetchImpl = fetch, wait = sleepMs) {
   for (const key of ["GITHUB_TOKEN", "GITHUB_REPOSITORY"]) {
     if (!env[key]) throw new Error(`${key} is not set`);
   }
   const api = env.GITHUB_API_URL || "https://api.github.com";
   return async (url) => {
-    const response = await fetchImpl(`${api}/repos/${env.GITHUB_REPOSITORY}/${url}`, {
-      headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-    });
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    return response.json();
+    for (let attempt = 0; ; attempt++) {
+      let response;
+      try {
+        response = await fetchImpl(`${api}/repos/${env.GITHUB_REPOSITORY}/${url}`, {
+          headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        });
+      } catch (e) {
+        if (attempt >= RETRY_DELAYS_MS.length) throw new Error(`${url}: ${e.message}`);
+        await wait(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      if (response.ok) return response.json();
+      if (!retryable(response.status) || attempt >= RETRY_DELAYS_MS.length) throw new Error(`${url}: HTTP ${response.status}`);
+      await wait(RETRY_DELAYS_MS[attempt]);
+    }
   };
 }
 
@@ -132,11 +156,11 @@ export async function listJobs(get, path) {
   return jobs;
 }
 
-export async function probe(env, fetchImpl = fetch, log = console.log) {
+export async function probe(env, fetchImpl = fetch, log = console.log, wait = sleepMs) {
   for (const key of ["GITHUB_RUN_ID", "JOB_NAME"]) {
     if (!env[key]) throw new Error(`${key} is not set`);
   }
-  const get = githubGet(env, fetchImpl);
+  const get = githubGet(env, fetchImpl, wait);
   const attempt = env.GITHUB_RUN_ATTEMPT || "1";
   const jobs = await listJobs(get, `actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs`);
   const job = findJob(jobs, env.JOB_NAME);
@@ -154,10 +178,10 @@ export async function probe(env, fetchImpl = fetch, log = console.log) {
  * job that might never have been acquired.
  * @returns {Promise<Record<string, {verdict: string, why: string[]}>>}
  */
-export async function judgeCalledWorkflows(ids, env, fetchImpl = fetch) {
+export async function judgeCalledWorkflows(ids, env, fetchImpl = fetch, wait = sleepMs) {
   if (ids.length === 0) return {};
   if (!env.GITHUB_RUN_ID) throw new Error("GITHUB_RUN_ID is not set");
-  const get = githubGet(env, fetchImpl);
+  const get = githubGet(env, fetchImpl, wait);
   const jobs = await listJobs(get, `actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=latest`);
   const annotations = {};
   for (const job of jobs) {

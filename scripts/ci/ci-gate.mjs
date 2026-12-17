@@ -128,7 +128,7 @@ export async function main(env = process.env, log = console.log, err = console.e
   let attempts = {};
   if (ids.length && env.GITHUB_TOKEN) {
     try {
-      attempts = await judgeCalledWorkflows(ids, env, fetchImpl);
+      attempts = await judgeCalledWorkflows(ids, env, fetchImpl, wait);
     } catch (e) {
       log(`::warning::could not read this run's jobs (${e.message}); a job that did not pass fails the gate`);
     }

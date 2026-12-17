@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { loadYaml } from "./ci-compat.mjs";
-import { SECOND_SUFFIX, findJob, judgeCalledWorkflow, judgeCalledWorkflows, main, neverAcquired, probe } from "./runner-acquired.mjs";
+import { RETRY_DELAYS_MS, SECOND_SUFFIX, findJob, judgeCalledWorkflow, judgeCalledWorkflows, main, neverAcquired, probe } from "./runner-acquired.mjs";
 
 const NAME = "Host (fmt, clippy, tests) + desktop web build";
 // The shape of job 138021821938 (PR #2980, run 45264812475), as the API returned it.
@@ -63,7 +63,37 @@ test("probe reads this run attempt's jobs and the job's annotations", async () =
 
 test("probe fails loudly: a missing variable or an API error is an error, not `false`", async () => {
   await assert.rejects(probe({ ...env, JOB_NAME: "" }, fakeApi([], []), () => {}), /JOB_NAME/);
-  await assert.rejects(probe(env, async () => ({ ok: false, status: 403 }), () => {}), /HTTP 403/);
+  await assert.rejects(probe(env, async () => ({ ok: false, status: 403 }), () => {}, noWait), /HTTP 403/);
+});
+
+const noWait = async () => {};
+
+test("a 5xx, a 429 or a network error is asked again; the answer after it counts (PR #4014's probe gave up on one 502)", async () => {
+  for (const hiccup of [{ ok: false, status: 502 }, { ok: false, status: 503 }, { ok: false, status: 429 }, new Error("socket hang up")]) {
+    const seen = [];
+    const waits = [];
+    let calls = 0;
+    const api = fakeApi([notAcquiredJob], notAcquiredNotes, seen);
+    const flaky = async (url, init) => (calls++ === 0 ? (hiccup instanceof Error ? Promise.reject(hiccup) : hiccup) : api(url, init));
+    assert.equal(await probe(env, flaky, () => {}, async (ms) => waits.push(ms)), true, String(hiccup.status ?? hiccup.message));
+    assert.deepEqual(waits, [RETRY_DELAYS_MS[0]]);
+  }
+});
+
+test("a 4xx other than 429 is an answer and is not asked again", async () => {
+  let calls = 0;
+  const waits = [];
+  await assert.rejects(probe(env, async () => (calls++, { ok: false, status: 404 }), () => {}, async (ms) => waits.push(ms)), /HTTP 404/);
+  assert.equal(calls, 1);
+  assert.deepEqual(waits, []);
+});
+
+test("a GET that keeps failing gives up after the last retry, with the last status", async () => {
+  let calls = 0;
+  const waits = [];
+  await assert.rejects(probe(env, async () => (calls++, { ok: false, status: 502 }), () => {}, async (ms) => waits.push(ms)), /HTTP 502/);
+  assert.equal(calls, RETRY_DELAYS_MS.length + 1);
+  assert.deepEqual(waits, RETRY_DELAYS_MS);
 });
 
 // Run 49859250761 (PR #3928, #3979): both macOS jobs never acquired, the probe and
@@ -147,7 +177,7 @@ test("judgeCalledWorkflows reads the run's latest jobs and only the annotations 
   assert.deepEqual(seen.slice(1).map((u) => u.match(/check-runs\/(\d+)/)[1]).sort(), ["153654839185", "153654839279"]);
   assert.equal(out["ci-desktop"].verdict, "fail");
   assert.equal(out["ci-local-tools-macos"].verdict, "no-runner");
-  await assert.rejects(judgeCalledWorkflows(["ci-desktop"], env, async () => ({ ok: false, status: 502 })), /HTTP 502/);
+  await assert.rejects(judgeCalledWorkflows(["ci-desktop"], env, async () => ({ ok: false, status: 502 }), noWait), /HTTP 502/);
 });
 
 const here = path.dirname(new URL(import.meta.url).pathname);
