@@ -1278,14 +1278,34 @@ impl Build {
     /// # Errors
     ///
     /// [`StorageError::Publish`] for a build the sweep removed;
-    /// [`StorageError::Database`], e.g. for a repeated section id.
+    /// [`StorageError::Database`], e.g. for a repeated section id. On an
+    /// error nothing stays staged.
     pub async fn stage_sections(
         &mut self,
         version: &str,
         sections: &[crate::wiki::sections::WikiSection],
     ) -> Result<u64> {
-        self.heartbeat().await?;
-        crate::storage::sections::stage(&self.pool, &self.id, version, sections).await
+        let mut staged = 0;
+        for batch in sections.chunks(crate::storage::sections::STAGE_BATCH) {
+            let done = match self.heartbeat().await {
+                Ok(()) => {
+                    crate::storage::sections::stage(&self.pool, &self.id, version, batch).await
+                }
+                Err(error) => Err(error),
+            };
+            match done {
+                Ok(rows) => staged += rows,
+                Err(error) => {
+                    if let Err(cleanup) =
+                        crate::storage::sections::unstage(&self.pool, &self.id).await
+                    {
+                        tracing::warn!(%cleanup, build = %self.id, "removing the staged wiki sections failed");
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(staged)
     }
 
     /// Write the vectors of staged sections (`(section id, vector)`) to the

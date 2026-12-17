@@ -35,6 +35,7 @@ use crate::storage::search::{
 };
 use crate::storage::{Result, StorageError, WikiKey};
 use crate::wiki::sections::WikiSection;
+use serde_json::Value;
 use sqlx::Row;
 use sqlx::postgres::{PgConnection, PgPool, PgRow};
 use std::collections::{HashMap, HashSet};
@@ -87,8 +88,17 @@ pub struct SectionHit {
     pub score: f64,
 }
 
-/// Stage `sections` of `version` into `build`, in one transaction. A
-/// repeated section id is refused (a page key is listed once per run).
+/// The sections one staging statement inserts.
+pub const STAGE_BATCH: usize = 500;
+
+/// Text PostgreSQL can store: a NUL character (which a model can emit) is
+/// dropped.
+fn storable(text: &str) -> String {
+    text.replace('\0', "")
+}
+
+/// Stage one batch of `sections` (at most [`STAGE_BATCH`]) of `version`
+/// into `build`, in one statement. A repeated section id is refused.
 ///
 /// # Errors
 ///
@@ -99,31 +109,64 @@ pub(crate) async fn stage(
     version: &str,
     sections: &[WikiSection],
 ) -> Result<u64> {
-    let mut tx = pool.begin().await?;
-    let mut staged = 0;
-    for section in sections {
-        staged += sqlx::query(
-            "INSERT INTO deepwiki_build.wiki_sections (build_id, section_id, wiki_version_id, \
-                 page_key, page_title, ordinal, slug, heading, heading_path, level, markdown) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-        )
-        .bind(build)
-        .bind(section.id())
-        .bind(version)
-        .bind(&section.page_key)
-        .bind(&section.page_title)
-        .bind(section.ordinal)
-        .bind(&section.slug)
-        .bind(&section.heading)
-        .bind(&section.heading_path)
-        .bind(section.level)
-        .bind(&section.markdown)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    }
-    tx.commit().await?;
-    Ok(staged)
+    let text = |pick: fn(&WikiSection) -> &str| -> Vec<String> {
+        sections.iter().map(|s| storable(pick(s))).collect()
+    };
+    let ids: Vec<String> = sections.iter().map(|s| storable(&s.id())).collect();
+    let page_keys = text(|s| &s.page_key);
+    let titles = text(|s| &s.page_title);
+    let slugs = text(|s| &s.slug);
+    let headings = text(|s| &s.heading);
+    let markdown = text(|s| &s.markdown);
+    // A TEXT[] per row: sent as a JSON array, since an array of arrays of
+    // different lengths cannot be bound.
+    let paths: Vec<String> = sections
+        .iter()
+        .map(|s| {
+            let path: Vec<String> = s.heading_path.iter().map(|h| h.replace('\0', "")).collect();
+            Value::from(path).to_string()
+        })
+        .collect();
+    let ordinals: Vec<i32> = sections.iter().map(|s| s.ordinal).collect();
+    let levels: Vec<i16> = sections.iter().map(|s| s.level).collect();
+    Ok(sqlx::query(
+        "INSERT INTO deepwiki_build.wiki_sections (build_id, section_id, wiki_version_id, \
+             page_key, page_title, ordinal, slug, heading, heading_path, level, markdown) \
+         SELECT $1, u.section_id, $2, u.page_key, u.page_title, u.ordinal, u.slug, u.heading, \
+             ARRAY(SELECT jsonb_array_elements_text(u.path::jsonb)), u.level, u.markdown \
+         FROM UNNEST($3::text[], $4::text[], $5::text[], $6::int[], $7::text[], $8::text[], \
+             $9::text[], $10::smallint[], $11::text[]) \
+             AS u(section_id, page_key, page_title, ordinal, slug, heading, path, level, markdown)",
+    )
+    .bind(build)
+    .bind(storable(version))
+    .bind(&ids)
+    .bind(&page_keys)
+    .bind(&titles)
+    .bind(&ordinals)
+    .bind(&slugs)
+    .bind(&headings)
+    .bind(&paths)
+    .bind(&levels)
+    .bind(&markdown)
+    .execute(pool)
+    .await?
+    .rows_affected())
+}
+
+/// Remove every section `build` staged (a staging that failed part-way).
+///
+/// # Errors
+///
+/// [`StorageError::Database`].
+pub(crate) async fn unstage(pool: &PgPool, build: &str) -> Result<u64> {
+    Ok(
+        sqlx::query("DELETE FROM deepwiki_build.wiki_sections WHERE build_id = $1")
+            .bind(build)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+    )
 }
 
 /// The staged section ids of `build` among `ids`.
@@ -186,21 +229,63 @@ pub(crate) async fn delete_live(tx: &mut PgConnection, key: &WikiKey) -> Result<
     )
 }
 
+/// Words a question is full of and a section never needs to match on:
+/// the text search configuration (`deepwiki_porter`, migration 0001) has no
+/// stopword list, so the question drops them itself before its terms are
+/// OR-ed (otherwise "how does the registry work" matches every section on
+/// "how", "does" and "the").
+pub const STOPWORDS: &[&str] = &[
+    "a", "about", "above", "after", "again", "all", "also", "am", "an", "and", "any", "are", "as",
+    "at", "be", "because", "been", "before", "being", "between", "both", "but", "by", "can",
+    "could", "did", "do", "does", "doing", "done", "each", "explain", "for", "from", "get", "gets",
+    "give", "had", "has", "have", "having", "he", "her", "here", "him", "his", "how", "i", "if",
+    "in", "into", "is", "it", "its", "just", "me", "more", "most", "my", "no", "not", "of", "off",
+    "on", "once", "only", "or", "other", "our", "out", "over", "please", "same", "she", "should",
+    "show", "so", "some", "such", "tell", "than", "that", "the", "their", "them", "then", "there",
+    "these", "they", "this", "those", "through", "to", "too", "under", "until", "up", "use",
+    "used", "uses", "using", "very", "was", "we", "were", "what", "when", "where", "which",
+    "while", "who", "whom", "why", "will", "with", "work", "works", "would", "you", "your",
+];
+
+/// The words of `query` the lexical branch matches on: folded as the `fts`
+/// column folds them, without [`STOPWORDS`]. A question made of stopwords
+/// only keeps them all, so it still matches something.
+#[must_use]
+pub fn lexical_terms(query: &str) -> String {
+    let words: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let kept: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .filter(|w| !STOPWORDS.contains(w))
+        .collect();
+    if kept.is_empty() {
+        words.join(" ")
+    } else {
+        kept.join(" ")
+    }
+}
+
 /// The lexical branch: section ids, best first.
 async fn lexical(tx: &mut PgConnection, key: &WikiKey, query: &str) -> Result<Vec<String>> {
     // `plainto_tsquery` joins the lexemes with `&`; the folded text holds
-    // no `&`, so turning every `&` into `|` asks for any of them.
+    // no `&`, so turning every `&` into `|` asks for any of them. The rank
+    // is divided by 1 + log(length) (normalization 1), so a long section
+    // does not win by repeating a common term.
     Ok(sqlx::query_scalar(
         "WITH q AS (SELECT replace(plainto_tsquery('deepwiki_porter', \
              regexp_replace($3, '[^[:alnum:]]+', ' ', 'g'))::text, '&', '|')::tsquery AS q) \
          SELECT section_id FROM wiki_sections, q \
          WHERE project_id = $1 AND wiki_id = $2 AND fts @@ q.q \
-         ORDER BY ts_rank_cd(fts, q.q) DESC, section_id \
+         ORDER BY ts_rank_cd(fts, q.q, 1) DESC, section_id \
          LIMIT $4",
     )
     .bind(key.project_id())
     .bind(key.wiki_id())
-    .bind(query)
+    .bind(lexical_terms(query))
     .bind(i64::try_from(CANDIDATE_POOL).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?)
@@ -399,11 +484,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_question_drops_its_stopwords_unless_it_is_only_stopwords() {
+        assert_eq!(
+            lexical_terms("How does the Registry handle the session?"),
+            "registry handle session"
+        );
+        assert_eq!(lexical_terms("what is it"), "what is it");
+        assert_eq!(lexical_terms("C++ & the_parser"), "c parser");
+    }
+
+    #[test]
     fn the_fusion_is_the_weighted_rrf() {
         let ids = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         let fused = fuse(&ids(&["a", "b"]), &ids(&["b", "c"]), 10);
         let order: Vec<&str> = fused.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(order, ["b", "a", "c"]);
+        // b is in both lists; c, first of the heavier dense list, beats a.
+        assert_eq!(order, ["b", "c", "a"]);
         let b = DEFAULT_FTS_WEIGHT / 62.0 + DEFAULT_VEC_WEIGHT / 61.0;
         assert!((fused[0].1 - b).abs() < 1e-12);
         assert_eq!(fuse(&ids(&["a", "b"]), &[], 1).len(), 1);

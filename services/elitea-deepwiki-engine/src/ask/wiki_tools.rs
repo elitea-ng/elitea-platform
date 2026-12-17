@@ -175,23 +175,28 @@ impl<S: IndexStore> WikiTools<'_, S> {
             .await
     }
 
-    /// The page (or section) text of `read_wiki_page`. A page key with a
-    /// `#slug` reads that section, as the marker names it.
+    /// The page (or section) text of `read_wiki_page`. A page key that is
+    /// not a page but a marker body (`page_key#slug`) reads that section.
     ///
     /// # Errors
     ///
     /// A storage failure.
     pub async fn read(&self, page_key: &str, section: Option<&str>) -> Result<String, EngineError> {
         let page_key = page_key.trim();
-        let (page_key, from_key) = match page_key.split_once('#') {
-            Some((page, slug)) => (page, Some(slug)),
-            None => (page_key, None),
-        };
-        let section = section
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .or(from_key.filter(|s| !s.is_empty()));
-        let sections = self.store.page_sections(page_key).await?;
+        let section = section.map(str::trim).filter(|s| !s.is_empty());
+        // The key as given first: a page key may hold a `#` itself. Then a
+        // marker body, `page_key#slug`, split at its last `#`.
+        let mut found = (page_key, self.store.page_sections(page_key).await?, section);
+        if found.1.is_empty()
+            && let Some((page, slug)) = page_key.rsplit_once('#')
+        {
+            let sections = self.store.page_sections(page).await?;
+            if !sections.is_empty() {
+                let slug = Some(slug).filter(|s| !s.is_empty());
+                found = (page, sections, section.or(slug));
+            }
+        }
+        let (page_key, sections, section) = found;
         if sections.is_empty() {
             let pages = self.store.wiki_pages(LISTED_PAGES).await?;
             if pages.is_empty() {

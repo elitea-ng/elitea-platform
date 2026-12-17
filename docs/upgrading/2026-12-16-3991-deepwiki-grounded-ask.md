@@ -26,15 +26,18 @@ code.
 build-space table. Nothing is backfilled.
 
 **Existing wikis.** A wiki generated before this change has no section
-index. Its chat works as before (code tools only), and `search_wiki` finds
-nothing until the wiki is generated again. Only the newest generation of a
+index. Its chat works as before (code tools only): the wiki tools answer
+that the wiki has no section index, and those calls do not count against the
+ask's tool-call limit. Generate the wiki again to index it. Only the newest generation of a
 wiki is indexed. A publish replaces the sections, and deleting a wiki removes
 them.
 
 **Operators.** Nothing to configure. A generation makes one more embedding
-pass, over the sections, with the wiki's embedding model. If that pass fails,
-the sections are published without vectors and searched by keyword only, and
-the run log says so.
+pass, over the sections, with the wiki's embedding model. Indexing never
+fails a generation: if the sections cannot be stored, the wiki is published
+without them; if they cannot be embedded, they are published without vectors
+and searched by keyword only. Either case is reported in the run's `errors`
+and in its progress log.
 
 **Not changed.** No `api/v2.yaml` change and no new internal HTTP. Mobile
 has no DeepWiki screen. The desktop app wraps the web build, so it behaves

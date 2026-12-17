@@ -568,7 +568,7 @@ impl Pipeline<'_> {
         }
         context.thinking(format!("[worker] Wiki ID for folder structure: {wiki_id}"));
         let mut result = pages.composed.result;
-        self.index_sections(&result, slot, &embeddings, round)
+        self.index_sections(&mut result, slot, &embeddings, round)
             .await?;
 
         // The publish, before the result line; never for a result the
@@ -708,12 +708,20 @@ impl Pipeline<'_> {
     /// keys they are uploaded at, and their vectors (issue #3991). The
     /// sections are what `search_wiki` and `read_wiki_page` read.
     ///
-    /// A failed embedding is not fatal: the sections are published without
-    /// vectors and searched lexically, and the run says so. A failed
-    /// staging is (the publish that follows would fail the same way).
+    /// Nothing here fails the run: the pages and the graph are worth more
+    /// than the section index. A failed staging publishes no section (the
+    /// build's staged sections are removed); a failed embedding publishes
+    /// the sections without vectors (searched lexically): every section is
+    /// embedded before any vector is written, so a wiki never holds vectors
+    /// for some of its sections only. Either is reported in band in
+    /// `errors`. Only a stop ends the run.
+    ///
+    /// # Errors
+    ///
+    /// The stop line.
     async fn index_sections(
         &self,
-        result: &Map<String, Value>,
+        result: &mut Map<String, Value>,
         slot: &mut Option<Build>,
         embeddings: &EmbeddingClient,
         round: usize,
@@ -725,42 +733,71 @@ impl Pipeline<'_> {
         }
         let staged = open_build(slot)?
             .stage_sections(version.as_deref().unwrap_or_default(), &sections)
-            .await
-            .map_err(|e| storage_failure("staging the wiki sections", &e))?;
+            .await;
+        let staged = match staged {
+            Ok(staged) => staged,
+            Err(error) => {
+                tracing::error!(%error, "staging the wiki sections failed");
+                report_error(
+                    result,
+                    &format!(
+                        "The wiki's pages could not be indexed for wiki search, so questions about it read the code only: {error}"
+                    ),
+                );
+                context.thinking("Indexing the wiki sections FAILED");
+                return Ok(());
+            }
+        };
         context.thinking(format!("Indexed {staged} wiki sections"));
         if embeddings.dimension().is_none() {
             return Ok(());
         }
         let stop = context.stop_signal();
-        let mut written = 0_u64;
+        let mut pairs: Vec<(String, Vec<f32>)> = Vec::with_capacity(sections.len());
         for chunk in sections.chunks(round.max(1)) {
             context.checkpoint()?;
             let texts: Vec<String> = chunk
                 .iter()
                 .map(crate::wiki::sections::WikiSection::embedding_text)
                 .collect();
-            let vectors = match embeddings.embed_documents(&texts, &stop).await {
-                Ok(vectors) => vectors,
+            match embeddings.embed_documents(&texts, &stop).await {
+                Ok(vectors) => pairs.extend(
+                    chunk
+                        .iter()
+                        .map(crate::wiki::sections::WikiSection::id)
+                        .zip(vectors),
+                ),
                 Err(error) if error == EngineError::cancelled() => return Err(error),
                 Err(error) => {
                     tracing::warn!(%error, "embedding the wiki sections failed; they are searched lexically");
-                    context.thinking(
-                        "Embedding the wiki sections failed; wiki search is lexical for this version",
+                    report_error(
+                        result,
+                        &format!(
+                            "The wiki's sections could not be embedded, so wiki search matches words only: {error}"
+                        ),
                     );
+                    context.thinking("Embedding the wiki sections failed; wiki search is lexical for this version");
                     return Ok(());
                 }
-            };
-            let pairs: Vec<(String, Vec<f32>)> = chunk
-                .iter()
-                .map(crate::wiki::sections::WikiSection::id)
-                .zip(vectors)
-                .collect();
-            written += open_build(slot)?
-                .stage_section_vectors(embeddings.model(), &pairs)
-                .await
-                .map_err(|e| storage_failure("staging the wiki section vectors", &e))?;
+            }
         }
-        context.thinking(format!("Embedded {written} wiki sections"));
+        context.checkpoint()?;
+        match open_build(slot)?
+            .stage_section_vectors(embeddings.model(), &pairs)
+            .await
+        {
+            Ok(written) => context.thinking(format!("Embedded {written} wiki sections")),
+            Err(error) => {
+                tracing::warn!(%error, "writing the wiki section vectors failed; they are searched lexically");
+                report_error(
+                    result,
+                    &format!(
+                        "The wiki's section vectors could not be stored, so wiki search may match words only: {error}"
+                    ),
+                );
+                context.thinking("Storing the wiki section vectors failed; wiki search is lexical for this version");
+            }
+        }
         Ok(())
     }
 
@@ -819,15 +856,20 @@ impl Pipeline<'_> {
                 let message = format!(
                     "The wiki was generated but could not be published to the index database, so questions about it cannot be answered: {error}"
                 );
-                match result.get_mut("errors") {
-                    Some(Value::Array(errors)) => errors.push(json!(message)),
-                    _ => {
-                        result.insert("errors".to_owned(), json!([message]));
-                    }
-                }
+                report_error(result, &message);
                 context.thinking("Publishing the index FAILED");
                 false
             }
+        }
+    }
+}
+
+/// Add `message` to the result's in-band `errors`.
+fn report_error(result: &mut Map<String, Value>, message: &str) {
+    match result.get_mut("errors") {
+        Some(Value::Array(errors)) => errors.push(json!(message)),
+        _ => {
+            result.insert("errors".to_owned(), json!([message]));
         }
     }
 }

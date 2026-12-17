@@ -268,6 +268,95 @@ async fn the_ask_finds_wiki_sections_without_attached_pages() {
     assert!(!user.contains("overview.md"), "{user}");
 }
 
+/// A wiki generated before the section index answers the wiki tools with
+/// [`agent::NO_WIKI_INDEX`], and those calls cost no `ask` budget.
+#[tokio::test]
+async fn a_wiki_without_sections_answers_the_wiki_tools_for_free() {
+    let script = json!([
+        {"content": "", "tool_calls": [call("c1", "search_wiki", json!({"query": "notes"}))]},
+        {"content": "", "tool_calls": [call("c2", "think", json!({"reflection": "x"}))]},
+        {"content": "From the code."},
+    ]);
+    let limits = Limits {
+        ask_tool_calls: 1,
+        ..Limits::default()
+    };
+    let spec =
+        ask::ask_spec(&request(), None, "gpt-4o", false, false, limits, clock()).expect("spec");
+    let model = common::ScriptedModel::new(&script);
+    let (context, _receiver, _) = common::context();
+    ask::run_agent(
+        &spec,
+        &request(),
+        &model,
+        &common::replay_index(),
+        &Embedder::None,
+        &context,
+    )
+    .await
+    .expect("runs");
+    let bodies = model.bodies();
+    let tools: Vec<String> = bodies[2]["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().expect("text").to_owned())
+        .collect();
+    assert_eq!(tools.len(), 2);
+    assert!(tools[0].contains(agent::NO_WIKI_INDEX), "{}", tools[0]);
+    // The one budgeted call is still there for the code tools.
+    assert!(!tools[1].contains(ASK_BUDGET_SPENT), "{}", tools[1]);
+}
+
+/// A page key may hold a `#`; a marker body is split at its last `#` only
+/// when the whole key is not a page.
+#[tokio::test]
+async fn a_page_key_with_a_hash_is_read_whole_first() {
+    use elitea_deepwiki_engine::ask::wiki_tools::WikiTools;
+    let mut index = wiki_index();
+    let extra = elitea_deepwiki_engine::wiki::sections::split_page(
+        "w/wiki_pages/c#-guide.md",
+        "# C# guide\n\nText.\n\n## Setup\n\nRun it.\n",
+    );
+    index.sections.extend(extra.into_iter().map(|s| {
+        elitea_deepwiki_engine::ask::store::SectionRecord {
+            section_id: s.id(),
+            wiki_version_id: "v1".into(),
+            page_key: s.page_key,
+            page_title: s.page_title,
+            ordinal: s.ordinal,
+            slug: s.slug,
+            heading: s.heading,
+            heading_path: s.heading_path,
+            level: s.level,
+            markdown: s.markdown,
+        }
+    }));
+    let stop = StopSignal::default();
+    let tools = WikiTools {
+        store: &index,
+        embedder: &Embedder::None,
+        stop: &stop,
+    };
+    let whole = tools
+        .read("w/wiki_pages/c#-guide.md", None)
+        .await
+        .expect("read");
+    assert!(
+        whole.starts_with("## Wiki page <wiki_page: w/wiki_pages/c#-guide.md>"),
+        "{whole}"
+    );
+    let one = tools
+        .read("w/wiki_pages/c#-guide.md#setup", None)
+        .await
+        .expect("read");
+    assert!(
+        one.starts_with("## Wiki section <wiki_page: w/wiki_pages/c#-guide.md#setup>"),
+        "{one}"
+    );
+}
+
 #[tokio::test]
 async fn todos_are_normalised_and_sent_when_they_change() {
     let todos = json!([

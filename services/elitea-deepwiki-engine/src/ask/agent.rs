@@ -52,6 +52,11 @@ use crate::untrusted::{Source, wrap};
 use serde_json::{Value, json};
 use std::future::Future;
 
+/// The answer to a wiki tool when the wiki has no section index (it was
+/// generated before issue #3991): free, so it costs the `ask` budget
+/// nothing.
+pub const NO_WIKI_INDEX: &str = "This wiki has no section index (it was generated before wiki pages were indexed), so search_wiki and read_wiki_page have nothing to read. Do not call them again; answer from the code tools. Regenerating the wiki indexes its pages.";
+
 /// The answer to a call past the `ask` budget.
 pub const ASK_BUDGET_SPENT: &str =
     "Error: the tool-call budget is spent. Answer now with what you have found.";
@@ -492,6 +497,10 @@ pub async fn run<S: IndexStore, M: Model>(
     let mut vfs = Vfs::default();
     let mut todos: Vec<Value> = Vec::new();
     let mut spent = 0usize;
+    // A wiki without a section index answers the wiki tools with
+    // NO_WIKI_INDEX, which costs no budget. A failed read counts as indexed
+    // (the tool then reports its own failure).
+    let wiki_indexed = !matches!(store.wiki_pages(1).await, Ok(pages) if pages.is_empty());
     loop {
         context.checkpoint()?;
         messages = summarize(spec, model, messages, stop).await?;
@@ -588,6 +597,8 @@ pub async fn run<S: IndexStore, M: Model>(
             context.checkpoint()?;
             let text = if parallel_todos && call.name == "write_todos" {
                 PARALLEL_TODOS.to_owned()
+            } else if !wiki_indexed && super::wiki_tools::WIKI_TOOLS.contains(&call.name.as_str()) {
+                NO_WIKI_INDEX.to_owned()
             } else if spec.mode == Mode::Ask && spent >= spec.budget {
                 ASK_BUDGET_SPENT.to_owned()
             } else if spec.mode == Mode::Research && index >= MAX_CALLS_PER_STEP {
