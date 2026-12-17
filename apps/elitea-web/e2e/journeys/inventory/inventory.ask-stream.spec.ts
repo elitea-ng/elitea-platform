@@ -17,6 +17,16 @@
  * The frames are the wire shape the server writes: `provider_token`
  * `{invocation_id, seq, text}` and `provider_token_end`. The poll's copy of
  * the same fragments is the read-once `llm_chunk` events.
+ *
+ * THE STREAM IS LIVE, AND SHARED. The project event stream is one connection
+ * per tab, opened at page load by the sidebar's chat list long before a
+ * question is asked; the Ask panel joins it. A stubbed response that carried
+ * the frames from the start would hand them to that first connection, before
+ * any run exists, and they would be dropped as another run's. So the stub does
+ * what the relay does: a run's frames are PUBLISHED when its invoke is
+ * accepted, and the next connection delivers them once. A short `retry`
+ * keeps the browser reconnecting, which is how a fulfilled (ended) response
+ * stands in for a stream that stays open.
  */
 import { expect, test, type Page, type Route } from '@playwright/test';
 
@@ -35,12 +45,13 @@ function sse(event: string, data: Record<string, unknown>): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-/** The project stream's body for one run: its token frames, no end yet. */
+/** One run's token frames, as the relay publishes them; no end yet. */
 function tokenFrames(invocationId: string, fragments: readonly string[]): string {
-  // `retry` keeps the browser from replaying the same body at once when the
-  // stubbed response ends.
-  return `retry: 600000\n\n${fragments.map((text, seq) => sse('provider_token', { invocation_id: invocationId, seq, text })).join('')}`;
+  return fragments.map((text, seq) => sse('provider_token', { invocation_id: invocationId, seq, text })).join('');
 }
+
+/** How soon the browser reconnects to the stubbed (ended) stream. */
+const RECONNECT = 'retry: 200\n\n';
 
 function completed(answer: string): Record<string, unknown> {
   const data = JSON.stringify({ answer, citations: [], tool_calls: [], tokens_in: 30, tokens_out: 12, total_tokens: 42 });
@@ -55,12 +66,17 @@ interface Provider {
   readonly cancelled: string[];
 }
 
-/** Stub the provider side of each question: invoke names the next id in `ids`. */
-async function stubProvider(page: Page, ids: string[]): Promise<Provider> {
+/**
+ * Stub the provider side of each question: invoke names the next id in `ids`
+ * and hands that run's fragments to `publish`, as the relay does once the
+ * provider accepts.
+ */
+async function stubProvider(page: Page, ids: string[], publish: (id: string) => void): Promise<Provider> {
   const next = new Map<string, Record<string, unknown>>();
   const cancelled: string[] = [];
   await page.route(INVOKE, (route) => {
     const id = ids.shift() ?? 'invocation_e2e_extra';
+    publish(id);
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invocation_id: id, status: 'Started' }) });
   });
   await page.route(INVOCATION, (route: Route) => {
@@ -88,12 +104,21 @@ test.describe('Inventory ask: the answer as it is written', () => {
   test.describe.configure({ timeout: 120_000 });
 
   test('INV-012: the answer streams, the document replaces it, Stop ends it, and the poll covers a lost stream', async ({ page }) => {
-    const provider = await stubProvider(page, ['invocation_e2e_streamed', 'invocation_e2e_stopped', 'invocation_e2e_polled']);
-    let stream = tokenFrames('invocation_e2e_streamed', STREAMED);
+    const fragments: Record<string, readonly string[]> = {
+      invocation_e2e_streamed: STREAMED,
+      invocation_e2e_stopped: ['A partial '],
+    };
+    // Frames published and not yet delivered: the next connection takes them.
+    let published = '';
     let streamStatus = 200;
-    await page.route(PROJECT_STREAM, (route) =>
-      route.fulfill({ status: streamStatus, contentType: 'text/event-stream', body: streamStatus === 200 ? stream : '' }),
-    );
+    const provider = await stubProvider(page, ['invocation_e2e_streamed', 'invocation_e2e_stopped', 'invocation_e2e_polled'], (id) => {
+      published += tokenFrames(id, fragments[id] ?? []);
+    });
+    await page.route(PROJECT_STREAM, (route) => {
+      const body = streamStatus === 200 ? RECONNECT + published : '';
+      if (streamStatus === 200) published = '';
+      return route.fulfill({ status: streamStatus, contentType: 'text/event-stream', body });
+    });
 
     await openReadOnlyWorkspace(page);
     await page.getByTestId('inventory-open-ask').click();
@@ -119,7 +144,6 @@ test.describe('Inventory ask: the answer as it is written', () => {
     await expect(streaming).toHaveCount(0);
 
     // 2. Stop ends the stream and the run.
-    stream = tokenFrames('invocation_e2e_stopped', ['A partial ']);
     await ask(page, 'And payments?');
     await expect(streaming).toContainText('A partial');
     await page.getByTestId('inventory-ask-stop').click();

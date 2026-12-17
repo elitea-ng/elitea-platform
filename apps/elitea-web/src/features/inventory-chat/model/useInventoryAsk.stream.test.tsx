@@ -15,6 +15,7 @@ import { act, waitFor } from '@testing-library/react';
 
 import type { InventoryTarget } from '@/entities/inventory';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { useSharedEventSource } from '@/shared/api/sse';
 import { installTestEventSource, type TestEventSourceRegistry } from '@/shared/api/sse/testing';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { server } from '@/test/setup';
@@ -107,6 +108,34 @@ describe('useInventoryAsk: the answer as it is written', () => {
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(0);
     });
+  });
+
+  it('joins a project stream the page already holds open, and takes the frames published after the question (INV-012)', async () => {
+    servePolls();
+    // The sidebar's chat list opens the tab's one project-stream connection
+    // at page load, long before a question is asked.
+    const { result } = renderHookWithProviders(() => {
+      useSharedEventSource('/api/v2/events/prompt_lib/7', 'sidebar', { conversation_activity: () => undefined });
+      return useInventoryAsk(TARGET);
+    });
+    await waitFor(() => {
+      expect(registry.getOpen()).toHaveLength(1);
+    });
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    await waitFor(() => {
+      expect(result.current.pendingQuestion).toBe('What places orders?');
+    });
+    // Still the one connection: the Ask panel joined it.
+    expect(registry.getSources()).toHaveLength(1);
+    act(() => {
+      registry.emit('provider_token', frame(0, 'CheckoutService places orders.'));
+    });
+    await waitFor(() => {
+      expect(result.current.streamingAnswer).toBe('CheckoutService places orders.');
+    });
+    await settle(result);
   });
 
   it('without a stream, grows the answer from the poll and never shows a fragment as a step', async () => {
