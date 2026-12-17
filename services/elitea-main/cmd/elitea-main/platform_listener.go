@@ -10,6 +10,8 @@ import (
 
 	"google.golang.org/grpc"
 
+	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
+	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/artifactgrpc"
@@ -238,9 +240,24 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 		if oboValidator != nil {
 			server.WithInternalOBO(oboValidator)
 		}
+		server.WithProviderFacades(agentProviderFacades()...)
 		services = append(services, server.PlatformService(tools))
 	}
 	return services, nil
+}
+
+// agentProviderFacades are the provider facades the worker → provider bridge
+// (InternalToolService.ListProviderTools/InvokeProviderTool, #3992) routes to,
+// each with the toolkit types agents and chats run through it. The list is the
+// allowlist: a type not named here is refused. `wiki_query` (project-wide,
+// with delete_wiki) and Inventory's ingestion family `inventory` are not
+// agent-facing and stay out. The worker's capability snapshot lists the same
+// types (TestAgentProviderTypesAreTheWorkerSnapshots).
+func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
+	return []internaltoolgrpc.ProviderFacade{
+		{InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{"wikis_query"}},
+		{InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{"inventory_search"}},
+	}
 }
 
 // credentialOnlyListener is a listener whose only caller is the LLM gateway:

@@ -47,6 +47,7 @@ use super::families::index_tools::{
 };
 use super::families::jira;
 use super::families::memory::{MemoryToolName, MemoryToolsetError, build_memory_toolset};
+use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
 #[cfg(feature = "toolkit-sql")]
 use super::families::sql;
@@ -1428,6 +1429,13 @@ async fn materialize(
         let toolset = materialize_browser(name, settings, policy, artifacts)?;
         return Ok((toolset, DelegatedAuthorizationCatalog::default()));
     }
+    // The provider toolkits (#3992), through the bridge. The literal types
+    // are what the Go capability drift check reads; provider_tests pins them
+    // to PROVIDER_TOOLKIT_TYPES.
+    if reference.tool_type() == "wikis_query" || reference.tool_type() == "inventory_search" {
+        let toolset = materialize_provider(reference, name, settings, policy, artifacts).await?;
+        return Ok((toolset, DelegatedAuthorizationCatalog::default()));
+    }
     if matches!(
         reference.tool_type(),
         "aha"
@@ -1578,6 +1586,41 @@ fn materialize_browser(
     let host = artifacts.and_then(ArtifactToolAuthority::browser);
     let toolset = browser::build_browser_toolset(name, settings, policy, host)
         .map_err(|_| invalid_configuration())?;
+    Ok(Arc::new(toolset))
+}
+
+/// A provider toolkit (#3992) through the bridge the host lends. A path that
+/// lends none leaves it out as unsupported, as every runtime did before the
+/// bridge. A refusal or an unreachable bridge leaves this one toolkit out and
+/// names it; it never fails the turn.
+async fn materialize_provider(
+    reference: &FrozenToolReference<'_>,
+    name: &str,
+    settings: &serde_json::Map<String, serde_json::Value>,
+    policy: &Arc<ToolAdmissionPolicy>,
+    artifacts: Option<&ArtifactToolAuthority>,
+) -> Result<Arc<dyn Toolset>, ToolsetMaterializationError> {
+    let host = artifacts
+        .and_then(ArtifactToolAuthority::provider_tools)
+        .ok_or_else(unsupported_toolkit)?;
+    let toolkit_id = reference.tool_id().ok_or_else(invalid_configuration)?;
+    let toolset = provider::build_provider_toolset(
+        host,
+        name,
+        reference.tool_type(),
+        toolkit_id,
+        settings,
+        policy,
+    )
+    .await
+    .map_err(|failure| {
+        ToolsetMaterializationError::refused(match failure {
+            ProviderListingFailure::Refused => UnsupportedSetting::ProviderToolkitRefused,
+            ProviderListingFailure::Unavailable | ProviderListingFailure::Invalid => {
+                UnsupportedSetting::ProviderToolkitUnavailable
+            }
+        })
+    })?;
     Ok(Arc::new(toolset))
 }
 
@@ -2369,9 +2412,16 @@ mod materialize_tests {
         "../../../../../services/elitea-main/internal/runtimecomposition/current_rust_worker_toolkit_capability_snapshot.json"
     );
     /// Served types whose tools are not a fixed list: MCP is materialized on
-    /// its own path, and an `openapi` toolkit's tools are its stored spec's
-    /// operations.
-    const NO_FIXED_CATALOG: [&str; 3] = ["mcp", "mcp_config", "openapi"];
+    /// its own path, an `openapi` toolkit's tools are its stored spec's
+    /// operations, and a provider toolkit's are the platform's listing of its
+    /// provider's descriptor (#3992).
+    const NO_FIXED_CATALOG: [&str; 5] = [
+        "mcp",
+        "mcp_config",
+        "openapi",
+        "inventory_search",
+        "wikis_query",
+    ];
     const MADE_UP: &str = "made_up_tool_nobody_serves";
 
     fn served_types() -> Vec<String> {
@@ -3151,6 +3201,40 @@ mod materialize_matrix_tests {
             checked >= 40,
             "only {checked} catalogued types were checked"
         );
+    }
+
+    /// #3992: a provider toolkit on a path that lends no bridge is left out
+    /// as unsupported (as before the bridge), never a failed turn.
+    #[tokio::test]
+    async fn a_provider_toolkit_without_the_bridge_is_unsupported() {
+        use super::ToolsetMaterializationErrorCode;
+        let policy = policy();
+        for tool_type in ["wikis_query", "inventory_search"] {
+            let version = json!({"tools": [{"id": 41, "type": tool_type, "toolkit_name": "kit", "settings": {}}]});
+            let snapshot =
+                FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                    .expect("snapshot")
+                    .apply_policy(&policy);
+            let reference = snapshot.iter().next().expect("reference");
+            let authority = dispatch_authority();
+            let Err(error) = materialize(
+                reference,
+                &policy,
+                &serde_json::Map::new(),
+                Some(&authority),
+                None,
+            )
+            .await
+            else {
+                panic!("{tool_type} built without a bridge");
+            };
+            assert_eq!(
+                error.code(),
+                ToolsetMaterializationErrorCode::UnsupportedToolkit,
+                "{tool_type}"
+            );
+            assert_eq!(error.refusal_reason(), None, "{tool_type}");
+        }
     }
 
     /// The artifact authority with an Office host that also serves images:

@@ -251,3 +251,67 @@ class ReadSkillFileResponseV1(_message.Message):
     eof: bool
     truncated: bool
     def __init__(self, path: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., file_sha256: _Optional[str] = ..., content_type: _Optional[str] = ..., is_text: _Optional[bool] = ..., total_size_bytes: _Optional[int] = ..., offset_bytes: _Optional[int] = ..., content: _Optional[bytes] = ..., eof: _Optional[bool] = ..., truncated: _Optional[bool] = ...) -> None: ...
+
+class ProviderToolListRequestV1(_message.Message):
+    __slots__ = ("project_id", "toolkit_id")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOLKIT_ID_FIELD_NUMBER: _ClassVar[int]
+    project_id: int
+    toolkit_id: str
+    def __init__(self, project_id: _Optional[int] = ..., toolkit_id: _Optional[str] = ...) -> None: ...
+
+class ProviderToolV1(_message.Message):
+    __slots__ = ("name", "description", "input_schema_json")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    INPUT_SCHEMA_JSON_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    description: str
+    input_schema_json: bytes
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., input_schema_json: _Optional[bytes] = ...) -> None: ...
+
+class ProviderToolListResponseV1(_message.Message):
+    __slots__ = ("toolkit_type", "tools")
+    TOOLKIT_TYPE_FIELD_NUMBER: _ClassVar[int]
+    TOOLS_FIELD_NUMBER: _ClassVar[int]
+    toolkit_type: str
+    tools: _containers.RepeatedCompositeFieldContainer[ProviderToolV1]
+    def __init__(self, toolkit_type: _Optional[str] = ..., tools: _Optional[_Iterable[_Union[ProviderToolV1, _Mapping]]] = ...) -> None: ...
+
+class ProviderToolInvokeRequestV1(_message.Message):
+    __slots__ = ("project_id", "toolkit_id", "tool_name", "tool_params_json", "request_id")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOLKIT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOL_NAME_FIELD_NUMBER: _ClassVar[int]
+    TOOL_PARAMS_JSON_FIELD_NUMBER: _ClassVar[int]
+    REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    project_id: int
+    toolkit_id: str
+    tool_name: str
+    tool_params_json: bytes
+    request_id: str
+    def __init__(self, project_id: _Optional[int] = ..., toolkit_id: _Optional[str] = ..., tool_name: _Optional[str] = ..., tool_params_json: _Optional[bytes] = ..., request_id: _Optional[str] = ...) -> None: ...
+
+class ProviderToolResultV1(_message.Message):
+    __slots__ = ("ok", "result", "truncated", "toolkit_id", "toolkit_type", "invocation_id")
+    OK_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    TOOLKIT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOLKIT_TYPE_FIELD_NUMBER: _ClassVar[int]
+    INVOCATION_ID_FIELD_NUMBER: _ClassVar[int]
+    ok: bool
+    result: str
+    truncated: bool
+    toolkit_id: str
+    toolkit_type: str
+    invocation_id: str
+    def __init__(self, ok: _Optional[bool] = ..., result: _Optional[str] = ..., truncated: _Optional[bool] = ..., toolkit_id: _Optional[str] = ..., toolkit_type: _Optional[str] = ..., invocation_id: _Optional[str] = ...) -> None: ...
+
+class ProviderToolInvokeFrameV1(_message.Message):
+    __slots__ = ("progress", "result")
+    PROGRESS_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    progress: InternalToolProgressV1
+    result: ProviderToolResultV1
+    def __init__(self, progress: _Optional[_Union[InternalToolProgressV1, _Mapping]] = ..., result: _Optional[_Union[ProviderToolResultV1, _Mapping]] = ...) -> None: ...

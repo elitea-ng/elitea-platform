@@ -37,6 +37,7 @@ use crate::host::PlatformWriter;
 
 use super::browser::BrowserToolHost;
 use super::office_host::SharedOfficeToolHost;
+use super::provider::ProviderToolHost;
 use super::web::WebToolHost;
 
 /// The platform-write authority the artifact family acts under, shared for
@@ -53,6 +54,7 @@ pub struct ArtifactToolAuthority {
     office: Option<SharedOfficeToolHost>,
     web: Option<WebToolHost>,
     browser: Option<BrowserToolHost>,
+    provider: Option<ProviderToolHost>,
     /// FU-353 D4(a): when true (delegated/nested saved-agent or saved-pipeline
     /// paths), every artifact tool pins its bucket strictly to the toolkit's
     /// configured bucket and refuses cross-bucket `bucket_name`/`filepath`
@@ -68,6 +70,7 @@ impl ArtifactToolAuthority {
             office: None,
             web: None,
             browser: None,
+            provider: None,
             pin_configured_bucket: false,
         }
     }
@@ -115,6 +118,21 @@ impl ArtifactToolAuthority {
     #[must_use]
     pub fn browser(&self) -> Option<&BrowserToolHost> {
         self.browser.as_ref()
+    }
+
+    /// This authority with the provider bridge (#3992): the run's actor
+    /// bearer, claim token and project. Without it a provider toolkit
+    /// (`wikis_query`, `inventory_search`) is left out as unsupported.
+    #[must_use]
+    pub fn with_provider_tools(mut self, provider: ProviderToolHost) -> Self {
+        self.provider = Some(provider);
+        self
+    }
+
+    /// The provider bridge, when the host lends one.
+    #[must_use]
+    pub fn provider_tools(&self) -> Option<&ProviderToolHost> {
+        self.provider.as_ref()
     }
 
     /// This authority with the Office capability (ADR-0032): binary objects

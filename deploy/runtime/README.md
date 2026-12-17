@@ -211,7 +211,7 @@ in process, under the bearer in `authorization` metadata:
 | Service | Callers | Allowlist |
 |---|---|---|
 | `elitea.runtime.v1.ArtifactObjectService` | the worker (Office toolkits, indexing artifact sources); the DeepWiki/Inventory hosts (page and graph uploads) and engines (artifact-folder ingest) | `ELITEA_ARTIFACT_SERVICE_CLIENTS` |
-| `elitea.runtime.v1.InternalToolService` | the worker (its internal MCP toolkits: `ListTools`, `CallTool`); the Inventory engine (`InvokeToolkit`, its `investigate` source-tool calls, which replaced HTTP `test_tool`) | `ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS` |
+| `elitea.runtime.v1.InternalToolService` | the worker (its internal MCP toolkits: `ListTools`, `CallTool`; DeepWiki and Inventory agent toolkits: `ListProviderTools`, `InvokeProviderTool`); the Inventory engine (`InvokeToolkit`, its `investigate` source-tool calls, which replaced HTTP `test_tool`) | `ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS` |
 
 An empty allowlist leaves that service unregistered. The chart renders both
 lists (worker identity, `dns:elitea-subapp-callback` when a provider needs it,

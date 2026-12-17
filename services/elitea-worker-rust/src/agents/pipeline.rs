@@ -1044,11 +1044,16 @@ impl PipelineNativeAgentAssembler {
         let has_web = self.web_runtime.is_some()
             && self.model_facade.is_some()
             && super::ordinary::snapshot_carries_web_family(&toolsets);
+        // A provider toolkit's node runs through the bridge as the claim's
+        // actor (#3992).
+        let has_provider = self.model_facade.is_some()
+            && super::provider_bridge::snapshot_carries_provider_family(&toolsets);
         let context = if has_llm_nodes
             || has_application_nodes
             || calls_index_tool
             || has_office
             || has_web
+            || has_provider
         {
             let platform = self
                 .platform
@@ -1137,6 +1142,15 @@ impl PipelineNativeAgentAssembler {
         ) {
             (Some(authority), Some(web), Some(facade), Some(context)) if has_web => {
                 Some(authority.with_web(web.host(facade, context, None)))
+            }
+            (artifacts, ..) => artifacts,
+        };
+        let artifacts = match (artifacts, self.model_facade.as_ref(), context.as_ref()) {
+            (Some(authority), Some(facade), Some(context)) if has_provider => {
+                match super::provider_bridge::provider_tool_host(facade, context) {
+                    Some(host) => Some(authority.with_provider_tools(host)),
+                    None => Some(authority),
+                }
             }
             (artifacts, ..) => artifacts,
         };

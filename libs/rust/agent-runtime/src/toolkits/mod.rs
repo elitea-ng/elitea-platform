@@ -161,6 +161,8 @@ mod postman_tests;
 #[cfg(all(test, feature = "toolkit-office"))]
 mod pptx_tests;
 #[cfg(test)]
+mod provider_tests;
+#[cfg(test)]
 mod qtest_tests;
 #[cfg(test)]
 mod rally_tests;
@@ -281,6 +283,7 @@ pub use families::office_host::{
     OfficeHostError, OfficeModelRequest, OfficeObjectWritten, OfficeToolHost, SharedOfficeToolHost,
     TOOLKIT_BUDGET_REASON, TOOLKIT_BUDGET_SENTENCE, TextExtractionFailure, valid_upload_file_name,
 };
+pub use families::provider::{PROVIDER_TOOLKIT_TYPES, ProviderToolHost, is_provider_toolkit_type};
 pub use families::sharepoint::tools::{
     sharepoint_tool_names, sharepoint_tool_reads_text, sharepoint_tool_uses_office_host,
 };

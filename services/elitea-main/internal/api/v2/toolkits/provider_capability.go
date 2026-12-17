@@ -10,16 +10,18 @@ package toolkits
 // worker skipped them at run time (materialize.rs, `agent_toolkit_skipped`).
 //
 // The gate covers EVERY agent-facing provider type, not a list of names: the
-// worker has no route to any provider yet (InternalToolService.InvokeToolkit
-// runs the other way), so a third-party provider's agent toolkit is skipped
-// exactly like DeepWiki's, and is marked the same way.
+// worker reaches a provider only through the bridge
+// (InternalToolService.InvokeProviderTool, #3992), which routes the types the
+// composition root lists, so any other provider's agent toolkit is skipped by
+// the worker and marked here the same way.
 //
 // This step gives them the same verdict, from the same source: the worker
 // capability snapshot. A type the snapshot does not list is served with the
 // same unavailable shape every other unsupported type gets (`hidden`,
 // `unavailable`, `unavailable_reason`), so the clients mark it and refuse to
-// attach it. When the worker learns to run a provider type (the bridge, #3992)
-// and the snapshot lists it, the mark goes away with no change here.
+// attach it. When the worker runs a provider type through the bridge (#3992:
+// `wikis_query`, `inventory_search`) and the snapshot lists it, the mark goes
+// away with no change here.
 //
 // Application provider types (the DeepWiki and Inventory apps themselves,
 // `metadata.application: true`) are NOT gated: they are opened as apps, which

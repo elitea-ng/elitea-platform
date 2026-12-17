@@ -38,6 +38,7 @@ pub(crate) mod imagegen;
 #[cfg(feature = "toolkit-office")]
 pub(crate) mod office_common;
 pub mod office_host;
+pub mod provider;
 // Public only to the worker's composition suites (`test-support`).
 #[cfg(any(test, feature = "test-support"))]
 pub mod index_tools;
@@ -146,6 +147,12 @@ pub(crate) enum UnsupportedSetting {
     /// precise sentence for it (#3578). The toolkit is left out of the run
     /// and named, never the reason the whole turn fails.
     ToolkitSettings,
+    /// A provider toolkit (#3992) the platform refused for the run's user:
+    /// no access to the toolkit or its provider, or its type is not
+    /// available to them.
+    ProviderToolkitRefused,
+    /// A provider toolkit (#3992) whose tools the platform could not list.
+    ProviderToolkitUnavailable,
 }
 
 impl UnsupportedSetting {
@@ -213,6 +220,12 @@ impl UnsupportedSetting {
             }
             Self::ToolkitSettings => {
                 "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"
+            }
+            Self::ProviderToolkitRefused => {
+                "the platform refused this provider toolkit for this conversation's user: check that they can open the toolkit and use its provider's app in this project"
+            }
+            Self::ProviderToolkitUnavailable => {
+                "the platform could not list this provider toolkit's tools; try again, and if it persists check that the provider is enabled in this deployment"
             }
             Self::ToolkitNotGovernable => {
                 "this run is governed by the enterprise credential profile, and this toolkit has no governed credential adapter yet, so its tools were left out"

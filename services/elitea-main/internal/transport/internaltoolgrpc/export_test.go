@@ -8,3 +8,10 @@ func SetKeepaliveInterval(interval time.Duration) (restore func()) {
 	keepaliveInterval = interval
 	return func() { keepaliveInterval = previous }
 }
+
+// SetProviderPollInterval shortens the provider poll for a test and restores it.
+func SetProviderPollInterval(interval time.Duration) (restore func()) {
+	previous := providerPollInterval
+	providerPollInterval = interval
+	return func() { providerPollInterval = previous }
+}
