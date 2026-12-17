@@ -961,7 +961,13 @@ async fn a_governed_run_admits_a_wiki_toolkit_with_its_index_reads_only() {
     let materialized = governed_provider_pass(
         &version,
         "wikis_query",
-        &["ask", "deep_research", "search_wiki", "read_wiki_page", "search_code"],
+        &[
+            "ask",
+            "deep_research",
+            "search_wiki",
+            "read_wiki_page",
+            "search_code",
+        ],
     )
     .await;
     assert_eq!(materialized.toolsets.len(), 2, "jira and the wiki");
@@ -1002,7 +1008,12 @@ async fn a_governed_run_leaves_out_a_toolkit_with_no_governed_tool() {
     let materialized = governed_provider_pass(
         &version,
         "inventory_search",
-        &["investigate", "read_file", "search_code", "get_entity_content"],
+        &[
+            "investigate",
+            "read_file",
+            "search_code",
+            "get_entity_content",
+        ],
     )
     .await;
     assert_eq!(materialized.toolsets.len(), 0);
