@@ -3,6 +3,7 @@ import {
   SEEDED,
   listKeys,
   openDeepWiki,
+  treePage,
   openGenerationPanel,
   pickHeaderMenu,
   readObject,
@@ -241,13 +242,15 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   // README index, whose heading is the title derived from the analysed
   // repository, renders as markdown.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  // The list shows each page under its manifest title (version 3); the
-  // manifest entry (the engine's absolute key) is the secondary line.
-  const openLabel = readmeEntry?.title ?? '';
-  expect(openLabel, 'the README carries a title').not.toBe('');
-  const entry = page.getByRole('button', { name: new RegExp(`^${openLabel}\\b`) }).first();
-  await expect(entry).toBeVisible({ timeout: 30_000 });
+  // The page tree (issue 3984) lists the README as the Overview, with the
+  // deep-link id of its path under `wiki_pages/` — the same id whether the
+  // key is version 2's or version 3's `versions/{id}/` one. Found the way
+  // DWIKI-020 finds a page: the tree row by its page id.
+  expect(readmeEntry?.title, 'the README carries a title').toBe('Overview');
+  const entry = treePage(page, 'README');
+  await expect(entry).toHaveAccessibleName('Overview', { timeout: 30_000 });
   await entry.click();
+  await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', 'README');
   await expect(page.getByTestId('wiki-page-error')).toHaveCount(0);
   await expect(page.getByTestId('wiki-page-content')).toBeVisible({
     timeout: 30_000,
