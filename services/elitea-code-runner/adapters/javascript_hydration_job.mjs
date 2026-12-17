@@ -156,6 +156,15 @@ export async function verifyJavaScriptExecution(workspace = "/workspace") {
   }
   return record;
 }
+/**
+ * The exit of a failed hydration helper (#4004): a spent phase budget exits
+ * 124, which the code runner reports as a deadline; anything else exits 1.
+ */
+export function hydrationFailure(error) {
+  return error?.name === "TimeoutError"
+    ? { code: 124, line: '{"error":"native_hydration_deadline_exceeded"}\n' }
+    : { code: 1, line: '{"error":"native_hydration_failed"}\n' };
+}
 if (import.meta.main) {
   try {
     if (Deno.args.length) fail();
@@ -175,10 +184,9 @@ if (import.meta.main) {
       deadlineMonotonicMs: performance.now() + remainingMs,
       ownedPhase: true,
     });
-  } catch {
-    await Deno.stderr.write(
-      encoder.encode('{"error":"native_hydration_failed"}\n'),
-    );
-    Deno.exit(1);
+  } catch (error) {
+    const failure = hydrationFailure(error);
+    await Deno.stderr.write(encoder.encode(failure.line));
+    Deno.exit(failure.code);
   }
 }
