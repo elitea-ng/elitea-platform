@@ -45,9 +45,15 @@ import {
   useGraphFacets,
   type GraphFilter,
 } from '@/features/inventory-browser';
-import { InventoryAskPanel, useInventoryAsk } from '@/features/inventory-chat';
+import {
+  InventoryAskPanel,
+  InventoryAskSessions,
+  useAskSessions,
+  useInventoryAsk,
+} from '@/features/inventory-chat';
 import {
   SOURCE_TOOLKIT_TYPES,
+  sameRepositorySources,
   useIngestionRun,
   useInventorySources,
   useSaveSources,
@@ -138,14 +144,20 @@ export function InventoryWorkspace({
     void queryClient.invalidateQueries({ queryKey: inventoryToolkitToolsKey(target) });
   }, [queryClient, target]);
 
-  const sources = useInventorySources(target, { enabled: tab === 'sources' });
   const ingestion = useIngestionRun(target, invalidateGraph);
+  // A run this browser started is polled for its progress at once (issue 3924).
+  const sources = useInventorySources(target, {
+    enabled: tab === 'sources',
+    live: ingestion.runningSourceId !== null,
+  });
   const browser = useGraphBrowser(target, filter, { enabled: tab === 'graph' });
   const facets = useGraphFacets(target, { enabled: tab === 'graph' || tab === 'stats' });
   const detail = useEntityDetail(target, tab === 'graph' ? selectedId : null);
   const stats = useInventoryStats(target, { enabled: tab === 'stats' });
   const maintenance = useMaintenance(target);
   const ask = useInventoryAsk(target);
+  // Saved Ask conversations (issue 3973), listed only while the panel is open.
+  const askSessions = useAskSessions(target, ask, { enabled: askOpen });
   const saveSources = useSaveSources();
   const projectToolkits = useSourceToolkitNames(projectId);
 
@@ -177,13 +189,17 @@ export function InventoryWorkspace({
    */
   const candidates = useMemo<readonly SourceCandidate[]>(() => {
     const rows: SourceCandidate[] = [];
-    for (const [id, row] of projectToolkits.data ?? []) {
+    const toolkits = projectToolkits.data;
+    if (toolkits === undefined) return rows;
+    for (const [id, row] of toolkits) {
       if (!SOURCE_TOOLKIT_TYPES.includes(row.type.toLowerCase())) continue;
       if (configuredSourceIds.includes(id)) continue;
-      rows.push({ id, name: row.name, type: row.type });
+      // Flagged when a source already reads its repository and branch (issue 3924).
+      const sameRepositoryAs = sameRepositorySources(row, configuredSourceIds, toolkits, settings);
+      rows.push({ id, name: row.name, type: row.type, sameRepositoryAs });
     }
     return rows;
-  }, [projectToolkits.data, configuredSourceIds]);
+  }, [projectToolkits.data, configuredSourceIds, settings]);
 
   /**
    * Whether every eligible toolkit is already a source.
@@ -313,6 +329,9 @@ export function InventoryWorkspace({
           onAsk={ask.ask}
           onStop={ask.stop}
           onClear={ask.clear}
+          {...(askSessions.conversations.length > 0
+            ? { sessions: <InventoryAskSessions sessions={askSessions} /> }
+            : {})}
           // The panel resolved the cited name to an id first, so the
           // selection is an id like a list click's: neighbours and the row
           // highlight both key on it.

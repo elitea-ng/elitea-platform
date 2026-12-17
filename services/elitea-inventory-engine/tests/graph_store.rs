@@ -181,7 +181,8 @@ async fn database(name: &str) -> Option<PgPool> {
     assert_eq!(
         applied,
         [
-            "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010"
+            "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
+            "0012"
         ]
         .map(str::to_owned)
         .to_vec()
@@ -362,7 +363,8 @@ async fn migrating_twice_applies_nothing_the_second_time() {
     assert_eq!(
         ledger,
         [
-            "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010"
+            "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
+            "0012"
         ]
     );
     // 0010: the host's stop fences, in the engine's schema.
@@ -372,6 +374,16 @@ async fn migrating_twice_applies_nothing_the_second_time() {
             .await
             .expect("catalog");
     assert_eq!(fences.as_deref(), Some("inventory_graph.host_stop_fences"));
+    // 0012: the extraction checkpoints (#3907).
+    let checkpoints: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('inventory_graph.extraction_checkpoints')::text")
+            .fetch_one(&pool)
+            .await
+            .expect("catalog");
+    assert_eq!(
+        checkpoints.as_deref(),
+        Some("inventory_graph.extraction_checkpoints")
+    );
 }
 
 /// The shared `GraphStore` contract (libs/rust/inventory-core
@@ -1044,7 +1056,13 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
 
     assert_eq!(
         store::migrate(&pool).await.expect("the new chain"),
-        ["0008".to_owned(), "0009".to_owned(), "0010".to_owned()]
+        [
+            "0008".to_owned(),
+            "0009".to_owned(),
+            "0010".to_owned(),
+            "0011".to_owned(),
+            "0012".to_owned()
+        ]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
     assert!(!has_vector_extension(&pool).await, "nothing else used it");
@@ -1156,8 +1174,121 @@ async fn the_extension_stays_while_something_else_uses_it() {
         .expect("a dependent table");
     assert_eq!(
         store::migrate(&pool).await.expect("0008"),
-        ["0008".to_owned(), "0009".to_owned(), "0010".to_owned()]
+        [
+            "0008".to_owned(),
+            "0009".to_owned(),
+            "0010".to_owned(),
+            "0011".to_owned(),
+            "0012".to_owned()
+        ]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
     assert!(has_vector_extension(&pool).await, "kept for its other user");
+}
+
+/// #3924: a running source's live progress is on its status row, where any
+/// viewer reads it; its invocation is found for Stop; a finished run's
+/// progress is cleared and a late write cannot bring it back.
+#[tokio::test]
+async fn a_running_source_shows_its_live_progress_and_invocation() {
+    use elitea_inventory_engine::ingest::progress::{Phase, Progress};
+    use elitea_inventory_engine::store::sources::{self, SourceStatus};
+    use std::time::Duration;
+
+    let Some(pool) = database("live_progress").await else {
+        return;
+    };
+    let key = GraphKey::new(1, 5).expect("key");
+    let status = SourceStatus {
+        toolkit_id: "9".to_owned(),
+        toolkit_name: "repo".to_owned(),
+        toolkit_type: "github".to_owned(),
+        branch: Some("main".to_owned()),
+    };
+    let row = |document: &Value| document["sources"]["9"].clone();
+    sources::start(&pool, key, &status).await.expect("start");
+    let started = row(&sources::status_document(&pool, key).await.expect("status"));
+    assert_eq!(started["progress"], Value::Null);
+    assert!(started["heartbeat_at"].is_string(), "{started}");
+
+    // The reporter writes the run's progress on its own.
+    let progress = Progress::default().with_interval(Duration::from_millis(20));
+    progress.phase(Phase::Extract, 2);
+    progress.file_started("src/a.py");
+    let reporter = progress.report(pool.clone(), key, "9".to_owned());
+    let mut written = Value::Null;
+    for _ in 0..100 {
+        written = row(&sources::status_document(&pool, key).await.expect("status"));
+        if written["progress"]["phase"] == json!("extract") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    drop(reporter);
+    assert_eq!(written["progress"]["files_total"], json!(2), "{written}");
+    assert_eq!(written["progress"]["current_files"], json!(["src/a.py"]));
+    assert_eq!(
+        written["progress_message"],
+        json!("Extracting entities: 0/2 files")
+    );
+    assert_eq!(written["status"], json!("in_progress"));
+
+    // The host's invocation rows (migration 0009): the unfinished
+    // run_ingestion of THIS graph is the one to stop, one not yet asked to
+    // stop first.
+    sqlx::raw_sql(
+        r#"INSERT INTO inventory_graph.invocations
+               (invocation_id, toolkit_name, tool_name, status, labels, finished_at, stop_requested)
+           VALUES ('other-graph', 'inventory', 'run_ingestion', 'running', '{"project": "1", "toolkit": "6"}', NULL, false),
+                  ('finished', 'inventory', 'run_ingestion', 'stopped', '{"project": "1", "toolkit": "5"}', now(), false),
+                  ('a-read', 'inventory', 'search_graph', 'running', '{}', NULL, false),
+                  ('stopping', 'inventory', 'run_ingestion', 'running', '{"project": "1", "toolkit": "5"}', NULL, true),
+                  ('the-run', 'inventory', 'run_ingestion', 'running', '{"project": "1", "toolkit": "5"}', NULL, false);"#,
+    )
+    .execute(&pool)
+    .await
+    .expect("invocations");
+    assert_eq!(
+        sources::running_invocation(&pool, key)
+            .await
+            .expect("lookup"),
+        Some(sources::RunningInvocation {
+            invocation_id: "the-run".to_owned(),
+            stop_requested: false,
+        })
+    );
+    // Once Stop is asked for, the run is still named, as stopping, so a
+    // viewer shows "Stopping" instead of losing the run.
+    sqlx::raw_sql(
+        "UPDATE inventory_graph.invocations SET stop_requested = true WHERE invocation_id = 'the-run'",
+    )
+    .execute(&pool)
+    .await
+    .expect("stop");
+    assert!(
+        sources::running_invocation(&pool, key)
+            .await
+            .expect("lookup")
+            .is_some_and(|run| run.stop_requested),
+    );
+    assert_eq!(
+        sources::running_invocation(&pool, GraphKey::new(2, 5).expect("key"))
+            .await
+            .expect("lookup"),
+        None
+    );
+
+    // The run fails: its progress goes, and a late write is refused.
+    sources::fail(&pool, key, "9", "stopped")
+        .await
+        .expect("fail");
+    assert!(
+        !sources::progress(&pool, key, "9", "late", &json!({"phase": "commit"}))
+            .await
+            .expect("a late write")
+    );
+    let failed = row(&sources::status_document(&pool, key).await.expect("status"));
+    assert_eq!(failed["status"], json!("error"));
+    assert_eq!(failed["progress"], Value::Null);
+    assert_eq!(failed["progress_message"], Value::Null);
 }

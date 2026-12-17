@@ -30,7 +30,11 @@ const IDLE: IngestionStatus = {
   entityCount: null,
   relationCount: null,
   source: '',
+  sourceId: '',
   message: '',
+  progress: null,
+  invocationId: '',
+  stopRequested: false,
 };
 
 function source(overrides: Partial<InventorySource> = {}): InventorySource {
@@ -141,7 +145,7 @@ describe('InventorySourcesPanel', () => {
     const user = userEvent.setup();
     const props = show({ runningSourceId: '9010' });
     await user.click(screen.getByTestId('inventory-stop-ingestion'));
-    expect(props.onStop).toHaveBeenCalledTimes(1);
+    expect(props.onStop).toHaveBeenCalledWith(null);
   });
 
   it('hides the stop control when nothing is running', () => {
@@ -178,9 +182,139 @@ describe('InventorySourcesPanel', () => {
     expect(screen.getByText('An ingestion is already running for this inventory.')).toBeInTheDocument();
   });
 
+  it('shows the live progress under the running source, wherever the run was started (issue 3924)', () => {
+    show({
+      ingestion: {
+        ...IDLE,
+        running: true,
+        source: 'Checkout repo',
+        sourceId: '9010',
+        message: 'Extracting entities: 12/40 files',
+        invocationId: 'inv-1',
+        progress: {
+          phase: 'extract',
+          filesTotal: 40,
+          filesDone: 12,
+          filesFailed: 1,
+          failedFiles: 1,
+          currentFiles: ['src/a.py', 'src/b.py'],
+          calls: 30,
+          promptTokens: 9000,
+          completionTokens: 1200,
+          etaSeconds: 150,
+        },
+      },
+    });
+    const row = screen.getByTestId('inventory-source-progress');
+    expect(screen.getByTestId('inventory-source-progress-headline')).toHaveTextContent(
+      'Extracting entities · 12 of 40 files, 1 failed',
+    );
+    expect(screen.getByTestId('inventory-source-progress-details')).toHaveTextContent(
+      /9,000 tokens in, 1,200 out \(30 model calls\) · about 3 min left in this step/,
+    );
+    expect(row).toHaveTextContent('Reading src/a.py and 1 more');
+    expect(screen.getByRole('progressbar', { name: 'Ingestion progress' })).toHaveAttribute('aria-valuenow', '30');
+    expect(screen.getByTestId('inventory-source-status')).toHaveAttribute('data-status', 'ingesting');
+  });
+
+  it('keeps the run failed files on a step that does not count files (issues 3924, 3925)', () => {
+    show({
+      ingestion: {
+        ...IDLE,
+        running: true,
+        sourceId: '9010',
+        progress: {
+          phase: 'communities',
+          filesTotal: 0,
+          filesDone: 0,
+          filesFailed: 0,
+          failedFiles: 2,
+          currentFiles: [],
+          calls: 4,
+          promptTokens: 100,
+          completionTokens: 10,
+          etaSeconds: null,
+        },
+      },
+    });
+    expect(screen.getByTestId('inventory-source-progress-headline')).toHaveTextContent('Detecting communities');
+    expect(screen.getByTestId('inventory-source-progress-details')).toHaveTextContent(
+      '100 tokens in, 10 out (4 model calls) · Files failed so far: 2 (the next run reads them again)',
+    );
+  });
+
+  it('stops a run this browser did not start by the invocation the status names (issue 3924)', async () => {
+    const props = show({
+      ingestion: { ...IDLE, running: true, sourceId: '9010', invocationId: 'inv-1' },
+    });
+    await userEvent.click(screen.getByTestId('inventory-stop-ingestion'));
+    expect(props.onStop).toHaveBeenCalledWith('inv-1');
+  });
+
+  it('shows a remote run that was asked to stop as stopping, not as stoppable (issue 3924)', () => {
+    show({ ingestion: { ...IDLE, running: true, sourceId: '9010', invocationId: 'inv-1', stopRequested: true } });
+    expect(screen.queryByTestId('inventory-stop-ingestion')).not.toBeInTheDocument();
+    expect(screen.getByTestId('inventory-stopping-ingestion')).toBeDisabled();
+    expect(screen.getByTestId('inventory-stopping-ingestion')).toHaveTextContent('Stopping…');
+  });
+
+  it('offers no Stop for a run elsewhere whose invocation the status does not name', () => {
+    show({ ingestion: { ...IDLE, running: true, sourceId: '9010' } });
+    expect(screen.queryByTestId('inventory-stop-ingestion')).not.toBeInTheDocument();
+  });
+
+  it('does not call its own run busy elsewhere once the status reports it', () => {
+    show({ runningSourceId: '9010', ingestion: { ...IDLE, running: true, sourceId: '9010', source: 'Checkout repo' } });
+    expect(screen.queryByText(/already running/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('inventory-source-progress-headline')).toHaveTextContent('Starting the ingestion…');
+  });
+
   it('shows the provider own sentence for a source that failed', () => {
     show({ sources: [source({ status: 'error', errorMessage: 'branch "dev" not found' })] });
     expect(screen.getByTestId('inventory-source-error')).toHaveTextContent('branch "dev" not found');
+  });
+
+  it('offers Resume on a failed or interrupted row, and it starts an ordinary run (issue 3926)', async () => {
+    const user = userEvent.setup();
+    const props = show({
+      sources: [
+        source({ status: 'error', errorMessage: 'cancelled' }),
+        source({
+          toolkitId: '9011',
+          name: 'Docs',
+          status: 'error',
+          errorMessage: 'Interrupted: the ingestion run stopped before it finished.',
+        }),
+        source({ toolkitId: '9012', name: 'Wiki', status: 'completed' }),
+      ],
+    });
+    const rows = screen.getAllByTestId('inventory-source-row');
+    expect(within(rows[2] as HTMLElement).queryByTestId('inventory-resume-ingestion')).not.toBeInTheDocument();
+    const resume = within(rows[1] as HTMLElement).getByTestId('inventory-resume-ingestion');
+    expect(resume).toHaveTextContent('Resume');
+    await user.hover(resume);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Any files the last run finished are reused, so only the others are sent to the model.',
+    );
+    await user.click(resume);
+    // The same callback as Run ingestion: the estimate, then a normal run.
+    expect(props.onIngest).toHaveBeenCalledWith('9011');
+    expect(within(rows[0] as HTMLElement).getByTestId('inventory-resume-ingestion')).toBeEnabled();
+  });
+
+  it('offers no Resume on the running row, and disables it while another run is going', () => {
+    show({
+      sources: [source({ status: 'error' }), source({ toolkitId: '9011', name: 'Docs', status: 'error' })],
+      runningSourceId: '9010',
+    });
+    const rows = screen.getAllByTestId('inventory-source-row');
+    expect(within(rows[0] as HTMLElement).queryByTestId('inventory-resume-ingestion')).not.toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByTestId('inventory-resume-ingestion')).toBeDisabled();
+  });
+
+  it('disables Resume when no model is configured', () => {
+    show({ sources: [source({ status: 'error' })], canIngest: false });
+    expect(screen.getByTestId('inventory-resume-ingestion')).toBeDisabled();
   });
 
   it('shows a completed source message as a warning, not an error (issue 3925)', () => {
@@ -199,5 +333,20 @@ describe('InventorySourcesPanel', () => {
     );
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     expect(props.onEditScope).toHaveBeenCalledWith(source().toolkitId);
+  });
+
+  it('removes a source from the list, and not while an ingestion runs', async () => {
+    const props = show();
+    await userEvent.click(screen.getByTestId('inventory-remove-source'));
+    expect(props.onRemoveSource).toHaveBeenCalledWith(source().toolkitId);
+
+    show({ ingestion: { ...IDLE, running: true, sourceId: 'another' } });
+    expect(screen.getAllByTestId('inventory-remove-source').at(-1)).toBeDisabled();
+  });
+
+  it('shows no progress row for a run whose source the status does not name', () => {
+    show({ ingestion: { ...IDLE, running: true, source: 'Checkout repo' } });
+    expect(screen.getByText('An ingestion is already running for Checkout repo.')).toBeInTheDocument();
+    expect(screen.queryByTestId('inventory-source-progress')).not.toBeInTheDocument();
   });
 });

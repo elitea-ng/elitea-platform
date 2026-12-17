@@ -251,6 +251,12 @@ runs:
         # The builder image from the org's own mirror (mirror-buildkit.yml), by
         # digest: no anonymous Docker Hub pull per job.
         driver-opts: image=ghcr.io/elitea-ng/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+        # Every docker.io pull the builder makes (each FROM, the # syntax=
+        # frontend) goes through mirror.gcr.io, not anonymous Docker Hub
+        # (#4000).
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io"]
 
     # Belt-and-suspenders for the same class of race: `setup-buildx-action`
     # already runs `buildx inspect --bootstrap` once, but the cache-dance step

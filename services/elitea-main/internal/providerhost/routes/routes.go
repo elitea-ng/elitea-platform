@@ -19,6 +19,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/spi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhub"
 )
@@ -29,6 +30,16 @@ var ErrIncompleteTable = errors.New("incomplete provider facade route table")
 
 // Forwarder is the hop: providerhost/proxy's Forward, or a test's recorder.
 type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)
+
+// History is a facade's chat recorder, as the table applies it. An interface
+// so this package does not depend on what records a chat; its one
+// implementation is providerhost/chathistory.History, whose methods are
+// nil-safe.
+type History interface {
+	WrapInvoke(next http.HandlerFunc) http.HandlerFunc
+	Poll(inner func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)) func(
+		w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)
+}
 
 // Table describes one facade's routes.
 type Table struct {
@@ -59,6 +70,12 @@ type Table struct {
 	// DeepWiki rewrites the body (credentials, the callback grant) first.
 	// It runs behind the same guard.
 	Invoke http.HandlerFunc
+	// History, when set, records the facade's embedded chat as an ordinary
+	// conversation (providerhost/chathistory): it wraps the invoke handler —
+	// INSIDE the guard and the admission hook, so only an admitted,
+	// authorised invoke is recorded — and tees the poll. A nil
+	// *chathistory.History is a valid value and records nothing.
+	History History
 	// UserID resolves the acting user for the signed identity headers;
 	// nil means facade.UserID.
 	UserID func(*http.Request) string
@@ -102,11 +119,23 @@ func Build(t Table) (http.Handler, error) {
 			t.Forward(w, r, providerPath(r), chi.URLParam(r, "project_id"), userID(r))
 		})
 	}
-	invoke := forward(func(r *http.Request) string {
-		return spi.InvokePath(chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
-	})
+	// The plain invoke reports to a chat observer too (material.ObservedForward),
+	// so a recorded chat does not depend on the facade rewriting the tool.
+	observed := material.ObservedForward(material.Forwarder(t.Forward))
+	invoke := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observed(w, r, spi.InvokePath(chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name")),
+			chi.URLParam(r, "project_id"), userID(r))
+	}))
 	if t.Invoke != nil {
 		invoke = t.Invoke
+	}
+	pollHop := t.Poll
+	if t.History != nil {
+		invoke = t.History.WrapInvoke(invoke.ServeHTTP)
+		if pollHop == nil {
+			pollHop = t.Forward
+		}
+		pollHop = t.History.Poll(pollHop)
 	}
 	if t.Admission != nil {
 		invoke = admitted(t.Admission, invoke)
@@ -116,9 +145,9 @@ func Build(t Table) (http.Handler, error) {
 		guard(t.ReadPermission)(forward(func(*http.Request) string { return spi.SlotsPath })))
 	router.Method(http.MethodPost, t.InvokePath, guard(t.InvokePermission)(invoke))
 	poll := forward(invocationPath)
-	if t.Poll != nil {
+	if pollHop != nil {
 		poll = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Poll(w, r, invocationPath(r), chi.URLParam(r, "project_id"), userID(r))
+			pollHop(w, r, invocationPath(r), chi.URLParam(r, "project_id"), userID(r))
 		})
 	}
 	router.Method(http.MethodGet, t.InvocationPath, guard(t.ReadPermission)(poll))

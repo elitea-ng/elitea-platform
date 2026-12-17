@@ -92,7 +92,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/wikichat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
@@ -105,6 +105,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -2104,6 +2105,23 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("read provider admission posture: %w", err)
 	}
 
+	// The transcript store the provider chats share — the DeepWiki drawer
+	// and the Inventory Ask panel (issue 3973), each an ordinary hidden
+	// conversation. A deployment that cannot build it still mounts both: the
+	// chat works exactly as it did before history existed, and the session
+	// lists simply come back empty. Recording is a feature of the chat, not
+	// a precondition for it.
+	//
+	// Through a nil INTERFACE, never a typed nil: chathistory.New decides on
+	// `store == nil`, and a typed nil would pass that check and then call
+	// methods on a nil pointer.
+	var providerChatStore providerchat.Store
+	if providerChatRepo, historyErr := dbrepos.NewProviderChatRepo(pool); historyErr != nil {
+		logger.Warn("provider chats mount without server-side history", "error", historyErr)
+	} else {
+		providerChatStore = providerChatRepo
+	}
+
 	var inventoryRoute *v2inventory.Route
 	inventoryConfig, err := facade.ConfigFromEnv(v2inventory.EnvNames, os.LookupEnv)
 	if err != nil {
@@ -2178,6 +2196,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			apiGroupAuth,
 			legacyrbac.NewPostgresResolver(pool),
 			inventorySources,
+			// The Ask panel's saved conversations (issue 3973).
+			chathistory.New(v2inventory.ChatHistory, providerChatStore, logger),
 			logger,
 			providerproxy.WithHop(inventoryHop),
 		)
@@ -2284,24 +2304,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			deepwikiToolkitReader = deepwikiToolkits
 		}
 
-		// The wiki chat's transcript store. A deployment that cannot build it
-		// still mounts DeepWiki: the chat works exactly as it did before the
-		// history existed, and the drawer's listing simply comes back empty.
-		// Recording is a feature of the chat, not a precondition for it.
-		deepwikiHistoryRepo, historyErr := dbrepos.NewDeepWikiHistoryRepo(pool)
-		if historyErr != nil {
-			logger.Warn("DeepWiki mounts without server-side chat history",
-				"error", historyErr)
-		}
-		// Through a nil INTERFACE, never a typed nil — the same rule the
-		// toolkit reader above follows, and for the same reason: NewHistory
-		// decides on `store == nil`, and a typed nil would pass that check
-		// and then call methods on a nil pointer.
-		var deepwikiHistoryStore wikichat.Store
-		if deepwikiHistoryRepo != nil {
-			deepwikiHistoryStore = deepwikiHistoryRepo
-		}
-
 		deepwikiRoute, err = v2deepwiki.NewRoute(
 			deepwikiConfig,
 			// The API group's credential set, in either authentication mode.
@@ -2312,7 +2314,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			deepwikiMinter,
 			slog.Default(),
 			v2deepwiki.WithHistory(
-				v2deepwiki.NewHistory(deepwikiHistoryStore, slog.Default())),
+				v2deepwiki.NewHistory(providerChatStore, slog.Default())),
 			v2deepwiki.WithHop(deepwikiHop),
 		)
 		if err != nil {

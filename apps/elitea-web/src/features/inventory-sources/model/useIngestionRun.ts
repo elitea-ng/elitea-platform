@@ -15,6 +15,12 @@
  *    a run that is reading the wrong branch of a large repository, and the
  *    facade answers the next poll with `Stopped`.
  *
+ * A RUN THIS BROWSER DID NOT START can be stopped too (issue 3924): after a
+ * reload, or by a second user, the ingestion status names the running run's
+ * invocation, and `stopRunning` cancels it by that id. It does not POLL that
+ * invocation: its progress lines belong to whoever started it (a poll takes
+ * them), and every viewer reads the progress from the status instead.
+ *
  * WHAT IT DOES NOT DO IS POLL AFTERWARDS. When the run settles, the caller is
  * told once, and the caller invalidates the reads. Refetching from in here
  * would make this hook own the freshness of screens it cannot see.
@@ -70,6 +76,8 @@ export interface IngestionRun {
    */
   readonly start: (sourceToolkitId: string, fullRebuild: boolean, confirmed?: boolean) => void;
   readonly stop: () => void;
+  /** Stops a run this browser did not start, by the invocation the status names. */
+  readonly stopRunning: (invocationId: string) => void;
 }
 
 function progressText(message: unknown): string {
@@ -162,6 +170,14 @@ export function useIngestionRun(
     void inventoryInvocations.cancel(target, INVENTORY_FAMILY, toolRef.current, id);
   }, [target]);
 
+  const stopRunning = useCallback(
+    (id: string) => {
+      if (id === '') return;
+      void inventoryInvocations.cancel(target, INVENTORY_FAMILY, toolRef.current, id);
+    },
+    [target],
+  );
+
   const handlePoll = useCallback(
     (poll: InvocationPoll | undefined) => {
       const lines = drainEventMessages(poll).map(progressText).filter((line) => line !== '');
@@ -205,5 +221,5 @@ export function useIngestionRun(
     intervalMs: INGESTION_POLL_INTERVAL_MS,
   });
 
-  return { runningSourceId, steps, error, summary, artifacts, start, stop };
+  return { runningSourceId, steps, error, summary, artifacts, start, stop, stopRunning };
 }
