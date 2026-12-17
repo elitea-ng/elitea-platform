@@ -176,6 +176,10 @@ func (s closedEventSource) Raw(_ context.Context, channel string) (<-chan natsbu
 	select {
 	case s.asked <- channel:
 	default:
+		// Never drop one silently: a dropped channel reads as "the stream
+		// did not subscribe" (#3975, where a fifth family overflowed a
+		// buffer of four).
+		panic(fmt.Sprintf("closedEventSource: more than %d channels asked; raise its buffer", cap(s.asked)))
 	}
 	events := make(chan natsbus.Event)
 	close(events)
@@ -198,7 +202,8 @@ func newProjectSurfaceRouter(resolver fakePermissionResolver, source closedEvent
 }
 
 func newEventSource() closedEventSource {
-	return closedEventSource{asked: make(chan string, 4)}
+	// Room for every family the stream can subscribe to, with headroom.
+	return closedEventSource{asked: make(chan string, 32)}
 }
 
 // entitledForProjectSevenOnTheseSurfaces holds every permission these groups
