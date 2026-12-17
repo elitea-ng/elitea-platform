@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 pub use elitea_engine_core::stream::{Context, Line, StopSignal};
 
 /// The tools the sidecar serves. The Go host serves everything else itself.
-pub const ENGINE_TOOLS: [&str; 9] = [
+pub const ENGINE_TOOLS: [&str; 10] = [
     "generate_wiki",
     "ask",
     "deep_research",
