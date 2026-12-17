@@ -15,7 +15,7 @@ import type { SvgIconComponent } from '../svg-icon.types';
  * glyphs the toolkit-type catalogue needs (`GithubIcon`/`GitlabIcon`/
  * `ConfluenceIcon`) — the baseline keeps those as inline JSX under
  * `src/components/Icons/` rather than as files under `src/assets/`, which is
- * why the asset sweep missed them. 197 in total. Per-icon hand-written tests would be
+ * why the asset sweep missed them. 197 at first; the count test below lists every icon added since. Per-icon hand-written tests would be
  * pure boilerplate, so this file auto-discovers every sibling icon module via
  * `import.meta.glob` and asserts, for each one:
  *  - it renders an <svg> element (the vite-plugin-svgr transform produced a
