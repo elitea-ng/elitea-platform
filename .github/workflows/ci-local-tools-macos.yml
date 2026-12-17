@@ -8,7 +8,8 @@ name: CI — local tools on macOS (Seatbelt)
 # kernel: a write outside the workspace, a write into .git/hooks, and a
 # loopback connection must all be blocked.
 #
-# Cheap on purpose: one job, path-filtered to the crate and what it builds
+# Cheap on purpose: one job (and one second attempt only when GitHub never
+# gave the first a runner), path-filtered to the crate and what it builds
 # on, the default feature set plus `handoff` (no xberg), and no cargo cache (a
 # registry-only entry is not worth its share of the cap). ELITEA_REQUIRE_SEATBELT=1 turns the
 # tests' "sandbox-exec missing → skip" into a failure, and the last step
@@ -47,41 +48,57 @@ jobs:
     name: Local tools — tests on macOS, Seatbelt enforced
     runs-on: macos-latest
     timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: libs/rust
-        # Explicit bash runs with -o pipefail, so `cargo test | tee` fails
-        # when cargo does.
-        shell: bash
     steps:
       - uses: actions/checkout@v7
+      # The steps: one definition for both attempts.
+      - uses: ./.github/actions/local-tools-macos-checks
 
-      - name: Assert the pinned toolchain
-        run: |
-          bash "${GITHUB_WORKSPACE}/scripts/ci/assert-rust-toolchain.sh"
-          sw_vers
-
-      # No cargo cache here (scripts/ci/cache-budget.json, measured 2026-11-20): a
-      # registry-only entry is 0.3-0.6 GiB of the 10 GB cap and saves about the
-      # time cargo takes to fetch the crates. The budget goes to target caches.
-
-      - name: Run the crate's tests
+  # A macOS job GitHub never gives a runner gets ONE second attempt, as
+  # ci-desktop.yml's host (docs/contributing/ci.md, "A job GitHub never
+  # acquired"; scripts/ci/runner-acquired.mjs). The `if` asks only "did it not
+  # pass?": a never-acquired job's result reads `abandoned`, not `cancelled`
+  # (#3979), and the probe decides why. A job that ran and failed, timed out,
+  # or was cancelled by a newer push gets no second attempt.
+  seatbelt-runner:
+    name: Was the macOS local tools job ever given a runner?
+    needs: [seatbelt]
+    if: ${{ always() && needs.seatbelt.result != 'success' && needs.seatbelt.result != 'skipped' }}
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # This run's jobs, and the annotations of the job's check run.
+      actions: read
+      checks: read
+    outputs:
+      not-acquired: ${{ steps.probe.outputs.not-acquired }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The local action below must be in the checkout too.
+          sparse-checkout: |
+            scripts/ci
+            .github/actions/eng-runner-env
+          persist-credentials: false
+      # eng-runner: caches and TMPDIR on the work volume, and node (none in its
+      # image). Does nothing on a hosted runner.
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+      - id: probe
+        run: node scripts/ci/runner-acquired.mjs probe
         env:
-          ELITEA_REQUIRE_SEATBELT: "1"
-        run: cargo test --locked -p elitea-local-tools --features handoff --all-targets 2>&1 | tee "$RUNNER_TEMP/local-tools-test.log"
+          GITHUB_TOKEN: ${{ github.token }}
+          # The first attempt's name; in a called workflow the API prefixes it with the caller's job.
+          JOB_NAME: Local tools — tests on macOS, Seatbelt enforced
 
-      - name: The Seatbelt tests ran
-        run: |
-          ran=$(grep -cE '^test (workspace_write_confines|read_only_blocks|git_directories_stay|network_is_blocked|path_deny_credentials|network_on_still|checkpoint_refs_and)[a-z_]* \.\.\. ok$' "$RUNNER_TEMP/local-tools-test.log" || true)
-          echo "Seatbelt tests passed: $ran"
-          test "$ran" -eq 7
-
-      # The local workspace index the desktop host links (ADR-0029 decision 7):
-      # the shared GraphStore conformance suite over SQLite, the folder source,
-      # owner-only files. Built alone, so serde_json's `preserve_order` stays off
-      # as in the host. Moved here from ci-desktop.yml's macOS host job.
-      - name: Local index (fmt, clippy, tests)
-        run: |
-          cargo fmt -p elitea-local-index -- --check
-          cargo clippy --locked -p elitea-local-index --all-targets -- -D warnings
-          cargo test --locked -p elitea-local-index --all-targets
+  # The second and last attempt, only when the first was never acquired.
+  seatbelt-second-attempt:
+    name: Local tools — tests on macOS, Seatbelt enforced — second attempt (the first got no runner)
+    needs: [seatbelt-runner]
+    if: ${{ always() && needs.seatbelt-runner.outputs.not-acquired == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/local-tools-macos-checks

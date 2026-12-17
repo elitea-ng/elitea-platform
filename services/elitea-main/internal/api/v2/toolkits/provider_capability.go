@@ -82,7 +82,7 @@ func (h *Handler) supportsProviderToolkitType(toolkitType string) (bool, string)
 // providerToolkitUnavailableReason is the sentence the clients show verbatim
 // beside the marked toolkit.
 func providerToolkitUnavailableReason(providerName string) string {
-	return "Agents and chats cannot use this toolkit yet: this deployment's agent worker " +
+	return "Agents, chats and pipelines can't use this toolkit yet: this deployment's agent worker " +
 		"does not run toolkits from the " + providerName + " provider. " +
 		"The provider's own app is not affected."
 }

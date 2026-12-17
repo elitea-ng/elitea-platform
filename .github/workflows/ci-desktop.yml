@@ -24,21 +24,14 @@ name: CI — Desktop client
 # web-only changes.
 #
 # A macOS job GitHub never gives a runner gets ONE second attempt
-# (`host-runner`, `desktop-second-attempt`), and `verdict` is what ci-gate
-# reads (docs/contributing/ci.md, "A job GitHub never acquired").
+# (`host-runner`, `desktop-second-attempt`). ci-gate reads this workflow's jobs
+# from the API to tell that from a failure (scripts/ci/runner-acquired.mjs;
+# docs/contributing/ci.md, "A job GitHub never acquired").
 
 on:
   # Called by ci.yml, which owns the PR tiers and the path filter
   # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
   workflow_call:
-    outputs:
-      verdict:
-        description: >-
-          `pass` when every job passed, or the macOS host was never acquired
-          by a runner and its second attempt ran and passed; `fail`
-          otherwise; empty when the verdict job did not run. ci.yml's ci-gate
-          reads it (scripts/ci/ci-gate.mjs).
-        value: ${{ jobs.verdict.outputs.verdict }}
   # No push arm: a merge starts no run (scripts/ci/check-no-push-triggers.mjs).
   # The nightly run on main is the one that WRITES the caches pull requests
   # read (scripts/ci/check-workflow-cache-writes.mjs); staggered with the
@@ -149,16 +142,18 @@ jobs:
   # annotation). A job that ran and failed, timed out, or was cancelled by a
   # newer push is not "never acquired", and gets no second attempt.
   #
-  # `always()`, not `!cancelled()`, on this job and the two below: GitHub ends
-  # the never-acquired job as CANCELLED, and whether `cancelled()` then reads
-  # true for the run is not documented. Run cancellation (a newer push) is
-  # told apart by the probe instead: that job's annotation is "Canceling since
-  # a higher priority waiting request ... exists", so `not-acquired` is false
-  # and no second attempt starts.
+  # The API calls the never-acquired job `cancelled`, but `needs.desktop.result`
+  # reads `abandoned` (undocumented; run 49859250761, #3979). This `if` used to
+  # list `failure` and `cancelled`, so it was false and the probe never ran.
+  # It now asks only "did it not pass?" and leaves the why to the probe
+  # (runner-acquired.test.mjs holds that shape). `always()`, not `!cancelled()`:
+  # run cancellation (a newer push) is told apart by the probe, whose annotation
+  # check reads "Canceling since a higher priority waiting request ... exists"
+  # as not-acquired=false, so no second attempt starts.
   host-runner:
     name: Was the macOS host job ever given a runner?
     needs: [desktop]
-    if: ${{ always() && (needs.desktop.result == 'failure' || needs.desktop.result == 'cancelled') }}
+    if: ${{ always() && needs.desktop.result != 'success' && needs.desktop.result != 'skipped' }}
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
@@ -220,38 +215,6 @@ jobs:
         working-directory: apps/elitea-desktop/src-tauri
         timeout-minutes: 5
         run: cargo test --locked -p elitea-browser-driver-macos --test webkit -- --ignored
-
-  # This workflow's verdict for ci.yml's ci-gate (the `verdict` output). A job
-  # GitHub never acquired leaves the workflow's own result failed even when its
-  # second attempt passed, so the gate reads this instead: `pass` only when
-  # every job passed, or the macOS host was never acquired and its second
-  # attempt ran and passed. Never `pass` for a job that did not run. `needs`
-  # lists every other job of this workflow (runner-acquired.test.mjs holds it).
-  verdict:
-    name: Desktop verdict
-    needs: [desktop, host-runner, desktop-second-attempt, pane-drivers, windows-host]
-    if: ${{ always() }}
-    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      verdict: ${{ steps.verdict.outputs.verdict }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The local action below must be in the checkout too.
-          sparse-checkout: |
-            scripts/ci
-            .github/actions/eng-runner-env
-          persist-credentials: false
-      # eng-runner: caches and TMPDIR on the work volume, and node (none in its
-      # image). Does nothing on a hosted runner.
-      - uses: ./.github/actions/eng-runner-env
-        with:
-          node: "true"
-      - id: verdict
-        run: node scripts/ci/runner-acquired.mjs verdict
-        env:
-          NEEDS: ${{ toJSON(needs) }}
 
   # The browser pane's Windows and Linux drivers (ADR-0048 decision 6,
   # #1593). The macOS job above is the one that builds and tests the whole

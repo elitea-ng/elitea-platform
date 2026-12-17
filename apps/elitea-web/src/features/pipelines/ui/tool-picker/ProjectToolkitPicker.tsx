@@ -8,7 +8,7 @@ import { FlowEditorContext } from '../../lib/flow-editor/flowEditorContext';
 import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetToolkitNameFromSchema';
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
-import { buildToolkitPickerItems } from '../../lib/tool-picker/pickerItems.helpers';
+import { buildToolkitPickerItems, markUnavailableToolkitItems } from '../../lib/tool-picker/pickerItems.helpers';
 import {
   collectToolReferences,
   getAttachmentRefName,
@@ -135,7 +135,11 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
   const routeProjectId = useSelectedProjectId();
   const { yamlJsonObject, projectId, versionStatus, attachedToolsRaw, onMcpLoginClick } =
     resolveToolkitPickerContext(pickerContext, flowContext?.yamlJsonObject, routeProjectId);
-  const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
+  const { toolkitTypeSchemas, isPending: isCataloguePending } = useToolkitTypeSchemas(projectId);
+  const availability = useMemo(
+    () => ({ schemas: toolkitTypeSchemas, pending: isCataloguePending }),
+    [isCataloguePending, toolkitTypeSchemas],
+  );
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypeSchemas);
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const resolvedLabel = getToolkitPickerLabel(mcp, label);
@@ -153,8 +157,9 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
     [yamlJsonObject],
   );
 
+  // #3998: a toolkit whose type the agent worker cannot run is listed disabled with the reason.
   const items = useMemo(
-    () =>
+    () => markUnavailableToolkitItems(
       attachedOnly
         ? buildAttachedToolkitPickerItems({
             attachedTools,
@@ -171,7 +176,9 @@ export const ProjectToolkitPicker = memo(function ProjectToolkitPicker({
             getToolkitName: getToolkitNameFromSchema,
             getLabel: getToolkitDisplayName,
           }),
-    [attachedOnly, attachedTools, getToolkitNameFromSchema, list.rows, search, usedNames],
+      availability,
+    ),
+    [attachedOnly, attachedTools, availability, getToolkitNameFromSchema, list.rows, search, usedNames],
   );
 
   const selectedTool = useMemo(
