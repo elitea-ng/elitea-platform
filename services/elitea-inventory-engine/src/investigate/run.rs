@@ -713,7 +713,11 @@ mod tests {
         assert_eq!(whole_number(&arguments, "b").ok(), Some(Some(12)));
         assert_eq!(whole_number(&arguments, "c").ok(), Some(Some(7)));
         for absent in ["d", "e", "missing"] {
-            assert_eq!(whole_number(&arguments, absent).ok(), Some(None), "{absent}");
+            assert_eq!(
+                whole_number(&arguments, absent).ok(),
+                Some(None),
+                "{absent}"
+            );
         }
         for bad in ["f", "g", "h", "i", "j"] {
             let error = whole_number(&arguments, bad).expect_err(bad);

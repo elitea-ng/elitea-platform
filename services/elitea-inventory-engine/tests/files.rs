@@ -719,8 +719,15 @@ async fn a_file_cut_at_its_size_limit_does_not_claim_its_length() {
         .await
         .expect("reads");
     assert!(text.contains(" of at least "), "{text}");
-    assert!(text.contains("only its first 100 bytes can be read"), "{text}");
-    let beyond = message(files.read_file("repo", "src/refund.py", Some(30), None).await);
+    assert!(
+        text.contains("only its first 100 bytes can be read"),
+        "{text}"
+    );
+    let beyond = message(
+        files
+            .read_file("repo", "src/refund.py", Some(30), None)
+            .await,
+    );
     assert!(
         beyond.contains("is beyond what can be read of 'src/refund.py'"),
         "{beyond}"

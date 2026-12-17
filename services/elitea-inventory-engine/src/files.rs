@@ -510,9 +510,9 @@ impl SourceFiles {
             .get_or_init(move || async move {
                 let name = source.name.clone();
                 let mut guard = Abandon(abandoned, false);
-                let opened = opener(source).await;
+                let fetched = opener(source).await;
                 guard.1 = true;
-                match opened {
+                match fetched {
                     Ok(checkout) => Ok(Arc::new(checkout)),
                     Err(error) if error == EngineError::cancelled() => Err(String::new()),
                     Err(error) => Err(format!(

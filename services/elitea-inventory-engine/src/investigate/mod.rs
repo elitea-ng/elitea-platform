@@ -749,9 +749,7 @@ fn cited_source(text: &str) -> (&str, Vec<&str>) {
     let line = line.split("Source:").next().unwrap_or_default();
     let line = line.trim_end().trim_end_matches([',', ';']).trim_end();
     let (toolkit, tail) = match line.split_once(" - ") {
-        Some((name, tail)) if !name.trim().is_empty() && !name.contains(':') => {
-            (name.trim(), tail)
-        }
+        Some((name, tail)) if !name.trim().is_empty() && !name.contains(':') => (name.trim(), tail),
         _ => {
             let end = line
                 .find(|c: char| !(c.is_alphanumeric() || c == '_'))

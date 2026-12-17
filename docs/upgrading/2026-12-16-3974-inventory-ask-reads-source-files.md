@@ -22,7 +22,17 @@ files from Ask.
   files, and to files the caller may read. Per question: 40 reads, 256 KB per
   read (cut at a line, with where to read on), 4 MiB per file, 50 search
   matches, 20 minutes of reading in all.
-- File contents reach the model inside the untrusted-content envelope.
+- File contents reach the model inside the untrusted-content envelope. The
+  `tool_calls` of the `investigate` JSON answer record a file tool's call by
+  its first line only (file and lines, match count or refusal), never the file
+  text.
+- Only `investigate` reads sources: the engine ignores `expanded_sources` on
+  every other tool, and elitea-main writes it for `investigate` alone.
+- A source whose host the engine's git-host allowlist refuses is refused
+  before any read, and its toolkit's own read tools are offered instead.
+- One engine runs at most 4 of these clones at a time. A clone that outlasts
+  a read's 10 minutes is cancelled, and the question does not start it
+  again.
 - Citations now carry `line_start` and `line_end` when the answer cites
   `path:start-end`, and every file the agent read is cited.
 - A direct `get_entity_content` call (not through `investigate`) no longer
@@ -41,4 +51,7 @@ egress it already needs for ingestion (`ELITEA_INVENTORY_GIT_ALLOWLIST`), and
 scratch space for one shallow clone per source per running question, under
 the same scratch directory as ingestion. Redeploy elitea-main and the
 Inventory engine together: an older elitea-main sends no sources, and the
-engine then answers from the graph only, as before.
+engine then answers from the graph only, as before. elitea-main resolves
+the credential of every source of the toolkit for each `investigate` call,
+including a question that reads no file, as it does for each run; they cross
+only the internal hop to the engine and are not logged.
