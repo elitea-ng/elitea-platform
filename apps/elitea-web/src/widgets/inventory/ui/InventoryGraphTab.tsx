@@ -14,7 +14,7 @@
  * The SELECTION is the workspace's, not this tab's: the list, the canvas, the
  * inspector and the Ask citations all move one `selectedId`.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
@@ -22,7 +22,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { GraphFacets } from '@/features/inventory-browser';
-import { GraphFiltersPanel, GraphNodeList, type GraphExplorer } from '@/features/inventory-graph';
+import { GraphFiltersPanel, GraphNodeList, rankLayers, type GraphExplorer } from '@/features/inventory-graph';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
@@ -71,6 +71,10 @@ export function InventoryGraphTab(props: InventoryGraphTabProps): React.JSX.Elem
   const [tab, setTab] = useState<InspectorTab>('details');
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [showGraph, setShowGraph] = useState(false);
+  // The layers in colour order, the graph's own (#3972): one order for the
+  // canvas, the legend and the Nodes list, so a colour means one layer.
+  const nodes = explorer.graph.nodes;
+  const layerOrder = useMemo(() => rankLayers(facets.layers, nodes.map((node) => node.layer)), [facets.layers, nodes]);
 
   const inspector = (
     <GraphInspector
@@ -92,7 +96,8 @@ export function InventoryGraphTab(props: InventoryGraphTabProps): React.JSX.Elem
       }
       nodes={
         <GraphNodeList
-          nodes={explorer.graph.nodes}
+          nodes={nodes}
+          layerOrder={layerOrder}
           selectedId={selectedId}
           onSelect={actions.onSelect}
           onExpand={(id) => {
@@ -110,6 +115,7 @@ export function InventoryGraphTab(props: InventoryGraphTabProps): React.JSX.Elem
       limit={limit}
       selectedId={selectedId}
       layers={facets.layers}
+      layerOrder={layerOrder}
       types={facets.types}
       actions={actions}
       exportName={exportName}

@@ -40,14 +40,14 @@ afterEach(() => {
 });
 
 describe('toElements', () => {
-  it('carries the label, the layer slot and the shape on each node', () => {
+  it('carries the label, the layer and the shape on each node', () => {
     const [element] = toElements({ ...EMPTY_EXPLORED_GRAPH, nodes: [node('a', 'service', 'endpoint')] });
-    expect(element?.data).toMatchObject({ id: 'a', label: 'Name a', layerSlot: 1, shape: 'diamond' });
+    expect(element?.data).toMatchObject({ id: 'a', label: 'Name a', layer: 'service', shape: 'diamond' });
   });
 
-  it('gives a layer outside the four slot -1, which no layer selector matches', () => {
-    const [element] = toElements({ ...EMPTY_EXPLORED_GRAPH, nodes: [node('a', 'application')] });
-    expect(element?.data['layerSlot']).toBe(-1);
+  it('normalises the layer, as the stylesheet selectors name it', () => {
+    const [element] = toElements({ ...EMPTY_EXPLORED_GRAPH, nodes: [node('a', ' Application ')] });
+    expect(element?.data['layer']).toBe('application');
   });
 
   it('labels an edge with its relation', () => {

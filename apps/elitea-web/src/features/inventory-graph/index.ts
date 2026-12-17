@@ -8,6 +8,7 @@
  */
 export { GRAPH_LIMITS, type ExploredGraph } from './lib/exploredGraph';
 export { type GraphLayoutName } from './lib/cyBridge';
+export { rankLayers } from './lib/graphEncoding';
 export {
   EMPTY_GRAPH_SCOPE,
   useGraphExplorer,

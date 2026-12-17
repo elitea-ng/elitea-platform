@@ -8,7 +8,7 @@
  * the canvas's live description ("12 nodes / 17 edges · Limit 500"), and
  * says so when the limit stopped an expansion.
  */
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -47,7 +47,9 @@ describe('GraphNodeList', () => {
   function show(selectedId: string | null = null) {
     const onSelect = vi.fn();
     const onExpand = vi.fn();
-    renderWithProviders(<GraphNodeList nodes={NODES} selectedId={selectedId} onSelect={onSelect} onExpand={onExpand} />);
+    renderWithProviders(
+      <GraphNodeList nodes={NODES} layerOrder={['code']} selectedId={selectedId} onSelect={onSelect} onExpand={onExpand} />,
+    );
     return { onSelect, onExpand };
   }
 
@@ -55,6 +57,26 @@ describe('GraphNodeList', () => {
     show();
     const rows = screen.getAllByTestId('inventory-graph-node');
     expect(rows.map((row) => row.getAttribute('data-entity-id'))).toEqual(['a', 'b', 'c']);
+  });
+
+  it("draws each node's glyph in its layer's colour, and a layer past the palette hollow", async () => {
+    const layered = [{ ...node('a', 'Alpha'), layer: 'Application' }, { ...node('z', 'Zed'), layer: 'tooling' }];
+    renderWithProviders(
+      <GraphNodeList
+        nodes={layered}
+        layerOrder={['application', 'b', 'c', 'd', 'tooling']}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onExpand={vi.fn()}
+      />,
+    );
+    const glyph = (id: string) =>
+      screen.getAllByTestId('inventory-graph-node').find((row) => row.getAttribute('data-entity-id') === id)?.querySelector('path');
+    await waitFor(() => {
+      expect(glyph('a')?.getAttribute('fill')).not.toBe('currentColor');
+    });
+    expect(glyph('a')?.getAttribute('stroke-dasharray')).toBeNull();
+    expect(glyph('z')?.getAttribute('stroke-dasharray')).not.toBeNull();
   });
 
   it('has one tab stop, the selected row', () => {
@@ -149,6 +171,7 @@ describe('GraphLegend', () => {
     renderWithProviders(
       <GraphLegend
         layers={[{ name: 'code', count: 7 }]}
+        layerOrder={['code']}
         types={[
           { name: 'class', count: 3 },
           { name: 'widget', count: 2 },
@@ -157,12 +180,38 @@ describe('GraphLegend', () => {
     );
     const legend = screen.getByTestId('inventory-graph-legend');
     expect(within(legend).getByText('code (7)')).toBeInTheDocument();
+    // One layer, so no "other layers" entry.
+    expect(within(legend).queryByTestId('inventory-graph-legend-other')).toBeNull();
     expect(within(legend).getByText('Code symbol (3)')).toBeInTheDocument();
     expect(within(legend).getByText('Other (2)')).toBeInTheDocument();
     const toggle = screen.getByTestId('inventory-graph-legend-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('GraphLegend layers', () => {
+  it("names the graph's own layers, not a fixed list, and sums the rest as other layers", () => {
+    const layers = [
+      { name: 'application', count: 5 },
+      { name: 'domain', count: 4 },
+      { name: 'infrastructure', count: 3 },
+      { name: 'documentation', count: 2 },
+      { name: 'testing', count: 1 },
+      { name: 'tooling', count: 1 },
+    ];
+    renderWithProviders(
+      <GraphLegend
+        layers={layers}
+        layerOrder={['application', 'domain', 'infrastructure', 'documentation', 'testing', 'tooling']}
+        types={[]}
+      />,
+    );
+    const chips = screen.getAllByTestId('inventory-graph-legend-layer');
+    expect(chips.map((chip) => chip.getAttribute('data-layer'))).toEqual(['application', 'domain', 'infrastructure', 'documentation']);
+    expect(screen.getByText('application (5)')).toBeInTheDocument();
+    expect(screen.getByTestId('inventory-graph-legend-other')).toHaveTextContent('other layers (2)');
   });
 });
 

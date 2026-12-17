@@ -36,6 +36,7 @@ function graphOf(ids: readonly string[]): ExploredGraph {
 function show(graph: ExploredGraph, overrides: Partial<React.ComponentProps<typeof GraphCanvas>> = {}) {
   const props = {
     graph,
+    layerOrder: ['code'] as readonly string[],
     selectedId: null,
     layout: 'fcose' as const,
     focus: null,
@@ -112,6 +113,20 @@ describe('GraphCanvas', () => {
     view.rerender(<GraphCanvas {...view.props} selectedId="b" />);
     expect(core.elementsById.get('b')?.selectedFlag).toBe(true);
     expect(core.elementsById.get('a')?.selectedFlag).toBe(false);
+  });
+
+  it('paints with a stylesheet whose layer blocks follow the layer order, and repaints when it changes', async () => {
+    const view = show(graphOf(['a']));
+    const core = await ready();
+    const layerSelectors = () =>
+      ((core.styleSheet ?? []) as { selector: string }[]).map((block) => block.selector).filter((selector) => selector.startsWith('node[layer'));
+    await waitFor(() => {
+      expect(layerSelectors()).toEqual(['node[layer = "code"]']);
+    });
+    view.rerender(<GraphCanvas {...view.props} layerOrder={['application', 'domain']} />);
+    await waitFor(() => {
+      expect(layerSelectors()).toEqual(['node[layer = "application"]', 'node[layer = "domain"]']);
+    });
   });
 
   it('zooms and fits from the keyboard', async () => {

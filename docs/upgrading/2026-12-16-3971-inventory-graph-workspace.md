@@ -5,8 +5,11 @@ tabs: **Graph**, **Entities**, **Sources** and **Statistics**. It opens on
 **Graph** when the graph holds entities and on **Sources** when it is empty;
 a `tab` in the URL wins.
 
-- **Graph** is a canvas (Cytoscape.js with the fcose layout): nodes coloured
-  by layer from the theme's chart series, shaped by type, expanded hop by hop.
+- **Graph** is a canvas (Cytoscape.js with the fcose layout): nodes shaped by
+  type and coloured by layer, expanded hop by hop. The four layers with the
+  most entities (from `get_stats`) take the four theme colours (chart series
+  1, 2 and 4 and the success role, checked for contrast in light and dark);
+  further layers are drawn hollow as "other layers".
   It reads `get_subgraph` and `get_entities_by_ids`, at most 500 nodes by
   default and 2,000 at most. Beside it, an inspector with **Details**,
   **Filters** and **Nodes**; the Nodes list is the canvas's text alternative
@@ -22,6 +25,10 @@ a `tab` in the URL wins.
   Each question carries the conversation so far as `history` (the last 10
   messages). The panel docks beside the workspace on a wide screen.
 - Ask no longer polls after its panel is closed mid-run (#4001).
+- Table paginations keep their previous and next arrows in one row: the
+  theme's `MuiTablePagination` actions slot is now a flex row (the arrows
+  stacked because the theme's icon buttons are block level). This also
+  affects the analytics tables' pagination.
 
 **Bundle.** Two new runtime dependencies, both MIT: `cytoscape` 3.35.1 and
 `cytoscape-fcose` 2.2.0 (with its dependencies `cose-base` and

@@ -17,10 +17,21 @@ const PATHS: Readonly<Record<NodeShape, string>> = {
   octagon: 'M5 1h6l4 4v6l-4 4H5l-4-4V5z',
 };
 
-export function ShapeGlyph({ shape, color }: { readonly shape: NodeShape; readonly color: string }): React.JSX.Element {
+export interface ShapeGlyphProps {
+  readonly shape: NodeShape;
+  readonly color: string;
+  /** Drawn hollow, in a dashed outline of this colour: the canvas's "other" layer. */
+  readonly outline?: string | null;
+}
+
+export function ShapeGlyph({ shape, color, outline = null }: ShapeGlyphProps): React.JSX.Element {
   return (
     <Box component="svg" viewBox="0 0 16 16" aria-hidden="true" sx={{ width: (theme) => theme.spacing(2), height: (theme) => theme.spacing(2), flexShrink: 0 }}>
-      <path d={PATHS[shape]} fill={color} />
+      {outline === null ? (
+        <path d={PATHS[shape]} fill={color} />
+      ) : (
+        <path d={PATHS[shape]} fill={color} stroke={outline} strokeWidth={1.5} strokeDasharray="2 1.5" />
+      )}
     </Box>
   );
 }

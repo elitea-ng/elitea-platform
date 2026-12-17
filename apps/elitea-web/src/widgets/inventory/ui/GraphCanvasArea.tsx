@@ -66,6 +66,8 @@ export interface GraphCanvasAreaProps {
   readonly limit: number;
   readonly selectedId: string | null;
   readonly layers: readonly InventoryCount[];
+  /** The layers in colour order (`rankLayers`). */
+  readonly layerOrder: readonly string[];
   readonly types: readonly InventoryCount[];
   readonly actions: CanvasAreaActions;
   /** The file name stem of an exported picture. */
@@ -78,6 +80,7 @@ export function GraphCanvasArea({
   limit,
   selectedId,
   layers,
+  layerOrder,
   types,
   actions,
   exportName,
@@ -113,7 +116,7 @@ export function GraphCanvasArea({
             },
           }}
         />
-        <GraphLegend layers={layers} types={types} />
+        <GraphLegend layers={layers} layerOrder={layerOrder} types={types} />
       </Box>
       {explorer.error === null ? null : <BannerMessage variant="error" message={explorer.error} />}
       {graph.revisionChanged ? (
@@ -131,6 +134,7 @@ export function GraphCanvasArea({
         <GraphCanvas
           ref={canvas}
           graph={graph}
+          layerOrder={layerOrder}
           selectedId={selectedId}
           layout={layout}
           focus={explorer.focus}

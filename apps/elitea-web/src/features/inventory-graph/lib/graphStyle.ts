@@ -10,19 +10,30 @@
  * theme changes and re-applies the stylesheet, so switching light and dark,
  * or a new brand, re-colours the canvas without a reload.
  *
- * The four layer colours are the brand CHART series, which the theme does not
- * carry as variables: they are read from the token file per scheme.
+ * THE LAYER COLOURS are a categorical set of four, checked (graphStyle.test)
+ * for contrast against the canvas in both schemes and for distance from each
+ * other: chart series 1 and 2 (indigo, cyan or teal), the success role
+ * (green) and chart series 4 (slate). Chart series 3 (violet) is left out:
+ * it sits too close to indigo to tell two layers apart. The chart series are
+ * not theme variables, so they are read from the token file per scheme.
+ *
+ * "OTHER" IS HOLLOW: the canvas colour with a dashed muted outline. Slate
+ * is the muted text colour in the dark scheme, so a grey fill for "other"
+ * would be one of the layers.
  */
 import type { Theme } from '@mui/material/styles';
 
 import { BRAND_TOKENS } from '@elitea/client-core/brand';
 
-import { LAYER_GROUPS } from './graphEncoding';
+import { LAYER_PALETTE_SIZE } from './graphEncoding';
 
 /** Every colour the stylesheet uses, resolved to values a canvas can paint. */
 export interface GraphTokens {
+  /** The categorical set, `LAYER_PALETTE_SIZE` colours, in layer order. */
   readonly layers: readonly string[];
-  readonly unknownLayer: string;
+  /** "Other": the fill (the canvas colour) and its dashed outline. */
+  readonly otherFill: string;
+  readonly otherOutline: string;
   readonly selected: string;
   readonly highlight: string;
   readonly edge: string;
@@ -63,22 +74,48 @@ export function activeScheme(attribute: string): 'light' | 'dark' {
   return document.documentElement.getAttribute(attribute) === 'dark' ? 'dark' : 'light';
 }
 
+/** The categorical set for `scheme`, given the success role's value. */
+export function layerPalette(scheme: 'light' | 'dark', success: string): readonly string[] {
+  const series = BRAND_TOKENS.chart[scheme];
+  const palette = [series[0], series[1], success, series[3]].map((colour) => colour ?? '');
+  return palette.slice(0, LAYER_PALETTE_SIZE);
+}
+
 /** Resolve every token for `element` in `scheme`. */
 export function readGraphTokens(theme: Theme, element: Element, scheme: 'light' | 'dark'): GraphTokens {
   // Each colour read through its full dotted path: the brand-pack check
   // (theme gate, check 7) finds the variables the tree uses by that path.
   const resolve = (expression: string) => resolveCssValue(expression, element);
-  const series = BRAND_TOKENS.chart[scheme];
   return {
-    layers: LAYER_GROUPS.map((group) => series[group.slot] ?? ''),
-    unknownLayer: resolve(theme.vars.palette.role.textMuted),
-    selected: resolve(theme.vars.palette.role.primary),
+    layers: layerPalette(scheme, resolve(theme.vars.palette.role.success)),
+    otherFill: resolve(theme.vars.palette.role.bg),
+    otherOutline: resolve(theme.vars.palette.role.textMuted),
+    // The text colour, not primary: primary is the first layer's fill, and a
+    // ring in a node's own colour would not show.
+    selected: resolve(theme.vars.palette.role.text),
     highlight: resolve(theme.vars.palette.role.signal),
     edge: resolve(theme.vars.palette.divider),
     label: resolve(theme.vars.palette.role.text),
     edgeLabel: resolve(theme.vars.palette.role.textMuted),
     labelBackground: resolve(theme.vars.palette.role.bg),
   };
+}
+
+/** How one layer is painted: a fill, or hollow with an outline for "other". */
+export interface LayerPaint {
+  readonly fill: string;
+  readonly outline: string | null;
+}
+
+/** The paint of the layer at `index` in the colour order (`layerIndex`; null is "other"). */
+export function layerPaint(tokens: GraphTokens, index: number | null): LayerPaint {
+  const fill = index === null ? undefined : tokens.layers[index];
+  return fill === undefined ? { fill: tokens.otherFill, outline: tokens.otherOutline } : { fill, outline: null };
+}
+
+/** A string as a Cytoscape selector value: quoted, with its quotes and backslashes escaped. */
+function selectorValue(value: string): string {
+  return `"${value.replace(/[\\"]/g, (match) => `\\${match}`)}"`;
 }
 
 /** A Cytoscape stylesheet block, as plain data. */
@@ -93,16 +130,19 @@ export interface StyleBlock {
  * 0.3 opacity. Edge labels show only on edges with the `labelled` class,
  * which the canvas sets at zoom 0.8 and above or on hover.
  */
-export function graphStylesheet(tokens: GraphTokens): readonly StyleBlock[] {
-  const layerBlocks = tokens.layers.map((colour, slot) => ({
-    selector: `node[layerSlot = ${String(slot)}]`,
-    style: { 'background-color': colour },
-  }));
+export function graphStylesheet(tokens: GraphTokens, order: readonly string[]): readonly StyleBlock[] {
+  const layerBlocks = order.slice(0, LAYER_PALETTE_SIZE).flatMap((layer, index) => {
+    const colour = tokens.layers[index];
+    return colour === undefined
+      ? []
+      : [{ selector: `node[layer = ${selectorValue(layer)}]`, style: { 'background-color': colour, 'border-style': 'solid', 'border-color': tokens.edge } }];
+  });
   return [
     {
       selector: 'node',
       style: {
-        'background-color': tokens.unknownLayer,
+        // "Other" unless a layer block below names the node's layer.
+        'background-color': tokens.otherFill,
         shape: 'data(shape)',
         label: 'data(label)',
         color: tokens.label,
@@ -113,12 +153,13 @@ export function graphStylesheet(tokens: GraphTokens): readonly StyleBlock[] {
         'text-max-width': 120,
         width: 24,
         height: 24,
-        'border-width': 1,
-        'border-color': tokens.edge,
+        'border-width': 1.5,
+        'border-style': 'dashed',
+        'border-color': tokens.otherOutline,
       },
     },
     ...layerBlocks,
-    { selector: 'node:selected', style: { 'border-width': 3, 'border-color': tokens.selected } },
+    { selector: 'node:selected', style: { 'border-width': 3, 'border-style': 'solid', 'border-color': tokens.selected } },
     {
       selector: 'node.highlighted',
       style: { 'underlay-color': tokens.highlight, 'underlay-opacity': 0.45, 'underlay-padding': 6 },

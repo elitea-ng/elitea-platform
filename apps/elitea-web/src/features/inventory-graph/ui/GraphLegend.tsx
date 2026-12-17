@@ -1,6 +1,8 @@
 /**
  * The legend over the canvas (#3972): colour = layer, shape = type family,
- * each with the count `get_stats` reports. Collapsible, so it does not cover
+ * each with the count `get_stats` reports. The layers are the graph's own,
+ * in the canvas's colour order (`rankLayers`); "other layers" is listed only
+ * when the graph has more layers than the palette has colours. Collapsible, so it does not cover
  * the graph once read. The text says what the colour and shape say — colour
  * is never the only cue.
  */
@@ -15,7 +17,15 @@ import type { InventoryCount } from '@/entities/inventory';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
-import { LAYER_GROUPS, OTHER_FAMILY, SHAPE_FAMILIES, shapeFamily, type ShapeFamily } from '../lib/graphEncoding';
+import {
+  LAYER_PALETTE_SIZE,
+  OTHER_FAMILY,
+  SHAPE_FAMILIES,
+  normaliseLayer,
+  shapeFamily,
+  type ShapeFamily,
+} from '../lib/graphEncoding';
+import { layerPaint } from '../lib/graphStyle';
 import { useGraphTokens } from '../model/useGraphTokens';
 import { ShapeGlyph } from './ShapeGlyph';
 
@@ -30,6 +40,8 @@ const FAMILIES: readonly ShapeFamily[] = [...SHAPE_FAMILIES, OTHER_FAMILY];
 
 export interface GraphLegendProps {
   readonly layers: readonly InventoryCount[];
+  /** The layers in colour order (`rankLayers`). */
+  readonly layerOrder: readonly string[];
   readonly types: readonly InventoryCount[];
 }
 
@@ -53,17 +65,19 @@ function familyLabel(family: ShapeFamily['family']): string {
 }
 
 function countOf(counts: readonly InventoryCount[], names: readonly string[]): number {
-  return counts.filter((entry) => names.includes(entry.name.toLowerCase())).reduce((sum, entry) => sum + entry.count, 0);
+  return counts.filter((entry) => names.includes(normaliseLayer(entry.name))).reduce((sum, entry) => sum + entry.count, 0);
 }
 
-export function GraphLegend({ layers, types }: GraphLegendProps): React.JSX.Element {
+export function GraphLegend({ layers, layerOrder, types }: GraphLegendProps): React.JSX.Element {
   const [open, setOpen] = useState(true);
   // The same resolved tokens the canvas paints with, so a swatch and a node
   // are one colour in both schemes.
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const tokens = useGraphTokens(element);
-  const layerColours = tokens?.layers ?? [];
-  const mutedColour = tokens?.unknownLayer ?? 'currentColor';
+  const mutedColour = tokens?.otherOutline ?? 'currentColor';
+  const coloured = layerOrder.slice(0, LAYER_PALETTE_SIZE);
+  const rest = layerOrder.slice(LAYER_PALETTE_SIZE);
+  const otherPaint = tokens === null ? null : layerPaint(tokens, null);
   const familyCounts = new Map<string, number>();
   for (const entry of types) {
     const family = shapeFamily(entry.name).family;
@@ -84,26 +98,37 @@ export function GraphLegend({ layers, types }: GraphLegendProps): React.JSX.Elem
       </BaseBtn>
       <Collapse in={open}>
         <Box component="ul" sx={rowSx} aria-label={t('inventory.legend.layers', 'Colour: layer')}>
-          {LAYER_GROUPS.map((group) => (
+          {coloured.map((layer, index) => {
+            const paint = tokens === null ? null : layerPaint(tokens, index);
+            return (
+              <Chip
+                key={layer}
+                component="li"
+                size="small"
+                variant="outlined"
+                data-testid="inventory-graph-legend-layer"
+                data-layer={layer}
+                icon={<ShapeGlyph shape="ellipse" color={paint?.fill ?? mutedColour} />}
+                label={t('inventory.legend.entry', '{{name}} ({{amount}})', {
+                  name: layer,
+                  amount: countOf(layers, [layer]).toLocaleString(),
+                })}
+              />
+            );
+          })}
+          {rest.length === 0 ? null : (
             <Chip
-              key={group.slot}
               component="li"
               size="small"
               variant="outlined"
-              icon={<ShapeGlyph shape="ellipse" color={layerColours[group.slot] ?? mutedColour} />}
+              data-testid="inventory-graph-legend-other"
+              icon={<ShapeGlyph shape="ellipse" color={otherPaint?.fill ?? 'none'} outline={otherPaint?.outline ?? mutedColour} />}
               label={t('inventory.legend.entry', '{{name}} ({{amount}})', {
-                name: group.layers.join(' / '),
-                amount: countOf(layers, group.layers).toLocaleString(),
+                name: t('inventory.legend.otherLayer', 'other layers'),
+                amount: countOf(layers, rest).toLocaleString(),
               })}
             />
-          ))}
-          <Chip
-            component="li"
-            size="small"
-            variant="outlined"
-            icon={<ShapeGlyph shape="ellipse" color={mutedColour} />}
-            label={t('inventory.legend.otherLayer', 'other layers')}
-          />
+          )}
         </Box>
         <Box component="ul" sx={rowSx} aria-label={t('inventory.legend.shapes', 'Shape: type')}>
           {FAMILIES.map((family) => (

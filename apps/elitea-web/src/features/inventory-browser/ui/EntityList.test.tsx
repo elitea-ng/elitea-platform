@@ -127,6 +127,15 @@ describe('EntityList paging and sorting (issue 3971)', () => {
     expect(onPaging).toHaveBeenCalledWith({ page: 2, size: 50 });
   });
 
+  it('keeps the previous and next arrows in one row (the theme makes icon buttons block level)', () => {
+    show({ total: 1234 });
+    const previous = screen.getByRole('button', { name: 'Previous page' });
+    const next = screen.getByRole('button', { name: 'Next page' });
+    const actions = previous.parentElement;
+    expect(actions).toBe(next.parentElement);
+    expect(actions === null ? '' : getComputedStyle(actions).display).toBe('flex');
+  });
+
   it('walks on while the total is unknown, and says no "of"', () => {
     show({ total: null });
     const pager = screen.getByTestId('inventory-entity-pagination');

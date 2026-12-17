@@ -73,6 +73,8 @@ export interface GraphCanvasHandle {
 
 export interface GraphCanvasProps {
   readonly graph: ExploredGraph;
+  /** The layers in colour order (`rankLayers`): the first ones take the palette. */
+  readonly layerOrder: readonly string[];
   readonly selectedId: string | null;
   readonly layout: GraphLayoutName;
   readonly focus: GraphFocus | null;
@@ -127,6 +129,7 @@ function bindEvents(cy: Core, handlers: { readonly current: Handlers }): void {
 
 export function GraphCanvas({
   graph,
+  layerOrder,
   selectedId,
   layout,
   focus,
@@ -194,9 +197,9 @@ export function GraphCanvas({
   // Colours, selection and highlight.
   useEffect(() => {
     if (cy === null) return;
-    if (tokens !== null) applyStyle(cy, graphStylesheet(tokens));
+    if (tokens !== null) applyStyle(cy, graphStylesheet(tokens, layerOrder));
     applyState(cy, selectedId, graph.highlighted);
-  }, [cy, tokens, selectedId, graph.highlighted]);
+  }, [cy, tokens, layerOrder, selectedId, graph.highlighted]);
 
   useImperativeHandle(
     ref,

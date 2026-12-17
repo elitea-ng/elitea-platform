@@ -25,7 +25,9 @@ import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import type { InventoryEntity } from '@/entities/inventory';
 import { t } from '@/shared/i18n';
 
-import { shapeFamily } from '../lib/graphEncoding';
+import { layerIndex, shapeFamily } from '../lib/graphEncoding';
+import { layerPaint, type GraphTokens } from '../lib/graphStyle';
+import { useGraphTokens } from '../model/useGraphTokens';
 import { ShapeGlyph } from './ShapeGlyph';
 
 const listSx: SxProps<Theme> = { mt: 1, mb: 0, p: 0, listStyle: 'none', maxHeight: '100%', overflowY: 'auto' };
@@ -52,6 +54,8 @@ const metaSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.text
 
 export interface GraphNodeListProps {
   readonly nodes: readonly InventoryEntity[];
+  /** The layers in colour order (`rankLayers`): each glyph is its node's canvas colour. */
+  readonly layerOrder: readonly string[];
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
   readonly onExpand: (id: string) => void;
@@ -89,8 +93,27 @@ function moveFocus(
   });
 }
 
-export function GraphNodeList({ nodes, selectedId, onSelect, onExpand }: GraphNodeListProps): React.JSX.Element {
+/** A node's shape in its canvas colour: the layer's fill, or hollow for "other". */
+function NodeGlyph({
+  node,
+  layerOrder,
+  tokens,
+}: {
+  readonly node: InventoryEntity;
+  readonly layerOrder: readonly string[];
+  readonly tokens: GraphTokens | null;
+}): React.JSX.Element {
+  const shape = shapeFamily(node.type).shape;
+  if (tokens === null) return <ShapeGlyph shape={shape} color="currentColor" />;
+  const paint = layerPaint(tokens, layerIndex(layerOrder, node.layer));
+  return <ShapeGlyph shape={shape} color={paint.fill} outline={paint.outline} />;
+}
+
+export function GraphNodeList({ nodes, layerOrder, selectedId, onSelect, onExpand }: GraphNodeListProps): React.JSX.Element {
   const [filter, setFilter] = useState('');
+  // The canvas's resolved colours, so a glyph and its node are one colour.
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const tokens = useGraphTokens(element);
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return [...nodes]
@@ -102,7 +125,7 @@ export function GraphNodeList({ nodes, selectedId, onSelect, onExpand }: GraphNo
   const expandLabel = t('inventory.nodes.expand', 'Expand one hop');
 
   return (
-    <Box data-testid="inventory-graph-nodes">
+    <Box ref={setElement} data-testid="inventory-graph-nodes">
       <TextField
         size="small"
         fullWidth
@@ -140,7 +163,7 @@ export function GraphNodeList({ nodes, selectedId, onSelect, onExpand }: GraphNo
                   onSelect(node.id);
                 }}
               >
-                <ShapeGlyph shape={shapeFamily(node.type).shape} color="currentColor" />
+                <NodeGlyph node={node} layerOrder={layerOrder} tokens={tokens} />
                 <Box component="span">
                   <Typography component="span" variant="bodySmall" sx={{ display: 'block' }}>
                     {node.name}

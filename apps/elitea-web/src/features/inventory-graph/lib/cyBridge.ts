@@ -9,7 +9,7 @@
 import type { Core, ElementDefinition, LayoutOptions } from 'cytoscape';
 
 import { edgeKey, type ExploredGraph } from './exploredGraph';
-import { layerSlot, shapeFamily } from './graphEncoding';
+import { normaliseLayer, shapeFamily } from './graphEncoding';
 import type { StyleBlock } from './graphStyle';
 
 /** The layouts the toolbar offers. */
@@ -31,9 +31,8 @@ export function toElements(graph: ExploredGraph): ElementDefinition[] {
       id: node.id,
       label: node.name,
       type: node.type,
-      layer: node.layer,
-      // -1 for a layer outside the four: a selector compares numbers, not null.
-      layerSlot: layerSlot(node.layer) ?? -1,
+      // Normalised, as the stylesheet's layer selectors name it.
+      layer: normaliseLayer(node.layer),
       shape: shapeFamily(node.type).shape,
     },
   }));
