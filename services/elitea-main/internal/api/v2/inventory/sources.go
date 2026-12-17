@@ -66,9 +66,13 @@ var ExpandingTools = []string{"run_ingestion", "delta_update", "remove_source_en
 // bucket with that bearer (the legacy graph.json in, the native graph out).
 //
 // investigate's grant is also RECORDED with the toolkit's source toolkits
-// (material.GrantRewriteFor): its agent calls their read-only tools through
-// test_tool with that bearer, and material.SourceToolGate admits those calls
-// with the chat-time execute permission rather than tool.patch.
+// (material.GrantRewriteFor), and those sources are EXPANDED into
+// `expanded_sources` (#3974, material.ExpandedSourcesField): the engine
+// reads their files itself, on demand, with each source's own credential,
+// for this invocation only, and stores nothing. The recorded grant keeps the
+// older path as a fallback: its agent may call a source's read-only tools
+// through test_tool with that bearer, and material.SourceToolGate admits
+// those calls with the chat-time execute permission rather than tool.patch.
 var GrantTools = []string{"investigate", "smart_normalize_types", "import_graph", "export_graph"}
 
 // SourceKinds is what this facade knows how to project, by toolkit type. The

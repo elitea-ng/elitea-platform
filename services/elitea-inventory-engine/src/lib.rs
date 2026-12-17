@@ -23,6 +23,7 @@ pub mod communities;
 pub mod config;
 pub mod embed;
 pub mod extract;
+pub mod files;
 pub mod fixture;
 // The graph lives in the shared core (ADR-0029 decision 7); re-exported so
 // every path in this crate stays the same.
