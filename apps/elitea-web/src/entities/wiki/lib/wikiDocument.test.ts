@@ -145,8 +145,56 @@ describe('parseWikiDocument', () => {
     });
   });
 
-  it('keeps blocks in order: text, code, mermaid', () => {
-    expect(doc.blocks.map((block) => block.kind)).toEqual(['text', 'code', 'code', 'text', 'mermaid', 'text']);
+  it('keeps blocks in order: the title alone, then text, code, mermaid', () => {
+    expect(doc.blocks.map((block) => block.kind)).toEqual(['text', 'text', 'code', 'code', 'text', 'mermaid', 'text']);
+  });
+
+  it('gives each text block the slugs of its own headings (issue 3986)', () => {
+    const slugs = doc.blocks.flatMap((block) => (block.kind === 'text' ? [block.slugs] : []));
+    expect(slugs).toEqual([['registry-service'], ['registry'], ['usage'], ['usage-2', 'использование']]);
+  });
+
+  it('cuts text blocks at every marker, keeping the cited symbol', () => {
+    const body = doc.blocks[1];
+    if (body?.kind !== 'text') throw new Error('expected text');
+    expect(body.parts.filter((part) => part.kind === 'citation')).toEqual([
+      {
+        kind: 'citation',
+        keep: 'Registry',
+        citation: {
+          kind: 'file',
+          source: 'code',
+          path: 'src/registry.py',
+          symbol: 'Registry',
+          startLine: 24,
+          endLine: 81,
+        },
+      },
+      { kind: 'citation', keep: '', citation: { kind: 'file', source: 'code', path: 'src/store.py', startLine: 10, endLine: 20 } },
+      {
+        kind: 'citation',
+        keep: '',
+        citation: { kind: 'file', source: 'document', path: 'docs/design.md', startLine: 12, endLine: 40 },
+      },
+      // The heading's own range: a chip in the body heading, not text.
+      {
+        kind: 'citation',
+        keep: 'Registry',
+        citation: { kind: 'file', source: 'code', path: '', symbol: 'Registry', startLine: 24, endLine: 81 },
+      },
+    ]);
+    // Nothing of a marker is left in the text parts.
+    const text = body.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('');
+    expect(text).not.toMatch(/code_source|document_source|\(L\d/);
+    expect(text).toContain('## ');
+  });
+
+  it('keeps a block without markers as one text part', () => {
+    const plain = parseWikiDocument('Just text, `code` and (parenthesis).');
+    const block = plain.blocks[0];
+    expect(block?.kind === 'text' ? block.parts : null).toEqual([
+      { kind: 'text', text: 'Just text, `code` and (parenthesis).' },
+    ]);
   });
 
   it('collects every citation and the distinct files the page cites', () => {

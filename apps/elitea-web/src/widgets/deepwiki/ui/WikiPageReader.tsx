@@ -1,14 +1,19 @@
 /**
- * One wiki page, rendered — with every mermaid block drawn, and a quick fix
- * offered for one that fails (DWIKI-007/008).
+ * One wiki page, rendered — with every mermaid block drawn in a zoomable
+ * viewport, and a quick fix offered for one that fails (DWIKI-007/008).
  *
  * WHY THIS IS A WIDGET. `shared/ui/Markdown` does not draw mermaid, and the
  * quick fix — the model round trip that rewrites a broken diagram — is
  * `features/chat-messages`' `useMermaidQuickFix`, which `no-sideways-features`
- * lets only a widget import. So the page is split HERE: text runs go through
- * `Markdown`, each ```mermaid block through `MermaidDiagram`, and the fix
- * control sits beside the block that failed, exactly as the canvas composes
- * the same three pieces.
+ * lets only a widget import. So the page is split HERE, from the document
+ * model (issue 3986): text and code through `Markdown` with citation chips
+ * and heading anchors, each ```mermaid block through `MermaidDiagram` inside
+ * `DiagramViewport` (issue 3987), and the fix control beside the block that
+ * failed, exactly as the canvas composes the same pieces.
+ *
+ * A page with no text says it is empty rather than rendering nothing. It is
+ * not called a failure here: a user may have saved it empty, and a page the
+ * engine failed to write is the frame's to report (the manifest marks it).
  *
  * THE FIX IS PROPOSED, NOT APPLIED. The legacy flow (DeepWikiApp.jsx:3205-3341)
  * showed the repaired block against the current one and saved only on Accept;
@@ -23,22 +28,31 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { putWikiPage } from '@/entities/wiki';
+import { parseWikiDocument, putWikiPage } from '@/entities/wiki';
 import { MermaidQuickFixButton, useMermaidQuickFix } from '@/features/chat-messages';
 import { extractMermaidBlocks, replaceMermaidBlock } from '@/features/wiki-editing';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { lineDiff } from '@/shared/lib/lineDiff';
+import { DiagramViewport } from '@/shared/ui/DiagramViewport';
 import { DiffView } from '@/shared/ui/DiffView';
-import { Markdown } from '@/shared/ui/Markdown';
 import { MermaidDiagram } from '@/shared/ui/MermaidDiagram';
+
+import type { CitationSource } from '../lib/citationMarkup';
+import { WikiReaderLayout } from './WikiReaderLayout';
 
 interface WikiPageReaderProps {
   readonly projectId: string | number;
   /** `{wiki_id}/wiki_pages/...` — the object key the page is saved back under. */
   readonly pageKey: string;
   readonly markdown: string;
+  /** The open version: its repository, provider and commit pin every code link. */
+  readonly wiki: CitationSource;
+  /** The shareable link of one of this page's headings. */
+  readonly linkFor: (slug: string) => string;
+  /** A table-of-contents entry was chosen; the URL follows it. */
+  readonly onSelectSlug?: ((slug: string) => void) | undefined;
 }
 
 /** A proposed repair, held until the user decides. */
@@ -52,31 +66,36 @@ interface AppliedFix {
   readonly previous: string;
 }
 
-/** Split markdown into text runs and mermaid blocks, in document order. */
-function segments(markdown: string): { kind: 'text' | 'mermaid'; text: string; index: number }[] {
-  const lines = markdown.split('\n');
-  const blocks = extractMermaidBlocks(markdown);
-  const out: { kind: 'text' | 'mermaid'; text: string; index: number }[] = [];
+/**
+ * The quick-fix index of each diagram block, by its position among the
+ * page's blocks. The fix rewrites the N-th ```mermaid block as the editing
+ * feature counts them (line by line); the document model counts lexer
+ * tokens. They agree on every page the engine writes, but a fence the lexer
+ * reads differently (inside a list) must not send a fix to the wrong diagram:
+ * each model block is matched to the next extracted block with the same code,
+ * and one with no match gets no quick fix (-1).
+ */
+function fixIndexes(blocks: readonly { readonly kind: string; readonly code?: string }[], content: string): Map<number, number> {
+  const extracted = extractMermaidBlocks(content);
+  const out = new Map<number, number>();
   let cursor = 0;
-  for (const block of blocks) {
-    // startLine is the 1-indexed line AFTER the fence; the fence itself is
-    // startLine - 1 (0-indexed startLine - 2). endLine is the 1-indexed closing
-    // fence.
-    const fenceStart = block.startLine - 2;
-    const fenceEnd = block.endLine - 1;
-    if (fenceStart > cursor) {
-      out.push({ kind: 'text', text: lines.slice(cursor, fenceStart).join('\n'), index: -1 });
-    }
-    out.push({ kind: 'mermaid', text: block.code, index: block.index });
-    cursor = fenceEnd + 1;
-  }
-  if (cursor < lines.length) {
-    out.push({ kind: 'text', text: lines.slice(cursor).join('\n'), index: -1 });
-  }
+  blocks.forEach((block, position) => {
+    if (block.kind !== 'mermaid') return;
+    const at = extracted.findIndex((candidate, index) => index >= cursor && candidate.code.trim() === (block.code ?? '').trim());
+    out.set(position, at < 0 ? -1 : (extracted[at]?.index ?? -1));
+    if (at >= 0) cursor = at + 1;
+  });
   return out;
 }
 
-export function WikiPageReader({ projectId, pageKey, markdown }: WikiPageReaderProps): React.JSX.Element {
+export function WikiPageReader({
+  projectId,
+  pageKey,
+  markdown,
+  wiki,
+  linkFor,
+  onSelectSlug,
+}: WikiPageReaderProps): React.JSX.Element {
   const queryClient = useQueryClient();
   // The content on screen. It starts as what was fetched and moves as fixes
   // are accepted or undone; every move is also SAVED, so the two never differ
@@ -108,7 +127,10 @@ export function WikiPageReader({ projectId, pageKey, markdown }: WikiPageReaderP
   }
 
   const quickFix = useMermaidQuickFix({ projectId });
-  const parts = useMemo(() => segments(content), [content]);
+  // Parsed ONCE per content: the blocks, the table of contents and the
+  // page's sources all read this one model.
+  const doc = useMemo(() => parseWikiDocument(content), [content]);
+  const fixIndex = useMemo(() => fixIndexes(doc.blocks, content), [doc.blocks, content]);
 
   const save = useCallback(
     async (next: string): Promise<boolean> => {
@@ -186,40 +208,47 @@ export function WikiPageReader({ projectId, pageKey, markdown }: WikiPageReaderP
         </Stack>
       )}
 
-      {parts.map((part, position) =>
-        part.kind === 'text' ? (
-          // Segments have no identity of their own; a page is re-split on every
-          // change and position is what distinguishes two identical runs.
-          // eslint-disable-next-line react/no-array-index-key -- see above
-          <Markdown key={`text-${String(position)}`}>{part.text}</Markdown>
-        ) : (
-          <Box key={`mermaid-${String(part.index)}`} data-testid="wiki-mermaid-block" sx={{ my: 1 }}>
-            <MermaidDiagram
-              code={part.text}
-              onError={(summary) => {
-                setErrors((previous) =>
-                  previous[part.index] === summary ? previous : { ...previous, [part.index]: summary },
-                );
-              }}
-            />
-            {(errors[part.index] ?? '') !== '' ? (
-              <MermaidQuickFixButton
-                quickFix={quickFix}
-                error={errors[part.index]}
-                code={part.text}
-                onFixed={(fixed) => {
-                  setPending({ blockIndex: part.index, fixed });
-                }}
-                onError={(error) => {
-                  setFeedback({
-                    kind: 'error',
-                    text: error instanceof Error ? error.message : String(error),
-                  });
-                }}
-              />
-            ) : null}
-          </Box>
-        ),
+      {content.trim() === '' ? (
+        <Alert severity="info" data-testid="wiki-page-empty">
+          {t('deepwiki.page.empty', 'This page is empty.')}
+        </Alert>
+      ) : (
+        <WikiReaderLayout
+          doc={doc}
+          wiki={wiki}
+          linkFor={linkFor}
+          onSelectSlug={onSelectSlug}
+          renderDiagram={(code, position) => {
+            const index = fixIndex.get(position) ?? -1;
+            const error = index < 0 ? '' : (errors[index] ?? '');
+            return (
+              <Box data-testid="wiki-mermaid-block" sx={{ my: 1 }}>
+                <DiagramViewport label={t('deepwiki.diagram.label', 'Diagram')} data-testid="wiki-diagram">
+                  <MermaidDiagram
+                    code={code}
+                    onError={(summary) => {
+                      if (index < 0) return;
+                      setErrors((previous) => (previous[index] === summary ? previous : { ...previous, [index]: summary }));
+                    }}
+                  />
+                </DiagramViewport>
+                {error === '' ? null : (
+                  <MermaidQuickFixButton
+                    quickFix={quickFix}
+                    error={error}
+                    code={code}
+                    onFixed={(fixed) => {
+                      setPending({ blockIndex: index, fixed });
+                    }}
+                    onError={(cause) => {
+                      setFeedback({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+                    }}
+                  />
+                )}
+              </Box>
+            );
+          }}
+        />
       )}
 
       <BaseModal
