@@ -9,13 +9,10 @@
  * is its content's first heading. A section directory is the section name
  * through the engine's `_create_safe_filename` slug, reproduced below.
  */
+import type { StructureTitles } from '@elitea/client-core/wiki';
+
 import { parseWikiDocument } from '@/entities/wiki';
 
-/** What the tree takes from a structure file, keyed by `section-dir/page-file`. */
-export interface StructureTitles {
-  readonly sections: ReadonlyMap<string, string>;
-  readonly pages: ReadonlyMap<string, { readonly title: string; readonly order: number }>;
-}
 
 /** The engine's `MAX_SLUG_CHARS`. */
 const MAX_SLUG_CHARS = 100;

@@ -13,6 +13,13 @@ export interface SafeRendererOptions {
   chipStyle?: TextStyle;
   /** Text can be selected (the system Copy/Share menu); false when the workspace forbids sharing out. Default true. */
   selectable?: boolean;
+  /**
+   * An in-app link (the wiki reader's `wikipage:` citations, #3994 L9): when it answers a
+   * handler for `href`, the link opens in the app through it instead of the browser rule.
+   */
+  internalLink?: (href: string) => (() => void) | null;
+  /** Draws a `mermaid` block (the wiki reader); without it a diagram is code like any other. */
+  renderDiagram?: (source: string, key: string) => ReactNode;
 }
 
 /**
@@ -33,6 +40,8 @@ export class SafeRenderer extends Renderer {
   private readonly allowHttp: boolean | undefined;
   private readonly chipStyle: TextStyle | undefined;
   private readonly textSelectable: boolean;
+  private readonly internalLink: SafeRendererOptions['internalLink'];
+  private readonly renderDiagram: SafeRendererOptions['renderDiagram'];
   private keyCounter = 0;
 
   constructor(options: SafeRendererOptions = {}) {
@@ -41,6 +50,8 @@ export class SafeRenderer extends Renderer {
     this.openLink = options.openLink ?? confirmAndOpenLink;
     this.allowHttp = options.allowHttp;
     this.chipStyle = options.chipStyle;
+    this.internalLink = options.internalLink;
+    this.renderDiagram = options.renderDiagram;
   }
 
   private nextKey(prefix: string): string {
@@ -54,6 +65,14 @@ export class SafeRenderer extends Renderer {
   }
 
   override link(children: string | ReactNode[], href: string, styles?: TextStyle, title?: string): ReactNode {
+    const inApp = this.internalLink?.(href) ?? null;
+    if (inApp !== null) {
+      return (
+        <Text key={this.nextKey('in-app-link')} selectable={this.textSelectable} accessibilityRole="link" accessibilityLabel={title || undefined} onPress={inApp} style={styles}>
+          {children}
+        </Text>
+      );
+    }
     const onPress = this.onPressFor(href);
     if (!onPress) {
       return (
@@ -78,6 +97,7 @@ export class SafeRenderer extends Renderer {
 
   /** A fenced block: the sunken code card with its language and (share-out allowing) a copy button. */
   override code(text: string, language?: string): ReactNode {
+    if (this.renderDiagram && language?.trim().toLowerCase() === 'mermaid') return this.renderDiagram(text, this.nextKey('diagram'));
     const caret = text.includes(CARET_MARK);
     return (
       <CodeBlock

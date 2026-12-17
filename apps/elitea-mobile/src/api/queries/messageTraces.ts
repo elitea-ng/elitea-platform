@@ -1,10 +1,11 @@
 import { PAUSE_FINISH_REASONS } from '@elitea/client-core/stream';
+import { INVENTORY_SEARCH_TOOLKIT_TYPE } from '@elitea/client-core/wiki';
 import { useQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { capText, displayValue, waitOf, type ToolStep } from '@/features/chat/toolActivity';
+import { capText, displayValue, providerFields, toolkitFields, waitOf, type ToolStep } from '@/features/chat/toolActivity';
 
 /**
  * Tool history of a reloaded conversation (client contract 1.1):
@@ -56,6 +57,7 @@ export function traceToStep(row: TraceStep): PersistedToolStep | null {
     name: asName(row.tool_name) ?? asName(toolMeta.name) ?? 'tool',
     displayName: asName(meta.display_name) ?? asName(toolMeta.display_name),
     toolkit: asName(meta.toolkit_name),
+    ...toolkitFields(meta),
     parentAgent: asName(row.parent_agent_name) ?? asName(meta.parent_agent_name),
     status: row.is_error ? 'error' : paused ? 'waiting' : endedAt !== null ? 'done' : 'running',
     ...(paused
@@ -186,5 +188,45 @@ export function useMessageTraceDetail(projectId: number | null, step: Pick<Persi
     retry: false,
     queryFn: ({ signal }) =>
       fetchMessageTraceDetail(projectId as number, step!.traceId, step!.messageGroupId, sessionApiClient(), signal),
+  });
+}
+
+/** The most `inventory_search` calls of one answer whose cited entities are read. */
+const MAX_CITATION_STEPS = 4;
+
+/**
+ * The Inventory entities a stored answer's `inventory_search` calls cited
+ * (#4016): their outputs are not in the step list, so each is read once with
+ * getMessageTrace and only the entity names are kept (never the output).
+ */
+export async function fetchCitedEntities(
+  projectId: number,
+  steps: readonly Pick<PersistedToolStep, 'traceId' | 'messageGroupId' | 'toolkitType'>[],
+  client: ApiClient = sessionApiClient(),
+  signal?: AbortSignal,
+): Promise<{ toolkitId: string; name: string }[]> {
+  const out: { toolkitId: string; name: string }[] = [];
+  for (const step of steps.filter((s) => s.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE).slice(0, MAX_CITATION_STEPS)) {
+    const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
+      params: { path: { project_id: String(projectId), step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
+      signal,
+    });
+    if (!response.ok) continue;
+    const found = providerFields(displayValue(data?.tool_output));
+    for (const name of found.citedEntities ?? []) {
+      if (found.toolkitId !== undefined && !out.some((entry) => entry.toolkitId === found.toolkitId && entry.name === name)) out.push({ toolkitId: found.toolkitId, name });
+    }
+  }
+  return out;
+}
+
+export function useCitedEntities(projectId: number | null, steps: readonly PersistedToolStep[], enabled: boolean) {
+  const inventory = steps.filter((step) => step.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE);
+  return useQuery({
+    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'cited-entities', inventory.map((step) => step.traceId).join(',')],
+    enabled: enabled && projectId !== null && inventory.length > 0,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: ({ signal }) => fetchCitedEntities(projectId as number, inventory, sessionApiClient(), signal),
   });
 }

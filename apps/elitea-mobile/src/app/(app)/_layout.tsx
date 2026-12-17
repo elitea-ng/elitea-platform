@@ -69,6 +69,10 @@ export default function AppLayout() {
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="archived" options={{ title: 'Archived chats' }} />
       <Stack.Screen name="memory" options={{ title: 'Memory' }} />
+      {/* DeepWiki reading (#3994 L9): the project's wikis, a wiki's tree, a page. Read only. */}
+      <Stack.Screen name="wikis" options={{ title: 'Wikis' }} />
+      <Stack.Screen name="wiki/[toolkitId]/index" options={{ title: 'Wiki' }} />
+      <Stack.Screen name="wiki/[toolkitId]/page" options={{ title: 'Page' }} />
       <Stack.Screen name="workforce-proposals" options={{ title: 'Workforce proposals' }} />
       <Stack.Screen name="agent-memory/[id]" options={{ title: 'Agent memory' }} />
       <Stack.Screen name="agent-delegations/[id]" options={{ title: 'Delegations' }} />
