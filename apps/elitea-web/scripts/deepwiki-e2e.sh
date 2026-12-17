@@ -24,4 +24,10 @@ export CHAT_STREAM_PORT="${DEEPWIKI_STREAM_PORT:-8086}"
 # status, the panel never shows `running`, and the run lands its wiki. 3s
 # (~15s a run) leaves room for a reload; Stop ends those runs early anyway.
 export DEEPWIKI_FIXTURE_STEP_SECONDS="${DEEPWIKI_FIXTURE_STEP_SECONDS:-3}"
+# DWIKI-023 runs an AGENT in the E2E seed's project 90200 (the agent calls a
+# wikis_query toolkit there), and a turn resolves its model per project: with
+# no chat model row in 90200 the start is refused 422, `model_unavailable`.
+# Seed the mock chat and embedding rows there too, as deepwiki-real-engine.sh
+# does (standalone-stack.sh seed-llm / seed-index).
+export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-90200}"
 exec "$(dirname "$0")/chat-stream-e2e.sh" "$@"
