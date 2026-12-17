@@ -1,0 +1,47 @@
+# DeepWiki chat: docked panel, full-height page, scope and model (#3990)
+
+**What changed.** The DeepWiki chat is a panel beside the reader instead of
+a modal drawer, and has a page of its own:
+
+- On screens from 900 px the chat docks to the right of the page (480 px
+  wide, resizable from 352 px to 800 px) and the page stays readable and
+  scrollable. Below that it opens over the page as before. While it is
+  docked, the **On this page** rail folds into its menu to make room.
+- A new route, `/deepwiki/<toolkit>/ask`, shows the same chat at full height
+  with the toolkit's saved conversations listed beside it.
+  `?conversation=<id>` names the open conversation, so a reload or a shared
+  link resumes it. The docked chat's expand button opens it; **Dock beside
+  the wiki** returns to the reader with `?tab=ask`, which opens the docked
+  chat on arrival.
+- Every question has a scope, shown as a chip: **Whole wiki** sends no page,
+  **This page** sends the page's manifest key in `context_paths` (pinned to
+  the open version), and **This page › Section** also sends the section's
+  text as the first `extra_context` file (cut to the existing 6000-character
+  limit, within the existing five-file limit).
+- Entry points: **Ask** in the header (whole wiki), **Ask about this page**
+  under the table of contents with up to three questions from the page's H2
+  headings, and an **Ask about this section** button on every heading.
+- A model picker: **Default** sends the toolkit's `llm_model` as before; any
+  other choice sends that model as the tool-level `llm_model` (and
+  `llm_settings.model_name`). elitea-main already checks a tool-level model
+  against the project's catalogue before answering with it, and refuses one
+  that is not there with 400.
+- A resumed conversation now loads its newest 200 message groups rather than
+  its oldest 200.
+
+**Shared code.** The Inventory Ask panel and the DeepWiki chat now use the
+same pieces: `shared/api/toolkitConversations` (list, read, delete a
+toolkit's saved conversations), `shared/ui/ChatDock` (the docked panel
+shell), and `useToolkitModelChoice` / `ToolkitModelPicker` in
+`widgets/llm-model-selector`. Two i18n keys moved:
+`inventory.ask.modelDefault` and `inventory.ask.modelDefaultNone` are now
+`widgets.llmModelSelector.toolkitDefault` and
+`widgets.llmModelSelector.toolkitDefaultNone` (same text). The Inventory
+model choice keeps its stored key.
+
+**Not changed.** No API, contract, configuration or migration change. Mobile
+has no DeepWiki screen; the desktop app shows the same chat as the web app.
+
+**Operators.** Nothing to do. The end-to-end seed
+(`apps/elitea-web/scripts/e2e-stack.sh`) adds a model catalogue row,
+`E2E-DEEPWIKI-MODEL`, to the DeepWiki project 90200 for journey DWIKI-031.

@@ -192,6 +192,8 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
   };
 
   return {
+    /** The listing for the current key has loaded (the full-height page waits for it, issue 3990). */
+    loaded: history.isSuccess,
     conversations: history.data?.conversations ?? [],
     currentId: history.data?.currentId,
     startNewConversation,

@@ -21,7 +21,7 @@
  */
 import type { RepositoryIdentity, ToolkitSettings } from '@/entities/wiki';
 import type { WikiLink } from '@/features/wiki-browser';
-import { WikiWorkspace, type WikiLinkChange } from '@/widgets/deepwiki';
+import { WikiWorkspace, type WikiChatSlots, type WikiLinkChange } from '@/widgets/deepwiki';
 import { hasBackendCapability } from '@/shared/config/backendCapabilities';
 
 export interface DeepWikiProps {
@@ -34,6 +34,8 @@ export interface DeepWikiProps {
   /** The URL's `?page=…#slug` and how to change it; absent, the page and heading are local state. */
   readonly link?: WikiLink;
   readonly onLinkChange?: WikiLinkChange;
+  /** The chat's model picker and full-height hand-off (issue 3990). */
+  readonly chat?: WikiChatSlots;
 }
 
 export function DeepWiki(props: DeepWikiProps): React.JSX.Element | null {

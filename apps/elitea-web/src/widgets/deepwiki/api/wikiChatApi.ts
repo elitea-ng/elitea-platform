@@ -50,6 +50,12 @@ export interface WikiChatTarget {
    * server for the client to name here, so there is no identifier to send.
    */
   readonly attachments?: readonly { readonly name: string; readonly content: string }[] | undefined;
+  /**
+   * The model the reader chose for the next question (issue 3990); absent or
+   * '' for the toolkit's own. elitea-main admits it only when it is in the
+   * project's model catalogue, and names it in the engine's callback block.
+   */
+  readonly llmModel?: string | undefined;
 }
 
 /**
@@ -72,7 +78,9 @@ export function requireLlmModel(settings: Readonly<Record<string, unknown>>): st
 
 /** The provider's invocation envelope for one question. */
 export function buildInvokeRequest(target: WikiChatTarget, input: ChatInvokeInput) {
-  const llmModel = requireLlmModel(target.settings);
+  // A chosen model needs no toolkit model behind it; with none chosen, the
+  // toolkit's is required as before.
+  const llmModel = target.llmModel ? target.llmModel : requireLlmModel(target.settings);
   const maxTokens = target.settings['max_tokens'] ?? target.settings['toolkit_configuration_max_tokens'];
 
   return {

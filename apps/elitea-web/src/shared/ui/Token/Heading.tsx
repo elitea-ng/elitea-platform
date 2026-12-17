@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import CheckIcon from '@mui/icons-material/Check';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import LinkIcon from '@mui/icons-material/Link';
 import IconButton from '@mui/material/IconButton';
 import type { Theme } from '@mui/material/styles';
@@ -25,10 +26,11 @@ import { handleCopy } from '@/shared/lib/clipboard';
 
 import { DefaultMarkdown } from '../DefaultMarkdown';
 
-/** A heading's anchor: its id, and the URL "copy link" copies (no button without one). */
+/** A heading's anchor: its id, the URL "copy link" copies, and its "Ask" action (no button without one). */
 export interface HeadingAnchor {
   readonly id: string;
   readonly link?: string | undefined;
+  readonly onAsk?: ((id: string) => void) | undefined;
 }
 
 const HEADING_VARIANT = {
@@ -66,6 +68,26 @@ function anchoredSx(theme: Theme) {
 }
 
 const COPIED_RESET_MS = 2000;
+
+/** "Ask" about this section (issue 3990): shown with the copy button, on hover or focus. */
+function AskButton({ id, onAsk }: { readonly id: string; readonly onAsk: (id: string) => void }): ReactNode {
+  const label = t('shared.ui.markdown.askHeading', 'Ask about this section');
+  return (
+    <Tooltip title={label}>
+      <IconButton
+        size="small"
+        aria-label={label}
+        data-heading-copy=""
+        data-testid="markdown-heading-ask"
+        onClick={() => {
+          onAsk(id);
+        }}
+      >
+        <ForumOutlinedIcon fontSize="inherit" />
+      </IconButton>
+    </Tooltip>
+  );
+}
 
 function CopyLinkButton({ link }: { readonly link: string }): ReactNode {
   const [copied, setCopied] = useState(false);
@@ -144,6 +166,7 @@ export function Heading({
     >
       {content}
       {anchor.link === undefined ? null : <CopyLinkButton link={anchor.link} />}
+      {anchor.onAsk === undefined ? null : <AskButton id={anchor.id} onAsk={anchor.onAsk} />}
     </Typography>
   );
 }

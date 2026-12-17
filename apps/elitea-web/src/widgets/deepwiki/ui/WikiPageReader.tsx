@@ -40,7 +40,7 @@ import { DiffView } from '@/shared/ui/DiffView';
 import { MermaidDiagram } from '@/shared/ui/MermaidDiagram';
 
 import type { CitationSource } from '../lib/citationMarkup';
-import { WikiReaderLayout } from './WikiReaderLayout';
+import { WikiReaderLayout, type WikiReaderLayoutProps } from './WikiReaderLayout';
 
 interface WikiPageReaderProps {
   readonly projectId: string | number;
@@ -53,6 +53,8 @@ interface WikiPageReaderProps {
   readonly linkFor: (slug: string) => string;
   /** A table-of-contents entry was chosen; the URL follows it. */
   readonly onSelectSlug?: ((slug: string) => void) | undefined;
+  /** The page, for the chat's page and section scopes (issue 3990). */
+  readonly askPage?: WikiReaderLayoutProps['askPage'];
 }
 
 /** A proposed repair, held until the user decides. */
@@ -95,6 +97,7 @@ export function WikiPageReader({
   wiki,
   linkFor,
   onSelectSlug,
+  askPage,
 }: WikiPageReaderProps): React.JSX.Element {
   const queryClient = useQueryClient();
   // The content on screen. It starts as what was fetched and moves as fixes
@@ -218,6 +221,7 @@ export function WikiPageReader({
           wiki={wiki}
           linkFor={linkFor}
           onSelectSlug={onSelectSlug}
+          askPage={askPage}
           renderDiagram={(code, position) => {
             const index = fixIndex.get(position) ?? -1;
             const error = index < 0 ? '' : (errors[index] ?? '');

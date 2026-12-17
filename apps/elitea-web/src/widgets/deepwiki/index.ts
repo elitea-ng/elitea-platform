@@ -3,3 +3,7 @@
 export { WikiWorkspace } from './ui/WikiWorkspace';
 export type { WikiLinkChange } from './model/useWikiWorkspace';
 export { createWikiVersionStorage } from './lib/wikiVersionStorage';
+// The chat at full height, on its own route (issue 3990), and what the page
+// composes into the docked chat.
+export { WikiChatPage } from './ui/WikiChatPage';
+export type { WikiChatSlots } from './ui/WikiWorkspaceParts';

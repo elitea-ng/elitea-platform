@@ -14,3 +14,9 @@ export type { LLMModel, LLMSettingsValues } from './lib/types';
 export { ComposerModelPicker } from './ui/ComposerModelPicker';
 /** Option A unpinned Orchestrator indicator & toggle beside the model picker. */
 export { OrchestratorModeBadge } from './ui/OrchestratorModeBadge';
+/**
+ * A provider toolkit chat's model choice (Inventory Ask #3971, DeepWiki chat
+ * #3990): "Default (toolkit)" and the user's catalogue, kept for the session.
+ */
+export { useToolkitModelChoice, type ToolkitModelChoice } from './model/useToolkitModelChoice';
+export { ToolkitModelPicker } from './ui/ToolkitModelPicker';

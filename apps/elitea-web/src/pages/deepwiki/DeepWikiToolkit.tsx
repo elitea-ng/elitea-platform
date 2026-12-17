@@ -16,6 +16,9 @@
  * ad-hoc fetching, and this uses `entities/wiki`'s own hook, which is the
  * sanctioned shape. Resolving the toolkit is the thing both routes need done
  * before the page can be rendered at all.
+ *
+ * IT COMPOSES THE CHAT'S MODEL PICKER (issue 3990), as the Inventory page
+ * does: the workspace may not import another widget.
  */
 import Box from '@mui/material/Box';
 
@@ -24,6 +27,8 @@ import type { WikiLink } from '@/features/wiki-browser';
 import { DeepWiki } from '@/pages/deepwiki/DeepWiki';
 import type { WikiLinkChange } from '@/widgets/deepwiki';
 import { t } from '@/shared/i18n';
+
+import { useWikiChatModel } from './wikiChatModel';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 
 import { RoutePending } from '@/routes/-ui/RouteStatus';
@@ -34,6 +39,10 @@ export interface DeepWikiToolkitProps {
   /** The route's deep link (`useWikiRouteLink`); absent in tests, where it is local state. */
   readonly link?: WikiLink;
   readonly onLinkChange?: WikiLinkChange;
+  /** Open the chat on the full-height route; absent in tests, where there is no router. */
+  readonly onExpandChat?: (conversationId: string | undefined) => void;
+  /** Open the docked chat on arrival (`?tab=ask`, back from the full-height route). */
+  readonly chatOpenOnLoad?: boolean;
 }
 
 export function DeepWikiToolkit({
@@ -41,8 +50,11 @@ export function DeepWikiToolkit({
   toolkitId,
   link,
   onLinkChange,
+  onExpandChat,
+  chatOpenOnLoad = false,
 }: DeepWikiToolkitProps): React.JSX.Element {
   const query = useWikiToolkit(projectId, toolkitId);
+  const model = useWikiChatModel(projectId, toolkitId, query.data?.settings);
 
   if (query.isPending) return <RoutePending />;
 
@@ -72,6 +84,7 @@ export function DeepWikiToolkit({
       toolkit={query.data.toolkit as Record<string, unknown>}
       {...(link === undefined ? {} : { link })}
       {...(onLinkChange === undefined ? {} : { onLinkChange })}
+      chat={{ ...model, onExpand: onExpandChat, openOnLoad: chatOpenOnLoad }}
     />
   );
 }

@@ -12,7 +12,8 @@ import { t } from '@/shared/i18n';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import type { WikiChatTarget } from '../api/wikiChatApi';
-import { WikiChatDrawer } from './WikiChatDrawer';
+import type { WikiChatScope } from '../model/chatScope';
+import { WikiChatDrawer, type WikiChatDrawerProps } from './WikiChatDrawer';
 import { WikiGenerationPanel } from './WikiGenerationPanel';
 import { WikiPageEditor } from './WikiPageEditor';
 import { WikiSettingsDrawer } from './WikiSettingsDrawer';
@@ -77,6 +78,28 @@ export function GenerationArea({
   );
 }
 
+/** What the PAGE composes into the chat (issue 3990): it may import other widgets and the router. */
+export interface WikiChatSlots {
+  /** The model chosen for the next question; '' for the toolkit's own. */
+  readonly llmModel: string;
+  readonly modelPicker: React.ReactNode;
+  /** Open the conversation on the full-height page. */
+  readonly onExpand?: ((conversationId: string | undefined) => void) | undefined;
+  /** Open the docked chat when the workspace mounts (back from the full-height page). */
+  readonly openOnLoad?: boolean | undefined;
+}
+
+/** The docked chat: the target, the open version's pages, the scope and the page's slots. */
+interface DockedChat {
+  readonly target: WikiChatTarget | null;
+  readonly contextPages: NonNullable<WikiChatDrawerProps['contextPages']>;
+  readonly scope: WikiChatScope;
+  readonly onClearScope: () => void;
+  readonly prefill: WikiChatDrawerProps['prefill'];
+  readonly onDockedWidth: (width: number) => void;
+  readonly slots: WikiChatSlots | undefined;
+}
+
 interface WorkspaceDrawersProps {
   readonly projectId: string;
   readonly toolkitId: string | undefined;
@@ -84,8 +107,7 @@ interface WorkspaceDrawersProps {
   readonly toolkit: Record<string, unknown> | undefined;
   readonly overlay: Overlay;
   readonly onClose: () => void;
-  readonly chatTarget: WikiChatTarget | null;
-  readonly contextPages: readonly string[];
+  readonly chat: DockedChat;
   readonly editing: { readonly pageKey: string; readonly markdown: string } | null;
   readonly onCloseEditor: () => void;
   /** The editor saved the page (the reader shows when it was edited). */
@@ -98,7 +120,7 @@ interface WorkspaceDrawersProps {
  * reload a save causes, and the chat keeps its conversation.
  */
 export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Element {
-  const { projectId, toolkitId, settings, toolkit, overlay, onClose, chatTarget, editing } = props;
+  const { projectId, toolkitId, settings, toolkit, overlay, onClose, chat, editing } = props;
   return (
     <>
       {editing === null ? null : (
@@ -123,12 +145,19 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           settings={settings}
         />
       )}
-      {chatTarget === null ? null : (
+      {chat.target === null ? null : (
         <WikiChatDrawer
           open={overlay === 'chat'}
           onClose={onClose}
-          target={chatTarget}
-          contextPages={props.contextPages}
+          target={chat.target}
+          contextPages={chat.contextPages}
+          scope={chat.scope}
+          onClearScope={chat.onClearScope}
+          prefill={chat.prefill}
+          onDockedWidth={chat.onDockedWidth}
+          llmModel={chat.slots?.llmModel}
+          modelPicker={chat.slots?.modelPicker}
+          onExpand={chat.slots?.onExpand}
         />
       )}
     </>

@@ -6,7 +6,7 @@
  * and what every chat surface in this app does; a question about code is often
  * several lines, so the modifier matters.
  */
-import { memo, useCallback, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 
 import IconButton from '@mui/material/IconButton';
 import SendIcon from '@mui/icons-material/Send';
@@ -21,17 +21,13 @@ import Tooltip from '@mui/material/Tooltip';
 import { t } from '@/shared/i18n';
 import type { ChatCapability } from '@/features/wiki-chat';
 
+import type { WikiChatScope } from '../model/chatScope';
+import { WikiChatScopeChip } from './WikiChatScopeChip';
 import { WikiContextPicker } from './WikiContextPicker';
 import { WikiFileAttach, type WikiFileAttachment } from './WikiFileAttach';
 
-export interface WikiChatComposerProps {
-  readonly mode: ChatCapability;
-  readonly onModeChange: (mode: ChatCapability) => void;
-  readonly onSend: (question: string) => void;
-  readonly onRegenerate: () => void;
-  readonly onClear: () => void;
-  readonly isLoading: boolean;
-  readonly canRegenerate: boolean;
+/** What the next question carries besides its text: wiki pages and files. */
+export interface WikiChatAttach {
   /**
    * The open wiki version's page ids, offered as attachable context. Empty
    * (or a wiki with no pages) hides the control entirely rather than
@@ -46,6 +42,33 @@ export interface WikiChatComposerProps {
   readonly onAttachmentsChange: (attachments: readonly WikiFileAttachment[]) => void;
 }
 
+export interface WikiChatComposerProps {
+  readonly mode: ChatCapability;
+  readonly onModeChange: (mode: ChatCapability) => void;
+  readonly onSend: (question: string) => void;
+  readonly onRegenerate: () => void;
+  readonly onClear: () => void;
+  readonly isLoading: boolean;
+  readonly canRegenerate: boolean;
+  readonly attach: WikiChatAttach;
+  /** What the next question is about (issue 3990); the chip clears it. */
+  readonly scope: WikiChatScope;
+  readonly onClearScope: () => void;
+  /** The model picker, composed by the page (another widget's). */
+  readonly modelPicker?: React.ReactNode;
+  /** Text to put in the question box; a new `nonce` re-applies the same text. */
+  readonly prefill?: { readonly text: string; readonly nonce: number } | undefined;
+}
+
+/** Puts a prefill in the draft, once per request: an equal re-render must not overwrite what the user typed. */
+function usePrefill(prefill: WikiChatComposerProps['prefill'], setQuestion: (text: string) => void): void {
+  const nonce = prefill?.nonce;
+  const text = prefill?.text;
+  useEffect(() => {
+    if (text !== undefined) setQuestion(text);
+  }, [nonce, text, setQuestion]);
+}
+
 export const WikiChatComposer = memo(function WikiChatComposer({
   mode,
   onModeChange,
@@ -54,13 +77,15 @@ export const WikiChatComposer = memo(function WikiChatComposer({
   onClear,
   isLoading,
   canRegenerate,
-  contextPages,
-  contextPaths,
-  onContextPathsChange,
-  attachments,
-  onAttachmentsChange,
+  attach,
+  scope,
+  onClearScope,
+  modelPicker,
+  prefill,
 }: WikiChatComposerProps) {
   const [question, setQuestion] = useState('');
+  usePrefill(prefill, setQuestion);
+  const { contextPages, contextPaths, onContextPathsChange, attachments, onAttachmentsChange } = attach;
 
   const send = useCallback(() => {
     if (question.trim() === '' || isLoading) return;
@@ -141,6 +166,15 @@ export const WikiChatComposer = memo(function WikiChatComposer({
         </Stack>
       </Stack>
 
+      <Stack sx={{ flexDirection: 'row', gap: 1, alignItems: 'center', minWidth: 0 }}>
+        <WikiChatScopeChip scope={scope} onClear={onClearScope} disabled={isLoading} />
+        {modelPicker === undefined ? null : (
+          <Stack sx={{ marginLeft: 'auto', minWidth: 0 }} data-testid="wiki-chat-model">
+            {modelPicker}
+          </Stack>
+        )}
+      </Stack>
+
       <Stack sx={{ flexDirection: 'row', gap: 1, alignItems: 'flex-end' }}>
         <TextField
           fullWidth
@@ -154,6 +188,7 @@ export const WikiChatComposer = memo(function WikiChatComposer({
           onKeyDown={onKeyDown}
           placeholder={t('widgets.deepwiki.chat.placeholder', 'Ask about this repository')}
           label={t('widgets.deepwiki.chat.questionLabel', 'Question')}
+          slotProps={{ htmlInput: { 'data-testid': 'wiki-chat-input' } }}
         />
         <IconButton
           color="primary"

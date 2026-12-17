@@ -21,13 +21,13 @@
  * different empty states, the remembered version, and a generation resumed
  * after a reload.
  */
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 
-import { chatPinsFor, type RepositoryIdentity, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
+import type { RepositoryIdentity, ToolkitSettings } from '@/entities/wiki';
 import { WikiEmptyState, WikiPageTree, wikiLinkUrl, type WikiLink, type WikiTreePage } from '@/features/wiki-browser';
 import { t } from '@/shared/i18n';
 import { tryCopyToClipboard } from '@/shared/lib/clipboard';
@@ -35,16 +35,16 @@ import { AnimatedLoadingText } from '@/shared/ui/AnimatedLoadingText';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 
-import type { WikiChatTarget } from '../api/wikiChatApi';
 import { createGenerationStorage } from '../lib/generationStorage';
+import { WikiAskContext, type WikiAskContextValue } from '../model/askContext';
+import { WHOLE_WIKI } from '../model/chatScope';
+import { chatTargetFor } from '../model/chatTarget';
+import { useWikiChatDock } from '../model/useWikiChatDock';
 import { useWikiWorkspace, type WikiLinkChange } from '../model/useWikiWorkspace';
 import { DeleteWikiDialog } from './DeleteWikiDialog';
 import { WikiReaderFrame } from './WikiReaderFrame';
 import { WikiWorkspaceHeader } from './WikiWorkspaceHeader';
-import { GenerationArea, TreeDrawer, WorkspaceDrawers, type Overlay } from './WikiWorkspaceParts';
-
-/** The provider's toolkit name — the SPI addresses it lowercased. */
-const WIKI_TOOLKIT_NAME = 'wikis';
+import { GenerationArea, TreeDrawer, WorkspaceDrawers, type Overlay, type WikiChatSlots } from './WikiWorkspaceParts';
 
 export interface WikiWorkspaceProps {
   readonly projectId: string;
@@ -56,6 +56,8 @@ export interface WikiWorkspaceProps {
   /** The URL's `?page=…#slug`, when a route owns it. */
   readonly link?: WikiLink | undefined;
   readonly onLinkChange?: WikiLinkChange | undefined;
+  /** What the page composes into the chat (issue 3990): the model picker, the full-height hand-off. */
+  readonly chat?: WikiChatSlots | undefined;
 }
 
 /**
@@ -64,7 +66,7 @@ export interface WikiWorkspaceProps {
  * hidden app-wide — a column without `overflowY: 'auto'` could not scroll.
  */
 const pageSx: SxProps<Theme> = { height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 };
-const bodySx: SxProps<Theme> = {
+const bodySx = {
   flex: 1,
   minHeight: 0,
   display: 'grid',
@@ -72,7 +74,7 @@ const bodySx: SxProps<Theme> = {
   borderTopWidth: '0.0625rem',
   borderTopStyle: 'solid',
   borderTopColor: 'role.border',
-};
+} as const;
 const railSx: SxProps<Theme> = {
   overflowY: 'auto',
   paddingY: 2,
@@ -82,31 +84,6 @@ const railSx: SxProps<Theme> = {
   borderRightColor: 'role.border',
 };
 const readerSx = { overflowY: 'auto', paddingY: 3, paddingX: { xs: 2, sm: 4 }, minWidth: 0 } as const;
-
-/**
- * The chat is pinned to the OPEN wiki's own identifiers (`chatPinsFor`), never
- * to the toolkit's repository name: the override is a cache key, and a bare
- * repository name is a key nothing was indexed under.
- */
-function chatTargetFor(
-  projectId: string,
-  toolkitId: string | undefined,
-  settings: ToolkitSettings | undefined,
-  open: WikiManifest | undefined,
-): WikiChatTarget | null {
-  if (toolkitId === undefined || settings === undefined) return null;
-  return {
-    projectId: Number(projectId),
-    toolkitId: Number(toolkitId),
-    toolkitName: WIKI_TOOLKIT_NAME,
-    toolkitType: WIKI_TOOLKIT_NAME,
-    settings,
-    ...chatPinsFor(open),
-    // The VERSION pin for an attachment: the open manifest's own id, so a
-    // page attached to a question resolves against the version being read.
-    ...(open?.wiki_version_id ? { wikiVersionId: open.wiki_version_id } : {}),
-  };
-}
 
 /**
  * Whether the generation panel is shown. It opens by itself when there is no
@@ -207,18 +184,18 @@ interface ActionsInput {
   readonly canAsk: boolean;
   readonly narrow: boolean;
   readonly show: (overlay: Overlay) => void;
+  /** Open the chat about the whole wiki (issue 3990). */
+  readonly askWiki: () => void;
   readonly toggleGenerate: () => void;
 }
 
 /** The header's handlers: one per control the toolkit and the open wiki allow. */
-function headerActions({ ws, hasToolkit, canSettings, canAsk, narrow, show, toggleGenerate }: ActionsInput) {
+function headerActions({ ws, hasToolkit, canSettings, canAsk, narrow, show, askWiki, toggleGenerate }: ActionsInput) {
   // Settings need the toolkit row as well as the toolkit: the save PUTs the whole row back.
   const pageId = ws.activePage?.id ?? null;
   const when = (allowed: boolean, run: () => void) => (allowed ? run : undefined);
   return {
-    onAsk: when(canAsk, () => {
-      show('chat');
-    }),
+    onAsk: when(canAsk, askWiki),
     onGenerate: when(hasToolkit, toggleGenerate),
     onSettings: when(hasToolkit && canSettings, () => {
       show('settings');
@@ -240,7 +217,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const ws = useWikiWorkspace(props);
   const narrow = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'));
   const compact = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
-  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [overlay, setOverlay] = useState<Overlay>(initialOverlay(props.chat));
   const [editing, setEditing] = useState<{ pageKey: string; markdown: string } | null>(null);
   const [edited, setEdited] = useState<{ pageKey: string; at: Date } | undefined>(undefined);
   const hasWiki = hasWikiOf(ws);
@@ -249,6 +226,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const close = () => {
     setOverlay(null);
   };
+  const { dock, chatDocked, askContext } = useWorkspaceChat(setOverlay, overlay === 'chat' && !narrow, chatTarget !== null);
   const openPage = (page: WikiTreePage, slug: string | null = null) => {
     setOverlay((current) => (current === 'tree' ? null : current));
     ws.openPage(page, slug);
@@ -263,6 +241,9 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
     canAsk: chatTarget !== null,
     narrow,
     show: setOverlay,
+    askWiki: () => {
+      dock.ask({ scope: WHOLE_WIKI });
+    },
     toggleGenerate: () => {
       setGenerateOpen((value) => !value);
     },
@@ -285,8 +266,9 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         hasWiki={hasWiki}
         open={generateOpen}
       />
-      <Box sx={bodySx}>
+      <Box sx={chatDocked ? { ...bodySx, paddingRight: `${String(dock.width)}px` } : bodySx}>
         {narrow || ws.open === undefined ? null : <Box sx={railSx}>{tree}</Box>}
+        <WikiAskContext.Provider value={askContext}>
         <ReaderColumn
           projectId={projectId}
           ws={ws}
@@ -299,6 +281,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
           }}
           edited={edited}
         />
+        </WikiAskContext.Provider>
       </Box>
       {narrow ? (
         <TreeDrawer open={overlay === 'tree'} onClose={close}>
@@ -312,8 +295,15 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         toolkit={toolkit}
         overlay={overlay}
         onClose={close}
-        chatTarget={chatTarget}
-        contextPages={ws.open?.pages ?? EMPTY_PAGES}
+        chat={{
+          target: chatTarget,
+          contextPages: ws.open?.pages ?? EMPTY_PAGES,
+          scope: dock.scope,
+          onClearScope: dock.clearScope,
+          prefill: dock.prefill,
+          onDockedWidth: dock.onWidth,
+          slots: props.chat,
+        }}
         editing={editing}
         onCloseEditor={() => {
           setEditing(null);
@@ -327,6 +317,25 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
 }
 
 const EMPTY_PAGES: string[] = [];
+
+/** The docked chat on arrival (`?tab=ask`, back from the full-height page), else nothing open. */
+function initialOverlay(chat: WikiWorkspaceProps['chat']): Overlay {
+  return chat?.openOnLoad === true ? 'chat' : null;
+}
+
+/** The docked chat's state, and what the reader's entry points reach it through. */
+function useWorkspaceChat(setOverlay: (overlay: Overlay) => void, chatDocked: boolean, canChat: boolean) {
+  const dock = useWikiChatDock(
+    useCallback(() => {
+      setOverlay('chat');
+    }, [setOverlay]),
+  );
+  const askContext = useMemo<WikiAskContextValue | null>(
+    () => (canChat ? { ask: dock.ask, chatDocked } : null),
+    [canChat, dock.ask, chatDocked],
+  );
+  return { dock, chatDocked, askContext };
+}
 
 /** Unknown (`undefined`) until the listing loads, see `WikiGenerationPanel`'s `hasWiki`. */
 function hasWikiOf(ws: Workspace): boolean | undefined {

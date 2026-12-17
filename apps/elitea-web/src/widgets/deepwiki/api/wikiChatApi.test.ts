@@ -102,6 +102,23 @@ describe('buildInvokeRequest', () => {
     });
   });
 
+  // Issue 3990: a model chosen in the chat is sent per question, as the
+  // tool's llm_model and in its settings block; elitea-main names it in the
+  // engine's callback block (the Go test pins that half).
+  it('sends a chosen model instead of the toolkit one', () => {
+    const request = buildInvokeRequest({ ...TARGET, llmModel: 'claude-sonnet' }, INPUT);
+    expect(request.parameters).toMatchObject({
+      llm_model: 'claude-sonnet',
+      llm_settings: { max_tokens: 8192, model_name: 'claude-sonnet' },
+    });
+  });
+
+  it('needs no toolkit model when one is chosen, and the toolkit one when none is', () => {
+    const bare = { ...TARGET, settings: {} };
+    expect(buildInvokeRequest({ ...bare, llmModel: 'claude-sonnet' }, INPUT).parameters['llm_model']).toBe('claude-sonnet');
+    expect(() => buildInvokeRequest({ ...bare, llmModel: '' }, INPUT)).toThrow(/missing llm_model/);
+  });
+
   it('defaults max_tokens rather than sending undefined', () => {
     const request = buildInvokeRequest(
       { ...TARGET, settings: { toolkit_configuration_llm_model: 'gpt-5' } },
