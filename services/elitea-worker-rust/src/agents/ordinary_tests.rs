@@ -7653,3 +7653,120 @@ async fn the_soul_sits_below_the_preamble_in_the_system_message() {
         "## Persona\n\nYou are Mira.\n\nreview carefully"
     );
 }
+
+/// A request with two attached MCPs on one server, "release intelligence"
+/// and "audit intelligence"; with `discovery_only`, neither selects a tool.
+fn two_mcp_request(
+    kind: AgentExecutionKind,
+    discovery_only: bool,
+) -> super::request::AgentExecutionRequest {
+    let mut request = ordinary_request(kind);
+    let release = remote_mcp_tool();
+    let mut audit = remote_mcp_tool();
+    audit["id"] = serde_json::json!(93);
+    audit["toolkit_name"] = serde_json::json!("audit intelligence");
+    let mut tools = vec![release, audit];
+    if discovery_only {
+        for tool in &mut tools {
+            tool["settings"]["selected_tools"] = serde_json::json!([]);
+        }
+    }
+    match request.kind {
+        AgentExecutionKind::Application => {
+            request.payload.application["version_details"]["tools"] = serde_json::json!(tools);
+        }
+        AgentExecutionKind::Adhoc => request.payload.tools.extend(tools),
+    }
+    request
+}
+
+/// One model answer that asks to authorize both MCPs of [`two_mcp_request`].
+fn two_authorization_batch() -> String {
+    let audit_tool_name = crate::toolkits::DelegatedAuthorizationRequirement::new(
+        "audit intelligence".to_owned(),
+        "mcp".to_owned(),
+        "https://mcp.example.invalid/v1/mcp".to_owned(),
+        None,
+        None,
+    )
+    .expect("fixture authorization identity")
+    .authorization_tool_name();
+    let calls = serde_json::json!([
+        {"index": 0, "id": "call_auth_release", "type": "function",
+         "function": {"name": mcp_authorization_tool_name(), "arguments": "{}"}},
+        {"index": 1, "id": "call_auth_audit", "type": "function",
+         "function": {"name": audit_tool_name, "arguments": "{}"}},
+    ]);
+    let frame =
+        serde_json::json!({"choices":[{"delta":{"tool_calls":calls},"finish_reason":null}]});
+    format!(
+        "data: {frame}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n"
+    )
+}
+
+/// #3960 case A: two attached MCPs that both need authorization, and a model
+/// that asks to authorize both in one batch. The run must pause on an
+/// authorization card, not fail.
+#[tokio::test(flavor = "current_thread")]
+async fn two_mcps_needing_authorization_in_one_batch_pause_for_a_card() {
+    let raw = two_authorization_batch();
+    for (kind, discovery_only) in [
+        (AgentExecutionKind::Application, false),
+        (AgentExecutionKind::Adhoc, false),
+        (AgentExecutionKind::Application, true),
+        (AgentExecutionKind::Adhoc, true),
+    ] {
+        let (runtime_context, _) = runtime_context_client_for_redemptions(2);
+        let (model_gateway, _captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::<Bytes>::from(raw.clone()))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("two-authorization model gateway");
+        let connector = Arc::new(AgentDelegatedAuthorizationMcpConnector {
+            calls: AtomicUsize::new(0),
+            tool_calls: Arc::new(AtomicUsize::new(0)),
+        });
+        let assembler = OrdinaryNativeAgentAssembler::new(
+            platform_client(runtime_context),
+            Arc::new(ModelFacade::from_gateway(model_gateway)),
+            empty_tool_policy(),
+        )
+        .with_mcp_connector(connector.clone())
+        .with_sessions(Arc::new(InMemorySessionService::new()));
+        let request = two_mcp_request(kind, discovery_only);
+        let assembly = AuthorizedNativeAssembly::new(
+            &request,
+            test_runtime_context_authority(),
+            AuthorizedNativeCommandBinding::fixture(),
+        );
+        let mut paused = assembler
+            .assemble(assembly)
+            .await
+            .expect("two-authorization assembly");
+        paused
+            .project_start(chrono::Utc::now())
+            .expect("two-authorization start");
+        let (mut run, mut projector, _completion) = paused.start().expect("native start");
+        let mut cards = 0_usize;
+        while let Some(event) = run
+            .next_event()
+            .await
+            .unwrap_or_else(|error| panic!("two-authorization event {error:?}"))
+        {
+            for projected in projector.project(&event).expect("projected event") {
+                let value = serde_json::from_slice::<serde_json::Value>(
+                    &encode_current_node_event_json(&projected).expect("browser event"),
+                )
+                .expect("browser event JSON");
+                cards += usize::from(value["type"] == "mcp_authorization_required");
+            }
+        }
+        assert!(projector.is_paused(), "{kind:?} {discovery_only}");
+        assert!(
+            cards > 0,
+            "{kind:?} {discovery_only}: an authorization card"
+        );
+    }
+}

@@ -433,6 +433,15 @@ var toolkitTypeSchemas = map[string]map[string]any{
 				"type": "boolean", "title": "Verify TLS Certificates", "default": true,
 				"description": "Native execution requires verified TLS certificates.",
 			},
+			// #3952: the SDK's setting, honoured by the native worker
+			// (libs/rust/agent-runtime/src/toolkits/mcp.rs, capped_description).
+			"max_tool_description_length": map[string]any{
+				"type": "integer", "title": "Max Tool Description Length", "default": 0,
+				"minimum":     0,
+				"description": "Maximum agent-facing MCP tool description length in characters (0 keeps the full description)",
+				"tooltip": "Use 0 to preserve full MCP tool descriptions. A positive value " +
+					"shortens descriptions at a readable boundary and logs a warning.",
+			},
 		},
 	},
 	"artifact": {

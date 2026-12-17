@@ -278,6 +278,61 @@ pub(crate) fn render_attachment_reads(
     RenderedAttachments { texts, library }
 }
 
+/// The text of each document this turn read WHOLE, as it is to be stored on
+/// its attachment row (#607, #3933): every unit, with the unit markers the
+/// model cites, and no block around it — the turn that reads it back wraps it
+/// ([`stored_attachment_block`]) with that turn's author marks.
+///
+/// A document the platform could only partly extract is left out: stored, it
+/// would claim to be the file on every later turn with nothing to say it is
+/// not. So is a file with no text; it degrades to its header, as before.
+#[must_use]
+pub(crate) fn stored_attachment_texts(reads: &AttachmentReads) -> AttachmentContents {
+    let mut stored = AttachmentContents::new();
+    for (reference, read) in reads {
+        let AttachmentRead::Document(document) = read else {
+            continue;
+        };
+        let layout = &document.layout;
+        if !layout.complete || layout.units.is_empty() || layout.units.len() < layout.unit_count {
+            continue;
+        }
+        // A NUL is dropped: a stored row is replayed as history on every
+        // later turn, and history refuses a part that holds one (Postgres
+        // `jsonb` refuses it too).
+        let body = render_units(&document.content, &layout.units, 0, layout.units.len() - 1)
+            .replace('\0', "");
+        if !body.is_empty() {
+            stored.insert(reference.clone(), body);
+        }
+    }
+    stored
+}
+
+/// An earlier turn's stored attachment text as the model reads it in history
+/// (#3933): the same digest-delimited untrusted block the turn that attached
+/// it showed, with the marks Main computed for THIS run. Without the block
+/// the text would replay as the asker's own words.
+#[must_use]
+pub(crate) fn stored_attachment_block(
+    reference: &AttachmentReference,
+    fields: &untrusted::ProvenanceFields<'_>,
+    body: &str,
+) -> String {
+    let id = attachment_id(reference);
+    let name = display_name(reference.name());
+    let mut text = format!(
+        "[Attachment {id}: \"{name}\" | text stored from the message it was attached to]\n"
+    );
+    text.push_str(&marked_block(
+        &block_tag(body),
+        &format!("id=\"{id}\" name=\"{name}\""),
+        fields,
+        body,
+    ));
+    text
+}
+
 /// The id the notes and the attachment tools use for one stored object.
 ///
 /// It is derived from the object's bucket and key, not from its place in the

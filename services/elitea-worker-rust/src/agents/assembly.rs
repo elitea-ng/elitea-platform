@@ -1028,10 +1028,62 @@ struct HistoryEntry<'a> {
     /// (ADR-0058 E1.18a): its message group and whether its sender is the
     /// asking user. Empty for a history written by an older Main.
     marks: elitea_agent_runtime::untrusted::AuthorMarks,
-    texts: Vec<&'a str>,
+    texts: Vec<HistoryText<'a>>,
 }
 
+/// One text part of a history entry.
+enum HistoryText<'a> {
+    /// Words someone wrote, as stored.
+    Said(&'a str),
+    /// An earlier turn's stored attachment text, already in its untrusted
+    /// attachment block (#3933): never neutralised, the block is the worker's.
+    Attachment(String),
+}
+
+impl HistoryText<'_> {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Said(text) => text,
+            Self::Attachment(block) => block,
+        }
+    }
+}
+
+/// What stands in for a stored attachment block that does not fit a view's
+/// budget whole (#3933): a block is never cut, so its closing delimiter is
+/// never lost.
+const ATTACHMENT_LEFT_OUT_NOTE: &str =
+    "[The stored text of this attachment was left out: the view has no room for it.]";
+
 impl HistoryEntry<'_> {
+    /// This entry's parts for a view of `budget` bytes: an attachment block
+    /// that does not fit beside the parts before it is replaced, whole, by
+    /// [`ATTACHMENT_LEFT_OUT_NOTE`], so cutting the rest never cuts a block.
+    fn fitted_texts(&self, budget: Option<usize>) -> Vec<HistoryText<'_>> {
+        let mut used = 0_usize;
+        self.texts
+            .iter()
+            .map(|text| {
+                let fitted = match (text, budget) {
+                    (HistoryText::Attachment(block), Some(budget))
+                        if used
+                            .saturating_add(block.len() + 2)
+                            .saturating_add(PIPELINE_VIEW_TRUNCATION_MARKER.len())
+                            > budget =>
+                    {
+                        HistoryText::Said(ATTACHMENT_LEFT_OUT_NOTE)
+                    }
+                    (HistoryText::Said(text), _) => HistoryText::Said(text),
+                    (HistoryText::Attachment(block), _) => HistoryText::Attachment(block.clone()),
+                };
+                // Two more for the separator another author's parts are
+                // joined with.
+                used = used.saturating_add(fitted.as_str().len() + 2);
+                fitted
+            })
+            .collect()
+    }
+
     /// The text blocks the model reads for this entry, the one rule an agent's
     /// history and a pipeline's view share (#1915): a message someone else
     /// wrote is ONE untrusted envelope around all its parts (they are one
@@ -1045,15 +1097,19 @@ impl HistoryEntry<'_> {
     /// #2564), the rule the current turn follows, so an envelope typed in an
     /// earlier turn is plain text on every replay; text without a marker is
     /// kept byte for byte. An earlier turn's attachment is Main's stored
-    /// header chunk here (bucket, name, path, note), never the worker's
-    /// digest-delimited block, which only the current turn's model part
-    /// holds, so no worker-written block is neutralised.
+    /// header chunk here (bucket, name, path, note), followed by its stored
+    /// text when that turn read it (#3933). That text is rendered as the
+    /// worker's own digest-delimited attachment block
+    /// ([`HistoryText::Attachment`]) and is the one part not neutralised.
     fn model_texts(&self, budget: Option<usize>) -> Vec<String> {
         let Some((kind, name)) = self.author else {
-            let own = self
-                .texts
+            let texts = self.fitted_texts(budget);
+            let own = texts
                 .iter()
-                .map(|text| elitea_agent_runtime::untrusted::neutralize(text))
+                .map(|text| match text {
+                    HistoryText::Said(text) => elitea_agent_runtime::untrusted::neutralize(text),
+                    HistoryText::Attachment(block) => std::borrow::Cow::Borrowed(block.as_str()),
+                })
                 .collect::<Vec<_>>();
             let own = own.iter().map(AsRef::as_ref).collect::<Vec<&str>>();
             return match budget {
@@ -1061,7 +1117,12 @@ impl HistoryEntry<'_> {
                 None => own.into_iter().map(str::to_owned).collect(),
             };
         };
-        let joined = self.texts.join("\n\n");
+        let texts = self.fitted_texts(budget.map(|budget| budget.saturating_sub(name.len() + 512)));
+        let joined = texts
+            .iter()
+            .map(HistoryText::as_str)
+            .collect::<Vec<_>>()
+            .join("\n\n");
         let inner = match budget {
             Some(budget) => {
                 bounded_view_texts(&[joined.as_str()], budget.saturating_sub(name.len() + 512))
@@ -1124,7 +1185,7 @@ fn admitted_history_entry(value: &Value) -> Result<HistoryEntry<'_>, NativeAgent
         .filter(|parts| !parts.is_empty())
         .ok_or_else(invalid_profile)?;
     let mut texts = Vec::with_capacity(parts.len());
-    for part in parts {
+    for (index, part) in parts.iter().enumerate() {
         let part = part.as_object().ok_or_else(invalid_profile)?;
         // Demo issue 2: an earlier turn's attachment reaches history as its
         // stored header chunk, and that chunk keeps the `elitea_attachment`
@@ -1152,7 +1213,10 @@ fn admitted_history_entry(value: &Value) -> Result<HistoryEntry<'_>, NativeAgent
             .and_then(Value::as_str)
             .filter(|text| !text.is_empty() && !text.contains('\0'))
             .ok_or_else(invalid_profile)?;
-        texts.push(text);
+        texts.push(
+            attachments::history_attachment_text(parts, index)
+                .map_or(HistoryText::Said(text), HistoryText::Attachment),
+        );
     }
     Ok(HistoryEntry {
         role,

@@ -311,6 +311,7 @@ impl GovernedServer {
             pinned_tools: base.pinned_tools.clone(),
             assertions: base.assertions.clone(),
             egress: base.egress.clone(),
+            max_description_chars: base.max_description_chars,
         }
     }
 
@@ -402,7 +403,13 @@ async fn declarations(
     let tools = config.select_pinned_tools(tools)?;
     tools
         .iter()
-        .map(|tool| ToolDeclaration::of(tool.as_ref(), server.name()))
+        .map(|tool| {
+            ToolDeclaration::of(
+                tool.as_ref(),
+                server.name(),
+                server.config.max_description_chars(),
+            )
+        })
         .collect()
 }
 
@@ -486,10 +493,15 @@ struct ToolDeclaration {
 }
 
 impl ToolDeclaration {
-    fn of(tool: &dyn Tool, toolkit_name: &str) -> Result<Self, McpMaterializationError> {
+    fn of(
+        tool: &dyn Tool,
+        toolkit_name: &str,
+        max_description_chars: usize,
+    ) -> Result<Self, McpMaterializationError> {
         Ok(Self {
             name: tool.name().into(),
-            description: selection_description(tool, toolkit_name)?.into_boxed_str(),
+            description: selection_description(tool, toolkit_name, max_description_chars)?
+                .into_boxed_str(),
             parameters_schema: tool.parameters_schema(),
             response_schema: tool.response_schema(),
             long_running: tool.is_long_running(),
@@ -568,6 +580,7 @@ impl GovernedMcpTool {
         let bounded = BoundedMcpTool::new(
             tool,
             self.server.name(),
+            self.server.config.max_description_chars(),
             self.server.timeout(),
             Arc::new(session.config().error_redaction()),
         )

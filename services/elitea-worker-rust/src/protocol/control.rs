@@ -1181,6 +1181,9 @@ pub(crate) struct ClaimBoundRuntimeContextAuthority {
     delegation: std::sync::Arc<elitea_agent_runtime::delegation::DelegationPolicy>,
     /// Validated assistant output attachments produced during this execution.
     output_attachments: crate::agents::result::OutputAttachmentCollector,
+    /// The text this execution extracted from its attached documents, written
+    /// back onto their rows by the terminal frame (#607, #3933).
+    attachment_contents: crate::agents::result::AttachmentContentCollector,
 }
 
 /// The claim material one `RemoveIndex` call carries: the execution identity,
@@ -1334,12 +1337,18 @@ impl ClaimBoundRuntimeContextAuthority {
                 .map(|reference| *reference.digest()),
             delegation: std::sync::Arc::new(claim.delegation.clone()),
             output_attachments: crate::agents::result::OutputAttachmentCollector::new(),
+            attachment_contents: crate::agents::result::AttachmentContentCollector::new(),
         }
     }
 
     #[must_use]
     pub(crate) fn output_attachments(&self) -> crate::agents::result::OutputAttachmentCollector {
         self.output_attachments.clone()
+    }
+
+    #[must_use]
+    pub(crate) fn attachment_contents(&self) -> crate::agents::result::AttachmentContentCollector {
+        self.attachment_contents.clone()
     }
 
     /// The run's delegation policy (ADR-0044 decision 3): the maximum
@@ -2376,6 +2385,7 @@ pub(crate) fn test_runtime_context_authority() -> ClaimBoundRuntimeContextAuthor
             .expect("the fixture delegation policy"),
         ),
         output_attachments: crate::agents::result::OutputAttachmentCollector::new(),
+        attachment_contents: crate::agents::result::AttachmentContentCollector::new(),
     }
 }
 
