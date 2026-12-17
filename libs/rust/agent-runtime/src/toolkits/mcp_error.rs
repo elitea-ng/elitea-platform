@@ -195,13 +195,6 @@ pub(crate) fn model_visible_mcp_error(
 /// model: `message` is cut to the same bound as MCP text and has the toolkit's
 /// credential values and the usual secret patterns replaced, so a credential
 /// is never echoed even if a vendor error carried one.
-#[cfg_attr(
-    not(feature = "toolkit-delta-lake"),
-    allow(
-        dead_code,
-        reason = "the first family to use it is behind toolkit-delta-lake"
-    )
-)]
 pub(crate) fn family_visible_error(
     category: ErrorCategory,
     message: &str,

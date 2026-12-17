@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "원격",
   "widgets.entityFolders.createdNotice": "폴더 \"{{name}}\"이(가) 생성되었습니다.",
   "widgets.entityFolders.movedNotice": "\"{{name}}\"을(를) \"{{folder}}\"(으)로 이동했습니다.",
-  "widgets.entityFolders.removedNotice": "\"{{name}}\"을(를) \"{{folder}}\"에서 제거했습니다."
+  "widgets.entityFolders.removedNotice": "\"{{name}}\"을(를) \"{{folder}}\"에서 제거했습니다.",
+  "shared.sourceChip.sources": "출처",
+  "shared.sourceChip.wiki": "위키 페이지",
+  "shared.sourceChip.code": "코드",
+  "shared.sourceChip.document": "문서",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (링크 없음: 소스 커밋을 알 수 없습니다)"
 }

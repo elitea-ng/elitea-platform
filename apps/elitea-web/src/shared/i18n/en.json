@@ -9720,5 +9720,11 @@
   "pages.toolkits.toolkits.typeRemote": "Remote",
   "widgets.entityFolders.createdNotice": "Folder \"{{name}}\" has been created.",
   "widgets.entityFolders.movedNotice": "\"{{name}}\" has been moved to \"{{folder}}\".",
-  "widgets.entityFolders.removedNotice": "\"{{name}}\" has been removed from \"{{folder}}\"."
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" has been removed from \"{{folder}}\".",
+  "shared.sourceChip.sources": "Sources",
+  "shared.sourceChip.wiki": "Wiki page",
+  "shared.sourceChip.code": "Code",
+  "shared.sourceChip.document": "Document",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (no link: the source commit is not known)"
 }

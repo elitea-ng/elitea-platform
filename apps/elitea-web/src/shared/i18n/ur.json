@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "ریموٹ",
   "widgets.entityFolders.createdNotice": "فولڈر \"{{name}}\" بنا دیا گیا۔",
   "widgets.entityFolders.movedNotice": "\"{{name}}\" کو \"{{folder}}\" میں منتقل کر دیا گیا۔",
-  "widgets.entityFolders.removedNotice": "\"{{name}}\" کو \"{{folder}}\" سے ہٹا دیا گیا۔"
+  "widgets.entityFolders.removedNotice": "\"{{name}}\" کو \"{{folder}}\" سے ہٹا دیا گیا۔",
+  "shared.sourceChip.sources": "ماخذ",
+  "shared.sourceChip.wiki": "ویکی صفحہ",
+  "shared.sourceChip.code": "کوڈ",
+  "shared.sourceChip.document": "دستاویز",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (کوئی لنک نہیں: ماخذ کا کمٹ معلوم نہیں)"
 }

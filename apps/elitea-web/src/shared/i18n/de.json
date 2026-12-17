@@ -5291,5 +5291,11 @@
   "pages.toolkits.toolkits.typeRemote": "Remote",
   "widgets.entityFolders.createdNotice": "Ordner „{{name}}“ wurde erstellt.",
   "widgets.entityFolders.movedNotice": "„{{name}}“ wurde nach „{{folder}}“ verschoben.",
-  "widgets.entityFolders.removedNotice": "„{{name}}“ wurde aus „{{folder}}“ entfernt."
+  "widgets.entityFolders.removedNotice": "„{{name}}“ wurde aus „{{folder}}“ entfernt.",
+  "shared.sourceChip.sources": "Quellen",
+  "shared.sourceChip.wiki": "Wiki-Seite",
+  "shared.sourceChip.code": "Code",
+  "shared.sourceChip.document": "Dokument",
+  "shared.sourceChip.aria": "{{kind}}: {{label}}",
+  "shared.sourceChip.noLink": "{{path}} (kein Link: der Quell-Commit ist nicht bekannt)"
 }

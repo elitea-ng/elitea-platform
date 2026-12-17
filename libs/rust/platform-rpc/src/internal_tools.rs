@@ -70,7 +70,7 @@ pub enum ToolCallError {
 }
 
 impl ToolCallError {
-    fn from_status(status: tonic::Status) -> Self {
+    pub(crate) fn from_status(status: tonic::Status) -> Self {
         match refusal(&status) {
             Some(refusal) => Self::Refused(refusal),
             None => Self::Hop(status),
@@ -179,7 +179,7 @@ impl CallStream {
 /// The service client over a caller-built channel. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct InternalToolClient {
-    inner: InternalToolServiceClient<TraceClient<Channel>>,
+    pub(crate) inner: InternalToolServiceClient<TraceClient<Channel>>,
 }
 
 impl InternalToolClient {
@@ -607,7 +607,10 @@ pub struct InvokeToolkit {
     pub request_id: String,
 }
 
-fn attach_obo_metadata<T>(request: &mut tonic::Request<T>, obo: Option<&InternalRunToken>) {
+pub(crate) fn attach_obo_metadata<T>(
+    request: &mut tonic::Request<T>,
+    obo: Option<&InternalRunToken>,
+) {
     if let Some(value) = obo.and_then(InternalRunToken::metadata) {
         request
             .metadata_mut()

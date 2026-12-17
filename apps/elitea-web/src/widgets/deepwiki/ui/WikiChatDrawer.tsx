@@ -22,6 +22,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
+import type { WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 import { ResizableDrawer } from '@/shared/ui/ResizableDrawer';
 import { isThinkingBlock, useWikiChat } from '@/features/wiki-chat';
@@ -55,6 +56,8 @@ export interface WikiChatDrawerProps {
    * what the provider will accept for that version.
    */
   readonly contextPages?: WikiChatComposerProps['contextPages'];
+  /** The open wiki version, so a cited code range links to the code host at its commit (issue 3993). */
+  readonly manifest?: WikiManifest | undefined;
   /** A fresh identifier. Injected so a test can make ids predictable. */
   readonly newId?: () => string;
   /**
@@ -69,6 +72,7 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
   onClose,
   target,
   contextPages,
+  manifest,
   newId,
   draft,
 }: WikiChatDrawerProps) {
@@ -211,6 +215,8 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
         <WikiChatMessages
           messages={chat.state.messages}
           streamingText={chat.state.streamingText}
+          toolkitId={target.toolkitId}
+          manifest={manifest}
         />
       )}
 
