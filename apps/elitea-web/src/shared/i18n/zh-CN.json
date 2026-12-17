@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "此已发布的智能体已被移除。",
   "chat-participants.warning.reconnect": "以重新连接。",
   "chat-participants.warning.remoteMcpExpired": "远程 MCP 会话已过期。",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "远程 MCP 会话已过期。 ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth 会话已过期。",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth 会话已过期。 ",
   "chat-participants.warning.skippedContainer": "其子智能体链已达嵌套上限（3 层），因此在此处只能作为活动智能体运行 — 请选择它来运行。",

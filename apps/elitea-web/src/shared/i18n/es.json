@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Este agente publicado se ha eliminado.",
   "chat-participants.warning.reconnect": "para volver a conectar.",
   "chat-participants.warning.remoteMcpExpired": "La sesión de MCP remoto ha caducado.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "La sesión de MCP remoto ha caducado. ",
   "chat-participants.warning.sharepointExpired": "La sesión de OAuth de SharePoint ha caducado.",
   "chat-participants.warning.sharepointExpiredPrefix": "La sesión de OAuth de SharePoint ha caducado. ",
   "chat-participants.warning.skippedContainer": "Su cadena de subagentes está en el límite de anidamiento (3 niveles), por lo que aquí solo se ejecuta como agente activo; selecciónalo para ejecutarlo.",

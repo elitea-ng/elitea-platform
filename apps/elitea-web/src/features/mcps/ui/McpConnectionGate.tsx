@@ -14,7 +14,7 @@
  * login answers with its tools and is marked connected. The socket connection
  * check `useMcpLogin` falls back to is not answered by this platform.
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Portal from '@mui/material/Portal';
@@ -56,33 +56,41 @@ interface McpConnectionLoginProps {
   readonly tokenOptions: McpTokenChangeOptions;
 }
 
+interface McpConnectionLoginRunProps {
+  /** Bumped on every click of Log in: each bump starts one tools load. */
+  readonly attempt: number;
+  readonly values: LoginValues;
+  readonly projectId: string | number | undefined;
+  readonly onRunningChange: (running: boolean) => void;
+}
+
 const snackbarAnchor = { vertical: 'bottom', horizontal: 'center' } as const;
 
-/** Mounted only while not connected: the tools load and its consent dialog are not set up for a connected MCP. */
-function McpConnectionLogin({ values, projectId, variant, tokenOptions }: McpConnectionLoginProps): ReactNode {
+/**
+ * The tools load behind Log in, its consent dialog and its failure toast.
+ * Mounted on the first click only, so a list of not-connected MCPs (the
+ * pipeline pickers) sets up none of it per row. It stays mounted after that:
+ * the load retries itself once the consent dialog succeeds.
+ */
+function McpConnectionLoginRun({ attempt, values, projectId, onRunningChange }: McpConnectionLoginRunProps): ReactNode {
   const [error, setError] = useState<string | undefined>(undefined);
   const clearError = useCallback(() => setError(undefined), []);
   const { fetchTools, isLoading, getModalProps } = useGetRemoteMcpTools({ values, projectId, onError: setError, onSuccess: clearError });
-  const authConfig = useMemo<McpLoginAuthConfig>(
-    () => ({
-      onLogin: () => {
-        setError(undefined);
-        fetchTools();
-      },
-      isRunning: isLoading,
-      tokenOptions,
-    }),
-    [fetchTools, isLoading, tokenOptions],
-  );
-  const modalProps = getModalProps();
+  const fetchToolsRef = useRef(fetchTools);
+  fetchToolsRef.current = fetchTools;
 
+  useEffect(() => {
+    setError(undefined);
+    fetchToolsRef.current();
+  }, [attempt]);
+
+  useEffect(() => {
+    onRunningChange(isLoading);
+  }, [isLoading, onRunningChange]);
+
+  const modalProps = getModalProps();
   return (
     <>
-      {variant === 'link' ? (
-        <McpLogInLink values={values} projectId={projectId} authConfig={authConfig} />
-      ) : (
-        <McpLogInButton values={values} projectId={projectId} authConfig={authConfig} />
-      )}
       {modalProps.open && <McpAuthModal {...modalProps} />}
       {/* Portalled: the link variant sits inside a sentence (a <p>). */}
       <Portal>
@@ -92,6 +100,27 @@ function McpConnectionLogin({ values, projectId, variant, tokenOptions }: McpCon
           </Alert>
         </Snackbar>
       </Portal>
+    </>
+  );
+}
+
+/** Mounted only while not connected. */
+function McpConnectionLogin({ values, projectId, variant, tokenOptions }: McpConnectionLoginProps): ReactNode {
+  const [attempt, setAttempt] = useState(0);
+  const [isRunning, setIsRunning] = useState(false);
+  const authConfig = useMemo<McpLoginAuthConfig>(
+    () => ({ onLogin: () => setAttempt((count) => count + 1), isRunning, tokenOptions }),
+    [isRunning, tokenOptions],
+  );
+
+  return (
+    <>
+      {variant === 'link' ? (
+        <McpLogInLink values={values} projectId={projectId} authConfig={authConfig} />
+      ) : (
+        <McpLogInButton values={values} projectId={projectId} authConfig={authConfig} />
+      )}
+      {attempt > 0 && <McpConnectionLoginRun attempt={attempt} values={values} projectId={projectId} onRunningChange={setIsRunning} />}
     </>
   );
 }

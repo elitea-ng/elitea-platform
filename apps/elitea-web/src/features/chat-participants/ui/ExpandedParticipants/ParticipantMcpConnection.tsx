@@ -73,9 +73,14 @@ export interface ParticipantMcpConnectionProps {
   readonly children: (rowProps: ParticipantMcpRowProps) => ReactNode;
 }
 
+/** A remote MCP is keyed by its URL: without one (details not fetched yet, or failed), its state cannot be known. */
+function canTell(mcp: McpConnectionTarget): boolean {
+  return mcp.type !== 'mcp' || Boolean(mcp.settings?.url);
+}
+
 export function ParticipantMcpConnection({ participant, details, children }: ParticipantMcpConnectionProps): ReactNode {
   const mcp = participantMcpTarget(participant, details);
-  if (mcp === undefined) return children({});
+  if (mcp === undefined || !canTell(mcp)) return children({});
   const projectId = asRow(participant.entity_meta)?.project_id as string | number | undefined;
   return (
     <McpConnection

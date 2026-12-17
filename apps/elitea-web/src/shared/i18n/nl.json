@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Deze gepubliceerde agent is verwijderd.",
   "chat-participants.warning.reconnect": "om opnieuw te verbinden.",
   "chat-participants.warning.remoteMcpExpired": "Externe MCP-sessie verlopen.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Externe MCP-sessie verlopen.",
   "chat-participants.warning.sharepointExpired": "SharePoint-OAuth-sessie verlopen.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint-OAuth-sessie verlopen.",
   "chat-participants.warning.skippedContainer": "De subagentketen zit op de nestlimiet (3 niveaus), dus hij draait hier alleen als actieve agent — selecteer hem om hem uit te voeren.",

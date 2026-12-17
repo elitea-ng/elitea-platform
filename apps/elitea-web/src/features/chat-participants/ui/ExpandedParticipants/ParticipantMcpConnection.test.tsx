@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/react';
+import type { ComponentType } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { MCP_CONNECTION_UNKNOWN } from '@/entities/mcp';
+import { MCP_CONNECTION_UNKNOWN, McpConnectionContext, type McpConnectionProps } from '@/entities/mcp';
 
 import ParticipantActions from '../ParticipantActions/ParticipantActions';
 
-import { participantMcpRowProps, participantMcpTarget } from './ParticipantMcpConnection';
+import { ParticipantMcpConnection, participantMcpRowProps, participantMcpTarget } from './ParticipantMcpConnection';
 
 const logout = <button type="button">Log out</button>;
 const login = <button type="button">Log in.</button>;
@@ -52,5 +53,26 @@ describe('ParticipantMcpConnection (issue 3959)', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  });
+
+  it('claims nothing for a remote MCP whose URL is not known yet', () => {
+    const asked = vi.fn();
+    const Gate: ComponentType<McpConnectionProps> = ({ children }) => {
+      asked();
+      return children({ isConnected: false, loginAction: login, logoutAction: null });
+    };
+    const seen = vi.fn();
+    render(
+      <McpConnectionContext.Provider value={Gate}>
+        <ParticipantMcpConnection participant={{ entity_name: 'toolkit', entity_meta: { id: 7 }, entity_settings: { toolkit_type: 'mcp' } }} details={undefined}>
+          {(rowProps) => {
+            seen(rowProps);
+            return null;
+          }}
+        </ParticipantMcpConnection>
+      </McpConnectionContext.Provider>,
+    );
+    expect(asked).not.toHaveBeenCalled();
+    expect(seen).toHaveBeenCalledWith({});
   });
 });

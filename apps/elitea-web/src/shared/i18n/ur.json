@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "یہ شائع شدہ ایجنٹ ہٹا دیا گیا ہے۔",
   "chat-participants.warning.reconnect": "تاکہ دوبارہ منسلک ہوں۔",
   "chat-participants.warning.remoteMcpExpired": "ریموٹ MCP سیشن کی میعاد ختم ہو گئی۔",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "ریموٹ MCP سیشن کی میعاد ختم ہو گئی۔ ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth سیشن کی میعاد ختم ہو گئی۔",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth سیشن کی میعاد ختم ہو گئی۔ ",
   "chat-participants.warning.skippedContainer": "اس کی ذیلی ایجنٹ زنجیر تہہ داری کی حد (3 درجے) پر ہے، اس لیے یہ یہاں صرف فعال ایجنٹ کے طور پر چلتا ہے — چلانے کے لیے اسے منتخب کریں۔",

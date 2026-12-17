@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "Cet agent publié a été supprimé.",
   "chat-participants.warning.reconnect": "pour se reconnecter.",
   "chat-participants.warning.remoteMcpExpired": "Session MCP distante expirée.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Session MCP distante expirée.",
   "chat-participants.warning.sharepointExpired": "Session OAuth SharePoint expirée.",
   "chat-participants.warning.sharepointExpiredPrefix": "Session OAuth SharePoint expirée.",
   "chat-participants.warning.skippedContainer": "Sa chaîne de sous-agents a atteint la limite d’imbrication (3 niveaux) ; il ne s’exécute donc ici que comme agent actif — sélectionnez-le pour l’exécuter.",

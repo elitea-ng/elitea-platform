@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "تمت إزالة هذا الوكيل المنشور.",
   "chat-participants.warning.reconnect": "لإعادة الاتصال.",
   "chat-participants.warning.remoteMcpExpired": "انتهت جلسة MCP البعيدة.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "انتهت جلسة MCP البعيدة. ",
   "chat-participants.warning.sharepointExpired": "انتهت جلسة OAuth الخاصة بـ SharePoint.",
   "chat-participants.warning.sharepointExpiredPrefix": "انتهت جلسة OAuth الخاصة بـ SharePoint. ",
   "chat-participants.warning.skippedContainer": "سلسلة وكلائه الفرعيين بلغت حد التداخل (3 مستويات)، لذلك يعمل هنا كوكيل نشط فقط — اختره لتشغيله.",

@@ -363,6 +363,8 @@ describe('issue 3959: the MCP status and Log in on the agent Tools card', () => 
     expect(await screen.findByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Fake log out' })).not.toBeInTheDocument();
     expect(seen.mcp?.settings?.url).toBe('https://mcp.example.com/mcp');
+    // The toolkit's id (`tool_id`), which the OAuth exchange names, not the attachment row's id.
+    expect(seen.mcp?.id).toBe(80);
     expect(seen.projectId).toBe('proj-1');
   });
 

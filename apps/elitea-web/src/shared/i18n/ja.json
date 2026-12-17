@@ -461,7 +461,6 @@
   "chat-participants.warning.publishedAgentGone": "公開されたこのエージェントは削除されました。",
   "chat-participants.warning.reconnect": "して再接続します。",
   "chat-participants.warning.remoteMcpExpired": "リモート MCP セッションの有効期限が切れました。",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "リモート MCP セッションの有効期限が切れました。 ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth セッションの有効期限が切れました。",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth セッションの有効期限が切れました。 ",
   "chat-participants.warning.skippedContainer": "サブエージェントのチェーンがネストの上限 (3 階層) に達しているため、ここではアクティブなエージェントとしてのみ実行されます。実行するには選択してください。",

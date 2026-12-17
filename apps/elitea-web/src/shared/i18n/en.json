@@ -528,7 +528,6 @@
   "chat-participants.warning.publishedAgentGone": "This published agent has been removed.",
   "chat-participants.warning.reconnect": "to reconnect.",
   "chat-participants.warning.remoteMcpExpired": "Remote MCP session expired.",
-  "chat-participants.warning.remoteMcpExpiredPrefix": "Remote MCP session expired. ",
   "chat-participants.warning.sharepointExpired": "SharePoint OAuth session expired.",
   "chat-participants.warning.sharepointExpiredPrefix": "SharePoint OAuth session expired. ",
   "chat-participants.warning.skippedContainer": "Its sub-agent chain is at the nesting limit (3 tiers), so it runs only as the active agent here — select it to run.",
