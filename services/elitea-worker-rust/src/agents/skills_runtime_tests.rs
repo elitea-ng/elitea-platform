@@ -1073,3 +1073,29 @@ async fn list_skills_query_matches_the_words_of_the_request() {
     assert_eq!(answer["skills"][0]["name"], "qa5-j17-haiku-poet");
     assert_eq!(answer["skills"][1]["name"], "ledger-close");
 }
+
+/// Words are whole words: a short name in a longer word of the query, or a
+/// query word inside a longer word of a description, is not a match.
+#[tokio::test]
+async fn list_skills_query_matches_whole_words_only() {
+    let mut go = catalogue_skill(1, "Go language tools");
+    go.name = "go".to_owned();
+    let mut research = catalogue_skill(2, "Research summaries");
+    research.name = "summaries".to_owned();
+    let mut agenda = catalogue_skill(3, "Plans your agenda and improves it");
+    agenda.name = "agenda-planner".to_owned();
+    let tool = ListSkillsTool::new(list_context(vec![go, research, agenda]));
+
+    let answer = tool
+        .execute(tool_ctx("c-list-whole"), json!({"query": "help me improve my agenda"}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 1, "{answer}");
+    assert_eq!(answer["skills"][0]["name"], "agenda-planner");
+
+    let answer = tool
+        .execute(tool_ctx("c-list-sea"), json!({"query": "sea"}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 0, "{answer}");
+}

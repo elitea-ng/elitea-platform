@@ -152,13 +152,18 @@ func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, proj
 
 // #3966: the worker reads a versioned skill that states no trust as untrusted
 // and gives the model its text as quoted data. The freeze states the trust of
-// every skill the version attaches: the project's own text is trusted under
-// any version name, forked text the project has not trusted is not, and a
-// version the resolver could not find is not. A stored "trust" is never taken.
+// every versioned skill the version attaches: the project's own text is
+// trusted under any version name; forked text is trusted only when the text
+// frozen here is a revision the project trusts, or its publisher is trusted; a
+// version the resolver could not find is not. A stored "trust" is never
+// taken, and an entry that names no version is left to the worker's own rule.
 func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 	resolver := &skillVersionTrustStub{trust: map[int64]CurrentSkillVersionTrust{
-		4: {},
-		6: {Untrusted: true, PublisherProjectID: 2},
+		4:  {},
+		6:  {Foreign: true, PublisherProjectID: 2},
+		10: {Foreign: true, PublisherProjectID: 2, TrustedRevisions: []string{currentInstructionRevision("Reviewed fork")}},
+		12: {Foreign: true, PublisherProjectID: 2, TrustedRevisions: []string{currentInstructionRevision("A later edit")}},
+		14: {Foreign: true, PublisherProjectID: 3, PublisherTrusted: true},
 	}}
 	service := &CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}
 	service = service.WithSkillTrust(resolver)
@@ -166,12 +171,15 @@ func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 		{"skill_id":3,"skill_version_id":4,"name":"Own","instructions":"Own steps","trust":"untrusted"},
 		{"skill_id":5,"skill_version_id":6,"name":"Forked","instructions":"Forked steps","trust":"trusted"},
 		{"skill_id":7,"skill_version_id":8,"name":"Gone","instructions":"Gone steps"},
-		{"skill_id":9,"skill_version_id":null,"name":"Unpinned","instructions":""}]}`))
+		{"skill_id":9,"skill_version_id":10,"name":"Reviewed","instructions":"Reviewed fork"},
+		{"skill_id":11,"skill_version_id":12,"name":"Stale","instructions":"The older text"},
+		{"skill_id":13,"skill_version_id":14,"name":"Library","instructions":"Library steps"},
+		{"skill_id":15,"skill_version_id":null,"name":"Unpinned","instructions":"","trust":"trusted"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
 		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
 	require.Equal(t, int64(7), resolver.projectID)
-	require.Equal(t, []int64{4, 6, 8}, resolver.asked)
+	require.Equal(t, []int64{4, 6, 8, 10, 12, 14}, resolver.asked)
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
 	require.Equal(t, "trusted", skills[0]["trust"], "a version made in the project is its own")
@@ -179,7 +187,10 @@ func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 	require.Equal(t, "untrusted", skills[1]["trust"], "a stored trust is not an authority")
 	require.Equal(t, int64(2), skills[1]["publisher_project_id"])
 	require.Equal(t, "untrusted", skills[2]["trust"], "a version that was not found fails closed")
-	require.Equal(t, "trusted", skills[3]["trust"])
+	require.Equal(t, "trusted", skills[3]["trust"], "a fork whose frozen text is a trusted revision")
+	require.Equal(t, "untrusted", skills[4]["trust"], "trust in a later edit never covers the frozen text")
+	require.Equal(t, "trusted", skills[5]["trust"], "a trusted publisher")
+	require.NotContains(t, skills[6], "trust", "an unversioned entry is left to the worker's rule")
 
 	// The projection the start builds carries the stated trust into the
 	// worker's attached skills and skill items.

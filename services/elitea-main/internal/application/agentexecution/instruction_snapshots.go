@@ -88,16 +88,20 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 	return nil
 }
 
-// CurrentSkillVersionTrust is the trust of one skill version's text
-// (ADR-0051 amendment 1, A1.6): Untrusted when it was forked from another
-// project and this project has not trusted its current revision.
+// CurrentSkillVersionTrust is what decides the trust of one skill version's
+// text (ADR-0051 amendment 1, A1.6): whether it was forked from another
+// project, from which one, whether an administrator trusts that publisher, and
+// the revisions this project trusts for the skill. The freeze judges the text
+// it froze against these, never the version's text as it is now.
 type CurrentSkillVersionTrust struct {
-	Untrusted          bool
+	Foreign            bool
 	PublisherProjectID int64
+	PublisherTrusted   bool
+	TrustedRevisions   []string
 }
 
-// CurrentSkillVersionTrustResolver reads the trust of skill versions by id in
-// one project. It reads lineage and trust records only, never the text a
+// CurrentSkillVersionTrustResolver reads the trust facts of skill versions by
+// id in one project. It reads lineage and trust records only, never the text a
 // caller may see, so it applies no folder rule and needs no caller in ctx (a
 // nested child is frozen with none). A version id it does not answer is one
 // it could not find.
@@ -105,13 +109,15 @@ type CurrentSkillVersionTrustResolver interface {
 	ResolveSkillVersionTrust(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error)
 }
 
-// freezeAttachedSkillTrust states the trust of every skill the version
-// attaches (#3966). The worker reads a skill snapshot that names a version and
-// states no trust as untrusted (fail closed), so a version's own skill must
-// say "trusted" or the model gets its text as quoted data and ignores it. The
-// version's skills are the project's own unless their text was forked from
-// another project and not trusted here; a version that could not be found is
-// untrusted. Any trust the stored version carried is never an authority.
+// freezeAttachedSkillTrust states the trust of every versioned skill the
+// version attaches (#3966). The worker reads a skill snapshot that names a
+// version and states no trust as untrusted (fail closed), so a version's own
+// skill must say "trusted" or the model gets its text as quoted data and
+// ignores it. A version made in the project is its own text; a forked one is
+// trusted only when the text frozen here is a revision the project trusts, or
+// its publisher is trusted; a version that could not be found is untrusted. An
+// entry that names no version gets no trust and the worker's own rule decides
+// it. Any trust the stored version carried is never an authority.
 func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 	ctx context.Context,
 	projectID int32,
@@ -130,32 +136,30 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 			versionIDs = append(versionIDs, id)
 		}
 	}
-	var trust map[int64]CurrentSkillVersionTrust
-	if len(versionIDs) > 0 {
-		var err error
-		trust, err = service.skillTrust.ResolveSkillVersionTrust(ctx, int64(projectID), versionIDs)
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return unsupportedStartBecause("skill trust resolution", err)
+	if len(versionIDs) == 0 {
+		return nil
+	}
+	facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, int64(projectID), versionIDs)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
+		return unsupportedStartBecause("skill trust resolution", err)
 	}
 	for _, skill := range skills {
 		id, versioned := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
 		if !versioned {
-			// No version, no text the worker applies.
-			skill["trust"] = "trusted"
 			continue
 		}
-		known, found := trust[id]
-		if found && !known.Untrusted {
+		fact, found := facts[id]
+		content, _ := skill["instructions"].(string)
+		if found && (!fact.Foreign || fact.PublisherTrusted || skilltrust.Trusted(content, fact.TrustedRevisions)) {
 			skill["trust"] = "trusted"
 			continue
 		}
 		skill["trust"] = "untrusted"
-		if known.PublisherProjectID > 0 {
-			skill["publisher_project_id"] = known.PublisherProjectID
+		if fact.PublisherProjectID > 0 {
+			skill["publisher_project_id"] = fact.PublisherProjectID
 		}
 	}
 	return nil

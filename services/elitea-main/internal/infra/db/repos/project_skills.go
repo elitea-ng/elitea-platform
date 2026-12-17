@@ -307,13 +307,14 @@ WHERE sv.id = ANY($1::bigint[])%[2]s`, schema, predicate), args...)
 	return out, nil
 }
 
-// ResolveSkillVersionTrust reads whether each skill version's text is
-// untrusted in projectID (ADR-0051 amendment 1, A1.6): forked from another
-// project, and neither its current revision nor its publisher is trusted. A
-// version made in the project, under any version name, is the project's own
-// (#3966). It reads lineage and trust rows only, so no folder rule applies and
-// no caller is needed in ctx. A version id that is not in the project is left
-// out of the answer.
+// ResolveSkillVersionTrust reads the trust facts of each skill version in
+// projectID (ADR-0051 amendment 1, A1.6): whether it was forked from another
+// project, whether that publisher is trusted, and the revisions the project
+// trusts for the skill. The caller judges the text it froze against them, so a
+// trust record for a later edit never covers older text. A version made in the
+// project, under any version name, is not foreign (#3966). It reads lineage
+// and trust rows only, so no folder rule applies and no caller is needed in
+// ctx. A version id that is not in the project is left out of the answer.
 func (r *ProjectSkillsRepo) ResolveSkillVersionTrust(
 	ctx context.Context,
 	projectID int64,
@@ -330,7 +331,7 @@ func (r *ProjectSkillsRepo) ResolveSkillVersionTrust(
 		return nil, err
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-SELECT sv.id, COALESCE(sv.instructions, ''), COALESCE(sv.meta ->> 'parent_project_id', ''),
+SELECT sv.id, COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sv.skill_id AND st.revoked_at IS NULL), '{}'::text[])
 FROM %[1]s.skill_versions sv
@@ -343,17 +344,19 @@ WHERE sv.id = ANY($1::bigint[])`, schema), versionIDs)
 	out := make(map[int64]agentexecutionapp.CurrentSkillVersionTrust, len(versionIDs))
 	for rows.Next() {
 		var versionID int64
-		var instructions, parentProject string
+		var parentProject string
 		var trusted []string
-		if err := rows.Scan(&versionID, &instructions, &parentProject, &trusted); err != nil {
+		if err := rows.Scan(&versionID, &parentProject, &trusted); err != nil {
 			return nil, fmt.Errorf("project skills: scan version trust: %w", err)
 		}
-		var trust agentexecutionapp.CurrentSkillVersionTrust
+		var fact agentexecutionapp.CurrentSkillVersionTrust
 		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
-			trust.PublisherProjectID = publisher
-			trust.Untrusted = !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers)
+			fact.Foreign = true
+			fact.PublisherProjectID = publisher
+			fact.PublisherTrusted = skilltrust.PublisherTrusted(publisher, publishers)
+			fact.TrustedRevisions = trusted
 		}
-		out[versionID] = trust
+		out[versionID] = fact
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills: version trust rows: %w", err)

@@ -42,26 +42,38 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}
-	if trust, ok := got[ownV2]; !ok || trust.Untrusted || trust.PublisherProjectID != 0 {
-		t.Fatalf("own v2 = %+v (found %v), want the project's own text", trust, ok)
+	if fact, ok := got[ownV2]; !ok || fact.Foreign || fact.PublisherProjectID != 0 {
+		t.Fatalf("own v2 = %+v (found %v), want the project's own text", fact, ok)
 	}
-	if trust := got[forkedV2]; !trust.Untrusted || trust.PublisherProjectID != 2 {
-		t.Fatalf("forked v2 = %+v, want untrusted from project 2", trust)
+	if fact := got[forkedV2]; !fact.Foreign || fact.PublisherProjectID != 2 || fact.PublisherTrusted || len(fact.TrustedRevisions) != 0 {
+		t.Fatalf("forked v2 = %+v, want a fork of project 2 with nothing trusted", fact)
 	}
 	if _, ok := got[999999]; ok {
 		t.Fatal("a version that is not in the project must be left out")
 	}
 
-	// Trusting the attached version's revision trusts it.
+	// A trusted revision of the skill is answered, for the freeze to compare
+	// with the text it froze; a revoked one is not.
+	revision := skilltrust.Revision("Forked steps, version 2")
 	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES (822, $1, 2, 7)`,
-		skilltrust.Revision("Forked steps, version 2")); err != nil {
+		revision); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
 	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []int64{forkedV2})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}
-	if got[forkedV2].Untrusted {
-		t.Fatal("a forked version whose revision is trusted must read as trusted")
+	if revisions := got[forkedV2].TrustedRevisions; len(revisions) != 1 || revisions[0] != revision {
+		t.Fatalf("trusted revisions = %v, want [%s]", revisions, revision)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 822`); err != nil {
+		t.Fatal(err)
+	}
+	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []int64{forkedV2})
+	if err != nil {
+		t.Fatalf("ResolveSkillVersionTrust: %v", err)
+	}
+	if len(got[forkedV2].TrustedRevisions) != 0 {
+		t.Fatal("a revoked trust must not be answered")
 	}
 }

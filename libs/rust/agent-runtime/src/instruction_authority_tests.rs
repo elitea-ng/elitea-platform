@@ -390,6 +390,18 @@ fn a_turn_with_a_catalogue_tells_the_model_to_look() {
     assert_eq!(rendered.matches(CATALOGUE_HINT).count(), 1, "{rendered}");
     assert!(!rendered.contains("catalogue-7"), "{rendered}");
 
+    let mut person_only = catalogue_skill(8, "Person-only steps.");
+    person_only["disable_model_invocation"] = json!(true);
+    let mut only_person = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    only_person.add_skills(&[person_only]).unwrap();
+    let hidden = only_person
+        .render_for_test(None, "scope".into())
+        .unwrap();
+    assert!(!hidden.contains(CATALOGUE_HINT), "{hidden}");
+
     plan.active.insert("skill:7:version:107".to_owned());
     let loaded = plan.render_for_test(None, "scope".into()).unwrap();
     assert!(!loaded.contains(CATALOGUE_HINT), "{loaded}");

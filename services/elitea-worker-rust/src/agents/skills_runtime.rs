@@ -1546,46 +1546,55 @@ const LIST_QUERY_STOP_WORDS: &[&str] = &[
     "use", "using", "with",
 ];
 
+/// The words of `value`, lowercased: split at anything that is not a letter or
+/// a digit.
+fn query_words(value: &str) -> Vec<String> {
+    value
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether `needle` occurs in `haystack` as a run of whole words.
+fn contains_words(haystack: &[String], needle: &[String]) -> bool {
+    !needle.is_empty() && haystack.windows(needle.len()).any(|window| window == needle)
+}
+
 /// How well an admitted skill matches the `list_skills` query (0: not at
 /// all). It reads the skill's name, its argument hint and (a trusted skill's)
-/// description. The whole query found there, or the skill's name found in the
-/// query, is the best match. Otherwise the score is how many of the query's
-/// words are found: a model asks in its own words ("sea poem", "haiku poet"),
-/// so asking for the query as one exact phrase left out the skill it was
-/// looking for (#3967). Words are split at anything that is not a letter or a
-/// digit, so a hyphenated name matches the words it is made of.
+/// description, word by word. The whole query found there as whole words, or
+/// the skill's whole name found in the query, is the best match. Otherwise the
+/// score is how many of the query's words begin a word there ("write" finds
+/// "writer", "sea" does not find "research"): a model asks in its own words
+/// ("sea poem", "haiku poet"), so asking for the query as one exact phrase left
+/// out the skill it was looking for (#3967). A hyphenated name is the words it
+/// is made of.
 fn list_query_score(skill: &ResolvedSkillSnapshot, query: &str) -> usize {
-    let name = skill.name.trim().to_lowercase();
+    let name = query_words(&skill.name);
     let mut text = name.clone();
     if let Some(hint) = skill.argument_hint.as_deref() {
-        text.push(' ');
-        text.push_str(&hint.to_lowercase());
+        text.extend(query_words(hint));
     }
     if !skill.untrusted {
-        text.push(' ');
-        text.push_str(&skill.description.to_lowercase());
+        text.extend(query_words(&skill.description));
     }
-    let query = query.trim().to_lowercase();
-    if text.contains(&query) || (!name.is_empty() && query.contains(&name)) {
+    let query = query_words(query);
+    if contains_words(&text, &query) || contains_words(&query, &name) {
         return usize::MAX;
     }
-    let words = |value: &str| -> String {
-        value
-            .chars()
-            .map(|c| if c.is_alphanumeric() { c } else { ' ' })
-            .collect()
-    };
-    let haystack = format!(" {} ", words(&text));
-    let mut terms: Vec<String> = words(&query)
-        .split_whitespace()
-        .filter(|term| term.chars().count() >= 3 && !LIST_QUERY_STOP_WORDS.contains(term))
-        .map(str::to_owned)
+    let mut terms: Vec<&String> = query
+        .iter()
+        .filter(|term| {
+            term.chars().count() >= 3 && !LIST_QUERY_STOP_WORDS.contains(&term.as_str())
+        })
         .collect();
     terms.sort_unstable();
     terms.dedup();
     terms
-        .iter()
-        .filter(|term| haystack.contains(term.as_str()))
+        .into_iter()
+        .filter(|term| text.iter().any(|word| word.starts_with(term.as_str())))
         .count()
 }
 
