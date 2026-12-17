@@ -65,7 +65,7 @@ impl SectionRecord {
         crate::wiki::sections::body_of(&self.markdown, self.level)
     }
 
-    fn from_row(row: &PgRow) -> Result<Self> {
+    pub(crate) fn from_row(row: &PgRow) -> Result<Self> {
         Ok(Self {
             section_id: row.try_get("section_id")?,
             wiki_version_id: row.try_get("wiki_version_id")?,
@@ -93,7 +93,7 @@ pub const STAGE_BATCH: usize = 500;
 
 /// Text PostgreSQL can store: a NUL character (which a model can emit) is
 /// dropped.
-fn storable(text: &str) -> String {
+pub(crate) fn storable(text: &str) -> String {
     text.replace('\0', "")
 }
 
@@ -213,12 +213,20 @@ pub(crate) async fn publish(tx: &mut PgConnection, build: &str, key: &WikiKey) -
     .rows_affected())
 }
 
-/// Delete one project's wiki's live sections.
+/// Delete one project's wiki's live sections, and what the page sync
+/// recorded of its pages (migration 0012): a publish starts a version whose
+/// pages the sync has not read, and a deletion leaves nothing. Returns the
+/// sections removed.
 ///
 /// # Errors
 ///
 /// [`StorageError::Database`].
 pub(crate) async fn delete_live(tx: &mut PgConnection, key: &WikiKey) -> Result<u64> {
+    sqlx::query("DELETE FROM wiki_section_pages WHERE project_id = $1 AND wiki_id = $2")
+        .bind(key.project_id())
+        .bind(key.wiki_id())
+        .execute(&mut *tx)
+        .await?;
     Ok(
         sqlx::query("DELETE FROM wiki_sections WHERE project_id = $1 AND wiki_id = $2")
             .bind(key.project_id())

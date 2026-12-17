@@ -139,6 +139,13 @@ impl FixtureRunner {
                 "deleted": false,
             }),
             "delete_project_wikis" => serde_json::json!({"success": true, "wikis": []}),
+            // Nor a section index to sync.
+            "sync_wiki_sections" => serde_json::json!({
+                "success": true,
+                "state": "no_index",
+                "stale": [],
+                "reindexed": [],
+            }),
             other => {
                 return Err(EngineError::new(
                     ErrorType::Value,

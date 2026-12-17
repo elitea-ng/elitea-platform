@@ -105,6 +105,10 @@ fn the_checksums_are_the_ledger_values() {
             "0011_wiki_sections",
             "da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb",
         ),
+        (
+            "0012_wiki_section_pages",
+            "31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801",
+        ),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v.to_owned()))
@@ -286,7 +290,8 @@ async fn a_database_on_the_released_texts_upgrades() {
             "0008".to_owned(),
             "0009".to_owned(),
             "0010".to_owned(),
-            "0011".to_owned()
+            "0011".to_owned(),
+            "0012".to_owned()
         ]
     );
     assert!(!relation_exists(&pool, "public.wiki_node_embeddings").await);
@@ -348,7 +353,8 @@ async fn the_drop_migration_keeps_an_extension_something_else_uses() {
             "0008".to_owned(),
             "0009".to_owned(),
             "0010".to_owned(),
-            "0011".to_owned()
+            "0011".to_owned(),
+            "0012".to_owned()
         ]
     );
     assert!(vector_extension_installed(&pool).await);
@@ -479,6 +485,7 @@ async fn the_ledger_is_written_once_and_guarded() {
         "wiki_bm25_terms",
         "wiki_bm25_postings",
         "wiki_sections",
+        "wiki_section_pages",
     ] {
         let first: Option<String> = sqlx::query_scalar(
             "SELECT a.attname::text FROM pg_index i \
@@ -577,7 +584,8 @@ async fn the_embedding_model_columns_exist_and_the_migration_leaves_the_dead_bra
             "0008".to_owned(),
             "0009".to_owned(),
             "0010".to_owned(),
-            "0011".to_owned()
+            "0011".to_owned(),
+            "0012".to_owned()
         ]
     );
     // Nothing was deleted by the migration: both branches are still there.
@@ -653,7 +661,8 @@ async fn the_project_scope_migration_deletes_the_unattributable_index() {
             "0008".to_owned(),
             "0009".to_owned(),
             "0010".to_owned(),
-            "0011".to_owned()
+            "0011".to_owned(),
+            "0012".to_owned()
         ]
     );
     for table in [

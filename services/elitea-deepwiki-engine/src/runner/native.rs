@@ -373,6 +373,43 @@ impl NativeRunner {
         crate::ask::run_tool(tool, arguments, &deps, None, context).await
     }
 
+    /// `sync_wiki_sections` (issue #4013): the re-indexed sections are
+    /// embedded with the wiki's model and the invocation's bearer
+    /// (`llm_settings`); without usable settings, or when the model plane
+    /// refuses, they are keyword only.
+    async fn sync_sections(
+        &self,
+        arguments: &Map<String, Value>,
+        context: &Context,
+    ) -> Result<Value, EngineError> {
+        let transport =
+            crate::llm::Transport::new(&crate::llm::TransportSettings::from(&self.settings.model))?;
+        let options = crate::llm::EmbeddingOptions::from(&self.settings.model);
+        let settings = crate::llm::ModelSettings::from_llm_settings(
+            arguments.get("llm_settings").unwrap_or(&Value::Null),
+        )
+        .ok();
+        let embedder = |model: &str| match &settings {
+            Some(settings) => {
+                crate::ask::embed::Embedder::Client(crate::llm::EmbeddingClient::new(
+                    transport.clone(),
+                    settings.clone(),
+                    model,
+                    options,
+                ))
+            }
+            None => crate::ask::embed::Embedder::None,
+        };
+        super::maintenance::run_sync(
+            arguments,
+            &self.pool,
+            DenseAccess::resolve(self.settings.vector.as_ref(), arguments),
+            &embedder,
+            &context.stop_signal(),
+        )
+        .await
+    }
+
     /// Run one tool.
     ///
     /// # Errors
@@ -389,6 +426,11 @@ impl NativeRunner {
             let arguments = prepare_arguments(tool, arguments)?;
             context.checkpoint()?;
             return self.query(tool, &arguments, context).await;
+        }
+        if tool == super::maintenance::SYNC_WIKI_SECTIONS {
+            let arguments = prepare_arguments(tool, arguments)?;
+            context.checkpoint()?;
+            return self.sync_sections(&arguments, context).await;
         }
         if super::maintenance::MAINTENANCE_TOOLS.contains(&tool) {
             let arguments = prepare_arguments(tool, arguments)?;

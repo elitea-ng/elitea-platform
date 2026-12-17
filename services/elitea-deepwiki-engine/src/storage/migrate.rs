@@ -96,6 +96,10 @@ const EMBEDDED: &[(&str, &str)] = &[
         "0011_wiki_sections.sql",
         include_str!("../../migrations/0011_wiki_sections.sql"),
     ),
+    (
+        "0012_wiki_section_pages.sql",
+        include_str!("../../migrations/0012_wiki_section_pages.sql"),
+    ),
 ];
 
 /// The migrations rewritten after their release, with the exact checksum
@@ -193,7 +197,7 @@ mod tests {
             versions,
             [
                 "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010",
-                "0011"
+                "0011", "0012"
             ]
         );
     }
