@@ -60,6 +60,10 @@ pub const SYNC_LOCK_WAIT: Duration = Duration::from_secs(2);
 /// The pages one sync takes, at most.
 pub const MAX_PAGES: usize = 2_000;
 
+/// How long one elitea-vector call inside the lock may take: well under
+/// the wait of a publish or deletion queued behind the sync.
+pub const VECTOR_CALL_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// One page as the host sees it in the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageState {
@@ -108,6 +112,9 @@ pub struct SyncOutcome {
     pub reindexed: Vec<String>,
     /// Pages given with markdown whose sections were already that text.
     pub unchanged: u64,
+    /// Pages the index held that the version's full listing no longer
+    /// names (deleted or renamed): their sections were removed.
+    pub pages_removed: Vec<String>,
     /// Section rows written and removed.
     pub sections_written: u64,
     pub sections_removed: u64,
@@ -126,6 +133,7 @@ impl SyncOutcome {
             stale: Vec::new(),
             reindexed: Vec::new(),
             unchanged: 0,
+            pages_removed: Vec::new(),
             sections_written: 0,
             sections_removed: 0,
             vectors_written: 0,
@@ -265,6 +273,35 @@ pub async fn sync_pages(
     vectors: Vectors<'_>,
     fresh_vectors: Option<&SectionVectors>,
 ) -> Result<SyncOutcome> {
+    sync(pool, key, version, pages, false, vectors, fresh_vectors).await
+}
+
+/// [`sync_pages`] with `pages` the version's WHOLE listing: a page the index
+/// holds and the listing does not name (deleted or renamed since) loses its
+/// sections, its record and its vectors.
+///
+/// # Errors
+///
+/// As [`sync_pages`].
+pub async fn sync_listing(
+    pool: &PgPool,
+    key: &WikiKey,
+    version: &str,
+    pages: &[PageState],
+    vectors: Vectors<'_>,
+) -> Result<SyncOutcome> {
+    sync(pool, key, version, pages, true, vectors, None).await
+}
+
+async fn sync(
+    pool: &PgPool,
+    key: &WikiKey,
+    version: &str,
+    pages: &[PageState],
+    complete: bool,
+    vectors: Vectors<'_>,
+    fresh_vectors: Option<&SectionVectors>,
+) -> Result<SyncOutcome> {
     let mut connection = pool.acquire().await?;
     let mut tx = connection.begin().await?;
     let wait = SYNC_LOCK_WAIT;
@@ -302,7 +339,16 @@ pub async fn sync_pages(
         ],
     )
     .await?;
-    let outcome = sync_locked(&mut tx, key, version, pages, vectors, fresh_vectors).await?;
+    let outcome = sync_locked(
+        &mut tx,
+        key,
+        version,
+        pages,
+        complete,
+        vectors,
+        fresh_vectors,
+    )
+    .await?;
     tx.commit().await?;
     Ok(outcome)
 }
@@ -312,6 +358,7 @@ async fn sync_locked(
     key: &WikiKey,
     version: &str,
     pages: &[PageState],
+    complete: bool,
     vectors: Vectors<'_>,
     fresh_vectors: Option<&SectionVectors>,
 ) -> Result<SyncOutcome> {
@@ -386,19 +433,113 @@ async fn sync_locked(
         }
         record(tx, key, &version, &page.page_key, &fingerprint).await?;
     }
-    if let Vectors::Store(store) = vectors
-        && !drop_ids.is_empty()
-    {
-        store
-            .delete_sections(key, &drop_ids)
-            .await
-            .map_err(|error| StorageError::Vector(error.to_string()))?;
+    if complete {
+        if let Vectors::Missing(why) = vectors {
+            tracing::warn!(wiki = key.wiki_id(), %why, "pages gone from the listing keep their sections: their vectors cannot be dropped");
+        } else {
+            let listed: Vec<&str> = seen.iter().copied().collect();
+            let (gone, ids) = prune(tx, key, &listed).await?;
+            outcome.sections_removed += u64::try_from(ids.len()).unwrap_or(u64::MAX);
+            drop_ids.extend(ids);
+            outcome.pages_removed = gone;
+        }
+    }
+    vector_phase(
+        tx,
+        key,
+        vectors,
+        &drop_ids,
+        &written,
+        fresh_vectors,
+        &mut outcome,
+    )
+    .await?;
+    Ok(outcome)
+}
+
+/// The vector half of a sync, still inside the lock: the old vectors of the
+/// replaced and removed sections are dropped, the new sections' written.
+async fn vector_phase(
+    tx: &mut PgConnection,
+    key: &WikiKey,
+    vectors: Vectors<'_>,
+    drop_ids: &[String],
+    written: &[String],
+    fresh_vectors: Option<&SectionVectors>,
+    outcome: &mut SyncOutcome,
+) -> Result<()> {
+    // A build of the wiki in progress stages vectors in its own generation;
+    // a section id without a version folder is the same there, and a delete
+    // by id would take the build's vector too. Its publish replaces every
+    // section and vector shortly, so the vectors are left to it.
+    let building: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM deepwiki_build.builds WHERE project_id = $1 AND wiki_id = $2)",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    let Vectors::Store(store) = vectors else {
+        return Ok(());
+    };
+    if building {
+        if !drop_ids.is_empty() || !written.is_empty() {
+            tracing::warn!(
+                wiki = key.wiki_id(),
+                "a build of the wiki is in progress; the re-indexed sections' vectors are left to its publish"
+            );
+        }
+        return Ok(());
+    }
+    if !drop_ids.is_empty() {
+        match tokio::time::timeout(VECTOR_CALL_TIMEOUT, store.delete_sections(key, drop_ids)).await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => return Err(StorageError::Vector(error.to_string())),
+            Err(_) => {
+                return Err(StorageError::Vector(format!(
+                    "elitea-vector did not delete the old section vectors within {}s",
+                    VECTOR_CALL_TIMEOUT.as_secs()
+                )));
+            }
+        }
         outcome.vectors_dropped = u64::try_from(drop_ids.len()).unwrap_or(u64::MAX);
     }
-    if let (Vectors::Store(store), Some(fresh)) = (vectors, fresh_vectors) {
-        outcome.vectors_written = write_vectors(tx, store, key, fresh, &written).await?;
+    if let Some(fresh) = fresh_vectors {
+        outcome.vectors_written = write_vectors(tx, store, key, fresh, written).await?;
     }
-    Ok(outcome)
+    Ok(())
+}
+
+/// Remove the sections and records of the pages `listed` does not name:
+/// `(page keys removed, section ids removed)`.
+async fn prune(
+    tx: &mut PgConnection,
+    key: &WikiKey,
+    listed: &[&str],
+) -> Result<(Vec<String>, Vec<String>)> {
+    let removed: Vec<(String, String)> = sqlx::query_as(
+        "DELETE FROM wiki_sections WHERE project_id = $1 AND wiki_id = $2 \
+             AND NOT (page_key = ANY($3)) RETURNING page_key, section_id",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(listed)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM wiki_section_pages WHERE project_id = $1 AND wiki_id = $2 \
+             AND NOT (page_key = ANY($3))",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(listed)
+    .execute(&mut *tx)
+    .await?;
+    let mut pages: Vec<String> = removed.iter().map(|(page, _)| page.clone()).collect();
+    pages.sort();
+    pages.dedup();
+    Ok((pages, removed.into_iter().map(|(_, id)| id).collect()))
 }
 
 /// Write the vectors of the `written` sections that have one, under the
@@ -434,13 +575,22 @@ async fn write_vectors(
         );
         return Ok(0);
     }
-    match store
-        .upsert_sections(key, &fresh.generation, &fresh.space, &points)
-        .await
+    match tokio::time::timeout(
+        VECTOR_CALL_TIMEOUT,
+        store.upsert_sections(key, &fresh.generation, &fresh.space, &points),
+    )
+    .await
     {
-        Ok(count) => Ok(count),
-        Err(error) => {
+        Ok(Ok(count)) => Ok(count),
+        Ok(Err(error)) => {
             tracing::warn!(wiki = key.wiki_id(), %error, "writing the re-indexed sections' vectors failed; they are searched by keyword");
+            Ok(0)
+        }
+        Err(_) => {
+            tracing::warn!(
+                wiki = key.wiki_id(),
+                "elitea-vector did not write the re-indexed sections' vectors in time; they are searched by keyword"
+            );
             Ok(0)
         }
     }

@@ -16,7 +16,7 @@ use elitea_deepwiki_engine::storage::build::{Build, BuildSpace, PublishSettings,
 use elitea_deepwiki_engine::storage::dense::{DenseAccess, DenseIndex};
 use elitea_deepwiki_engine::storage::rows::IndexNode;
 use elitea_deepwiki_engine::storage::section_sync::{
-    PageState, SyncState, Vectors, probe, sync_pages,
+    PageState, SyncState, Vectors, probe, sync_listing, sync_pages,
 };
 use elitea_deepwiki_engine::storage::{PROJECT_ARG, WikiKey};
 use elitea_deepwiki_engine::wiki::sections::{WikiSection, split_page};
@@ -437,5 +437,59 @@ async fn an_edit_is_embedded_with_the_wikis_model_or_kept_keyword_only() {
     assert_eq!(
         found(&pool, &key, "PostgreSQL table").await.first(),
         Some(&storage_id)
+    );
+}
+
+#[tokio::test]
+async fn a_page_gone_from_the_listing_loses_its_sections_and_vectors() {
+    let Some(pool) = common::fresh_database("section_sync_prune").await else {
+        return;
+    };
+    let (space, store) = common::dense_space(&pool, "section-sync");
+    let key = common::key(WIKI);
+    publish(&space, &key, &sections()).await;
+    let dense = common::dense(&store).expect("dense");
+    // A partial page list removes nothing.
+    let partial = sync_pages(
+        &pool,
+        &key,
+        VERSION,
+        &[printed("overview.md", "t1|10")],
+        Vectors::Store(&dense),
+        None,
+    )
+    .await
+    .expect("compare");
+    assert_eq!(partial.pages_removed, [] as [String; 0]);
+    assert!(
+        store
+            .sections(&key)
+            .iter()
+            .any(|id| id.contains("setup.md"))
+    );
+    // The whole listing without the setup page: it was deleted.
+    let listed = sync_listing(
+        &pool,
+        &key,
+        VERSION,
+        &[printed("overview.md", "t1|10")],
+        Vectors::Store(&dense),
+    )
+    .await
+    .expect("listing");
+    assert_eq!(listed.pages_removed, [page_key("setup.md")]);
+    assert_eq!(listed.vectors_dropped, 1);
+    assert!(
+        !store
+            .sections(&key)
+            .iter()
+            .any(|id| id.contains("setup.md"))
+    );
+    assert_eq!(found(&pool, &key, "make").await, [] as [String; 0]);
+    assert!(
+        store
+            .sections(&key)
+            .iter()
+            .any(|id| id.contains("overview.md"))
     );
 }

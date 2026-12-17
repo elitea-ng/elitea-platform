@@ -41,6 +41,8 @@ type syncEngine struct {
 	text    map[string]string
 	// calls records each call: the tool, and for the sync which step.
 	calls []string
+	// onSync sees every sync call's arguments.
+	onSync func(arguments map[string]any)
 	// received is every page sent with its markdown.
 	received []string
 }
@@ -78,6 +80,9 @@ func (e *syncEngine) answer(tool string, arguments map[string]any) map[string]an
 	if tool != run.SyncWikiSectionsTool {
 		e.calls = append(e.calls, tool)
 		return map[string]any{"success": true, "answer": "From the wiki."}
+	}
+	if e.onSync != nil {
+		e.onSync(arguments)
 	}
 	if arguments[run.ProjectArgument] == nil {
 		e.calls = append(e.calls, "sync:unstamped")
@@ -421,9 +426,72 @@ func TestTheResolvedWikiIsSyncedBeforeTheQuestion(t *testing.T) {
 	if len(config) == 0 || len(object(synced["llm_settings"])) == 0 {
 		t.Fatalf("the sync did not get the resolved wiki and the transport: %v", synced)
 	}
+	// The engine is told THAT wiki (the resolved repo_config as handed over),
+	// not the empty configuration a question's parameter merge would find.
+	engine, socket := newSyncEngine(t, newVersion, map[string]string{})
+	engine.indexed = false
+	runner2 := syncRunner(t, socket, newPagesStore(wikiBucket()))
+	request := fixtureRequest("", transport)
+	request["parameters"] = map[string]any{"question": "?"}
+	var sent map[string]any
+	engine.onSync = func(arguments map[string]any) { sent = arguments }
+	// The question's own sync runs first; the tool then syncs as the
+	// wiki_query family does, with the resolved wiki's params.
+	runner2.Tools["ask"] = func(ctx context.Context, _ map[string]any, tc *spi.Context) (map[string]any, error) {
+		if err := runner2.SyncWikiSections(ctx, synced, tc); err != nil {
+			return nil, err
+		}
+		return map[string]any{"success": true, "answer": "ok"}, nil
+	}
+	if _, err := invokeFamily(t, runner2, spi.Family{Name: "main"}, "ask", request); err != nil {
+		t.Fatal(err)
+	}
+	if !jsonEqual(sent["repo_config"], synced["repo_config"]) {
+		t.Fatalf("the engine was told %v, not the resolved %v", sent["repo_config"], synced["repo_config"])
+	}
 }
 
 func object(value any) map[string]any {
 	m, _ := value.(map[string]any)
 	return m
+}
+
+// A large backfill is spread over the questions: each reads a bounded number
+// of pages, and nothing is remembered until the wiki is done.
+func TestALargeBackfillIsSpreadOverQuestions(t *testing.T) {
+	const total = 70
+	var entries []map[string]any
+	objects := map[string]string{}
+	for i := range total {
+		name := fmt.Sprintf("p%02d.md", i)
+		entries = append(entries, map[string]any{"key": "versions/" + newVersion + "/wiki_pages/" + name})
+		objects[versionPage(newVersion, name)] = "# " + name
+	}
+	manifest, _ := json.Marshal(map[string]any{"version": 3, "pages": entries})
+	objects[syncWiki+"/wiki_manifest_"+newVersion+".json"] = string(manifest)
+	engine, socket := newSyncEngine(t, "", map[string]string{})
+	runner := syncRunner(t, socket, newPagesStore(objects))
+
+	askOnce(t, runner)
+	_, first := engine.take()
+	askOnce(t, runner)
+	_, second := engine.take()
+	askOnce(t, runner)
+	calls, third := engine.take()
+	if len(first) != 64 || len(second) != total-64 || len(third) != 0 {
+		t.Fatalf("pages read per question: %d, %d, %d", len(first), len(second), len(third))
+	}
+	if !slices.Equal(calls, []string{"ask"}) {
+		t.Fatalf("a finished wiki still called the engine: %v", calls)
+	}
+}
+
+// The memo leaves credentials out: two configurations of one repository
+// that differ only in a token name the same wiki.
+func TestTheMemoKeyCarriesNoCredential(t *testing.T) {
+	one := run.SyncMemoKey("7", run.Params{"repo_config": map[string]any{"repository": "acme/notes", "branch": "main", "provider_config": map[string]any{"token": "a"}}})
+	two := run.SyncMemoKey("7", run.Params{"repo_config": map[string]any{"repository": "acme/notes", "branch": "main", "provider_config": map[string]any{"token": "b"}}})
+	if one != two || strings.Contains(one, "acme") {
+		t.Fatalf("%q %q", one, two)
+	}
 }

@@ -81,6 +81,11 @@ const (
 	maxSyncBatchBytes = 8 << 20
 	// maxSyncPages is the most pages one sync sends; the engine's own bound.
 	maxSyncPages = 2000
+	// maxSyncPagesPerQuestion bounds what one question waits for: a large
+	// backfill is spread over the questions that follow.
+	maxSyncPagesPerQuestion = 64
+	// syncDownloads is how many pages are read from the bucket at once.
+	syncDownloads = 8
 	// syncMemoTTL is how long a remembered digest stands in for a sync: a
 	// bound on what an index changed behind this host's back can miss.
 	syncMemoTTL = time.Hour
@@ -238,7 +243,7 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 		return nil
 	}
 	wiki := map[string]any{
-		"repo_config":              ExtractRepoConfig(params).Map(),
+		"repo_config":              repoConfigOf(params),
 		"repo_identifier_override": params["repo_identifier_override"],
 		"llm_settings":             llmSettings,
 	}
@@ -246,8 +251,7 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 	if err != nil {
 		return err
 	}
-	named, _ := json.Marshal([]any{project, wiki["repo_config"], wiki["repo_identifier_override"]})
-	memoKey := string(named)
+	memoKey := syncMemoKey(project, params)
 	read := func(ctx context.Context, key string) ([]byte, error) {
 		return store.Download(ctx, DefaultBucket, key)
 	}
@@ -289,7 +293,10 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 		r.syncMemo.put(memoKey, done)
 		return nil
 	}
-	if len(pages) > maxSyncPages {
+	// The whole listing goes to the compare, so the engine can drop a page
+	// the version no longer has; a listing over the bound cannot say that.
+	complete := len(pages) <= maxSyncPages
+	if !complete {
 		pages = pages[:maxSyncPages]
 	}
 	wiki["wiki_version_id"] = version
@@ -299,14 +306,35 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 		entries = append(entries, map[string]any{"page_key": page.Key, "fingerprint": page.Fingerprint})
 		byKey[page.Key] = page
 	}
-	compared, err := r.callSync(ctx, wiki, entries, tc)
+	compare := map[string]any{}
+	for k, v := range wiki {
+		compare[k] = v
+	}
+	compare["complete"] = complete
+	compared, err := r.callSync(ctx, compare, entries, tc)
 	if err != nil {
 		return err
 	}
+	// Remembered only when the engine compared THIS version: a publish or
+	// deletion between the probe and the compare answers another state.
+	synced := str(compared["state"]) == "synced"
 	stale := stringList(compared["stale"])
 	if len(stale) == 0 {
-		r.syncMemo.put(memoKey, done)
+		if synced {
+			r.syncMemo.put(memoKey, done)
+		}
 		return nil
+	}
+	// One question pays for at most maxSyncPagesPerQuestion pages; the rest
+	// are taken by the next questions (the engine records what it synced,
+	// and nothing is remembered here until a sync finishes).
+	finished := len(stale) <= maxSyncPagesPerQuestion
+	if !finished {
+		stale = stale[:maxSyncPagesPerQuestion]
+	}
+	bodies, err := downloadPages(ctx, store, stale, byKey)
+	if err != nil {
+		return err
 	}
 	reindexed := 0
 	var batch []any
@@ -320,33 +348,32 @@ func (r *Runner) syncSectionsOnce(ctx context.Context, params Params, tc *spi.Co
 		if err != nil {
 			return err
 		}
+		synced = synced && str(result["state"]) == "synced"
 		reindexed += len(stringList(result["reindexed"]))
 		return nil
 	}
-	for _, key := range stale {
-		page, ok := byKey[key]
-		if !ok || page.Size > maxSyncPageBytes {
+	for i, key := range stale {
+		body := bodies[i]
+		if body == nil {
 			continue
 		}
 		if err := tc.Checkpoint(); err != nil {
 			return err
-		}
-		body, err := store.Download(ctx, DefaultBucket, key)
-		if err != nil {
-			return fmt.Errorf("reading the page %s: %w", key, err)
 		}
 		if batchBytes+len(body) > maxSyncBatchBytes {
 			if err := flush(); err != nil {
 				return err
 			}
 		}
-		batch = append(batch, map[string]any{"page_key": key, "fingerprint": page.Fingerprint, "markdown": string(body)})
+		batch = append(batch, map[string]any{"page_key": key, "fingerprint": byKey[key].Fingerprint, "markdown": string(body)})
 		batchBytes += len(body)
 	}
 	if err := flush(); err != nil {
 		return err
 	}
-	r.syncMemo.put(memoKey, done)
+	if finished && synced {
+		r.syncMemo.put(memoKey, done)
+	}
 	if reindexed == 0 {
 		return nil
 	}
@@ -383,4 +410,68 @@ func stringList(value any) []string {
 		}
 	}
 	return out
+}
+
+// syncMemoKey names a wiki as a question does, without what the repository
+// configuration carries besides its identity (a credential is never kept):
+// a digest of the project, the repository, the branch and the override.
+func syncMemoKey(project string, params Params) string {
+	config := repoConfigOf(params)
+	repository := str(config["repository"])
+	if repository == "" {
+		repository = str(object(config["provider_config"])["repository"])
+	}
+	named, _ := json.Marshal([]string{project, repository, str(config["branch"]), str(params["repo_identifier_override"])})
+	sum := sha256.Sum256(named)
+	return hex.EncodeToString(sum[:])
+}
+
+// downloadPages reads the pages of keys, syncDownloads at a time, in key
+// order; a page over maxSyncPageBytes (or unknown) is nil. The first failure
+// is returned.
+func downloadPages(ctx context.Context, store artifacts.Store, keys []string, byKey map[string]SyncPage) ([][]byte, error) {
+	bodies := make([][]byte, len(keys))
+	errs := make([]error, len(keys))
+	slots := make(chan struct{}, syncDownloads)
+	var wg sync.WaitGroup
+	for i, key := range keys {
+		page, ok := byKey[key]
+		if !ok || page.Size > maxSyncPageBytes {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				errs[i] = ctx.Err()
+				return
+			}
+			defer func() { <-slots }()
+			body, err := store.Download(ctx, DefaultBucket, key)
+			if err != nil {
+				errs[i] = fmt.Errorf("reading the page %s: %w", key, err)
+				return
+			}
+			bodies[i] = body
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return bodies, nil
+}
+
+// repoConfigOf is the repo_config a question names: already extracted (the
+// wiki_query family hands over the resolved wiki's, as the engine call
+// carries it), or extracted from a question's merged parameters.
+func repoConfigOf(params Params) map[string]any {
+	if config := object(params["repo_config"]); len(config) > 0 {
+		return config
+	}
+	return ExtractRepoConfig(params).Map()
 }

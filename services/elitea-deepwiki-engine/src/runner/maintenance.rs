@@ -392,9 +392,17 @@ async fn sync_sections(
     } else {
         None
     };
-    let synced = section_sync::sync_pages(pool, &key, version, &pages, vectors, fresh.as_ref())
-        .await
-        .map_err(|e| storage_failure("Syncing the wiki's section index", &e))?;
+    // `complete`: the pages are the version's whole listing (the host's
+    // compare step), so a page the index holds and the listing does not is
+    // gone from the wiki.
+    let complete = arguments.get("complete").and_then(Value::as_bool) == Some(true)
+        && pages.iter().all(|page| page.markdown.is_none());
+    let synced = if complete {
+        section_sync::sync_listing(pool, &key, version, &pages, vectors).await
+    } else {
+        section_sync::sync_pages(pool, &key, version, &pages, vectors, fresh.as_ref()).await
+    }
+    .map_err(|e| storage_failure("Syncing the wiki's section index", &e))?;
     Ok(json!({
         "success": true,
         "wiki_id": wiki_id,
@@ -403,6 +411,7 @@ async fn sync_sections(
         "stale": synced.stale,
         "reindexed": synced.reindexed,
         "unchanged": synced.unchanged,
+        "pages_removed": synced.pages_removed,
         "sections_written": synced.sections_written,
         "sections_removed": synced.sections_removed,
         "vectors_written": synced.vectors_written,

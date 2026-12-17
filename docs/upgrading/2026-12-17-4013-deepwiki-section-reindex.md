@@ -14,8 +14,11 @@ from elitea-vector, in one transaction under the wiki's publish lock. So a
 page edited in the reader shows up in `search_wiki` on the next question.
 
 A wiki generated before #3991 has no section index. The first question about
-it indexes the newest version's pages (a backfill). A second run finds every
-page recorded and changes nothing.
+it indexes the newest version's pages (a backfill). One question indexes at
+most 64 pages, so a large wiki is completed over the next few questions. A
+second run finds every page recorded and changes nothing. A page that the
+newest version no longer lists (deleted or renamed) loses its sections and
+vectors.
 
 A changed page's new sections are embedded with the wiki's embedding model and
 the question's credentials, and written under the wiki's current vector
@@ -39,7 +42,9 @@ synced at. A publish and a wiki deletion clear a wiki's rows.
 
 **Rollout.** Upgrade the engine and the host together. A host that runs
 against an older engine does not sync, because that engine does not list
-`sync_wiki_sections` among its tools. An older host never calls the tool.
+`sync_wiki_sections` among its tools. That skip is silent; to confirm an
+engine serves the sync, check that its health document lists the tool. An
+older host never calls the tool, so upgrading the engine first is safe.
 
 **Operators.** Nothing to configure. The first question after each generation
 reads that version's pages once, to record them. An edited page costs one
