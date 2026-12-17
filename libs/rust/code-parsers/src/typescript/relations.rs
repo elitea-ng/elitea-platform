@@ -973,7 +973,7 @@ impl<'a> RelationshipExtractor<'a> {
         }
         if matches!(
             rel_type,
-            RelationshipType::Calls | RelationshipType::References
+            RelationshipType::Calls | RelationshipType::References | RelationshipType::Creates
         ) && let Some(ns_val) = self.enclosing_ns_annotation()
         {
             annotations.insert("_enclosing_ns".to_owned(), ns_val);

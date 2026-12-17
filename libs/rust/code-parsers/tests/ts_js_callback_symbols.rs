@@ -6607,3 +6607,71 @@ export function run() {
         "cross-file unambiguous interface+const pair must still link: {use_clean_calls:#?}"
     );
 }
+
+#[test]
+fn ts_namespace_new_creates_binds_own_class_over_top_level_and_import() {
+    let own_ts = r"
+export class D {
+  top() {}
+}
+export namespace N {
+  export class D {
+    own() {}
+  }
+  export function mk() {
+    return new D();
+  }
+}
+";
+    let ext_ts = r"
+export class D {
+  top() {}
+}
+";
+    let imp_ts = r#"
+import { D } from "./ext";
+export namespace N {
+  export class D {
+    own() {}
+  }
+  export function mk() {
+    return new D();
+  }
+}
+"#;
+    let res = parse_repo(
+        "typescript",
+        &[("own.ts", own_ts), ("ext.ts", ext_ts), ("imp.ts", imp_ts)],
+        ParseOptions::ekg_v2(),
+    );
+
+    let own_creates: Vec<_> = res["own.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Creates && r.source_symbol == "own.N.mk"
+        })
+        .collect();
+    assert_eq!(own_creates.len(), 1, "{own_creates:#?}");
+    assert!(
+        own_creates[0].target_file.is_none()
+            && own_creates[0].target_symbol == "own.N.D"
+            && !own_creates[0].annotations.contains_key("_enclosing_ns"),
+        "new D() inside namespace must create own.N.D rather than top-level own.D: {own_creates:#?}"
+    );
+
+    let imp_creates: Vec<_> = res["imp.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Creates && r.source_symbol == "imp.N.mk"
+        })
+        .collect();
+    assert_eq!(imp_creates.len(), 1, "{imp_creates:#?}");
+    assert!(
+        imp_creates[0].target_file.is_none()
+            && imp_creates[0].target_symbol == "imp.N.D"
+            && !imp_creates[0].annotations.contains_key("_enclosing_ns"),
+        "new D() inside namespace must create imp.N.D rather than imported ext.D: {imp_creates:#?}"
+    );
+}
