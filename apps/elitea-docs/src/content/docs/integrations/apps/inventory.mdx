@@ -61,8 +61,12 @@ The tools that name a source (`run_ingestion`, `delta_update` and `remove_source
 
 - the files that the run reads (new or changed since the last completed run) and the files the scope selects;
 - the size of their text;
-- the chunks that the run sends to the model;
+- the chunks that the run sends to the model. Code is cut into chunks of up to 1,000 characters; documents (Markdown, text and other files that are not code) into chunks of up to 4,000. A 40,000-character design document is about 11 chunks;
 - the most model calls that makes: two per chunk, and one per file for the relations.
+
+For each document chunk, the model is asked for at most 10 significant entities (features, requirements, business rules, services, workflows, owners), not headings, section titles or generic terms. Expect tens of entities per document, not hundreds. Facts (decisions, requirements, definitions, dates, references, contacts) are extracted as before.
+
+A run reads only new and changed files, so a graph built before December 2026 keeps its denser document entities until those documents change. To re-extract a source's documents under the current rules, run a full rebuild of that source.
 
 No model is called to make the estimate, and the graph does not change. Unchanged files are not read again. Community labels and embeddings add calls that the estimate does not count.
 
@@ -113,7 +117,7 @@ A run commits the graph only when it completes. A run that fails, is stopped or 
 
 On a source whose last run shows Error, including an interrupted run ("Interrupted: ..."), select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. A run that failed before the model read any file (for example, the clone failed) has nothing to reuse, and Resume is then an ordinary run. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
 
-- A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again.
+- A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again. The document chunking and entity rules changed in December 2026 (#3980): what a stopped run kept before that upgrade is not reused, so its **Resume** reads those files again.
 - A file whose extraction failed in part (for example, the model timed out on one of its chunks after every retry) is never kept: the next run reads it again. A refusal that stops the run (an exhausted budget, a refused credential) keeps every file finished before it.
 - A completed run removes what was kept for the source, except for the files it records as failed (see the **Done** with a warning note below): the next run reads those again and reuses what was finished of them. What is kept for a source that is not run again is removed after 14 days.
 - A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run, and a full rebuild started after it begins afresh. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.

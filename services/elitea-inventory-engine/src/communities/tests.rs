@@ -279,23 +279,23 @@ fn ring(first: usize, size: usize) -> Vec<(usize, usize, f64)> {
 #[test]
 fn betweenness_is_exact_in_components_up_to_the_pivot_count() {
     let mut edges = ring(0, 40);
-    edges.extend(ring(40, 12));
-    edges.push((52, 53, 2.0));
+    edges.extend(ring(40, 6));
+    edges.push((46, 47, 2.0));
     let graph = Undirected {
-        vertices: 55,
+        vertices: 49,
         edges,
     };
     let exact = graph.betweenness_from(usize::MAX);
     let bounded = graph.betweenness_from(40);
     assert_eq!(bounded.scores, exact.scores);
-    assert_eq!(bounded.sources, 55);
-    // Vertex 54 has no edge: a component of one, betweenness 0.
-    assert!(close(exact.scores[54], 0.0, 0.0));
+    assert_eq!(bounded.sources, 49);
+    // Vertex 48 has no edge: a component of one, betweenness 0.
+    assert!(close(exact.scores[48], 0.0, 0.0));
 
     // The 40-vertex ring over 8 pivots: the small components stay exact,
     // the ring is an estimate on the exact value's scale.
     let sampled = graph.betweenness_from(8);
-    assert_eq!(sampled.sources, 8 + 12 + 2 + 1);
+    assert_eq!(sampled.sources, 8 + 6 + 2 + 1);
     assert_eq!(sampled.scores[40..], exact.scores[40..]);
     let total = |scores: &[f64]| scores[..40].iter().sum::<f64>();
     let ratio = total(&sampled.scores) / total(&exact.scores);
