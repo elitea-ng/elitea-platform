@@ -30,6 +30,7 @@ import { ListItem, ListItemButton, ListItemText } from '@mui/material';
 
 import { t } from '@/shared/i18n';
 
+import { useToolkitParticipantUnavailableReason } from '../../lib/hooks/useToolkitParticipantUnavailableReason';
 import ParticipantActions from '../ParticipantActions/ParticipantActions';
 
 // ---------------------------------------------------------------------------
@@ -43,6 +44,23 @@ interface CollapsedParticipantsListProps {
   onItemClick?: (participant: Record<string, unknown>) => void;
   onDelete?: (participant: Record<string, unknown>) => void;
   onEdit?: (participant: Record<string, unknown>) => void;
+}
+
+/**
+ * One row's text. #3982: a toolkit whose type the agent worker cannot run
+ * shows the type catalogue's reason under its name, as the expanded card does.
+ */
+function CollapsedParticipantText({ participant, name, hasActions }: { participant: Record<string, unknown>; name: string; hasActions: boolean }): React.ReactElement {
+  const unavailableReason = useToolkitParticipantUnavailableReason(participant);
+  return (
+    <ListItemText
+      primary={name}
+      secondary={unavailableReason}
+      primaryTypographyProps={{ variant: 'bodySmall' }}
+      secondaryTypographyProps={{ variant: 'bodySmall', color: 'text.attention' }}
+      sx={{ pr: hasActions ? 9 : 0 }}
+    />
+  );
 }
 
 /**
@@ -84,7 +102,7 @@ const CollapsedParticipantsList = memo((props: CollapsedParticipantsListProps): 
             }
           >
             <ListItemButton onClick={() => onItemClick?.(p)} selected={isActive}>
-              <ListItemText primary={name} primaryTypographyProps={{ variant: 'bodySmall' }} sx={{ pr: hasActions ? 9 : 0 }} />
+              <CollapsedParticipantText participant={p} name={name} hasActions={hasActions} />
             </ListItemButton>
           </ListItem>
         );

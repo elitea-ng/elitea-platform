@@ -147,6 +147,19 @@ export const getInvokeInventoryToolUrl = (
  * permission mode. This is also the only one of the four routes the
  * admission hook can refuse: what is already running must stay pollable
  * and cancellable after a provider is turned off.
+ *
+ * Saved Ask conversations (issue 3973). An `inventory_search/investigate`
+ * invoke that carries `X-Elitea-Inventory-Chat` is recorded as an
+ * ordinary hidden conversation with `source = inventory` and a `toolkit`
+ * participant: the facade writes the question from this request's body
+ * once the invocation is accepted, and the answer (with its citations
+ * and token counts in the message `meta.result`) when the terminal poll
+ * passes through `getInventoryInvocation`. The client never writes a
+ * turn. List them with `listConversations`
+ * (`source=inventory&entity_name=toolkit&entity_meta_id=<toolkit id>&hidden=only&mine=true`),
+ * read one with the conversation details route and delete one with the
+ * ordinary conversation delete. A failed history write does not fail
+ * the invoke.
  * @summary Start an Inventory tool invocation
  */
 export const invokeInventoryTool = async (

@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 
 import { CredentialWarningBanner } from '@/entities/credential';
 import type { DelegationGrant } from '@/shared/api/generated/model';
+import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 
 import { useBlockedToolkitTypes } from '../api/useBlockedToolkitTypes';
@@ -206,6 +207,12 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
     [toolkitTypeSchemas, tool],
   );
 
+  // #3982: the type catalogue's verdict on this toolkit's TYPE. A toolkit the
+  // agent worker cannot run stays attached (nothing is deleted) and the card
+  // says so, instead of looking healthy and being skipped at run time. A
+  // sub-agent row has no toolkit type to ask about.
+  const unavailableReason = tool.type === 'application' ? undefined : toolkitTypeUnavailableReason(toolkitTypeSchemas, tool.type);
+
   // #937: the credential this toolkit names, checked against the project that
   // would hold it. `null` whenever there is no reference, no verdict, or the
   // credential resolves — the banner is a claim, not a default.
@@ -231,6 +238,7 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
         versionId: entity.versionId,
         attachmentToolkitId: entity.attachmentToolkitId,
         blockedToolkitTypes,
+        unavailableReason,
       }}
       icon={{ url: tool.icon_meta?.url }}
       disassociate={{ onDisassociateTool: handleDisassociate, isDisassociating: isLoading }}

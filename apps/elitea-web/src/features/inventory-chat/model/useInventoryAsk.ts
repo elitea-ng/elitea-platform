@@ -15,6 +15,13 @@
  * ignoring the polls throws the whole visible reasoning away and leaves a
  * spinner for as long as the agent takes.
  *
+ * IT IS SAVED AS A CONVERSATION (issue 3973). Every question carries the
+ * session's key in `X-Elitea-Inventory-Chat` (and the toolkit in
+ * `X-Elitea-Inventory-Toolkit`); elitea-main files both turns of it as an
+ * ordinary hidden conversation, DeepWiki-style. The browser writes no turn.
+ * "Clear" starts a new session (a new key); `resume` continues a stored one
+ * by adopting its key and its turns (`useAskSessions` drives both).
+ *
  * THE ANSWER IS MARKDOWN AND THE CITATIONS ARE TYPED. `investigate` answers
  * a document with `answer`, `citations`, `tool_calls` and the token counts
  * (services/elitea-inventory-engine/src/investigate/mod.rs). Each citation is
@@ -50,6 +57,23 @@ const ASK_POLL_INTERVAL_MS = 1000;
 /** The tool the question is sent to. */
 const ASK_TOOL = 'investigate';
 
+/** The two headers that file a question under a saved conversation. */
+const CHAT_HEADER = 'X-Elitea-Inventory-Chat';
+const TOOLKIT_HEADER = 'X-Elitea-Inventory-Toolkit';
+
+/**
+ * A fresh session key: opaque, unguessable, 32 hex characters (the header
+ * allows 64). `getRandomValues` and not `randomUUID`: the key is minted while
+ * the workspace RENDERS, and `randomUUID` exists only in a secure context — on
+ * a plain-http intranet deployment it is undefined, and the whole Inventory
+ * page would fall into the error boundary.
+ */
+function newChatKey(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** One thing an answer cites: an entity by name, or a source file. */
 export type AskCitation =
   | { readonly kind: 'entity'; readonly name: string }
@@ -62,6 +86,8 @@ export interface AskTurn {
   readonly answer: string;
   /** What the agent said it used, deduplicated, in the engine's order. */
   readonly citations: readonly AskCitation[];
+  /** A resumed turn the server stored as failed: `answer` is the reason. */
+  readonly failed?: boolean;
 }
 
 /** What the ask panel renders and drives. */
@@ -74,7 +100,12 @@ export interface InventoryAskController {
   readonly error: string | null;
   readonly ask: (question: string) => void;
   readonly stop: () => void;
+  /** Start a new conversation: an empty transcript and a new session key. */
   readonly clear: () => void;
+  /** The session key the next question is saved under. */
+  readonly chatKey: string;
+  /** Continue a stored conversation: its turns, and its key. Refused while a question runs. */
+  readonly resume: (turns: readonly AskTurn[], chatKey: string) => void;
   /** The id of the entity a cited name refers to, or null when the graph holds none. */
   readonly resolveEntity: (name: string) => Promise<string | null>;
 }
@@ -108,8 +139,11 @@ function citation(entry: unknown): AskCitation | null {
   return source !== '' && path !== '' ? { kind: 'file', source, path } : null;
 }
 
-/** The citations the agent made, with the unusable and repeated ones dropped. */
-function citedSources(document: Record<string, unknown> | undefined): readonly AskCitation[] {
+/**
+ * The citations the agent made, with the unusable and repeated ones dropped.
+ * Also read for a resumed turn (`askHistoryApi`), so it shows the same chips.
+ */
+export function citedSources(document: Record<string, unknown> | undefined): readonly AskCitation[] {
   const raw = document?.['citations'];
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
@@ -146,6 +180,15 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
   // read `null` and do nothing — a race a user hits by pressing the button as
   // soon as it appears, which is exactly when they press it.
   const invocationIdRef = useRef<string | null>(null);
+  // State for the render (the session list marks the current one), a ref for
+  // `ask`, which must send the key of the session on screen right now.
+  const [chatKey, setChatKey] = useState(newChatKey);
+  const chatKeyRef = useRef(chatKey);
+  // True from the moment a question is sent until it settles or fails —
+  // wider than `invocationIdRef`, which is still null while the invoke is in
+  // flight. Switching sessions inside that window would show the answer in a
+  // session it was not saved in.
+  const runningRef = useRef(false);
 
   const ask = useCallback(
     (question: string) => {
@@ -157,15 +200,19 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
       if (text === '' || invocationId !== null) return;
       questionRef.current = text;
       settledRef.current = false;
+      runningRef.current = true;
       stopRequestedRef.current = false;
       setPendingQuestion(text);
       setSteps([]);
       setError(null);
       void inventoryInvocations
-        .start(target, INVENTORY_SEARCH_FAMILY, ASK_TOOL, {
-          question: text,
-          output_format: 'json',
-        })
+        .start(
+          target,
+          INVENTORY_SEARCH_FAMILY,
+          ASK_TOOL,
+          { question: text, output_format: 'json' },
+          { [CHAT_HEADER]: chatKeyRef.current, [TOOLKIT_HEADER]: target.toolkitId },
+        )
         .then((id) => {
           invocationIdRef.current = id;
           setInvocationId(id);
@@ -177,6 +224,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
           }
         })
         .catch((reason: unknown) => {
+          runningRef.current = false;
           setPendingQuestion(null);
           setError(reason instanceof Error ? reason.message : 'The question could not be asked.');
         });
@@ -191,13 +239,29 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     void inventoryInvocations.cancel(target, INVENTORY_SEARCH_FAMILY, ASK_TOOL, id);
   }, [target]);
 
-  const clear = useCallback(() => {
-    // The RUN is not cancelled here: clearing the transcript is a view action,
-    // and stopping an invocation the user did not ask to stop would lose an
-    // answer they are still waiting for.
-    setTurns([]);
+  const adopt = useCallback((next: readonly AskTurn[], key: string) => {
+    chatKeyRef.current = key;
+    setChatKey(key);
+    setTurns(next);
     setError(null);
   }, []);
+
+  const clear = useCallback(() => {
+    // Refused while a question runs, like `resume`: the question belongs to
+    // the session it was asked in, and starting a new one under it would show
+    // its answer in a session it was not saved in. The stored conversation is
+    // kept; the next question opens a new one.
+    if (runningRef.current) return;
+    adopt([], newChatKey());
+  }, [adopt]);
+
+  const resume = useCallback(
+    (next: readonly AskTurn[], key: string) => {
+      if (runningRef.current) return;
+      adopt(next, key);
+    },
+    [adopt],
+  );
 
   const handlePoll = useCallback((poll: InvocationPoll | undefined) => {
     const lines = drainEventMessages(poll).map(progressText).filter((line) => line !== '');
@@ -206,6 +270,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     const outcome = terminalOutcome(poll, 'The question ended without an answer.');
     if (outcome === null || settledRef.current) return;
     settledRef.current = true;
+    runningRef.current = false;
     invocationIdRef.current = null;
     setInvocationId(null);
     setPendingQuestion(null);
@@ -235,5 +300,5 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
 
   const resolveEntity = useCallback((name: string) => resolveCitedEntity(target, name), [target]);
 
-  return { turns, pendingQuestion, steps, error, ask, stop, clear, resolveEntity };
+  return { turns, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
 }

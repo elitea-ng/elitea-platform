@@ -53,6 +53,8 @@ export interface AttentionCardProps extends CardBaseProps {
   handleEditClick: (e: React.MouseEvent) => void; isToolkitParticipant: boolean;
   sharepointLoginSlot?: React.ReactNode;
   leadSlot?: React.ReactNode;
+  /** #3982: the type catalogue's reason the agent worker will skip this toolkit. */
+  unavailableToolkitReason?: string | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -132,7 +134,7 @@ export function renderAttentionCard({
   isPublishedAgentGone, remoteMcpLoggedOut, spOAuthLoggedOut, spConfig,
   handleEditClick, isToolkitParticipant, participant, onEdit, onDelete,
   disabledEdit, showEditButton, hasRemoteMcpLoggedIn, isHovering,
-  mcpLoginSlot, mcpLogoutSlot, sharepointLoginSlot, leadSlot,
+  mcpLoginSlot, mcpLogoutSlot, sharepointLoginSlot, leadSlot, unavailableToolkitReason,
 }: AttentionCardProps): React.ReactElement {
   return (
     <Box
@@ -184,6 +186,7 @@ export function renderAttentionCard({
             mcpIsDisconnected={mcpIsDisconnected}
             someToolsAreUnavailable={someToolsAreUnavailable}
             blockedToolkitNames={blockedToolkitNames}
+            unavailableToolkitReason={unavailableToolkitReason}
             remoteMcpLoggedOut={remoteMcpLoggedOut}
             spOAuthLoggedOut={spOAuthLoggedOut}
             isSkippedContainer={false}
@@ -206,6 +209,7 @@ export function hasParticipantErrors(props: {
   mcpIsDisconnected?: boolean; remoteMcpLoggedOut?: boolean;
   spOAuthLoggedOut?: boolean; someToolsAreUnavailable?: boolean;
   isVersionUnavailable?: boolean; isPublishedAgentGone?: boolean;
+  unavailableToolkitReason?: string;
 }): boolean {
   return Boolean(
     props.shouldDisableThisItem
@@ -215,6 +219,7 @@ export function hasParticipantErrors(props: {
     || props.spOAuthLoggedOut
     || props.someToolsAreUnavailable
     || props.isVersionUnavailable
-    || props.isPublishedAgentGone,
+    || props.isPublishedAgentGone
+    || props.unavailableToolkitReason !== undefined,
   );
 }

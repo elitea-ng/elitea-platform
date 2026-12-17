@@ -175,6 +175,23 @@ function toSkillItems(skills: PlusChatButtonSkills | undefined): SubmenuItem[] {
   }));
 }
 
+/**
+ * #3982: a toolkit whose TYPE the agent worker cannot run arrives with the type
+ * catalogue's `unavailableReason`. Not attached yet: listed disabled with the
+ * reason, so it cannot be attached. Already attached: the reason is shown and
+ * the switch still works, so it can be taken off.
+ */
+function unavailableState(entity: unknown, checked: boolean): Pick<SubmenuItem, 'disabled' | 'reason'> {
+  const row = entity as { unavailableReason?: unknown; availabilityPending?: unknown };
+  if (row.availabilityPending === true) {
+    // The verdict is still loading: not attachable yet, still removable.
+    return checked ? {} : { disabled: true, reason: t('widgets.chat.plusChatButton.checkingAvailability', 'Checking whether this toolkit can run…') };
+  }
+  const reason = row.unavailableReason;
+  if (typeof reason !== 'string') return {};
+  return checked ? { reason } : { disabled: true, reason };
+}
+
 /** `agents`/`pipelines`/`toolkits`/`mcps` share the same "id/name -> selectable row" shape. */
 function toEntityItems(
   list: readonly unknown[],
@@ -193,6 +210,7 @@ function toEntityItems(
       onClick: () => onSelect(entity),
       ...(showToggle ? { checked: state?.checked ?? false } : {}),
       ...(state?.pending === true ? { pending: true } : {}),
+      ...unavailableState(entity, state?.checked === true),
     };
   });
 }

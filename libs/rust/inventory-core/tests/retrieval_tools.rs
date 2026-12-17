@@ -84,6 +84,59 @@ fn without_embedding_property(text: &str) -> (String, bool) {
     (text, dropped)
 }
 
+/// D8 (#3970): the paged JSON listings (`search_graph` and its
+/// `search_knowledge_graph`, `list_entities_by_{type,layer,source}`) append
+/// `total` (the matches the page was cut from), `offset`, `limit` and the
+/// `revision` the page was read at; `get_entities_by_ids` appends
+/// `truncated` and `revision`. Python answered none of them, so the keys a
+/// golden lacks leave the port's answer before the comparison, once their
+/// presence is asserted. The listings' `total` was the page's length in
+/// Python; it is now the matches before the page, never fewer, and takes the
+/// golden's value for the comparison (`paging_*` tests pin its meaning).
+const PAGED: &[&str] = &[
+    "inventory/search_graph",
+    "inventory_search/search_knowledge_graph",
+    "inventory/list_entities_by_type",
+    "inventory/list_entities_by_layer",
+    "inventory/list_entities_by_source",
+    "inventory/get_entities_by_ids",
+];
+const PAGING_KEYS: &[&str] = &["total", "offset", "limit", "revision", "truncated"];
+
+fn without_paging(handler: &str, got: &str, want: &str) -> String {
+    if !PAGED.contains(&handler) || !got.starts_with('{') {
+        return got.to_owned();
+    }
+    let mut answer: Value = serde_json::from_str(got).unwrap();
+    let golden: Value = serde_json::from_str(want).unwrap();
+    let fields = answer.as_object_mut().unwrap();
+    if fields.contains_key("error") {
+        return got.to_owned();
+    }
+    assert_eq!(
+        fields.get("revision"),
+        Some(&json!(7)),
+        "{handler}: no revision"
+    );
+    for key in PAGING_KEYS {
+        match golden.get(*key) {
+            None => {
+                shift_remove(fields, key);
+            }
+            Some(page_length) if *key == "total" => {
+                let matches = fields["total"].as_u64().unwrap();
+                assert!(
+                    matches >= page_length.as_u64().unwrap(),
+                    "{handler}: total {matches}"
+                );
+                fields.insert("total".to_owned(), page_length.clone());
+            }
+            Some(_) => {}
+        }
+    }
+    dumps(&answer)
+}
+
 /// Arrays sorted by their serialisation, recursively (an `unordered` case).
 fn canonical(value: &Value) -> Value {
     match value {
@@ -199,6 +252,7 @@ fn every_tool_answers_what_the_python_handler_answered() {
         );
         let expected = case["expected"]["result"].as_str().unwrap();
         let actual = run(&view, family, tool, &case["params"]);
+        let actual = without_paging(&format!("{family}/{tool}"), &actual, expected);
         let unordered = case["unordered"] == json!(true);
         let label = format!("{family}/{tool} {}", case["params"]);
         let json_form = expected.starts_with('{');

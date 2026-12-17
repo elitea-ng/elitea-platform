@@ -165,10 +165,12 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		}
 	})
 
-	// legacy-v2 differs from legacy-v1 by two added tools, one corrected
-	// description and two added run_ingestion arguments, and nothing else. The same reason as above: a generator
-	// edited a large document, and only a diff shows what it did not change.
-	t.Run("legacy-v2 adds two tools to legacy-v1 and corrects one description", func(t *testing.T) {
+	// legacy-v2 differs from legacy-v1 by three added tools, one corrected
+	// description and optional arguments added to six tools (run_ingestion's
+	// estimate, #3889; the Ask and canvas reads, #3970), and nothing else. The
+	// same reason as above: a generator edited a large document, and only a
+	// diff shows what it did not change.
+	t.Run("legacy-v2 adds three tools to legacy-v1 and corrects one description", func(t *testing.T) {
 		type toolkit struct {
 			Name          string            `json:"name"`
 			ProvidedTools []json.RawMessage `json:"provided_tools"`
@@ -221,7 +223,17 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		if len(v1) != len(v2) {
 			t.Fatalf("legacy-v2 has %d toolkits, legacy-v1 has %d", len(v2), len(v1))
 		}
-		added := map[string]bool{"import_graph": true, "export_graph": true}
+		added := map[string]bool{"import_graph": true, "export_graph": true, "get_subgraph": true}
+		// The optional arguments legacy-v2 appends to a tool of legacy-v1.
+		addedArgs := map[string][]string{
+			"inventory/run_ingestion":           {"estimate_only", "confirm"},
+			"inventory/search_graph":            {"offset", "sort"},
+			"inventory/list_entities_by_type":   {"offset", "sort"},
+			"inventory/list_entities_by_layer":  {"offset", "sort"},
+			"inventory/list_entities_by_source": {"offset", "sort"},
+			"inventory/get_entities_by_ids":     {"max_nodes"},
+			"inventory_search/investigate":      {"history", "llm_model"},
+		}
 		seen := 0
 		for i := range v1 {
 			if v1[i].Name != v2[i].Name || configWithoutReasoningEffort(v1[i].Config) != configWithoutReasoningEffort(v2[i].Config) {
@@ -239,16 +251,19 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 				t.Fatalf("%s: %d tools kept, legacy-v1 has %d", v1[i].Name, len(kept), len(v1[i].ProvidedTools))
 			}
 			for j := range kept {
-				if nameOf(kept[j]) == "run_ingestion" {
-					// legacy-v2 adds two optional run_ingestion arguments
-					// (#3889): the estimate, and the confirmation a run above
-					// the threshold needs. Nothing else of the tool changes.
+				if arguments, ok := addedArgs[v1[i].Name+"/"+nameOf(kept[j])]; ok {
+					// Optional arguments only (#3889, #3970): nothing else of
+					// the tool changes.
 					var tool map[string]any
 					_ = json.Unmarshal(kept[j], &tool)
 					args, _ := tool["args_schema"].(map[string]any)
-					for _, added := range []string{"estimate_only", "confirm"} {
-						if _, ok := args[added]; !ok {
-							t.Fatalf("run_ingestion does not declare %s", added)
+					for _, added := range arguments {
+						declared, ok := args[added].(map[string]any)
+						if !ok {
+							t.Fatalf("%s does not declare %s", nameOf(kept[j]), added)
+						}
+						if declared["required"] != false {
+							t.Fatalf("%s/%s must be optional", nameOf(kept[j]), added)
 						}
 						delete(args, added)
 					}
@@ -257,7 +272,7 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 					b, _ := json.Marshal(before)
 					a, _ := json.Marshal(tool)
 					if !bytes.Equal(a, b) {
-						t.Fatalf("run_ingestion changed beyond its two added arguments")
+						t.Fatalf("%s changed beyond its added arguments", nameOf(kept[j]))
 					}
 					continue
 				}

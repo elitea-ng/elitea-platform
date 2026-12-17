@@ -7,12 +7,14 @@ import { isMcpToolkit } from '@/entities/toolkit';
 import type { Toolkit } from '@/entities/toolkit';
 import type { Application } from '@/shared/api/generated/model';
 import { SearchParams } from '@/shared/lib/params';
+import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PlusIcon } from '@/shared/ui/icons/plus-icon';
 
 import type { AssociationCandidate } from '../api/useAgentPipelineAssociation';
 import { swarmRefusalMessage } from '../lib/swarmRefusal';
 import { INSTANCE_PAGE_SIZE, useToolkitInstancePager } from '../api/useToolkitInstancePager';
+import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';
 
 import { EntityIcon } from './EntityIcon';
 import { ToolMenuDropdown } from './ToolMenuDropdown';
@@ -53,6 +55,12 @@ function toEntityMenuItem(app: Application): { readonly data: { readonly id: str
 // labels (`label: toolkit.name`), the same raw field the Toolkits page
 // itself renders — the two surfaces cannot disagree on spacing/formatting
 // because there is no second, slugified label anywhere in this file.
+//
+// #3982: `unavailableReasonOf` is the type catalogue's verdict on a toolkit's
+// TYPE. A toolkit the agent worker cannot run (DeepWiki's and Inventory's
+// agent toolkits until the bridge lands, or any other type the worker
+// capability does not list) is listed disabled with the server's reason
+// instead of attaching and then doing nothing.
 export function buildInstanceItems(
   rows: readonly Toolkit[],
   addedToolkitIds: ReadonlySet<string | number>,
@@ -60,6 +68,7 @@ export function buildInstanceItems(
   search: string,
   onAttach: ((toolkit: Toolkit) => void) | undefined,
   onClose: () => void,
+  unavailableReasonOf: (toolkitType: string) => string | undefined = () => undefined,
 ): readonly ToolMenuDropdownItem[] {
   const lowerSearch = search.toLowerCase();
   // The server already filters by `mcp`, drops `application` rows and matches the
@@ -85,6 +94,7 @@ export function buildInstanceItems(
           icon={{}}
         />
       ),
+      disabledReason: unavailableReasonOf(toolkit.type),
       onClick: () => {
         onAttach?.(toolkit);
         onClose();
@@ -196,9 +206,13 @@ export function InstanceAddSection({ copy, testId, isEntityUnsaved, tooltip, isM
   // `search` is already debounced: `SimpleSearchBar` (inside the dropdown) only
   // calls `onSearchChange` ~300 ms after the last keystroke.
   const { rows, isFetching, hasMore, fetchMore } = useToolkitInstancePager(projectId, { mcp: isMcp, query: search });
+  const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
   const items = useMemo(
-    () => buildInstanceItems(rows, addedToolkitIds, isMcp, search, onAttach, closeAnchor),
-    [rows, addedToolkitIds, isMcp, search, onAttach, closeAnchor],
+    () =>
+      buildInstanceItems(rows, addedToolkitIds, isMcp, search, onAttach, closeAnchor, (toolkitType) =>
+        toolkitTypeUnavailableReason(toolkitTypeSchemas, toolkitType),
+      ),
+    [rows, addedToolkitIds, isMcp, search, onAttach, closeAnchor, toolkitTypeSchemas],
   );
 
   // Keep paging while the OPEN dropdown holds less than a page of items. The

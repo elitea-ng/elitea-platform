@@ -85,6 +85,21 @@ pub struct SourceToolkit {
     pub kind: String,
 }
 
+/// The earlier turns an investigation keeps (#3970): the last ten.
+pub const MAX_HISTORY_TURNS: usize = 10;
+
+/// The longest earlier turn, in bytes; a longer one is cut at a character
+/// boundary.
+pub const MAX_TURN_BYTES: usize = 8 * 1024;
+
+/// One earlier turn of the conversation a follow-up question belongs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Turn {
+    /// `true` for the user's turn, `false` for the assistant's.
+    pub user: bool,
+    pub content: String,
+}
+
 /// What the question is about.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Question {
@@ -94,6 +109,88 @@ pub struct Question {
     pub layers: Vec<String>,
     pub depth: Value,
     pub max_nodes: Value,
+    /// The conversation before the question, oldest first.
+    pub history: Vec<Turn>,
+}
+
+/// `history`: an array of `{role: "user"|"assistant", content}` (or that
+/// array as a JSON string), oldest first. Unknown roles and empty contents
+/// are dropped, the last [`MAX_HISTORY_TURNS`] are kept, and each content is
+/// cut to [`MAX_TURN_BYTES`].
+#[must_use]
+pub fn history_param(params: &Map<String, Value>) -> Vec<Turn> {
+    let parsed;
+    let items = match params.get("history") {
+        Some(Value::Array(items)) => items,
+        Some(Value::String(text)) if !text.trim().is_empty() => {
+            parsed = serde_json::from_str::<Value>(text).unwrap_or(Value::Null);
+            match &parsed {
+                Value::Array(items) => items,
+                _ => return Vec::new(),
+            }
+        }
+        _ => return Vec::new(),
+    };
+    let turns: Vec<Turn> = items
+        .iter()
+        .filter_map(|item| {
+            let user = match item.get("role")?.as_str()?.trim() {
+                role if role.eq_ignore_ascii_case("user") => true,
+                role if role.eq_ignore_ascii_case("assistant") => false,
+                _ => return None,
+            };
+            let content = item.get("content")?.as_str()?.trim();
+            (!content.is_empty()).then(|| Turn {
+                user,
+                content: cut(content, MAX_TURN_BYTES).to_owned(),
+            })
+        })
+        .collect();
+    let skip = turns.len().saturating_sub(MAX_HISTORY_TURNS);
+    turns.into_iter().skip(skip).collect()
+}
+
+/// The history as a conversation a provider accepts ahead of the question:
+/// user and assistant turns alternating, starting with the user's and ending
+/// with the assistant's. A client that resends its whole transcript sends the
+/// pending question as the last turn, and providers refuse two user turns in
+/// a row or a conversation that opens with the assistant. So a trailing user
+/// turn is dropped (the question asks it now), adjacent turns of one role
+/// are joined (each join still cut to [`MAX_TURN_BYTES`]), and leading
+/// assistant turns are dropped.
+#[must_use]
+pub fn alternating(turns: Vec<Turn>) -> Vec<Turn> {
+    let mut joined: Vec<Turn> = Vec::with_capacity(turns.len());
+    for turn in turns {
+        match joined.last_mut() {
+            Some(last) if last.user == turn.user => {
+                let both = format!("{}\n\n{}", last.content, turn.content);
+                cut(&both, MAX_TURN_BYTES).clone_into(&mut last.content);
+            }
+            _ => joined.push(turn),
+        }
+    }
+    while joined.last().is_some_and(|turn| turn.user) {
+        joined.pop();
+    }
+    let first_user = joined
+        .iter()
+        .position(|turn| turn.user)
+        .unwrap_or(joined.len());
+    joined.drain(..first_user);
+    joined
+}
+
+/// `text` cut to at most `bytes`, at a character boundary.
+fn cut(text: &str, bytes: usize) -> &str {
+    if text.len() <= bytes {
+        return text;
+    }
+    let mut end = bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 fn list_param(params: &Map<String, Value>, key: &str) -> Vec<String> {
@@ -132,6 +229,7 @@ impl Question {
             layers: list_param(params, "layers"),
             depth: params.get("depth").cloned().unwrap_or(json!(2)),
             max_nodes: params.get("max_nodes").cloned().unwrap_or(json!(500)),
+            history: alternating(history_param(params)),
         })
     }
 
@@ -173,6 +271,47 @@ pub struct Investigation {
     pub tokens_in: u64,
     pub tokens_out: u64,
     pub error: Option<String>,
+    /// The graph entities the answer cites or the agent's graph tools were
+    /// asked about, as ids (#3970): what a canvas highlights.
+    pub entities: Vec<String>,
+    /// The run's wall time.
+    pub duration_ms: u64,
+}
+
+/// The most entity ids an investigation reports.
+pub const MAX_ENTITIES: usize = 50;
+
+/// The ids of `names` (entity references: a name, `Name (type)`, or an id)
+/// in the view, deduplicated in first-seen order, at most [`MAX_ENTITIES`].
+/// A name several entities share names all of them.
+#[must_use]
+pub fn entity_ids(view: &GraphView, names: &[String]) -> Vec<String> {
+    let mut found: indexmap::IndexSet<String> = indexmap::IndexSet::new();
+    for name in names {
+        let (bare, kind) = retrieval::query::parse_entity_reference(name);
+        let mut ids: Vec<&str> = view
+            .ids_named(&bare)
+            .iter()
+            .map(String::as_str)
+            .filter(|id| {
+                kind.as_deref().is_none_or(|kind| {
+                    view.node(id).is_some_and(|node| {
+                        retrieval::query::text(node, "type").eq_ignore_ascii_case(kind)
+                    })
+                })
+            })
+            .collect();
+        if ids.is_empty() && view.node(name).is_some() {
+            ids.push(name.as_str());
+        }
+        for id in ids {
+            if found.len() == MAX_ENTITIES {
+                return found.into_iter().collect();
+            }
+            found.insert(id.to_owned());
+        }
+    }
+    found.into_iter().collect()
 }
 
 pub(crate) fn investigate_asset() -> &'static Value {
@@ -574,6 +713,8 @@ pub fn report(result: &Investigation, as_json: bool) -> String {
             "tokens_in": result.tokens_in,
             "tokens_out": result.tokens_out,
             "total_tokens": total,
+            "entities": result.entities,
+            "duration_ms": result.duration_ms,
         });
         if let (Some(error), Value::Object(fields)) = (&result.error, &mut response) {
             fields.insert("error".to_owned(), json!(error));
@@ -849,6 +990,177 @@ mod tests {
                 .is_some_and(|text| text.contains("no_such_tool")),
             "{}",
             result.tool_calls[1]
+        );
+    }
+
+    /// #3970: the conversation before a follow-up reaches the model, in
+    /// order, ahead of the question.
+    #[tokio::test]
+    async fn the_history_reaches_the_model_before_the_question() {
+        let requests: Arc<Mutex<Vec<ChatRequest>>> = Arc::default();
+        let seen = Arc::clone(&requests);
+        let model = ChatModel {
+            name: "m".to_owned(),
+            chat: Arc::new(move |request: ChatRequest| {
+                if let Ok(mut all) = seen.lock() {
+                    all.push(request);
+                }
+                Box::pin(async {
+                    Ok(ChatResponse {
+                        content: "It retries three times.".to_owned(),
+                        ..ChatResponse::default()
+                    })
+                })
+            }),
+            policy: Policy::for_model("m", false, false),
+        };
+        let params = json!({
+            "question": "and how does it retry?",
+            "history": [
+                {"role": "user", "content": "What sends the e-mails?"},
+                {"role": "system", "content": "ignored: not a conversation role"},
+                {"role": "assistant", "content": "The `Mailer` class."},
+                {"role": "user", "content": "   "},
+            ],
+        });
+        let Some(question) = Question::from_params(params.as_object().unwrap_or(&Map::new()))
+        else {
+            panic!("a question");
+        };
+        let call_source: SourceCall = Arc::new(|_, _, _| Box::pin(async { Ok(String::new()) }));
+        let Ok(result) = investigate(
+            &question,
+            Arc::new(GraphView::new(Graph::new(), 1)),
+            &model,
+            &[],
+            &call_source,
+            None,
+            &StopSignal::default(),
+        )
+        .await
+        else {
+            panic!("investigates");
+        };
+        assert_eq!(result.answer, "It retries three times.");
+        let requests = requests.lock().map_or_else(|_| Vec::new(), |r| r.clone());
+        let first = requests.first().unwrap_or_else(|| panic!("a model call"));
+        let conversation: Vec<&ChatMessage> = first.messages.iter().skip(1).collect();
+        assert_eq!(
+            conversation,
+            [
+                &ChatMessage::User("What sends the e-mails?".to_owned()),
+                &ChatMessage::Assistant {
+                    content: Some("The `Mailer` class.".to_owned()),
+                    tool_calls: Vec::new(),
+                },
+                &ChatMessage::User("and how does it retry?".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_history_keeps_the_last_ten_turns_each_bounded() {
+        let turns: Vec<Value> = (0..14)
+            .map(|i| json!({"role": if i % 2 == 0 { "user" } else { "assistant" }, "content": format!("turn {i}")}))
+            .collect();
+        let history = history_param(json!({"history": turns}).as_object().unwrap_or(&Map::new()));
+        assert_eq!(history.len(), MAX_HISTORY_TURNS);
+        assert_eq!(history[0].content, "turn 4");
+        assert!(history[0].user);
+        assert_eq!(history[9].content, "turn 13");
+        // A JSON string is the same array; an oversized turn is cut at a
+        // character boundary.
+        let long = "é".repeat(MAX_TURN_BYTES);
+        let text = json!([{"role": "user", "content": long}]).to_string();
+        let history = history_param(json!({"history": text}).as_object().unwrap_or(&Map::new()));
+        assert_eq!(history.len(), 1);
+        assert!(history[0].content.len() <= MAX_TURN_BYTES);
+        assert_eq!(history[0].content.chars().count(), MAX_TURN_BYTES / 2);
+        assert_eq!(
+            history_param(
+                json!({"history": "not json"})
+                    .as_object()
+                    .unwrap_or(&Map::new())
+            ),
+            Vec::<Turn>::new()
+        );
+    }
+
+    /// A resent transcript (ending with the pending question), a history that
+    /// the cut left opening with the assistant, and two turns of one role in
+    /// a row all become a conversation that alternates, opens with the user
+    /// and ends with the assistant.
+    #[test]
+    fn the_history_alternates_from_the_user_to_the_assistant() {
+        let turn = |user: bool, content: &str| Turn {
+            user,
+            content: content.to_owned(),
+        };
+        let history = alternating(vec![
+            turn(false, "an answer the cut orphaned"),
+            turn(true, "What sends the e-mails?"),
+            turn(true, "And the SMS?"),
+            turn(false, "The `Mailer` class."),
+            turn(true, "and how does it retry?"),
+        ]);
+        assert_eq!(
+            history,
+            [
+                turn(true, "What sends the e-mails?\n\nAnd the SMS?"),
+                turn(false, "The `Mailer` class."),
+            ]
+        );
+        let question = Question::from_params(
+            json!({"question": "q", "history": [{"role": "user", "content": "q"}]})
+                .as_object()
+                .unwrap_or(&Map::new()),
+        )
+        .unwrap_or_default();
+        assert_eq!(question.history, Vec::<Turn>::new());
+    }
+
+    /// #3970: the JSON report carries the cited entities as ids and the
+    /// run's wall time; the citations are what they were.
+    #[tokio::test]
+    async fn the_report_names_the_cited_entities_and_the_duration() {
+        let mut graph = Graph::new();
+        graph.add_entity("svc-1", "RefundService", "class", None, None);
+        graph.add_entity("fn-1", "issue_refund", "function", None, None);
+        let model = scripted(|round| match round {
+            1 => Ok(call(
+                "get_entity_details",
+                r#"{"entity_name": "issue_refund"}"#,
+            )),
+            _ => Ok(ChatResponse {
+                content: "Refunds live in `RefundService` and `Unknown`.".to_owned(),
+                ..ChatResponse::default()
+            }),
+        });
+        let call_source: SourceCall = Arc::new(|_, _, _| Box::pin(async { Ok(String::new()) }));
+        let Ok(result) = investigate(
+            &Question {
+                text: "Where are refunds handled?".to_owned(),
+                ..Question::default()
+            },
+            Arc::new(GraphView::new(graph, 1)),
+            &model,
+            &[],
+            &call_source,
+            None,
+            &StopSignal::default(),
+        )
+        .await
+        else {
+            panic!("investigates");
+        };
+        assert_eq!(result.entities, ["svc-1", "fn-1"]);
+        let document: Value =
+            serde_json::from_str(&report(&result, true)).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(document["entities"], json!(["svc-1", "fn-1"]));
+        assert!(document["duration_ms"].is_u64(), "{document}");
+        assert_eq!(
+            document["citations"],
+            json!([{"entity_name": "RefundService"}, {"entity_name": "Unknown"}])
         );
     }
 
