@@ -127,6 +127,29 @@ describe('EntityList paging and sorting (issue 3971)', () => {
     expect(onPaging).toHaveBeenCalledWith({ page: 2, size: 50 });
   });
 
+  it('goes back to page 1 when the page size changes', async () => {
+    const user = userEvent.setup();
+    const onPaging = vi.fn();
+    show({ total: 1234, paging: { page: 3, size: 50 }, onPaging });
+    await user.click(within(screen.getByTestId('inventory-entity-pagination')).getByRole('combobox'));
+    await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: '100' }));
+    expect(onPaging).toHaveBeenCalledWith({ page: 1, size: 100 });
+  });
+
+  it('shows the edge count when the engine reports one, sorted most-connected first', () => {
+    show({ entities: [entity({ degree: 1200 })], sort: 'degree' });
+    const header = screen.getByTestId('inventory-entities-column-header-degree');
+    expect(header).toHaveTextContent('Edges');
+    // The engine's one direction for degree is descending.
+    expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByTestId('inventory-entity-row')).toHaveTextContent((1200).toLocaleString());
+  });
+
+  it('drops the edge column when no row on the page reports a degree', () => {
+    show({ entities: [entity()] });
+    expect(screen.queryByTestId('inventory-entities-column-header-degree')).toBeNull();
+  });
+
   it('keeps the previous and next arrows in one row (the theme makes icon buttons block level)', () => {
     show({ total: 1234 });
     const previous = screen.getByRole('button', { name: 'Previous page' });

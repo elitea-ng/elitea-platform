@@ -29,174 +29,31 @@
  */
 import './__mocks__/noCanvas.mock';
 
-import { useState } from 'react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { InventorySettings } from '@/entities/inventory';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { renderWithProviders } from '../__tests__/testUtils';
-import type { InventorySearch, InventorySearchPatch } from '../lib/inventoryView';
-import { InventoryWorkspace } from './InventoryWorkspace';
+import {
+  BASE,
+  DOCUMENTS,
+  ENTITY,
+  INVOCATION_ROUTE,
+  INVOKE_ROUTE,
+  SETTINGS,
+  TOOLKIT,
+  TOOLKITS_ROUTE,
+  atWidth,
+  WIDTHS,
+  renderWorkspace,
+  serveInventory,
+  url,
+} from '../__tests__/workspaceHarness';
 
 
-
-const BASE = 'http://elitea.test/api/v2';
-const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
-const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
-const TOOLKITS_ROUTE = `${BASE}/elitea_core/tools/prompt_lib/:projectId`;
-
-const SETTINGS = {
-  bucket: 'graphs',
-  llm_model: 'gpt-4o-mini',
-  sources: ['9110'],
-  source_configs: { '9110': { branch: 'main' } },
-};
-
-const ENTITY = {
-  id: 'code:checkout-service',
-  name: 'CheckoutService',
-  type: 'class',
-  layer: 'application',
-  source_toolkit: 'code',
-  file_path: 'src/checkout/service.py',
-};
-
-/** The SPI envelope: a JSON string holding a list of result objects. */
-function envelope(data: string): string {
-  return JSON.stringify([{ object_type: 'message', result_target: 'response', data }]);
-}
-
-/** What each tool answers, as a JSON document under `output_format: 'json'`. */
-const DOCUMENTS: Readonly<Record<string, unknown>> = {
-  get_sources_status: { sources: [{ source: 'github:9110', status: 'completed', entity_count: 6 }] },
-  get_ingestion_status: { running: false, last_status: 'completed' },
-  get_stats: {
-    node_count: 6,
-    edge_count: 5,
-    entities_by_type: { class: 3, function: 1, document: 2 },
-    entities_by_layer: { application: 2, domain: 1 },
-    source_toolkits: ['code', 'docs'],
-  },
-  get_cache_stats: { cached_graphs: 1, cache_size_bytes: 4096 },
-  search_graph: { query: '', results: [ENTITY], total: 1 },
-  get_entity: ENTITY,
-  get_entity_neighbors: {
-    entity_id: ENTITY.id,
-    related: [{ entity_id: 'code:place-order', relation_type: 'defines', direction: 'outgoing' }],
-  },
-  // The engine's own shape: `citations`, an entity by NAME and a source file.
-  investigate: {
-    answer: 'CheckoutService places orders.',
-    citations: [
-      { entity_name: 'CheckoutService' },
-      { source_toolkit: 'code', file_path: 'src/checkout/service.py' },
-    ],
-    tool_calls: [],
-    tokens_in: 10,
-    tokens_out: 5,
-    total_tokens: 15,
-  },
-  // The estimate `run_ingestion` answers with `estimate_only` (issue 3889).
-  run_ingestion: {
-    files: 12,
-    files_selected: 12,
-    bytes: 48_000,
-    chunks: 60,
-    model_calls: 132,
-    threshold: { files: 2000, chunks: 20_000 },
-    confirmation_required: false,
-  },
-};
-
-/** Every tool the workspace can reach, answered from one table. */
-function serveInventory(
-  overrides: Readonly<Record<string, unknown>> = {},
-  bodies: Array<Record<string, unknown>> = [],
-): string[] {
-  const invoked: string[] = [];
-  server.use(
-    http.post(INVOKE_ROUTE, async ({ params, request }) => {
-      const tool = String(params['tool']);
-      invoked.push(tool);
-      const body = (await request.json()) as { parameters?: Record<string, unknown> };
-      bodies.push({ tool, ...body.parameters });
-      return HttpResponse.json({ invocation_id: tool, status: 'Started' });
-    }),
-    http.get(INVOCATION_ROUTE, ({ params }) => {
-      const tool = String(params['tool']);
-      const document = overrides[tool] ?? DOCUMENTS[tool] ?? {};
-      return HttpResponse.json({
-        invocation_id: tool,
-        status: 'Completed',
-        result: envelope(JSON.stringify(document)),
-      });
-    }),
-    http.get(TOOLKITS_ROUTE, () =>
-      HttpResponse.json({
-        rows: [{ id: 9110, name: 'e2e-github', type: 'github' }],
-        total: 1,
-      }),
-    ),
-  );
-  return invoked;
-}
-
-const TOOLKIT = { id: 42, name: 'E2E Inventory', type: 'inventory' };
-
-/** The URL as the route would hold it; `latest` is read by the URL tests. */
-const url: { latest: InventorySearch } = { latest: {} };
-
-/** Stands in for the route: holds the search, applies each patch. */
-function Host({
-  toolkit,
-  settings,
-  initial,
-  askModel,
-}: {
-  readonly toolkit: Readonly<Record<string, unknown>>;
-  readonly settings: InventorySettings;
-  readonly initial: InventorySearch;
-  readonly askModel: string;
-}) {
-  const [search, setSearch] = useState<InventorySearch>(initial);
-  url.latest = search;
-  return (
-    <InventoryWorkspace
-      projectId="7"
-      toolkitId="42"
-      name="E2E Inventory"
-      settings={settings}
-      toolkit={toolkit}
-      search={search}
-      askModel={askModel}
-      onSearchChange={(patch: InventorySearchPatch) => {
-        setSearch((current) => {
-          const next: Record<string, string> = { ...current };
-          for (const [key, value] of Object.entries(patch)) {
-            if (value === undefined) continue;
-            if (value === '') Reflect.deleteProperty(next, key);
-            else next[key] = value;
-          }
-          return next;
-        });
-      }}
-    />
-  );
-}
-
-function renderWorkspace(
-  toolkit: Readonly<Record<string, unknown>> = TOOLKIT,
-  settings: InventorySettings = SETTINGS,
-  initial: InventorySearch = { tab: 'sources' },
-  askModel = '',
-) {
-  return renderWithProviders(<Host toolkit={toolkit} settings={settings} initial={initial} askModel={askModel} />);
-}
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
@@ -347,21 +204,7 @@ describe('InventoryWorkspace', () => {
   });
 
   it('on a phone, walks the graph only once the canvas is shown (issue 3972 review)', async () => {
-    const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    // Every max-width query matches: a phone-sized screen.
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({
-        matches: query.includes('max-width'),
-        media: query,
-        onchange: null,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        dispatchEvent: () => false,
-      }),
-    });
+    const restore = atWidth(WIDTHS.phone);
     try {
       const user = userEvent.setup();
       const invoked = serveInventory();
@@ -376,8 +219,7 @@ describe('InventoryWorkspace', () => {
         { timeout: 10_000 },
       );
     } finally {
-      if (original === undefined) Reflect.deleteProperty(window, 'matchMedia');
-      else Object.defineProperty(window, 'matchMedia', original);
+      restore();
     }
   });
 
@@ -661,6 +503,54 @@ describe('InventoryWorkspace', () => {
       await userEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'class' }));
       expect(url.latest).toMatchObject({ tab: 'entities', type: 'class' });
       expect(url.latest).not.toHaveProperty('page');
+    });
+  });
+
+  it('writes the sort a column header picks into the URL, and a second click drops it', async () => {
+    serveInventory();
+    renderWorkspace(TOOLKIT, SETTINGS, { tab: 'entities' });
+    await screen.findByTestId('inventory-entity-row', undefined, { timeout: 10_000 });
+
+    const header = screen.getByTestId('inventory-entities-column-header-name');
+    await userEvent.click(within(header).getByRole('button'));
+    expect(url.latest).toMatchObject({ tab: 'entities', sort: 'name' });
+    await userEvent.click(within(screen.getByTestId('inventory-entities-column-header-name')).getByRole('button'));
+    expect(url.latest).not.toHaveProperty('sort');
+  });
+
+  it('copies a link to the view, and says it did', async () => {
+    const user = userEvent.setup();
+    serveInventory();
+    renderWorkspace(TOOLKIT, SETTINGS, { tab: 'entities', q: 'checkout' });
+    const share = screen.getByTestId('inventory-share');
+    expect(share).toHaveAccessibleName('Copy a link to this view');
+
+    await user.click(share);
+    await waitFor(() => {
+      expect(screen.getByTestId('inventory-share')).toHaveAccessibleName('Link copied');
+    });
+    expect(await navigator.clipboard.readText()).toBe(window.location.href);
+  });
+
+  it('stops a run another session started, by the invocation the engine names', async () => {
+    const cancelled: string[] = [];
+    serveInventory({
+      get_ingestion_status: {
+        has_active_ingestion: true,
+        current_ingestion: { toolkit_id: '9110', toolkit_name: 'e2e-github', invocation_id: 'run-elsewhere' },
+      },
+    });
+    server.use(
+      http.delete(INVOCATION_ROUTE, ({ params }) => {
+        cancelled.push(String(params['invocationId']));
+        return HttpResponse.json({});
+      }),
+    );
+    renderWorkspace();
+
+    await userEvent.click(await screen.findByTestId('inventory-stop-ingestion', undefined, { timeout: 10_000 }));
+    await waitFor(() => {
+      expect(cancelled).toEqual(['run-elsewhere']);
     });
   });
 
