@@ -104,7 +104,7 @@ pub(super) struct ParsedRustFile {
     pub type_generic_arity: HashMap<(Vec<String>, String), usize>,
     pub type_generic_defaults: HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
     pub type_alias_targets: Vec<super::AstTypeAliasDef>,
-    pub macro_trait_fn_names: Vec<String>,
+    pub macro_trait_fn_names: HashMap<String, bool>,
     pub non_trait_ident_uses: HashMap<String, bool>,
     pub strict_type_non_trait_uses: HashMap<String, bool>,
     pub trait_zone_ident_uses: HashMap<String, bool>,
@@ -155,7 +155,7 @@ fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
         type_generic_arity: HashMap::new(),
         type_generic_defaults: HashMap::new(),
         type_alias_targets: Vec::new(),
-        macro_trait_fn_names: Vec::new(),
+        macro_trait_fn_names: HashMap::new(),
         non_trait_ident_uses: HashMap::new(),
         strict_type_non_trait_uses: HashMap::new(),
         trait_zone_ident_uses: HashMap::new(),
@@ -482,7 +482,7 @@ pub(super) struct Visitor<'s> {
     pub(super) type_generic_defaults:
         HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
     pub(super) type_alias_targets: Vec<super::AstTypeAliasDef>,
-    pub(super) macro_trait_fn_names: Vec<String>,
+    pub(super) macro_trait_fn_names: HashMap<String, bool>,
     pub(super) non_trait_ident_uses: HashMap<String, bool>,
     pub(super) strict_type_non_trait_uses: HashMap<String, bool>,
     pub(super) trait_zone_ident_uses: HashMap<String, bool>,
@@ -560,7 +560,7 @@ impl<'s> Visitor<'s> {
             type_generic_arity: HashMap::new(),
             type_generic_defaults: HashMap::new(),
             type_alias_targets: Vec::new(),
-            macro_trait_fn_names: Vec::new(),
+            macro_trait_fn_names: HashMap::new(),
             non_trait_ident_uses: HashMap::new(),
             strict_type_non_trait_uses: HashMap::new(),
             trait_zone_ident_uses: HashMap::new(),
@@ -2278,8 +2278,36 @@ impl<'s> Visitor<'s> {
             impl_trait_path.as_deref(),
             impl_generics.as_ref(),
         );
+        self.push_enhanced_impl_record(
+            &target,
+            (target_kind, target_ref_kind, ref_inner_segs),
+            trait_segs,
+            impl_methods,
+            (trait_name.is_some(), inherent_form),
+        );
+        self.pop_cfgs(cfg_pushed);
+        self.type_param_names = saved_tps;
+        self.impl_target = saved;
+        self.impl_target_segs = saved_segs;
+        self.impl_target_is_allowlisted = saved_allowlisted;
+    }
+
+    fn push_enhanced_impl_record(
+        &mut self,
+        target: &str,
+        shape: (
+            super::ImplTargetKind,
+            super::ImplTargetRefKind,
+            Option<Vec<super::AstPathSeg>>,
+        ),
+        trait_segs: Option<Vec<super::AstPathSeg>>,
+        methods: Vec<super::ImplMethodInfo>,
+        form_info: (bool, super::InherentImplForm),
+    ) {
+        let (target_kind, target_ref_kind, ref_inner_segs) = shape;
+        let (is_trait_impl, inherent_form) = form_info;
         if self.enhanced_graph
-            && (!impl_methods.is_empty() || trait_name.is_some())
+            && (!methods.is_empty() || is_trait_impl)
             && let Some(target_segs) = ref_inner_segs
                 .as_ref()
                 .or(self.impl_target_segs.as_ref())
@@ -2288,25 +2316,21 @@ impl<'s> Visitor<'s> {
             let rec_target_name = ref_inner_segs
                 .as_ref()
                 .and_then(|s| s.last().map(super::AstPathSeg::as_str))
-                .unwrap_or_else(|| super::strip_raw_ident(&target))
+                .unwrap_or_else(|| super::strip_raw_ident(target))
                 .to_owned();
             self.impl_records.push(super::ImplRecord {
                 scope: self.current_lexical_scope(),
                 target_name: rec_target_name,
+                symbol_owner: target.to_owned(),
                 target_segs: target_segs.clone(),
                 trait_segs,
-                methods: impl_methods,
-                is_trait_impl: trait_name.is_some(),
+                methods,
+                is_trait_impl,
                 target_kind,
                 target_ref_kind,
                 inherent_form,
             });
         }
-        self.pop_cfgs(cfg_pushed);
-        self.type_param_names = saved_tps;
-        self.impl_target = saved;
-        self.impl_target_segs = saved_segs;
-        self.impl_target_is_allowlisted = saved_allowlisted;
     }
 
     fn is_concrete_builtin_trait_target(&self, mut tn: Node<'_>) -> bool {
@@ -4459,7 +4483,7 @@ fn record_leading_path_non_trait_ident(
 }
 
 type MacroLocalScanResult = (
-    Vec<String>,
+    HashMap<String, bool>,
     HashMap<String, bool>,
     HashMap<String, bool>,
     HashMap<String, bool>,
@@ -4478,8 +4502,7 @@ fn collect_macro_local_traits_and_non_trait_uses(
         in_macro: bool,
     }
 
-    let mut fn_names = Vec::new();
-    let mut fn_seen = HashSet::new();
+    let mut fn_names = HashMap::new();
     let mut type_non_trait_uses = HashMap::new();
     let mut strict_type_non_trait_uses = HashMap::new();
     let mut expr_non_trait_uses = HashMap::new();
@@ -4533,8 +4556,8 @@ fn collect_macro_local_traits_and_non_trait_uses(
                             crate::visit_support::ident(source, ch)
                                 .unwrap_or_else(|| crate::visit_support::raw_node_text(source, ch)),
                         );
-                        if !clean.is_empty() && fn_seen.insert(clean.to_owned()) {
-                            fn_names.push(clean.to_owned());
+                        if !clean.is_empty() {
+                            fn_names.insert(clean.to_owned(), true);
                         }
                         prev_fn = false;
                     } else {
@@ -4554,8 +4577,8 @@ fn collect_macro_local_traits_and_non_trait_uses(
                             crate::visit_support::ident(source, nn)
                                 .unwrap_or_else(|| crate::visit_support::raw_node_text(source, nn)),
                         );
-                        if !clean.is_empty() && fn_seen.insert(clean.to_owned()) {
-                            fn_names.push(clean.to_owned());
+                        if !clean.is_empty() {
+                            fn_names.insert(clean.to_owned(), true);
                         }
                     }
                 }

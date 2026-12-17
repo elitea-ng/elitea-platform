@@ -284,6 +284,7 @@ pub(super) struct TraitMethodInfo {
 pub(super) struct ImplRecord {
     pub(super) scope: LexicalScope,
     pub(super) target_name: String,
+    pub(super) symbol_owner: String,
     pub(super) target_segs: Vec<AstPathSeg>,
     pub(super) trait_segs: Option<Vec<AstPathSeg>>,
     pub(super) methods: Vec<ImplMethodInfo>,
@@ -478,7 +479,7 @@ pub(super) struct RustFileSidecar {
     pub type_generic_arity: CountedMap<(Vec<String>, String), usize>,
     pub type_generic_defaults: CountedMap<(Vec<String>, String), Vec<Option<RawTypeArg>>>,
     pub type_alias_targets: CountedVec<AstTypeAliasDef>,
-    pub macro_trait_fn_names: CountedVec<String>,
+    pub macro_trait_fn_names: CountedMap<String, bool>,
     pub non_trait_ident_uses: CountedMap<String, bool>,
     pub strict_type_non_trait_uses: CountedMap<String, bool>,
     pub trait_zone_ident_uses: CountedMap<String, bool>,
@@ -560,7 +561,7 @@ impl LanguageParser for RustParser {
                 type_generic_arity: CountedMap::from_map(pf.type_generic_arity),
                 type_generic_defaults: CountedMap::from_map(pf.type_generic_defaults),
                 type_alias_targets: CountedVec::from_vec(pf.type_alias_targets),
-                macro_trait_fn_names: CountedVec::from_vec(pf.macro_trait_fn_names),
+                macro_trait_fn_names: CountedMap::from_map(pf.macro_trait_fn_names),
                 non_trait_ident_uses: CountedMap::from_map(pf.non_trait_ident_uses),
                 strict_type_non_trait_uses: CountedMap::from_map(pf.strict_type_non_trait_uses),
                 trait_zone_ident_uses: CountedMap::from_map(pf.trait_zone_ident_uses),
@@ -605,7 +606,7 @@ fn parse_path_facts(
         type_generic_arity: HashMap::new(),
         type_generic_defaults: HashMap::new(),
         type_alias_targets: Vec::new(),
-        macro_trait_fn_names: Vec::new(),
+        macro_trait_fn_names: HashMap::new(),
         non_trait_ident_uses: HashMap::new(),
         strict_type_non_trait_uses: HashMap::new(),
         trait_zone_ident_uses: HashMap::new(),
@@ -1170,6 +1171,11 @@ impl<K: Eq + std::hash::Hash, V> CountedMap<K, V> {
     fn len(&self) -> usize {
         inc_link_work_steps(1);
         self.0.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        inc_link_work_steps(1);
+        self.0.is_empty()
     }
 
     #[allow(dead_code)]
@@ -2846,6 +2852,7 @@ struct ReexportCtx<'a> {
 struct InherentCandidate {
     impl_file: usize,
     impl_inline_mod: Vec<String>,
+    symbol_owner: String,
     self_kind: SelfParamKind,
     vis: ItemVis,
     is_constrained: bool,
@@ -2999,6 +3006,66 @@ fn self_mask_can_beat(mask: u8, mode: TraitCheckMode) -> bool {
     }
 }
 
+#[derive(Default)]
+struct ScopeWsTraitMethods {
+    direct: CountedMap<String, u8>,
+    shared: Vec<usize>,
+    merged_sets: HashMap<usize, bool>,
+}
+
+const MAX_SHARED_WS_TRAIT_SETS: usize = 16;
+
+impl ScopeWsTraitMethods {
+    fn add_set(&mut self, set_id: usize, shared_sets: &[CountedMap<String, u8>]) {
+        if self.merged_sets.is_empty() {
+            for &id in &self.shared {
+                if id == set_id {
+                    return;
+                }
+            }
+        }
+        if self.merged_sets.is_empty() && self.shared.len() < MAX_SHARED_WS_TRAIT_SETS {
+            self.shared.push(set_id);
+            return;
+        }
+        if self.merged_sets.is_empty() {
+            for prev_id in self.shared.drain(..) {
+                if self.merged_sets.insert(prev_id, true).is_none() {
+                    for (name, &mask) in &shared_sets[prev_id] {
+                        *self.direct.entry(name.clone()).or_insert(0) |= mask;
+                    }
+                }
+            }
+        }
+        if self.merged_sets.insert(set_id, true).is_none() {
+            for (name, &mask) in &shared_sets[set_id] {
+                *self.direct.entry(name.clone()).or_insert(0) |= mask;
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct ScopeWsTraitTables {
+    shared_sets: Vec<CountedMap<String, u8>>,
+    by_file: CountedVec<CountedMap<LexicalScope, ScopeWsTraitMethods>>,
+}
+
+impl ScopeWsTraitTables {
+    fn method_mask(&self, file_idx: usize, scope: &LexicalScope, method: &str) -> u8 {
+        let Some(entry) = self.by_file[file_idx].get(scope) else {
+            return 0;
+        };
+        let mut mask = entry.direct.get(method).copied().unwrap_or(0);
+        for &set_id in &entry.shared {
+            if let Some(&m) = self.shared_sets[set_id].get(method) {
+                mask |= m;
+            }
+        }
+        mask
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExtImportKind {
     NonTrait,
@@ -3016,7 +3083,7 @@ struct LinkTables<'a> {
     concrete_trait_impls: &'a CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
     trait_has_unkeyed_override: &'a CountedMap<(TypeKey, String), bool>,
     workspace_trait_fn_names: &'a CountedMap<String, bool>,
-    scope_ws_trait_methods: CountedSlice<'a, CountedMap<LexicalScope, CountedMap<String, u8>>>,
+    scope_ws_trait_methods: &'a ScopeWsTraitTables,
     scope_ws_macro_body_traits: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
     type_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<TypeKey>>,
     func_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<ModLoc>>,
@@ -3025,7 +3092,6 @@ struct LinkTables<'a> {
     reexports: &'a ReexportMap,
     pub_glob_edges: &'a GlobEdgeMap,
     glob_memo: &'a GlobMemoMap,
-    local_mod_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc)>>,
     block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     local_enum_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc, String)>>,
     external_globs: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
@@ -5516,7 +5582,7 @@ fn resolve_pending_enum_globs(
     layout: &CargoLayout,
     pending: Vec<Vec<(LexicalScope, ModLoc, String)>>,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
 ) -> CountedVec<CountedVec<(LexicalScope, ModLoc, String)>> {
     let mut out = vec![CountedVec::new(); pending.len()];
@@ -5528,7 +5594,7 @@ fn resolve_pending_enum_globs(
                 &loc,
                 &[name],
                 scoped_use_bindings,
-                local_mod_globs,
+                block_mod_globs,
                 ctx,
             );
             if let ReexportOutcome::Resolved(eloc, etail) = outcome
@@ -5587,7 +5653,7 @@ fn ancestor_private_binding_for_head(
     loc: &ModLoc,
     head_name: &str,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
 ) -> Option<UseBinding> {
     let (caller_idx, caller_inline) = caller;
@@ -5607,16 +5673,15 @@ fn ancestor_private_binding_for_head(
         layout,
         ctx,
         scoped_use_bindings,
-        local_mod_globs,
-        block_mod_globs: CountedSlice::new(&[]),
+        block_mod_globs,
         external_globs: CountedSlice::new(&[]),
     };
+    let targets = block_mod_globs
+        .get(loc.file_idx)
+        .and_then(|m| m.get(&anc_scope))?;
     let mut chosen: Option<UseBinding> = None;
-    for (gscope, target_loc) in &local_mod_globs[loc.file_idx] {
+    for target_loc in targets {
         inc_link_work_steps(1);
-        if gscope.inline_mods != loc.inline_mod || !gscope.block_ids.is_empty() {
-            continue;
-        }
         let Some(cand) = candidate_from_glob_target_depth(
             &gctx,
             loc.file_idx,
@@ -5644,7 +5709,7 @@ fn follow_reexport_from_caller(
     start_loc: &ModLoc,
     item_segs: &[String],
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
 ) -> ReexportOutcome {
     if item_segs.is_empty() {
@@ -5705,7 +5770,7 @@ fn follow_reexport_from_caller(
             &cur_loc,
             head_name,
             scoped_use_bindings,
-            local_mod_globs,
+            block_mod_globs,
             ctx,
         ) {
             if let Some(done) = step_reexport_binding(&binding, &mut cur_loc, &mut cur_segs) {
@@ -5725,7 +5790,7 @@ fn follow_binding_from_caller(
     caller_inline: &[String],
     binding: UseBinding,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
 ) -> UseBinding {
     match binding {
@@ -5760,7 +5825,7 @@ fn follow_binding_from_caller(
                 &loc,
                 &item_segs,
                 scoped_use_bindings,
-                local_mod_globs,
+                block_mod_globs,
                 ctx,
             ) {
                 ReexportOutcome::Resolved(final_loc, final_segs) => {
@@ -5779,7 +5844,726 @@ fn follow_binding_from_caller(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+struct GlobGraph {
+    target_mods: HashMap<ModId, usize>,
+    pub_edges: Vec<Vec<usize>>,
+    uncond_edges: Vec<Vec<usize>>,
+    all_anc_edges: Vec<Vec<usize>>,
+}
+
+#[derive(Clone, Default)]
+struct BitState {
+    words: Vec<u64>,
+    flag: bool,
+}
+
+impl BitState {
+    fn set_bit(&mut self, bit: usize) {
+        let word_idx = bit / 64;
+        if self.words.len() <= word_idx {
+            self.words.resize(word_idx + 1, 0);
+        }
+        self.words[word_idx] |= 1u64 << (bit % 64);
+    }
+
+    fn or_with(&mut self, other: &Self) -> bool {
+        inc_link_work_steps(other.words.len().max(1));
+        let mut changed = false;
+        if other.flag && !self.flag {
+            self.flag = true;
+            changed = true;
+        }
+        if self.words.len() < other.words.len() {
+            self.words.resize(other.words.len(), 0);
+        }
+        for (dst_w, &src_w) in self.words.iter_mut().zip(&other.words) {
+            let next = *dst_w | src_w;
+            if next != *dst_w {
+                *dst_w = next;
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+fn iter_bit_ids(state: &BitState, mut visit: impl FnMut(usize)) {
+    for (word_idx, &word) in state.words.iter().enumerate() {
+        let mut w = word;
+        while w != 0 {
+            let bit = w.trailing_zeros() as usize;
+            visit(word_idx * 64 + bit);
+            w &= w - 1;
+        }
+    }
+}
+
+fn build_glob_graph(
+    layout: &CargoLayout,
+    pub_glob_edges: &GlobEdgeMap,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+) -> GlobGraph {
+    let mut target_mods: HashMap<ModId, usize> = HashMap::new();
+    let mut intern = |mid: ModId| {
+        let next_id = target_mods.len();
+        *target_mods.entry(mid).or_insert(next_id)
+    };
+    for targets in pub_glob_edges.values() {
+        for loc in targets {
+            intern((loc.file_idx, loc.inline_mod.clone()));
+        }
+    }
+    for entries in local_mod_globs {
+        for (_, loc) in entries {
+            intern((loc.file_idx, loc.inline_mod.clone()));
+        }
+    }
+    let k = target_mods.len();
+    let mut pub_edges = vec![Vec::new(); k];
+    for (src_mid, targets) in pub_glob_edges {
+        if let Some(&src_id) = target_mods.get(src_mid) {
+            for loc in targets {
+                if let Some(&t_id) = target_mods.get(&(loc.file_idx, loc.inline_mod.clone()))
+                    && t_id != src_id
+                {
+                    pub_edges[src_id].push(t_id);
+                }
+            }
+        }
+    }
+    let mut uncond_edges = vec![Vec::new(); k];
+    let mut all_anc_edges = vec![Vec::new(); k];
+    for (p_idx, entries) in local_mod_globs.iter().enumerate() {
+        for (gscope, loc) in entries {
+            if !gscope.block_ids.is_empty() {
+                continue;
+            }
+            let parent_mod_key = (p_idx, gscope.inline_mods.clone());
+            let Some(&p_id) = target_mods.get(&parent_mod_key) else {
+                continue;
+            };
+            let Some(&t_id) = target_mods.get(&(loc.file_idx, loc.inline_mod.clone())) else {
+                continue;
+            };
+            if ancestor_is_visible(layout, loc, p_idx, &gscope.inline_mods) {
+                if t_id != p_id {
+                    all_anc_edges[p_id].push(t_id);
+                }
+            } else {
+                uncond_edges[p_id].push(t_id);
+            }
+        }
+    }
+    GlobGraph {
+        target_mods,
+        pub_edges,
+        uncond_edges,
+        all_anc_edges,
+    }
+}
+
+fn propagate_bitset(read_edges: &[Vec<usize>], states: &mut [BitState]) {
+    let n = read_edges.len();
+    if n == 0 {
+        return;
+    }
+    let mut color = vec![0u8; n];
+    let mut order = Vec::with_capacity(n);
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    for start in 0..n {
+        if color[start] != 0 {
+            continue;
+        }
+        color[start] = 1;
+        stack.push((start, 0));
+        while let Some((node, edge_idx)) = stack.last_mut() {
+            let u = *node;
+            if *edge_idx < read_edges[u].len() {
+                let v = read_edges[u][*edge_idx];
+                *edge_idx += 1;
+                if color[v] == 0 {
+                    color[v] = 1;
+                    stack.push((v, 0));
+                }
+            } else {
+                color[u] = 2;
+                order.push(u);
+                stack.pop();
+            }
+        }
+    }
+    let mut pos = vec![0usize; n];
+    for (idx, &u) in order.iter().enumerate() {
+        pos[u] = idx;
+    }
+    for &u in &order {
+        let mut acc = std::mem::take(&mut states[u]);
+        for &v in &read_edges[u] {
+            if v != u {
+                acc.or_with(&states[v]);
+            }
+        }
+        states[u] = acc;
+    }
+    let has_cycle = read_edges
+        .iter()
+        .enumerate()
+        .any(|(u, edges)| edges.iter().any(|&v| v != u && pos[v] >= pos[u]));
+    if !has_cycle {
+        return;
+    }
+    let mut dependents = vec![Vec::new(); n];
+    for (u, edges) in read_edges.iter().enumerate() {
+        for &v in edges {
+            if u != v {
+                dependents[v].push(u);
+            }
+        }
+    }
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    let mut in_queue = vec![false; n];
+    for u in 0..n {
+        if states[u].flag || !states[u].words.is_empty() {
+            queue.push_back(u);
+            in_queue[u] = true;
+        }
+    }
+    while let Some(v) = queue.pop_front() {
+        in_queue[v] = false;
+        let snapshot = states[v].clone();
+        for &u in &dependents[v] {
+            if states[u].or_with(&snapshot) && !in_queue[u] {
+                in_queue[u] = true;
+                queue.push_back(u);
+            }
+        }
+    }
+}
+
+fn propagate_two_phase_glob_bits(
+    graph: &GlobGraph,
+    pub_states: &mut [BitState],
+    all_states: &mut [BitState],
+) {
+    propagate_bitset(&graph.pub_edges, pub_states);
+    for (all_s, pub_s) in all_states.iter_mut().zip(pub_states.iter()) {
+        all_s.or_with(pub_s);
+    }
+    for (p_id, targets) in graph.uncond_edges.iter().enumerate() {
+        if targets.is_empty() {
+            continue;
+        }
+        let mut acc = std::mem::take(&mut all_states[p_id]);
+        for &t_id in targets {
+            acc.or_with(&pub_states[t_id]);
+        }
+        all_states[p_id] = acc;
+    }
+    propagate_bitset(&graph.all_anc_edges, all_states);
+}
+
+#[derive(Default)]
+struct ModOwnExtSet {
+    known_slices: Vec<&'static [(&'static str, u8)]>,
+    unknown_names: Vec<String>,
+}
+
+impl ModOwnExtSet {
+    fn is_empty(&self) -> bool {
+        self.known_slices.is_empty() && self.unknown_names.is_empty()
+    }
+
+    fn push_known(&mut self, slice: &'static [(&'static str, u8)]) {
+        if !self
+            .known_slices
+            .iter()
+            .any(|s| std::ptr::eq(s.as_ptr(), slice.as_ptr()))
+        {
+            self.known_slices.push(slice);
+        }
+    }
+}
+
+fn trace_ext_kind(
+    state: &UsePassState,
+    orig_idx: usize,
+    orig_scope: &LexicalScope,
+    orig_local: &str,
+) -> (ExtImportKind, Option<ExtPathKey>) {
+    let mut cur_idx = orig_idx;
+    let mut cur_mods = orig_scope.inline_mods.clone();
+    let mut cur_name = orig_local.to_owned();
+    let mut cur_scope = orig_scope.clone();
+    let mut tail_segs: Vec<String> = Vec::new();
+    let mut last_local_unresolved: Option<(usize, Vec<String>, Vec<String>)> = None;
+    for _ in 0..MAX_REEXPORT_HOPS {
+        if let Some((_, ek, pkey)) =
+            state.external_named_uses[cur_idx].get(&(cur_scope.clone(), cur_name.clone()))
+        {
+            if tail_segs.is_empty() {
+                return (*ek, Some(pkey.clone()));
+            }
+            if let ExtPathKey::External(base_segs) = pkey {
+                let mut full_segs = base_segs.clone();
+                full_segs.extend(tail_segs.iter().cloned());
+                let ast_segs: Vec<AstPathSeg> = full_segs
+                    .iter()
+                    .map(|s| AstPathSeg::simple_ident(s.clone()))
+                    .collect();
+                let next_ek = classify_external_use_path(&ast_segs);
+                return (next_ek, Some(ExtPathKey::External(full_segs)));
+            }
+            return (*ek, Some(pkey.clone()));
+        }
+        let b = state.scoped_use_bindings[cur_idx]
+            .get(&(cur_scope.clone(), cur_name.clone()))
+            .or_else(|| {
+                state
+                    .reexports
+                    .get(&(cur_idx, cur_mods.clone()))
+                    .and_then(|m| m.get(&cur_name))
+            });
+        match b {
+            Some(UseBinding::Item { loc, item_segs }) if !item_segs.is_empty() => {
+                let mut combined = item_segs.clone();
+                combined.extend(tail_segs.iter().cloned());
+                last_local_unresolved = Some((loc.file_idx, loc.inline_mod.clone(), combined));
+                let mut next_tail: Vec<String> = item_segs.iter().skip(1).cloned().collect();
+                next_tail.extend(tail_segs);
+                tail_segs = next_tail;
+                cur_idx = loc.file_idx;
+                cur_mods = loc.inline_mod.clone();
+                cur_scope = LexicalScope {
+                    inline_mods: cur_mods.clone(),
+                    block_ids: Vec::new(),
+                };
+                cur_name = item_segs[0].clone();
+            }
+            Some(UseBinding::Module(loc)) if !tail_segs.is_empty() => {
+                let next_name = tail_segs.remove(0);
+                let mut combined = vec![next_name.clone()];
+                combined.extend(tail_segs.iter().cloned());
+                last_local_unresolved = Some((loc.file_idx, loc.inline_mod.clone(), combined));
+                cur_idx = loc.file_idx;
+                cur_mods = loc.inline_mod.clone();
+                cur_scope = LexicalScope {
+                    inline_mods: cur_mods.clone(),
+                    block_ids: Vec::new(),
+                };
+                cur_name = next_name;
+            }
+            _ => break,
+        }
+    }
+    let fallback_key = last_local_unresolved.map(|(f, m, s)| ExtPathKey::LocalUnresolved(f, m, s));
+    (ExtImportKind::Unknown, fallback_key)
+}
+
+struct ExtPathProofs {
+    seen_in_trait_zone: HashMap<ExtPathKey, bool>,
+    proven_type: HashMap<ExtPathKey, bool>,
+}
+
+fn collect_ext_path_type_proofs(
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    state: &UsePassState,
+    finalized_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+) -> ExtPathProofs {
+    let mut seen_in_trait_zone: HashMap<ExtPathKey, bool> = HashMap::new();
+    let mut proven_type: HashMap<ExtPathKey, bool> = HashMap::new();
+    for idx in 0..sidecars.len() {
+        for (_scope, _is_pub, _ek, pkey) in &state.external_anon_uses[idx] {
+            seen_in_trait_zone.insert(pkey.clone(), true);
+        }
+        for ((scope, local), binding) in finalized_bindings[idx].iter() {
+            if !matches!(binding, UseBinding::External) {
+                continue;
+            }
+            let (_ek, pkey_opt) = trace_ext_kind(state, idx, scope, local);
+            if let Some(pkey) = pkey_opt {
+                if sidecars[idx].trait_zone_ident_uses.contains_key(local) {
+                    seen_in_trait_zone.insert(pkey, true);
+                } else if !ident_has_ext_suffix(local)
+                    && sidecars[idx].strict_type_non_trait_uses.contains_key(local)
+                {
+                    proven_type.insert(pkey, true);
+                }
+            }
+        }
+    }
+    ExtPathProofs {
+        seen_in_trait_zone,
+        proven_type,
+    }
+}
+
+fn classify_effective_ext_kind(
+    sidecar: &RustFileSidecar,
+    local: &str,
+    ek: ExtImportKind,
+    pkey_opt: Option<&ExtPathKey>,
+    proofs: &ExtPathProofs,
+    st: &mut ScopeExtTraits,
+) -> ExtImportKind {
+    match ek {
+        ExtImportKind::NonTrait => ExtImportKind::NonTrait,
+        ExtImportKind::KnownTrait(methods) => {
+            st.add_known_methods(methods);
+            ExtImportKind::KnownTrait(methods)
+        }
+        ExtImportKind::Unknown => {
+            let repo_proven_type = !ident_has_ext_suffix(local)
+                && pkey_opt.is_some_and(|k| {
+                    proofs.proven_type.contains_key(k) && !proofs.seen_in_trait_zone.contains_key(k)
+                });
+            let local_proven =
+                !ident_has_ext_suffix(local) && sidecar.non_trait_ident_uses.contains_key(local);
+            let local_strict_type = !ident_has_ext_suffix(local)
+                && sidecar.strict_type_non_trait_uses.contains_key(local);
+            if !local_proven && !repo_proven_type {
+                st.has_unknown_ext_trait = true;
+            }
+            if repo_proven_type
+                || (local_strict_type
+                    && pkey_opt.is_none_or(|k| !proofs.seen_in_trait_zone.contains_key(k)))
+            {
+                ExtImportKind::NonTrait
+            } else {
+                ExtImportKind::Unknown
+            }
+        }
+    }
+}
+
+struct ModOwnExtAccum {
+    own_pub: Vec<ModOwnExtSet>,
+    own_priv: Vec<ModOwnExtSet>,
+    seen_pub_unknown: Vec<HashMap<String, bool>>,
+    seen_priv_unknown: Vec<HashMap<String, bool>>,
+    pub_uncond: Vec<bool>,
+    priv_uncond: Vec<bool>,
+}
+
+impl ModOwnExtAccum {
+    fn new(k: usize) -> Self {
+        Self {
+            own_pub: (0..k).map(|_| ModOwnExtSet::default()).collect(),
+            own_priv: (0..k).map(|_| ModOwnExtSet::default()).collect(),
+            seen_pub_unknown: vec![HashMap::new(); k],
+            seen_priv_unknown: vec![HashMap::new(); k],
+            pub_uncond: vec![false; k],
+            priv_uncond: vec![false; k],
+        }
+    }
+
+    fn record_kind(&mut self, mid_id: usize, is_pub: bool, ek: ExtImportKind, local: Option<&str>) {
+        match ek {
+            ExtImportKind::NonTrait => {}
+            ExtImportKind::KnownTrait(methods) => {
+                if is_pub {
+                    self.own_pub[mid_id].push_known(methods);
+                } else {
+                    self.own_priv[mid_id].push_known(methods);
+                }
+            }
+            ExtImportKind::Unknown => match local {
+                Some(nm) if !ident_has_ext_suffix(nm) => {
+                    if is_pub {
+                        if self.seen_pub_unknown[mid_id]
+                            .insert(nm.to_owned(), true)
+                            .is_none()
+                        {
+                            self.own_pub[mid_id].unknown_names.push(nm.to_owned());
+                        }
+                    } else if self.seen_priv_unknown[mid_id]
+                        .insert(nm.to_owned(), true)
+                        .is_none()
+                    {
+                        self.own_priv[mid_id].unknown_names.push(nm.to_owned());
+                    }
+                }
+                _ => {
+                    if is_pub {
+                        self.pub_uncond[mid_id] = true;
+                    } else {
+                        self.priv_uncond[mid_id] = true;
+                    }
+                }
+            },
+        }
+    }
+
+    fn into_sets_and_states(self) -> (Vec<ModOwnExtSet>, Vec<BitState>, Vec<BitState>) {
+        let mut sets: Vec<ModOwnExtSet> = Vec::new();
+        let mut pub_states: Vec<BitState> = self
+            .pub_uncond
+            .into_iter()
+            .map(|flag| BitState {
+                words: Vec::new(),
+                flag,
+            })
+            .collect();
+        let mut all_states: Vec<BitState> = self
+            .priv_uncond
+            .into_iter()
+            .map(|flag| BitState {
+                words: Vec::new(),
+                flag,
+            })
+            .collect();
+        for (mid_id, (pub_s, priv_s)) in self.own_pub.into_iter().zip(self.own_priv).enumerate() {
+            if !pub_s.is_empty() {
+                let sid = sets.len();
+                sets.push(pub_s);
+                pub_states[mid_id].set_bit(sid);
+            }
+            if !priv_s.is_empty() {
+                let sid = sets.len();
+                sets.push(priv_s);
+                all_states[mid_id].set_bit(sid);
+            }
+        }
+        (sets, pub_states, all_states)
+    }
+}
+
+struct TargetExtSummary {
+    uncond_unknown: bool,
+    known_slices: Vec<&'static [(&'static str, u8)]>,
+    unknown_names: Vec<String>,
+}
+
+fn build_target_ext_summary(sets: &[ModOwnExtSet], state_bits: &BitState) -> TargetExtSummary {
+    let mut known_slices: Vec<&'static [(&'static str, u8)]> = Vec::new();
+    let mut unknown_names: Vec<String> = Vec::new();
+    let mut seen_names: HashMap<&str, bool> = HashMap::new();
+    iter_bit_ids(state_bits, |set_id| {
+        inc_link_work_steps(1);
+        let set = &sets[set_id];
+        for &methods in &set.known_slices {
+            if !known_slices
+                .iter()
+                .any(|s| std::ptr::eq(s.as_ptr(), methods.as_ptr()))
+            {
+                known_slices.push(methods);
+            }
+        }
+        for nm in &set.unknown_names {
+            if seen_names.insert(nm.as_str(), true).is_none() {
+                inc_link_work_steps(1);
+                unknown_names.push(nm.clone());
+            }
+        }
+    });
+    TargetExtSummary {
+        uncond_unknown: state_bits.flag,
+        known_slices,
+        unknown_names,
+    }
+}
+
+fn apply_ext_glob_traits(
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+    graph: &GlobGraph,
+    propag: (&[ModOwnExtSet], &[BitState], &[BitState]),
+    scope_ext_traits: &mut [CountedMap<LexicalScope, ScopeExtTraits>],
+) {
+    let (sets, pub_states, all_states) = propag;
+    let mut summary_cache: HashMap<(usize, bool), TargetExtSummary> = HashMap::new();
+    for (idx, entries) in local_mod_globs.iter().enumerate() {
+        let sc_non_trait = &sidecars[idx].non_trait_ident_uses;
+        let mut checked_target: HashMap<(usize, bool), bool> = HashMap::new();
+        for (gscope, loc) in entries {
+            inc_link_work_steps(1);
+            let Some(&t_id) = graph
+                .target_mods
+                .get(&(loc.file_idx, loc.inline_mod.clone()))
+            else {
+                continue;
+            };
+            let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
+            let state_bits = if is_anc {
+                &all_states[t_id]
+            } else {
+                &pub_states[t_id]
+            };
+            if !state_bits.flag && state_bits.words.is_empty() {
+                continue;
+            }
+            let st = scope_ext_traits[idx]
+                .entry(gscope.clone())
+                .or_insert_with(ScopeExtTraits::new);
+            if st.has_unknown_ext_trait {
+                continue;
+            }
+            let summary = summary_cache
+                .entry((t_id, is_anc))
+                .or_insert_with(|| build_target_ext_summary(sets, state_bits));
+            if summary.uncond_unknown {
+                st.has_unknown_ext_trait = true;
+                continue;
+            }
+            for &methods in &summary.known_slices {
+                st.add_known_methods(methods);
+            }
+            if !summary.unknown_names.is_empty() {
+                let missing = *checked_target.entry((t_id, is_anc)).or_insert_with(|| {
+                    summary.unknown_names.len() > sc_non_trait.len()
+                        || summary.unknown_names.iter().any(|nm| {
+                            inc_link_work_steps(1);
+                            !sc_non_trait.contains_key(nm)
+                        })
+                });
+                if missing {
+                    st.has_unknown_ext_trait = true;
+                }
+            }
+        }
+    }
+}
+
+fn build_scope_ext_traits(
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    state: &UsePassState,
+    resolved_reexports: &ReexportMap,
+    finalized_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+) -> CountedVec<CountedMap<LexicalScope, ScopeExtTraits>> {
+    let n = sidecars.len();
+    let proofs = collect_ext_path_type_proofs(sidecars, state, finalized_bindings);
+    let graph = build_glob_graph(
+        layout,
+        &state.pub_glob_edges,
+        state.local_mod_globs.as_counted_slice(),
+    );
+    let mut accum = ModOwnExtAccum::new(graph.target_mods.len());
+    let mut scope_ext_traits: Vec<CountedMap<LexicalScope, ScopeExtTraits>> =
+        (0..n).map(|_| CountedMap::new()).collect();
+
+    for idx in 0..n {
+        for ((scope, local), binding) in finalized_bindings[idx].iter() {
+            if !matches!(binding, UseBinding::External) {
+                continue;
+            }
+            let (ek, pkey_opt) = trace_ext_kind(state, idx, scope, local);
+            let is_pub = state.external_named_uses[idx]
+                .get(&(scope.clone(), local.clone()))
+                .is_some_and(|(p, _, _)| *p)
+                || (scope.block_ids.is_empty()
+                    && matches!(
+                        resolved_reexports
+                            .get(&(idx, scope.inline_mods.clone()))
+                            .and_then(|m| m.get(local)),
+                        Some(UseBinding::External)
+                    ));
+            let st = scope_ext_traits[idx]
+                .entry(scope.clone())
+                .or_insert_with(ScopeExtTraits::new);
+            let effective_ek = classify_effective_ext_kind(
+                &sidecars[idx],
+                local,
+                ek,
+                pkey_opt.as_ref(),
+                &proofs,
+                st,
+            );
+            if scope.block_ids.is_empty()
+                && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+            {
+                accum.record_kind(mid_id, is_pub, effective_ek, Some(local));
+            }
+        }
+        for (scope, is_pub, ek, _pkey) in &state.external_anon_uses[idx] {
+            let st = scope_ext_traits[idx]
+                .entry(scope.clone())
+                .or_insert_with(ScopeExtTraits::new);
+            match *ek {
+                ExtImportKind::NonTrait => {}
+                ExtImportKind::KnownTrait(methods) => st.add_known_methods(methods),
+                ExtImportKind::Unknown => {
+                    st.has_unknown_ext_trait = true;
+                }
+            }
+            if scope.block_ids.is_empty()
+                && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+            {
+                accum.record_kind(mid_id, *is_pub, *ek, None);
+            }
+        }
+    }
+    for mid in state.pub_external_glob_mods.keys() {
+        if let Some(&mid_id) = graph.target_mods.get(mid) {
+            accum.pub_uncond[mid_id] = true;
+        }
+    }
+    for (idx, ext_map) in state.external_globs.iter().enumerate() {
+        for gscope in ext_map.keys() {
+            if gscope.block_ids.is_empty()
+                && let Some(&mid_id) = graph.target_mods.get(&(idx, gscope.inline_mods.clone()))
+            {
+                accum.priv_uncond[mid_id] = true;
+            }
+        }
+    }
+
+    let (sets, mut pub_states, mut all_states) = accum.into_sets_and_states();
+    propagate_two_phase_glob_bits(&graph, &mut pub_states, &mut all_states);
+    apply_ext_glob_traits(
+        layout,
+        sidecars,
+        state.local_mod_globs.as_counted_slice(),
+        &graph,
+        (&sets, &pub_states, &all_states),
+        &mut scope_ext_traits,
+    );
+    CountedVec::from_vec(scope_ext_traits)
+}
+
+fn finalize_scoped_use_bindings(
+    layout: &CargoLayout,
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
+    ctx: &ReexportCtx<'_>,
+) -> CountedVec<CountedMap<(LexicalScope, String), UseBinding>> {
+    let mut finalized = Vec::with_capacity(scoped_use_bindings.len());
+    for (idx, bindings) in scoped_use_bindings.iter().enumerate() {
+        let mut resolved_map = CountedMap::with_capacity(bindings.len());
+        for ((scope, name), binding) in bindings {
+            let next = follow_binding_from_caller(
+                layout,
+                idx,
+                &scope.inline_mods,
+                binding.clone(),
+                scoped_use_bindings,
+                block_mod_globs,
+                ctx,
+            );
+            resolved_map.insert((scope.clone(), name.clone()), next);
+        }
+        finalized.push(resolved_map);
+    }
+    CountedVec::from_vec(finalized)
+}
+
+fn group_block_mod_globs(
+    local_mod_globs: &CountedVec<CountedVec<(LexicalScope, ModLoc)>>,
+) -> CountedVec<CountedMap<LexicalScope, CountedVec<ModLoc>>> {
+    CountedVec::from_vec(
+        local_mod_globs
+            .iter()
+            .map(|entries| {
+                let mut map: CountedMap<LexicalScope, CountedVec<ModLoc>> = CountedMap::new();
+                for (gscope, loc) in entries {
+                    map.entry(gscope.clone()).or_default().push(loc.clone());
+                }
+                map
+            })
+            .collect(),
+    )
+}
+
 fn build_use_binding_tables(
     files: &[String],
     results: &mut [ParseResult],
@@ -5825,6 +6609,8 @@ fn build_use_binding_tables(
         let _ = register_one_use_fact(idx, uf, layout, &empty_ctx, &mut state, true);
     }
 
+    let block_mod_globs = group_block_mod_globs(&state.local_mod_globs);
+
     let resolved_reexports =
         resolve_reexports_map(&state.reexports, sidecars, &state.pub_glob_edges);
     let glob_memo = RefCell::new(HashMap::new());
@@ -5841,400 +6627,30 @@ fn build_use_binding_tables(
         layout,
         sidecars,
         state.scoped_use_bindings.as_counted_slice(),
-        state.local_mod_globs.as_counted_slice(),
+        block_mod_globs.as_counted_slice(),
         &ctx,
     );
 
-    let mut finalized_bindings: Vec<CountedMap<(LexicalScope, String), UseBinding>> =
-        Vec::with_capacity(n);
-    for (idx, bindings) in state.scoped_use_bindings.iter().enumerate() {
-        let mut resolved_map = CountedMap::with_capacity(bindings.len());
-        for ((scope, name), binding) in bindings {
-            let next = follow_binding_from_caller(
-                layout,
-                idx,
-                &scope.inline_mods,
-                binding.clone(),
-                state.scoped_use_bindings.as_counted_slice(),
-                state.local_mod_globs.as_counted_slice(),
-                &ctx,
-            );
-            resolved_map.insert((scope.clone(), name.clone()), next);
-        }
-        finalized_bindings.push(resolved_map);
-    }
-    let finalized_bindings = CountedVec::from_vec(finalized_bindings);
+    let finalized_bindings = finalize_scoped_use_bindings(
+        layout,
+        state.scoped_use_bindings.as_counted_slice(),
+        block_mod_globs.as_counted_slice(),
+        &ctx,
+    );
+    let scope_ext_traits = build_scope_ext_traits(
+        layout,
+        sidecars,
+        &state,
+        &resolved_reexports,
+        finalized_bindings.as_counted_slice(),
+    );
     let local_enum_globs = resolve_pending_enum_globs(
         layout,
         state.pending_enum_globs,
         finalized_bindings.as_counted_slice(),
-        state.local_mod_globs.as_counted_slice(),
+        block_mod_globs.as_counted_slice(),
         &ctx,
     );
-
-    let block_mod_globs = CountedVec::from_vec(
-        state
-            .local_mod_globs
-            .iter()
-            .map(|entries| {
-                let mut map: CountedMap<LexicalScope, CountedVec<ModLoc>> = CountedMap::new();
-                for (gscope, loc) in entries {
-                    map.entry(gscope.clone()).or_default().push(loc.clone());
-                }
-                map
-            })
-            .collect(),
-    );
-
-    let mut pub_ext_glob_mods = state.pub_external_glob_mods;
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (src_mid, targets) in &state.pub_glob_edges {
-            if !pub_ext_glob_mods.contains_key(src_mid)
-                && targets
-                    .iter()
-                    .any(|t| pub_ext_glob_mods.contains_key(&(t.file_idx, t.inline_mod.clone())))
-            {
-                pub_ext_glob_mods.insert(src_mid.clone(), true);
-                changed = true;
-            }
-        }
-    }
-
-    // Track ExtImportKind of module-level named external re-exports through Item chains.
-    #[allow(clippy::items_after_statements)]
-    #[derive(Clone, Default)]
-    struct ModExtExport {
-        named: Vec<(String, ExtImportKind)>,
-        anon_kinds: Vec<ExtImportKind>,
-        has_unknown_ext_glob: bool,
-    }
-    let trace_ext_kind = |orig_idx: usize,
-                          orig_scope: &LexicalScope,
-                          orig_local: &str|
-     -> (ExtImportKind, Option<ExtPathKey>) {
-        let mut cur_idx = orig_idx;
-        let mut cur_mods = orig_scope.inline_mods.clone();
-        let mut cur_name = orig_local.to_owned();
-        let mut cur_scope = orig_scope.clone();
-        let mut tail_segs: Vec<String> = Vec::new();
-        let mut last_local_unresolved: Option<(usize, Vec<String>, Vec<String>)> = None;
-        for _ in 0..MAX_REEXPORT_HOPS {
-            if let Some((_, ek, pkey)) =
-                state.external_named_uses[cur_idx].get(&(cur_scope.clone(), cur_name.clone()))
-            {
-                if tail_segs.is_empty() {
-                    return (*ek, Some(pkey.clone()));
-                }
-                if let ExtPathKey::External(base_segs) = pkey {
-                    let mut full_segs = base_segs.clone();
-                    full_segs.extend(tail_segs.iter().cloned());
-                    let ast_segs: Vec<AstPathSeg> = full_segs
-                        .iter()
-                        .map(|s| AstPathSeg::simple_ident(s.clone()))
-                        .collect();
-                    let next_ek = classify_external_use_path(&ast_segs);
-                    return (next_ek, Some(ExtPathKey::External(full_segs)));
-                }
-                return (*ek, Some(pkey.clone()));
-            }
-            let b = state.scoped_use_bindings[cur_idx]
-                .get(&(cur_scope.clone(), cur_name.clone()))
-                .or_else(|| {
-                    state
-                        .reexports
-                        .get(&(cur_idx, cur_mods.clone()))
-                        .and_then(|m| m.get(&cur_name))
-                });
-            match b {
-                Some(UseBinding::Item { loc, item_segs }) if !item_segs.is_empty() => {
-                    let mut combined = item_segs.clone();
-                    combined.extend(tail_segs.iter().cloned());
-                    last_local_unresolved = Some((loc.file_idx, loc.inline_mod.clone(), combined));
-                    let mut next_tail: Vec<String> = item_segs.iter().skip(1).cloned().collect();
-                    next_tail.extend(tail_segs);
-                    tail_segs = next_tail;
-                    cur_idx = loc.file_idx;
-                    cur_mods = loc.inline_mod.clone();
-                    cur_scope = LexicalScope {
-                        inline_mods: cur_mods.clone(),
-                        block_ids: Vec::new(),
-                    };
-                    cur_name = item_segs[0].clone();
-                }
-                Some(UseBinding::Module(loc)) if !tail_segs.is_empty() => {
-                    let next_name = tail_segs.remove(0);
-                    let mut combined = vec![next_name.clone()];
-                    combined.extend(tail_segs.iter().cloned());
-                    last_local_unresolved = Some((loc.file_idx, loc.inline_mod.clone(), combined));
-                    cur_idx = loc.file_idx;
-                    cur_mods = loc.inline_mod.clone();
-                    cur_scope = LexicalScope {
-                        inline_mods: cur_mods.clone(),
-                        block_ids: Vec::new(),
-                    };
-                    cur_name = next_name;
-                }
-                _ => break,
-            }
-        }
-        let fallback_key =
-            last_local_unresolved.map(|(f, m, s)| ExtPathKey::LocalUnresolved(f, m, s));
-        (ExtImportKind::Unknown, fallback_key)
-    };
-
-    let mut ext_path_seen_in_trait_zone: HashMap<ExtPathKey, bool> = HashMap::new();
-    let mut ext_path_proven_type: HashMap<ExtPathKey, bool> = HashMap::new();
-    for idx in 0..n {
-        for (_scope, _is_pub, _ek, pkey) in &state.external_anon_uses[idx] {
-            ext_path_seen_in_trait_zone.insert(pkey.clone(), true);
-        }
-        for ((scope, local), binding) in finalized_bindings[idx].iter() {
-            if !matches!(binding, UseBinding::External) {
-                continue;
-            }
-            let (_ek, pkey_opt) = trace_ext_kind(idx, scope, local);
-            if let Some(pkey) = pkey_opt {
-                if sidecars[idx].trait_zone_ident_uses.contains_key(local) {
-                    ext_path_seen_in_trait_zone.insert(pkey, true);
-                } else if !ident_has_ext_suffix(local)
-                    && sidecars[idx].strict_type_non_trait_uses.contains_key(local)
-                {
-                    ext_path_proven_type.insert(pkey, true);
-                }
-            }
-        }
-    }
-
-    let mut scope_ext_traits: Vec<CountedMap<LexicalScope, ScopeExtTraits>> =
-        (0..n).map(|_| CountedMap::new()).collect();
-    let mut mod_pub_ext: HashMap<ModId, ModExtExport> = HashMap::new();
-    let mut mod_all_ext: HashMap<ModId, ModExtExport> = HashMap::new();
-
-    for idx in 0..n {
-        let sc_non_trait = &sidecars[idx].non_trait_ident_uses;
-        for ((scope, local), binding) in finalized_bindings[idx].iter() {
-            if !matches!(binding, UseBinding::External) {
-                continue;
-            }
-            let (ek, pkey_opt) = trace_ext_kind(idx, scope, local);
-            let is_pub = state.external_named_uses[idx]
-                .get(&(scope.clone(), local.clone()))
-                .is_some_and(|(p, _, _)| *p)
-                || (scope.block_ids.is_empty()
-                    && matches!(
-                        resolved_reexports
-                            .get(&(idx, scope.inline_mods.clone()))
-                            .and_then(|m| m.get(local)),
-                        Some(UseBinding::External)
-                    ));
-            let st = scope_ext_traits[idx]
-                .entry(scope.clone())
-                .or_insert_with(ScopeExtTraits::new);
-            let effective_ek = match ek {
-                ExtImportKind::NonTrait => ExtImportKind::NonTrait,
-                ExtImportKind::KnownTrait(methods) => {
-                    st.add_known_methods(methods);
-                    ExtImportKind::KnownTrait(methods)
-                }
-                ExtImportKind::Unknown => {
-                    let repo_proven_type = !ident_has_ext_suffix(local)
-                        && pkey_opt.as_ref().is_some_and(|k| {
-                            ext_path_proven_type.contains_key(k)
-                                && !ext_path_seen_in_trait_zone.contains_key(k)
-                        });
-                    let local_proven =
-                        !ident_has_ext_suffix(local) && sc_non_trait.contains_key(local);
-                    let local_strict_type = !ident_has_ext_suffix(local)
-                        && sidecars[idx].strict_type_non_trait_uses.contains_key(local);
-                    if !local_proven && !repo_proven_type {
-                        st.has_unknown_ext_trait = true;
-                    }
-                    if repo_proven_type
-                        || (local_strict_type
-                            && pkey_opt
-                                .as_ref()
-                                .is_none_or(|k| !ext_path_seen_in_trait_zone.contains_key(k)))
-                    {
-                        ExtImportKind::NonTrait
-                    } else {
-                        ExtImportKind::Unknown
-                    }
-                }
-            };
-            if scope.block_ids.is_empty() {
-                let mid = (idx, scope.inline_mods.clone());
-                let m_all = mod_all_ext.entry(mid.clone()).or_default();
-                m_all.named.push((local.clone(), effective_ek));
-                if is_pub {
-                    mod_pub_ext
-                        .entry(mid)
-                        .or_default()
-                        .named
-                        .push((local.clone(), effective_ek));
-                }
-            }
-        }
-        for (scope, is_pub, ek, _pkey) in &state.external_anon_uses[idx] {
-            let st = scope_ext_traits[idx]
-                .entry(scope.clone())
-                .or_insert_with(ScopeExtTraits::new);
-            match *ek {
-                ExtImportKind::NonTrait => {}
-                ExtImportKind::KnownTrait(methods) => st.add_known_methods(methods),
-                ExtImportKind::Unknown => {
-                    st.has_unknown_ext_trait = true;
-                }
-            }
-            if scope.block_ids.is_empty() {
-                let mid = (idx, scope.inline_mods.clone());
-                mod_all_ext
-                    .entry(mid.clone())
-                    .or_default()
-                    .anon_kinds
-                    .push(*ek);
-                if *is_pub {
-                    mod_pub_ext.entry(mid).or_default().anon_kinds.push(*ek);
-                }
-            }
-        }
-    }
-    for mid in pub_ext_glob_mods.keys() {
-        mod_pub_ext
-            .entry(mid.clone())
-            .or_default()
-            .has_unknown_ext_glob = true;
-        mod_all_ext
-            .entry(mid.clone())
-            .or_default()
-            .has_unknown_ext_glob = true;
-    }
-    for (idx, ext_map) in state.external_globs.iter().enumerate() {
-        for gscope in ext_map.keys() {
-            if gscope.block_ids.is_empty() {
-                mod_all_ext
-                    .entry((idx, gscope.inline_mods.clone()))
-                    .or_default()
-                    .has_unknown_ext_glob = true;
-            }
-        }
-    }
-    let mut mod_changed = true;
-    while mod_changed {
-        mod_changed = false;
-        for (src_mid, targets) in &state.pub_glob_edges {
-            for t in targets {
-                let t_mid = (t.file_idx, t.inline_mod.clone());
-                let Some(src_exp) = mod_pub_ext.get(&t_mid).cloned() else {
-                    continue;
-                };
-                let dst = mod_pub_ext.entry(src_mid.clone()).or_default();
-                if src_exp.has_unknown_ext_glob && !dst.has_unknown_ext_glob {
-                    dst.has_unknown_ext_glob = true;
-                    mod_changed = true;
-                }
-                for ak in src_exp.anon_kinds {
-                    #[allow(clippy::manual_contains)]
-                    if !dst.anon_kinds.iter().any(|&x| x == ak) {
-                        dst.anon_kinds.push(ak);
-                        mod_changed = true;
-                    }
-                }
-                for (nm, ek) in src_exp.named {
-                    if !dst.named.iter().any(|(n, _)| n == &nm) {
-                        dst.named.push((nm.clone(), ek));
-                        mod_all_ext
-                            .entry(src_mid.clone())
-                            .or_default()
-                            .named
-                            .push((nm, ek));
-                        mod_changed = true;
-                    }
-                }
-            }
-        }
-    }
-    let mut all_changed = true;
-    while all_changed {
-        all_changed = false;
-        for (p_idx, entries) in state.local_mod_globs.iter().enumerate() {
-            for (gscope, loc) in entries {
-                if !gscope.block_ids.is_empty() {
-                    continue;
-                }
-                let p_mid = (p_idx, gscope.inline_mods.clone());
-                let t_mid = (loc.file_idx, loc.inline_mod.clone());
-                let src_opt = if ancestor_is_visible(layout, loc, p_idx, &gscope.inline_mods) {
-                    mod_all_ext.get(&t_mid).cloned()
-                } else {
-                    mod_pub_ext.get(&t_mid).cloned()
-                };
-                let Some(src_exp) = src_opt else {
-                    continue;
-                };
-                let dst = mod_all_ext.entry(p_mid).or_default();
-                if src_exp.has_unknown_ext_glob && !dst.has_unknown_ext_glob {
-                    dst.has_unknown_ext_glob = true;
-                    all_changed = true;
-                }
-                for ak in src_exp.anon_kinds {
-                    #[allow(clippy::manual_contains)]
-                    if !dst.anon_kinds.iter().any(|&x| x == ak) {
-                        dst.anon_kinds.push(ak);
-                        all_changed = true;
-                    }
-                }
-                for (nm, ek) in src_exp.named {
-                    if !dst.named.iter().any(|(n, _)| n == &nm) {
-                        dst.named.push((nm, ek));
-                        all_changed = true;
-                    }
-                }
-            }
-        }
-    }
-    for (idx, entries) in state.local_mod_globs.iter().enumerate() {
-        let sc_non_trait = &sidecars[idx].non_trait_ident_uses;
-        for (gscope, loc) in entries {
-            let t_mid = (loc.file_idx, loc.inline_mod.clone());
-            let is_ancestor = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
-            let exp_opt = if is_ancestor {
-                mod_all_ext.get(&t_mid)
-            } else {
-                mod_pub_ext.get(&t_mid)
-            };
-            let Some(exp) = exp_opt else {
-                continue;
-            };
-            let st = scope_ext_traits[idx]
-                .entry(gscope.clone())
-                .or_insert_with(ScopeExtTraits::new);
-            if exp.has_unknown_ext_glob {
-                st.has_unknown_ext_trait = true;
-            }
-            for ak in &exp.anon_kinds {
-                match *ak {
-                    ExtImportKind::NonTrait => {}
-                    ExtImportKind::KnownTrait(methods) => st.add_known_methods(methods),
-                    ExtImportKind::Unknown => {
-                        st.has_unknown_ext_trait = true;
-                    }
-                }
-            }
-            for (nm, ek) in &exp.named {
-                match *ek {
-                    ExtImportKind::NonTrait => {}
-                    ExtImportKind::KnownTrait(methods) => st.add_known_methods(methods),
-                    ExtImportKind::Unknown => {
-                        if ident_has_ext_suffix(nm) || !sc_non_trait.contains_key(nm) {
-                            st.has_unknown_ext_trait = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     UseTables {
         scoped_use_bindings: finalized_bindings,
@@ -6245,7 +6661,7 @@ fn build_use_binding_tables(
         block_mod_globs,
         local_enum_globs,
         external_globs: state.external_globs,
-        scope_ext_traits: CountedVec::from_vec(scope_ext_traits),
+        scope_ext_traits,
         local_anon_uses: CountedVec::from_vec(
             state
                 .local_anon_uses
@@ -6271,7 +6687,7 @@ fn update_import_edge_targets(
     layout: &CargoLayout,
     sidecars: CountedSlice<'_, RustFileSidecar>,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
 ) {
     for (idx, result) in results.iter_mut().enumerate() {
@@ -6298,7 +6714,7 @@ fn update_import_edge_targets(
                         &res.loc,
                         &res.tail,
                         scoped_use_bindings,
-                        local_mod_globs,
+                        block_mod_globs,
                         ctx,
                     ) {
                         ReexportOutcome::Resolved(floc, _) => Some(floc),
@@ -6323,7 +6739,6 @@ struct GlobLookupCtx<'a> {
     layout: &'a CargoLayout,
     ctx: &'a ReexportCtx<'a>,
     scoped_use_bindings: CountedSlice<'a, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc)>>,
     block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     external_globs: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
 }
@@ -6389,7 +6804,7 @@ fn candidate_from_glob_target_depth(
             &scope.inline_mods,
             b.clone(),
             gctx.scoped_use_bindings,
-            gctx.local_mod_globs,
+            gctx.block_mod_globs,
             gctx.ctx,
         ));
     }
@@ -6405,7 +6820,7 @@ fn candidate_from_glob_target_depth(
                 &scope.inline_mods,
                 b,
                 gctx.scoped_use_bindings,
-                gctx.local_mod_globs,
+                gctx.block_mod_globs,
                 gctx.ctx,
             )),
             GlobHit::Ambiguous => Some(UseBinding::External),
@@ -6422,29 +6837,32 @@ fn candidate_from_glob_target_depth(
             return Some(b.clone());
         }
         let mut chosen: Option<UseBinding> = None;
-        for (gscope, inner_loc) in &gctx.local_mod_globs[target_loc.file_idx] {
-            if gscope.inline_mods != target_loc.inline_mod
-                || !gscope.block_ids.is_empty()
-                || inner_loc == target_loc
-            {
-                continue;
-            }
-            let Some(cand) = candidate_from_glob_target_depth(
-                gctx,
-                target_loc.file_idx,
-                &anc_key,
-                inner_loc,
-                name,
-                depth + 1,
-            ) else {
-                continue;
-            };
-            if let Some(prev) = chosen.as_ref() {
-                if !use_bindings_equal(prev, &cand) {
-                    return Some(UseBinding::External);
+        if let Some(targets) = gctx
+            .block_mod_globs
+            .get(target_loc.file_idx)
+            .and_then(|m| m.get(&anc_key))
+        {
+            for inner_loc in targets {
+                if inner_loc == target_loc {
+                    continue;
                 }
-            } else {
-                chosen = Some(cand);
+                let Some(cand) = candidate_from_glob_target_depth(
+                    gctx,
+                    target_loc.file_idx,
+                    &anc_key,
+                    inner_loc,
+                    name,
+                    depth + 1,
+                ) else {
+                    continue;
+                };
+                if let Some(prev) = chosen.as_ref() {
+                    if !use_bindings_equal(prev, &cand) {
+                        return Some(UseBinding::External);
+                    }
+                } else {
+                    chosen = Some(cand);
+                }
             }
         }
         if chosen.is_some() {
@@ -6668,7 +7086,7 @@ struct TypeAndMethodRegistries {
     concrete_trait_impls: CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
     trait_has_unkeyed_override: CountedMap<(TypeKey, String), bool>,
     workspace_trait_fn_names: CountedMap<String, bool>,
-    scope_ws_trait_methods: CountedVec<CountedMap<LexicalScope, CountedMap<String, u8>>>,
+    scope_ws_trait_methods: ScopeWsTraitTables,
     scope_ws_macro_body_traits: CountedVec<CountedMap<LexicalScope, bool>>,
     type_defs_unique_in_crate: CountedMap<(usize, String), Option<TypeKey>>,
     func_defs_unique_in_crate: CountedMap<(usize, String), Option<ModLoc>>,
@@ -6720,7 +7138,7 @@ fn resolve_type_segs_to_tkey(
                     &loc,
                     &item_segs,
                     gctx.scoped_use_bindings,
-                    gctx.local_mod_globs,
+                    gctx.block_mod_globs,
                     gctx.ctx,
                 ) && fsegs.len() == 1
                     && let Some(kind) =
@@ -6796,7 +7214,7 @@ fn resolve_owner_type_segs_to_tkey(
                                     loc,
                                     item_segs,
                                     gctx.scoped_use_bindings,
-                                    gctx.local_mod_globs,
+                                    gctx.block_mod_globs,
                                     gctx.ctx,
                                 )
                                 && fsegs.len() == 1
@@ -6956,7 +7374,7 @@ fn resolve_nominal_alias_key<'a>(
                     &loc,
                     &item_segs,
                     gctx.scoped_use_bindings,
-                    gctx.local_mod_globs,
+                    gctx.block_mod_globs,
                     gctx.ctx,
                 ) && fsegs.len() == 1
                     && active_type_def_kind(
@@ -7196,6 +7614,7 @@ fn resolve_raw_type_args_list(
 fn inherent_candidates_equiv(a: &InherentCandidate, b: &InherentCandidate) -> bool {
     a.impl_file == b.impl_file
         && a.impl_inline_mod == b.impl_inline_mod
+        && a.symbol_owner == b.symbol_owner
         && a.self_kind == b.self_kind
         && a.vis == b.vis
         && a.is_constrained == b.is_constrained
@@ -7630,7 +8049,7 @@ fn resolve_type_alias_key(
                     &loc,
                     &item_segs,
                     gctx.scoped_use_bindings,
-                    gctx.local_mod_globs,
+                    gctx.block_mod_globs,
                     gctx.ctx,
                 ) && fsegs.len() == 1
                     && active_type_def_kind(&sidecars[floc.file_idx], &floc.inline_mod, &fsegs[0])
@@ -7723,7 +8142,9 @@ fn register_inherent_impl_record(
             );
             return match &rec.inherent_form {
                 InherentImplForm::Unconstrained { arity } if *arity == alias_arity => {
-                    if let Some(raw_list) = padded_alias_raw.as_deref() {
+                    if decl_arity == 0 {
+                        Some((false, Ok(())))
+                    } else if let Some(raw_list) = padded_alias_raw.as_deref() {
                         resolve_raw_type_args_list(
                             gctx,
                             tkey.0,
@@ -7800,6 +8221,7 @@ fn register_inherent_impl_record(
         let cand = InherentCandidate {
             impl_file,
             impl_inline_mod: rec.scope.inline_mods.clone(),
+            symbol_owner: rec.symbol_owner.clone(),
             self_kind: m.self_kind,
             vis: m.vis.clone(),
             is_constrained: form_constrained,
@@ -8096,7 +8518,7 @@ fn build_type_and_method_registries(
         concrete_trait_impls: CountedMap::new(),
         trait_has_unkeyed_override: CountedMap::new(),
         workspace_trait_fn_names: CountedMap::new(),
-        scope_ws_trait_methods: CountedVec::new(),
+        scope_ws_trait_methods: ScopeWsTraitTables::default(),
         scope_ws_macro_body_traits: CountedVec::new(),
         type_defs_unique_in_crate: CountedMap::new(),
         func_defs_unique_in_crate: CountedMap::new(),
@@ -8115,7 +8537,7 @@ fn build_type_and_method_registries(
                 index_sidecar_defs_into_registries(idx, cid, sc, &mut reg);
             }
         }
-        for mname in &sc.macro_trait_fn_names {
+        for mname in sc.macro_trait_fn_names.keys() {
             reg.workspace_trait_fn_names.insert(mname.clone(), true);
         }
         for (inline_mod, sname, fname, tref, sf) in &sc.struct_typed_fields {
@@ -8140,7 +8562,6 @@ fn build_type_and_method_registries(
         layout,
         ctx: &rctx,
         scoped_use_bindings: use_tables.scoped_use_bindings.as_counted_slice(),
-        local_mod_globs: use_tables.local_mod_globs.as_counted_slice(),
         block_mod_globs: use_tables.block_mod_globs.as_counted_slice(),
         external_globs: use_tables.external_globs.as_counted_slice(),
     };
@@ -8377,8 +8798,13 @@ fn resolve_scoped_type_ref_args(
     resolve_seg_type_args(tables, decl_file, &tref.scope, tref.segs.last())
 }
 
-type ScopeTraitMethodMasks = CountedVec<CountedMap<LexicalScope, CountedMap<String, u8>>>;
 type ScopeMacroBodyTraitFlags = CountedVec<CountedMap<LexicalScope, bool>>;
+
+fn merge_ws_methods_into(dst: &mut CountedMap<String, u8>, methods: &[TraitMethodInfo]) {
+    for m in methods {
+        *dst.entry(m.name.clone()).or_insert(0) |= self_param_kind_mask(m.self_kind);
+    }
+}
 
 #[allow(clippy::too_many_lines)]
 fn build_scope_ws_trait_methods(
@@ -8387,38 +8813,25 @@ fn build_scope_ws_trait_methods(
     use_tables: &UseTables,
     rctx: &ReexportCtx<'_>,
     trait_all_methods: &CountedMap<TypeKey, Vec<TraitMethodInfo>>,
-) -> (ScopeTraitMethodMasks, ScopeMacroBodyTraitFlags) {
+) -> (ScopeWsTraitTables, ScopeMacroBodyTraitFlags) {
     let n = sidecars.len();
-    let mut out: Vec<CountedMap<LexicalScope, CountedMap<String, u8>>> =
+    let mut by_file: Vec<CountedMap<LexicalScope, ScopeWsTraitMethods>> =
         (0..n).map(|_| CountedMap::new()).collect();
     let mut macro_body_out: Vec<CountedMap<LexicalScope, bool>> =
         (0..n).map(|_| CountedMap::new()).collect();
-    let add_trait_to_scope = |dst: &mut CountedMap<String, u8>, tr_tkey: &TypeKey| {
-        if let Some(methods) = trait_all_methods.get(tr_tkey) {
-            for m in methods {
-                *dst.entry(m.name.clone()).or_insert(0) |= self_param_kind_mask(m.self_kind);
-            }
-        }
-    };
-    let merge_mod_trait_mask = |list: &mut Vec<(String, u8)>, name: &str, mask: u8| -> bool {
-        if let Some(existing) = list.iter_mut().find(|(n, _)| n == name) {
-            let next = existing.1 | mask;
-            if next == existing.1 {
-                false
-            } else {
-                existing.1 = next;
-                true
-            }
-        } else {
-            list.push((name.to_owned(), mask));
-            true
-        }
-    };
-    let mut mod_traits: HashMap<ModId, Vec<(String, u8)>> = HashMap::new();
-    let mut mod_all_traits: HashMap<ModId, Vec<(String, u8)>> = HashMap::new();
+
+    let graph = build_glob_graph(
+        layout,
+        &use_tables.pub_glob_edges,
+        use_tables.local_mod_globs.as_counted_slice(),
+    );
+    let k = graph.target_mods.len();
+    let mut own_pub_traits = vec![CountedMap::<String, u8>::new(); k];
+    let mut own_priv_traits = vec![CountedMap::<String, u8>::new(); k];
     let mut trait_has_macro_body: HashMap<TypeKey, bool> = HashMap::new();
-    let mut mod_macro_body: HashMap<ModId, bool> = HashMap::new();
-    let mut mod_all_macro_body: HashMap<ModId, bool> = HashMap::new();
+    let mut pub_macro_body = vec![false; k];
+    let mut priv_macro_body = vec![false; k];
+
     for (idx, sc) in sidecars.iter().enumerate() {
         for tr in &sc.trait_records {
             let tkey = (idx, tr.inline_mod.clone(), tr.trait_name.clone());
@@ -8426,31 +8839,33 @@ fn build_scope_ws_trait_methods(
                 inline_mods: tr.inline_mod.clone(),
                 block_ids: Vec::new(),
             };
-            let entry = out[idx].entry(scope.clone()).or_default();
-            add_trait_to_scope(entry, &tkey);
-            let all_mt = mod_all_traits
-                .entry((idx, tr.inline_mod.clone()))
-                .or_default();
-            for m in &tr.methods {
-                merge_mod_trait_mask(all_mt, &m.name, self_param_kind_mask(m.self_kind));
+            if let Some(methods) = trait_all_methods.get(&tkey) {
+                let entry = by_file[idx].entry(scope.clone()).or_default();
+                merge_ws_methods_into(&mut entry.direct, methods);
             }
             if tr.has_macro_body {
                 trait_has_macro_body.insert(tkey, true);
                 macro_body_out[idx].insert(scope, true);
-                mod_all_macro_body.insert((idx, tr.inline_mod.clone()), true);
             }
-            if !tr.is_private {
-                let mt = mod_traits.entry((idx, tr.inline_mod.clone())).or_default();
-                for m in &tr.methods {
-                    merge_mod_trait_mask(mt, &m.name, self_param_kind_mask(m.self_kind));
-                }
-                if tr.has_macro_body {
-                    mod_macro_body.insert((idx, tr.inline_mod.clone()), true);
+            if let Some(&mid_id) = graph.target_mods.get(&(idx, tr.inline_mod.clone())) {
+                if tr.is_private {
+                    merge_ws_methods_into(&mut own_priv_traits[mid_id], &tr.methods);
+                    if tr.has_macro_body {
+                        priv_macro_body[mid_id] = true;
+                    }
+                } else {
+                    merge_ws_methods_into(&mut own_pub_traits[mid_id], &tr.methods);
+                    if tr.has_macro_body {
+                        pub_macro_body[mid_id] = true;
+                    }
                 }
             }
         }
     }
     for (&(src_idx, ref inline_mod), reexp_map) in &use_tables.reexports {
+        let Some(&mid_id) = graph.target_mods.get(&(src_idx, inline_mod.clone())) else {
+            continue;
+        };
         for binding in reexp_map.values() {
             if let UseBinding::Item { loc, item_segs } = binding
                 && let ReexportOutcome::Resolved(floc, fsegs) = follow_reexport_from_caller(
@@ -8459,26 +8874,17 @@ fn build_scope_ws_trait_methods(
                     loc,
                     item_segs,
                     use_tables.scoped_use_bindings.as_counted_slice(),
-                    use_tables.local_mod_globs.as_counted_slice(),
+                    use_tables.block_mod_globs.as_counted_slice(),
                     rctx,
                 )
                 && fsegs.len() == 1
             {
                 let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
                 if let Some(methods) = trait_all_methods.get(&tkey) {
-                    let mt = mod_traits.entry((src_idx, inline_mod.clone())).or_default();
-                    let all_mt = mod_all_traits
-                        .entry((src_idx, inline_mod.clone()))
-                        .or_default();
-                    for m in methods {
-                        let mask = self_param_kind_mask(m.self_kind);
-                        merge_mod_trait_mask(mt, &m.name, mask);
-                        merge_mod_trait_mask(all_mt, &m.name, mask);
-                    }
+                    merge_ws_methods_into(&mut own_pub_traits[mid_id], methods);
                 }
                 if trait_has_macro_body.contains_key(&tkey) {
-                    mod_macro_body.insert((src_idx, inline_mod.clone()), true);
-                    mod_all_macro_body.insert((src_idx, inline_mod.clone()), true);
+                    pub_macro_body[mid_id] = true;
                 }
             }
         }
@@ -8492,34 +8898,29 @@ fn build_scope_ws_trait_methods(
                     loc,
                     item_segs,
                     use_tables.scoped_use_bindings.as_counted_slice(),
-                    use_tables.local_mod_globs.as_counted_slice(),
+                    use_tables.block_mod_globs.as_counted_slice(),
                     rctx,
                 )
                 && fsegs.len() == 1
             {
                 let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
-                if trait_all_methods.contains_key(&tkey) {
-                    let entry = out[idx].entry(scope.clone()).or_default();
-                    add_trait_to_scope(entry, &tkey);
+                if let Some(methods) = trait_all_methods.get(&tkey) {
+                    let entry = by_file[idx].entry(scope.clone()).or_default();
+                    merge_ws_methods_into(&mut entry.direct, methods);
                     if scope.block_ids.is_empty()
-                        && let Some(methods) = trait_all_methods.get(&tkey)
+                        && let Some(&mid_id) =
+                            graph.target_mods.get(&(idx, scope.inline_mods.clone()))
                     {
-                        let all_mt = mod_all_traits
-                            .entry((idx, scope.inline_mods.clone()))
-                            .or_default();
-                        for m in methods {
-                            merge_mod_trait_mask(
-                                all_mt,
-                                &m.name,
-                                self_param_kind_mask(m.self_kind),
-                            );
-                        }
+                        merge_ws_methods_into(&mut own_priv_traits[mid_id], methods);
                     }
                 }
                 if trait_has_macro_body.contains_key(&tkey) {
                     macro_body_out[idx].insert(scope.clone(), true);
-                    if scope.block_ids.is_empty() {
-                        mod_all_macro_body.insert((idx, scope.inline_mods.clone()), true);
+                    if scope.block_ids.is_empty()
+                        && let Some(&mid_id) =
+                            graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+                    {
+                        priv_macro_body[mid_id] = true;
                     }
                 }
             }
@@ -8531,157 +8932,118 @@ fn build_scope_ws_trait_methods(
                 loc,
                 item_segs,
                 use_tables.scoped_use_bindings.as_counted_slice(),
-                use_tables.local_mod_globs.as_counted_slice(),
+                use_tables.block_mod_globs.as_counted_slice(),
                 rctx,
             ) && fsegs.len() == 1
             {
                 let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
-                if trait_all_methods.contains_key(&tkey) {
-                    let entry = out[idx].entry(scope.clone()).or_default();
-                    add_trait_to_scope(entry, &tkey);
+                if let Some(methods) = trait_all_methods.get(&tkey) {
+                    let entry = by_file[idx].entry(scope.clone()).or_default();
+                    merge_ws_methods_into(&mut entry.direct, methods);
                     if scope.block_ids.is_empty()
-                        && let Some(methods) = trait_all_methods.get(&tkey)
+                        && let Some(&mid_id) =
+                            graph.target_mods.get(&(idx, scope.inline_mods.clone()))
                     {
-                        let all_mt = mod_all_traits
-                            .entry((idx, scope.inline_mods.clone()))
-                            .or_default();
-                        for m in methods {
-                            merge_mod_trait_mask(
-                                all_mt,
-                                &m.name,
-                                self_param_kind_mask(m.self_kind),
-                            );
-                        }
+                        merge_ws_methods_into(&mut own_priv_traits[mid_id], methods);
                     }
                 }
                 if trait_has_macro_body.contains_key(&tkey) {
                     macro_body_out[idx].insert(scope.clone(), true);
-                    if scope.block_ids.is_empty() {
-                        mod_all_macro_body.insert((idx, scope.inline_mods.clone()), true);
+                    if scope.block_ids.is_empty()
+                        && let Some(&mid_id) =
+                            graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+                    {
+                        priv_macro_body[mid_id] = true;
                     }
                 }
             }
         }
     }
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (src_mid, targets) in &use_tables.pub_glob_edges {
-            for t in targets {
-                let t_mid = (t.file_idx, t.inline_mod.clone());
-                if mod_macro_body.contains_key(&t_mid) && !mod_macro_body.contains_key(src_mid) {
-                    mod_macro_body.insert(src_mid.clone(), true);
-                    changed = true;
-                }
-                let Some(src_list) = mod_traits.get(&t_mid).cloned() else {
-                    continue;
-                };
-                let dst = mod_traits.entry(src_mid.clone()).or_default();
-                for (m, mask) in src_list {
-                    if merge_mod_trait_mask(dst, &m, mask) {
-                        changed = true;
-                    }
-                }
-            }
+
+    let mut shared_sets: Vec<CountedMap<String, u8>> = Vec::new();
+    let mut pub_states: Vec<BitState> = pub_macro_body
+        .into_iter()
+        .map(|flag| BitState {
+            words: Vec::new(),
+            flag,
+        })
+        .collect();
+    let mut all_states: Vec<BitState> = priv_macro_body
+        .into_iter()
+        .map(|flag| BitState {
+            words: Vec::new(),
+            flag,
+        })
+        .collect();
+    for (mid_id, (pub_map, priv_map)) in own_pub_traits.into_iter().zip(own_priv_traits).enumerate()
+    {
+        if !pub_map.is_empty() {
+            let sid = shared_sets.len();
+            shared_sets.push(pub_map);
+            pub_states[mid_id].set_bit(sid);
+        }
+        if !priv_map.is_empty() {
+            let sid = shared_sets.len();
+            shared_sets.push(priv_map);
+            all_states[mid_id].set_bit(sid);
         }
     }
-    for mid in mod_macro_body.keys() {
-        mod_all_macro_body.insert(mid.clone(), true);
-    }
-    for (mid, methods) in &mod_traits {
-        let dst = mod_all_traits.entry(mid.clone()).or_default();
-        for (m, mask) in methods {
-            merge_mod_trait_mask(dst, m, *mask);
-        }
-    }
-    let mut all_changed = true;
-    while all_changed {
-        all_changed = false;
-        for (p_idx, entries) in use_tables.local_mod_globs.iter().enumerate() {
-            for (gscope, loc) in entries {
-                if !gscope.block_ids.is_empty() {
-                    continue;
-                }
-                let p_mid = (p_idx, gscope.inline_mods.clone());
-                let t_mid = (loc.file_idx, loc.inline_mod.clone());
-                let is_anc = ancestor_is_visible(layout, loc, p_idx, &gscope.inline_mods);
-                let src_macro = if is_anc {
-                    mod_all_macro_body.contains_key(&t_mid)
-                } else {
-                    mod_macro_body.contains_key(&t_mid)
-                };
-                if src_macro && !mod_all_macro_body.contains_key(&p_mid) {
-                    mod_all_macro_body.insert(p_mid.clone(), true);
-                    all_changed = true;
-                }
-                let src_traits = if is_anc {
-                    mod_all_traits.get(&t_mid).cloned()
-                } else {
-                    mod_traits.get(&t_mid).cloned()
-                };
-                if let Some(src_list) = src_traits {
-                    let dst = mod_all_traits.entry(p_mid).or_default();
-                    for (m, mask) in src_list {
-                        if merge_mod_trait_mask(dst, &m, mask) {
-                            all_changed = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
+    propagate_two_phase_glob_bits(&graph, &mut pub_states, &mut all_states);
+
+    let mut merged_target_sets: HashMap<(usize, bool), usize> = HashMap::new();
     for idx in 0..n {
         for (gscope, loc) in &use_tables.local_mod_globs[idx] {
-            let loc_mid = (loc.file_idx, loc.inline_mod.clone());
+            inc_link_work_steps(1);
+            let Some(&loc_id) = graph
+                .target_mods
+                .get(&(loc.file_idx, loc.inline_mod.clone()))
+            else {
+                continue;
+            };
             let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
-            let methods_opt = if is_anc {
-                mod_all_traits.get(&loc_mid)
+            let state_bits = if is_anc {
+                &all_states[loc_id]
             } else {
-                mod_traits.get(&loc_mid)
+                &pub_states[loc_id]
             };
-            if let Some(methods) = methods_opt {
-                let entry = out[idx].entry(gscope.clone()).or_default();
-                for (m, mask) in methods {
-                    *entry.entry(m.clone()).or_insert(0) |= *mask;
-                }
-            }
-            let has_macro = if is_anc {
-                mod_all_macro_body.contains_key(&loc_mid)
-            } else {
-                mod_macro_body.contains_key(&loc_mid)
-            };
-            if has_macro {
+            if state_bits.flag {
                 macro_body_out[idx].insert(gscope.clone(), true);
             }
-        }
-        for (gscope, locs) in &use_tables.block_mod_globs[idx] {
-            for loc in locs {
-                let loc_mid = (loc.file_idx, loc.inline_mod.clone());
-                let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
-                let methods_opt = if is_anc {
-                    mod_all_traits.get(&loc_mid)
-                } else {
-                    mod_traits.get(&loc_mid)
-                };
-                if let Some(methods) = methods_opt {
-                    let entry = out[idx].entry(gscope.clone()).or_default();
-                    for (m, mask) in methods {
-                        *entry.entry(m.clone()).or_insert(0) |= *mask;
-                    }
-                }
-                let has_macro = if is_anc {
-                    mod_all_macro_body.contains_key(&loc_mid)
-                } else {
-                    mod_macro_body.contains_key(&loc_mid)
-                };
-                if has_macro {
-                    macro_body_out[idx].insert(gscope.clone(), true);
+            if !state_bits.words.is_empty() {
+                let bit_count: u32 = state_bits.words.iter().map(|w| w.count_ones()).sum();
+                if bit_count == 1 {
+                    let entry = by_file[idx].entry(gscope.clone()).or_default();
+                    iter_bit_ids(state_bits, |set_id| {
+                        entry.add_set(set_id, &shared_sets);
+                    });
+                } else if bit_count > 1 {
+                    let merged_id =
+                        if let Some(&cached_id) = merged_target_sets.get(&(loc_id, is_anc)) {
+                            cached_id
+                        } else {
+                            let mut merged = CountedMap::new();
+                            iter_bit_ids(state_bits, |set_id| {
+                                inc_link_work_steps(1);
+                                for (name, &mask) in &shared_sets[set_id] {
+                                    *merged.entry(name.clone()).or_insert(0) |= mask;
+                                }
+                            });
+                            let new_id = shared_sets.len();
+                            shared_sets.push(merged);
+                            merged_target_sets.insert((loc_id, is_anc), new_id);
+                            new_id
+                        };
+                    let entry = by_file[idx].entry(gscope.clone()).or_default();
+                    entry.add_set(merged_id, &shared_sets);
                 }
             }
         }
     }
     (
-        CountedVec::from_vec(out),
+        ScopeWsTraitTables {
+            shared_sets,
+            by_file: CountedVec::from_vec(by_file),
+        },
         CountedVec::from_vec(macro_body_out),
     )
 }
@@ -8826,15 +9188,13 @@ fn may_trait_method_be_visible(
     if has_ws_method_anywhere
         && tables.sidecars[caller_file]
             .macro_trait_fn_names
-            .iter()
-            .any(|m| m == method)
+            .contains_key(method)
     {
         return true;
     }
     let ext_traits = &tables.scope_ext_traits[caller_file];
     let ext_globs = &tables.external_globs[caller_file];
     let opaque_scopes = &tables.sidecars[caller_file].opaque_scopes;
-    let ws_traits = &tables.scope_ws_trait_methods[caller_file];
 
     for depth in (0..=caller_scope.block_ids.len()).rev() {
         inc_link_work_steps(1);
@@ -8855,11 +9215,12 @@ fn may_trait_method_be_visible(
             return true;
         }
         if has_ws_method_anywhere
-            && (ws_traits
-                .get(&s)
-                .and_then(|m| m.get(method))
-                .is_some_and(|&mask| self_mask_can_beat(mask, mode))
-                || tables.scope_ws_macro_body_traits[caller_file].contains_key(&s))
+            && (self_mask_can_beat(
+                tables
+                    .scope_ws_trait_methods
+                    .method_mask(caller_file, &s, method),
+                mode,
+            ) || tables.scope_ws_macro_body_traits[caller_file].contains_key(&s))
         {
             return true;
         }
@@ -9189,14 +9550,14 @@ fn expand_type_alias_target_and_args(
     }
 }
 
-fn resolve_assoc_method_rule_c(
-    tables: &LinkTables<'_>,
+fn resolve_assoc_method_rule_c<'a>(
+    tables: &LinkTables<'a>,
     caller_file: usize,
     caller_scope: &LexicalScope,
     target_tkey: &TypeKey,
     member: &str,
     resolved_args: Option<&[ResolvedTypeArg]>,
-) -> Option<usize> {
+) -> Option<&'a InherentCandidate> {
     if tables
         .types_with_unknown_inherent_impl
         .contains_key(target_tkey)
@@ -9220,7 +9581,7 @@ fn resolve_assoc_method_rule_c(
     {
         return None;
     }
-    Some(cand.impl_file)
+    Some(cand)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -9289,7 +9650,7 @@ fn bind_two_seg_item(
     match active_type_def_kind(target_sc, &tkey.1, &tkey.2) {
         Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
             if rel.relationship_type == RelationshipType::Calls {
-                let impl_file = resolve_assoc_method_rule_c(
+                let cand = resolve_assoc_method_rule_c(
                     tables,
                     caller.0,
                     caller.1,
@@ -9297,13 +9658,13 @@ fn bind_two_seg_item(
                     member,
                     resolved_args.as_deref(),
                 )?;
-                rel.target_symbol = format!("{}.{member}", tkey.2);
+                rel.target_symbol = format!("{}.{member}", cand.symbol_owner);
                 set_module_path_ann(rel, module_path);
                 if !is_builtin_type(&tkey.2) {
                     rel.annotations
                         .insert("receiver_type".to_owned(), Value::String(tkey.2));
                 }
-                Some(impl_file)
+                Some(cand.impl_file)
             } else {
                 rel.target_symbol = format!("{}.{member}", tkey.2);
                 set_module_path_ann(rel, module_path);
@@ -9389,7 +9750,6 @@ fn glob_ctx_from_tables<'a>(
         layout: tables.layout,
         ctx,
         scoped_use_bindings: tables.scoped_use_bindings,
-        local_mod_globs: tables.local_mod_globs,
         block_mod_globs: tables.block_mod_globs,
         external_globs: tables.external_globs,
     }
@@ -9449,7 +9809,7 @@ fn resolve_qualified_item_segs(
                             &mod_loc,
                             &tail,
                             gctx.scoped_use_bindings,
-                            gctx.local_mod_globs,
+                            gctx.block_mod_globs,
                             gctx.ctx,
                         ) {
                             ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
@@ -9465,7 +9825,7 @@ fn resolve_qualified_item_segs(
                             &loc,
                             &combined,
                             gctx.scoped_use_bindings,
-                            gctx.local_mod_globs,
+                            gctx.block_mod_globs,
                             gctx.ctx,
                         ) {
                             ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
@@ -9493,7 +9853,7 @@ fn resolve_qualified_item_segs(
         &res.loc,
         &res.tail,
         gctx.scoped_use_bindings,
-        gctx.local_mod_globs,
+        gctx.block_mod_globs,
         gctx.ctx,
     ) {
         ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
@@ -9539,7 +9899,7 @@ fn dispatch_use_binding_for_rel(
                 &mod_loc,
                 &tail,
                 tables.scoped_use_bindings,
-                tables.local_mod_globs,
+                tables.block_mod_globs,
                 ctx,
             ) {
                 ReexportOutcome::Resolved(final_loc, final_tail) => bind_resolved_item(
@@ -9569,7 +9929,7 @@ fn dispatch_use_binding_for_rel(
                 loc,
                 &combined,
                 tables.scoped_use_bindings,
-                tables.local_mod_globs,
+                tables.block_mod_globs,
                 ctx,
             ) {
                 ReexportOutcome::Resolved(final_loc, final_tail) => bind_resolved_item(
@@ -9676,8 +10036,7 @@ fn try_resolve_self_assoc_rel(
                 }
                 return DirectStep::Handled(Some(tkey.0));
             }
-            rel.target_symbol = format!("{}.{right}", tkey.2);
-            return if let Some(impl_file) = resolve_assoc_method_rule_c(
+            return if let Some(cand) = resolve_assoc_method_rule_c(
                 tables,
                 src_idx,
                 scope,
@@ -9685,12 +10044,14 @@ fn try_resolve_self_assoc_rel(
                 right,
                 resolved_args.as_deref(),
             ) {
+                rel.target_symbol = format!("{}.{right}", cand.symbol_owner);
                 if !is_builtin_type(&tkey.2) {
                     rel.annotations
                         .insert("receiver_type".to_owned(), Value::String(tkey.2));
                 }
-                DirectStep::Handled(Some(impl_file))
+                DirectStep::Handled(Some(cand.impl_file))
             } else {
+                rel.target_symbol = format!("{}.{right}", tkey.2);
                 DirectStep::Handled(None)
             };
         }
@@ -9703,37 +10064,39 @@ fn try_resolve_self_assoc_rel(
         right.to_owned(),
     );
     match tables.local_self_methods.get(&key) {
-        Some(target) => {
-            rel.target_symbol = format!("{last_name}.{right}");
-            match target {
-                InherentMethodEntry::UniqueUnconstrained(cand)
-                    if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods) =>
-                {
-                    if !is_builtin_type(&last_name) {
-                        rel.annotations
-                            .insert("receiver_type".to_owned(), Value::String(last_name));
-                    }
-                    DirectStep::Handled(Some(cand.impl_file))
+        Some(target) => match target {
+            InherentMethodEntry::UniqueUnconstrained(cand)
+                if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods) =>
+            {
+                rel.target_symbol = format!("{}.{right}", cand.symbol_owner);
+                if !is_builtin_type(&last_name) {
+                    rel.annotations
+                        .insert("receiver_type".to_owned(), Value::String(last_name));
                 }
-                InherentMethodEntry::UniqueBounded(cand)
-                    if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods)
-                        && !may_trait_method_be_visible(
-                            tables,
-                            src_idx,
-                            scope,
-                            right,
-                            TraitCheckMode::PathCall,
-                        ) =>
-                {
-                    if !is_builtin_type(&last_name) {
-                        rel.annotations
-                            .insert("receiver_type".to_owned(), Value::String(last_name));
-                    }
-                    DirectStep::Handled(Some(cand.impl_file))
-                }
-                _ => DirectStep::Handled(None),
+                DirectStep::Handled(Some(cand.impl_file))
             }
-        }
+            InherentMethodEntry::UniqueBounded(cand)
+                if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods)
+                    && !may_trait_method_be_visible(
+                        tables,
+                        src_idx,
+                        scope,
+                        right,
+                        TraitCheckMode::PathCall,
+                    ) =>
+            {
+                rel.target_symbol = format!("{}.{right}", cand.symbol_owner);
+                if !is_builtin_type(&last_name) {
+                    rel.annotations
+                        .insert("receiver_type".to_owned(), Value::String(last_name));
+                }
+                DirectStep::Handled(Some(cand.impl_file))
+            }
+            _ => {
+                rel.target_symbol = format!("{last_name}.{right}");
+                DirectStep::Handled(None)
+            }
+        },
         None => DirectStep::FallThrough,
     }
 }
@@ -9924,7 +10287,7 @@ fn resolve_scoped_rel_fact(
             &res.loc,
             &res.tail,
             tables.scoped_use_bindings,
-            tables.local_mod_globs,
+            tables.block_mod_globs,
             &ctx,
         ) {
             ReexportOutcome::Resolved(final_loc, final_tail) => {
@@ -9984,7 +10347,7 @@ fn resolve_nominal_path_from_binding(
                 &mod_loc,
                 &tail,
                 tables.scoped_use_bindings,
-                tables.local_mod_globs,
+                tables.block_mod_globs,
                 ctx,
             ) && ftail.len() == 1
             {
@@ -10005,7 +10368,7 @@ fn resolve_nominal_path_from_binding(
                 &loc,
                 &combined,
                 tables.scoped_use_bindings,
-                tables.local_mod_globs,
+                tables.block_mod_globs,
                 ctx,
             ) && ftail.len() == 1
             {
@@ -10079,7 +10442,7 @@ fn resolve_nominal_path(
             &res.loc,
             &res.tail,
             tables.scoped_use_bindings,
-            tables.local_mod_globs,
+            tables.block_mod_globs,
             &ctx,
         )
         && ftail.len() == 1
@@ -10286,6 +10649,7 @@ fn resolve_strict_method_or_type(
                     member,
                     resolved_args.as_deref(),
                 )
+                .map(|cand| cand.impl_file)
             } else {
                 Some(tkey.0)
             }
@@ -10350,7 +10714,7 @@ fn resolve_single_ident_type_ref(
                     &loc,
                     &item_segs,
                     tables.scoped_use_bindings,
-                    tables.local_mod_globs,
+                    tables.block_mod_globs,
                     &ctx,
                 ) else {
                     return Some(ReceiverResolution::External);
@@ -10541,7 +10905,7 @@ fn resolve_fn_call_callee_loc(
                     &loc,
                     &item_segs,
                     tables.scoped_use_bindings,
-                    tables.local_mod_globs,
+                    tables.block_mod_globs,
                     &ctx,
                 ) {
                     ReexportOutcome::Resolved(l, s) => Some((l, s)),
@@ -12098,48 +12462,51 @@ fn resolve_method_call_rel_fact(
         } => m,
         SurfaceRefForm::Unknown { pat_is_mut: None } => resolved_recv.can_mut_borrow,
     };
-    let target_file = match active_type_def_kind(&tables.sidecars[tkey.0], &tkey.1, &tkey.2) {
-        Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
-            match tables
-                .inherent_methods
-                .get(&(tkey.clone(), method.clone()))
-                .and_then(|entry| {
-                    select_inherent_candidate(
-                        tables,
-                        &tkey,
-                        entry,
-                        resolved_recv.resolved_type_args.as_deref(),
-                    )
-                }) {
-                Some(cand)
-                    if inherent_method_dispatch_allowed(
-                        tables,
-                        &tkey,
-                        method,
-                        cand,
-                        src_idx,
-                        caller_scope,
-                        eff_surface,
-                        &resolved_recv.layers,
-                        &resolved_recv.wrappers,
-                        resolved_recv.layers_proven,
-                        behind_deref,
-                        eff_can_mut_borrow,
-                    ) =>
-                {
-                    Some(cand.impl_file)
+    let (target_file, target_owner) =
+        match active_type_def_kind(&tables.sidecars[tkey.0], &tkey.1, &tkey.2) {
+            Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
+                match tables
+                    .inherent_methods
+                    .get(&(tkey.clone(), method.clone()))
+                    .and_then(|entry| {
+                        select_inherent_candidate(
+                            tables,
+                            &tkey,
+                            entry,
+                            resolved_recv.resolved_type_args.as_deref(),
+                        )
+                    }) {
+                    Some(cand)
+                        if inherent_method_dispatch_allowed(
+                            tables,
+                            &tkey,
+                            method,
+                            cand,
+                            src_idx,
+                            caller_scope,
+                            eff_surface,
+                            &resolved_recv.layers,
+                            &resolved_recv.wrappers,
+                            resolved_recv.layers_proven,
+                            behind_deref,
+                            eff_can_mut_borrow,
+                        ) =>
+                    {
+                        Some((cand.impl_file, cand.symbol_owner.clone()))
+                    }
+                    _ => None,
                 }
-                _ => None,
             }
-        }
-        Some(TypeDefKind::Trait) => tables.trait_methods.get(&(tkey, method.clone())).copied(),
-        Some(TypeDefKind::TypeAlias) | None => None,
-    }?;
-    rel.annotations.insert(
-        "receiver_type".to_owned(),
-        Value::String(target_type.clone()),
-    );
-    rel.target_symbol = format!("{target_type}.{method}");
+            Some(TypeDefKind::Trait) => tables
+                .trait_methods
+                .get(&(tkey, method.clone()))
+                .copied()
+                .map(|f| (f, target_type.clone())),
+            Some(TypeDefKind::TypeAlias) | None => None,
+        }?;
+    rel.annotations
+        .insert("receiver_type".to_owned(), Value::String(target_type));
+    rel.target_symbol = format!("{target_owner}.{method}");
     rel.annotations.remove("unresolved_receiver");
     Some(target_file)
 }
@@ -12173,7 +12540,7 @@ fn resolve_unfactored_dotted(
                 &use_loc,
                 &combined,
                 tables.scoped_use_bindings,
-                tables.local_mod_globs,
+                tables.block_mod_globs,
                 ctx,
             ) else {
                 return None;
@@ -12271,7 +12638,7 @@ fn resolve_unfactored_rel(
                         &loc,
                         &item_segs,
                         tables.scoped_use_bindings,
-                        tables.local_mod_globs,
+                        tables.block_mod_globs,
                         &ctx,
                     ) else {
                         return None;
@@ -12569,7 +12936,7 @@ fn link_enhanced(
         concrete_trait_impls: &reg.concrete_trait_impls,
         trait_has_unkeyed_override: &reg.trait_has_unkeyed_override,
         workspace_trait_fn_names: &reg.workspace_trait_fn_names,
-        scope_ws_trait_methods: reg.scope_ws_trait_methods.as_counted_slice(),
+        scope_ws_trait_methods: &reg.scope_ws_trait_methods,
         scope_ws_macro_body_traits: reg.scope_ws_macro_body_traits.as_counted_slice(),
         type_defs_unique_in_crate: &reg.type_defs_unique_in_crate,
         func_defs_unique_in_crate: &reg.func_defs_unique_in_crate,
@@ -12578,7 +12945,6 @@ fn link_enhanced(
         reexports: &use_tables.reexports,
         pub_glob_edges: &use_tables.pub_glob_edges,
         glob_memo: &use_tables.glob_memo,
-        local_mod_globs: use_tables.local_mod_globs.as_counted_slice(),
         block_mod_globs: use_tables.block_mod_globs.as_counted_slice(),
         local_enum_globs: use_tables.local_enum_globs.as_counted_slice(),
         external_globs: use_tables.external_globs.as_counted_slice(),
