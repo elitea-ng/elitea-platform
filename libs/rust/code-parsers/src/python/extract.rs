@@ -1239,19 +1239,19 @@ fn self_attribute(target: &Expr) -> Option<&str> {
 }
 
 /// The classes of a file by bare name, each name's FIRST class breadth
-/// first with its position: `_find_class_node` and `_find_function_node`
-/// take the first match, and an index answers each lookup in O(1) where a
-/// scan of every class made a file of n classes cost O(n^2).
+/// first: `_find_class_node` and `_find_function_node` take the first
+/// match, and an index answers each lookup in O(1) where a scan of every
+/// class made a file of n classes cost O(n^2).
 struct FirstClassByName<'a> {
-    by_name: HashMap<&'a str, (usize, &'a ClassDef)>,
+    by_name: HashMap<&'a str, &'a ClassDef>,
 }
 
 impl<'a> FirstClassByName<'a> {
     fn new(classes: &[&'a Stmt], steps: &mut usize) -> Self {
-        let mut by_name: HashMap<&'a str, (usize, &'a ClassDef)> = HashMap::new();
-        for (position, def) in classes.iter().filter_map(|s| class_def(s)).enumerate() {
+        let mut by_name: HashMap<&'a str, &'a ClassDef> = HashMap::new();
+        for def in classes.iter().filter_map(|s| class_def(s)) {
             *steps += 1;
-            by_name.entry(def.name.as_str()).or_insert((position, def));
+            by_name.entry(def.name.as_str()).or_insert(def);
         }
         Self { by_name }
     }
@@ -1259,24 +1259,7 @@ impl<'a> FirstClassByName<'a> {
     /// The first class named `name`.
     fn named(&self, name: &str, steps: &mut usize) -> Option<&'a ClassDef> {
         *steps += 1;
-        self.by_name.get(name).map(|&(_, def)| def)
-    }
-
-    /// The first class whose name is `parent_name` or the part of it after
-    /// any `.` (`parent_name.endswith("." + name)`).
-    fn for_parent(&self, parent_name: &str, steps: &mut usize) -> Option<&'a ClassDef> {
-        let suffixes = parent_name
-            .char_indices()
-            .filter(|&(_, c)| c == '.')
-            .map(|(dot, _)| &parent_name[dot + 1..]);
-        std::iter::once(parent_name)
-            .chain(suffixes)
-            .filter_map(|name| {
-                *steps += 1;
-                self.by_name.get(name).copied()
-            })
-            .min_by_key(|&(position, _)| position)
-            .map(|(_, def)| def)
+        self.by_name.get(name).copied()
     }
 }
 
@@ -1328,7 +1311,11 @@ pub(crate) fn fields_and_composition_counted(
         // `_find_function_node`: Python quirk — the FIRST class (breadth
         // first) whose name is the parent's last part, then a method of
         // that name directly in its body.
-        let class_node = first_class.for_parent(parent_name, steps);
+        // `parent_name == c.name or parent_name.endswith("." + c.name)`: a
+        // class name is an identifier (no `.`) and a full name is its scope
+        // and name joined by `.`, so the only class that matches is the
+        // one with the parent's own name.
+        let class_node = first_class.named(&parent.name, steps);
         let Some(init_stmt) = class_node.and_then(|c| {
             c.body
                 .iter()
@@ -1493,7 +1480,7 @@ pub(crate) fn fields_and_composition_counted(
             let shape = annotation_shape(annotation);
             let field_full = format!("{class_full}.{field_name}");
             *steps += 1;
-            if field_full_names.contains(&field_full) {
+            if !field_full_names.insert(field_full.clone()) {
                 continue;
             }
             let mut symbol = Symbol::new(
@@ -1515,7 +1502,6 @@ pub(crate) fn fields_and_composition_counted(
             symbol
                 .metadata
                 .insert("module_prefix".to_owned(), json!(shape.module_prefix));
-            field_full_names.insert(field_full.clone());
             fields.push(symbol);
             let mut defines =
                 Relationship::new(&class_full, &field_full, RelationshipType::Defines, file);

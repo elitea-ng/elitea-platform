@@ -11,9 +11,9 @@ against a set. Pass 1 of a 32k-class file takes about 1.2 s instead of
 8.4 s in a debug build. Smaller files speed up in proportion.
 
 **What may differ.** Nothing in the output. The lookup still picks the
-first class (breadth first) whose name is the method's parent or the part
-of it after any `.`, as before. Symbols, fields and relationships are
-unchanged.
+first class (breadth first) with the parent class's name, the only name the
+old match (the parent's full name, or the part of it after any `.`) could
+hit. Symbols, fields and relationships are unchanged.
 
 **What to do.** Nothing. No configuration, API, contract or migration
 change.
