@@ -1,0 +1,394 @@
+package run_test
+
+// The section index sync before a question (#4013): a page edited in the
+// reader reaches the index on the next question, a wiki without sections
+// is backfilled once, and nothing about the sync can fail the question.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+
+	enginev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/engine/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/deepwiki/run"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/engine/enginetest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
+)
+
+const syncWiki = "acme--e2e-service--main"
+
+// syncEngine models the engine's sync_wiki_sections: it records a
+// fingerprint and the indexed text per page, answers which pages are stale,
+// and re-indexes a page whose text changed. Every other tool answers ask.
+type syncEngine struct {
+	enginev1.UnimplementedEngineServiceServer
+	mu sync.Mutex
+	// tools is what Health lists.
+	tools []string
+	// indexed: the index holds the wiki; version: its sections' version
+	// ("" when it has none).
+	indexed bool
+	version string
+	// printed and text are what the index recorded per page.
+	printed map[string]string
+	text    map[string]string
+	// calls records each call: the tool, and for the sync which step.
+	calls []string
+	// received is every page sent with its markdown.
+	received []string
+}
+
+func newSyncEngine(t *testing.T, version string, text map[string]string) (*syncEngine, string) {
+	t.Helper()
+	e := &syncEngine{
+		tools:   append([]string{"ask", run.SyncWikiSectionsTool}, run.EngineTools...),
+		indexed: true, version: version, printed: map[string]string{}, text: text,
+	}
+	return e, enginetest.Serve(t, e)
+}
+
+func (e *syncEngine) Health(context.Context, *enginev1.HealthRequest) (*enginev1.HealthResponse, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return &enginev1.HealthResponse{Status: "UP", Runner: "native", Tools: append([]string(nil), e.tools...)}, nil
+}
+
+func (e *syncEngine) Invoke(request *enginev1.InvokeRequest, stream enginev1.EngineService_InvokeServer) error {
+	var arguments map[string]any
+	_ = json.Unmarshal(request.GetArgumentsJson(), &arguments)
+	result := e.answer(request.GetTool(), arguments)
+	encoded, _ := json.Marshal(map[string]any{"result": result})
+	event, err := enginetest.Event(string(encoded))
+	if err != nil {
+		return err
+	}
+	return stream.Send(event)
+}
+
+func (e *syncEngine) answer(tool string, arguments map[string]any) map[string]any {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if tool != run.SyncWikiSectionsTool {
+		e.calls = append(e.calls, tool)
+		return map[string]any{"success": true, "answer": "From the wiki."}
+	}
+	if arguments[run.ProjectArgument] == nil {
+		e.calls = append(e.calls, "sync:unstamped")
+		return map[string]any{"success": false, "error": "no project"}
+	}
+	pages, hasPages := arguments["pages"].([]any)
+	if !hasPages {
+		e.calls = append(e.calls, "sync:probe")
+		state := "no_index"
+		if e.indexed {
+			state = "indexed"
+		}
+		return map[string]any{"success": true, "wiki_id": syncWiki, "state": state, "indexed_version": e.version}
+	}
+	version, _ := arguments["wiki_version_id"].(string)
+	if e.version != "" && e.version != version {
+		e.calls = append(e.calls, "sync:other_version")
+		return map[string]any{"success": true, "state": "other_version", "stale": []any{}, "reindexed": []any{}}
+	}
+	stale, reindexed := []any{}, []any{}
+	withText := false
+	for _, raw := range pages {
+		page, _ := raw.(map[string]any)
+		key, _ := page["page_key"].(string)
+		printed, _ := page["fingerprint"].(string)
+		markdown, given := page["markdown"].(string)
+		if !given {
+			if e.printed[key] != printed {
+				stale = append(stale, key)
+			}
+			continue
+		}
+		withText = true
+		e.received = append(e.received, key)
+		if e.text[key] != markdown {
+			e.text[key] = markdown
+			reindexed = append(reindexed, key)
+		}
+		e.printed[key] = printed
+	}
+	if withText {
+		e.calls = append(e.calls, "sync:pages")
+		if e.version == "" {
+			e.version = version
+		}
+	} else {
+		e.calls = append(e.calls, "sync:compare")
+	}
+	return map[string]any{"success": true, "state": "synced", "stale": stale, "reindexed": reindexed}
+}
+
+func (e *syncEngine) take() (calls, received []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	calls, received = e.calls, e.received
+	e.calls, e.received = nil, nil
+	return calls, received
+}
+
+// pagesStore is a bucket whose listing reports what a real one does: each
+// object's size and a modification stamp that changes on every write.
+type pagesStore struct {
+	mu      sync.Mutex
+	objects map[string]string
+	stamps  map[string]int
+	clock   int
+	listErr error
+}
+
+func newPagesStore(objects map[string]string) *pagesStore {
+	s := &pagesStore{objects: map[string]string{}, stamps: map[string]int{}}
+	for key, body := range objects {
+		_ = s.Upload(context.Background(), run.DefaultBucket, key, []byte(body))
+	}
+	return s
+}
+
+func (s *pagesStore) Upload(_ context.Context, _, name string, data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clock++
+	s.objects[name] = string(data)
+	s.stamps[name] = s.clock
+	return nil
+}
+
+func (s *pagesStore) List(_ context.Context, _, prefix string) ([]artifacts.Object, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	var out []artifacts.Object
+	for key, body := range s.objects {
+		if strings.HasPrefix(key, prefix) {
+			out = append(out, artifacts.Object{Key: key, SizeBytes: int64(len(body)),
+				ModifiedAt: fmt.Sprintf("2026-12-17T00:00:%02dZ", s.stamps[key])})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out, nil
+}
+
+func (s *pagesStore) Download(_ context.Context, bucket, key string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	body, ok := s.objects[key]
+	if !ok {
+		return nil, fmt.Errorf("artifact not found: %s/%s", bucket, key)
+	}
+	return []byte(body), nil
+}
+
+func (s *pagesStore) DeleteBatch(context.Context, string, []string) ([]string, []artifacts.Failure, error) {
+	return nil, nil, errors.New("not in this test")
+}
+
+const (
+	oldVersion = "20261201T000000Z-aaaaaaaa"
+	newVersion = "20261215T000000Z-bbbbbbbb"
+)
+
+func versionPage(version, name string) string {
+	return syncWiki + "/versions/" + version + "/wiki_pages/" + name
+}
+
+// wikiBucket holds two versions; the newest has pages a and b.
+func wikiBucket() map[string]string {
+	manifest := func(version string, names ...string) string {
+		var pages []map[string]any
+		for _, name := range names {
+			pages = append(pages, map[string]any{"key": "versions/" + version + "/wiki_pages/" + name, "title": name})
+		}
+		encoded, _ := json.Marshal(map[string]any{"version": 3, "wiki_version_id": version, "pages": pages})
+		return string(encoded)
+	}
+	return map[string]string{
+		syncWiki + "/wiki_manifest_" + oldVersion + ".json": manifest(oldVersion, "a.md"),
+		versionPage(oldVersion, "a.md"):                     "# A\n\nOld version.",
+		syncWiki + "/wiki_manifest_" + newVersion + ".json": manifest(newVersion, "a.md", "b.md"),
+		versionPage(newVersion, "a.md"):                     "# A\n\nThe registry keeps entries.",
+		versionPage(newVersion, "b.md"):                     "# B\n\nSetup.",
+	}
+}
+
+func syncRunner(t *testing.T, socket string, store artifacts.Store) *run.Runner {
+	t.Helper()
+	settings, _ := spi.SettingsFromEnv("ELITEA_DEEPWIKI_", func(key string) (string, bool) {
+		switch key {
+		case "ELITEA_DEEPWIKI_GIT_ALLOWLIST":
+			return "github.com,*.github.com", true
+		case "ELITEA_DEEPWIKI_ENGINE_SOCKET":
+			return socket, true
+		}
+		return "", false
+	})
+	runner := run.NewEngineRunner(settings)
+	runner.Artifacts = func(map[string]any) (run.ArtifactClient, error) { return store, nil }
+	return runner
+}
+
+func askOnce(t *testing.T, runner *run.Runner) []string {
+	t.Helper()
+	request := fixtureRequest("", transport)
+	request["parameters"] = map[string]any{"question": "How is the registry stored?"}
+	body, events, err := invokeWithEvents(t, runner, spi.Family{Name: "main"}, "ask", request, "")
+	if err != nil {
+		t.Fatalf("the ask failed: %v %v", body, err)
+	}
+	return events
+}
+
+func TestAnEditedPageReachesTheIndexOnTheNextQuestion(t *testing.T) {
+	engine, socket := newSyncEngine(t, newVersion, map[string]string{
+		versionPage(newVersion, "a.md"): "# A\n\nThe registry keeps entries.",
+		versionPage(newVersion, "b.md"): "# B\n\nSetup.",
+	})
+	store := newPagesStore(wikiBucket())
+	runner := syncRunner(t, socket, store)
+
+	// After a generation nothing is recorded: every page of the NEWEST
+	// version is read once, and found unchanged.
+	askOnce(t, runner)
+	calls, received := engine.take()
+	if want := []string{"sync:probe", "sync:compare", "sync:pages", "ask"}; !slices.Equal(calls, want) {
+		t.Fatalf("first question: calls %v, want %v", calls, want)
+	}
+	if want := []string{versionPage(newVersion, "a.md"), versionPage(newVersion, "b.md")}; !slices.Equal(received, want) {
+		t.Fatalf("first question read %v, want the newest version's pages %v", received, want)
+	}
+
+	// Nothing changed: no page is read.
+	askOnce(t, runner)
+	calls, received = engine.take()
+	if want := []string{"sync:probe", "sync:compare", "ask"}; !slices.Equal(calls, want) || len(received) != 0 {
+		t.Fatalf("unchanged wiki: calls %v, read %v", calls, received)
+	}
+
+	// The reader saves page a: the next question re-indexes it, and only it.
+	edited := "# A\n\nThe registry now lives in Postgres."
+	_ = store.Upload(context.Background(), run.DefaultBucket, versionPage(newVersion, "a.md"), []byte(edited))
+	events := askOnce(t, runner)
+	calls, received = engine.take()
+	if want := []string{"sync:probe", "sync:compare", "sync:pages", "ask"}; !slices.Equal(calls, want) {
+		t.Fatalf("after the edit: calls %v, want %v", calls, want)
+	}
+	if !slices.Equal(received, []string{versionPage(newVersion, "a.md")}) {
+		t.Fatalf("after the edit the sync read %v, want the edited page only", received)
+	}
+	if engine.text[versionPage(newVersion, "a.md")] != edited {
+		t.Fatal("the edited text did not reach the index")
+	}
+	if !strings.Contains(strings.Join(events, "\n"), "Re-indexed the sections of 1 edited wiki page(s)") {
+		t.Fatalf("no thinking line for the re-index: %v", events)
+	}
+}
+
+func TestAWikiWithoutSectionsIsBackfilledOnce(t *testing.T) {
+	engine, socket := newSyncEngine(t, "", map[string]string{})
+	runner := syncRunner(t, socket, newPagesStore(wikiBucket()))
+
+	askOnce(t, runner)
+	_, received := engine.take()
+	if len(received) != 2 || engine.version != newVersion {
+		t.Fatalf("backfill read %v into version %q", received, engine.version)
+	}
+	// The second run finds everything recorded and reads nothing.
+	askOnce(t, runner)
+	calls, received := engine.take()
+	if len(received) != 0 || !slices.Equal(calls, []string{"sync:probe", "sync:compare", "ask"}) {
+		t.Fatalf("a second backfill did work: calls %v, read %v", calls, received)
+	}
+}
+
+func TestTheSyncNeverFailsTheQuestion(t *testing.T) {
+	t.Run("the listing fails", func(t *testing.T) {
+		engine, socket := newSyncEngine(t, newVersion, map[string]string{})
+		store := newPagesStore(wikiBucket())
+		store.listErr = errors.New("bucket unavailable")
+		askOnce(t, syncRunner(t, socket, store))
+		if calls, _ := engine.take(); !slices.Equal(calls, []string{"sync:probe", "ask"}) {
+			t.Fatalf("calls %v", calls)
+		}
+	})
+	t.Run("the index does not hold the wiki", func(t *testing.T) {
+		engine, socket := newSyncEngine(t, "", map[string]string{})
+		engine.indexed = false
+		askOnce(t, syncRunner(t, socket, newPagesStore(wikiBucket())))
+		if calls, _ := engine.take(); !slices.Equal(calls, []string{"sync:probe", "ask"}) {
+			t.Fatalf("calls %v", calls)
+		}
+	})
+	t.Run("the index holds another version", func(t *testing.T) {
+		engine, socket := newSyncEngine(t, "20261216T000000Z-cccccccc", map[string]string{})
+		askOnce(t, syncRunner(t, socket, newPagesStore(wikiBucket())))
+		if calls, received := engine.take(); !slices.Equal(calls, []string{"sync:probe", "ask"}) || len(received) != 0 {
+			t.Fatalf("calls %v, read %v", calls, received)
+		}
+	})
+	t.Run("an engine that does not list the tool is not asked", func(t *testing.T) {
+		engine, socket := newSyncEngine(t, newVersion, map[string]string{})
+		engine.tools = []string{"ask"}
+		askOnce(t, syncRunner(t, socket, newPagesStore(wikiBucket())))
+		if calls, _ := engine.take(); !slices.Equal(calls, []string{"ask"}) {
+			t.Fatalf("calls %v", calls)
+		}
+	})
+}
+
+func TestTheSyncIsNotAToolkitTool(t *testing.T) {
+	if !slices.Contains(run.SidecarTools, run.SyncWikiSectionsTool) {
+		t.Error("the engine's sync is not on the sidecar's list")
+	}
+	if slices.Contains(run.EngineTools, run.SyncWikiSectionsTool) {
+		t.Error("sync_wiki_sections is invocable as a tool; it is an internal step of a question")
+	}
+}
+
+func TestTheNewestVersionsPagesAreItsManifestsWithFingerprints(t *testing.T) {
+	store := newPagesStore(wikiBucket())
+	listed, _ := store.List(context.Background(), run.DefaultBucket, syncWiki+"/")
+	version, pages, err := run.NewestVersionPages(context.Background(), syncWiki, listed,
+		func(ctx context.Context, key string) ([]byte, error) {
+			return store.Download(ctx, run.DefaultBucket, key)
+		})
+	if err != nil || version != newVersion {
+		t.Fatalf("version %q: %v", version, err)
+	}
+	var keys []string
+	for _, page := range pages {
+		keys = append(keys, page.Key)
+		if page.Fingerprint == "" || page.Size == 0 {
+			t.Errorf("%s has no fingerprint", page.Key)
+		}
+	}
+	if want := []string{versionPage(newVersion, "a.md"), versionPage(newVersion, "b.md")}; !slices.Equal(keys, want) {
+		t.Fatalf("pages %v, want %v", keys, want)
+	}
+	// A rewrite changes the fingerprint.
+	before := pages[0].Fingerprint
+	_ = store.Upload(context.Background(), run.DefaultBucket, versionPage(newVersion, "a.md"), []byte("# A\n\nEdited."))
+	listed, _ = store.List(context.Background(), run.DefaultBucket, syncWiki+"/")
+	_, pages, _ = run.NewestVersionPages(context.Background(), syncWiki, listed,
+		func(ctx context.Context, key string) ([]byte, error) {
+			return store.Download(ctx, run.DefaultBucket, key)
+		})
+	if pages[0].Fingerprint == before {
+		t.Fatal("an edited page kept its fingerprint")
+	}
+	// A folder with no manifest has no version.
+	if version, pages, err := run.NewestVersionPages(context.Background(), syncWiki, nil, nil); version != "" || pages != nil || err != nil {
+		t.Fatalf("empty folder: %q %v %v", version, pages, err)
+	}
+}

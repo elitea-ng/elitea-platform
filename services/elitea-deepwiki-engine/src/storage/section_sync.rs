@@ -1,0 +1,486 @@
+//! Keeping the wiki section index in step with the pages in the bucket
+//! (migration 0012, issue #4013).
+//!
+//! A generation indexes the sections of the pages it publishes
+//! ([`crate::storage::sections`]). After that a page can change without a
+//! generation (a reader edits it), and a wiki generated before the section
+//! index has pages and no sections. The pages are in the platform's artifact
+//! bucket, which only the host can read, so the host drives this: on a
+//! question about a wiki it sends the newest version's pages with a
+//! fingerprint each, and [`sync_pages`]
+//!
+//! * names the pages whose fingerprint is not the one recorded (the host
+//!   reads those and calls again with their markdown);
+//! * re-indexes a page whose markdown it is given: the page's sections are
+//!   split again ([`crate::wiki::sections::split_page`]) and, when they
+//!   differ from the stored ones, replace them, and the page's old section
+//!   vectors are dropped; an unchanged page only has its fingerprint
+//!   recorded.
+//!
+//! All of it runs in ONE transaction under the wiki's publish lock (the lock
+//! a publish and a deletion take, [`PUBLISH_WIKI_LOCK`]), so a reader sees a
+//! page's old sections or its new ones and never a mix, and a publish that
+//! replaces the wiki meanwhile is never undone. The wait for the lock is
+//! short ([`SYNC_LOCK_WAIT`]): the caller is a question, which goes on with
+//! the index as it is ([`StorageError::Busy`]).
+//!
+//! The sections a sync writes have no vector: it makes no model call, so
+//! they are found by the lexical branch of the search until the next
+//! generation embeds them. The old vectors are deleted BEFORE the
+//! transaction commits; when that fails nothing is committed and the next
+//! question tries again.
+//!
+//! Only the version the index holds is synced: when the index has sections
+//! of another version than the one the host read (a generation published
+//! one the bucket does not hold yet), nothing is done. A wiki with no
+//! sections takes the host's version (the backfill), and a wiki the index
+//! does not hold at all (never generated, or deleted) is left alone.
+
+use crate::storage::build::{PUBLISH_WIKI_LOCK, apply_settings, publish_wiki_lock_object};
+use crate::storage::delete::is_wait_timeout;
+use crate::storage::dense::DenseIndex;
+use crate::storage::sections::{SectionRecord, storable};
+use crate::storage::{Result, StorageError, WikiKey};
+use crate::wiki::sections::{WikiSection, split_page};
+use serde_json::Value;
+use sqlx::Connection;
+use sqlx::postgres::{PgConnection, PgPool};
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+/// How long a sync waits for a publish or a deletion of the same wiki.
+pub const SYNC_LOCK_WAIT: Duration = Duration::from_secs(2);
+
+/// The pages one sync takes, at most.
+pub const MAX_PAGES: usize = 2_000;
+
+/// One page as the host sees it in the bucket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageState {
+    /// The page's object key, as the manifest lists it.
+    pub page_key: String,
+    /// What the bucket says of the object (its modification time and size):
+    /// changes when the page is rewritten.
+    pub fingerprint: String,
+    /// The page's markdown, when the host read it.
+    pub markdown: Option<String>,
+}
+
+/// What the index holds of the wiki, as a sync found it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncState {
+    /// The pages were compared (and those with markdown synced).
+    Synced,
+    /// The index does not hold the wiki: nothing to sync into.
+    NoIndex,
+    /// The index holds sections of another version than the host's.
+    OtherVersion,
+}
+
+impl SyncState {
+    /// The word the tool result carries.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Synced => "synced",
+            Self::NoIndex => "no_index",
+            Self::OtherVersion => "other_version",
+        }
+    }
+}
+
+/// What [`sync_pages`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncOutcome {
+    pub state: SyncState,
+    /// The version the index's sections are of ("" when it has none).
+    pub indexed_version: String,
+    /// Pages whose fingerprint changed and whose markdown was not given:
+    /// the caller reads them and calls again.
+    pub stale: Vec<String>,
+    /// Pages whose sections were replaced.
+    pub reindexed: Vec<String>,
+    /// Pages given with markdown whose sections were already that text.
+    pub unchanged: u64,
+    /// Section rows written and removed.
+    pub sections_written: u64,
+    pub sections_removed: u64,
+    /// Section ids whose vectors were dropped from elitea-vector (a section
+    /// that had none counts too: the delete is by id).
+    pub vectors_dropped: u64,
+}
+
+impl SyncOutcome {
+    fn nothing(state: SyncState, indexed_version: String) -> Self {
+        Self {
+            state,
+            indexed_version,
+            stale: Vec::new(),
+            reindexed: Vec::new(),
+            unchanged: 0,
+            sections_written: 0,
+            sections_removed: 0,
+            vectors_dropped: 0,
+        }
+    }
+}
+
+/// Where the old vectors of a re-indexed page go.
+#[derive(Debug, Clone, Copy)]
+pub enum Vectors<'a> {
+    /// elitea-vector, with the invocation's bearer.
+    Store(&'a DenseIndex),
+    /// No dense store is configured: there are no vectors to drop.
+    Off,
+    /// A store is configured and cannot be used (no bearer): a page is not
+    /// re-indexed, since its old vectors would stay.
+    Missing(&'a str),
+}
+
+/// What the index holds of a wiki, read without the lock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    /// The index holds the wiki (its `wikis` row).
+    pub indexed: bool,
+    /// The version of its sections; `None` when it has none.
+    pub version: Option<String>,
+}
+
+/// What the index holds of `key`: the host's first step, before it lists
+/// the wiki's pages.
+///
+/// # Errors
+///
+/// [`StorageError::Database`].
+pub async fn probe(pool: &PgPool, key: &WikiKey) -> Result<Probe> {
+    let indexed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM wikis WHERE project_id = $1 AND wiki_id = $2)",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .fetch_one(pool)
+    .await?;
+    let version = sqlx::query_scalar(
+        "SELECT wiki_version_id FROM wiki_sections WHERE project_id = $1 AND wiki_id = $2 LIMIT 1",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .fetch_optional(pool)
+    .await?;
+    Ok(Probe { indexed, version })
+}
+
+/// Sync the section index of `key` with `pages` of `version`. See the
+/// module comment.
+///
+/// # Errors
+///
+/// [`StorageError::Busy`] when a publish or deletion of the wiki held it
+/// past [`SYNC_LOCK_WAIT`]; [`StorageError::Vector`] when the old vectors
+/// could not be dropped (nothing was committed);
+/// [`StorageError::Database`].
+pub async fn sync_pages(
+    pool: &PgPool,
+    key: &WikiKey,
+    version: &str,
+    pages: &[PageState],
+    vectors: Vectors<'_>,
+) -> Result<SyncOutcome> {
+    let mut connection = pool.acquire().await?;
+    let mut tx = connection.begin().await?;
+    let wait = SYNC_LOCK_WAIT;
+    apply_settings(
+        &mut tx,
+        &[
+            ("lock_timeout", format!("{}ms", wait.as_millis())),
+            (
+                "statement_timeout",
+                format!("{}ms", (wait + Duration::from_secs(1)).as_millis()),
+            ),
+        ],
+    )
+    .await?;
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))")
+        .bind(PUBLISH_WIKI_LOCK)
+        .bind(publish_wiki_lock_object(key))
+        .execute(&mut *tx)
+        .await
+    {
+        if is_wait_timeout(&error) {
+            return Err(StorageError::Busy(format!(
+                "wiki {} is being published or deleted; its section index is synced on a later question",
+                key.wiki_id()
+            )));
+        }
+        return Err(error.into());
+    }
+    // The statements past the lock: a page's rows, bounded by the page.
+    apply_settings(
+        &mut tx,
+        &[
+            ("lock_timeout", "5000ms".to_owned()),
+            ("statement_timeout", "60000ms".to_owned()),
+        ],
+    )
+    .await?;
+    let outcome = sync_locked(&mut tx, key, version, pages, vectors).await?;
+    tx.commit().await?;
+    Ok(outcome)
+}
+
+async fn sync_locked(
+    tx: &mut PgConnection,
+    key: &WikiKey,
+    version: &str,
+    pages: &[PageState],
+    vectors: Vectors<'_>,
+) -> Result<SyncOutcome> {
+    let indexed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM wikis WHERE project_id = $1 AND wiki_id = $2)",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    if !indexed {
+        return Ok(SyncOutcome::nothing(SyncState::NoIndex, String::new()));
+    }
+    let held: Option<String> = sqlx::query_scalar(
+        "SELECT wiki_version_id FROM wiki_sections WHERE project_id = $1 AND wiki_id = $2 LIMIT 1",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let version = storable(version);
+    if let Some(held) = &held
+        && *held != version
+    {
+        return Ok(SyncOutcome::nothing(SyncState::OtherVersion, held.clone()));
+    }
+    let recorded: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT page_key, fingerprint FROM wiki_section_pages \
+         WHERE project_id = $1 AND wiki_id = $2 AND wiki_version_id = $3",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(&version)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+
+    let mut outcome = SyncOutcome::nothing(SyncState::Synced, version.clone());
+    let mut drop_ids: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for page in pages {
+        if !seen.insert(page.page_key.as_str()) {
+            continue;
+        }
+        let fingerprint = storable(&page.fingerprint);
+        let Some(markdown) = &page.markdown else {
+            if recorded.get(&page.page_key) != Some(&fingerprint) {
+                outcome.stale.push(page.page_key.clone());
+            }
+            continue;
+        };
+        let fresh = split_page(&page.page_key, markdown);
+        let stored = page_sections(tx, key, &page.page_key).await?;
+        if same_sections(&stored, &fresh, &version) {
+            outcome.unchanged += 1;
+        } else {
+            if !stored.is_empty() {
+                if let Vectors::Missing(why) = vectors {
+                    return Err(StorageError::Vector(format!(
+                        "the section vectors of {} cannot be dropped: {why}",
+                        page.page_key
+                    )));
+                }
+                drop_ids.extend(stored.iter().map(|s| s.section_id.clone()));
+            }
+            outcome.sections_removed += delete_page(tx, key, &page.page_key).await?;
+            outcome.sections_written += insert_page(tx, key, &version, &fresh).await?;
+            outcome.reindexed.push(page.page_key.clone());
+        }
+        record(tx, key, &version, &page.page_key, &fingerprint).await?;
+    }
+    if let Vectors::Store(store) = vectors
+        && !drop_ids.is_empty()
+    {
+        store
+            .delete_sections(key, &drop_ids)
+            .await
+            .map_err(|error| StorageError::Vector(error.to_string()))?;
+        outcome.vectors_dropped = u64::try_from(drop_ids.len()).unwrap_or(u64::MAX);
+    }
+    Ok(outcome)
+}
+
+/// Whether the stored sections of a page are `fresh`, as a sync would write
+/// them.
+fn same_sections(stored: &[SectionRecord], fresh: &[WikiSection], version: &str) -> bool {
+    stored.len() == fresh.len()
+        && stored.iter().zip(fresh).all(|(old, new)| {
+            old.section_id == storable(&new.id())
+                && old.wiki_version_id == version
+                && old.page_title == storable(&new.page_title)
+                && old.ordinal == new.ordinal
+                && old.slug == storable(&new.slug)
+                && old.heading == storable(&new.heading)
+                && old.heading_path
+                    == new
+                        .heading_path
+                        .iter()
+                        .map(|h| storable(h))
+                        .collect::<Vec<_>>()
+                && old.level == new.level
+                && old.markdown == storable(&new.markdown)
+        })
+}
+
+async fn page_sections(
+    tx: &mut PgConnection,
+    key: &WikiKey,
+    page_key: &str,
+) -> Result<Vec<SectionRecord>> {
+    let rows = sqlx::query(
+        "SELECT section_id, wiki_version_id, page_key, page_title, ordinal, slug, heading, \
+             heading_path, level, markdown FROM wiki_sections \
+         WHERE project_id = $1 AND wiki_id = $2 AND page_key = $3 ORDER BY ordinal",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(page_key)
+    .fetch_all(&mut *tx)
+    .await?;
+    rows.iter().map(SectionRecord::from_row).collect()
+}
+
+async fn delete_page(tx: &mut PgConnection, key: &WikiKey, page_key: &str) -> Result<u64> {
+    Ok(sqlx::query(
+        "DELETE FROM wiki_sections WHERE project_id = $1 AND wiki_id = $2 AND page_key = $3",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(page_key)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected())
+}
+
+/// The live rows of one page's sections, in one statement (as
+/// [`crate::storage::sections`] stages a build's).
+async fn insert_page(
+    tx: &mut PgConnection,
+    key: &WikiKey,
+    version: &str,
+    sections: &[WikiSection],
+) -> Result<u64> {
+    if sections.is_empty() {
+        return Ok(0);
+    }
+    let text = |pick: fn(&WikiSection) -> &str| -> Vec<String> {
+        sections.iter().map(|s| storable(pick(s))).collect()
+    };
+    let ids: Vec<String> = sections.iter().map(|s| storable(&s.id())).collect();
+    let paths: Vec<String> = sections
+        .iter()
+        .map(|s| {
+            let path: Vec<String> = s.heading_path.iter().map(|h| storable(h)).collect();
+            Value::from(path).to_string()
+        })
+        .collect();
+    let ordinals: Vec<i32> = sections.iter().map(|s| s.ordinal).collect();
+    let levels: Vec<i16> = sections.iter().map(|s| s.level).collect();
+    Ok(sqlx::query(
+        "INSERT INTO wiki_sections (project_id, wiki_id, section_id, wiki_version_id, page_key, \
+             page_title, ordinal, slug, heading, heading_path, level, markdown) \
+         SELECT $1, $2, u.section_id, $3, u.page_key, u.page_title, u.ordinal, u.slug, \
+             u.heading, ARRAY(SELECT jsonb_array_elements_text(u.path::jsonb)), u.level, \
+             u.markdown \
+         FROM UNNEST($4::text[], $5::text[], $6::text[], $7::int[], $8::text[], $9::text[], \
+             $10::text[], $11::smallint[], $12::text[]) \
+             AS u(section_id, page_key, page_title, ordinal, slug, heading, path, level, markdown)",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(version)
+    .bind(&ids)
+    .bind(text(|s| &s.page_key))
+    .bind(text(|s| &s.page_title))
+    .bind(&ordinals)
+    .bind(text(|s| &s.slug))
+    .bind(text(|s| &s.heading))
+    .bind(&paths)
+    .bind(&levels)
+    .bind(text(|s| &s.markdown))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected())
+}
+
+async fn record(
+    tx: &mut PgConnection,
+    key: &WikiKey,
+    version: &str,
+    page_key: &str,
+    fingerprint: &str,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO wiki_section_pages (project_id, wiki_id, page_key, wiki_version_id, fingerprint) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (project_id, wiki_id, page_key) DO UPDATE \
+         SET wiki_version_id = EXCLUDED.wiki_version_id, fingerprint = EXCLUDED.fingerprint, \
+             synced_at = now()",
+    )
+    .bind(key.project_id())
+    .bind(key.wiki_id())
+    .bind(storable(page_key))
+    .bind(version)
+    .bind(fingerprint)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record_of(section: &WikiSection, version: &str) -> SectionRecord {
+        SectionRecord {
+            section_id: section.id(),
+            wiki_version_id: version.to_owned(),
+            page_key: section.page_key.clone(),
+            page_title: section.page_title.clone(),
+            ordinal: section.ordinal,
+            slug: section.slug.clone(),
+            heading: section.heading.clone(),
+            heading_path: section.heading_path.clone(),
+            level: section.level,
+            markdown: section.markdown.clone(),
+        }
+    }
+
+    #[test]
+    fn a_page_is_unchanged_only_when_every_section_is() {
+        let page = "# Registry\n\nKeeps entries.\n\n## Usage\n\nCall it.\n";
+        let fresh = split_page("w/versions/v1/wiki_pages/registry.md", page);
+        let stored: Vec<SectionRecord> = fresh.iter().map(|s| record_of(s, "v1")).collect();
+        assert!(same_sections(&stored, &fresh, "v1"));
+        // Another version, an edited body, a section fewer: changed.
+        assert!(!same_sections(&stored, &fresh, "v2"));
+        let edited = split_page(
+            "w/versions/v1/wiki_pages/registry.md",
+            "# Registry\n\nKeeps entries.\n\n## Usage\n\nCall it twice.\n",
+        );
+        assert!(!same_sections(&stored, &edited, "v1"));
+        assert!(!same_sections(&stored[..1], &fresh, "v1"));
+        // A NUL the store drops is not a change.
+        let with_nul = split_page(
+            "w/versions/v1/wiki_pages/registry.md",
+            "# Registry\n\nKeeps entries.\0\n\n## Usage\n\nCall it.\n",
+        );
+        assert!(same_sections(&stored, &with_nul, "v1"));
+    }
+}

@@ -225,11 +225,15 @@ jobs:
       # order-off run is their normal build: linted alone, without
       # dev-dependencies, and the resolved features checked, since a feature
       # one of them turned back on would otherwise pass unnoticed.
-      - name: Engine core and code parsers — normal build without preserve_order
+      # llm-wire is checked the same way: the agent worker links it without
+      # `preserve_order` (its canonical hashes depend on that), and its tests
+      # turn the feature on as a dev-dependency only, to prove a normalised
+      # tool schema serialises the same in both builds (#4013).
+      - name: Engine core, code parsers and llm-wire — normal build without preserve_order
         working-directory: libs/rust
         run: |
-          cargo clippy --locked -p elitea-engine-core -p elitea-code-parsers --lib -- -D warnings
-          features=$(cargo tree --locked -p elitea-engine-core -p elitea-code-parsers \
+          cargo clippy --locked -p elitea-engine-core -p elitea-code-parsers -p elitea-llm-wire --lib -- -D warnings
+          features=$(cargo tree --locked -p elitea-engine-core -p elitea-code-parsers -p elitea-llm-wire \
             -e normal,features -i serde_json --prefix none)
           echo "$features"
           if ! grep -q '^serde_json feature "std"' <<<"$features"; then
@@ -237,7 +241,7 @@ jobs:
             exit 1
           fi
           if grep -E '^serde_json feature "(preserve_order|float_roundtrip|arbitrary_precision)"' <<<"$features"; then
-            echo "a normal dependency of engine-core or code-parsers turns on a serde_json feature the desktop host must not link" >&2
+            echo "a normal dependency of engine-core, code-parsers or llm-wire turns on a serde_json feature the desktop host or the agent worker must not link" >&2
             exit 1
           fi
 

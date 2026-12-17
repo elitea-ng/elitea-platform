@@ -1,4 +1,5 @@
-//! The index-deletion tools (ADR-0031 phase D0, issue #1243).
+//! The index-deletion tools (ADR-0031 phase D0, issue #1243), and the
+//! section index sync (issue #4013).
 //!
 //! * `delete_wiki_index` deletes one wiki's index: arguments `wiki_id` and
 //!   the host's reserved [`crate::storage::PROJECT_ARG`].
@@ -18,19 +19,42 @@
 //! are idempotent). `delete_project_wikis` deletes rows only: a project's
 //! vectors are dropped by elitea-main's project deletion (elitea-vector
 //! `DropProject`).
+//!
+//! `sync_wiki_sections` keeps a wiki's section index in step with the pages
+//! the host reads from the bucket ([`crate::storage::section_sync`]). The
+//! wiki is named as `ask` names it (`repo_config`,
+//! `repo_identifier_override`; [`crate::ask::parse_wiki`]), never by an id
+//! the caller picks. Without `pages` it only says what the index holds of
+//! the wiki (its id, whether it is indexed, the version of its sections),
+//! so the host knows which folder to list; with `pages` (`page_key`,
+//! `fingerprint` and, for a page the engine asked for, `markdown`) and
+//! `wiki_version_id` it syncs them. `llm_settings` carry the bearer that
+//! drops a re-indexed page's old vectors. It makes no model call.
 
 use crate::errors::{EngineError, ErrorType};
 use crate::runner::StopSignal;
 use crate::storage::build::PublishSettings;
 use crate::storage::delete::{self, ProjectLimits, WikiDeletion};
 use crate::storage::dense::DenseAccess;
+use crate::storage::section_sync::{self, MAX_PAGES, PageState, Vectors};
 use crate::storage::{ProjectScope, StorageError, WikiKey};
 use serde_json::{Map, Value, json};
 use sqlx::postgres::PgPool;
 use std::time::Duration;
 
 /// The tools [`run`] serves.
-pub const MAINTENANCE_TOOLS: [&str; 2] = ["delete_wiki_index", "delete_project_wikis"];
+pub const MAINTENANCE_TOOLS: [&str; 3] = [
+    "delete_wiki_index",
+    "delete_project_wikis",
+    SYNC_WIKI_SECTIONS,
+];
+
+/// The section index sync (issue #4013).
+pub const SYNC_WIKI_SECTIONS: &str = "sync_wiki_sections";
+
+/// The longest page key and fingerprint a sync takes.
+const MAX_KEY_CHARS: usize = 1_024;
+const MAX_FINGERPRINT_CHARS: usize = 256;
 
 fn storage_failure(action: &str, error: &StorageError) -> EngineError {
     tracing::error!(%error, "{action} failed");
@@ -40,6 +64,10 @@ fn storage_failure(action: &str, error: &StorageError) -> EngineError {
         // not the words (the host's spi.ClassifyBusy).
         return EngineError::new(ErrorType::Runtime, format!("{action} failed: {message}"))
             .with_code(crate::errors::codes::BUSY);
+    }
+    if let StorageError::Vector(message) = error {
+        // elitea-vector's refusal: no statement in it.
+        return EngineError::new(ErrorType::Runtime, format!("{action} failed: {message}"));
     }
     if let StorageError::Delete(message) = error {
         // Ours, and it quotes no statement: the caller needs to read it (a
@@ -102,13 +130,9 @@ async fn run_tool(
 ) -> Result<Value, EngineError> {
     let project = ProjectScope::from_arguments(arguments)?;
     match tool {
+        SYNC_WIKI_SECTIONS => sync_sections(arguments, project, pool, dense).await,
         "delete_wiki_index" => {
-            let wiki_id = arguments
-                .get("wiki_id")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|id| !id.is_empty())
-                .ok_or_else(|| EngineError::new(ErrorType::Value, "wiki_id is required"))?;
+            let wiki_id = required_wiki_id(arguments)?;
             let key = WikiKey::new(project, wiki_id.to_owned());
             // Refused before anything is deleted: the vectors would stay.
             let dense = dense.required().map_err(|why| {
@@ -187,4 +211,112 @@ async fn run_tool(
             format!("Unknown tool: {other}"),
         )),
     }
+}
+
+fn required_wiki_id(arguments: &Map<String, Value>) -> Result<&str, EngineError> {
+    arguments
+        .get("wiki_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| EngineError::new(ErrorType::Value, "wiki_id is required"))
+}
+
+/// The pages of a sync request, refused when one is not a markdown page of
+/// the wiki (`{wiki_id}/….md`): the host names the wiki's pages only.
+fn pages_of(arguments: &Map<String, Value>, wiki_id: &str) -> Result<Vec<PageState>, EngineError> {
+    let refused = |why: String| EngineError::new(ErrorType::Value, why);
+    let pages = arguments
+        .get("pages")
+        .and_then(Value::as_array)
+        .ok_or_else(|| refused("pages is required (a list)".to_owned()))?;
+    if pages.len() > MAX_PAGES {
+        return Err(refused(format!(
+            "a sync takes at most {MAX_PAGES} pages, not {}",
+            pages.len()
+        )));
+    }
+    let prefix = format!("{wiki_id}/");
+    pages
+        .iter()
+        .map(|page| {
+            let field = |name: &str| page.get(name).and_then(Value::as_str);
+            let page_key = field("page_key").unwrap_or_default();
+            if !page_key.starts_with(&prefix)
+                || std::path::Path::new(page_key)
+                    .extension()
+                    .is_none_or(|extension| extension != "md")
+                || page_key.chars().count() > MAX_KEY_CHARS
+            {
+                return Err(refused(format!(
+                    "{page_key:?} is not a page of wiki {wiki_id}"
+                )));
+            }
+            let fingerprint = field("fingerprint").unwrap_or_default();
+            if fingerprint.is_empty() || fingerprint.chars().count() > MAX_FINGERPRINT_CHARS {
+                return Err(refused(format!(
+                    "page {page_key} has no usable fingerprint"
+                )));
+            }
+            Ok(PageState {
+                page_key: page_key.to_owned(),
+                fingerprint: fingerprint.to_owned(),
+                markdown: field("markdown").map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+async fn sync_sections(
+    arguments: &Map<String, Value>,
+    project: ProjectScope,
+    pool: &PgPool,
+    dense: DenseAccess,
+) -> Result<Value, EngineError> {
+    // No repository: no wiki, nothing to sync (the question itself reports
+    // the missing repository).
+    let Ok((wiki_id, _)) = crate::ask::parse_wiki(arguments) else {
+        return Ok(json!({"success": true, "state": "no_wiki", "stale": [], "reindexed": []}));
+    };
+    let wiki_id = wiki_id.as_str();
+    let key = WikiKey::new(project, wiki_id.to_owned());
+    if !arguments.contains_key("pages") {
+        let probe = section_sync::probe(pool, &key)
+            .await
+            .map_err(|e| storage_failure("Reading the wiki's section index", &e))?;
+        return Ok(json!({
+            "success": true,
+            "wiki_id": wiki_id,
+            "state": if probe.indexed { "indexed" } else { "no_index" },
+            "indexed_version": probe.version,
+            "stale": [],
+            "reindexed": [],
+        }));
+    }
+    let version = arguments
+        .get("wiki_version_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    let pages = pages_of(arguments, wiki_id)?;
+    let vectors = match &dense {
+        DenseAccess::Ready(index) => Vectors::Store(index),
+        DenseAccess::Off => Vectors::Off,
+        DenseAccess::Missing(why) => Vectors::Missing(why),
+    };
+    let synced = section_sync::sync_pages(pool, &key, version, &pages, vectors)
+        .await
+        .map_err(|e| storage_failure("Syncing the wiki's section index", &e))?;
+    Ok(json!({
+        "success": true,
+        "wiki_id": wiki_id,
+        "state": synced.state.as_str(),
+        "indexed_version": synced.indexed_version,
+        "stale": synced.stale,
+        "reindexed": synced.reindexed,
+        "unchanged": synced.unchanged,
+        "sections_written": synced.sections_written,
+        "sections_removed": synced.sections_removed,
+        "vectors_dropped": synced.vectors_dropped,
+    }))
 }

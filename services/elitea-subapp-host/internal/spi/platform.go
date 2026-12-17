@@ -75,6 +75,9 @@ var (
 type WikiDeletion struct {
 	WikiID                               string
 	Nodes, Edges, Embeddings, Statistics int64
+	// Sections are the wiki page sections of the index (#3991); 0 from an
+	// engine that predates them.
+	Sections int64
 }
 
 // ProjectDeletion is what DeleteProject removed.
@@ -398,7 +401,7 @@ func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.D
 	for _, wiki := range result.Wikis {
 		response.Wikis = append(response.Wikis, &subappv1.WikiDeletion{
 			WikiId: wiki.WikiID, Nodes: wiki.Nodes, Edges: wiki.Edges,
-			Embeddings: wiki.Embeddings, Statistics: wiki.Statistics,
+			Embeddings: wiki.Embeddings, Statistics: wiki.Statistics, Sections: wiki.Sections,
 		})
 	}
 	return response, nil

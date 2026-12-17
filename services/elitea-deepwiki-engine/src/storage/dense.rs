@@ -677,6 +677,24 @@ impl DenseIndex {
             .await
     }
 
+    /// Delete the points of these wiki sections (by section id), in every
+    /// generation of the wiki: a page re-indexed without a generation
+    /// (#4013) drops its old vectors this way.
+    ///
+    /// # Errors
+    ///
+    /// The store's failure.
+    pub async fn delete_sections(&self, key: &WikiKey, ids: &[String]) -> Result<(), DenseError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let documents = ids
+            .iter()
+            .map(|id| PointKind::WikiSection.key(id))
+            .collect();
+        self.delete(key, DeleteSelector::Documents(documents)).await
+    }
+
     /// Delete every point of the wiki.
     ///
     /// # Errors
