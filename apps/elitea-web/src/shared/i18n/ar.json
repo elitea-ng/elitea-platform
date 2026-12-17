@@ -2681,6 +2681,8 @@
   "widgets.contextBudget.providerOutput": "المُخرَج المستخدم",
   "widgets.contextBudget.providerHelp": "المُدخَل والمُخرَج لآخر استدعاء للنموذج كما أبلغ عنهما المزوّد، بما في ذلك المُدخَل المخزَّن مؤقتًا والاستدلال. يُستثنى هامش الأمان من النافذة المتاحة. يُقدَّر الطلب التالي منفصلًا للضغط التلقائي.",
   "widgets.contextBudget.title": "ميزانية السياق",
+  "widgets.contextBudget.showDetails": "إظهار تفاصيل السياق",
+  "widgets.contextBudget.hideDetails": "إخفاء تفاصيل السياق",
   "widgets.contextBudget.tokens": "الرموز: {{tokens}}",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "تأكيد",

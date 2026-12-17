@@ -2681,6 +2681,8 @@
   "widgets.contextBudget.providerOutput": "Использовано на выход",
   "widgets.contextBudget.providerHelp": "Ввод и вывод последнего вызова модели по данным провайдера, включая кэшированный ввод и рассуждения. Запас прочности исключён из доступного окна. Следующий запрос оценивается отдельно для автоматического уплотнения.",
   "widgets.contextBudget.title": "Бюджет контекста",
+  "widgets.contextBudget.showDetails": "Показать сведения о контексте",
+  "widgets.contextBudget.hideDetails": "Скрыть сведения о контексте",
   "widgets.contextBudget.tokens": "Токенов: {{tokens}}",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Подтвердить",

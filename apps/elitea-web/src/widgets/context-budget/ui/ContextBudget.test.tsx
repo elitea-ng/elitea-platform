@@ -49,7 +49,46 @@ describe('ContextBudget', () => {
     const { findByTestId } = renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
 
     expect((await findByTestId('context-budget-tokens')).textContent).toContain('tokens');
+    await userEvent.setup().click(await findByTestId('context-budget-toggle'));
     expect((await findByTestId('context-budget-stat-summaries')).textContent).toBe('Summaries:2');
+  });
+
+  /*
+   * #3939: the card was always the full breakdown and took most of the rail.
+   * It starts compact (header, token line, bar) and opens on request; the
+   * reader's choice is remembered across conversations and reloads.
+   */
+  it('starts compact and shows its breakdown only on request', async () => {
+    server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)));
+    const user = userEvent.setup();
+    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+
+    const toggle = await screen.findByTestId('context-budget-toggle');
+    expect(screen.getByTestId('context-budget-tokens')).toBeInTheDocument();
+    expect(screen.getByTestId('context-budget-progress')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAccessibleName('Show context details');
+    expect(screen.queryByTestId('context-budget-details')).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAccessibleName('Hide context details');
+    expect(screen.getByTestId('context-budget-stat-summaries')).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(screen.queryByTestId('context-budget-details')).not.toBeInTheDocument();
+  });
+
+  it('remembers an opened breakdown for the next conversation it shows', async () => {
+    server.use(http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/7/*`, () => HttpResponse.json(STATUS_BODY)));
+    const user = userEvent.setup();
+    const first = renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+    await user.click(await screen.findByTestId('context-budget-toggle'));
+    first.unmount();
+
+    renderWithTheme(wrap(<ContextBudget conversationId="43" projectId="7" />));
+    expect(await screen.findByTestId('context-budget-details')).toBeInTheDocument();
+    expect(screen.getByTestId('context-budget-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it.each([
@@ -190,6 +229,7 @@ describe('ContextBudget — editing the budget', () => {
     const user = userEvent.setup();
     renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
 
+    await user.click(await screen.findByTestId('context-budget-toggle'));
     expect((await screen.findByTestId('context-budget-stat-mode')).textContent).toContain('Balanced');
     await waitFor(() => expect(statusRequests).toHaveLength(1));
 

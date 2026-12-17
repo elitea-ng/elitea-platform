@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSkippedCapabilities, skippedCapabilitiesOf } from './skippedCapabilities';
+import { parseSkippedCapabilities, skippedCapabilitiesOf, withoutUncalledTools } from './skippedCapabilities';
 import { applyChatStreamFrame } from './chatStreamReducer';
 import type { ChatStreamFrame } from './chatStreamFrame';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
@@ -47,5 +47,31 @@ describe('skipped capabilities', () => {
     const start = { ...identity, type: 'agent_start', response_metadata: { skipped_capabilities: wire([toolkit], 2) } } as ChatStreamFrame;
     const history = applyChatStreamFrame([base], start, {});
     expect(skippedCapabilitiesOf(history[0]!).more).toBe(2);
+  });
+});
+
+describe('withoutUncalledTools (#3931)', () => {
+  const skipped = parseSkippedCapabilities({
+    items: [
+      { kind: 'tool', name: 'any-bucket.index_data', type: 'artifact', reason_code: 'unsupported_tool_selection', reason: 'not a chat tool' },
+      { kind: 'tool', name: 'my.kit.create_file', type: 'github', reason_code: 'unsupported_tool_selection', reason: 'not ported' },
+      { kind: 'internal_tool', name: 'swarm', reason_code: 'internal_tool_unsupported', reason: 'not here' },
+    ],
+    more: 2,
+  });
+
+  it('keeps a left-out tool only when an action called it by name or original name', () => {
+    const kept = withoutUncalledTools(skipped, [{ name: 'renamed', original_name: 'create_file' }]);
+    expect(kept.items.map((item) => item.name)).toEqual(['my.kit.create_file', 'swarm']);
+    expect(kept.more).toBe(2);
+  });
+
+  it('drops every left-out tool of a turn that called none of them', () => {
+    expect(withoutUncalledTools(skipped, []).items.map((item) => item.name)).toEqual(['swarm']);
+  });
+
+  it('returns the same value when there is no tool entry to judge', () => {
+    const none = parseSkippedCapabilities({ items: [{ kind: 'toolkit', name: 'wiki', reason: 'not here' }] });
+    expect(withoutUncalledTools(none, [])).toBe(none);
   });
 });

@@ -2792,6 +2792,8 @@
   "widgets.contextBudget.providerOutput": "Output used",
   "widgets.contextBudget.providerHelp": "Provider-reported input and output for the latest model call, including cached input and reasoning. The safety margin is excluded from the available window. The next request is estimated separately for automatic compaction.",
   "widgets.contextBudget.title": "Context Budget",
+  "widgets.contextBudget.showDetails": "Show context details",
+  "widgets.contextBudget.hideDetails": "Hide context details",
   "widgets.contextBudget.tokens": "{{tokens}} tokens",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "Confirm",

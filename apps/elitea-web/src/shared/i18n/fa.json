@@ -2681,6 +2681,8 @@
   "widgets.contextBudget.providerOutput": "خروجی مصرف‌شده",
   "widgets.contextBudget.providerHelp": "ورودی و خروجی گزارش‌شده توسط ارائه‌دهنده برای آخرین فراخوانی مدل، شامل ورودی کش‌شده و استدلال. حاشیه ایمنی از پنجره موجود کنار گذاشته می‌شود. درخواست بعدی برای فشرده‌سازی خودکار جداگانه تخمین زده می‌شود.",
   "widgets.contextBudget.title": "بودجه زمینه",
+  "widgets.contextBudget.showDetails": "نمایش جزئیات زمینه",
+  "widgets.contextBudget.hideDetails": "پنهان کردن جزئیات زمینه",
   "widgets.contextBudget.tokens": "{{tokens}} توکن",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "تأیید",

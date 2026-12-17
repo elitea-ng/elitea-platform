@@ -2681,6 +2681,8 @@
   "widgets.contextBudget.providerOutput": "استعمال شدہ آؤٹ پٹ",
   "widgets.contextBudget.providerHelp": "آخری ماڈل کال کے لیے فراہم کنندہ کا رپورٹ کردہ ان پٹ اور آؤٹ پٹ، بشمول کیشڈ ان پٹ اور استدلال۔ حفاظتی مارجن دستیاب ونڈو سے خارج ہے۔ اگلی درخواست کا خودکار کمپیکشن کے لیے الگ اندازہ لگایا جاتا ہے۔",
   "widgets.contextBudget.title": "سیاق کا بجٹ",
+  "widgets.contextBudget.showDetails": "سیاق کی تفصیلات دکھائیں",
+  "widgets.contextBudget.hideDetails": "سیاق کی تفصیلات چھپائیں",
   "widgets.contextBudget.tokens": "{{tokens}} ٹوکنز",
   "widgets.editor.baseEditor.close": "✕",
   "widgets.editor.baseEditor.confirm": "تصدیق کریں",

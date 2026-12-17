@@ -127,7 +127,12 @@ export const PlusChatButton = memo(
     const availableTools = agentEditorHooks.useAvailableInternalTools();
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
 
-    const { onOpen, invite } = entitySubmenus ?? NO_SUBMENUS;
+    const { onOpen, onSearch, invite } = entitySubmenus ?? NO_SUBMENUS;
+    // #4031: the composition root searches the server too; one report per
+    // change of submenu or text covers typing, switching and closing alike.
+    useEffect(() => {
+      onSearch?.(activeSubmenu ?? '', searchValue);
+    }, [onSearch, activeSubmenu, searchValue]);
     // `onOpen` is called OUTSIDE the `setMenuOpen` updater on purpose: React
     // may invoke an updater twice (StrictMode double-render), and this one
     // starts network requests.

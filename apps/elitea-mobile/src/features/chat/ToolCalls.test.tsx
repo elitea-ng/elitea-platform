@@ -152,6 +152,12 @@ describe('toolLabel', () => {
     expect(toolLabel({ name: 'mock_tool_status', displayName: null, toolkit: 'MockTools' })).toBe('MockTools · mock_tool_status');
     expect(toolLabel({ name: 'read_file', displayName: null, toolkit: null })).toBe('read_file');
   });
+
+  // #4019: the selector a parent calls a saved child by is an internal id.
+  it('names a saved child agent, not its internal tool name', () => {
+    expect(toolLabel({ name: 'elitea_agent_79_v_144', displayName: 'QA5-Plain', toolkit: null })).toBe('Agent: QA5-Plain');
+    expect(toolLabel({ name: 'elitea_agent_79_v_144', displayName: null, toolkit: null })).toBe('Agent: saved agent');
+  });
 });
 
 // ADR-0050 amendment 3, decision 7: a skill the model loaded from the catalogue says so.

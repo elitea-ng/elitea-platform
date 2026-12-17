@@ -78,6 +78,63 @@ describe('useToolkitParticipants', () => {
     await waitFor(() => expect(result.current.total).toBe(2));
     expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-1']);
   });
+
+  // #4031: a project with more than one page of toolkits. The search used to
+  // filter only the first page in the browser, so an older toolkit was
+  // "No items found" although the server would have returned it.
+  it('sends the typed search to the server, so a toolkit beyond the first page is found', async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query');
+        seen.push(query);
+        if (query === 'qa5-files') {
+          return HttpResponse.json({ rows: [toolkitRow({ id: 'tk-old', name: 'qa5-files-12101450' })], total: 1 });
+        }
+        return HttpResponse.json({ rows: [toolkitRow({ id: 'tk-new', name: 'Newest' })], total: 104 });
+      }),
+    );
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useToolkitParticipants({ projectId: '7', query: '  QA5-Files ' }), { wrapper });
+    await waitFor(() => expect(result.current.toolkits.map((t) => t.id)).toEqual(['tk-old']));
+    expect(seen).toEqual(['qa5-files']);
+  });
+
+  it('starts a new search from the first page', async () => {
+    const offsets: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+        const url = new URL(request.url);
+        offsets.push(`${url.searchParams.get('query') ?? ''}@${url.searchParams.get('offset') ?? ''}`);
+        return HttpResponse.json({ rows: [toolkitRow({ id: `tk-${offsets.length}`, name: 'Jira' })], total: 300 });
+      }),
+    );
+    const { wrapper } = createWrapper();
+    const { result, rerender } = renderHook(({ query }) => useToolkitParticipants({ projectId: '7', query }), {
+      wrapper,
+      initialProps: { query: '' },
+    });
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(offsets).toContain('@100'));
+    rerender({ query: 'jira' });
+    await waitFor(() => expect(offsets).toContain('jira@0'));
+    expect(offsets).not.toContain('jira@100');
+  });
+
+  it('sends no query parameter when the search is blank', async () => {
+    const queries: boolean[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/tools/prompt_lib/7`, ({ request }) => {
+        queries.push(new URL(request.url).searchParams.has('query'));
+        return HttpResponse.json({ rows: [], total: 0 });
+      }),
+    );
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useToolkitParticipants({ projectId: '7', query: '   ' }), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(queries).toEqual([false]);
+  });
 });
 
 describe('toolkitCandidateDisplayName', () => {

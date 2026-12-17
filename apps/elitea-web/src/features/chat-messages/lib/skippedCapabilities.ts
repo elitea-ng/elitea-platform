@@ -76,3 +76,31 @@ export function skippedCapabilitiesOf(message: Pick<ChatMessage, 'responseMetada
   const live = parseSkippedCapabilities(message.responseMetadata?.['skipped_capabilities']);
   return live.items.length > 0 ? live : parseSkippedCapabilities(message.skippedCapabilities);
 }
+
+/** The part of an action this filter reads: the tool it called. */
+interface CalledTool {
+  readonly name?: string | undefined;
+  readonly original_name?: string | null | undefined;
+}
+
+/**
+ * #3931 (owner decision 2026-12-17): one tool left out of a toolkit that is
+ * otherwise served is named only when the turn actually called it. The model
+ * is never offered a left-out tool, so a reply that did not try it lost
+ * nothing, and the notice read as an error in a reply that worked ("Tool
+ * artifact.index_data …" under an answer that needed no index). A whole
+ * toolkit, a built-in capability or an attached agent left out is still
+ * always named: the agent ran without it.
+ *
+ * A `tool` entry is `<toolkit>.<tool>`; a call names the tool alone.
+ */
+export function withoutUncalledTools(skipped: SkippedCapabilities, actions: readonly CalledTool[]): SkippedCapabilities {
+  if (!skipped.items.some((item) => item.kind === 'tool')) return skipped;
+  const called = new Set<string>();
+  for (const action of actions) {
+    if (action.name) called.add(action.name);
+    if (action.original_name) called.add(action.original_name);
+  }
+  const items = skipped.items.filter((item) => item.kind !== 'tool' || called.has(item.name.slice(item.name.lastIndexOf('.') + 1)));
+  return items.length === skipped.items.length ? skipped : { items, more: skipped.more };
+}

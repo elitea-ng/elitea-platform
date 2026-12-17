@@ -21,14 +21,13 @@
  * Once opened, the gate stays open for the rest of the session so reopening
  * the menu is instant rather than re-showing a spinner.
  *
+ * **Per-submenu search reaches the server (#4031).** `PlusChatButton` owns
+ * its search box and still narrows the loaded items at once, but it also
+ * reports `(submenu, text)` through `onSearch`. The text, debounced, becomes
+ * that one bucket's query here, so a project with more entities than the
+ * backend's page cap (20/100 rows) still finds an older one by name.
+ *
  * **What is NOT wired, stated rather than faked:**
- *  - Per-submenu SEARCH. `useChatEntityBrowser` takes one query string per
- *    bucket, but `PlusChatButton` owns its search box locally and filters the
- *    items it was given client-side. That is correct for a loaded page and
- *    wrong for a project with more entities than the backend's page cap
- *    (20/50/100 rows — see `useChatEntityBrowser`'s own disclosure); typing
- *    past the cap finds nothing rather than fetching. Closing that needs the
- *    query to travel UP from the widget, which is a prop-contract change.
  *  - "Create new" in each submenu. It needs a blank agent/pipeline/toolkit
  *    editor, and `useChatWithEditors` only opens editors for an EXISTING
  *    participant. No `onCreate*` handler is passed, and
@@ -43,6 +42,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { useListToolkits } from '@/shared/api/generated/toolkits/toolkits';
+import { useDebounce } from '@/shared/lib/useDebounce';
 import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { useSelectedProject } from '@/widgets/app-shell';
 
@@ -111,6 +111,32 @@ export interface UsePlusMenuEntitiesResult {
   readonly entities: PlusMenuEntities;
   /** Call when the menu opens; the first call starts the fetches. */
   readonly onOpen: () => void;
+  /** The open submenu's search text; `''` submenu when none is open. */
+  readonly onSearch: (submenu: string, query: string) => void;
+}
+
+/** How long typing must pause before the search is sent (one request per word, not per key). */
+const SEARCH_DEBOUNCE_MS = 300;
+
+interface PlusMenuSearch {
+  readonly submenu: string;
+  readonly query: string;
+}
+
+type BucketQueries = Partial<Record<'agentQuery' | 'pipelineQuery' | 'toolkitQuery' | 'mcpQuery', string>>;
+
+const BUCKET_QUERY_KEYS: Readonly<Record<string, keyof BucketQueries>> = {
+  agents: 'agentQuery',
+  pipelines: 'pipelineQuery',
+  toolkits: 'toolkitQuery',
+  mcps: 'mcpQuery',
+};
+
+/** @public (test seam) Only the open submenu's bucket is searched; a blank search sends none. */
+export function bucketQueries(search: PlusMenuSearch): BucketQueries {
+  const key = BUCKET_QUERY_KEYS[search.submenu];
+  const query = search.query.trim();
+  return key === undefined || query === '' ? {} : { [key]: query };
 }
 
 export function usePlusMenuEntities(): UsePlusMenuEntitiesResult {
@@ -118,12 +144,18 @@ export function usePlusMenuEntities(): UsePlusMenuEntitiesResult {
   const projectId = project?.id === undefined ? undefined : String(project.id);
   const [hasOpened, setHasOpened] = useState(false);
   const onOpen = useCallback(() => { setHasOpened(true); }, []);
+  const [search, setSearch] = useState<PlusMenuSearch>({ submenu: '', query: '' });
+  const onSearch = useCallback((submenu: string, query: string) => {
+    setSearch((previous) => (previous.submenu === submenu && previous.query === query ? previous : { submenu, query }));
+  }, []);
+  const settledSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
 
   const browser = useChatEntityBrowser({
     projectId,
     publicProjectId: String(import.meta.env?.VITE_PUBLIC_PROJECT_ID ?? ''),
     canListPublicAgents: true,
     skip: !hasOpened,
+    ...bucketQueries(settledSearch),
   });
 
   // The toolkit TYPE catalogue, for the worker's verdict on each row's type (#3982).
@@ -142,5 +174,5 @@ export function usePlusMenuEntities(): UsePlusMenuEntitiesResult {
     [browser.agents.items, browser.pipelines.items, browser.toolkits.items, browser.mcps.items, projectId, typeSchemas, cataloguePending],
   );
 
-  return { entities, onOpen };
+  return { entities, onOpen, onSearch };
 }

@@ -13,6 +13,8 @@
 import type { ReactNode } from 'react';
 
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import type { Theme } from '@mui/material/styles';
@@ -33,6 +35,14 @@ export interface ContextBudgetPanelProps {
    * (the collapsed rail has no room for the control).
    */
   readonly onEdit?: () => void;
+  /**
+   * #3939: the breakdown (the help text, the phase notice and the stat rows)
+   * shows only while this is true; the header, the token line and the bar
+   * always show. Defaults to true, the full card.
+   */
+  readonly expanded?: boolean;
+  /** Shows the header's show/hide-details control; absent, the card cannot be folded. */
+  readonly onToggleExpanded?: () => void;
 }
 
 /**
@@ -75,7 +85,7 @@ function visibleStatRows(stats: ContextBudgetStats): readonly { readonly key: st
   ];
 }
 
-export function ContextBudgetPanel({ stats, onEdit }: ContextBudgetPanelProps): ReactNode {
+export function ContextBudgetPanel({ stats, onEdit, expanded = true, onToggleExpanded }: ContextBudgetPanelProps): ReactNode {
   // The bar itself caps at 100%; the number above it does not (the old app
   // shows the true over-budget percentage and flags it with the warning icon).
   const barPercentage = Math.min(stats.utilizationPercentage ?? 0, 100);
@@ -108,22 +118,25 @@ export function ContextBudgetPanel({ stats, onEdit }: ContextBudgetPanelProps): 
             <InfoIcon width={16} height={16} />
           </Box>
         </Tooltip>
-        {onEdit !== undefined && (
-          <Tooltip
-            title={t('widgets.contextBudget.editDefaultTooltip', 'Edit the default for new conversations')}
-            placement="top"
-          >
-            <IconButton
-              size="small"
-              sx={editButtonSx}
-              aria-label={t('widgets.contextBudget.editDefaultTooltip', 'Edit the default for new conversations')}
-              data-testid="context-budget-edit-button"
-              onClick={onEdit}
+        <Box sx={headerActionsSx}>
+          {onEdit !== undefined && (
+            <Tooltip
+              title={t('widgets.contextBudget.editDefaultTooltip', 'Edit the default for new conversations')}
+              placement="top"
             >
-              <EditOutlinedIcon fontSize="inherit" />
-            </IconButton>
-          </Tooltip>
-        )}
+              <IconButton
+                size="small"
+                sx={headerButtonSx}
+                aria-label={t('widgets.contextBudget.editDefaultTooltip', 'Edit the default for new conversations')}
+                data-testid="context-budget-edit-button"
+                onClick={onEdit}
+              >
+                <EditOutlinedIcon fontSize="inherit" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {onToggleExpanded !== undefined && <DetailsToggle expanded={expanded} onToggle={onToggleExpanded} />}
+        </Box>
       </Box>
 
       <Box sx={(theme: Theme) => ({ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5), paddingX: theme.spacing(2), paddingY: theme.spacing(1) })}>
@@ -158,6 +171,15 @@ export function ContextBudgetPanel({ stats, onEdit }: ContextBudgetPanelProps): 
         {stats.usageAvailable && <ProgressBar percentage={barPercentage} isHigh={stats.isHighUtilization} />}
       </Box>
 
+      {expanded && <ContextBudgetDetails stats={stats} />}
+    </Box>
+  );
+}
+
+/** The breakdown under the bar: shown in the full card, folded away in the compact one (#3939). */
+function ContextBudgetDetails({ stats }: ContextBudgetPanelProps): ReactNode {
+  return (
+    <Box data-testid="context-budget-details" sx={{ display: 'flex', flexDirection: 'column' }}>
       {stats.runtime && <Typography variant="bodySmall" sx={{ paddingX: 2, paddingBottom: 1 }}>
         {stats.runtime.providerUsage
           ? t('widgets.contextBudget.providerHelp', 'Provider-reported input and output for the latest model call, including cached input and reasoning. The safety margin is excluded from the available window. The next request is estimated separately for automatic compaction.')
@@ -277,8 +299,30 @@ function ProgressBar({ percentage, isHigh }: { readonly percentage: number; read
   );
 }
 
-/** The pencil sits at the end of the header row, where the reference puts it (`ContextBudgetHeader.jsx`). */
-const editButtonSx = { marginLeft: 'auto', padding: 0 };
+/** The pencil sits at the end of the header row, where the reference puts it (`ContextBudgetHeader.jsx`), then the details toggle. */
+const headerActionsSx = { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 0.5 };
+const headerButtonSx = { padding: 0 };
+
+/** #3939: folds the breakdown away so the card takes one header and one bar of the rail, as the reference's footer widget did. */
+function DetailsToggle({ expanded, onToggle }: { readonly expanded: boolean; readonly onToggle: () => void }): ReactNode {
+  const label = expanded
+    ? t('widgets.contextBudget.hideDetails', 'Hide context details')
+    : t('widgets.contextBudget.showDetails', 'Show context details');
+  return (
+    <Tooltip title={label} placement="top">
+      <IconButton
+        size="small"
+        sx={headerButtonSx}
+        aria-label={label}
+        aria-expanded={expanded}
+        data-testid="context-budget-toggle"
+        onClick={onToggle}
+      >
+        {expanded ? <ExpandLessIcon fontSize="inherit" /> : <ExpandMoreIcon fontSize="inherit" />}
+      </IconButton>
+    </Tooltip>
+  );
+}
 
 function ContextPhaseNotice({ stats }: ContextBudgetPanelProps): ReactNode {
   const runtime = stats.runtime;

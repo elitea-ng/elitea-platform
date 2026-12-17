@@ -9,6 +9,7 @@ import {
   useGetCurrentAuthor,
 } from '@/shared/api/generated/social/social';
 import type { ContextBudgetMode } from '@/shared/lib/contextBudget';
+import { createStorage } from '@/shared/lib/storage';
 import { t } from '@/shared/i18n';
 
 import {
@@ -43,6 +44,7 @@ export function ContextBudget({ conversationId, projectId, collapsed = false }: 
     { enabled },
   );
   const edit = useContextBudgetEdit();
+  const details = useDetailsOpen();
 
   if (!enabled || isPending || isError) return null;
 
@@ -55,6 +57,8 @@ export function ContextBudget({ conversationId, projectId, collapsed = false }: 
       <ContextBudgetPanel
         stats={stats}
         onEdit={edit.open}
+        expanded={details.open}
+        onToggleExpanded={details.toggle}
       />
       <ContextBudgetEditDialog
         open={edit.isOpen}
@@ -66,6 +70,28 @@ export function ContextBudget({ conversationId, projectId, collapsed = false }: 
       />
     </>
   );
+}
+
+/** Where the reader's choice to show the breakdown is kept; cleared with the rest of the namespace at logout. */
+const DETAILS_OPEN_KEY = 'chat.contextBudgetDetailsOpen';
+
+function readDetailsOpen(): boolean {
+  return createStorage('local').getJSON(DETAILS_OPEN_KEY, (raw) => (typeof raw === 'boolean' ? raw : undefined)) ?? false;
+}
+
+/**
+ * #3939: the card starts compact (header, token line and bar), as the
+ * reference's footer widget did, and opens its breakdown on request. The
+ * choice is remembered in this browser for the signed-in reader, so the card
+ * stays as they left it across conversations and reloads.
+ */
+function useDetailsOpen(): { readonly open: boolean; readonly toggle: () => void } {
+  const [open, setOpen] = useState(readDetailsOpen);
+  const toggle = useCallback(() => {
+    createStorage('local').setJSON(DETAILS_OPEN_KEY, !open);
+    setOpen(!open);
+  }, [open]);
+  return { open, toggle };
 }
 
 interface ContextBudgetEdit {
