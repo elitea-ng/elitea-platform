@@ -43,7 +43,7 @@ const icons: IconEntry[] = Object.entries(modules).flatMap(([moduleId, mod]) =>
 );
 
 describe('shared/ui/icons — full-set smoke test', () => {
-  it('discovered the full ported set (201 icons, see final report for the merge/rename ledger)', () => {
+  it('discovered the full ported set (212 icons, see final report for the merge/rename ledger)', () => {
     // 193 ported + `LogoMarkIcon` + the 3 catalogue brand glyphs (see this
     // file's header) + two the settings port added because the baseline maps
     // them and this set did not hold them: `BellIcon` (Settings › Notifications'
@@ -53,8 +53,12 @@ describe('shared/ui/icons — full-set smoke test', () => {
     // borrow now belongs to Settings › General) and `ContextIcon` (the glyph
     // above Project Context's empty state). `SortArrowsIcon`, which the
     // Notifications table's sortable headers now draw, was already here and
-    // had no call site.
-    expect(icons.length).toBe(201);
+    // had no call site. Then 11 more from `EliteaUI/src/assets/`, the glyphs
+    // that legacy screens draw where this app still imports MUI icons
+    // (`CloseIcon`, `CopyIcon`, `DeleteIcon`, `DownloadIcon`, `SearchIcon`,
+    // `GroupsIcon`, `HelpCenterIcon`, `MonitoringIcon`, `QuestionnaireIcon`,
+    // `LoopToolIcon`, `CoinIcon`); none has a call site yet.
+    expect(icons.length).toBe(212);
   });
 
   it('every discovered export has a unique PascalCase "*Icon" name', () => {
