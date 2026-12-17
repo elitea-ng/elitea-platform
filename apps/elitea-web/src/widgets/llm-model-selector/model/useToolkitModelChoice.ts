@@ -52,8 +52,12 @@ export function useToolkitModelChoice({ scope, projectId, toolkitId, toolkitMode
   // route param) the state of the last one is not this one's, so it is read
   // from storage again instead of shown under the new toolkit.
   const [choice, setChoice] = useState(() => ({ key, value: storage.get(key) ?? '' }));
-  const value = choice.key === key ? choice.value : (storage.get(key) ?? '');
+  const stored = choice.key === key ? choice.value : (storage.get(key) ?? '');
   const catalogue = useListModelsQuery({ projectId, include_shared: true }, { enabled: projectId !== '' });
+  // A remembered model the catalogue no longer lists (an admin removed it)
+  // would be refused on every question: the default answers instead.
+  const listed = catalogue.data?.items.some((item) => toLlmModel(item).name === stored) ?? false;
+  const value = stored !== '' && catalogue.isSuccess && !listed ? '' : stored;
 
   const fallback = useMemo<LLMModel>(
     () => ({

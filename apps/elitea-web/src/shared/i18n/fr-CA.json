@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "Cette page",
   "widgets.deepwiki.chat.scopeWiki": "Tout le wiki",
   "widgets.deepwiki.chat.scopeWikiHint": "La réponse cherche dans toutes les pages de ce wiki.",
-  "widgets.deepwiki.chat.untitled": "Conversation sans titre"
+  "widgets.deepwiki.chat.untitled": "Conversation sans titre",
+  "widgets.deepwiki.chat.modelRefused": "Le modèle choisi n’est pas disponible dans ce projet. Choisissez un autre modèle ou utilisez celui par défaut de la boîte à outils."
 }

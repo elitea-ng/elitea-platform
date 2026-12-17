@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "این صفحه",
   "widgets.deepwiki.chat.scopeWiki": "کل ویکی",
   "widgets.deepwiki.chat.scopeWikiHint": "پاسخ در همه صفحه‌های این ویکی جستجو می‌کند.",
-  "widgets.deepwiki.chat.untitled": "گفتگوی بی‌عنوان"
+  "widgets.deepwiki.chat.untitled": "گفتگوی بی‌عنوان",
+  "widgets.deepwiki.chat.modelRefused": "مدل انتخاب‌شده در این پروژه در دسترس نیست. مدل دیگری انتخاب کنید یا از پیش‌فرض جعبه‌ابزار استفاده کنید."
 }

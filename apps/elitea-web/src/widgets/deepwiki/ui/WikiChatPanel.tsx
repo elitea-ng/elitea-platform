@@ -8,6 +8,8 @@
  * nothing that renders. This layer is where the pieces meet, and it is the
  * only layer allowed to reach `features/chat-messages`.
  */
+import { useMemo } from 'react';
+
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -39,6 +41,17 @@ export function WikiChatPanel({
   prefill,
 }: WikiChatPanelProps): React.JSX.Element {
   const { chat, history } = panel;
+  // Memoised: the composer is `memo`, and this panel re-renders on every streamed frame.
+  const attach = useMemo<WikiChatAttach>(
+    () => ({
+      contextPages,
+      contextPaths: panel.contextPaths,
+      onContextPathsChange: panel.onContextPathsChange,
+      attachments: panel.attachments,
+      onAttachmentsChange: panel.onAttachmentsChange,
+    }),
+    [contextPages, panel.contextPaths, panel.onContextPathsChange, panel.attachments, panel.onAttachmentsChange],
+  );
   return (
     <>
       <ResearchTodosPanel todos={chat.state.todos} />
@@ -71,13 +84,7 @@ export function WikiChatPanel({
         onRegenerate={panel.canRegenerate ? chat.regenerate : undefined}
         onClear={history.startNewConversation}
         isLoading={chat.state.isLoading}
-        attach={{
-          contextPages,
-          contextPaths: panel.contextPaths,
-          onContextPathsChange: panel.onContextPathsChange,
-          attachments: panel.attachments,
-          onAttachmentsChange: panel.onAttachmentsChange,
-        }}
+        attach={attach}
         scope={scope}
         onClearScope={onClearScope}
         modelPicker={modelPicker}

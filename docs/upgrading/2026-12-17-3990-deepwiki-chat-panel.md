@@ -12,15 +12,21 @@ a modal drawer, and has a page of its own:
   `?conversation=<id>` names the open conversation, so a reload or a shared
   link resumes it. The docked chat's expand button opens it; **Dock beside
   the wiki** returns to the reader with `?tab=ask`, which opens the docked
-  chat on arrival.
+  chat on arrival and is then dropped from the address. Both hand-offs keep
+  the reader's `?page=`, and are disabled while a question is running (the
+  open page's poll is what files the answer). A link to a conversation older
+  than the newest 20 is looked up by id.
 - Every question has a scope, shown as a chip: **Whole wiki** sends no page,
   **This page** sends the page's manifest key in `context_paths` (pinned to
   the open version), and **This page › Section** also sends the section's
   text as the first `extra_context` file (cut to the existing 6000-character
-  limit, within the existing five-file limit).
+  limit). When the reader's own files already take all five slots, the
+  section text is left out rather than one of theirs. A page or section
+  scope falls back to **Whole wiki** once the reader opens another page or
+  version.
 - Entry points: **Ask** in the header (whole wiki), **Ask about this page**
-  under the table of contents with up to three questions from the page's H2
-  headings, and an **Ask about this section** button on every heading.
+  in the table of contents rail (from 1200 px, chat closed) with up to three
+  questions from the page's H2 headings, and an **Ask about this section** button on every heading.
   The search palette's Ask row (#3988) goes through the same scope: asked
   from a page it opens the chat scoped to that page, instead of adding the
   page to the hand-picked attachments.
@@ -28,7 +34,9 @@ a modal drawer, and has a page of its own:
   other choice sends that model as the tool-level `llm_model` (and
   `llm_settings.model_name`). elitea-main already checks a tool-level model
   against the project's catalogue before answering with it, and refuses one
-  that is not there with 400.
+  that is not there with 400, which the chat now explains ("choose another
+  model, or use the toolkit default"). A remembered model the catalogue no
+  longer lists is ignored, for Inventory Ask too, and the default answers.
 - A resumed conversation now loads its newest 200 message groups rather than
   its oldest 200.
 

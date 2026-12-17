@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "Diese Seite",
   "widgets.deepwiki.chat.scopeWiki": "Ganzes Wiki",
   "widgets.deepwiki.chat.scopeWikiHint": "Die Antwort durchsucht alle Seiten dieses Wikis.",
-  "widgets.deepwiki.chat.untitled": "Unbenannte Unterhaltung"
+  "widgets.deepwiki.chat.untitled": "Unbenannte Unterhaltung",
+  "widgets.deepwiki.chat.modelRefused": "Das gewählte Modell ist in diesem Projekt nicht verfügbar. Wählen Sie ein anderes Modell oder verwenden Sie den Toolkit-Standard."
 }

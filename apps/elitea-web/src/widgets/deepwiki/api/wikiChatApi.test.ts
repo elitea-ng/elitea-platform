@@ -175,6 +175,29 @@ describe('startWikiChat', () => {
     );
     await expect(startWikiChat(TARGET, INPUT)).rejects.toThrow(/no invocation to follow/);
   });
+
+  it('says what to do when the chosen model is not in the catalogue (issue 3990)', async () => {
+    server.use(
+      http.post(`${BASE}/deepwiki/tools/:projectId/:toolkit/:tool/invoke`, () =>
+        HttpResponse.json(
+          { error: "Model not available: the chosen llm_model is not in this project's model catalogue." },
+          { status: 400 },
+        ),
+      ),
+    );
+    await expect(startWikiChat({ ...TARGET, llmModel: 'gone' }, INPUT)).rejects.toThrow(
+      'The chosen model is not available in this project. Choose another model, or use the toolkit default.',
+    );
+  });
+
+  it('passes any other refusal through unchanged', async () => {
+    server.use(
+      http.post(`${BASE}/deepwiki/tools/:projectId/:toolkit/:tool/invoke`, () =>
+        HttpResponse.json({ error: 'Something else.' }, { status: 400 }),
+      ),
+    );
+    await expect(startWikiChat(TARGET, INPUT)).rejects.not.toThrow(/Choose another model/);
+  });
 });
 
 describe('pollWikiChat', () => {

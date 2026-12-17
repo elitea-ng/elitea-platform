@@ -147,6 +147,19 @@ describe('the docked chat hand-offs', () => {
     expect(onExpand).toHaveBeenCalledTimes(1);
   });
 
+  it('does not leave the route while a question runs: its answer is filed by that poll', async () => {
+    server.use(
+      http.get(`${BASE}/deepwiki/invocations/:projectId/:toolkit/:tool/:invocation`, () =>
+        HttpResponse.json({ status: 'InProgress' }),
+      ),
+    );
+    open({ onExpand: vi.fn() });
+    await ask('Still thinking?');
+    await waitFor(() => {
+      expect(screen.getByTestId('wiki-chat-expand')).toBeDisabled();
+    });
+  });
+
   it('offers no expand button without a full-height page to go to', () => {
     open();
     expect(screen.queryByTestId('wiki-chat-expand')).toBeNull();

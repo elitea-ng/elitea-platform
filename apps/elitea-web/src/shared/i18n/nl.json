@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "Deze pagina",
   "widgets.deepwiki.chat.scopeWiki": "Hele wiki",
   "widgets.deepwiki.chat.scopeWikiHint": "Het antwoord doorzoekt alle pagina's van deze wiki.",
-  "widgets.deepwiki.chat.untitled": "Naamloos gesprek"
+  "widgets.deepwiki.chat.untitled": "Naamloos gesprek",
+  "widgets.deepwiki.chat.modelRefused": "Het gekozen model is niet beschikbaar in dit project. Kies een ander model of gebruik de standaard van de toolkit."
 }

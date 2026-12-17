@@ -16,8 +16,15 @@ import { WHOLE_WIKI, type WikiChatScope } from './chatScope';
 /** The docked panel's opening width in px (`WikiChatDrawer`'s bounds). */
 const INITIAL_DOCK_WIDTH = 480;
 
-export function useWikiChatDock(openChat: () => void) {
+/**
+ * `activePageKey` is the page the reader has open. A page or section scope
+ * belongs to the page it was asked from: once the reader opens another page
+ * or another version, the chip would still say "This page" about a page no
+ * longer on screen, so the scope falls back to the whole wiki.
+ */
+export function useWikiChatDock(openChat: () => void, activePageKey: string | null) {
   const [scope, setScope] = useState<WikiChatScope>(WHOLE_WIKI);
+  if (scope.kind !== 'wiki' && scope.pageKey !== activePageKey) setScope(WHOLE_WIKI);
   const [prefill, setPrefill] = useState<{ readonly text: string; readonly nonce: number } | undefined>(undefined);
   const [width, setWidth] = useState(INITIAL_DOCK_WIDTH);
 

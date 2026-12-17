@@ -10,7 +10,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { server } from '@/test/setup';
 
 import { configureGeneratedClient, resetGeneratedClient } from './generated/mutator';
-import { deleteToolkitConversation, listToolkitConversations, loadStoredGroups } from './toolkitConversations';
+import {
+  deleteToolkitConversation,
+  findToolkitConversation,
+  listToolkitConversations,
+  loadStoredGroups,
+} from './toolkitConversations';
 
 const BASE = 'http://elitea.test/api/v2';
 
@@ -86,5 +91,43 @@ describe('deleteToolkitConversation', () => {
     );
     await deleteToolkitConversation(7, '5');
     expect(deleted).toBe(true);
+  });
+});
+
+describe('findToolkitConversation', () => {
+  const SCOPE = { projectId: 7, toolkitId: 42, source: 'deepwiki', keyField: 'wiki_chat_key' } as const;
+  const detail = (overrides: Record<string, unknown>) =>
+    HttpResponse.json({
+      id: 300,
+      name: 'Old',
+      source: 'deepwiki',
+      meta: { wiki_chat_key: 'k-300' },
+      participants: [{ entity_name: 'toolkit', entity_meta: { id: 42 } }],
+      ...overrides,
+    });
+
+  it("reads one of this toolkit's conversations by id", async () => {
+    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () => detail({})));
+    await expect(findToolkitConversation(SCOPE, '300')).resolves.toEqual({
+      id: '300',
+      name: 'Old',
+      updatedAt: undefined,
+      chatKey: 'k-300',
+    });
+  });
+
+  it('is nothing for another source, another toolkit, or a refusal', async () => {
+    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () => detail({ source: 'inventory' })));
+    await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
+    server.use(
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () =>
+        detail({ participants: [{ entity_name: 'toolkit', entity_meta: { id: 43 } }] }),
+      ),
+    );
+    await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
+    server.use(
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/300`, () => HttpResponse.json({}, { status: 403 })),
+    );
+    await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
   });
 });

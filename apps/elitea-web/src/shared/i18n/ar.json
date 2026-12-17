@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "هذه الصفحة",
   "widgets.deepwiki.chat.scopeWiki": "الويكي كله",
   "widgets.deepwiki.chat.scopeWikiHint": "تبحث الإجابة في كل صفحات هذا الويكي.",
-  "widgets.deepwiki.chat.untitled": "محادثة بلا عنوان"
+  "widgets.deepwiki.chat.untitled": "محادثة بلا عنوان",
+  "widgets.deepwiki.chat.modelRefused": "النموذج المختار غير متاح في هذا المشروع. اختر نموذجًا آخر أو استخدم الافتراضي لمجموعة الأدوات."
 }

@@ -60,7 +60,7 @@ interface Attachment {
 /**
  * The next question's attachments with the scope folded in: the scope's page
  * first among the attached pages (once), and a section's text first among
- * the attached files, within the engine's file count.
+ * the attached files while a slot is free.
  */
 export function scopedAttachments<A extends Attachment>(
   scope: WikiChatScope,
@@ -70,11 +70,16 @@ export function scopedAttachments<A extends Attachment>(
   if (scope.kind === 'wiki') return { contextPaths, attachments };
   const paths = [scope.pageKey, ...contextPaths.filter((path) => path !== scope.pageKey)];
   if (scope.kind === 'page') return { contextPaths: paths, attachments };
+  // The reader's own files come first in priority: with every slot taken
+  // (the host refuses more than five), the section text is left out rather
+  // than one of theirs, and the page itself still goes in `context_paths`.
+  if (attachments.length >= MAX_EXTRA_FILES) return { contextPaths: paths, attachments };
   const section: Attachment = {
     name: `${scope.page} › ${scope.section}`,
-    content: scope.text.slice(0, EXTRA_FILE_BUDGET),
+    // Code points, as the host counts its budget (`[]rune`), not UTF-16 units.
+    content: Array.from(scope.text).slice(0, EXTRA_FILE_BUDGET).join(''),
   };
-  return { contextPaths: paths, attachments: [section, ...attachments].slice(0, MAX_EXTRA_FILES) };
+  return { contextPaths: paths, attachments: [section, ...attachments] };
 }
 
 /** The question a suggestion or a heading's Ask starts with. */

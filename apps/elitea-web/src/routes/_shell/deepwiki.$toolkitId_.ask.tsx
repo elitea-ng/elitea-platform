@@ -18,7 +18,7 @@ import { DeepWikiAsk } from '@/pages/deepwiki/DeepWikiAsk';
 import { useWikiChatPageRoute } from '@/pages/deepwiki/useWikiChatRoute';
 
 export const Route = createFileRoute('/_shell/deepwiki/$toolkitId_/ask')({
-  validateSearch: pickParams('conversation'),
+  validateSearch: pickParams('conversation', 'page'),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: DeepWikiAskRoute,

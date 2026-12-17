@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "このページ",
   "widgets.deepwiki.chat.scopeWiki": "Wiki 全体",
   "widgets.deepwiki.chat.scopeWikiHint": "回答はこの Wiki のすべてのページを検索します。",
-  "widgets.deepwiki.chat.untitled": "無題の会話"
+  "widgets.deepwiki.chat.untitled": "無題の会話",
+  "widgets.deepwiki.chat.modelRefused": "選択したモデルはこのプロジェクトでは利用できません。別のモデルを選択するか、ツールキットのデフォルトを使用してください。"
 }

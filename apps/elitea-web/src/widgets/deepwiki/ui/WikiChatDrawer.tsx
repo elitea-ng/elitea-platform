@@ -105,16 +105,20 @@ export const WikiChatDrawer = memo(function WikiChatDrawer({
           />
           {onExpand === undefined ? null : (
             <Tooltip title={expandLabel}>
-              <IconButton
-                size="small"
-                aria-label={expandLabel}
-                data-testid="wiki-chat-expand"
-                onClick={() => {
-                  onExpand(history.currentId);
-                }}
-              >
-                <OpenInFullIcon fontSize="small" />
-              </IconButton>
+              {/* Not while a turn runs: leaving the route unmounts the poll that files its answer. */}
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label={expandLabel}
+                  data-testid="wiki-chat-expand"
+                  disabled={chat.state.isLoading}
+                  onClick={() => {
+                    onExpand(history.currentId);
+                  }}
+                >
+                  <OpenInFullIcon fontSize="small" />
+                </IconButton>
+              </span>
             </Tooltip>
           )}
         </>

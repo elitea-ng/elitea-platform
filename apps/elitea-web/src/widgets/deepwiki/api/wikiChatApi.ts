@@ -17,9 +17,14 @@ import {
   getDeepWikiInvocation,
   invokeDeepWikiTool,
 } from '@/shared/api/generated/deepwiki/deepwiki';
+import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { t } from '@/shared/i18n';
 import { invocationIdFrom } from '@/entities/provider-run';
 import type { ChatInvocationPoll, ChatInvokeInput } from '@/features/wiki-chat';
+
+/** elitea-main's refusal of a tool-level model outside the catalogue (providerhost/material). */
+const MODEL_REFUSAL = /^model not available/i;
 
 /** What the drawer knows about the toolkit it is asking. */
 export interface WikiChatTarget {
@@ -157,13 +162,28 @@ export async function startWikiChat(
   input: ChatInvokeInput,
   conversationKey?: string,
 ): Promise<string> {
-  const response = await invokeDeepWikiTool(
-    target.projectId,
-    target.toolkitName,
-    input.toolName,
-    buildInvokeRequest(target, input),
-    conversationKey ? { headers: wikiChatHeaders(target, conversationKey) } : undefined,
-  );
+  let response: unknown;
+  try {
+    response = await invokeDeepWikiTool(
+      target.projectId,
+      target.toolkitName,
+      input.toolName,
+      buildInvokeRequest(target, input),
+      conversationKey ? { headers: wikiChatHeaders(target, conversationKey) } : undefined,
+    );
+  } catch (error) {
+    // A chosen model outside the project's catalogue (issue 3990): say what
+    // to do rather than the server's diagnostic.
+    if (MODEL_REFUSAL.test(serverErrorOf(error) ?? '')) {
+      throw new Error(
+        t(
+          'widgets.deepwiki.chat.modelRefused',
+          'The chosen model is not available in this project. Choose another model, or use the toolkit default.',
+        ),
+      );
+    }
+    throw error;
+  }
   return invocationIdFrom(
     unwrapBody(response),
     'The provider accepted the question but returned no invocation to follow.',

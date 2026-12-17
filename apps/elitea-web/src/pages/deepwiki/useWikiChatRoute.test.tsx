@@ -47,7 +47,7 @@ function Ask(): React.JSX.Element {
 function show(url: string) {
   const root = createRootRoute();
   const reader = createRoute({ getParentRoute: () => root, path: '/deepwiki/$toolkitId', validateSearch: pickParams('page', 'tab'), component: Reader });
-  const ask = createRoute({ getParentRoute: () => root, path: '/deepwiki/$toolkitId/ask', validateSearch: pickParams('conversation'), component: Ask });
+  const ask = createRoute({ getParentRoute: () => root, path: '/deepwiki/$toolkitId/ask', validateSearch: pickParams('conversation', 'page'), component: Ask });
   const history = createMemoryHistory({ initialEntries: [url] });
   const router = createRouter({ routeTree: root.addChildren([reader, ask]), history });
   render(<RouterProvider router={router} />);
@@ -56,12 +56,14 @@ function show(url: string) {
 
 describe('the wiki chat routes', () => {
   it('expands to the full-height route with the conversation, and Back returns', async () => {
-    const { router, history } = show('/deepwiki/42');
+    const { router, history } = show('/deepwiki/42?page=architecture%2Frouter');
     await userEvent.setup().click(await screen.findByText('expand'));
     await waitFor(() => {
       expect(screen.getByTestId('ask')).toHaveTextContent('91');
     });
     expect(router.state.location.pathname).toBe('/deepwiki/42/ask');
+    // The reader's page rides along, for the way back.
+    expect(router.state.location.search).toMatchObject({ page: 'architecture/router' });
     history.back();
     expect(await screen.findByTestId('reader')).toHaveTextContent('closed');
   });
@@ -73,7 +75,7 @@ describe('the wiki chat routes', () => {
   });
 
   it('pushes a chosen session, replaces a followed one, and docks back to the reader', async () => {
-    const { router, history } = show('/deepwiki/42/ask?conversation=91');
+    const { router, history } = show('/deepwiki/42/ask?conversation=91&page=architecture%2Frouter');
     const user = userEvent.setup();
     expect(await screen.findByTestId('ask')).toHaveTextContent('91');
     await user.click(screen.getByText('choose'));
@@ -92,5 +94,12 @@ describe('the wiki chat routes', () => {
     await user.click(screen.getByText('dock'));
     expect(await screen.findByTestId('reader')).toHaveTextContent('docked');
     expect(router.state.location.pathname).toBe('/deepwiki/42');
+    // Back on the page the reader left, and `?tab=ask` is gone once read: a
+    // reload after closing the chat must not open it again.
+    expect(router.state.location.search).toMatchObject({ page: 'architecture/router' });
+    await waitFor(() => {
+      expect(router.state.location.search).not.toHaveProperty('tab', 'ask');
+    });
+    expect(screen.getByTestId('reader')).toHaveTextContent('docked');
   });
 });

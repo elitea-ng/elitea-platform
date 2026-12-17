@@ -36,6 +36,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PageHeader } from '@/shared/ui/page-frame';
 
 import type { WikiChatTarget } from '../api/wikiChatApi';
+import { findWikiConversation } from '../api/wikiHistoryApi';
 import { WHOLE_WIKI, type WikiChatScope } from '../model/chatScope';
 import { attachablePages, chatTargetFor } from '../model/chatTarget';
 import { useConversationUrl } from '../model/useConversationUrl';
@@ -102,7 +103,11 @@ function FullChat({ target, contextPages, title, conversationId, onConversationC
     },
     [onConversationChange],
   );
-  useConversationUrl(conversationId, followChat, history);
+  const lookup = useCallback(
+    (id: string) => findWikiConversation(target.projectId, target.toolkitId, id),
+    [target.projectId, target.toolkitId],
+  );
+  useConversationUrl(conversationId, followChat, history, lookup);
 
   return (
     <Box sx={pageSx} data-testid="wiki-chat-page">
@@ -126,6 +131,8 @@ function FullChat({ target, contextPages, title, conversationId, onConversationC
                 size="small"
                 startIcon={<CloseFullscreenIcon fontSize="small" />}
                 onClick={onDock}
+                // Not while a turn runs: leaving the route unmounts the poll that files its answer.
+                disabled={chat.state.isLoading}
                 data-testid="wiki-chat-dock"
               >
                 {t('widgets.deepwiki.chat.dock', 'Dock beside the wiki')}

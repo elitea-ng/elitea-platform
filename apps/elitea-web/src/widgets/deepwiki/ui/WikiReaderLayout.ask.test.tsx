@@ -80,7 +80,11 @@ function show(context: { chatDocked: boolean } | null = { chatDocked: false }) {
 describe('Ask about this page', () => {
   it('suggests up to three questions from the H2 headings, and none from deeper ones', () => {
     const entries = parseWikiDocument(PAGE).headings.map(({ slug, label, depth }) => ({ slug, label, depth }));
-    expect(suggestedQuestions(entries)).toEqual(['Explain Request flow', 'Explain Error handling', 'Explain Retries']);
+    expect(suggestedQuestions(entries).map((entry) => entry.question)).toEqual([
+      'Explain Request flow',
+      'Explain Error handling',
+      'Explain Retries',
+    ]);
   });
 
   it('opens the chat scoped to the page with the suggestion in the composer', async () => {

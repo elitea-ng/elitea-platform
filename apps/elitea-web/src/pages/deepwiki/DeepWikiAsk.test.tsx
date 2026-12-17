@@ -214,6 +214,38 @@ describe('DeepWikiAsk', () => {
     expect(props.onConversationChange).not.toHaveBeenCalled();
   });
 
+  it('resumes a linked conversation older than the listing reaches, by id', async () => {
+    serveWiki([{ id: 91, name: 'Recent', key: 'key-91' }]);
+    server.use(
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, ({ params, request }) => {
+        const id = String(params['conversationId']);
+        if (new URL(request.url).searchParams.get('messages_limit') === '0') {
+          return id === '300'
+            ? HttpResponse.json({
+                id: 300,
+                name: 'From last year',
+                source: 'deepwiki',
+                meta: { wiki_chat_key: 'key-300' },
+                participants: [{ entity_name: 'toolkit', entity_meta: { id: 42 } }],
+              })
+            : HttpResponse.json({ error: 'not found' }, { status: 404 });
+        }
+        return HttpResponse.json({
+          message_groups: [
+            { reply_to_id: 1, message_items: [{ item_type: 'text_message', item_details: { content: `Answer in ${id}` } }] },
+          ],
+        });
+      }),
+    );
+    wideScreen();
+    const props = show({ conversationId: '300' });
+    expect(await screen.findByText('Answer in 300')).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByText('From last year').closest('[data-conversation-id]')).toHaveAttribute('aria-current', 'page');
+    });
+    expect(props.onConversationChange).not.toHaveBeenCalled();
+  });
+
   it('puts the conversation the browser holds in the URL, replacing the entry', async () => {
     serveWiki([{ id: 91, name: 'Router questions', key: 'key-91' }]);
     const props = show();

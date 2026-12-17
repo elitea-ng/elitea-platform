@@ -86,6 +86,53 @@ export async function listToolkitConversations(
   });
 }
 
+interface ConversationDetailWire extends ConversationRow {
+  readonly source?: unknown;
+  readonly participants?: readonly {
+    readonly entity_name?: unknown;
+    readonly entity_meta?: { readonly id?: unknown } | undefined;
+  }[];
+}
+
+/** The detail's chat key when it is this scope's: its source, its toolkit participant. */
+function chatKeyOf(body: ConversationDetailWire, scope: ToolkitConversationScope): string | undefined {
+  const ours = (body.participants ?? []).some(
+    (participant) =>
+      participant.entity_name === 'toolkit' && String(participant.entity_meta?.id) === String(scope.toolkitId),
+  );
+  const key = body.meta?.[scope.keyField];
+  return body.source === scope.source && ours && typeof key === 'string' ? key : undefined;
+}
+
+/**
+ * One of this toolkit's conversations by id, for a link to one the listing's
+ * first page no longer reaches (it holds the newest 20). The server decides
+ * whether the caller may read it; a refusal, or a conversation of another
+ * source or toolkit, is `undefined`.
+ */
+export async function findToolkitConversation(
+  scope: ToolkitConversationScope,
+  conversationId: string,
+): Promise<ToolkitConversation | undefined> {
+  let body: ConversationDetailWire | undefined;
+  try {
+    const response = await eliteaFetch(
+      `/elitea_core/conversation/prompt_lib/${String(scope.projectId)}/${conversationId}?messages_limit=0`,
+    );
+    body = unwrapBody(response) as ConversationDetailWire | undefined;
+  } catch {
+    return undefined;
+  }
+  const key = body === undefined ? undefined : chatKeyOf(body, scope);
+  if (body === undefined || key === undefined) return undefined;
+  return {
+    id: String(body.id ?? conversationId),
+    name: typeof body.name === 'string' ? body.name : '',
+    updatedAt: typeof body.updated_at === 'string' ? body.updated_at : undefined,
+    chatKey: key,
+  };
+}
+
 /** One stored message group, reduced to what a toolkit chat renders. */
 export interface StoredGroup {
   /** The server files an answer as the REPLY to its question. */

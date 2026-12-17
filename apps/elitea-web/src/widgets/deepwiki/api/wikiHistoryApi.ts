@@ -11,6 +11,7 @@
  */
 import {
   deleteToolkitConversation,
+  findToolkitConversation,
   listToolkitConversations,
   loadStoredGroups,
   type StoredGroup,
@@ -31,6 +32,15 @@ export function listWikiConversations(
   toolkitId: number | string,
 ): Promise<readonly WikiConversationSummary[]> {
   return listToolkitConversations({ projectId, toolkitId, source: 'deepwiki', keyField: 'wiki_chat_key' });
+}
+
+/** One of this toolkit's wiki conversations by id, past the listing's first page. */
+export function findWikiConversation(
+  projectId: number | string,
+  toolkitId: number | string,
+  conversationId: string,
+): Promise<WikiConversationSummary | undefined> {
+  return findToolkitConversation({ projectId, toolkitId, source: 'deepwiki', keyField: 'wiki_chat_key' }, conversationId);
 }
 
 /**

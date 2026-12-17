@@ -27,11 +27,11 @@ import type { WikiLink } from '@/features/wiki-browser';
 import { DeepWiki } from '@/pages/deepwiki/DeepWiki';
 import type { WikiLinkChange } from '@/widgets/deepwiki';
 import { t } from '@/shared/i18n';
-
-import { useWikiChatModel } from './wikiChatModel';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 
 import { RoutePending } from '@/routes/-ui/RouteStatus';
+
+import { useWikiChatModel } from './wikiChatModel';
 
 export interface DeepWikiToolkitProps {
   readonly projectId: string;

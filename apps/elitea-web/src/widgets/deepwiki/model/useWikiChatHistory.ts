@@ -45,13 +45,21 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
    * transcript with the server's slightly older one.
    */
   const [historyEpoch, setHistoryEpoch] = useState(0);
+  // A conversation resumed by id from past the listing's first page (an old
+  // link, issue 3990): the listing will not return it, so it is kept here.
+  const beyondListing = useRef<WikiConversationSummary | undefined>(undefined);
   const history = useQuery({
     queryKey: ['deepwiki', 'wiki-chat-history', target.projectId, target.toolkitId, historyEpoch],
     enabled: open,
     staleTime: Infinity,
     queryFn: async () => {
-      const conversations = await listWikiConversations(target.projectId, target.toolkitId);
+      const listed = await listWikiConversations(target.projectId, target.toolkitId);
       const { key, minted } = conversationKey.resolve();
+      const older = beyondListing.current;
+      const conversations =
+        older !== undefined && older.chatKey === key && !listed.some((row) => row.id === older.id)
+          ? [...listed, older]
+          : listed;
       let current = conversations.find((conversation) => conversation.chatKey === key);
 
       /*
@@ -201,6 +209,7 @@ export function useWikiChatHistory({ open, target, conversationKey, chat }: Wiki
   const resumeConversation = (conversation: WikiConversationSummary) => {
     if (conversation.chatKey === undefined) return;
     conversationKey.adopt(conversation.chatKey);
+    beyondListing.current = conversation;
     hydrated.current = null;
     afterTurn.current = 0;
     chat.clear();

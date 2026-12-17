@@ -9733,5 +9733,6 @@
   "widgets.deepwiki.chat.scopePage": "This page",
   "widgets.deepwiki.chat.scopeWiki": "Whole wiki",
   "widgets.deepwiki.chat.scopeWikiHint": "The answer searches every page of this wiki.",
-  "widgets.deepwiki.chat.untitled": "Untitled conversation"
+  "widgets.deepwiki.chat.untitled": "Untitled conversation",
+  "widgets.deepwiki.chat.modelRefused": "The chosen model is not available in this project. Choose another model, or use the toolkit default."
 }

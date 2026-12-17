@@ -242,12 +242,14 @@ function useWorkspaceChat(
   setOverlay: (overlay: Overlay) => void,
   chatDocked: boolean,
   canChat: boolean,
-  tree: Workspace['tree'],
+  ws: Pick<Workspace, 'tree' | 'activePage'>,
 ) {
+  const { tree } = ws;
   const dock = useWikiChatDock(
     useCallback(() => {
       setOverlay('chat');
     }, [setOverlay]),
+    ws.activePage?.key ?? null,
   );
   const askContext = useMemo<WikiAskContextValue | null>(
     () => (canChat ? { ask: dock.ask, chatDocked } : null),
@@ -281,7 +283,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const ui = useSurfaces(props.chat?.openOnLoad === true);
   const run = useGenerationRun({ projectId, toolkitId, settings, hasWiki: hasWikiOf(ws) });
   const chatTarget = chatTargetFor(projectId, toolkitId, settings, ws.open);
-  const chat = useWorkspaceChat(ui.setOverlay, ui.overlay === 'chat' && !narrow, chatTarget !== null, ws.tree);
+  const chat = useWorkspaceChat(ui.setOverlay, ui.overlay === 'chat' && !narrow, chatTarget !== null, ws);
   const search = useWorkspaceSearch(
     {
       projectId,

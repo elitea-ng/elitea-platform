@@ -5304,5 +5304,6 @@
   "widgets.deepwiki.chat.scopePage": "Эта страница",
   "widgets.deepwiki.chat.scopeWiki": "Вся вики",
   "widgets.deepwiki.chat.scopeWikiHint": "Ответ ищет по всем страницам этой вики.",
-  "widgets.deepwiki.chat.untitled": "Разговор без названия"
+  "widgets.deepwiki.chat.untitled": "Разговор без названия",
+  "widgets.deepwiki.chat.modelRefused": "Выбранная модель недоступна в этом проекте. Выберите другую модель или используйте модель набора инструментов по умолчанию."
 }

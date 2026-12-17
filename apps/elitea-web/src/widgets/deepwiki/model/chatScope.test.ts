@@ -19,12 +19,19 @@ describe('scopedAttachments', () => {
     });
   });
 
-  it('sends a section’s text first, within the per-file budget and the file count', () => {
+  it('sends a section’s text first, within the per-file budget counted in code points', () => {
+    const out = scopedAttachments(SECTION, [], [FILE]);
+    expect(out.contextPaths).toEqual(['wiki_pages/a.md']);
+    expect(out.attachments).toEqual([{ name: 'A › S', content: 'x'.repeat(6000) }, FILE]);
+    const emoji: WikiChatScope = { kind: 'section', pageKey: 'wiki_pages/a.md', page: 'A', slug: 's', section: 'S', text: '😀'.repeat(6001) };
+    expect(Array.from(scopedAttachments(emoji, [], []).attachments[0]?.content ?? '')).toHaveLength(6000);
+  });
+
+  it('never drops a file the reader attached: with every slot taken, the section text stays out', () => {
     const files = Array.from({ length: 5 }, (_, index) => ({ name: `f${String(index)}`, content: '' }));
     const out = scopedAttachments(SECTION, [], files);
     expect(out.contextPaths).toEqual(['wiki_pages/a.md']);
-    expect(out.attachments).toHaveLength(5);
-    expect(out.attachments[0]).toEqual({ name: 'A › S', content: 'x'.repeat(6000) });
+    expect(out.attachments).toEqual(files);
   });
 });
 

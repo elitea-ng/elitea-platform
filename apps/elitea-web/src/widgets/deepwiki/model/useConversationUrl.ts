@@ -13,8 +13,9 @@
  *
  * The id is the stored conversation's, never its chat key: the key is what
  * files a question into a conversation, and a URL is something people share.
- * An id the caller's own listing does not have (someone else's, or deleted)
- * is ignored, and the page shows what the browser holds.
+ * An id the listing's first page does not have (an older conversation) is
+ * looked up by id; one the server will not show the caller, or of another
+ * toolkit, is ignored, and the page shows what the browser holds.
  */
 import { useEffect, useRef } from 'react';
 
@@ -31,6 +32,7 @@ export function useConversationUrl(
   urlId: string | undefined,
   onUrlChange: (id: string | undefined) => void,
   history: ConversationUrlHistory,
+  lookup: (id: string) => Promise<WikiConversationSummary | undefined>,
 ): void {
   const seen = useRef<string | undefined>(undefined);
   const pending = useRef<string | undefined>(undefined);
@@ -50,19 +52,27 @@ export function useConversationUrl(
         return;
       }
       if (!loaded || resumed.current === wanted) return;
-      const found = conversations.find((conversation) => conversation.id === wanted);
-      if (found?.chatKey === undefined) {
-        pending.current = undefined;
-        return;
-      }
       // Once per id: the reload that follows clears `loaded` until it lands.
       resumed.current = wanted;
-      resumeConversation(found);
+      const listed = conversations.find((conversation) => conversation.id === wanted);
+      if (listed?.chatKey !== undefined) {
+        resumeConversation(listed);
+        return;
+      }
+      void lookup(wanted).then((found) => {
+        if (pending.current !== wanted) return;
+        if (found?.chatKey === undefined) {
+          pending.current = undefined;
+          resumed.current = undefined;
+          return;
+        }
+        resumeConversation(found);
+      });
       return;
     }
     if (loaded && currentId !== urlId) {
       seen.current = currentId;
       onUrlChange(currentId);
     }
-  }, [urlId, loaded, conversations, currentId, resumeConversation, onUrlChange]);
+  }, [urlId, loaded, conversations, currentId, resumeConversation, onUrlChange, lookup]);
 }

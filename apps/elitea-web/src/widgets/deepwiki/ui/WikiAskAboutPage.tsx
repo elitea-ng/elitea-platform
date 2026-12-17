@@ -31,11 +31,11 @@ const titleSx: SxProps<Theme> = { color: 'role.textMuted', marginBottom: 0.5 };
 const suggestionSx: SxProps<Theme> = { justifyContent: 'flex-start', textAlign: 'start' };
 
 /** The questions the box suggests: the page's first H2 headings, as "Explain …". */
-export function suggestedQuestions(entries: readonly TocEntry[]): string[] {
+export function suggestedQuestions(entries: readonly TocEntry[]): { readonly slug: string; readonly question: string }[] {
   return entries
     .filter((entry) => entry.depth === 2)
     .slice(0, SUGGESTIONS)
-    .map((entry) => explainQuestion(entry.label));
+    .map((entry) => ({ slug: entry.slug, question: explainQuestion(entry.label) }));
 }
 
 export function WikiAskAboutPage({
@@ -52,9 +52,10 @@ export function WikiAskAboutPage({
       <Typography variant="labelSmall" component="p" sx={titleSx}>
         {title}
       </Typography>
-      {suggestedQuestions(entries).map((question) => (
+      {/* Keyed by slug: two H2s may share a label, never a slug. */}
+      {suggestedQuestions(entries).map(({ slug, question }) => (
         <BaseBtn
-          key={question}
+          key={slug}
           variant="tertiary"
           size="small"
           sx={suggestionSx}
