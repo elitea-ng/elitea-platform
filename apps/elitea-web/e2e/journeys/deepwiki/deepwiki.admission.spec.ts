@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { test as adminTest, expect } from '@playwright/test';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SEEDED } from './helpers';
@@ -35,6 +39,27 @@ const INVOKE_PATH = `/api/v2/deepwiki/tools/${SEEDED.projectId}/wikis/generate_w
  * be visible on the invoke path. Polled generously either way.
  */
 const ADMISSION_SETTLE = 60_000;
+
+/**
+ * The provider's own descriptor, as the Go host serves it
+ * (services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json). The
+ * re-admission in DWIKI-013b files THIS document, plus a marker that makes
+ * its digest new. A stub (`{name}` alone) would become the governing revision
+ * with no `provided_toolkits`, and every later journey in the run would find
+ * the DeepWiki toolkit types gone from the catalogue: the registrar
+ * re-probes, but it does not re-file a descriptor whose digest it already
+ * filed. MEASURED: DWIKI-023's `wikis_query` create answered "unknown toolkit
+ * type" after this test.
+ */
+const WIKIS_DESCRIPTOR = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../../services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json',
+    ),
+    'utf8',
+  ),
+) as Record<string, unknown>;
 
 interface DescriptorRow {
   project_id?: number;
@@ -192,12 +217,18 @@ adminTest('DWIKI-013b: revoking the provider refuses invokes, and re-registering
     // Re-admit: a NEW manifest is a NEW revision, and the newest is what the
     // gate reads. Re-posting the descriptor byte for byte would land on the
     // revoked revision's own id and change nothing, so this one carries the
-    // marker that makes it new.
+    // marker that makes it new. It is the provider's real descriptor, so the
+    // new governing revision still projects its toolkit types.
     const readmitted = await page.request.post(`${BASE_URL}${REGISTER_ENDPOINT(publicProjectId)}`, {
       data: {
         provider_name: 'wikis',
         service_location_url: origin,
-        descriptor: { name: 'wikis', readmitted_by: 'DWIKI-013b', at: new Date().toISOString() },
+        descriptor: {
+          ...WIKIS_DESCRIPTOR,
+          service_location_url: origin,
+          readmitted_by: 'DWIKI-013b',
+          at: new Date().toISOString(),
+        },
       },
       failOnStatusCode: false,
     });
