@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "جستجو در این ویکی",
   "deepwiki.slots.free": "{{free}} از {{total}} جایگاه تولید آزاد است",
   "deepwiki.generation.pages": "{{done}} از {{total}} صفحه",
-  "deepwiki.generation.stopped": "تولید متوقف شد"
+  "deepwiki.generation.stopped": "تولید متوقف شد",
+  "mcps.connection.loginFailed": "اتصال به سرور MCP ممکن نشد: {{message}}"
 }

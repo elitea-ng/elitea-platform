@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "ابحث في هذا الويكي",
   "deepwiki.slots.free": "{{free}} من {{total}} خانات إنشاء متاحة",
   "deepwiki.generation.pages": "{{done}} من {{total}} صفحات",
-  "deepwiki.generation.stopped": "تم إيقاف الإنشاء"
+  "deepwiki.generation.stopped": "تم إيقاف الإنشاء",
+  "mcps.connection.loginFailed": "تعذّر الاتصال بخادم MCP: {{message}}"
 }

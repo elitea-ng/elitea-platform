@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "Przeszukaj tę wiki",
   "deepwiki.slots.free": "Wolne sloty generowania: {{free}} z {{total}}",
   "deepwiki.generation.pages": "{{done}} z {{total}} stron",
-  "deepwiki.generation.stopped": "Generowanie zatrzymane"
+  "deepwiki.generation.stopped": "Generowanie zatrzymane",
+  "mcps.connection.loginFailed": "Nie można połączyć się z serwerem MCP: {{message}}"
 }

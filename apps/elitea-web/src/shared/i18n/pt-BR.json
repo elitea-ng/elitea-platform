@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "Pesquisar nesta wiki",
   "deepwiki.slots.free": "{{free}} de {{total}} slots de geração livres",
   "deepwiki.generation.pages": "{{done}} de {{total}} páginas",
-  "deepwiki.generation.stopped": "Geração interrompida"
+  "deepwiki.generation.stopped": "Geração interrompida",
+  "mcps.connection.loginFailed": "Não foi possível conectar ao servidor MCP: {{message}}"
 }

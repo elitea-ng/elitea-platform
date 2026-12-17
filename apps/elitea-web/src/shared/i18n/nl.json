@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "Deze wiki doorzoeken",
   "deepwiki.slots.free": "{{free}} van {{total}} generatieslots vrij",
   "deepwiki.generation.pages": "{{done}} van {{total}} pagina's",
-  "deepwiki.generation.stopped": "Genereren gestopt"
+  "deepwiki.generation.stopped": "Genereren gestopt",
+  "mcps.connection.loginFailed": "Kan geen verbinding maken met de MCP-server: {{message}}"
 }

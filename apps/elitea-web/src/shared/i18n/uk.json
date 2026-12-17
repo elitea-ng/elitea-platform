@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "Пошук у цій вікі",
   "deepwiki.slots.free": "Вільно слотів генерації: {{free}} з {{total}}",
   "deepwiki.generation.pages": "{{done}} з {{total}} сторінок",
-  "deepwiki.generation.stopped": "Генерацію зупинено"
+  "deepwiki.generation.stopped": "Генерацію зупинено",
+  "mcps.connection.loginFailed": "Не вдалося підключитися до сервера MCP: {{message}}"
 }

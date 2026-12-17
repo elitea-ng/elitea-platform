@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
 
 import { CredentialWarningBanner } from '@/entities/credential';
+import { McpConnection, type McpConnectionState } from '@/entities/mcp';
 import type { DelegationGrant } from '@/shared/api/generated/model';
 import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
@@ -14,12 +15,13 @@ import { useSaveSelectedTools } from '../lib/hooks/useSaveSelectedTools.hooks';
 import { useToolkitCredentialIssue, type ToolkitCredentialIssue } from '../lib/hooks/useToolkitCredentialIssue';
 import { useToolkitValidationError, type ToolkitValidationError } from '../lib/hooks/useToolkitValidationError';
 import { toolkitAvailableTools } from '../lib/toolkitTypeToolNames';
+import { isPrebuildMcpType } from '../lib/mcpType';
 import { resolveToolkitId } from '../lib/toolRelation';
 import type { AgentToolAssociation } from '../lib/types';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
 import { ToolCard } from './ToolCard';
-import type { ToolCardValidationProps } from './ToolCard.types';
+import type { ToolCardDelegatedAuthProps, ToolCardValidationProps } from './ToolCard.types';
 
 /**
  * ONE attached tool, as a component rather than a `renderToolCard` inline
@@ -48,9 +50,10 @@ import type { ToolCardValidationProps } from './ToolCard.types';
  *    (issue 3721: it does not resolve, or the provider rejected it) shows the
  *    version validator's `toolkit_errors` message, with the attention icon and
  *    a refresh button that re-runs the check (`useToolkitValidationError`).
- *  - `delegatedAuth` — `features/mcps`/`features/sharepoint`/`features/openapi`
- *    slots; `no-sideways-features` forbids reaching them from here, and a
- *    page-level composition would have to inject them.
+ *  - `delegatedAuth` — only its MCP part is filled (issue 3959): an MCP row
+ *    reads its connection state and Log in/Log out actions from
+ *    `entities/mcp`'s `McpConnection` slot, which the app fills from
+ *    `features/mcps`. The SharePoint and OpenAPI login slots stay empty.
  *  - **`variables` — WITHHELD ON PURPOSE (#248), and this is why `ToolCard`
  *    renders no variables toggle and no variables panel for these rows.**
  *    There is no per-tool variables column and no tool-variables table
@@ -122,10 +125,20 @@ export interface AgentToolRowProps {
   readonly delegation?: AgentToolRowDelegation | undefined;
 }
 
+/** An MCP connection: a remote MCP or a pre-built one (the same test as `ToolCard`'s `isMcp`). */
+function isMcpTool(tool: AgentToolAssociation): boolean {
+  return tool.meta?.mcp === true || tool.type === 'mcp' || isPrebuildMcpType(tool.type);
+}
+
 /** A toolkit whose type lists its tools in the catalogue; a sub-agent and an MCP connection do not. */
 function hasStaticToolList(tool: AgentToolAssociation): boolean {
-  if (tool.type === 'application' || tool.meta?.mcp === true) return false;
-  return tool.type !== 'mcp' && !tool.type?.startsWith('mcp_');
+  return tool.type !== 'application' && !isMcpTool(tool);
+}
+
+/** The card's MCP status and actions from the connection slot (issue 3959). An unknown state claims nothing. */
+function mcpDelegatedAuth(state: McpConnectionState): { delegatedAuth?: ToolCardDelegatedAuthProps } {
+  if (state.isConnected === undefined) return {};
+  return { delegatedAuth: { mcpIsAuthorized: state.isConnected, mcpLoginSlot: state.loginAction, mcpLogoutSlot: state.logoutAction } };
 }
 
 /**
@@ -227,7 +240,7 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
     [onDisassociateTool, tool],
   );
 
-  const card = (
+  const renderCard = (mcpState?: McpConnectionState) => (
     <ToolCard
       tool={tool}
       disabled={disabled}
@@ -244,7 +257,18 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
       disassociate={{ onDisassociateTool: handleDisassociate, isDisassociating: isLoading }}
       toolSelection={{ onSelectedToolsChange, availableTools }}
       {...toolCardValidation(credentialIssue, validationError)}
+      {...(mcpState === undefined ? {} : mcpDelegatedAuth(mcpState))}
     />
+  );
+  const card = isMcpTool(tool) ? (
+    <McpConnection
+      mcp={tool}
+      projectId={entity.projectId}
+    >
+      {renderCard}
+    </McpConnection>
+  ) : (
+    renderCard()
   );
 
   if (delegation === undefined) return card;

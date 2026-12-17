@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "Поиск по этой вики",
   "deepwiki.slots.free": "Свободно слотов генерации: {{free}} из {{total}}",
   "deepwiki.generation.pages": "{{done}} из {{total}} страниц",
-  "deepwiki.generation.stopped": "Генерация остановлена"
+  "deepwiki.generation.stopped": "Генерация остановлена",
+  "mcps.connection.loginFailed": "Не удалось подключиться к серверу MCP: {{message}}"
 }

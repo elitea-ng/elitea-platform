@@ -12,6 +12,7 @@ import { t } from '@/shared/i18n';
 import { combineSx } from '@/shared/ui/lib/combineSx';
 
 import type { McpAuthModalValues } from '../model/useMcpAuthModal';
+import type { McpLoginAuthConfig } from '../model/useMcpLogin';
 import { useMcpLogin } from '../model/useMcpLogin';
 
 import { McpAuthModal } from './McpAuthModal';
@@ -22,6 +23,8 @@ export interface McpLogInLinkProps {
   sx?: SxProps<Theme> | undefined;
   title?: string | undefined;
   projectId?: string | number | undefined;
+  /** The login action and its running state, as `McpLogInButton` takes them (issue 3959: the tools load, not the socket check). */
+  authConfig?: McpLoginAuthConfig | undefined;
 }
 
 const linkSx: SxProps<Theme> = {
@@ -36,8 +39,8 @@ const linkSx: SxProps<Theme> = {
   '&:hover': { color: 'primary.dark' },
 };
 
-export function McpLogInLink({ values, onSuccess, sx, title, projectId }: McpLogInLinkProps): ReactNode {
-  const { isLoggedIn, isRunning, onLogin, stopPropagation, modalProps } = useMcpLogin({ values, onSuccess, projectId });
+export function McpLogInLink({ values, onSuccess, sx, title, projectId, authConfig }: McpLogInLinkProps): ReactNode {
+  const { isLoggedIn, isRunning, onLogin, stopPropagation, modalProps } = useMcpLogin({ values, onSuccess, projectId, authConfig });
 
   if (isLoggedIn) return null;
 

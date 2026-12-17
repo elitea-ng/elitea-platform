@@ -9699,5 +9699,6 @@
   "deepwiki.generation.pagesFailed": "{{done}} of {{total}} pages ({{failed}} failed)",
   "deepwiki.page.generationFailed": "This page could not be generated: {{reason}}",
   "deepwiki.page.generationFailedUnknown": "no reason was recorded",
-  "deepwiki.generation.stopped": "Generation stopped"
+  "deepwiki.generation.stopped": "Generation stopped",
+  "mcps.connection.loginFailed": "Could not connect to the MCP server: {{message}}"
 }

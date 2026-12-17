@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "חיפוש בוויקי הזה",
   "deepwiki.slots.free": "{{free}} מתוך {{total}} משבצות יצירה פנויות",
   "deepwiki.generation.pages": "{{done}} מתוך {{total}} דפים",
-  "deepwiki.generation.stopped": "היצירה נעצרה"
+  "deepwiki.generation.stopped": "היצירה נעצרה",
+  "mcps.connection.loginFailed": "לא ניתן להתחבר לשרת ה-MCP: {{message}}"
 }

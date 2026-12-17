@@ -10,10 +10,12 @@ import { authPlaneFromProbeStatus, buildLoginUrl, loginPathForPlane } from '@/sh
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { ThreadGrantField } from '@/features/unattended';
 import { ThreadGrantFieldContext } from '@/entities/thread-target';
+import { McpConnectionContext } from '@/entities/mcp';
 
 import './desktopLocalPin';
 import { isPublicRoutePath } from './public-routes';
 import { ImagePolicyBoundary } from './ImagePolicyBoundary';
+import { McpConnectionSlot } from './McpConnectionSlot';
 import { AppProviders, getAppBasename } from './providers';
 import { createAppRouter } from './router';
 import { sessionAuthContext, useSessionStore } from './session-store';
@@ -306,9 +308,12 @@ export function App() {
         {/* The grant field of a schedule or a webhook on a handed-off thread: see `entities/thread-target`'s `threadGrantSlot.ts`. */}
         <ThreadGrantFieldContext.Provider value={ThreadGrantField}>
           {/* Which hosts markdown images load from (ADR-0058 E3.11b): see `./ImagePolicyBoundary`. */}
-          <ImagePolicyBoundary enabled={sessionUserId !== undefined}>
-            <RouterProvider router={router} context={{ auth: sessionAuthContext }} />
-          </ImagePolicyBoundary>
+          {/* An MCP's connection state and Log in where it is used: see `entities/mcp`'s `mcpConnectionSlot.ts`. */}
+          <McpConnectionContext.Provider value={McpConnectionSlot}>
+            <ImagePolicyBoundary enabled={sessionUserId !== undefined}>
+              <RouterProvider router={router} context={{ auth: sessionAuthContext }} />
+            </ImagePolicyBoundary>
+          </McpConnectionContext.Provider>
         </ThreadGrantFieldContext.Provider>
       </RealtimeStatusContext.Provider>
     </AppProviders>

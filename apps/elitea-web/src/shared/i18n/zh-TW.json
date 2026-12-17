@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "搜尋此 Wiki",
   "deepwiki.slots.free": "{{total}} 個產生槽位中有 {{free}} 個空閒",
   "deepwiki.generation.pages": "{{done}} / {{total}} 頁",
-  "deepwiki.generation.stopped": "已停止產生"
+  "deepwiki.generation.stopped": "已停止產生",
+  "mcps.connection.loginFailed": "無法連線到 MCP 伺服器：{{message}}"
 }

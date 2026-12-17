@@ -5270,5 +5270,6 @@
   "deepwiki.search.title": "اس Wiki میں تلاش کریں",
   "deepwiki.slots.free": "{{total}} میں سے {{free}} جنریشن سلاٹس خالی ہیں",
   "deepwiki.generation.pages": "{{total}} میں سے {{done}} صفحات",
-  "deepwiki.generation.stopped": "جنریشن روک دی گئی"
+  "deepwiki.generation.stopped": "جنریشن روک دی گئی",
+  "mcps.connection.loginFailed": "MCP سرور سے رابطہ نہیں ہو سکا: {{message}}"
 }
