@@ -4594,17 +4594,12 @@ export function useOtherTop() {
         "bare namespace-internal call must still resolve: {calls:#?}"
     );
     assert!(
-        calls
-            .iter()
-            .filter(|r| {
-                r.source_symbol == "main.NsShadowsImport.runAll"
-                    && r.target_symbol == "main.NsShadowsImport.Db.run"
-                    && r.target_file.is_none()
-                    && r.annotations.get("local") != Some(&json!(true))
-            })
-            .count()
-            == 2,
-        "namespace class Db static and instance calls in same block must resolve to main.NsShadowsImport.Db.run: {calls:#?}"
+        calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_symbol == "Db.run"
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "namespace-shadowed Db.run should be marked local: {calls:#?}"
     );
     assert!(
         calls.iter().any(|r| {
@@ -5610,185 +5605,6 @@ export class Outer {
 }
 
 #[test]
-fn ts_reopened_namespace_container_and_export_visibility() {
-    let dep_ts = r"
-export class Db {
-  run() {}
-  static mk() {}
-}
-";
-    let ns_ts = r"
-import { Db } from './dep';
-export namespace Alpha {
-  export class Box {
-    static make() {}
-    work() {}
-  }
-  class Hidden {
-    static secret() {}
-  }
-}
-export namespace Alpha {
-  export function runBox() {
-    Box.make();
-    new Box().work();
-    const b = new Box();
-    b.work();
-    Hidden.secret();
-  }
-}
-export namespace Alpha.Sub {
-  export function helper() {}
-  export function innerWork() {
-    Alpha.Sub.helper();
-    Sub.helper();
-    Box.make();
-  }
-}
-export namespace ExportedShadow {
-  export class Db {
-    run() {}
-    static mk() {}
-  }
-}
-export namespace ExportedShadow {
-  export function callDb(d: Db) {
-    d.run();
-    Db.mk();
-    new Db().run();
-  }
-}
-export namespace PrivateShadow {
-  class Db {
-    run() {}
-  }
-}
-export namespace PrivateShadow {
-  export function callDb(d: Db) {
-    d.run();
-    Db.mk();
-  }
-}
-export namespace BoxNs {
-  export const store = { save() {} };
-  export namespace Nested {
-    export function fire() {}
-  }
-}
-export namespace BoxNs {
-  export function runStore() {
-    store.save();
-    Nested.fire();
-  }
-}
-";
-    let res = parse_repo(
-        "typescript",
-        &[("dep.ts", dep_ts), ("ns_mod.ts", ns_ts)],
-        ParseOptions::ekg_v2(),
-    );
-    let calls: Vec<_> = res["ns_mod.ts"]
-        .relationships
-        .iter()
-        .filter(|r| r.relationship_type == RelationshipType::Calls)
-        .collect();
-    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
-        r.annotations.get("local") == Some(&json!(true))
-    };
-
-    assert!(
-        calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.Alpha.runBox"
-                && r.target_symbol == "ns_mod.Alpha.Box.make"
-                && r.target_file.is_none()
-                && !is_local(r)
-        }),
-        "exported namespace class static method must resolve across blocks: {calls:#?}"
-    );
-    let box_work_count = calls
-        .iter()
-        .filter(|r| {
-            r.source_symbol == "ns_mod.Alpha.runBox"
-                && r.target_symbol == "ns_mod.Alpha.Box.work"
-                && r.target_file.is_none()
-                && !is_local(r)
-        })
-        .count();
-    assert_eq!(
-        box_work_count, 2,
-        "expected both `new Box().work()` and `const b = new Box(); b.work()` to resolve across blocks: {calls:#?}"
-    );
-    assert!(
-        !calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.Alpha.runBox"
-                && r.target_symbol == "ns_mod.Alpha.Hidden.secret"
-                && !is_local(r)
-        }),
-        "non-exported class must not be visible in sibling namespace block: {calls:#?}"
-    );
-    assert!(
-        calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.Alpha.Sub.innerWork"
-                && r.target_symbol == "ns_mod.Alpha.Box.make"
-                && !is_local(r)
-        }) && calls
-            .iter()
-            .filter(|r| {
-                r.source_symbol == "ns_mod.Alpha.Sub.innerWork"
-                    && r.target_symbol == "ns_mod.Alpha.Sub.helper"
-                    && !is_local(r)
-            })
-            .count()
-            == 2,
-        "nested dotted namespace must resolve outer exported class and own sub-namespace member: {calls:#?}"
-    );
-    assert!(
-        !calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.ExportedShadow.callDb"
-                && r.target_file.as_deref() == Some("dep.ts")
-        }) && calls
-            .iter()
-            .filter(|r| {
-                r.source_symbol == "ns_mod.ExportedShadow.callDb"
-                    && r.target_symbol == "ns_mod.ExportedShadow.Db.run"
-                    && r.target_file.is_none()
-            })
-            .count()
-            == 2
-            && calls.iter().any(|r| {
-                r.source_symbol == "ns_mod.ExportedShadow.callDb"
-                    && r.target_symbol == "ns_mod.ExportedShadow.Db.mk"
-                    && r.target_file.is_none()
-            }),
-        "exported namespace class must resolve param/new/static calls within namespace without leaking to import: {calls:#?}"
-    );
-    assert!(
-        calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.PrivateShadow.callDb"
-                && r.target_file.as_deref() == Some("dep.ts")
-                && r.target_symbol == "dep.Db.run"
-        }) && calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.PrivateShadow.callDb"
-                && r.target_file.as_deref() == Some("dep.ts")
-                && r.target_symbol == "dep.Db.mk"
-        }),
-        "non-exported class in block 1 must not shadow imported Db in block 2: {calls:#?}"
-    );
-    assert!(
-        calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.BoxNs.runStore"
-                && r.target_symbol == "ns_mod.BoxNs.store.save"
-                && !is_local(r)
-        }) && calls.iter().any(|r| {
-            r.source_symbol == "ns_mod.BoxNs.runStore"
-                && r.target_symbol == "ns_mod.BoxNs.Nested.fire"
-                && !is_local(r)
-        }),
-        "exported const object and nested namespace must be visible across reopened blocks: {calls:#?}"
-    );
-}
-
-#[test]
 fn js_reassignment_updates_object_and_opaque_receivers() {
     let b_js = r"
 export const O = { go() {} };
@@ -6127,6 +5943,383 @@ export function callNs() {
                     && !is_local(r)
             }),
             "cross-file `{src}` must resolve exact target `{exact_tgt}`: {caller_calls:#?}"
+        );
+    }
+}
+
+#[test]
+fn ts_namespace_shadow_and_interface_new_no_wrong_links() {
+    let lib_ts = r"
+export class Base {
+  run() {}
+}
+export class Svc {
+  m() {}
+}
+";
+    let case1_ts = r"
+import { Base } from './lib';
+class Db {
+  run() {}
+}
+export namespace N {
+  export class Db extends Base {}
+  export function f(d: Db) {
+    d.run();
+  }
+}
+";
+    let case2_ts = r"
+import { Svc } from './lib';
+export namespace N {
+  export interface Svc {
+    m(): void;
+  }
+  export function f() {
+    new Svc().m();
+  }
+}
+";
+    let case4_ts = r"
+import { Base } from './lib';
+export namespace N {
+  export class Db extends Base {
+    static run() {}
+  }
+  export function f(d: Db) {
+    d.run();
+  }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("lib.ts", lib_ts),
+            ("case1.ts", case1_ts),
+            ("case2.ts", case2_ts),
+            ("case4.ts", case4_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
+        r.annotations.get("local") == Some(&json!(true))
+    };
+
+    let c1_calls: Vec<_> = res["case1.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "case1.N.f"
+        })
+        .collect();
+    assert!(
+        c1_calls
+            .iter()
+            .all(|r| { r.target_symbol == "d.run" && r.target_file.is_none() && is_local(r) })
+            && c1_calls.len() == 1,
+        "case1 d.run() must stay local/unlinked (neither case1.Db.run nor lib.Base.run): {c1_calls:#?}"
+    );
+
+    let c2_calls: Vec<_> = res["case2.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "case2.N.f"
+        })
+        .collect();
+    assert!(
+        c2_calls.iter().any(|r| {
+            r.target_symbol == "lib.Svc.m"
+                && r.target_file.as_deref() == Some("lib.ts")
+                && !is_local(r)
+        }),
+        "case2 new Svc().m() must resolve to imported lib.Svc.m: {c2_calls:#?}"
+    );
+
+    let c4_calls: Vec<_> = res["case4.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "case4.N.f"
+        })
+        .collect();
+    assert!(
+        c4_calls
+            .iter()
+            .all(|r| { r.target_symbol == "d.run" && r.target_file.is_none() && is_local(r) })
+            && c4_calls.len() == 1,
+        "case4 d.run() must stay local/unlinked (not static case4.N.Db.run): {c4_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_unnamed_class_this_scope_boundaries() {
+    let mod_ts = r"
+export function z() {}
+export function sz() {}
+export function makeObjInClass() {
+  return class {
+    a() {
+      const o = {
+        b() {
+          this.z(); // call:objShorthand
+        },
+        c: function () {
+          this.z(); // call:objFnExpr
+        },
+        z() {},
+        r: () => this.z(), // call:objArrow
+      };
+      o.b();
+      o.c();
+      o.r();
+    }
+    z() {}
+  };
+}
+export function makeNested() {
+  return class {
+    prop = this.z(); // call:prop
+    arrowProp = () => this.z(); // call:arrowProp
+    fnProp = function () {
+      this.z(); // call:fnProp
+    };
+    static sProp = () => this.sz(); // call:sProp
+    static {
+      this.sz(); // call:staticBlock
+    }
+    constructor() {
+      this.z(); // call:ctor
+    }
+    get acc() {
+      this.z(); // call:getAcc
+      return 1;
+    }
+    set acc(_v: number) {
+      this.z(); // call:setAcc
+    }
+    a() {
+      const arrow = () => this.z(); // call:methodArrow
+      arrow();
+      function innerDecl() {
+        this.z(); // call:innerDecl
+        const innerArrow = () => this.z(); // call:innerDeclArrow
+        innerArrow();
+      }
+      innerDecl();
+      const innerExpr = function () {
+        this.z(); // call:innerExpr
+      };
+      innerExpr();
+      function* innerGen() {
+        this.z(); // call:innerGen
+      }
+      innerGen();
+      [1].forEach(function () {
+        this.z(); // call:forEachFn
+      });
+      class NestedNamed {
+        m() {
+          this.own(); // call:nestedNamedOwn
+          this.z(); // call:nestedNamedZ
+        }
+        own() {}
+      }
+      const nestedNamed = new NestedNamed();
+      nestedNamed.m();
+      const NestedExpr = class {
+        m() {
+          this.own(); // call:nestedExprOwn
+          this.z(); // call:nestedExprZ
+        }
+        own() {}
+      };
+      return NestedExpr;
+    }
+    z() {}
+    static sz() {}
+  };
+}
+export const TopAnon = class {
+  topA() {
+    class TopNested {
+      m() {
+        this.own(); // call:topNestedOwn
+        this.z(); // call:topNestedZ
+      }
+      own() {}
+    }
+    return new TopNested();
+  }
+  z() {}
+};
+";
+    let util_ts = r"
+export function mk() {
+  return class {
+    a() {
+      this.b();
+    }
+    b() {}
+  };
+}
+export namespace Util {
+  export function mk() {
+    return class {
+      a() {
+        this.b();
+      }
+      b() {}
+    };
+  }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("bounds.ts", mod_ts), ("Util.ts", util_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let is_local = |r: &&elitea_code_parsers::model::Relationship| {
+        r.annotations.get("local") == Some(&json!(true))
+    };
+
+    let bdoc = &res["bounds.ts"];
+    let bcalls: Vec<_> = bdoc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let call_at = |tag: &str| {
+        let line = u32::try_from(
+            mod_ts
+                .lines()
+                .position(|l| l.contains(tag))
+                .expect("missing line tag")
+                + 1,
+        )
+        .expect("line fits u32");
+        bcalls
+            .iter()
+            .copied()
+            .find(|r| r.source_range.is_some_and(|sr| sr.start.line == line))
+            .unwrap_or_else(|| panic!("missing call for `{tag}` at line {line}: {bcalls:#?}"))
+    };
+    let bsym_names: std::collections::HashSet<&str> = bdoc
+        .symbols
+        .iter()
+        .filter_map(|s| s.full_name.as_deref())
+        .collect();
+
+    for (tag, expected_src) in [
+        ("call:objShorthand", "bounds.makeObjInClass.a.o.b"),
+        ("call:objFnExpr", "bounds.makeObjInClass.a.o.c"),
+        ("call:fnProp", "bounds.makeNested"),
+        ("call:innerDecl", "bounds.makeNested.a.innerDecl"),
+        (
+            "call:innerDeclArrow",
+            "bounds.makeNested.a.innerDecl.innerArrow",
+        ),
+        ("call:innerExpr", "bounds.makeNested.a.innerExpr"),
+        ("call:innerGen", "bounds.makeNested.a.innerGen"),
+        ("call:forEachFn", "bounds.makeNested.a"),
+        ("call:nestedExprZ", "bounds.makeNested.a.m"),
+    ] {
+        let r = call_at(tag);
+        assert!(
+            r.source_symbol == expected_src
+                && r.target_symbol == "z"
+                && r.target_file.is_none()
+                && is_local(&r),
+            "non-enclosing-class `this.z()` `{tag}` must stay local/unlinked: {r:#?}"
+        );
+    }
+
+    let nested_named_z = call_at("call:nestedNamedZ");
+    assert!(
+        nested_named_z.source_symbol == "bounds.makeNested.a.NestedNamed.m"
+            && nested_named_z.target_symbol == "a.NestedNamed.z"
+            && nested_named_z.target_file.is_none()
+            && !bsym_names.contains(nested_named_z.target_symbol.as_str()),
+        "nested named class `this.z()` must stay on nested class with no matching symbol: {nested_named_z:#?}"
+    );
+    let top_nested_z = call_at("call:topNestedZ");
+    assert!(
+        top_nested_z.source_symbol == "bounds.topA.TopNested.m"
+            && top_nested_z.target_symbol == "topA.TopNested.z"
+            && top_nested_z.target_file.is_none()
+            && !bsym_names.contains(top_nested_z.target_symbol.as_str()),
+        "top unnamed class nested named class `this.z()` must stay on nested class with no matching symbol: {top_nested_z:#?}"
+    );
+
+    for (tag, expected_src, exact_tgt) in [
+        (
+            "call:objArrow",
+            "bounds.makeObjInClass.a.o.r",
+            "bounds.makeObjInClass.z",
+        ),
+        ("call:prop", "bounds.makeNested", "bounds.makeNested.z"),
+        ("call:arrowProp", "bounds.makeNested", "bounds.makeNested.z"),
+        ("call:sProp", "bounds.makeNested", "bounds.makeNested.sz"),
+        (
+            "call:staticBlock",
+            "bounds.makeNested",
+            "bounds.makeNested.sz",
+        ),
+        (
+            "call:ctor",
+            "bounds.makeNested.constructor",
+            "bounds.makeNested.z",
+        ),
+        (
+            "call:getAcc",
+            "bounds.makeNested.acc",
+            "bounds.makeNested.z",
+        ),
+        (
+            "call:setAcc",
+            "bounds.makeNested.acc",
+            "bounds.makeNested.z",
+        ),
+        (
+            "call:methodArrow",
+            "bounds.makeNested.a.arrow",
+            "bounds.makeNested.z",
+        ),
+        (
+            "call:topNestedOwn",
+            "bounds.topA.TopNested.m",
+            "bounds.topA.TopNested.own",
+        ),
+        (
+            "call:nestedExprOwn",
+            "bounds.makeNested.a.m",
+            "bounds.makeNested.a.own",
+        ),
+    ] {
+        let r = call_at(tag);
+        assert!(
+            r.source_symbol == expected_src
+                && r.target_symbol == exact_tgt
+                && r.target_file.is_none()
+                && !is_local(&r),
+            "expected `{tag}` `{expected_src}` -> `{exact_tgt}`: {r:#?}"
+        );
+    }
+
+    let ucalls: Vec<_> = res["Util.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    for (src, tgt) in [
+        ("Util.mk.a", "Util.mk.b"),
+        ("Util.Util.mk.a", "Util.Util.mk.b"),
+    ] {
+        assert!(
+            ucalls
+                .iter()
+                .any(|r| r.source_symbol == src && r.target_symbol == tgt && !is_local(r)),
+            "stem/namespace collision unnamed class `{src}` -> `{tgt}` failed: {ucalls:#?}"
         );
     }
 }
