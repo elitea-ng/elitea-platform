@@ -41,14 +41,15 @@ use super::projects::{
 };
 use super::pull_requests::{
     MAX_PULL_REQUEST_FILES, MAX_PULL_REQUESTS, PULL_REQUEST_FILES_PER_PAGE,
-    append_pull_request_file_page, finish_pull_request_files, project_pull_request_detail,
-    project_pull_request_list, pull_request_file_count,
+    append_pull_request_file_page, author_association, finish_pull_request_files,
+    project_pull_request_detail, project_pull_request_list, pull_request_file_count,
 };
 use super::workflow_runs::{
     MAX_WORKFLOW_JOBS, MAX_WORKFLOW_JOBS_RESPONSE_BYTES, project_workflow_logs,
     project_workflow_runs, project_workflow_status,
 };
 use crate::toolkits::families::connector_client::{IntoAdk, transport};
+use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
 const MAX_FILE_RESPONSE_BYTES: usize = 2 * 1_024 * 1_024;
 const MAX_FILE_BYTES: usize = 1_024 * 1_024;
@@ -148,12 +149,12 @@ impl IntoAdk for GitHubClientError {
             GitHubClientErrorCode::AppNotInstalled => (
                 ErrorCategory::NotFound,
                 "github.app.not_installed",
-                "The GitHub App is not installed on the toolkit's repository; install it on that repository",
+                "The GitHub App is not installed on the repository this call names (the toolkit's own unless the call names another). Another repository must be one the App is installed on with \"Only select repositories\"; install it there or use a repository it is installed on",
             ),
             GitHubClientErrorCode::AppLacksPermission => (
                 ErrorCategory::Forbidden,
                 "github.app.lacks_permission",
-                "The GitHub App lacks permission for the toolkit's repository; grant the App the permissions the toolkit needs",
+                "The GitHub App lacks permission for the repository this call names; grant the App the permissions the toolkit needs",
             ),
             GitHubClientErrorCode::UnknownOutcome => (
                 ErrorCategory::Internal,
@@ -161,6 +162,21 @@ impl IntoAdk for GitHubClientError {
                 "GitHub may have applied the requested change; check the repository before retrying",
             ),
         };
+        // The App's installation does not cover the repository the call
+        // names, or lacks a permission (#3886): the model reads this fixed
+        // sentence (nothing of GitHub's answer, no token), so it can tell
+        // the person what to install rather than "not found".
+        if matches!(
+            self.code(),
+            GitHubClientErrorCode::AppNotInstalled | GitHubClientErrorCode::AppLacksPermission
+        ) {
+            return family_visible_error_coded(
+                category,
+                code,
+                message,
+                &McpErrorRedaction::new(std::iter::empty(), ""),
+            );
+        }
         AdkError::new(ErrorComponent::Tool, category, code, message).with_retry(RetryHint {
             should_retry: self.retryable(),
             retry_after_ms: None,
@@ -513,7 +529,8 @@ impl GitHubApi for GitHubClient {
         let query = format!("repo:{owner}/{repository} {search_query}");
         let response = self
             .rest
-            .get_json(
+            .get_json_in(
+                &format!("{owner}/{repository}"),
                 GitHubRequestKind::Repository,
                 &["search", "issues"],
                 &[
@@ -884,7 +901,7 @@ impl GitHubApi for GitHubClient {
         let payload = project_query_payload(owner, repository, project_number, items_count);
         let response = self
             .rest
-            .post_graphql_json(&payload, MAX_PROJECT_RESPONSE_BYTES)
+            .post_graphql_json_in(board_repository, &payload, MAX_PROJECT_RESPONSE_BYTES)
             .await?;
         project_project_issues(&response, items_count)
     }
@@ -905,7 +922,7 @@ impl GitHubApi for GitHubClient {
             project_search_payload(owner, repository, project_number, items_count, search_query);
         let response = self
             .rest
-            .post_graphql_json(&payload, MAX_PROJECT_RESPONSE_BYTES)
+            .post_graphql_json_in(board_repository, &payload, MAX_PROJECT_RESPONSE_BYTES)
             .await?;
         project_project_issues(&response, items_count)
     }
@@ -1222,6 +1239,7 @@ fn project_issue_detail(value: &Value) -> Result<Value, GitHubClientError> {
         ),
     );
     project_issue_people(issue, &mut projected)?;
+    projected.insert("author_association".to_owned(), author_association(issue));
     bounded_issue_output(Value::Object(projected))
 }
 
@@ -1255,6 +1273,7 @@ fn project_issue_summary(value: &Value) -> Result<Value, GitHubClientError> {
     );
     project_issue_timestamps(issue, &mut projected)?;
     project_issue_people(issue, &mut projected)?;
+    projected.insert("author_association".to_owned(), author_association(issue));
     Ok(Value::Object(projected))
 }
 
@@ -1301,6 +1320,7 @@ fn project_issue_search_item(value: &Value) -> Result<Value, GitHubClientError> 
         "status": issue_state(issue)?,
         "url": required_issue_text(issue, "html_url", MAX_ISSUE_URL_BYTES)?,
         "entity_type": entity_type,
+        "author_association": author_association(issue),
     }))
 }
 

@@ -35,6 +35,10 @@ use super::policy::ToolAdmissionPolicy;
 
 const REPO: &str = "/api/v3/repos/EliteaAI/elitea-platform";
 
+/// #3866 untrusted issue text and #3886 cross-repository App calls, over
+/// this file's fake GitHub.
+mod untrusted_issue_text;
+
 fn sha(character: char) -> String {
     character.to_string().repeat(40)
 }

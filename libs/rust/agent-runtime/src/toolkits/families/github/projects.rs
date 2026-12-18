@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::client::{
     GitHubClientError, GitHubClientErrorCode, error, invalid_response, resource_exhausted,
 };
+use super::pull_requests::association_value;
 
 pub(super) const MAX_PROJECT_ITEMS: usize = 100;
 pub(super) const MAX_PROJECT_RESPONSE_BYTES: usize = 4 * 1_024 * 1_024;
@@ -73,11 +74,11 @@ query EliteaProjectItems(
           }
           content {
             ... on Issue {
-              id number title state url
+              id number title state url authorAssociation
               labels(first: 10) { nodes { id name color } }
               assignees(first: 5) { nodes { id login name } }
             }
-            ... on PullRequest { id number title state url }
+            ... on PullRequest { id number title state url authorAssociation }
             ... on DraftIssue { id title }
           }
         }
@@ -110,12 +111,12 @@ pub(super) fn project_search_payload(
         .replace("query EliteaProjectItems(", "query EliteaProjectSearch(")
         // The SDK's search also reads each item's body.
         .replace(
-            "id number title state url\n",
-            "id number title state url body\n",
+            "id number title state url authorAssociation\n",
+            "id number title state url authorAssociation body\n",
         )
         .replace(
-            "... on PullRequest { id number title state url }",
-            "... on PullRequest { id number title state url body }",
+            "... on PullRequest { id number title state url authorAssociation }",
+            "... on PullRequest { id number title state url authorAssociation body }",
         )
         .replace(
             "... on DraftIssue { id title }",
@@ -343,6 +344,13 @@ fn project_content(content: &Value) -> Result<Value, GitHubClientError> {
             optional_text(content.get("state"), MAX_IDENTIFIER_BYTES)?,
         ),
     ]);
+    // An issue's or pull request's author relation (#3866); a draft has none.
+    if content.contains_key("authorAssociation") {
+        output.insert(
+            "author_association".to_owned(),
+            association_value(content.get("authorAssociation")),
+        );
+    }
     if content.contains_key("body") {
         output.insert(
             "body".to_owned(),

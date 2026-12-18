@@ -6,6 +6,13 @@
 //! collections are capped, and an over-limit response fails instead of becoming
 //! a silently partial model-visible result. Changed-file completeness is bound
 //! to the PR resource's declared `changed_files` count before pagination.
+//!
+//! Every pull request, issue and comment the family returns carries GitHub's
+//! `author_association` of its author (#3866), as GitHub wrote it (`OWNER`,
+//! `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`,
+//! `FIRST_TIMER`, `MANNEQUIN`, `NONE`), or null when GitHub sent none: text
+//! on a public repository is written by anyone, and an agent's instructions
+//! can then tell a member's request from an outsider's.
 
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Map, Value, json};
@@ -23,6 +30,35 @@ const MAX_TITLE_BYTES: usize = 16 * 1_024;
 const MAX_METADATA_BYTES: usize = 4 * 1_024;
 const MAX_URL_BYTES: usize = 4 * 1_024;
 const MAX_DETAIL_ITEMS: usize = 10;
+/// The longest `author_association` value admitted (GitHub's longest today
+/// is `FIRST_TIME_CONTRIBUTOR`, 22 bytes).
+const MAX_AUTHOR_ASSOCIATION_BYTES: usize = 64;
+
+/// The `author_association` of an issue, pull request or comment, as GitHub
+/// sent it (`MEMBER`, `NONE`, ...): a word of ASCII letters and `_`. Null
+/// when the field is absent, null, or anything else (a value with other
+/// characters, too long, not a string): the item then reads as untrusted,
+/// and the call still answers, so one odd value cannot fail a whole list.
+pub(super) fn author_association(object: &Map<String, Value>) -> Value {
+    association_value(object.get("author_association"))
+}
+
+/// [`author_association`] for the value itself (GraphQL's
+/// `authorAssociation`).
+pub(super) fn association_value(value: Option<&Value>) -> Value {
+    match value {
+        Some(Value::String(value))
+            if !value.is_empty()
+                && value.len() <= MAX_AUTHOR_ASSOCIATION_BYTES
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphabetic() || byte == b'_') =>
+        {
+            Value::String(value.clone())
+        }
+        _ => Value::Null,
+    }
+}
 
 pub(super) fn project_pull_request_list(
     value: &Value,
@@ -80,6 +116,7 @@ pub(super) fn project_pull_request_detail(
         "base".to_owned(),
         Value::String(nested_ref(pull, "base")?.to_owned()),
     );
+    projected.insert("author_association".to_owned(), author_association(pull));
     projected.insert("comments".to_owned(), comments);
     projected.insert("commits".to_owned(), commits);
     bounded_output(Value::Object(projected))
@@ -140,6 +177,7 @@ fn project_pull_request_summary(value: &Value) -> Result<Value, GitHubClientErro
         "updated_at": optional_timestamp(pull, "updated_at")?,
         "html_url": required_text(pull, "html_url", MAX_URL_BYTES)?,
         "user": nested_optional_text(pull, "user", "login", MAX_METADATA_BYTES)?,
+        "author_association": author_association(pull),
         "head": nested_ref(pull, "head")?,
         "base": nested_ref(pull, "base")?,
     }))
@@ -154,6 +192,7 @@ fn project_comments(value: &Value) -> Result<Value, GitHubClientError> {
             Ok(json!({
                 "body": optional_text(comment, "body", MAX_PULL_REQUEST_BODY_BYTES)?,
                 "user": nested_optional_text(comment, "user", "login", MAX_METADATA_BYTES)?,
+                "author_association": author_association(comment),
             }))
         })
         .collect::<Result<Vec<_>, _>>()
