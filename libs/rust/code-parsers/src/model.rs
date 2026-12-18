@@ -10,11 +10,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 macro_rules! wire_enum {
-    ($(#[$meta:meta])* $name:ident { $($variant:ident = $wire:literal),+ $(,)? }) => {
+    ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident = $wire:literal),+ $(,)? }) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
         pub enum $name {
-            $(#[serde(rename = $wire)] $variant),+
+            $(
+                $(#[$vmeta])*
+                #[serde(rename = $wire)]
+                $variant
+            ),+
         }
 
         impl $name {
@@ -64,6 +68,9 @@ wire_enum! {
         Instantiates = "instantiates",
         Declares = "declares",
         DefinesBody = "defines_body",
+        /// Class method overrides (Java, C#, C++) and Rust enhanced-graph
+        /// trait-implementation methods (`impl Tr for S { fn m }` targeting
+        /// the workspace trait method declaration `Tr.m`).
         Overrides = "overrides",
         Hides = "hides",
         UsesType = "uses_type",

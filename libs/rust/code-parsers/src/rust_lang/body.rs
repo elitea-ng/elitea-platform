@@ -69,6 +69,7 @@ struct SavedLocalEnv {
     vars: HashMap<String, String>,
     inits: HashMap<String, String>,
     var_refs: HashMap<String, super::ScopedTypeRef>,
+    var_raw_types: HashMap<String, (super::LexicalScope, super::RawTypeArg)>,
     surface_forms: HashMap<String, super::SurfaceRefForm>,
     init_facts: HashMap<String, super::MethodReceiverFact>,
     macro_defs: HashMap<String, bool>,
@@ -2363,6 +2364,7 @@ impl Visitor<'_> {
         self.local_vars.remove(name);
         self.local_inits.remove(name);
         self.local_var_refs.remove(name);
+        self.local_var_raw_types.remove(name);
         self.local_surface_forms.remove(name);
         self.local_init_facts.remove(name);
         self.local_var_unqual_macros.remove(name);
@@ -2372,6 +2374,7 @@ impl Visitor<'_> {
         self.local_vars.clear();
         self.local_inits.clear();
         self.local_var_refs.clear();
+        self.local_var_raw_types.clear();
         self.local_surface_forms.clear();
         self.local_init_facts.clear();
         self.local_var_unqual_macros.clear();
@@ -2392,6 +2395,7 @@ impl Visitor<'_> {
             vars: self.local_vars.clone(),
             inits: self.local_inits.clone(),
             var_refs: self.local_var_refs.clone(),
+            var_raw_types: self.local_var_raw_types.clone(),
             surface_forms: self.local_surface_forms.clone(),
             init_facts: self.local_init_facts.clone(),
             macro_defs: self.local_macro_defs.clone(),
@@ -2405,6 +2409,7 @@ impl Visitor<'_> {
         self.local_vars = saved.vars;
         self.local_inits = saved.inits;
         self.local_var_refs = saved.var_refs;
+        self.local_var_raw_types = saved.var_raw_types;
         self.local_surface_forms = saved.surface_forms;
         self.local_init_facts = saved.init_facts;
         self.local_macro_defs = saved.macro_defs;
@@ -2664,6 +2669,13 @@ impl Visitor<'_> {
                     param_ty = Some(bound.clone());
                 }
                 param_ref = Some(merged);
+            }
+            if let Some(name) = param_name.as_ref().filter(|n| !n.is_empty())
+                && let Some(ty_node) = ty_node_opt.filter(|t| t.kind() != "inferred_type")
+                && let Some(raw) = self.extract_raw_type_arg_node(ty_node)
+            {
+                self.local_var_raw_types
+                    .insert(name.clone(), (self.current_lexical_scope(), raw));
             }
             if let (Some(name), Some(mut tref)) = (param_name.clone(), param_ref)
                 && !name.is_empty()
@@ -3950,6 +3962,13 @@ impl Visitor<'_> {
         else {
             return;
         };
+        if has_concrete_explicit_ty
+            && let Some(tn) = explicit_ty_node
+            && let Some(raw) = self.extract_raw_type_arg_node(tn)
+        {
+            self.local_var_raw_types
+                .insert(var_name.clone(), (self.current_lexical_scope(), raw));
+        }
         if let Some(ty) = inferred_ty {
             self.local_vars.insert(var_name.clone(), ty);
         } else if let Some(init) = inferred_init {
@@ -4003,6 +4022,7 @@ impl Visitor<'_> {
         self.local_vars.clear();
         self.local_inits.clear();
         self.local_var_refs.clear();
+        self.local_var_raw_types.clear();
         self.local_surface_forms.clear();
         self.local_init_facts.clear();
         self.local_bindings.clear();
@@ -4656,6 +4676,7 @@ impl Visitor<'_> {
                     return;
                 }
                 let head_is_tp = self.type_param_names.contains_key(ident);
+                let call_args = self.extract_call_arg_facts(node);
                 let fact = super::AstRelFact::ScopedPath {
                     segs: vec![super::AstPathSeg::Ident {
                         name: ident.to_owned(),
@@ -4666,6 +4687,8 @@ impl Visitor<'_> {
                     via_self: false,
                     head_is_type_param: head_is_tp,
                     guard_macros: self.block_unqual_macros.clone(),
+                    call_args,
+                    enclosing_impl_trait: None,
                 };
                 self.relate_with_fact(
                     source,
@@ -4677,7 +4700,7 @@ impl Visitor<'_> {
                 );
             }
             "field_expression" => {
-                let fact = self.method_call_fact(callable);
+                let fact = self.method_call_fact(node, callable);
                 if let Some(target) = self.field_call_target(callable, &mut annotations)
                     && !target.is_empty()
                 {
@@ -4820,12 +4843,20 @@ impl Visitor<'_> {
         let last_seg = segs.last().map_or("", super::AstPathSeg::as_str);
         if !segs.is_empty() && !is_builtin_type(last_seg) {
             let target = super::segs_join_colon(&segs);
+            let call_args = self.extract_call_arg_facts(node);
+            let enclosing_impl_trait = if via_self {
+                self.impl_trait_segs.clone()
+            } else {
+                None
+            };
             let fact = super::AstRelFact::ScopedPath {
                 segs,
                 scope: self.current_lexical_scope(),
                 via_self,
                 head_is_type_param: head_is_tp,
                 guard_macros: self.block_unqual_macros.clone(),
+                call_args,
+                enclosing_impl_trait,
             };
             self.relate_with_fact(
                 source,
@@ -4838,7 +4869,100 @@ impl Visitor<'_> {
         }
     }
 
-    fn method_call_fact(&self, callable: Node<'_>) -> Option<super::AstRelFact> {
+    fn extract_single_call_arg_fact(&self, mut expr: Node<'_>) -> Option<super::CallArgTypeFact> {
+        for _ in 0..4 {
+            if expr.kind() == "parenthesized_expression"
+                && let Some(inner) = expr
+                    .child_by_field_name("value")
+                    .or_else(|| expr.named_child(0))
+            {
+                expr = inner;
+            } else {
+                break;
+            }
+        }
+        match expr.kind() {
+            "string_literal" | "raw_string_literal" => {
+                Some(super::CallArgTypeFact::Literal("&str"))
+            }
+            "boolean_literal" => Some(super::CallArgTypeFact::Literal("bool")),
+            "char_literal" => Some(super::CallArgTypeFact::Literal("char")),
+            "identifier" => {
+                let name = self.norm_ident(self.text(expr));
+                if let Some((scope, raw)) = self.local_var_raw_types.get(name) {
+                    return Some(super::CallArgTypeFact::Raw {
+                        scope: scope.clone(),
+                        raw: raw.clone(),
+                    });
+                }
+                self.infer_expr_receiver_fact(expr, 0)
+                    .filter(|f| !matches!(f, super::MethodReceiverFact::Unresolved))
+                    .map(super::CallArgTypeFact::Expr)
+            }
+            "reference_expression" => {
+                let is_mut = child_of_kind(expr, "mutable_specifier").is_some();
+                let mut inner = expr.child_by_field_name("value");
+                if inner.is_none() {
+                    for c in children(expr) {
+                        if c.is_named() {
+                            inner = Some(c);
+                        }
+                    }
+                }
+                if let Some(in_node) = inner
+                    && in_node.kind() == "identifier"
+                {
+                    let name = self.norm_ident(self.text(in_node));
+                    if let Some((scope, raw)) = self.local_var_raw_types.get(name) {
+                        return Some(super::CallArgTypeFact::Raw {
+                            scope: scope.clone(),
+                            raw: super::RawTypeArg::Ref {
+                                is_mut,
+                                inner: Box::new(raw.clone()),
+                            },
+                        });
+                    }
+                }
+                self.infer_expr_receiver_fact(expr, 0)
+                    .filter(|f| !matches!(f, super::MethodReceiverFact::Unresolved))
+                    .map(super::CallArgTypeFact::Expr)
+            }
+            _ => self
+                .infer_expr_receiver_fact(expr, 0)
+                .filter(|f| !matches!(f, super::MethodReceiverFact::Unresolved))
+                .map(super::CallArgTypeFact::Expr),
+        }
+    }
+
+    fn extract_call_arg_facts(
+        &self,
+        call_node: Node<'_>,
+    ) -> Option<Box<[Option<super::CallArgTypeFact>]>> {
+        if !self.enhanced_graph {
+            return None;
+        }
+        let args_node = call_node
+            .child_by_field_name("arguments")
+            .or_else(|| child_of_kind(call_node, "arguments"))?;
+        let arg_nodes: Vec<Node<'_>> = children(args_node)
+            .into_iter()
+            .filter(|c| c.is_named() && !matches!(c.kind(), "line_comment" | "block_comment"))
+            .collect();
+        if arg_nodes.len() > 4 {
+            return None;
+        }
+        let facts: Vec<Option<super::CallArgTypeFact>> = arg_nodes
+            .into_iter()
+            .map(|a| self.extract_single_call_arg_fact(a))
+            .collect();
+        Some(facts.into_boxed_slice())
+    }
+
+    fn method_call_fact(
+        &self,
+        call_node: Node<'_>,
+        callable: Node<'_>,
+    ) -> Option<super::AstRelFact> {
         let field = child_of_kind(callable, "field_identifier")?;
         let method = super::strip_raw_ident(
             crate::visit_support::ident(self.source_text(), field)
@@ -4868,6 +4992,7 @@ impl Visitor<'_> {
             raw_receiver,
             guard_macros,
             surface_form,
+            call_args: self.extract_call_arg_facts(call_node),
         })
     }
 
@@ -4969,6 +5094,8 @@ impl Visitor<'_> {
                         via_self,
                         head_is_type_param: head_is_tp,
                         guard_macros: self.block_unqual_macros.clone(),
+                        call_args: None,
+                        enclosing_impl_trait: None,
                     };
                     self.relate_with_fact(
                         source,
@@ -5200,12 +5327,15 @@ impl Visitor<'_> {
         sub.enhanced_graph = true;
         sub.impl_target.clone_from(&self.impl_target);
         sub.impl_target_segs.clone_from(&self.impl_target_segs);
+        sub.impl_trait_segs.clone_from(&self.impl_trait_segs);
         sub.impl_target_is_allowlisted = self.impl_target_is_allowlisted;
         sub.extern_crate_aliases
             .clone_from(&self.extern_crate_aliases);
         sub.local_vars.clone_from(&self.local_vars);
         sub.local_inits.clone_from(&self.local_inits);
         sub.local_var_refs.clone_from(&self.local_var_refs);
+        sub.local_var_raw_types
+            .clone_from(&self.local_var_raw_types);
         sub.local_surface_forms
             .clone_from(&self.local_surface_forms);
         sub.local_init_facts.clone_from(&self.local_init_facts);
