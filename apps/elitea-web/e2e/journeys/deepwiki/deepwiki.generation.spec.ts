@@ -250,7 +250,8 @@ test.describe('DeepWiki generation', () => {
     await expect(lines.first()).toContainText('line 3 of the fixture source');
     // The ±20 lines around the range, the range still highlighted.
     await peek.getByTestId('wiki-peek-expand').click();
-    await expect(lines).toHaveCount(12);
+    // Lines 3–5 and the 20 around them, from line 1 (the fixture file has 60).
+    await expect(lines).toHaveCount(25);
     await expect(peek.locator('[data-testid="wiki-peek-line"][data-cited]')).toHaveCount(3);
     await expect(peek.getByTestId('wiki-peek-open')).toHaveAttribute('href', /\/blob\/[0-9a-f]{40}\/src\/storage\.py#L3-L5$/);
     await peek.getByTestId('wiki-peek-close').click();

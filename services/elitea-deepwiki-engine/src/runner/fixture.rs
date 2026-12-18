@@ -361,15 +361,17 @@ pub const FIXTURE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 /// to open (#3994 L1).
 pub const STORAGE_PAGE: &str = "# Storage\n\nObjects live in the `wiki-artifacts` bucket, one key per page. The upload is in <code_source: src/storage.py:L3-L5>.\n";
 
-/// The file a fixture `read_source` reads: twelve numbered lines.
+/// The file a fixture `read_source` reads: sixty numbered lines, enough for
+/// every range the fixture wikis cite (`src/storage.py:L3-L5`, and the
+/// palette's symbol `internal/api/router.go:L12-L40`) with its context.
 fn fixture_lines() -> Vec<String> {
-    (1..=12)
+    (1..=60)
         .map(|n| format!("line {n} of the fixture source"))
         .collect()
 }
 
 /// `read_source` without a repository (#3994 L1): the range with its
-/// context, from twelve canned lines.
+/// context, from sixty canned lines.
 fn read_source(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
     let request = crate::read_source::SourceRequest::parse(arguments)?;
     let lines = fixture_lines();
@@ -659,7 +661,20 @@ mod tests {
         };
         assert_eq!(read["source"]["start_line"], 3);
         assert_eq!(read["source"]["first_line"], 1);
-        assert_eq!(read["source"]["last_line"], 12);
+        assert_eq!(read["source"]["last_line"], 25);
+        let symbol = read_source(&args(&json!({
+            "path": "internal/api/router.go", "start_line": 12, "end_line": 40, "context_lines": 20,
+        })));
+        let Ok(symbol) = symbol else {
+            panic!("read_source refused");
+        };
+        assert_eq!(
+            (
+                &symbol["source"]["start_line"],
+                &symbol["source"]["end_line"]
+            ),
+            (&json!(12), &json!(40))
+        );
         assert_eq!(read["source"]["commit"], FIXTURE_COMMIT);
         let page = generate_page(&args(
             &json!({"page_key": "w/wiki_pages/components/storage.md"}),

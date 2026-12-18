@@ -133,16 +133,8 @@ test.describe('DeepWiki reader tools (issue 3994 R5b)', () => {
     await expect(diff.locator('[data-diff-kind="added"]')).toContainText('The router is assembled in router.go.');
   });
 
-  test('DWIKI-026b: ⌘K adds the server index and symbol hits, labelled, and a symbol opens its code', async ({ page, request }) => {
+  test('DWIKI-026b: ⌘K adds the server index and symbol hits, labelled, and a symbol opens its code in the peek', async ({ page, request }) => {
     await seedTwoVersions(request);
-    // The symbol opens the code host in a new tab; the journey records the URL instead of leaving the stack.
-    await page.addInitScript(() => {
-      (window as unknown as { __opened: string[] }).__opened = [];
-      window.open = (url?: string | URL) => {
-        (window as unknown as { __opened: string[] }).__opened.push(String(url));
-        return null;
-      };
-    });
     await openWiki(page);
     await expect(treePage(page, 'overview/getting-started')).toBeVisible();
 
@@ -172,10 +164,23 @@ test.describe('DeepWiki reader tools (issue 3994 R5b)', () => {
       description: `invoke-then-poll ${String(latency)} ms; typed to server row ${String(shown)} ms (300 ms debounce included)`,
     });
 
+    // A symbol opens in the code peek (the owner's L4 decision), read at the
+    // wiki's commit by the engine's read_source, its lines highlighted; the
+    // code host is one link away.
     await symbol.click();
     await expect(palette).toHaveCount(0);
-    const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
-    expect(opened).toEqual([`https://github.com/acme/e2e-compare/blob/${COMMIT}/internal/api/router.go#L12-L40`]);
+    const peek = page.getByTestId('wiki-peek');
+    await expect(peek.getByTestId('wiki-peek-path')).toHaveText('internal/api/router.go');
+    const cited = peek.locator('[data-testid="wiki-peek-line"][data-cited]');
+    await expect(cited).toHaveCount(29, { timeout: 20_000 });
+    await expect(cited.first()).toContainText('line 12 of the fixture source');
+    await expect(cited.last()).toContainText('line 40 of the fixture source');
+    await expect(peek.getByTestId('wiki-peek-open')).toHaveAttribute(
+      'href',
+      `https://github.com/acme/e2e-compare/blob/${COMMIT}/internal/api/router.go#L12-L40`,
+    );
+    await peek.getByTestId('wiki-peek-close').click();
+    await expect(peek.getByTestId('wiki-peek-line')).toHaveCount(0);
 
     // A server section opens its page at its heading.
     await page.keyboard.press('ControlOrMeta+k');
