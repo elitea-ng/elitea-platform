@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -26,11 +27,19 @@ func workspaceAppKey(t *testing.T) string {
 
 // workspaceAppFixture is the token fixture's repository behind a GitHub App
 // credential: the lookup and mint answer first, then every repository read
-// must carry the minted installation token.
+// must carry the minted installation token (the n-th mint answers
+// ghs_workspace_CANARY, then ..._2, ...), and the end revokes it.
 func workspaceAppFixture(t *testing.T, lookup int) (*CodeWorkspaceGitHub, map[string]any, *workspaceGithubTransport) {
 	t.Helper()
 	adapter, settings, transport := workspaceGithubFixture(t)
 	repository := transport.reply
+	mints := 0
+	current := func() string {
+		if mints <= 1 {
+			return workspaceAppToken
+		}
+		return workspaceAppToken + "_" + strconv.Itoa(mints)
+	}
 	transport.reply = func(request *http.Request) (any, int) {
 		switch request.URL.Path {
 		case "/repos/owner/repository/installation":
@@ -45,9 +54,15 @@ func workspaceAppFixture(t *testing.T, lookup int) (*CodeWorkspaceGitHub, map[st
 			if request.Method != http.MethodPost {
 				t.Fatal("the mint is a POST")
 			}
-			return map[string]any{"token": workspaceAppToken, "expires_at": "2099-01-01T00:00:00Z"}, http.StatusCreated
+			mints++
+			return map[string]any{"token": current(), "expires_at": "2099-01-01T00:00:00Z"}, http.StatusCreated
+		case "/installation/token":
+			if request.Method != http.MethodDelete || !strings.HasPrefix(request.Header.Get("Authorization"), "Bearer "+workspaceAppToken) {
+				t.Fatal("a revoke is a DELETE with the token it ends")
+			}
+			return nil, http.StatusNoContent
 		}
-		if request.Header.Get("Authorization") != "Bearer "+workspaceAppToken {
+		if request.Header.Get("Authorization") != "Bearer "+current() {
 			t.Fatal("a repository read did not carry the installation token")
 		}
 		// The token fixture checks for its own header; answer as it would.
@@ -70,7 +85,7 @@ func TestCodeWorkspaceGitHubAppCredentialAcquiresThroughAnInstallationToken(t *t
 		t.Fatal("the App credential did not acquire the snapshot")
 	}
 	want := []string{"/repos/owner/repository/installation", "/app/installations/5/access_tokens", "/repos/owner/repository"}
-	if len(transport.paths) != 6 || strings.Join(transport.paths[:3], " ") != strings.Join(want, " ") {
+	if len(transport.paths) != 7 || strings.Join(transport.paths[:3], " ") != strings.Join(want, " ") || transport.paths[6] != "/installation/token" {
 		t.Fatalf("unexpected requests: %v", transport.paths)
 	}
 }
@@ -80,8 +95,11 @@ func TestCodeWorkspaceGitHubAppCredentialAcquiresThroughAnInstallationToken(t *t
 func TestCodeWorkspaceGitHubAppNotInstalledIsRefusedWithoutLeaking(t *testing.T) {
 	adapter, settings, transport := workspaceAppFixture(t, http.StatusNotFound)
 	_, err := adapter.Acquire(context.Background(), settings, workspaceSelectionFixture(), DefaultCodeWorkspacePolicy())
-	if !errors.Is(err, ErrCodeWorkspaceCapability) {
+	if !errors.Is(err, ErrCodeWorkspaceGitHubApp) {
 		t.Fatalf("got %v", err)
+	}
+	if status := codeWorkspaceStatus(err).Error(); !strings.Contains(status, "install the App on the repository") || strings.Contains(status, workspaceAppToken) {
+		t.Fatalf("the refusal does not say what to fix: %s", status)
 	}
 	if strings.Contains(err.Error(), "GITHUB-BODY") || strings.Contains(err.Error(), workspaceAppToken) {
 		t.Fatal("unsafe acquisition diagnostic")
@@ -100,5 +118,37 @@ func TestCodeWorkspaceGitHubHalfAnAppCredentialIsRefused(t *testing.T) {
 	}
 	if len(transport.paths) != 0 {
 		t.Fatal("half a credential reached GitHub")
+	}
+}
+
+// A token GitHub stops accepting mid-copy (401) is replaced once: the copy
+// mints a new one, revokes the old one, reads again and finishes; the end
+// revokes the new one.
+func TestCodeWorkspaceGitHubAppRemintsOnceOnA401(t *testing.T) {
+	adapter, settings, transport := workspaceAppFixture(t, http.StatusOK)
+	app := transport.reply
+	refused := false
+	transport.reply = func(request *http.Request) (any, int) {
+		if !refused && strings.Contains(request.URL.Path, "/git/blobs/") {
+			refused = true
+			return map[string]any{}, http.StatusUnauthorized
+		}
+		return app(request)
+	}
+	files, err := adapter.Acquire(context.Background(), settings, workspaceSelectionFixture(), DefaultCodeWorkspacePolicy())
+	if err != nil || len(files) != 1 {
+		t.Fatalf("the copy did not recover from one 401: %v", err)
+	}
+	mints, revokes := 0, 0
+	for _, path := range transport.paths {
+		switch path {
+		case "/app/installations/5/access_tokens":
+			mints++
+		case "/installation/token":
+			revokes++
+		}
+	}
+	if mints != 2 || revokes != 2 {
+		t.Fatalf("want 2 mints and 2 revokes, got %d and %d: %v", mints, revokes, transport.paths)
 	}
 }

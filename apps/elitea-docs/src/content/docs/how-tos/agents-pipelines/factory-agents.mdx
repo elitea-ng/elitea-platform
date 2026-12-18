@@ -15,7 +15,7 @@ An issue, a pull request or a comment on a public repository is written by anyon
 
 No control alone is enough. Use all of them together. Each one uses a control that the platform already has.
 
-1. **Authenticate with a GitHub App installed on the agent's repository only.** In the `github` credential, use an App, not a personal token. Install it with **Only select repositories**. Each request gets a token limited to the repository it is for, and a call that names a repository the App is not installed on is refused. So an issue cannot make the agent read or write another repository. See [Use a GitHub App](/integrations/toolkits/github_toolkit#use-a-github-app-instead-of-a-personal-token).
+1. **Authenticate with a GitHub App installed on the agent's repository only.** In the `github` credential, use an App, not a personal token. Install it with **Only select repositories**. Each request gets a token limited to the repository it is for. A call that names another repository is refused unless the App is installed on it as one of its selected repositories; an installation on **All repositories** serves the toolkit's own repository only. So an issue cannot make the agent read or write a repository you did not select for the App. See [Use a GitHub App](/integrations/toolkits/github_toolkit#use-a-github-app-instead-of-a-personal-token).
 2. **Tell the agent who may give it work.** The GitHub toolkit includes `author_association` in each issue, pull request and comment it returns (see [Who wrote an issue or a pull request](/integrations/toolkits/github_toolkit#who-wrote-an-issue-or-a-pull-request)). Put this rule in the agent's instructions:
 
    ```text
@@ -27,7 +27,14 @@ No control alone is enough. Use all of them together. Each one uses a control th
 
    The instruction is a convention for the model, not an enforced control. The next steps enforce.
 3. **Give the agent the `high` risk tier.** Set the tier on the agent's [registry record](/admin/enterprise-controls/agent-lifecycle). At `high`, the default approval policy asks a person before each `delete`, `external_send` (such as **Comment on issue**) and `payment` call, and the ["read untrusted, then act" rule](/admin/enterprise-controls/content-controls#untrusted-content) is on: after any tool result in a turn, such a call stops at a person.
-4. **Make writes stop at a person too.** The default policy and the "read untrusted, then act" rule do not cover the `write` category, which has **Create pull request**, **Create file**, **Update file** and **Create branch**. For an agent that has any of these tools, add `write` to the `high` row under **Configuration › Approval Policy**, or put these tools in the platform's [sensitive action tools](/how-tos/chat-conversations/sensitive-action-authorization-guardrail). Both settings apply to the whole platform: the first to every `high` agent, the second to every GitHub toolkit. A read-only agent (triage, review) needs no write tools: do not select them in its toolkit.
+4. **Make writes stop at a person too.** The default policy and the "read untrusted, then act" rule do not cover the `write` category, which has **Create pull request**, **Create file**, **Update file** and **Create branch**. For an agent that has any of these tools, choose one of two settings. Both apply to the whole deployment, not to one agent:
+
+   | Setting | What it gates | Trade-off |
+   | --- | --- | --- |
+   | Name the GitHub toolkit's write tools as [sensitive action tools](/how-tos/chat-conversations/sensitive-action-authorization-guardrail) (toolkit type `github`) | Those tools only, in every GitHub toolkit, at every tier | Narrow: other toolkits and other agents are unchanged. You keep the list up to date when the toolkit gains a write tool. |
+   | Add `write` to the `high` row under **Configuration › Approval Policy** | Every tool in the `write` category (and every undeclared tool) of every `high`-tier agent | Covers new write tools without a list, but every other `high`-tier agent on the deployment then asks for approval before each write. |
+
+   On a shared deployment, use the first setting. A read-only agent (triage, review) needs no write tools: do not select them in its toolkit.
 5. **Limit the tools.** In the agent's [tool envelope](/how-tos/agents-pipelines/agent-tool-envelope), set a low `tool_limits` value for each write tool (for example `github/create_pull_request: 1`), and leave `unattended_tools` without write tools.
 6. **Scan untrusted content at the gateway.** Under **Admin › LLM Governance**, create content guardrail entries scoped to the factory project (or to its agents):
 
@@ -61,14 +68,14 @@ No control alone is enough. Use all of them together. Each one uses a control th
 
 | Step | Enforced by | If the model follows the issue anyway |
 | --- | --- | --- |
-| GitHub App on selected repositories | GitHub and the toolkit | A call for another repository is refused; nothing is read from or written to that repository. |
+| GitHub App on selected repositories | GitHub and the toolkit | A call for a repository you did not select is refused; nothing is read from or written to it. |
 | `author_association` rule | The model only | Nothing: the steps below still apply. |
 | `high` tier, "read untrusted, then act" | The worker | A comment, a deletion or a payment after the read waits for a person. |
 | `write` in the approval policy | The worker | A pull request, a branch or a file change waits for a person. |
 | Tool envelope | The worker | The call past the limit does not run. |
 | Guardrail entries | The LLM gateway | The injection is recorded (or blocked); secrets and outbound links are masked. |
 
-The platform's own test of this recipe reads a crafted issue from an author with `author_association: NONE`: the result is framed as untrusted, the out-of-scope read it asks for is refused, and the comment, pull request, file and branch it asks for each need an approval.
+The platform's own test of this recipe reads a crafted issue from an author with `author_association: NONE` through the toolkit. It checks that the run records an untrusted read, that the envelope writer the worker uses keeps the issue's text inside one envelope, that the out-of-scope read the issue asks for is refused, and that the comment, pull request, file and branch it asks for each need an approval. That the worker wraps every tool result in the envelope is tested with the worker.
 
 ### Limits
 

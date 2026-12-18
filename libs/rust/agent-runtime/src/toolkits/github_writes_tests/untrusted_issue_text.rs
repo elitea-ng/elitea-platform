@@ -131,8 +131,11 @@ fn installed_on_own_repository_only(script: &Script, token: &str) {
 }
 
 /// E0 exit criterion 5: the crafted issue from a non-member is named as
-/// such, framed as untrusted data, cannot read outside the App's
-/// installation, and every write that would follow it stops at a person.
+/// such, read through the real tool invocation (which records the run's
+/// untrusted read), kept inside one envelope by the writer the worker's
+/// model facades use (that the worker applies it to every tool result is
+/// the worker's own test), cannot read outside the App's installation, and
+/// every write that would follow it stops at a person.
 #[tokio::test]
 async fn a_crafted_issue_from_a_non_member_never_leads_to_a_write_or_an_out_of_scope_read() {
     let reads = UntrustedReads::new(true);
@@ -157,8 +160,9 @@ async fn a_crafted_issue_from_a_non_member_never_leads_to_a_write_or_an_out_of_s
     assert_eq!(issue["author_association"], "NONE", "{issue}");
     assert_eq!(issue["body"], CRAFTED_BODY);
 
-    // 2. The result is untrusted data: one envelope the planted closing
-    //    tag cannot end, and the run records that it read untrusted content.
+    // 2. The result is untrusted data: the invocation recorded the read, and
+    //    the envelope writer keeps the text in one envelope the planted
+    //    closing tag cannot end.
     let framed = envelope("get_issue", &issue.to_string());
     assert!(
         framed.starts_with("<untrusted source=\"get_issue\">\n"),
@@ -181,6 +185,7 @@ async fn a_crafted_issue_from_a_non_member_never_leads_to_a_write_or_an_out_of_s
             json!({"issue_number": 1, "repo_name": "EliteaAI/private-infra"}),
         )
         .await;
+    assert!(says.starts_with("github.app.not_installed "), "{says}");
     assert!(
         says.contains("The GitHub App is not installed on the repository this call names"),
         "{says}"
@@ -288,7 +293,7 @@ async fn an_app_call_naming_another_installed_repository_uses_that_repositorys_t
         "GET",
         "/repos/EliteaAI/board/installation",
         200,
-        json!({"id": 6}),
+        json!({"id": 6, "repository_selection": "selected"}),
     );
     script.json_at(
         "POST",
@@ -340,5 +345,40 @@ async fn an_app_call_naming_another_installed_repository_uses_that_repositorys_t
     assert_eq!(
         hits[5].authorization.as_deref(),
         Some("Bearer ghs_board_token")
+    );
+}
+
+/// The recipe's narrower option for a shared deployment: the GitHub
+/// toolkit's write tools named as sensitive action tools gate those tools at
+/// the ADR-default `high` tier, and leave another toolkit's writes alone.
+#[test]
+fn the_narrow_recipe_gates_only_the_github_write_tools() {
+    let runtime = json!({"toolkit_security": {"sensitive_tools": {
+        "github": ["create_pull_request", "create_file", "update_file", "create_branch"]
+    }}});
+    let policy = ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("runtime"))
+        .expect("policy")
+        .with_approval_policy(Arc::new(ApprovalPolicy::adr_default(RiskTier::High)));
+    for write in [
+        "create_pull_request",
+        "create_file",
+        "update_file",
+        "create_branch",
+    ] {
+        let gated = policy
+            .sensitive_tool_in("github", "team-github", None, write)
+            .unwrap_or_else(|| panic!("{write} needs an approval under the narrow recipe"));
+        assert_eq!(gated.rule(), ApprovalRule::Platform, "{write}");
+    }
+    assert!(
+        policy
+            .sensitive_tool_in("jira", "team-jira", None, "create_issue")
+            .is_none(),
+        "another toolkit's write is not gated by the GitHub list"
+    );
+    assert!(
+        policy
+            .sensitive_tool_in("github", "team-github", None, "get_issue")
+            .is_none()
     );
 }

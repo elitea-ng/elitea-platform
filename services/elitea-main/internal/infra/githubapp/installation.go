@@ -148,7 +148,7 @@ func call(ctx context.Context, client *http.Client, base *url.URL, method string
 		}
 	}()
 	if response.StatusCode != want {
-		return statusError(response.StatusCode, response.Header.Get("X-RateLimit-Remaining") == "0", mint)
+		return statusError(response.StatusCode, rateLimited(response.Header), mint)
 	}
 	if response.ContentLength > maxAnswerBytes {
 		return ErrInvalid
@@ -159,6 +159,42 @@ func call(ctx context.Context, client *http.Client, base *url.URL, method string
 	}
 	if len(answer) > maxAnswerBytes || json.Unmarshal(answer, output) != nil {
 		return ErrInvalid
+	}
+	return nil
+}
+
+// rateLimited is GitHub's primary limit (no requests left) or a secondary
+// limit (a Retry-After): a wait, not a missing permission.
+func rateLimited(header http.Header) bool {
+	return header.Get("X-RateLimit-Remaining") == "0" || header.Get("Retry-After") != ""
+}
+
+// Revoke ends an installation token before it expires
+// (DELETE {base}/installation/token, authorized by the token itself). A
+// caller that is done with a token revokes it so it does not stay valid
+// for the rest of its hour; a failure only means GitHub expires it later.
+func Revoke(ctx context.Context, client *http.Client, base *url.URL, token Token) error {
+	if client == nil || base == nil || token.value == "" {
+		return ErrInvalid
+	}
+	endpoint := *base
+	endpoint.RawQuery, endpoint.Fragment, endpoint.RawPath = "", "", ""
+	endpoint.Path = strings.TrimSuffix(base.Path, "/") + "/installation/token"
+	request, err := http.NewRequestWithContext(ctx, http.MethodDelete, endpoint.String(), nil)
+	if err != nil {
+		return ErrInvalid
+	}
+	request.Header.Set("Accept", acceptValue)
+	request.Header.Set("X-GitHub-Api-Version", apiVersion)
+	request.Header.Set("User-Agent", userAgent)
+	request.Header.Set("Authorization", token.Authorization())
+	response, err := client.Do(request)
+	if err != nil {
+		return ErrUnavailable
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNoContent {
+		return statusError(response.StatusCode, rateLimited(response.Header), false)
 	}
 	return nil
 }

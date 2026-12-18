@@ -59,6 +59,9 @@ func codeWorkspaceStatus(err error) error {
 		return grpcstatus.Error(codes.FailedPrecondition, bounds.Error())
 	}
 	switch {
+	case errors.Is(err, ErrCodeWorkspaceGitHubApp):
+		// A fixed sentence that says what to fix; nothing of GitHub's answer.
+		return grpcstatus.Error(codes.FailedPrecondition, ErrCodeWorkspaceGitHubApp.Error())
 	case errors.Is(err, ErrContentUnauthorized):
 		return contentStatus(codes.PermissionDenied)
 	case errors.Is(err, ErrCodeWorkspaceInvalid), errors.Is(err, ErrCodeWorkspaceCapability), errors.Is(err, ErrCodeWorkspaceWritableUnavailable):

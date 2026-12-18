@@ -49,7 +49,7 @@ use super::workflow_runs::{
     project_workflow_runs, project_workflow_status,
 };
 use crate::toolkits::families::connector_client::{IntoAdk, transport};
-use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error};
+use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
 const MAX_FILE_RESPONSE_BYTES: usize = 2 * 1_024 * 1_024;
 const MAX_FILE_BYTES: usize = 1_024 * 1_024;
@@ -149,7 +149,7 @@ impl IntoAdk for GitHubClientError {
             GitHubClientErrorCode::AppNotInstalled => (
                 ErrorCategory::NotFound,
                 "github.app.not_installed",
-                "The GitHub App is not installed on the repository this call names (the toolkit's own unless the call names another); install it on that repository or use a repository it is installed on",
+                "The GitHub App is not installed on the repository this call names (the toolkit's own unless the call names another). Another repository must be one the App is installed on with \"Only select repositories\"; install it there or use a repository it is installed on",
             ),
             GitHubClientErrorCode::AppLacksPermission => (
                 ErrorCategory::Forbidden,
@@ -170,8 +170,9 @@ impl IntoAdk for GitHubClientError {
             self.code(),
             GitHubClientErrorCode::AppNotInstalled | GitHubClientErrorCode::AppLacksPermission
         ) {
-            return family_visible_error(
+            return family_visible_error_coded(
                 category,
+                code,
                 message,
                 &McpErrorRedaction::new(std::iter::empty(), ""),
             );
@@ -1238,7 +1239,7 @@ fn project_issue_detail(value: &Value) -> Result<Value, GitHubClientError> {
         ),
     );
     project_issue_people(issue, &mut projected)?;
-    projected.insert("author_association".to_owned(), author_association(issue)?);
+    projected.insert("author_association".to_owned(), author_association(issue));
     bounded_issue_output(Value::Object(projected))
 }
 
@@ -1272,7 +1273,7 @@ fn project_issue_summary(value: &Value) -> Result<Value, GitHubClientError> {
     );
     project_issue_timestamps(issue, &mut projected)?;
     project_issue_people(issue, &mut projected)?;
-    projected.insert("author_association".to_owned(), author_association(issue)?);
+    projected.insert("author_association".to_owned(), author_association(issue));
     Ok(Value::Object(projected))
 }
 
@@ -1319,7 +1320,7 @@ fn project_issue_search_item(value: &Value) -> Result<Value, GitHubClientError> 
         "status": issue_state(issue)?,
         "url": required_issue_text(issue, "html_url", MAX_ISSUE_URL_BYTES)?,
         "entity_type": entity_type,
-        "author_association": author_association(issue)?,
+        "author_association": author_association(issue),
     }))
 }
 

@@ -7,11 +7,13 @@ GitHub's `author_association` field, as GitHub sends it (`OWNER`, `MEMBER`,
 
 - **Get issue**, **Get issues** and **Search issues**: on each issue;
 - **List open pull requests** and **Get pull request**: on each pull request,
-  and on each comment **Get pull request** returns.
+  and on each comment **Get pull request** returns;
+- **List project issues** and **Search project issues**: on each issue and
+  pull request item (the GraphQL queries now ask for `authorAssociation`).
 
-A value that is not one upper-case word (at most 64 bytes) fails the call as
-an invalid GitHub response instead of reaching the model. Tool names and
-argument schemas are unchanged.
+A value that is not one word of ASCII letters and `_` (at most 64 bytes) is
+passed as `null`, so the item reads as untrusted and the call still answers.
+Tool names and argument schemas are unchanged.
 
 **Who is affected.** Agents that read these results see one more field. An
 agent, pipeline or test that compares a result to an exact JSON value must

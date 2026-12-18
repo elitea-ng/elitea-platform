@@ -35,22 +35,28 @@ const MAX_DETAIL_ITEMS: usize = 10;
 const MAX_AUTHOR_ASSOCIATION_BYTES: usize = 64;
 
 /// The `author_association` of an issue, pull request or comment, as GitHub
-/// sent it: an upper-case word (`MEMBER`, `NONE`, ...), or null when the
-/// field is absent or null. Anything else is an invalid response, never a
-/// value an instruction could be steered by.
-pub(super) fn author_association(object: &Map<String, Value>) -> Result<Value, GitHubClientError> {
-    match object.get("author_association") {
-        None | Some(Value::Null) => Ok(Value::Null),
+/// sent it (`MEMBER`, `NONE`, ...): a word of ASCII letters and `_`. Null
+/// when the field is absent, null, or anything else (a value with other
+/// characters, too long, not a string): the item then reads as untrusted,
+/// and the call still answers, so one odd value cannot fail a whole list.
+pub(super) fn author_association(object: &Map<String, Value>) -> Value {
+    association_value(object.get("author_association"))
+}
+
+/// [`author_association`] for the value itself (GraphQL's
+/// `authorAssociation`).
+pub(super) fn association_value(value: Option<&Value>) -> Value {
+    match value {
         Some(Value::String(value))
             if !value.is_empty()
                 && value.len() <= MAX_AUTHOR_ASSOCIATION_BYTES
                 && value
                     .bytes()
-                    .all(|byte| byte.is_ascii_uppercase() || byte == b'_') =>
+                    .all(|byte| byte.is_ascii_alphabetic() || byte == b'_') =>
         {
-            Ok(Value::String(value.clone()))
+            Value::String(value.clone())
         }
-        Some(_) => Err(invalid_response()),
+        _ => Value::Null,
     }
 }
 
@@ -110,7 +116,7 @@ pub(super) fn project_pull_request_detail(
         "base".to_owned(),
         Value::String(nested_ref(pull, "base")?.to_owned()),
     );
-    projected.insert("author_association".to_owned(), author_association(pull)?);
+    projected.insert("author_association".to_owned(), author_association(pull));
     projected.insert("comments".to_owned(), comments);
     projected.insert("commits".to_owned(), commits);
     bounded_output(Value::Object(projected))
@@ -171,7 +177,7 @@ fn project_pull_request_summary(value: &Value) -> Result<Value, GitHubClientErro
         "updated_at": optional_timestamp(pull, "updated_at")?,
         "html_url": required_text(pull, "html_url", MAX_URL_BYTES)?,
         "user": nested_optional_text(pull, "user", "login", MAX_METADATA_BYTES)?,
-        "author_association": author_association(pull)?,
+        "author_association": author_association(pull),
         "head": nested_ref(pull, "head")?,
         "base": nested_ref(pull, "base")?,
     }))
@@ -186,7 +192,7 @@ fn project_comments(value: &Value) -> Result<Value, GitHubClientError> {
             Ok(json!({
                 "body": optional_text(comment, "body", MAX_PULL_REQUEST_BODY_BYTES)?,
                 "user": nested_optional_text(comment, "user", "login", MAX_METADATA_BYTES)?,
-                "author_association": author_association(comment)?,
+                "author_association": author_association(comment),
             }))
         })
         .collect::<Result<Vec<_>, _>>()

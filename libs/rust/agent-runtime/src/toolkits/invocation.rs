@@ -424,10 +424,12 @@ fn sanitize_tool_error(error: &AdkError) -> AdkError {
     // A native family's own bounded, redacted sentence (`family_visible_error`):
     // still an error, with its message kept.
     if super::mcp_error::is_family_visible_error(error) {
+        // A coded family error keeps its stable code; the bounded sentence
+        // is the message either way.
         return AdkError::new(
             ErrorComponent::Tool,
             error.category,
-            super::mcp_error::FAMILY_TOOL_ERROR_CODE,
+            error.code,
             error.message.clone(),
         )
         .with_retry(RetryHint {

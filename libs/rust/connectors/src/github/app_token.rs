@@ -15,7 +15,13 @@
 //! is dropped. The repository is the one a request names (#3886): a tool
 //! call that names a repository other than the toolkit's own gets a token
 //! narrowed to that repository, minted from that repository's installation,
-//! and is refused (`AppNotInstalled`) when the App is not installed there. A request GitHub answers 401 forgets it and mints one more.
+//! and is refused (`AppNotInstalled`) when the App is not installed there.
+//! A repository other than the configured one is accepted only from an
+//! installation on *selected* repositories: an App installed on all of an
+//! account's repositories reaches the configured repository only, so the
+//! repositories an agent can name are the ones an operator picked. A refusal
+//! is remembered for [`REFUSAL_TTL`], so a run that names many uncovered
+//! repositories does not sign a JWT and ask GitHub for each call. A request GitHub answers 401 forgets it and mints one more.
 //! A caller that holds the token for longer than one request (a git clone)
 //! asks for a minimum remaining lifetime instead
 //! ([`GitHubRest::app_git_secret_lasting`]): a cached token with less left
@@ -52,6 +58,9 @@ const REFRESH_MARGIN: Duration = Duration::from_mins(5);
 pub const MAX_MIN_TTL: Duration = Duration::from_mins(50);
 /// The most tokens held; the soonest to expire goes first.
 const MAX_CACHED: usize = 256;
+/// How long a repository the installation does not cover stays refused
+/// without asking GitHub again.
+const REFUSAL_TTL: Duration = Duration::from_mins(1);
 const MAX_ANSWER_BYTES: usize = 64 * 1_024;
 const MAX_TOKEN_BYTES: usize = 4 * 1_024;
 const ACCEPT_VALUE: &str = "application/vnd.github+json";
@@ -90,6 +99,40 @@ fn flights() -> &'static Mutex<HashMap<CacheKey, Arc<tokio::sync::Mutex<()>>>> {
     static FLIGHTS: OnceLock<Mutex<HashMap<CacheKey, Arc<tokio::sync::Mutex<()>>>>> =
         OnceLock::new();
     FLIGHTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The repositories refused as `AppNotInstalled`, until when.
+fn refusals() -> &'static Mutex<HashMap<CacheKey, SystemTime>> {
+    static REFUSALS: OnceLock<Mutex<HashMap<CacheKey, SystemTime>>> = OnceLock::new();
+    REFUSALS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn remember_refusal(key: &CacheKey, now: SystemTime) {
+    let Some(until) = now.checked_add(REFUSAL_TTL) else {
+        return;
+    };
+    let mut guard = refusals().lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.len() >= MAX_CACHED && !guard.contains_key(key) {
+        guard.retain(|_, until| now < *until);
+        if guard.len() >= MAX_CACHED {
+            let soonest = guard
+                .iter()
+                .min_by_key(|(_, until)| **until)
+                .map(|(key, _)| key.clone());
+            if let Some(soonest) = soonest {
+                guard.remove(&soonest);
+            }
+        }
+    }
+    guard.insert(key.clone(), until);
+}
+
+fn refused_until(key: &CacheKey, now: SystemTime) -> bool {
+    refusals()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(key)
+        .is_some_and(|until| now < *until)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -138,10 +181,15 @@ impl GitHubRest {
         self.forget_installation_token_for(self.config.repository());
     }
 
-    /// Drop the cached token of `repository` (GitHub refused it).
+    /// Drop the cached token of `repository` (GitHub refused it), and a
+    /// remembered refusal of it.
     pub fn forget_installation_token_for(&self, repository: &str) {
         if let Some(key) = self.cache_key(repository) {
             cache()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&key);
+            refusals()
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&key);
@@ -183,6 +231,9 @@ impl GitHubRest {
         };
         if min_ttl > MAX_MIN_TTL {
             return Err(invalid_configuration());
+        }
+        if refused_until(&key, now) {
+            return Err(error(GitHubClientErrorCode::AppNotInstalled));
         }
         let min_ttl = min_ttl.max(REFRESH_MARGIN);
         let is_fresh = |key: &CacheKey| {
@@ -233,7 +284,15 @@ impl GitHubRest {
         key: &CacheKey,
         now: SystemTime,
     ) -> Result<(), GitHubClientError> {
-        let entry = self.mint(repository, now).await?;
+        let entry = match self.mint(repository, now).await {
+            Ok(entry) => entry,
+            Err(failure) => {
+                if failure.code() == GitHubClientErrorCode::AppNotInstalled {
+                    remember_refusal(key, now);
+                }
+                return Err(failure);
+            }
+        };
         let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
         if guard.len() >= MAX_CACHED && !guard.contains_key(key) {
             guard.retain(|_, entry| now < entry.expires_at);
@@ -361,6 +420,16 @@ impl GitHubRest {
             now,
         )?;
         let installation = self.app_call(lookup, Stage::Lookup).await?;
+        // Another repository than the configured one only from an
+        // installation on selected repositories (see the module docs).
+        if !repository.eq_ignore_ascii_case(self.config.repository())
+            && installation
+                .get("repository_selection")
+                .and_then(Value::as_str)
+                != Some("selected")
+        {
+            return Err(error(GitHubClientErrorCode::AppNotInstalled));
+        }
         let id = installation
             .get("id")
             .and_then(Value::as_u64)

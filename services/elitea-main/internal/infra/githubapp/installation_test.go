@@ -115,6 +115,7 @@ func TestMintFailuresAreTypedAndEchoNothing(t *testing.T) {
 		{"not selected", http.StatusOK, http.StatusUnprocessableEntity, nil, ErrNotInstalled},
 		{"permission", http.StatusOK, http.StatusForbidden, nil, ErrLacksPermission},
 		{"rate limited", http.StatusForbidden, http.StatusCreated, limited, ErrUnavailable},
+		{"secondary rate limit", http.StatusForbidden, http.StatusCreated, http.Header{"Retry-After": []string{"60"}}, ErrUnavailable},
 		{"bad key", http.StatusUnauthorized, http.StatusCreated, nil, ErrAuthentication},
 		{"down", http.StatusOK, http.StatusServiceUnavailable, nil, ErrUnavailable},
 	} {
@@ -160,5 +161,19 @@ func TestTokenNeverPrintsItsValue(t *testing.T) {
 		fmt.Sprint(struct{ T Token }{token}) + fmt.Sprintf("%+v", &struct{ T Token }{token})
 	if strings.Contains(printed, canary) {
 		t.Fatalf("the token was printed: %s", printed)
+	}
+}
+
+func TestRevokeDeletesTheTokenWithItself(t *testing.T) {
+	fake := &fakeGitHub{reply: func(*http.Request) (int, http.Header, any) { return http.StatusNoContent, nil, nil }}
+	base, _ := url.Parse("https://ghe.example/api/v3/")
+	if err := Revoke(context.Background(), &http.Client{Transport: fake}, base, Token{value: canary}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.seen) != 1 || fake.seen[0].method != http.MethodDelete || fake.seen[0].path != "/api/v3/installation/token" || fake.seen[0].authorization != "Bearer "+canary {
+		t.Fatalf("unexpected revoke: %+v", fake.seen)
+	}
+	if err := Revoke(context.Background(), &http.Client{Transport: fake}, base, Token{}); !errors.Is(err, ErrInvalid) || len(fake.seen) != 1 {
+		t.Fatal("an empty token must not be sent")
 	}
 }

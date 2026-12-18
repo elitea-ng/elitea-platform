@@ -612,7 +612,22 @@ fn two_installations(tag: &'static str) -> Arc<Fake> {
             (&Method::GET, path)
                 if path.starts_with("/repos/partner/") && path.ends_with("/installation") =>
             {
-                (StatusCode::OK, json!({"id": 88}))
+                (
+                    StatusCode::OK,
+                    json!({"id": 88, "repository_selection": "selected"}),
+                )
+            }
+            // An installation on every repository of the account.
+            (&Method::GET, path)
+                if path.starts_with("/repos/everything/") && path.ends_with("/installation") =>
+            {
+                (
+                    StatusCode::OK,
+                    json!({"id": 99, "repository_selection": "all"}),
+                )
+            }
+            (&Method::POST, "/app/installations/99/access_tokens") => {
+                minted(&format!("ghs_everything_{tag}_CANARY"), 60)
             }
             (&Method::GET, path) if path.ends_with("/installation") => (
                 StatusCode::NOT_FOUND,
@@ -789,4 +804,82 @@ async fn a_search_scoped_to_another_repository_uses_its_token() {
         authorization(&requests[2]),
         "Bearer ghs_partner_search_CANARY"
     );
+}
+
+/// An installation on ALL of an account's repositories serves the
+/// configured repository, but never another one: the repositories a call
+/// can name are the ones an operator selected.
+#[tokio::test]
+async fn another_repository_from_an_all_repositories_installation_is_refused() {
+    let fake = two_installations("all");
+    let own = rest_for(
+        "https://api.github.com",
+        "everything/home-all",
+        fake.clone(),
+    );
+    own.get_json(
+        GitHubRequestKind::Repository,
+        &["repos", "everything", "home-all", "issues", "1"],
+        &[],
+        4096,
+    )
+    .await
+    .expect("the configured repository of an all-repositories installation");
+    let other = rest_for("https://api.github.com", "elitea/home-all", fake.clone());
+    let failure = other
+        .get_json(
+            GitHubRequestKind::Repository,
+            &["repos", "everything", "secret-all", "issues", "1"],
+            &[],
+            4096,
+        )
+        .await
+        .expect_err("not a selected repository");
+    assert_eq!(failure.code(), GitHubClientErrorCode::AppNotInstalled);
+    assert_eq!(
+        fake.lines()
+            .into_iter()
+            .filter(|line| line.contains("secret-all"))
+            .collect::<Vec<_>>(),
+        ["GET /repos/everything/secret-all/installation"]
+    );
+}
+
+/// A refusal is remembered: a second call for the same uncovered repository
+/// within the refusal window asks GitHub nothing; forgetting it (as the
+/// probe does) asks again.
+#[tokio::test]
+async fn a_refused_repository_is_not_asked_again_within_the_window() {
+    let fake = two_installations("negative");
+    let rest = rest_for(
+        "https://api.github.com",
+        "elitea/home-negative",
+        fake.clone(),
+    );
+    for _ in 0..3 {
+        let failure = rest
+            .get_json(
+                GitHubRequestKind::Repository,
+                &["repos", "stranger", "x-negative", "issues", "1"],
+                &[],
+                4096,
+            )
+            .await
+            .expect_err("uncovered");
+        assert_eq!(failure.code(), GitHubClientErrorCode::AppNotInstalled);
+    }
+    assert_eq!(
+        fake.lines(),
+        ["GET /repos/stranger/x-negative/installation"]
+    );
+    rest.forget_installation_token_for("stranger/x-negative");
+    let _ = rest
+        .get_json(
+            GitHubRequestKind::Repository,
+            &["repos", "stranger", "x-negative", "issues", "1"],
+            &[],
+            4096,
+        )
+        .await;
+    assert_eq!(fake.lines().len(), 2, "{:?}", fake.lines());
 }
