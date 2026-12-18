@@ -5,8 +5,6 @@ description: "Gives one pull request of the elitea-platform repository its revie
 reasoning_effort: high
 agent_type: agent
 step_limit: 60
-internal_tools:
-  - planner
 tags:
   - factory
   - github

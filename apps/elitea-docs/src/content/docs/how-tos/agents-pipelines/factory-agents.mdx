@@ -67,7 +67,7 @@ No control alone is enough. Use all of them together. Each one uses a control th
    | Name the GitHub toolkit's write tools as [sensitive action tools](/how-tos/chat-conversations/sensitive-action-authorization-guardrail) (toolkit type `github`) | Those tools only, in every GitHub toolkit, at every tier | Narrow: other toolkits and other agents are unchanged. You keep the list up to date when the toolkit gains a write tool. |
    | Add `write` to the `high` row under **Configuration › Approval Policy** | Every tool in the `write` category (and every undeclared tool) of every `high`-tier agent | Covers new write tools without a list, but every other `high`-tier agent on the deployment then asks for approval before each write. |
 
-   On a shared deployment, use the first setting. A read-only agent (triage, review) needs no write tools: do not select them in its toolkit.
+   On a shared deployment, use the first setting, except for the factory team for now: there it stops the lead from starting (see [Set up the factory team](#set-up-the-factory-team)). A read-only agent (triage, review) needs no write tools: do not select them in its toolkit.
 5. **Limit the tools.** In the agent's [tool envelope](/how-tos/agents-pipelines/agent-tool-envelope), set a low `tool_limits` value for each write tool (for example `github/create_pull_request: 1`), and leave `unattended_tools` without write tools.
 6. **Scan untrusted content at the gateway.** Under **Admin › LLM Governance**, create content guardrail entries scoped to the factory project (or to its agents):
 
@@ -134,6 +134,8 @@ The platform's own test of this recipe reads a crafted issue from an author with
 7. Give each agent the `high` risk tier in its [registry record](/admin/enterprise-controls/agent-lifecycle), and publish it. Above the `low` tier, publishing needs an approved change request.
 8. In Factory Lead's editor, on the **Configuration** tab under **Run caps**, set **Tool calls per run** to 400, and save. Do this only after steps 3 and 7. The save checks the value against the cap of the agent's tier at that moment. While the lead is still at `low` (200 tool calls), or the `high` tier cap is below 400, the save is refused with `RUN_CAP_ABOVE_TIER`. The editor then shows the reason under the field.
 9. Start a conversation with Factory Lead and send "Implement issue #N". Review and merge the draft pull request yourself.
+
+Keep Triage, Reviewer and Docs Writer free of internal tools (such as the planner), MCP toolkits and [sensitive action tools](/how-tos/chat-conversations/sensitive-action-authorization-guardrail) for now. The lead holds a GitHub toolkit of its own beside its three agents, and the runtime cannot yet pause a nested agent for a person under such a lead. It counts any of these on a nested agent as a pause, and the lead then does not start: `native_agent.unsupported_capability`, "nested HITL pauses require an application-only delegation set". This also rules out the first setting of [Make writes stop at a person too](#the-recipe) while the team runs: naming the GitHub write tools as sensitive action tools makes Docs Writer's **Create file** and **Update file** count.
 
 The import checks the caps in each file against the caps of a new agent's tier, `low`. Every tier starts at 200 tool calls, so the lead's file carries only its spend cap, and you set its 400 tool calls after the import. A file cap above a saved `low` tier cap is refused with `RUN_CAP_ABOVE_TIER`: if your `low` tier is below 80 tool calls or 2 USD, raise it for the import.
 
