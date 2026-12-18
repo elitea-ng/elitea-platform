@@ -75,8 +75,13 @@ describe('regenerating one page', () => {
       body: { configuration: { parameters: { code_toolkit: 9 } }, parameters: { page_key: PAGE, wiki_version_id: 'V2' } },
     });
     expect(new Set(polledTools)).toEqual(new Set(['generate_page']));
-    // Settled: a reload has nothing to resume.
-    expect(createPageRegenerationStorage('7', '42').load()).toBeNull();
+    // Settled: a reload has nothing to resume. The storage is cleared by the
+    // run's onSettled, a PASSIVE effect React runs on a macrotask after the
+    // commit that shows "Page regenerated" (useWikiGeneration), so it is
+    // waited for, not read in the same tick the headline was found.
+    await waitFor(() => {
+      expect(createPageRegenerationStorage('7', '42').load()).toBeNull();
+    });
   });
 
   it('resumes a page regeneration after a reload', async () => {
