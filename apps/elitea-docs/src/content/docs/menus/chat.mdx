@@ -52,7 +52,7 @@ To add a participant, select **+** in the input toolbar and browse by category, 
 
 An MCP in the **Participants** panel that this browser is not connected to says "The *name* mcp server is disconnected. Reconnect it to use." with a **Log in** link; once connected, hover its row for **Log out**.
 
-Toolkits and MCPs you add to a conversation are also given to its agents and pipelines: an agent can call their tools on top of its own, and you can still run a tool directly with `/`. A toolkit the agent already has is not added twice. If a toolkit in the conversation was deleted, the agent's turn stops with a message that names the problem; remove that toolkit from the conversation to continue. If only a toolkit's credential was deleted, the turn runs without that toolkit and the **Some tools were not available in this reply** notice names it; its row in the **Participants** panel shows the missing credential and a **Check the toolkit** link. See [How to use credentials](/how-tos/credentials-toolkits/how-to-use-credentials).
+Toolkits and MCPs you add to a conversation are also given to its agents and pipelines: an agent can call their tools on top of its own, and you can still run a tool directly with `/`. A toolkit the agent already has is not added twice. If a toolkit in the conversation was deleted, the agent's turn stops with a message that names the problem; remove that toolkit from the conversation to continue. If only a toolkit's credential was deleted, the turn runs without that toolkit and the **Some tools were not available in this reply** notice names it; its row in the **Participants** panel shows the missing credential and a **Check the toolkit** link. The mobile app shows the same notice under the answer, and the toolkit's row in its **Participants** sheet says why: the reason the newest answer gave, or that the credential is not found. See [How to use credentials](/how-tos/credentials-toolkits/how-to-use-credentials).
 
 When a conversation holds several agents or pipelines, a message goes to the one you selected. If you selected none, it goes to the agent you last addressed in this conversation. If you have not addressed any agent yet, Elitea does not send the message: it asks you to pick the agent the message is for. It never sends the message to the plain model behind your agents' backs.
 
@@ -161,7 +161,7 @@ An answer can show images. In the web and desktop apps, an image loads only from
 
 ## Sources in answers
 
-When an agent answers from a DeepWiki or Inventory toolkit and cites wiki pages or code, a **Sources** row of chips appears under the answer. A wiki page chip opens that page and section in DeepWiki; a code chip shows the file and lines. The mobile app does not show this row yet. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
+When an agent answers from a DeepWiki or Inventory toolkit and cites wiki pages or code, a **Sources** row of chips appears under the answer. A wiki page chip opens that page and section in DeepWiki; a code chip shows the file and lines. The mobile app shows the same row: a wiki page chip opens the page in the app's wiki reader when the answer used one wiki, an Inventory entity chip opens the entity's graph in the web app, and a code chip is a label. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
 
 ## Choose a model and settings
 

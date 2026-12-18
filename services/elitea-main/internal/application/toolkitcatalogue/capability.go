@@ -166,13 +166,16 @@ var rustNativeToolTypes = []string{
 const (
 	ProviderToolTypeWikisQuery      = "wikis_query"
 	ProviderToolTypeInventorySearch = "inventory_search"
+	// ProviderToolTypeWikiQuery is DeepWiki's project-wide resolver (#4015,
+	// #3994 L10): bridged with its read tools only, never delete_wiki.
+	ProviderToolTypeWikiQuery = "wiki_query"
 )
 
 // ProviderBridgeToolTypes are the provider-bridge types, the ONE list: the
 // capability verdicts, the drift check against the materialiser and the
 // facade routing test read it.
 func ProviderBridgeToolTypes() []string {
-	return []string{ProviderToolTypeInventorySearch, ProviderToolTypeWikisQuery}
+	return []string{ProviderToolTypeInventorySearch, ProviderToolTypeWikiQuery, ProviderToolTypeWikisQuery}
 }
 
 // rustDispatchedToolTypes is every type the materialiser dispatches: the

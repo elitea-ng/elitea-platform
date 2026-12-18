@@ -5,7 +5,7 @@ import { useMarkdown } from 'react-native-marked';
 import { useDesign } from '@/design/DesignProvider';
 import { withCaretMark } from '@/features/markdown/InlineCaret';
 import { MONOSPACE_FONT } from '@/features/markdown/monospace';
-import { SafeRenderer } from '@/features/markdown/SafeRenderer';
+import { SafeRenderer, type SafeRendererOptions } from '@/features/markdown/SafeRenderer';
 import { useShareOut } from '@/security/policy';
 import type { LinkOpener } from '@/features/markdown/links';
 import { ramp } from '@/ui';
@@ -18,6 +18,10 @@ export interface MarkdownProps {
   openLink?: LinkOpener;
   /** Draw the pulsing streaming caret right after the last character (on its last line). */
   caret?: boolean;
+  /** In-app links (the wiki reader's citations): see `SafeRendererOptions.internalLink`. */
+  internalLink?: SafeRendererOptions['internalLink'];
+  /** Draws a `mermaid` block (the wiki reader). */
+  renderDiagram?: SafeRendererOptions['renderDiagram'];
 }
 
 export { MONOSPACE_FONT };
@@ -34,13 +38,13 @@ export function useThrottled(value: string, ms: number, enabled: boolean): strin
 }
 
 /** Agent output as markdown, through the SafeRenderer (no remote images, guarded links). */
-export function Markdown({ value, streaming = false, throttleMs = 50, openLink, caret = false }: MarkdownProps) {
+export function Markdown({ value, streaming = false, throttleMs = 50, openLink, caret = false, internalLink, renderDiagram }: MarkdownProps) {
   const { colors, scheme } = useDesign();
   const shown = useThrottled(value, throttleMs, streaming);
   const selectable = useShareOut();
   const renderer = useMemo(
-    () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable }),
-    [openLink, colors.accent, selectable],
+    () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable, internalLink, renderDiagram }),
+    [openLink, colors.accent, selectable, internalLink, renderDiagram],
   );
   // The type ramp, not the library's sizes: body text is the body role (17 pt on iOS), headings
   // step down the title roles, and every size scales with Dynamic Type / font scale.

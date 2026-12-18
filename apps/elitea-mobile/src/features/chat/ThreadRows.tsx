@@ -20,6 +20,9 @@ import { TEAM_COPY } from '@/features/localWork/teamCopy';
 import { ThinkingDots } from '@/features/chat/ThinkingDots';
 import { DelegationNoticeCards } from '@/features/chat/DelegationNoticeCards';
 import { ToolActivity } from '@/features/chat/ToolCalls';
+import { LiveAnswerSources, StoredAnswerSources } from '@/features/chat/AnswerSources';
+import { SkippedCapabilitiesNotice } from '@/features/chat/SkippedCapabilitiesNotice';
+import { skippedForAnswer } from '@/features/chat/skippedNotice';
 import { subAgentSteps } from '@/features/chat/subAgentLanes';
 import type { ToolStep } from '@/features/chat/toolActivity';
 import type { LiveTurn } from '@/features/chat/turnController';
@@ -81,6 +84,7 @@ export function PersistedMessage({
   actions,
   projectId = null,
   showNotices = false,
+  online = true,
 }: {
   message: ChatMessage;
   onActions: () => void;
@@ -97,6 +101,8 @@ export function PersistedMessage({
   projectId?: number | null;
   /** Show a stored failed answer's blocked notices here (false for the turn just watched: its own row shows them). */
   showNotices?: boolean;
+  /** Online: a stored answer's Inventory citations may be read (#4016). */
+  online?: boolean;
 }) {
   // The turn just watched reads nothing here: its own row shows its notices.
   const stored = useStoredBlockedNotices(showNotices ? projectId : null, message);
@@ -109,6 +115,9 @@ export function PersistedMessage({
       ? 'Part of this message can only be viewed in the web app.'
       : null;
   const answer = message.role === 'assistant';
+  // #4044: what the turn could not serve, once the answer is written (a left-out tool only when it was called).
+  const skipped = skippedForAnswer(answer && !message.isStreaming ? message.skippedCapabilities : undefined, tools);
+  const settledAnswer = answer && !message.isStreaming && message.text !== '';
   return (
     <MessageBubble
       role={message.role}
@@ -122,7 +131,7 @@ export function PersistedMessage({
       onActions={message.text.trim() !== '' || answer ? onActions : null}
       actions={answer && !message.isStreaming ? actions : undefined}
       footer={
-        message.attachments.length > 0 || tools.length > 0 || (message.delegationNotices?.length ?? 0) > 0 || message.ranOutsideSandbox || message.fullAuto || message.projectInstructions || notices.length > 0 ? (
+        message.attachments.length > 0 || tools.length > 0 || (message.delegationNotices?.length ?? 0) > 0 || message.ranOutsideSandbox || message.fullAuto || message.projectInstructions || notices.length > 0 || skipped.items.length > 0 || settledAnswer ? (
           <>
             <BlockedNoticeList notices={notices} cap={message.failure?.cap ?? null} />
             {message.ranOutsideSandbox ? <OutsideSandboxMarker /> : null}
@@ -131,6 +140,8 @@ export function PersistedMessage({
             <AttachmentStrip attachments={message.attachments} mine={message.mine} opening={opening} onOpen={onOpenFile} />
             {tools.length > 0 ? <ToolActivity steps={tools} onOpen={onOpenTool} /> : null}
             <DelegationNoticeCards notices={message.delegationNotices ?? []} />
+            <SkippedCapabilitiesNotice skipped={skipped} />
+            {settledAnswer ? <StoredAnswerSources text={message.text} steps={tools} projectId={projectId} online={online} /> : null}
           </>
         ) : null
       }>
@@ -371,6 +382,8 @@ export function LiveReply({
     turn.phase === 'failed' ? { label: 'Dismiss', onPress: onDismiss } : null,
   ].filter((a): a is { label: string; onPress: () => void } => a !== null);
   const streaming = turn.phase === 'streaming' && turn.content !== '';
+  // The notice and the sources follow a finished answer (a stopped one too), as on web.
+  const settled = turn.phase === 'done' || turn.phase === 'paused';
   return (
     <MessageBubble
       role="assistant"
@@ -385,6 +398,8 @@ export function LiveReply({
         <>
           <ToolActivity steps={[...turn.tools, ...subAgentSteps(turn.subAgents, turn.phase !== 'streaming' && turn.phase !== 'sending')]} streaming={turn.phase === 'streaming'} onOpen={onOpenTool} />
           <DelegationNoticeCards notices={turn.delegationNotices} />
+          {settled ? <SkippedCapabilitiesNotice skipped={skippedForAnswer(turn.skipped, turn.tools)} /> : null}
+          {settled && turn.content !== '' ? <LiveAnswerSources text={turn.content} steps={turn.tools} /> : null}
         </>
       }>
       {turn.content !== '' ? <Markdown value={turn.content} streaming={turn.phase === 'streaming'} caret={streaming} /> : waiting && !turn.stopped ? <ThinkingDots /> : ''}

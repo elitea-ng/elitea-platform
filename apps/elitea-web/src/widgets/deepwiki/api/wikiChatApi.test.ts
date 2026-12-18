@@ -102,6 +102,23 @@ describe('buildInvokeRequest', () => {
     });
   });
 
+  // Issue 3990: a model chosen in the chat is sent per question, as the
+  // tool's llm_model and in its settings block; elitea-main names it in the
+  // engine's callback block (the Go test pins that half).
+  it('sends a chosen model instead of the toolkit one', () => {
+    const request = buildInvokeRequest({ ...TARGET, llmModel: 'claude-sonnet' }, INPUT);
+    expect(request.parameters).toMatchObject({
+      llm_model: 'claude-sonnet',
+      llm_settings: { max_tokens: 8192, model_name: 'claude-sonnet' },
+    });
+  });
+
+  it('needs no toolkit model when one is chosen, and the toolkit one when none is', () => {
+    const bare = { ...TARGET, settings: {} };
+    expect(buildInvokeRequest({ ...bare, llmModel: 'claude-sonnet' }, INPUT).parameters['llm_model']).toBe('claude-sonnet');
+    expect(() => buildInvokeRequest({ ...bare, llmModel: '' }, INPUT)).toThrow(/missing llm_model/);
+  });
+
   it('defaults max_tokens rather than sending undefined', () => {
     const request = buildInvokeRequest(
       { ...TARGET, settings: { toolkit_configuration_llm_model: 'gpt-5' } },
@@ -157,6 +174,29 @@ describe('startWikiChat', () => {
       ),
     );
     await expect(startWikiChat(TARGET, INPUT)).rejects.toThrow(/no invocation to follow/);
+  });
+
+  it('says what to do when the chosen model is not in the catalogue (issue 3990)', async () => {
+    server.use(
+      http.post(`${BASE}/deepwiki/tools/:projectId/:toolkit/:tool/invoke`, () =>
+        HttpResponse.json(
+          { error: "Model not available: the chosen llm_model is not in this project's model catalogue." },
+          { status: 400 },
+        ),
+      ),
+    );
+    await expect(startWikiChat({ ...TARGET, llmModel: 'gone' }, INPUT)).rejects.toThrow(
+      'The chosen model is not available in this project. Choose another model, or use the toolkit default.',
+    );
+  });
+
+  it('passes any other refusal through unchanged', async () => {
+    server.use(
+      http.post(`${BASE}/deepwiki/tools/:projectId/:toolkit/:tool/invoke`, () =>
+        HttpResponse.json({ error: 'Something else.' }, { status: 400 }),
+      ),
+    );
+    await expect(startWikiChat(TARGET, INPUT)).rejects.not.toThrow(/Choose another model/);
   });
 });
 

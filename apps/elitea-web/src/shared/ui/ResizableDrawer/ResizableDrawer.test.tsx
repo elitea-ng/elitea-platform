@@ -22,6 +22,18 @@ describe('ResizableDrawer', () => {
     expect(getComputedStyle(screen.getByTestId('d')).width).toBe('504px');
   });
 
+  it('resizable: reports the width the user leaves it at', () => {
+    const onWidthChange = vi.fn();
+    renderWithTheme(
+      <ResizableDrawer open onClose={() => {}} initialWidth={480} minWidth={352} maxWidth={800} onWidthChange={onWidthChange} aria-label="Chat">
+        <p>body</p>
+      </ResizableDrawer>,
+    );
+    expect(onWidthChange).toHaveBeenLastCalledWith(480);
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize Chat' }), { key: 'ArrowRight' });
+    expect(onWidthChange).toHaveBeenLastCalledWith(456);
+  });
+
   it('fixed: the width it is given and no edge to drag', () => {
     renderWithTheme(
       <ResizableDrawer open onClose={() => {}} width="40rem" aria-label="Members" data-testid="d">

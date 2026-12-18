@@ -441,6 +441,36 @@
           "async_invocation_supported": true
         },
         {
+          "name": "search_code",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What code to look for"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of results to return (1 to 20)",
+              "default": 8
+            }
+          },
+          "description": "Search the referenced wiki's indexed source code (the repository the wiki was generated from) by keywords and meaning. Returns the best matching symbols and documents with their file, lines and code. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
           "name": "search_symbols",
           "args_schema": {
             "query": {
@@ -455,7 +485,7 @@
               "default": 10
             }
           },
-          "description": "Search the referenced wiki's code index for symbols (classes, functions, modules) by name and meaning. Returns each symbol with its kind, the file and line range it lives at, and how many references it has. The referenced Wikis toolkit must have a wiki already generated.",
+          "description": "Search the referenced wiki's code index for symbols (classes, functions, modules) by name and text. Returns each symbol with its kind, the file and line range it lives at, and how many references it has. The referenced Wikis toolkit must have a wiki already generated.",
           "tool_metadata": {
             "result_composition": "single_object",
             "result_objects": [

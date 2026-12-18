@@ -42,6 +42,42 @@ export interface SearchWorkspace {
   readonly latest?: boolean | undefined;
 }
 
+/** The workspace state the search reads (`useWikiWorkspace`'s, narrowed). */
+interface WorkspaceState {
+  readonly open: WikiManifest | undefined;
+  readonly selectedVersionId: string | undefined;
+  readonly versions: readonly { readonly wiki: WikiManifest }[];
+  readonly tree: WikiTree;
+  readonly activePage: WikiTreePage | null;
+  readonly slug: string | null;
+  readonly openPage: (page: WikiTreePage, slug?: string | null) => void;
+}
+
+/**
+ * The search's view of the workspace. `latest`: the open version is the
+ * newest, the only one the server's search index holds (issue 3994 L3/L4).
+ */
+export function searchWorkspaceOf(
+  projectId: string,
+  toolkitId: string | undefined,
+  settings: ToolkitSettings | undefined,
+  ws: WorkspaceState,
+): SearchWorkspace {
+  return {
+    projectId,
+    wikiId: ws.open?.wiki_id,
+    versionId: ws.selectedVersionId,
+    tree: ws.tree,
+    activePage: ws.activePage,
+    slug: ws.slug,
+    openPage: ws.openPage,
+    toolkitId,
+    settings,
+    manifest: ws.open,
+    latest: ws.open !== undefined && ws.versions[0]?.wiki === ws.open,
+  };
+}
+
 /** A question for the wiki chat: the text to prefill, and the page to attach when scoped. */
 export interface ChatDraft {
   readonly text: string;

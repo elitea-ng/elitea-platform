@@ -6,7 +6,7 @@
 // service location the host is configured with written into it.
 //
 // REVISION legacy-v1 adds three arguments to `ask` and `deep_research` and
-// three tools to the query toolkit, and changes nothing else (a test asserts
+// four tools to the query toolkit, and changes nothing else (a test asserts
 // the "nothing else"):
 //
 //	context_paths             wiki pages a reader attached to the question
@@ -15,6 +15,8 @@
 //	                          and never declared by the legacy plugin
 //	search_wiki,              wikis_query's wiki section tools (issue #3991)
 //	read_wiki_page
+//	search_code               wikis_query's search of the wiki's indexed code
+//	                          (issue #4015)
 //	search_symbols            the code symbol search, for the web palette
 //	                          (issue #3994 L4)
 //
@@ -76,9 +78,10 @@ var Toolkits = spi.Toolkits{
 			Name:    "query",
 			Aliases: []string{"wikis_query", "deepwiki_query", "DeepwikiQuery", "deepwiki-query"},
 			// search_wiki and read_wiki_page (issue #3991) read the wiki's
-			// section index directly, without a model; so does
-			// search_symbols (issue #3994 L4) over its symbol index.
-			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page", "search_symbols"},
+			// section index directly, without a model; search_code (issue
+			// #4015) searches its indexed code the same way, and
+			// search_symbols (issue #3994 L4) its symbol index.
+			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page", "search_code", "search_symbols"},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "deepwiki_query",
 		},

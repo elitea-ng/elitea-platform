@@ -495,3 +495,33 @@ func TestTheMemoKeyCarriesNoCredential(t *testing.T) {
 		t.Fatalf("%q %q", one, two)
 	}
 }
+
+// #4015 (ADR-0039 A1.6): the facade a governed run is served on mints no
+// callback grant: a question arrives with the project-only llm_settings
+// block, no bearer and no base. The sync needs
+// that grant to read the bucket (it uses no repository credential and no
+// vault), so it does not run: no engine call, no bucket read, and the
+// question is answered from the index as it is.
+func TestAQuestionWithoutACallbackGrantSkipsTheSync(t *testing.T) {
+	engine, socket := newSyncEngine(t, newVersion, map[string]string{})
+	store := newPagesStore(wikiBucket())
+	runner := syncRunner(t, socket, store)
+	// The production factory: no transport without a bearer and a base.
+	runner.Artifacts = func(settings map[string]any) (run.ArtifactClient, error) {
+		if settings["api_key"] == nil {
+			return nil, nil
+		}
+		return store, nil
+	}
+	// The facade's project-only block (material.Unsettled).
+	request := fixtureRequest("", map[string]any{"organization": "7"})
+	request["parameters"] = map[string]any{"question": "How is the registry stored?"}
+	body, _, err := invokeWithEvents(t, runner, spi.Family{Name: "main"}, "ask", request, "")
+	if err != nil {
+		t.Fatalf("the question failed: %v %v", body, err)
+	}
+	calls, received := engine.take()
+	if !slices.Equal(calls, []string{"ask"}) || len(received) != 0 {
+		t.Fatalf("a question with no grant synced: calls %v, read %v", calls, received)
+	}
+}

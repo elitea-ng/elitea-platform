@@ -151,9 +151,12 @@ describe('search in the workspace', () => {
     await user.type(await screen.findByTestId('wiki-search-input'), 'zzz');
     expect(await screen.findByTestId('wiki-search-ask')).toHaveTextContent('Ask about Overview: zzz');
     await user.keyboard('{Enter}');
-    // The page is attached to the question (the scope chip itself lands with C1).
-    const chips = await screen.findByTestId('wiki-chat-context-chips');
-    expect(chips).toHaveTextContent('README');
+    // The question is scoped to the page (issue 3990): the scope chip, not a
+    // hand-picked attachment, carries it to the request as `context_paths`.
+    const scope = await screen.findByTestId('wiki-chat-scope');
+    expect(scope).toHaveAttribute('data-scope', 'page');
+    expect(scope).toHaveTextContent('This page');
+    expect(screen.queryByTestId('wiki-chat-context-chips')).toBeNull();
     expect(screen.getByLabelText('Question')).toHaveValue('zzz');
   });
 });

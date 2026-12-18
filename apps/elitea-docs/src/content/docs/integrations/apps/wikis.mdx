@@ -62,19 +62,22 @@ Only the newest generation of a wiki is indexed this way.
 
 ### Wiki tools for API callers
 
-The `wikis_query` toolkit has three more tools besides `ask` and `deep_research`. They read the wiki's indexes directly, without a chat model:
+The `wikis_query` toolkit has four more tools besides `ask` and `deep_research`. They read only the index the wiki's generation built (the first two its sections, the last two its code), so they never use the repository's credential. The two searches `search_wiki` and `search_code` rank by keywords and by meaning (the query is embedded with the wiki's model); `search_symbols` matches by keywords and name and calls no model at all. A run under the enterprise credential profile can use `search_wiki`, `read_wiki_page` and `search_code`, and no other wiki tool; there the searches rank by keywords only:
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
 | `search_wiki` | `query` (required), `k` (1 to 20, default 8) | The best sections, each with its marker, title, heading path and a short snippet |
 | `read_wiki_page` | `page_key` (required), `section` (a slug, optional) | The page's or the section's markdown, cut at 24,000 characters with a visible marker |
+| `search_code` | `query` (required), `k` (1 to 20, default 8) | The repository code that best matches the query, by keywords and meaning, from the code the wiki's generation indexed |
 | `search_symbols` | `query` (required), `k` (1 to 20, default 10) | The code symbols whose name or text matches (full-text search, then a name match), one per line: name, kind, `<code_source: path:Lx-Ly>`, how many other symbols refer to it, and the first line of its docstring |
 
 `page_key` can also be a whole marker body, `page_key#slug`, to read one section. `search_symbols` searches the code index the wiki's generation built, so it finds what the wiki was generated from, not later commits. Agents, chats and pipelines can call these tools too, through a **wikis_query** toolkit (see below). The DeepWiki page's search (`⌘K`) uses `search_wiki` and `search_symbols` through the same toolkit.
 
 ## Use a wiki from agents and chats
 
-Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki**, **read_wiki_page** and **search_symbols**, as selected in the toolkit) as the person in the conversation. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
+Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki**, **read_wiki_page**, **search_code** and **search_symbols**, as selected in the toolkit) as the person in the conversation. This works on sub-agents and saved pipelines the agent calls, and on the desktop app's local agent, too.
+
+To let an agent pick among all the project's wikis by the question, attach a **wiki_query** toolkit instead: it lists the project's wikis and resolves which one a question is about before it asks it (**list_wikis**, **resolve_and_ask**, **resolve_and_deep_research**). Agents never get its **delete_wiki** tool. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
 
 ## Common issues
 

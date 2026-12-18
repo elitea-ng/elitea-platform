@@ -330,8 +330,9 @@ impl NativeRunner {
         self
     }
 
-    /// `ask`, `deep_research`, `resolve_wiki` or a wiki tool
-    /// (`search_wiki`, `read_wiki_page`, `search_symbols`), in this process.
+    /// `ask`, `deep_research`, `resolve_wiki` or a `wikis_query` tool
+    /// (`search_wiki`, `read_wiki_page`, `search_code`, `search_symbols`), in
+    /// this process.
     ///
     /// No repository analysis is passed: the Python ask loaded it from the
     /// analysis store on scratch, which a query replica does not have

@@ -67,22 +67,30 @@ use store::{IndexStore, PgIndex};
 use summarize::Policy;
 
 /// The tools this module serves. `search_wiki` and `read_wiki_page` are
-/// also tools of the `wikis_query` toolkit (issue #3991), and so is
-/// `search_symbols` (issue #3994 L4): called directly, without a model,
-/// over the wiki's index.
-pub const QUERY_TOOLS: [&str; 6] = [
+/// also tools of the `wikis_query` toolkit (issue #3991): called directly,
+/// without a model, over the wiki's section index. `search_code` (issue
+/// #4015) is that toolkit's direct search of the wiki's indexed code, the
+/// search deep research's `search_codebase` runs, and `search_symbols`
+/// (issue #3994 L4) its direct symbol search.
+pub const QUERY_TOOLS: [&str; 7] = [
     "ask",
     "deep_research",
     "resolve_wiki",
     "search_wiki",
     "read_wiki_page",
+    tools::SEARCH_CODE_TOOL,
     "search_symbols",
 ];
 
 /// The `wikis_query` tools run directly ([`run_wiki_tool`]). Not
 /// [`wiki_tools::WIKI_TOOLS`]: that list is the wiki tools of the agents'
 /// index check, and `search_symbols` is an agent tool of its own.
-pub const DIRECT_TOOLS: [&str; 3] = ["search_wiki", "read_wiki_page", "search_symbols"];
+pub const DIRECT_TOOLS: [&str; 4] = [
+    "search_wiki",
+    "read_wiki_page",
+    tools::SEARCH_CODE_TOOL,
+    "search_symbols",
+];
 
 /// `DEEPWIKI_ASK_MAX_ITERATIONS`' default (Python's).
 pub const ASK_MAX_TOOL_CALLS: usize = 8;
@@ -816,7 +824,7 @@ async fn wiki_embedder(
         .cloned()
         .unwrap_or(Value::Null);
     let Ok(settings) = ModelSettings::from_llm_settings(&llm_settings) else {
-        tracing::warn!("search_wiki has no usable llm_settings; searching the wiki lexically");
+        tracing::warn!("a direct wiki search has no usable llm_settings; searching lexically");
         return Ok((Embedder::None, None));
     };
     Ok((
@@ -830,11 +838,13 @@ async fn wiki_embedder(
     ))
 }
 
-/// `search_wiki` / `read_wiki_page` / `search_symbols` called directly (the
-/// `wikis_query` toolkit): the wiki named as `ask` names it, in the caller's project, the
-/// arguments validated as the agents' are. The result is
+/// `search_wiki` / `read_wiki_page` / `search_code` / `search_symbols` called
+/// directly (the `wikis_query` toolkit): the wiki named as `ask` names it, in
+/// the caller's project, the arguments validated as the agents' are. The result is
 /// `{"success": true, "object_type": "message", "data": <text>}`, the text
 /// the agents read; `search_wiki` adds `results`, the hits as data.
+/// `search_code` answers the text deep research's `search_codebase` reads,
+/// with `k` clamped to 1..=20.
 ///
 /// # Errors
 ///
@@ -871,7 +881,7 @@ pub async fn run_wiki_tool(
             ));
         }
     };
-    let (embedder, model) = if tool == "search_wiki" {
+    let (embedder, model) = if tool == "search_wiki" || tool == tools::SEARCH_CODE_TOOL {
         wiki_embedder(arguments, deps, project, &wiki_id).await?
     } else {
         (Embedder::None, None)
@@ -898,6 +908,18 @@ pub async fn run_wiki_tool(
         stop: &stop,
     };
     context.checkpoint()?;
+    if tool == tools::SEARCH_CODE_TOOL {
+        let codebase = tools::Codebase {
+            store: &store,
+            embedder: &embedder,
+            stop: &stop,
+            doc_results: deps.limits.doc_results,
+        };
+        let text = codebase
+            .search_code(call.str("query"), tools::search_code_k(call.int("k")))
+            .await?;
+        return Ok(json!({"success": true, "object_type": "message", "data": text}));
+    }
     if tool == "search_symbols" {
         // Symbols need no embedder: the full-text search and the name
         // fallback of the agents' own tool.

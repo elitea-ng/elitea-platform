@@ -29,6 +29,12 @@ appended after its two tools: they read the index a generation publishes,
 without a model. The first two name every section by the marker an answer
 cites it with (`<wiki_page: page_key#slug>`).
 
+ONE MORE, IN THE SAME REVISION (issue #4015). `search_code`, after the
+first two (`search_symbols` stays last):
+the search of the wiki's indexed code that deep research's
+`search_codebase` runs, without a model, so an agent with the toolkit can
+look up code the wiki describes.
+
 Generated rather than hand-edited so the diff against legacy-v0 is exactly
 these insertions and nothing else — a hand edit of a 17 KB document cannot
 be reviewed for what it did NOT change.
@@ -209,9 +215,30 @@ ADDED_TOOLS = [
         ),
     ),
     _single_message(
+        "search_code",
+        "Search the referenced wiki's indexed source code (the repository the "
+        "wiki was generated from) by keywords and meaning. Returns the best "
+        "matching symbols and documents with their file, lines and code. The "
+        "referenced Wikis toolkit must have a wiki already generated.",
+        _od(
+            [
+                ("query", _arg("String", True, "What code to look for")),
+                (
+                    "k",
+                    _arg(
+                        "Integer",
+                        False,
+                        "Maximum number of results to return (1 to 20)",
+                        8,
+                    ),
+                ),
+            ]
+        ),
+    ),
+    _single_message(
         "search_symbols",
         "Search the referenced wiki's code index for symbols (classes, "
-        "functions, modules) by name and meaning. Returns each symbol with "
+        "functions, modules) by name and text. Returns each symbol with "
         "its kind, the file and line range it lives at, and how many "
         "references it has. The referenced Wikis toolkit must have a wiki "
         "already generated.",

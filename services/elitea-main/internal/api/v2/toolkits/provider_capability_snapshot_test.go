@@ -2,9 +2,10 @@ package toolkits_test
 
 // #3982: the mark on a provider toolkit type is lifted by the worker
 // capability SNAPSHOT alone. Since the bridge (#3992) the pinned Rust snapshot
-// lists DeepWiki's `wikis_query` and Inventory's `inventory_search`, so they
-// are served available; `wiki_query` is not bridged and stays marked. The
-// same snapshot without the two types marks them again, with no other change.
+// lists DeepWiki's `wikis_query` and Inventory's `inventory_search`, and since
+// #4015 DeepWiki's project-wide `wiki_query` (its read tools only), so they
+// are served available. The same snapshot without them marks them again, with
+// no other change.
 
 import (
 	"context"
@@ -89,7 +90,7 @@ func providerTypeUnavailable(t *testing.T, capability *runtimecomposition.Worker
 }
 
 // bridgedTypes are the provider types the worker runs through the bridge.
-var bridgedTypes = []string{"inventory_search", "wikis_query"}
+var bridgedTypes = []string{"inventory_search", "wiki_query", "wikis_query"}
 
 func TestPinnedRustSnapshotOffersTheBridgedProviderToolkits(t *testing.T) {
 	t.Parallel()

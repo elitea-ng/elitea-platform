@@ -62,6 +62,13 @@ jobs:
       - name: Install (locked)
         run: npm ci --no-audit --no-fund
 
+      # postinstall copies Mermaid's single-file build to the wiki reader's diagram
+      # asset (scripts/mermaid-asset.mjs; assets/generated/ is not committed). Jest
+      # stubs the asset, so an install that skipped scripts or left a stale copy
+      # would otherwise show only at bundle time or on a device.
+      - name: Diagram asset matches the installed Mermaid
+        run: npm run check:mermaid-asset
+
       - name: Generated client matches services/elitea-main/api/openapi/v2.yaml
         run: npm run check:generated-client
 

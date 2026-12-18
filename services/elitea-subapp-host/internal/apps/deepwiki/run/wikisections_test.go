@@ -22,7 +22,9 @@ func TestTheQueryToolkitServesTheWikiSectionTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchSymbolsTool} {
+	// search_code (issue #4015) is the query toolkit's code search, search_symbols
+	// (issue #3994 L4) its symbol search.
+	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchCodeTool, run.SearchSymbolsTool} {
 		if err := deepwiki.Toolkits.Admit(query, tool); err != nil {
 			t.Errorf("wikis_query/%s refused: %v", tool, err)
 		}
@@ -37,6 +39,9 @@ func TestTheQueryToolkitServesTheWikiSectionTools(t *testing.T) {
 	main, _ := deepwiki.Toolkits.Resolve("Wikis")
 	if err := deepwiki.Toolkits.Admit(main, run.SearchWikiTool); err == nil {
 		t.Error("the code toolkit admits search_wiki; only the query toolkit names a wiki")
+	}
+	if err := deepwiki.Toolkits.Admit(main, run.SearchCodeTool); err == nil {
+		t.Error("the code toolkit admits search_code; only the query toolkit names a wiki")
 	}
 }
 
@@ -80,7 +85,7 @@ func TestAWikiSectionResultIsOneResponse(t *testing.T) {
 		"data":    "1. <wiki_page: w/versions/v1/wiki_pages/overview.md#storage> — Overview › Storage",
 		"results": []any{map[string]any{"page_key": "w/versions/v1/wiki_pages/overview.md"}},
 	}
-	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchSymbolsTool} {
+	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchCodeTool, run.SearchSymbolsTool} {
 		objects := run.ComposeResultObjects(tool, result)
 		if len(objects) != 1 || objects[0].IsArtifact() || objects[0].Data != result["data"] {
 			t.Errorf("%s composed %+v", tool, objects)
@@ -122,6 +127,33 @@ func TestASearchThroughTheQueryToolkitReachesTheEngine(t *testing.T) {
 	}
 	if config, _ := got["repo_config"].(map[string]any); config["repository"] != "acme/notes" {
 		t.Errorf("the engine got repo_config %v", got["repo_config"])
+	}
+}
+
+// Issue #4015: search_code names the wiki as ask does and carries the
+// query and k, nothing of read_wiki_page's.
+func TestSearchCodeNamesTheWikiAsAskDoes(t *testing.T) {
+	params := run.Params{
+		"query":                    "login handler",
+		"k":                        3,
+		"code_toolkit":             map[string]any{"github_configuration": map[string]any{}, "repository": "acme/notes"},
+		"repo_identifier_override": "acme/notes:main",
+		"page_key":                 "w/versions/v1/wiki_pages/overview.md",
+	}
+	arguments := run.ArgumentsFor(run.SearchCodeTool, params)
+	for key, want := range map[string]any{"query": "login handler", "k": 3, "repo_identifier_override": "acme/notes:main"} {
+		if !jsonEqual(arguments[key], want) {
+			t.Errorf("search_code[%s]: got %#v, want %#v", key, arguments[key], want)
+		}
+	}
+	if config, _ := arguments["repo_config"].(map[string]any); config["repository"] != "acme/notes" {
+		t.Errorf("search_code: repo_config %v", arguments["repo_config"])
+	}
+	if _, leaked := arguments["page_key"]; leaked {
+		t.Error("search_code carries read_wiki_page's arguments")
+	}
+	if defaulted := run.ArgumentsFor(run.SearchCodeTool, run.Params{"query": "x"}); !jsonEqual(defaulted["k"], 8) {
+		t.Errorf("search_code k default: %v", defaulted["k"])
 	}
 }
 

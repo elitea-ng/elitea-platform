@@ -27,11 +27,9 @@ import { inventoryConfig, useInventoryToolkit } from '@/entities/inventory';
 import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { InventoryWorkspace, type InventoryWorkspaceProps } from '@/widgets/inventory';
-import { ComposerModelPicker } from '@/widgets/llm-model-selector';
+import { ToolkitModelPicker, useToolkitModelChoice } from '@/widgets/llm-model-selector';
 
 import { RoutePending } from '@/routes/-ui/RouteStatus';
-
-import { useAskModelChoice } from './useAskModelChoice';
 
 export interface InventoryToolkitProps {
   readonly projectId: string;
@@ -51,7 +49,12 @@ export function InventoryToolkit({
   onSearchChange = IGNORE_SEARCH,
 }: InventoryToolkitProps): React.JSX.Element {
   const query = useInventoryToolkit(projectId, toolkitId);
-  const model = useAskModelChoice(projectId, toolkitId, inventoryConfig.llmModel(query.data?.settings ?? {}));
+  const model = useToolkitModelChoice({
+    scope: 'inventory',
+    projectId,
+    toolkitId,
+    toolkitModel: inventoryConfig.llmModel(query.data?.settings ?? {}),
+  });
 
   if (query.isPending) return <RoutePending />;
 
@@ -89,9 +92,7 @@ export function InventoryToolkit({
       search={search}
       onSearchChange={onSearchChange}
       askModel={model.value}
-      askModelPicker={
-        <ComposerModelPicker models={model.models} selectedModel={model.selected} onSelectModel={model.onSelect} />
-      }
+      askModelPicker={<ToolkitModelPicker choice={model} />}
     />
   );
 }

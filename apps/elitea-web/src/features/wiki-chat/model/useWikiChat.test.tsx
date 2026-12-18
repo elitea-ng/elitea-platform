@@ -414,3 +414,43 @@ describe('the conversation that outlives the mount', () => {
     expect(result.current.state.mode).toBe('ask');
   });
 });
+
+describe('stopping (issue 3990)', () => {
+  it('cancels the running invocation, and one stopped before its invoke answered the moment it has an id', async () => {
+    let answer: (id: string) => void = () => undefined;
+    const cancel = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
+    const { options } = harness({
+      invoke: () =>
+        new Promise<string>((resolve) => {
+          answer = resolve;
+        }),
+      cancel,
+    });
+    const { result } = renderHook(() => useWikiChat(options));
+    act(() => {
+      result.current.send('long one');
+    });
+    // Stop before the invoke has named the run: nothing to cancel yet.
+    act(() => {
+      result.current.stop();
+    });
+    expect(cancel).not.toHaveBeenCalled();
+    await act(async () => {
+      answer('invocation-7');
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(cancel).toHaveBeenCalledWith('invocation-7');
+    });
+  });
+
+  it('does nothing with no answer running', () => {
+    const cancel = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
+    const { options } = harness({ cancel });
+    const { result } = renderHook(() => useWikiChat(options));
+    act(() => {
+      result.current.stop();
+    });
+    expect(cancel).not.toHaveBeenCalled();
+  });
+});
