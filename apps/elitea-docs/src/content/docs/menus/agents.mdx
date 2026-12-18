@@ -108,7 +108,7 @@ Select **Upload** on a card to fill it, or **Remove** to clear it. Removing the 
 
 When the project has an image generation model, **Generate** makes the pictures for you. **Generate stills** makes four candidates from the persona's display name, role and voice; select one to use it as the still. **Generate loop** makes a looping animated WebP of the still for the state you choose; its frames are made at the same time, so a loop takes about as long as one picture. The project's budget pays for each call. There is no video generation.
 
-The pack is saved with the version by **Save**, like the other fields. Save also makes the still the version's icon, so an older app shows it. Publishing and a new version keep the pack. **Fork** copies the pack and its files into the target project. **Export** puts the files in the exported file, and **Import** stores them in the project you import into, so the pack survives a move to another installation.
+The pack is saved with the version by **Save**, like the other fields. A still can also be one of the drawn default avatars (`default:owl` and the others), which an imported [agent file](/reference/agent-file-format#avatars) or a hired sub-agent brings; **Save** keeps it until you upload a still of your own. Save also makes the still the version's icon, so an older app shows it. Publishing and a new version keep the pack. **Fork** copies the pack and its files into the target project. **Export** puts the files in the exported file, and **Import** stores them in the project you import into, so the pack survives a move to another installation.
 
 A generated or uploaded file that no version uses is deleted after 7 days. That includes the candidates you did not pick.
 
@@ -118,7 +118,7 @@ The embedded chat panel on the right (below the form on a narrow screen) lets yo
 
 ## Versions
 
-Selecting **Save** again updates the current version. **Discard**, next to **Save**, is enabled once you have unsaved changes; after you confirm, it drops them and returns you to the agent list, so the agent keeps its saved values. Use **Save As Version** to branch off a named version instead — version names must be 48 characters or fewer, without spaces or underscores. From any version you can **Delete**, **Execute**, or switch versions from the version dropdown. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning).
+Selecting **Save** again updates the current version. When the server refuses a save, the editor shows the server's reason above the tabs, with **Details for support** holding the error code and the support reference to give to an administrator. A refused run cap (`RUN_CAP_ABOVE_TIER`) also shows its reason under the **Run caps** field it names. **Discard**, next to **Save**, is enabled once you have unsaved changes; after you confirm, it drops them and returns you to the agent list, so the agent keeps its saved values. Use **Save As Version** to branch off a named version instead — version names must be 48 characters or fewer, without spaces or underscores. From any version you can **Delete**, **Execute**, or switch versions from the version dropdown. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning).
 
 ### What a Viewer sees
 

@@ -42,9 +42,19 @@ func TestNormalizePack(t *testing.T) {
 	if out, err := NormalizePack(nil); err != nil || out != nil {
 		t.Fatalf("nil pack: %v %v", out, err)
 	}
+	// #4110: a pack with no slot names no avatar; it is not refused.
+	for name, raw := range map[string]map[string]any{
+		"empty slots": {"schema": PackSchema, "slots": map[string]any{}},
+		"no slots":    {"schema": PackSchema},
+	} {
+		if out, err := NormalizePack(raw); err != nil || out != nil {
+			t.Fatalf("%s: %s %v, want no pack and no refusal", name, out, err)
+		}
+	}
 
 	bad := map[string]map[string]any{
 		"wrong schema":     {"schema": "x", "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}}},
+		"empty, no schema": {"schema": "x", "slots": map[string]any{}},
 		"no still":         {"schema": PackSchema, "slots": map[string]any{"idle": map[string]any{"url": mediaURL("webp")}}},
 		"video still":      {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("mp4"), "poster_url": mediaURL("png")}}},
 		"unknown slot":     {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}, "dancing": map[string]any{"url": mediaURL("png")}}},

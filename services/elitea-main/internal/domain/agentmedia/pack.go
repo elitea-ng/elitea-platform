@@ -144,9 +144,14 @@ func refusePack(format string, args ...any) error {
 const maxPackBytes = 8 << 10
 
 // NormalizePack checks a pack as decoded from a JSON body (nil, or a map)
-// and answers its canonical JSON. nil answers nil (no pack). Unknown keys
-// and slots are refused, every URL must be a pack media URL, SVG is a still
-// only, and a video needs a poster.
+// and answers its canonical JSON. nil answers nil (no pack), and so does a
+// pack of this schema with no slot at all: it names no avatar, so it is "no
+// avatar chosen", not a broken one (#4110: editor builds before that fix
+// sent `{"schema":…,"slots":{}}` for an agent whose still is a drawn
+// default, and every save of such a version was refused). A pack that names
+// any slot still needs a still. Unknown keys and slots are refused, every
+// URL must be a pack media URL, SVG is a still only, and a video needs a
+// poster.
 func NormalizePack(raw any) (json.RawMessage, error) {
 	if raw == nil {
 		return nil, nil
@@ -163,6 +168,9 @@ func NormalizePack(raw any) (json.RawMessage, error) {
 	}
 	if pack.Schema != PackSchema {
 		return nil, refusePack("the avatar pack's schema must be %q", PackSchema)
+	}
+	if len(pack.Slots) == 0 {
+		return nil, nil
 	}
 	if _, ok := pack.Slots[SlotStill]; !ok {
 		return nil, refusePack("the avatar pack needs a still")

@@ -121,11 +121,11 @@ The platform's own test of this recipe reads a crafted issue from an author with
 
 1. Create a GitHub App and install it on the repository only. Give it **Contents**, **Pull requests** and **Issues** read and write, and **Actions**, **Checks** and **Commit statuses** read-only. See [GitHub](/integrations/toolkits/github_toolkit#use-a-github-app-instead-of-a-personal-token).
 2. Create a project for the factory. Set its default model to a model that handles long tool-calling runs. Set a monthly project budget that fails closed: see [Set spend limits](/admin/budgets-and-governance#set-spend-limits).
-3. Under **Configuration › Run Caps**, set the `low` and `high` tiers to at least 400 tool calls, or leave the `low` tier at the default of 200. See [Caps for a factory run](#caps-for-a-factory-run).
+3. Under **Configuration › Run Caps**, raise the `high` tier to at least 400 tool calls and 10 USD. Leave the `low` tier at its default of 200 tool calls. See [Caps for a factory run](#caps-for-a-factory-run).
 4. Open **Agents**, select **Import team**, and choose `elitea-factory.team.zip`. The import creates the four agents, a GitHub toolkit for each, and a copy of the skill for each. The lead gets Triage, Reviewer and Docs Writer as nested agents.
-5. Connect each of the four GitHub toolkits to the App's `github` credential.
+5. Connect the four imported GitHub toolkits to a credential. A blueprint never carries credentials, so each toolkit is imported with an empty GitHub configuration and cannot call GitHub yet. Open each imported toolkit, select the project's `github` credential (the App's), and save the toolkit.
 6. Give each agent the `high` risk tier in its [registry record](/admin/enterprise-controls/agent-lifecycle), and publish it. Above the `low` tier, publishing needs an approved change request.
-7. In Factory Lead's editor, on the **Configuration** tab under **Run caps**, set **Tool calls per run** to 400.
+7. In Factory Lead's editor, on the **Configuration** tab under **Run caps**, set **Tool calls per run** to 400, and save. Do this only after steps 3 and 6. The save checks the value against the cap of the agent's tier at that moment. While the lead is still at `low` (200 tool calls), or the `high` tier cap is below 400, the save is refused with `RUN_CAP_ABOVE_TIER`. The editor then shows the reason under the field.
 8. Start a conversation with Factory Lead and send "Implement issue #N". Review and merge the draft pull request yourself.
 
 The import checks the caps in each file against the caps of a new agent's tier, `low`. Every tier starts at 200 tool calls, so the lead's file carries only its spend cap, and you set its 400 tool calls after the import. A file cap above a saved `low` tier cap is refused with `RUN_CAP_ABOVE_TIER`: if your `low` tier is below 80 tool calls or 2 USD, raise it for the import.

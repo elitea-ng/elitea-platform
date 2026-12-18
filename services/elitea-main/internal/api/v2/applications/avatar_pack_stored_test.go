@@ -95,3 +95,31 @@ func TestUpdateVersion_ClearingThePackClearsItsMirroredIcon(t *testing.T) {
 		t.Fatalf("a chosen icon was cleared: %v", repo.lastUpdate.Meta["icon_meta"])
 	}
 }
+
+// #4110: an imported agent whose still is a drawn default (`default:owl`)
+// was unsaveable. Editor builds before the fix forwarded that pack as
+// `{"schema":…,"slots":{}}`, which the save refused with "the avatar pack
+// needs a still". A pack with no slot now names no avatar: the save goes
+// through and leaves the stored pack (and its icon) alone. A pack that
+// names slots without a still is still refused.
+func TestUpdateVersion_EmptyPackKeepsTheStoredDefaultStill(t *testing.T) {
+	repo := &recordingRepo{mockRepo: mockRepo{versions: []applications.Version{{
+		ID: "3", AvatarPack: storedPack(t, "default:owl"),
+	}}}}
+	empty := map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{}}
+	rec := putVersion(t, repo, map[string]any{"llm_settings": map[string]any{"model_name": "m"}, "avatar_pack": empty})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if repo.lastUpdate.Present.AvatarPack || repo.lastUpdate.AvatarPack != nil {
+		t.Fatalf("an empty pack wrote the column: %s", repo.lastUpdate.AvatarPack)
+	}
+	if _, touched := repo.lastUpdate.Meta["icon_meta"]; touched {
+		t.Fatalf("an empty pack touched icon_meta: %v", repo.lastUpdate.Meta["icon_meta"])
+	}
+
+	noStill := map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"idle": map[string]any{"url": packURL("1", "webp")}}}
+	if rec := putVersion(t, repo, map[string]any{"avatar_pack": noStill}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("a pack with slots but no still: %d", rec.Code)
+	}
+}

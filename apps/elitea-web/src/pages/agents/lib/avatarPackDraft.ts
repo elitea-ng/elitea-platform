@@ -5,6 +5,12 @@
  * `@elitea/client-core/conversation`), so nothing is converted on save. Only
  * a usable pack is held: `avatarPackOf` drops a slot whose url is not agent
  * media, and answers `null` for a pack without a still.
+ *
+ * A still that is a drawn default (`default:<name>`: an imported blueprint,
+ * a hired sub-agent) is no file, so `avatarPackOf` holds it as
+ * `defaultAvatar` beside empty `slots`. The write puts it back as the still
+ * (issue 4110: it was dropped, the editor sent a pack with no slot, and every
+ * save of such an agent was refused with "the avatar pack needs a still").
  */
 import {
   AVATAR_PACK_SCHEMA,
@@ -35,7 +41,9 @@ export function withAvatarSlot(
   const slots: Partial<Record<AvatarSlotName, AvatarPackSlot>> = { ...pack?.slots };
   if (slot === undefined) delete slots[name];
   else slots[name] = slot;
-  return { schema: AVATAR_PACK_SCHEMA, slots };
+  // A new still replaces a drawn default; any other slot keeps it.
+  const defaultAvatar = name === 'still' ? undefined : pack?.defaultAvatar;
+  return { schema: AVATAR_PACK_SCHEMA, slots, ...(defaultAvatar !== undefined ? { defaultAvatar } : {}) };
 }
 
 function slotKey(slot: AvatarPackSlot | undefined): string {
@@ -45,6 +53,7 @@ function slotKey(slot: AvatarPackSlot | undefined): string {
 /** Slot by slot; `media_type` is the server's and is not compared. */
 export function areAvatarPacksEqual(a: AvatarPack | null, b: AvatarPack | null): boolean {
   if (a === null || b === null) return a === b;
+  if (a.defaultAvatar !== b.defaultAvatar) return false;
   const names = new Set<string>([...Object.keys(a.slots), ...Object.keys(b.slots)]);
   for (const name of names) {
     if (slotKey(a.slots[name as AvatarSlotName]) !== slotKey(b.slots[name as AvatarSlotName])) return false;
@@ -54,6 +63,7 @@ export function areAvatarPacksEqual(a: AvatarPack | null, b: AvatarPack | null):
 
 function toWire(pack: AvatarPack): AgentAvatarPackV1 {
   const slots: Record<string, { url: string; poster_url?: string; generated_by?: string }> = {};
+  if (pack.slots.still === undefined && pack.defaultAvatar !== undefined) slots['still'] = { url: pack.defaultAvatar };
   for (const [name, slot] of Object.entries(pack.slots)) {
     if (slot === undefined) continue;
     slots[name] = {

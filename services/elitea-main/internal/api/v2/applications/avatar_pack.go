@@ -62,7 +62,8 @@ func (h *Handler) avatarPacksForCreate(ctx context.Context, projectID, applicati
 
 // applyAvatarPack reads `avatar_pack` from a version write body into v. An
 // absent key leaves v alone; null clears the pack; an object is checked by
-// agentmedia.NormalizePack and stored as its canonical JSON.
+// agentmedia.NormalizePack and stored as its canonical JSON; an object with
+// no slot is treated as an absent key (#4110).
 //
 // Each pack URL must name an object of THIS project, or be a URL a pack of
 // this application already holds: publish, the catalogue mirror and the MCP
@@ -92,6 +93,14 @@ func applyAvatarPack(w http.ResponseWriter, body map[string]any, projectID strin
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "the avatar pack could not be encoded"})
 		return false
+	}
+	if pack == nil && raw != nil {
+		// A pack with no slot names no avatar (agentmedia.NormalizePack):
+		// the write leaves the stored pack as it is, as if the key were
+		// absent. Editor builds before #4110 sent one for an agent whose
+		// still is a drawn default (`default:<name>`); clearing would have
+		// dropped that still, refusing made the version unsaveable.
+		return true
 	}
 	if pack != nil && !packInProject(pack, projectID, packURLs(stored.packs)) {
 		writeJSON(w, http.StatusBadRequest, avatarPackRefusal{
