@@ -179,3 +179,38 @@ func TestTheSymbolSearchNamesTheWikiAndDefaultsKToTen(t *testing.T) {
 		t.Error("search_symbols carries read_wiki_page's arguments")
 	}
 }
+
+// #3994 R5b: an index read is not a clone. The facade sends it the wiki's
+// code toolkit DESCRIBED (no credential, no base URL), so a destination
+// derived from it is the repository's owner segment; the runner must not
+// put it to the git-host allowlist. Measured on the standalone stack, where
+// every palette search answered "the clone destination "acme" is not on the
+// git-host allowlist". A generation from the same description is still
+// checked, and refused.
+func TestIndexReadsAreNotPutToTheCloneAllowlist(t *testing.T) {
+	described := map[string]any{"code_toolkit": map[string]any{"github_configuration": map[string]any{}, "repository": "acme/notes"}}
+	query, _ := deepwiki.Toolkits.Resolve("wikis_query")
+	for _, tool := range []string{run.SearchWikiTool, run.ReadWikiPageTool, run.SearchCodeTool, run.SearchSymbolsTool} {
+		called := false
+		runner := &run.Runner{
+			Egress: spi.ParseEgressPolicy("github.com,*.github.com"),
+			Tools: map[string]run.Tool{tool: func(_ context.Context, _ map[string]any, _ *spi.Context) (map[string]any, error) {
+				called = true
+				return map[string]any{"success": true, "object_type": "message", "data": "ok"}, nil
+			}},
+		}
+		body, err := invokeFamily(t, runner, query, tool, map[string]any{
+			"configuration": map[string]any{"parameters": map[string]any{"wikis_toolkit": described, "llm_settings": llmSettings}},
+			"parameters":    map[string]any{"query": "storage", "page_key": "w/wiki_pages/overview.md"},
+		})
+		if err != nil || !called || body["status"] != "Completed" {
+			t.Errorf("%s: err %v, reached the engine %v, body %v", tool, err, called, body)
+		}
+	}
+	if !run.IndexReadTools[run.SearchWikiTool] || run.IndexReadTools["generate_wiki"] || run.IndexReadTools["ask"] {
+		t.Fatal("only the index reads skip the clone allowlist")
+	}
+	if _, err := run.CheckEgress(spi.ParseEgressPolicy("github.com,*.github.com"), run.Params(described)); err == nil {
+		t.Fatal("a clone from the same description must still be refused")
+	}
+}
