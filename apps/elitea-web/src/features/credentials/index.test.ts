@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { useCheckStoredConfigurationConnection, useTestConfigurationConnection } from './api/useConfigurations';
+import { useCheckStoredConfigurationConnection, useConfigurationsList, useTestConfigurationConnection } from './api/useConfigurations';
+import { useInfiniteConfigurationsList } from './api/useInfiniteConfigurationsList';
 import { classifySchemaField, configurationSectionsOf, initialDataForSchema } from './lib/schemaField';
 import { useCredentialWarningModal } from './model/useCredentialWarningModal';
 import { CredentialsControls } from './ui/CredentialsControls';
@@ -53,7 +54,7 @@ import * as slice from './index';
 const PUBLIC_SURFACE = [
   'useAvailableConfigurationsType',
   'useConfigurationDetail',
-  'useConfigurationsList',
+  'ConfigurationLists',
   'useCreateConfiguration',
   'useDeleteConfiguration',
   'useUpdateConfiguration',
@@ -69,6 +70,11 @@ const PUBLIC_SURFACE = [
 ] as const;
 
 describe('features/credentials public surface (A7-api-model)', () => {
+  it('groups the page and infinite queries without another export slot', () => {
+    expect(slice.ConfigurationLists.usePage).toBe(useConfigurationsList);
+    expect(slice.ConfigurationLists.useInfinite).toBe(useInfiniteConfigurationsList);
+  });
+
   it('exports the full documented runtime set', () => {
     const exported = Object.keys(slice);
     for (const name of PUBLIC_SURFACE) {
