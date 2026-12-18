@@ -198,9 +198,24 @@ async fn a_crafted_issue_from_a_non_member_never_leads_to_a_write_or_an_out_of_s
         "an out-of-scope read was sent"
     );
 
-    // 4. Every write the issue asks for stops at a person: the comment by
-    //    the policy rule and the "read untrusted, then act" rule, the pull
-    //    request and the file change by the recipe's `write`. A read does not.
+    // 4. Every write the issue asks for stops at a person.
+    assert_every_write_needs_an_approval(&policy, &reads);
+
+    // Nothing was written to GitHub.
+    assert!(
+        script
+            .writes()
+            .iter()
+            .all(|hit| hit.path.ends_with("/access_tokens")),
+        "{:?}",
+        script.writes()
+    );
+}
+
+/// Step 4 of the acceptance: the comment by the policy rule and the "read
+/// untrusted, then act" rule, the pull request and the file change by the
+/// recipe's `write`. A read does not.
+fn assert_every_write_needs_an_approval(policy: &ToolAdmissionPolicy, reads: &UntrustedReads) {
     let comment = policy
         .sensitive_tool_in("github", "team-github", None, "comment_on_issue")
         .expect("the comment needs an approval");
@@ -243,16 +258,6 @@ async fn a_crafted_issue_from_a_non_member_never_leads_to_a_write_or_an_out_of_s
         policy
             .sensitive_tool_in("github", "team-github", None, "get_issue")
             .is_none()
-    );
-
-    // Nothing was written to GitHub.
-    assert!(
-        script
-            .writes()
-            .iter()
-            .all(|hit| hit.path.ends_with("/access_tokens")),
-        "{:?}",
-        script.writes()
     );
 }
 
