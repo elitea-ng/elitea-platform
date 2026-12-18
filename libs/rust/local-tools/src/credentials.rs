@@ -241,6 +241,37 @@ fn plausible(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"_-.:+/=".contains(&byte))
 }
 
+/// How many times a login program that is busy being written is started
+/// in all, and the pause before the second try (doubled each try).
+const SPAWN_ATTEMPTS: u32 = 5;
+const SPAWN_BACKOFF: Duration = Duration::from_millis(10);
+
+/// Start a program, trying again while it is busy being written
+/// (`ETXTBSY`): `gh` replaced in place by an update, or a file another
+/// thread's fork still holds open for writing for an instant. Any other
+/// failure is returned at once; a program still busy after
+/// [`SPAWN_ATTEMPTS`] tries is returned as busy.
+async fn spawn_unless_busy<T>(
+    mut spawn: impl FnMut() -> std::io::Result<T>,
+    backoff: Duration,
+) -> std::io::Result<T> {
+    let mut pause = backoff;
+    let mut attempt = 1;
+    loop {
+        match spawn() {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && attempt < SPAWN_ATTEMPTS =>
+            {
+                tokio::time::sleep(pause).await;
+                pause *= 2;
+                attempt += 1;
+            }
+            outcome => return outcome,
+        }
+    }
+}
+
 impl CredentialCache {
     /// The logins fetched so far (fresh or not): kept out of a host
     /// command's environment and output.
@@ -282,16 +313,23 @@ impl CredentialCache {
                 ),
             )
         };
-        let mut child = tokio::process::Command::new(program)
+        let mut command = tokio::process::Command::new(program);
+        command
             .args(profile.token_args)
             .env_clear()
             .envs(env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|_| refused(&format!("`{}` could not be started", profile.program)))?;
+            .kill_on_drop(true);
+        let mut child = spawn_unless_busy(|| command.spawn(), SPAWN_BACKOFF)
+            .await
+            .map_err(|error| {
+                // The kind only: the arguments and the environment hold no
+                // secret, but nothing of them is logged either.
+                tracing::warn!(program = profile.program, kind = ?error.kind(), "the login program could not be started");
+                refused(&format!("`{}` could not be started", profile.program))
+            })?;
         let mut stdout = child
             .stdout
             .take()
@@ -544,6 +582,55 @@ mod tests {
             grant.describe(),
             "the gh login, network limited to api.github.com"
         );
+    }
+
+    /// A busy program is tried again, at most `SPAWN_ATTEMPTS` times; any
+    /// other failure is returned at the first.
+    #[tokio::test]
+    async fn only_a_busy_program_is_started_again() {
+        use std::io::{Error, ErrorKind};
+        let tries = std::cell::Cell::new(0);
+        let busy = super::spawn_unless_busy(
+            || {
+                tries.set(tries.get() + 1);
+                Err::<(), _>(Error::from(ErrorKind::ExecutableFileBusy))
+            },
+            std::time::Duration::ZERO,
+        )
+        .await;
+        assert_eq!(
+            busy.map_err(|e| e.kind()),
+            Err(ErrorKind::ExecutableFileBusy)
+        );
+        assert_eq!(tries.get(), super::SPAWN_ATTEMPTS);
+
+        tries.set(0);
+        let missing = super::spawn_unless_busy(
+            || {
+                tries.set(tries.get() + 1);
+                Err::<(), _>(Error::from(ErrorKind::NotFound))
+            },
+            std::time::Duration::ZERO,
+        )
+        .await;
+        assert_eq!(missing.map_err(|e| e.kind()), Err(ErrorKind::NotFound));
+        assert_eq!(tries.get(), 1);
+
+        tries.set(0);
+        let started = super::spawn_unless_busy(
+            || {
+                tries.set(tries.get() + 1);
+                if tries.get() < 3 {
+                    Err(Error::from(ErrorKind::ExecutableFileBusy))
+                } else {
+                    Ok(7)
+                }
+            },
+            std::time::Duration::ZERO,
+        )
+        .await;
+        assert_eq!(started.ok(), Some(7));
+        assert_eq!(tries.get(), 3);
     }
 
     #[cfg(unix)]
