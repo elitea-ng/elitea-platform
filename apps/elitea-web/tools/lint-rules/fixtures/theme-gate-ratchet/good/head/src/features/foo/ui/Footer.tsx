@@ -20,12 +20,14 @@ import type { CardHeader as CardHeaderNamed } from '@mui/material/CardHeader';
 import type CardMediaDefault from '@mui/material/CardMedia';
 import type { CardMedia as CardMediaNamed } from '@mui/material/CardMedia';
 
-import type { ListItem, ListItemButton } from '@mui/material';
+import type { ListItem, ListItemAvatar, ListItemButton, ListItemSecondaryAction } from '@mui/material';
 import type ListItemDefault from '@mui/material/ListItem';
+import type ListItemAvatarDefault from '@mui/material/ListItemAvatar';
 import type ListItemButtonDefault from '@mui/material/ListItemButton';
+import type ListItemSecondaryActionDefault from '@mui/material/ListItemSecondaryAction';
 
 export const Footer = (_props: TableProps & Pick<DrawerProps, 'anchor'> & Pick<AvatarProps, 'alt'> & Pick<AvatarGroupProps, 'max'> & { readonly faces?: [typeof Avatar, typeof AvatarGroup, typeof MuiAvatar] }) => <Box sx={{ gap: '0.5rem', color: 'role.textMuted', bgcolor: 'background.tab.hover' }} />;
 
 export type CardParts = [typeof Card, typeof CardActionArea, typeof CardActions, typeof CardContent, typeof CardHeader, typeof CardMedia, typeof CardDefault, typeof CardNamed, typeof CardActionAreaDefault, typeof CardActionAreaNamed, typeof CardActionsDefault, typeof CardActionsNamed, typeof CardContentDefault, typeof CardContentNamed, typeof CardHeaderDefault, typeof CardHeaderNamed, typeof CardMediaDefault, typeof CardMediaNamed];
 
-export type ListRowParts = [typeof ListItem, typeof ListItemButton, typeof ListItemDefault, typeof ListItemButtonDefault];
+export type ListRowParts = [typeof ListItem, typeof ListItemAvatar, typeof ListItemButton, typeof ListItemSecondaryAction, typeof ListItemDefault, typeof ListItemAvatarDefault, typeof ListItemButtonDefault, typeof ListItemSecondaryActionDefault];

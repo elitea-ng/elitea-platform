@@ -75,7 +75,9 @@ export const Interactive: Story = {
     const inbox = canvas.getByRole('button', { name: 'Inbox' });
     const drafts = canvas.getByRole('button', { name: 'Drafts' });
     await expect(inbox).toHaveAttribute('aria-current', 'true');
-    await expect(getComputedStyle(inbox).backgroundColor).toBe(tokenColor(inbox, 'role-selected'));
+    const inboxRow = inbox.closest('li') as HTMLElement;
+    await expect(getComputedStyle(inboxRow).backgroundColor).toBe(tokenColor(inboxRow, 'role-selected'));
+    await expect(getComputedStyle(inbox).backgroundColor).toBe(transparentColor(inbox));
     await expect(getComputedStyle(inbox).minHeight).toBe('40px');
     await expect(getComputedStyle(inbox).borderTopLeftRadius).toBe('6px');
     await userEvent.click(drafts);
@@ -111,7 +113,8 @@ export const KeyboardFocus: Story = {
     await expect(style.outlineWidth).toBe('2px');
     await expect(style.outlineOffset).toBe('-2px');
     // The ring does not replace the current row's fill.
-    await expect(style.backgroundColor).toBe(tokenColor(inbox, 'role-selected'));
+    const row = inbox.closest('li') as HTMLElement;
+    await expect(getComputedStyle(row).backgroundColor).toBe(tokenColor(row, 'role-selected'));
   },
 };
 
@@ -149,6 +152,11 @@ export const Slots: Story = {
     const row = canvas.getByRole('button', { name: /^Inbox/ });
     const more = canvas.getByRole('button', { name: 'Rename Inbox' });
     await expect(row.contains(more)).toBe(false);
+    // The selected fill covers the whole row, the rename control included.
+    const item = row.closest('li') as HTMLElement;
+    await expect(item.contains(more)).toBe(true);
+    await expect(getComputedStyle(item).backgroundColor).toBe(tokenColor(item, 'role-selected'));
+    await expect(item.getBoundingClientRect().right).toBeGreaterThanOrEqual(more.getBoundingClientRect().right);
   },
 };
 

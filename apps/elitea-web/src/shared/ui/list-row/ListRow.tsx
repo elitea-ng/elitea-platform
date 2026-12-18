@@ -67,7 +67,11 @@ interface ListRowBaseProps {
   readonly start?: ReactNode;
   /** After the text, inside the row: a count or a label. Not a control: it is part of the row's own click area. */
   readonly end?: ReactNode;
-  /** Controls after the row (buttons, a menu). They sit outside the row's click area, so a button never nests in a button. */
+  /**
+   * Controls after the row (buttons, a menu). They sit outside the row's click area, so a button never nests in a
+   * button, but inside the row's fill: a selected or hovered row is painted under them too. A disabled row dims them
+   * and makes them inert, so nothing on a row that looks unavailable can be used.
+   */
   readonly actions?: ReactNode;
   readonly 'data-testid'?: string | undefined;
 }
@@ -119,6 +123,9 @@ export function ListRow({
   const listDense = useContext(DenseContext);
   if (listDense === null) reportOrphanRow();
   const dense = listDense === true;
+  const interactive = typeof onClick === 'function';
+  const isSelected = interactive && selected === true;
+  const isDisabled = interactive && disabled === true;
   const content = (
     <>
       {present(start) && <Box sx={slotSx}>{start}</Box>}
@@ -133,26 +140,32 @@ export function ListRow({
   return (
     <ListItem
       disablePadding
-      disableGutters
       data-testid={testId}
-      sx={itemSx}
+      sx={interactive ? interactiveItemSx(isSelected, isDisabled) : itemSx}
     >
-      {typeof onClick === 'function' ? (
+      {interactive ? (
         <ListItemButton
-          selected={selected === true}
-          disabled={disabled === true}
-          aria-current={selected === true ? 'true' : undefined}
+          selected={isSelected}
+          disabled={isDisabled}
+          aria-current={isSelected ? 'true' : undefined}
           onClick={() => {
             onClick();
           }}
-          sx={buttonSx(dense, disabled === true)}
+          sx={buttonSx(dense)}
         >
           {content}
         </ListItemButton>
       ) : (
         <Box sx={staticSx(dense)}>{content}</Box>
       )}
-      {present(actions) && <Box sx={actionsSx}>{actions}</Box>}
+      {present(actions) && (
+        <Box
+          inert={isDisabled}
+          sx={isDisabled ? disabledActionsSx : actionsSx}
+        >
+          {actions}
+        </Box>
+      )}
     </ListItem>
   );
 }
@@ -165,7 +178,8 @@ const listSx: SxProps<Theme> = {
   flexDirection: 'column',
 };
 
-const itemSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 };
+const itemBaseSx = { display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 } as const;
+const itemSx: SxProps<Theme> = itemBaseSx;
 
 /** Padding, height and gap shared by both kinds, so a static row lines up with a clickable one. */
 function rowBoxSx(dense: boolean) {
@@ -186,30 +200,44 @@ function staticSx(dense: boolean): SxProps<Theme> {
   return rowBoxSx(dense);
 }
 
-function buttonSx(dense: boolean, disabled: boolean): SxProps<Theme> {
+/**
+ * The row's fill lives on the `<li>`, so a selected or hovered row is painted under its `actions` too (they sit
+ * outside the button). The button keeps the radius only so its focus ring follows the row's corners.
+ */
+function interactiveItemSx(selected: boolean, disabled: boolean): SxProps<Theme> {
+  return (theme: Theme) => ({
+    ...itemBaseSx,
+    borderRadius: theme.vars.shape.radiusSm,
+    ...(selected && { backgroundColor: theme.vars.palette.role.selected }),
+    // A disabled row cannot be hovered into a state, so it carries no hover rules.
+    ...(!disabled && {
+      '&:hover': {
+        backgroundColor: selected
+          ? theme.vars.palette.background.select.selected.hover
+          : theme.vars.palette.role.hover,
+        '@media (hover: none)': {
+          backgroundColor: selected ? theme.vars.palette.role.selected : 'transparent',
+        },
+      },
+    }),
+  });
+}
+
+function buttonSx(dense: boolean): SxProps<Theme> {
   return (theme: Theme) => ({
     ...rowBoxSx(dense),
     borderRadius: theme.vars.shape.radiusSm,
-    '&.Mui-selected, &.Mui-selected.Mui-focusVisible': { backgroundColor: theme.vars.palette.role.selected },
+    // MUI paints selected, hover and focus on the button; the `<li>` paints them here, so the button stays clear.
+    '&, &:hover, &.Mui-selected, &.Mui-selected:hover, &.Mui-focusVisible, &.Mui-selected.Mui-focusVisible': {
+      backgroundColor: 'transparent',
+    },
     '&.Mui-disabled': { opacity: 0.5 },
-    // A disabled row cannot be hovered into a state or focused, so it carries no hover or ring rules.
-    ...(!disabled && {
-      '&:hover, &.Mui-focusVisible:hover': {
-        backgroundColor: theme.vars.palette.role.hover,
-        '@media (hover: none)': { backgroundColor: 'transparent' },
-      },
-      '&.Mui-selected:hover, &.Mui-selected.Mui-focusVisible:hover': {
-        backgroundColor: theme.vars.palette.background.select.selected.hover,
-        '@media (hover: none)': { backgroundColor: theme.vars.palette.role.selected },
-      },
-      // MUI tints a focused row with `action.focus`; here focus is a ring only, the fill keeps the row's state.
-      // The ring sits inside the row: a scrolling list clips a ring drawn outside it.
-      '&.Mui-focusVisible': {
-        backgroundColor: 'transparent',
-        outline: `0.125rem solid ${theme.vars.palette.focus.ring}`,
-        outlineOffset: '-0.125rem',
-      },
-    }),
+    // Focus is a ring only. It sits inside the row: a scrolling list clips a ring drawn outside it.
+    // A disabled row cannot be focused, so the rule never applies to one.
+    '&.Mui-focusVisible': {
+      outline: `0.125rem solid ${theme.vars.palette.focus.ring}`,
+      outlineOffset: '-0.125rem',
+    },
   });
 }
 
@@ -218,4 +246,7 @@ const slotSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexShri
 /** The theme sets the two lines' type (`MuiListItemText`); the row removes MUI's own vertical margin. */
 const textSx: SxProps<Theme> = { my: 0, minWidth: 0 };
 
-const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 };
+const actionsBaseSx = { display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 } as const;
+const actionsSx: SxProps<Theme> = actionsBaseSx;
+/** The same dimming as the disabled button. */
+const disabledActionsSx: SxProps<Theme> = { ...actionsBaseSx, opacity: 0.5 };
