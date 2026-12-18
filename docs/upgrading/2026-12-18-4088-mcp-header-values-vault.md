@@ -21,8 +21,21 @@ ones a save sealed; never the admin vault) before it dials the server. Before,
 the placeholder was sent as typed and the server answered 401. A reference the
 project does not hold answers `success: false` with a sentence naming the
 header and the secret; a vault that cannot be read answers 503. Neither sends
-anything to the server. Agent runs and their tool discovery already resolved
-references in headers; they do so unchanged.
+anything to the server.
+
+**Runs** resolve the references in an MCP toolkit's headers from the
+project's own vault only, like Load Tools. Before, a run filled a header
+reference the project did not hold from the admin (global) vault, so a global
+secret could be sent to a server URL a project member chose; the other
+settings fields keep the admin fallback. A header that names an admin-only
+secret now reaches the worker as its placeholder, and the worker refuses the
+toolkit's configuration.
+
+**Import and fork** seal an MCP toolkit's typed header values into the
+destination project's vault on the same insert (one transaction per toolkit,
+or the team import's transaction), so neither stores a header value in plain
+text. Credential-named headers are still dropped on import (#3137). Without a
+vault key, such a toolkit is refused and named in the import's errors.
 
 **The move.** Each start, elitea-main moves the typed header values of every
 MCP toolkit row in every project into that project's vault, in the MCP step
@@ -50,6 +63,10 @@ values. No contract change.
   the upgrade (it now covers MCP header values too).
 - A run of a toolkit whose header is still in plain text is not refused; it
   keeps working until the move reaches it.
+- **A header that references an admin-only (global) secret must move to the
+  project's secrets.** Create a project secret with the same value and point
+  the header at it (`{{secret.NAME}}`); until then, Load Tools names the
+  missing secret and runs refuse the toolkit.
 - `elitea-main plaintext-credentials report` lists a typed MCP header value as
   `secret_field_not_sealed` on `headers.<name>`; before, a credential header
   was listed as `undeclared_credential` and could not be moved.

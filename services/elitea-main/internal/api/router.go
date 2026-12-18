@@ -2687,6 +2687,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMembershipNotifier(membershipNotifier),
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithMCPHeaderSecrets(mcpHeaderSecrets(prebuiltMCPVault, cfg.Pool != nil)),
+		v2core.WithImportSecretSealer(configurationSecretSealer(cfg.Pool)),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
 		v2core.WithMCPDelegatedTokens(mcpOAuthTokenStore(cfg.Pool)),
