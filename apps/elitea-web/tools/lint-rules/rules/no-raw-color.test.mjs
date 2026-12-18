@@ -91,3 +91,16 @@ describe('elitea/no-raw-color — issue references are not colours', () => {
     expect(findings(text)).toEqual([]);
   });
 });
+
+// ADR-0062: the fix a finding names is a colour ROLE, not any palette key —
+// `theme.vars.palette.*` alone sent authors to the legacy keys that
+// elitea/legacy-palette-id then flags.
+describe('elitea/no-raw-color — the message names the colour roles', () => {
+  const fix = '— take the colour from a colour role (theme.vars.palette.role.* / var(--el-palette-role-*)), never a literal';
+  it.each([
+    ['a hex literal', '#c428dd', '"#c428dd"'],
+    ['a colour function', 'rgb(1, 2, 3)', '"rgb()…"'],
+  ])('names the role fix for %s, and only that fix', (_name, text, sample) => {
+    expect(findings(text)).toEqual([`R-T1: raw colour literal ${sample} ${fix}`]);
+  });
+});
