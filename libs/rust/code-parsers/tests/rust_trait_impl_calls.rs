@@ -498,12 +498,15 @@ pub trait Greeter {
     fn polite(&self) {}
     fn assoc_default() {}
 }
+pub trait ExtraTrait {
+    fn extra(&self);
+}
 "#,
             ),
             (
                 "src/impls.rs",
                 r#"
-use crate::traits::Greeter;
+use crate::traits::{ExtraTrait, Greeter};
 
 macro_rules! fill_greeter {
     () => {
@@ -527,12 +530,15 @@ pub struct MacroBot;
 impl Greeter for MacroBot {
     fill_greeter!();
 }
+impl ExtraTrait for MacroBot {
+    fn extra(&self) {}
+}
 "#,
             ),
             (
                 "src/caller.rs",
                 r#"
-use crate::traits::Greeter;
+use crate::traits::{ExtraTrait, Greeter};
 use crate::impls::{Bot, CustomBot, MacroBot};
 
 pub fn call_all(b: Bot, c: CustomBot, m: MacroBot) {
@@ -541,6 +547,7 @@ pub fn call_all(b: Bot, c: CustomBot, m: MacroBot) {
     Bot::assoc_default();
     c.polite();
     m.polite();
+    m.extra();
 }
 "#,
             ),
@@ -589,6 +596,11 @@ pub fn call_all(b: Bot, c: CustomBot, m: MacroBot) {
     assert_eq!(
         r_macro.target_file, None,
         "macro-body trait impl must not bind to inherited default: {r_macro:?}"
+    );
+    let r_macro_blocked_other = find_call(caller, "call_all", "m.extra");
+    assert_eq!(
+        r_macro_blocked_other.target_file, None,
+        "visible macro-body trait impl must block sibling trait-impl resolution: {r_macro_blocked_other:?}"
     );
 }
 
@@ -939,6 +951,10 @@ pub struct Alpha;
 pub struct Beta;
 pub struct Holder<T>(pub T);
 pub trait ValTrait { fn val(&self); }
+pub trait FakeClone { fn clone(&self) -> Self; }
+impl FakeClone for Plain { fn clone(&self) -> Self { Self { x: self.x } } }
+pub trait ComplexTrait { fn complex_act(&self); }
+impl ComplexTrait for Holder<fn()> { fn complex_act(&self) {} }
 "#,
             ),
             (
@@ -954,8 +970,8 @@ pub trait ValTrait { fn val(&self); }
                 r#"
 use std::sync::Arc;
 use crate::defs::{
-    Alpha, ConsumingTrait, CopyVal, Holder, ManualClone, MutTrait, NodeItem, NodeTrait, Plain,
-    ValTrait, WrapTrait, Wrapped,
+    Alpha, ComplexTrait, ConsumingTrait, CopyVal, FakeClone, Holder, ManualClone, MutTrait,
+    NodeItem, NodeTrait, Plain, ValTrait, WrapTrait, Wrapped,
 };
 
 pub fn test_shared_cannot_mut(s: &Plain) {
@@ -1000,6 +1016,14 @@ pub fn test_generic_concrete_holder(ha: Holder<Alpha>) {
 
 pub fn test_generic_unknown_holder(h: Holder<usize>) {
     h.val();
+}
+
+pub fn test_complex_target_arg_blocked(hb: Holder<Plain>) {
+    hb.complex_act();
+}
+
+pub fn test_derived_clone_blocks_other_trait(p: Plain) {
+    let _ = p.clone();
 }
 "#,
             ),
@@ -1064,6 +1088,16 @@ pub fn test_generic_unknown_holder(h: Holder<usize>) {
     assert_eq!(
         find_call(caller, "test_generic_unknown_holder", "h.val").target_file,
         None
+    );
+    assert_eq!(
+        find_call(caller, "test_complex_target_arg_blocked", "hb.complex_act").target_file,
+        None,
+        "complex trait target form must remain unresolved"
+    );
+    assert_eq!(
+        find_call(caller, "test_derived_clone_blocks_other_trait", "p.clone").target_file,
+        None,
+        "derived std trait in prelude must block sibling trait resolution"
     );
 }
 
@@ -1394,4 +1428,761 @@ impl S { pub fn m(&self) {} }
         None,
         "module-alias reexport from refused file must stay unresolved"
     );
+}
+
+#[test]
+fn rust_competing_concrete_traits_stay_unresolved() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"competing_concrete\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod trait_a;\npub mod trait_b;\npub mod target;\npub mod both_caller;\npub mod single_caller;\n",
+            ),
+            (
+                "src/trait_a.rs",
+                "pub trait TraitA {\n    fn act(&self);\n    fn assoc();\n}\n",
+            ),
+            (
+                "src/trait_b.rs",
+                "pub trait TraitB {\n    fn act(&self);\n    fn assoc();\n}\n",
+            ),
+            (
+                "src/target.rs",
+                r#"
+use crate::trait_a::TraitA;
+use crate::trait_b::TraitB;
+
+pub struct Target;
+
+impl TraitA for Target {
+    fn act(&self) {}
+    fn assoc() {}
+}
+
+impl TraitB for Target {
+    fn act(&self) {}
+    fn assoc() {}
+}
+"#,
+            ),
+            (
+                "src/both_caller.rs",
+                r#"
+use crate::trait_a::TraitA;
+use crate::trait_b::TraitB;
+use crate::target::Target;
+
+pub fn call_both(t: Target) {
+    t.act();
+    Target::assoc();
+}
+"#,
+            ),
+            (
+                "src/single_caller.rs",
+                r#"
+use crate::trait_a::TraitA;
+use crate::target::Target;
+
+pub fn call_one(t: Target) {
+    t.act();
+    Target::assoc();
+}
+"#,
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let both = &out["src/both_caller.rs"];
+    assert_eq!(find_call(both, "call_both", "t.act").target_file, None);
+    assert_eq!(
+        find_call(both, "call_both", "<unresolved>.assoc").target_file,
+        None
+    );
+
+    let one = &out["src/single_caller.rs"];
+    assert_eq!(
+        find_call(one, "call_one", "Target.act")
+            .target_file
+            .as_deref(),
+        Some("src/target.rs")
+    );
+    assert_eq!(
+        find_call(one, "call_one", "Target.assoc")
+            .target_file
+            .as_deref(),
+        Some("src/target.rs")
+    );
+}
+
+#[test]
+fn rust_cross_crate_trait_impl_calls_resolve() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"crate_a\", \"crate_b\"]\nresolver = \"2\"\n",
+            ),
+            (
+                "crate_a/Cargo.toml",
+                "[package]\nname = \"crate_a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("crate_a/src/lib.rs", "pub mod service;\npub mod worker;\n"),
+            (
+                "crate_a/src/service.rs",
+                r#"
+pub trait Service {
+    fn exec(&self);
+    fn default_exec(&self) {}
+    fn build();
+}
+"#,
+            ),
+            (
+                "crate_a/src/worker.rs",
+                r#"
+use crate::service::Service;
+
+pub struct Worker;
+
+impl Service for Worker {
+    fn exec(&self) {}
+    fn build() {}
+}
+"#,
+            ),
+            (
+                "crate_b/Cargo.toml",
+                "[package]\nname = \"crate_b\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\ncrate_a = { path = \"../crate_a\" }\n",
+            ),
+            (
+                "crate_b/src/lib.rs",
+                r#"
+use crate_a::service::Service;
+use crate_a::worker::Worker;
+
+pub fn run(w: Worker) {
+    w.exec();
+    w.default_exec();
+    Worker::build();
+}
+"#,
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["crate_b/src/lib.rs"];
+    assert_eq!(
+        find_call(caller, "run", "Worker.exec")
+            .target_file
+            .as_deref(),
+        Some("crate_a/src/worker.rs")
+    );
+    assert_eq!(
+        find_call(caller, "run", "Service.default_exec")
+            .target_file
+            .as_deref(),
+        Some("crate_a/src/service.rs")
+    );
+    assert_eq!(
+        find_call(caller, "run", "Worker.build")
+            .target_file
+            .as_deref(),
+        Some("crate_a/src/worker.rs")
+    );
+
+    let ovr = find_rel(
+        &out["crate_a/src/worker.rs"],
+        "Worker.exec",
+        "Service.exec",
+        RelationshipType::Overrides,
+    );
+    assert_eq!(ovr.target_file.as_deref(), Some("crate_a/src/service.rs"));
+    assert_eq!(ovr.annotations.get("cross_file"), Some(&Value::Bool(true)));
+}
+
+#[test]
+fn rust_macro_generated_inherent_impl_blocks_trait_fallback() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"macro_inherent\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r#"
+pub mod traits;
+pub mod defs;
+pub mod mac_use;
+pub mod same_file;
+pub mod proto_gen;
+pub mod inc_file;
+pub mod caller;
+"#,
+            ),
+            (
+                "src/traits.rs",
+                "pub trait Fallback {\n    fn m(&self);\n    fn assoc_m();\n}\n",
+            ),
+            (
+                "src/defs.rs",
+                r#"
+use crate::traits::Fallback;
+
+macro_rules! fill_inherent {
+    () => {
+        pub fn m(&self) {}
+    };
+}
+
+pub struct BodyTarget;
+impl BodyTarget {
+    fill_inherent!();
+}
+impl Fallback for BodyTarget {
+    fn m(&self) {}
+    fn assoc_m() {}
+}
+
+pub struct CrossTarget;
+impl Fallback for CrossTarget {
+    fn m(&self) {}
+    fn assoc_m() {}
+}
+"#,
+            ),
+            (
+                "src/mac_use.rs",
+                r#"
+macro_rules! mk_inherent_cross {
+    ($t:ty) => {
+        impl $t {
+            pub fn m(&self) {}
+        }
+    };
+}
+mk_inherent_cross!(crate::defs::CrossTarget);
+"#,
+            ),
+            (
+                "src/same_file.rs",
+                r#"
+use crate::traits::Fallback;
+
+macro_rules! mk_inherent {
+    ($t:ty) => {
+        impl $t {
+            pub fn m(&self) {}
+            pub fn assoc_m() {}
+        }
+    };
+}
+
+macro_rules! mk_zero {
+    () => {
+        impl ZeroTarget {
+            pub fn m(&self) {}
+        }
+    };
+}
+
+pub struct MacroTarget;
+impl MacroTarget {
+    pub fn keep_inherent(&self) {}
+}
+mk_inherent!(MacroTarget);
+impl Fallback for MacroTarget {
+    fn m(&self) {}
+    fn assoc_m() {}
+}
+
+pub struct ZeroTarget;
+mk_zero!();
+impl Fallback for ZeroTarget {
+    fn m(&self) {}
+    fn assoc_m() {}
+}
+
+pub struct CleanTarget;
+impl Fallback for CleanTarget {
+    fn m(&self) {}
+    fn assoc_m() {}
+}
+"#,
+            ),
+            (
+                "src/caller.rs",
+                r#"
+use crate::traits::Fallback;
+use crate::defs::{BodyTarget, CrossTarget};
+use crate::inc_file::IncTarget;
+use crate::same_file::{CleanTarget, MacroTarget, ZeroTarget};
+
+pub fn call_macro_target(t: MacroTarget) {
+    t.m();
+    MacroTarget::assoc_m();
+    t.keep_inherent();
+}
+
+pub fn call_zero_target(z: ZeroTarget) {
+    z.m();
+}
+
+pub fn call_body_target(b: BodyTarget) {
+    b.m();
+}
+
+pub fn call_cross_target(x: CrossTarget) {
+    x.m();
+}
+
+pub fn call_inc_target(i: IncTarget) {
+    i.m();
+}
+
+pub fn call_clean_target(c: CleanTarget) {
+    c.m();
+}
+"#,
+            ),
+            (
+                "src/proto_gen.rs",
+                r#"
+pub mod proto_v1 {
+    tonic::include_proto!("pkg.v1");
+}
+pub mod out_dir_gen {
+    include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+}
+"#,
+            ),
+            (
+                "src/inc_file.rs",
+                r#"
+use crate::traits::Fallback;
+
+pub struct IncTarget;
+impl Fallback for IncTarget {
+    fn m(&self) {}
+    fn assoc_m() {}
+}
+include!("extra_impls.rs");
+"#,
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    assert_eq!(
+        find_call(caller, "call_macro_target", "t.m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_macro_target", "<unresolved>.assoc_m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_macro_target", "MacroTarget.keep_inherent")
+            .target_file
+            .as_deref(),
+        Some("src/same_file.rs")
+    );
+    assert_eq!(
+        find_call(caller, "call_zero_target", "z.m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_body_target", "b.m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_cross_target", "x.m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_inc_target", "i.m").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "call_clean_target", "CleanTarget.m")
+            .target_file
+            .as_deref(),
+        Some("src/same_file.rs")
+    );
+}
+
+#[test]
+fn rust_conversion_traits_require_known_matching_arg() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"conversion_guards\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod defs;\npub mod caller;\n"),
+            (
+                "src/defs.rs",
+                r#"
+pub struct Item;
+pub struct Other;
+pub struct Third;
+pub struct PrimBox;
+pub struct SingleTag;
+
+impl From<Other> for Item {
+    fn from(_: Other) -> Self {
+        Self
+    }
+}
+
+impl TryFrom<Third> for Item {
+    type Error = ();
+    fn try_from(_: Third) -> Result<Self, Self::Error> {
+        Ok(Self)
+    }
+}
+
+impl Into<Other> for Item {
+    fn into(self) -> Other {
+        Other
+    }
+}
+
+impl TryInto<Third> for Item {
+    type Error = ();
+    fn try_into(self) -> Result<Third, Self::Error> {
+        Ok(Third)
+    }
+}
+
+impl TryFrom<usize> for PrimBox {
+    type Error = ();
+    fn try_from(_: usize) -> Result<Self, Self::Error> {
+        Ok(Self)
+    }
+}
+
+pub trait TagVal<T> {
+    fn tag_val(v: T) -> Self;
+}
+
+impl TagVal<Other> for SingleTag {
+    fn tag_val(_: Other) -> Self {
+        Self
+    }
+}
+"#,
+            ),
+            (
+                "src/caller.rs",
+                r#"
+use crate::defs::{Item, Other, PrimBox, SingleTag, TagVal, Third};
+
+pub fn check_try_from_mismatch(other: Other) {
+    let _ = Item::try_from(other);
+}
+
+pub fn check_try_from_match(third: Third) {
+    let _ = Item::try_from(third);
+}
+
+pub fn check_from_tuple_elem(pair: (Item, usize)) {
+    let _ = Item::from(pair.0);
+}
+
+pub fn check_from_impl_fn(make: impl Fn() -> Item) {
+    let _ = Item::from(make());
+}
+
+pub fn check_try_from_tuple_elem(pair: (Item, usize)) {
+    let _ = Item::try_from(pair.0);
+}
+
+pub fn check_prim_try_from_match() {
+    let _ = PrimBox::try_from(1usize);
+}
+
+pub fn check_prim_try_from_mismatch() {
+    let _ = PrimBox::try_from(1u32);
+}
+
+pub fn check_prim_try_from_unknown() {
+    let _ = PrimBox::try_from(1);
+}
+
+pub fn check_into(item: Item) {
+    let _: Other = item.into();
+}
+
+pub fn check_try_into(item: Item) {
+    let _: Result<Third, ()> = item.try_into();
+}
+
+pub fn check_single_non_conv_mismatch(third: Third) {
+    let _ = SingleTag::tag_val(third);
+}
+
+pub fn check_single_non_conv_match(other: Other) {
+    let _ = SingleTag::tag_val(other);
+}
+"#,
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    assert_eq!(
+        find_call(caller, "check_try_from_mismatch", "<unresolved>.try_from").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_try_from_match", "Item.try_from")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(caller, "check_from_tuple_elem", "<unresolved>.from").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_from_impl_fn", "<unresolved>.from").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_try_from_tuple_elem", "<unresolved>.try_from").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_prim_try_from_match", "PrimBox.try_from")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(
+            caller,
+            "check_prim_try_from_mismatch",
+            "<unresolved>.try_from"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(
+            caller,
+            "check_prim_try_from_unknown",
+            "<unresolved>.try_from"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_into", "item.into").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_try_into", "item.try_into").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(
+            caller,
+            "check_single_non_conv_mismatch",
+            "<unresolved>.tag_val"
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(caller, "check_single_non_conv_match", "SingleTag.tag_val")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+}
+
+#[test]
+fn rust_inherent_method_shadows_trait_when_inherent_resolver_defers() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"inherent_defer_shadow\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod inherent;\npub mod trait_impl;\npub mod caller;\n",
+            ),
+            (
+                "src/inherent.rs",
+                r#"
+pub struct Shadowed;
+impl Shadowed {
+    pub fn run(&self) {}
+}
+"#,
+            ),
+            (
+                "src/trait_impl.rs",
+                r#"
+use crate::inherent::Shadowed;
+
+pub trait ByValTr {
+    fn run(self);
+}
+
+impl ByValTr for Shadowed {
+    fn run(self) {}
+}
+"#,
+            ),
+            (
+                "src/caller.rs",
+                r#"
+use crate::inherent::Shadowed;
+use crate::trait_impl::ByValTr;
+
+pub fn go(s: Shadowed) {
+    s.run();
+}
+"#,
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let r = find_call(&out["src/caller.rs"], "go", "s.run");
+    assert_eq!(
+        r.target_file, None,
+        "deferred inherent call with existing inherent method must not bind to trait impl: {r:?}"
+    );
+}
+
+fn current_process_rss_kib() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("VmHWM:") {
+                let kib = rest.split_whitespace().next()?.parse::<u64>().ok()?;
+                return Some(kib);
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let pid = std::process::id().to_string();
+        let output = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid])
+            .output()
+            .ok()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        stdout.split_whitespace().next()?.parse::<u64>().ok()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+fn run_glob_4000_shape(
+    child_files: bool,
+    n: usize,
+) -> (
+    std::time::Duration,
+    usize,
+    usize,
+    BTreeMap<String, ParseResult>,
+) {
+    let mut owned: Vec<(String, String)> = vec![(
+        "Cargo.toml".to_owned(),
+        "[package]\nname = \"glob4k\"\nversion = \"0.1.0\"\nedition = \"2021\"\n".to_owned(),
+    )];
+    let mut lib = String::from("pub struct S;\nimpl S { pub fn own(&self) {} }\n");
+    for i in 0..n {
+        let _ = writeln!(lib, "use ext::Ext{i};");
+    }
+    if child_files {
+        for i in 0..n {
+            let _ = writeln!(lib, "pub mod f{i};");
+            owned.push((
+                format!("src/f{i}.rs"),
+                "use super::*;\npub fn f() {}\n".to_owned(),
+            ));
+        }
+    } else {
+        for i in 0..n {
+            let _ = writeln!(lib, "pub mod c{i} {{ use super::*; pub fn f() {{}} }}");
+        }
+    }
+    owned.push(("src/lib.rs".to_owned(), lib));
+    let borrowed: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let started = std::time::Instant::now();
+    let out = parse_rust_repo(&borrowed, ParseOptions::ekg_v2());
+    let elapsed = started.elapsed();
+    let steps = elitea_code_parsers::rust_lang::last_link_work_steps();
+    let vis_entries = elitea_code_parsers::rust_lang::last_ext_vis_entries();
+    (elapsed, steps, vis_entries, out)
+}
+
+#[test]
+fn rust_glob_4000_uses_4000_inline_children_and_child_files_stay_linear() {
+    let _ = run_glob_4000_shape(false, 20);
+    for (label, child_files) in [("inline_children", false), ("child_files", true)] {
+        let (_, steps_500, vis_500, _) = run_glob_4000_shape(child_files, 500);
+        let (_, steps_2000, vis_2000, _) = run_glob_4000_shape(child_files, 2_000);
+        let step_ratio_x100 = steps_2000.saturating_mul(100) / steps_500.max(1);
+        assert!(
+            steps_500 > 0 && steps_2000 > steps_500 && step_ratio_x100 <= 650,
+            "{label}: expected linear steps from 500 to 2000 (ratio={step_ratio_x100}%, s500={steps_500}, s2000={steps_2000})"
+        );
+        assert!(
+            vis_500 > 0 && vis_2000 <= vis_500 * 5,
+            "{label}: expected linear vis entries (v500={vis_500}, v2000={vis_2000})"
+        );
+
+        let (elapsed_4k, steps_4k, vis_4k, out_4k) = run_glob_4000_shape(child_files, 4_000);
+        let expected_files = if child_files { 4_002 } else { 2 };
+        assert_eq!(out_4k.len(), expected_files);
+        assert!(
+            vis_4k <= 8 * 4_000,
+            "{label}: expected O(N) stored vis entries at N=4000, got {vis_4k}"
+        );
+        let step_ratio_4k_x100 = steps_4k.saturating_mul(100) / steps_2000.max(1);
+        assert!(
+            step_ratio_4k_x100 <= 260,
+            "{label}: expected linear steps from 2000 to 4000 (ratio={step_ratio_4k_x100}%, s2000={steps_2000}, s4000={steps_4k})"
+        );
+        let max_ms = if cfg!(debug_assertions) {
+            25_000
+        } else {
+            3_000
+        };
+        assert!(
+            elapsed_4k.as_millis() <= max_ms,
+            "{label}: N=4000 took {} ms (budget {max_ms} ms)",
+            elapsed_4k.as_millis()
+        );
+        if let Some(rss_kib) = current_process_rss_kib() {
+            assert!(
+                rss_kib < 1_024 * 1_024,
+                "{label}: expected RSS < 1024 MiB, got {} MiB",
+                rss_kib / 1_024
+            );
+        }
+    }
 }

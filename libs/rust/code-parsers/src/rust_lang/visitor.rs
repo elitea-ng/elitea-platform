@@ -109,6 +109,12 @@ pub(super) struct ParsedRustFile {
     pub non_trait_ident_uses: HashMap<String, bool>,
     pub strict_type_non_trait_uses: HashMap<String, bool>,
     pub trait_zone_ident_uses: HashMap<String, bool>,
+    pub macro_invoked_idents: HashMap<String, bool>,
+    pub invoked_item_macro_names: HashMap<String, bool>,
+    pub zero_arg_item_macros: Vec<String>,
+    pub has_opaque_impl_macro: bool,
+    pub has_file_opaque_impl_macro: bool,
+    pub macro_impl_defs: Vec<super::MacroImplDefInfo>,
 }
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
@@ -161,6 +167,12 @@ fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
         non_trait_ident_uses: HashMap::new(),
         strict_type_non_trait_uses: HashMap::new(),
         trait_zone_ident_uses: HashMap::new(),
+        macro_invoked_idents: HashMap::new(),
+        invoked_item_macro_names: HashMap::new(),
+        zero_arg_item_macros: Vec::new(),
+        has_opaque_impl_macro: false,
+        has_file_opaque_impl_macro: false,
+        macro_impl_defs: Vec::new(),
     }
 }
 
@@ -194,6 +206,8 @@ pub(super) fn parse_source_with_facts(
         visitor.non_trait_ident_uses = non_trait_uses;
         visitor.strict_type_non_trait_uses = strict_type_uses;
         visitor.trait_zone_ident_uses = trait_zone_uses;
+        visitor.macro_inherent_facts =
+            super::body::collect_macro_inherent_facts(tree.root_node(), source);
     }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
@@ -292,6 +306,12 @@ impl Visitor<'_> {
             non_trait_ident_uses: self.non_trait_ident_uses,
             strict_type_non_trait_uses: self.strict_type_non_trait_uses,
             trait_zone_ident_uses: self.trait_zone_ident_uses,
+            macro_invoked_idents: self.macro_inherent_facts.macro_invoked_idents,
+            invoked_item_macro_names: self.macro_inherent_facts.invoked_item_macro_names,
+            zero_arg_item_macros: self.macro_inherent_facts.zero_arg_item_macros,
+            has_opaque_impl_macro: self.macro_inherent_facts.has_opaque_impl_macro,
+            has_file_opaque_impl_macro: self.macro_inherent_facts.has_file_opaque_impl_macro,
+            macro_impl_defs: self.macro_inherent_facts.macro_impl_defs,
         }
     }
 }
@@ -518,6 +538,7 @@ pub(super) struct Visitor<'s> {
     pub(super) non_trait_ident_uses: HashMap<String, bool>,
     pub(super) strict_type_non_trait_uses: HashMap<String, bool>,
     pub(super) trait_zone_ident_uses: HashMap<String, bool>,
+    pub(super) macro_inherent_facts: super::MacroInherentFileFacts,
     pub(super) block_unqual_macros: Vec<String>,
 }
 
@@ -599,6 +620,7 @@ impl<'s> Visitor<'s> {
             non_trait_ident_uses: HashMap::new(),
             strict_type_non_trait_uses: HashMap::new(),
             trait_zone_ident_uses: HashMap::new(),
+            macro_inherent_facts: super::MacroInherentFileFacts::default(),
             block_unqual_macros: Vec::new(),
         }
     }
@@ -2457,7 +2479,7 @@ impl<'s> Visitor<'s> {
         flags: ImplRecordFlags,
     ) {
         if self.enhanced_graph
-            && (!methods.is_empty() || flags.is_trait_impl)
+            && (!methods.is_empty() || flags.is_trait_impl || flags.has_macro_body)
             && let Some(target_segs) = shape
                 .ref_inner_segs
                 .as_ref()

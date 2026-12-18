@@ -686,6 +686,365 @@ pub(super) fn macro_def_is_provably_item_free(node: Node<'_>, src: &str) -> bool
     saw_rule
 }
 
+fn macro_def_node_has_unsafe_frag(node: Node<'_>, src: &str) -> bool {
+    let mut stack = vec![node];
+    while let Some(cur) = stack.pop() {
+        if cur.kind() == "fragment_specifier"
+            && matches!(slice_of(src, cur), "item" | "tt" | "stmt" | "block")
+        {
+            return true;
+        }
+        if cur.child_count() == 0 && matches!(slice_of(src, cur), "item" | "tt" | "stmt" | "block")
+        {
+            return true;
+        }
+        for c in children(cur).into_iter().rev() {
+            stack.push(c);
+        }
+    }
+    false
+}
+
+fn macro_rule_rhs_is_impl_free(rhs: &[Node<'_>], src: &str, unsafe_mv: bool) -> bool {
+    let mut prev_tok: Option<&str> = None;
+    let mut stack: Vec<Node<'_>> = rhs.iter().rev().copied().collect();
+    while let Some(cur) = stack.pop() {
+        let ck = cur.kind();
+        if matches!(ck, "line_comment" | "block_comment") {
+            continue;
+        }
+        if matches!(ck, "metavariable" | "$") && unsafe_mv {
+            return false;
+        }
+        if cur.child_count() == 0 {
+            let tok = super::strip_raw_ident(slice_of(src, cur));
+            if matches!(tok, "impl" | "macro_rules" | "macro") {
+                return false;
+            }
+            if unsafe_mv && tok == "$" {
+                return false;
+            }
+            if tok == "!"
+                && !prev_tok.is_some_and(|p| {
+                    is_builtin_macro(p)
+                        || matches!(
+                            p,
+                            "dbg" | "info" | "debug" | "warn" | "error" | "trace" | "format_args"
+                        )
+                })
+            {
+                return false;
+            }
+            if !tok.is_empty() {
+                prev_tok = Some(tok);
+            }
+        } else {
+            for c in children(cur).into_iter().rev() {
+                stack.push(c);
+            }
+        }
+    }
+    true
+}
+
+fn macro_def_is_provably_impl_free(node: Node<'_>, src: &str) -> bool {
+    let mut saw_rule = false;
+    for child in children(node) {
+        if child.kind() != "macro_rule" {
+            continue;
+        }
+        saw_rule = true;
+        let kids = children(child);
+        let Some(arrow_pos) = kids.iter().position(|c| c.kind() == "=>") else {
+            return false;
+        };
+        let unsafe_mv = kids
+            .iter()
+            .take(arrow_pos)
+            .any(|n| macro_def_node_has_unsafe_frag(*n, src));
+        let rhs: Vec<Node<'_>> = kids.into_iter().skip(arrow_pos + 1).collect();
+        if rhs.is_empty() || !macro_rule_rhs_is_impl_free(&rhs, src, unsafe_mv) {
+            return false;
+        }
+    }
+    saw_rule
+}
+
+fn collect_macro_rule_rhs_idents(node: Node<'_>, src: &str) -> (Vec<String>, bool) {
+    let mut out = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut may_synth_any_type = false;
+    for child in children(node) {
+        if child.kind() != "macro_rule" {
+            continue;
+        }
+        let kids = children(child);
+        let Some(arrow_pos) = kids.iter().position(|c| c.kind() == "=>") else {
+            continue;
+        };
+        let mut stack: Vec<Node<'_>> = kids.into_iter().skip(arrow_pos + 1).rev().collect();
+        while let Some(cur) = stack.pop() {
+            let ck = cur.kind();
+            if matches!(ck, "line_comment" | "block_comment") {
+                continue;
+            }
+            if matches!(ck, "identifier" | "type_identifier") {
+                let raw =
+                    crate::visit_support::ident(src, cur).unwrap_or_else(|| slice_of(src, cur));
+                let clean = super::strip_raw_ident(raw);
+                if matches!(clean, "paste" | "concat_idents" | "include") {
+                    may_synth_any_type = true;
+                }
+                if !clean.is_empty()
+                    && !matches!(clean, "Self" | "self" | "super" | "crate" | "_")
+                    && seen.insert(clean.to_owned())
+                {
+                    out.push(clean.to_owned());
+                }
+            }
+            for c in children(cur).into_iter().rev() {
+                stack.push(c);
+            }
+        }
+    }
+    (out, may_synth_any_type)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MacroCallSiteKind {
+    Item,
+    BlockStmt,
+}
+
+fn classify_macro_invocation_site(mac: Node<'_>) -> Option<MacroCallSiteKind> {
+    let parent = mac.parent()?;
+    match parent.kind() {
+        "source_file" => Some(MacroCallSiteKind::Item),
+        "declaration_list" if parent.parent().is_some_and(|gp| gp.kind() == "mod_item") => {
+            Some(MacroCallSiteKind::Item)
+        }
+        "block" => Some(MacroCallSiteKind::BlockStmt),
+        "expression_statement" => {
+            let gp = parent.parent()?;
+            if gp.kind() == "source_file"
+                || (gp.kind() == "declaration_list"
+                    && gp.parent().is_some_and(|ggp| ggp.kind() == "mod_item"))
+            {
+                Some(MacroCallSiteKind::Item)
+            } else if gp.kind() == "block" {
+                Some(MacroCallSiteKind::BlockStmt)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn token_tree_has_arg_token(tt: Node<'_>) -> bool {
+    children(tt).into_iter().any(|c| {
+        !matches!(
+            c.kind(),
+            "(" | ")" | "[" | "]" | "{" | "}" | "line_comment" | "block_comment"
+        )
+    })
+}
+
+fn token_tree_has_out_dir_env(tt: Node<'_>, source: &str) -> bool {
+    let mut stack = vec![tt];
+    while let Some(cur) = stack.pop() {
+        let ck = cur.kind();
+        if (ck == "string_content" && slice_of(source, cur) == "OUT_DIR")
+            || (ck == "string_literal" && slice_of(source, cur) == "\"OUT_DIR\"")
+        {
+            return true;
+        }
+        for c in children(cur).into_iter().rev() {
+            stack.push(c);
+        }
+    }
+    false
+}
+
+fn token_tree_has_impl_token(tt: Node<'_>, source: &str) -> bool {
+    let mut stack = vec![tt];
+    while let Some(cur) = stack.pop() {
+        let ck = cur.kind();
+        if matches!(ck, "line_comment" | "block_comment") {
+            continue;
+        }
+        if cur.child_count() == 0 && super::strip_raw_ident(slice_of(source, cur)) == "impl" {
+            return true;
+        }
+        for c in children(cur).into_iter().rev() {
+            stack.push(c);
+        }
+    }
+    false
+}
+
+fn classify_opaque_macro_flags(
+    short: &str,
+    site: MacroCallSiteKind,
+    tt: Option<Node<'_>>,
+    source: &str,
+    facts: &mut super::MacroInherentFileFacts,
+) {
+    if short == "include" {
+        if !tt.is_some_and(|n| token_tree_has_out_dir_env(n, source)) {
+            facts.has_file_opaque_impl_macro = true;
+        }
+    } else if matches!(short, "paste" | "concat_idents")
+        && (site == MacroCallSiteKind::Item
+            || tt.is_some_and(|n| token_tree_has_impl_token(n, source)))
+    {
+        facts.has_opaque_impl_macro = true;
+    }
+}
+
+fn record_macro_invocation_inherent_facts(
+    mac: Node<'_>,
+    site: MacroCallSiteKind,
+    source: &str,
+    local_impl_free: &HashMap<String, bool>,
+    facts: &mut super::MacroInherentFileFacts,
+) {
+    let Some(name_node) = mac
+        .child_by_field_name("macro")
+        .or_else(|| child_of_kind(mac, "identifier"))
+        .or_else(|| child_of_kind(mac, "scoped_identifier"))
+    else {
+        return;
+    };
+    let short_node = if name_node.kind() == "scoped_identifier" {
+        name_node.child_by_field_name("name").unwrap_or(name_node)
+    } else {
+        name_node
+    };
+    let short = super::strip_raw_ident(
+        crate::visit_support::ident(source, short_node)
+            .unwrap_or_else(|| slice_of(source, short_node)),
+    );
+    if short.is_empty() {
+        return;
+    }
+    let is_known_stmt = is_builtin_macro(short)
+        || matches!(
+            short,
+            "dbg" | "info" | "debug" | "warn" | "error" | "trace" | "format_args"
+        );
+    let exempt = match site {
+        MacroCallSiteKind::Item => {
+            matches!(short, "thread_local" | "task_local" | "compile_error")
+                || (name_node.kind() == "identifier" && local_impl_free.get(short) == Some(&true))
+        }
+        MacroCallSiteKind::BlockStmt => {
+            if matches!(short, "thread_local" | "task_local" | "compile_error") {
+                true
+            } else if name_node.kind() == "scoped_identifier" {
+                (is_known_stmt && is_scoped_macro_known_root(name_node, source))
+                    || (short == "select"
+                        && matches!(
+                            name_node
+                                .child_by_field_name("path")
+                                .map(|p| super::strip_raw_ident(slice_of(source, p))),
+                            Some("tokio" | "futures" | "crossbeam")
+                        ))
+            } else {
+                (is_known_stmt && !local_impl_free.contains_key(short))
+                    || local_impl_free.get(short) == Some(&true)
+            }
+        }
+    };
+    if exempt {
+        return;
+    }
+    facts
+        .invoked_item_macro_names
+        .insert(short.to_owned(), true);
+    let tt = child_of_kind(mac, "token_tree");
+    classify_opaque_macro_flags(short, site, tt, source, facts);
+    if let Some(tt) = tt {
+        let mut tt_stack = vec![tt];
+        while let Some(cur) = tt_stack.pop() {
+            let ck = cur.kind();
+            if matches!(ck, "line_comment" | "block_comment") {
+                continue;
+            }
+            if matches!(ck, "identifier" | "type_identifier") {
+                let clean = super::strip_raw_ident(
+                    crate::visit_support::ident(source, cur)
+                        .unwrap_or_else(|| slice_of(source, cur)),
+                );
+                if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_")
+                {
+                    facts.macro_invoked_idents.insert(clean.to_owned(), true);
+                }
+            }
+            for c in children(cur).into_iter().rev() {
+                tt_stack.push(c);
+            }
+        }
+    }
+    if site == MacroCallSiteKind::Item && !tt.is_some_and(token_tree_has_arg_token) {
+        facts.zero_arg_item_macros.push(short.to_owned());
+    }
+}
+
+pub(super) fn collect_macro_inherent_facts(
+    root: Node<'_>,
+    source: &str,
+) -> super::MacroInherentFileFacts {
+    let mut facts = super::MacroInherentFileFacts::default();
+    let mut local_impl_free: HashMap<String, bool> = HashMap::new();
+    let mut candidates: Vec<(Node<'_>, MacroCallSiteKind)> = Vec::new();
+    let mut stack = vec![root];
+
+    while let Some(node) = stack.pop() {
+        match node.kind() {
+            "macro_definition" => {
+                if let Some(name_n) = child_of_kind(node, "identifier") {
+                    let mname = super::strip_raw_ident(
+                        crate::visit_support::ident(source, name_n)
+                            .unwrap_or_else(|| slice_of(source, name_n)),
+                    );
+                    if !mname.is_empty() {
+                        let impl_free = macro_def_is_provably_impl_free(node, source);
+                        local_impl_free
+                            .entry(mname.to_owned())
+                            .and_modify(|v| *v = *v && impl_free)
+                            .or_insert(impl_free);
+                        if !impl_free {
+                            let (rhs_idents, may_synth_any_type) =
+                                collect_macro_rule_rhs_idents(node, source);
+                            facts.macro_impl_defs.push(super::MacroImplDefInfo {
+                                name: mname.to_owned(),
+                                rhs_idents,
+                                may_synth_any_type,
+                            });
+                        }
+                    }
+                }
+            }
+            "macro_invocation" => {
+                if let Some(site) = classify_macro_invocation_site(node) {
+                    candidates.push((node, site));
+                }
+            }
+            _ => {}
+        }
+        for c in children(node).into_iter().rev() {
+            stack.push(c);
+        }
+    }
+
+    for (mac, site) in candidates {
+        record_macro_invocation_inherent_facts(mac, site, source, &local_impl_free, &mut facts);
+    }
+
+    facts
+}
+
 fn is_scoped_macro_known_root(name_node: Node<'_>, src: &str) -> bool {
     let mut cur = name_node;
     while cur.kind() == "scoped_identifier" {
@@ -763,6 +1122,49 @@ const PARAMETER_TYPE_KINDS: &[&str] = &[
 /// What ends the search for a return type after `->`.
 fn ends_return_search(kind: &str) -> bool {
     matches!(kind, "block" | "where_clause" | ";")
+}
+
+fn ascii_suffix_eq(text: &str, suffix: &[u8]) -> bool {
+    let raw = AsRef::<[u8]>::as_ref(text);
+    raw.len() > suffix.len()
+        && raw
+            .iter()
+            .skip(raw.len() - suffix.len())
+            .copied()
+            .eq(suffix.iter().copied())
+}
+
+fn int_literal_type_suffix(text: &str) -> Option<&'static str> {
+    const SUFFIXES: &[(&[u8], &str)] = &[
+        (b"usize", "usize"),
+        (b"isize", "isize"),
+        (b"u128", "u128"),
+        (b"i128", "i128"),
+        (b"u64", "u64"),
+        (b"i64", "i64"),
+        (b"u32", "u32"),
+        (b"i32", "i32"),
+        (b"u16", "u16"),
+        (b"i16", "i16"),
+        (b"u8", "u8"),
+        (b"i8", "i8"),
+    ];
+    for &(sfx, name) in SUFFIXES {
+        if ascii_suffix_eq(text, sfx) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+fn float_literal_type_suffix(text: &str) -> Option<&'static str> {
+    const SUFFIXES: &[(&[u8], &str)] = &[(b"f64", "f64"), (b"f32", "f32")];
+    for &(sfx, name) in SUFFIXES {
+        if ascii_suffix_eq(text, sfx) {
+            return Some(name);
+        }
+    }
+    None
 }
 
 impl Visitor<'_> {
@@ -4887,6 +5289,21 @@ impl Visitor<'_> {
             }
             "boolean_literal" => Some(super::CallArgTypeFact::Literal("bool")),
             "char_literal" => Some(super::CallArgTypeFact::Literal("char")),
+            "integer_literal" => {
+                int_literal_type_suffix(self.text(expr)).map(super::CallArgTypeFact::Literal)
+            }
+            "float_literal" => {
+                float_literal_type_suffix(self.text(expr)).map(super::CallArgTypeFact::Literal)
+            }
+            "unit_expression" => Some(super::CallArgTypeFact::Literal("()")),
+            "type_cast_expression" => expr
+                .child_by_field_name("type")
+                .or_else(|| expr.named_child(1))
+                .and_then(|ty| self.extract_raw_type_arg_node(ty))
+                .map(|raw| super::CallArgTypeFact::Raw {
+                    scope: self.current_lexical_scope(),
+                    raw,
+                }),
             "identifier" => {
                 let name = self.norm_ident(self.text(expr));
                 if let Some((scope, raw)) = self.local_var_raw_types.get(name) {

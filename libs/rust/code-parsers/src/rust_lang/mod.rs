@@ -51,6 +51,7 @@ pub(super) const MAX_RUST_PATH_SEGMENTS: usize = 32;
 
 thread_local! {
     static LAST_RUST_LINK_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static LAST_RUST_EXT_VIS_ENTRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[doc(hidden)]
@@ -59,12 +60,23 @@ pub fn last_link_work_steps() -> usize {
     LAST_RUST_LINK_STEPS.with(std::cell::Cell::get)
 }
 
+#[doc(hidden)]
+#[must_use]
+pub fn last_ext_vis_entries() -> usize {
+    LAST_RUST_EXT_VIS_ENTRIES.with(std::cell::Cell::get)
+}
+
 fn reset_link_work_steps() {
     LAST_RUST_LINK_STEPS.with(|c| c.set(0));
+    LAST_RUST_EXT_VIS_ENTRIES.with(|c| c.set(0));
 }
 
 fn inc_link_work_steps(delta: usize) {
     LAST_RUST_LINK_STEPS.with(|c| c.set(c.get().saturating_add(delta)));
+}
+
+fn set_ext_vis_entries(total: usize) {
+    LAST_RUST_EXT_VIS_ENTRIES.with(|c| c.set(total));
 }
 
 pub(super) fn strip_raw_ident(s: &str) -> &str {
@@ -491,6 +503,23 @@ pub(super) struct AstUseFact {
     pub is_anon_trait: bool,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(super) struct MacroImplDefInfo {
+    pub name: String,
+    pub rhs_idents: Vec<String>,
+    pub may_synth_any_type: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct MacroInherentFileFacts {
+    pub macro_invoked_idents: HashMap<String, bool>,
+    pub invoked_item_macro_names: HashMap<String, bool>,
+    pub zero_arg_item_macros: Vec<String>,
+    pub has_opaque_impl_macro: bool,
+    pub has_file_opaque_impl_macro: bool,
+    pub macro_impl_defs: Vec<MacroImplDefInfo>,
+}
+
 #[derive(Default)]
 pub(super) struct RustFileSidecar {
     pub struct_typed_fields:
@@ -523,6 +552,12 @@ pub(super) struct RustFileSidecar {
     pub non_trait_ident_uses: CountedMap<String, bool>,
     pub strict_type_non_trait_uses: CountedMap<String, bool>,
     pub trait_zone_ident_uses: CountedMap<String, bool>,
+    pub macro_invoked_idents: CountedMap<String, bool>,
+    pub invoked_item_macro_names: CountedMap<String, bool>,
+    pub zero_arg_item_macros: CountedVec<String>,
+    pub has_opaque_impl_macro: bool,
+    pub has_file_opaque_impl_macro: bool,
+    pub macro_impl_defs: CountedVec<MacroImplDefInfo>,
 }
 
 /// The Rust [`LanguageParser`].
@@ -606,6 +641,12 @@ impl LanguageParser for RustParser {
                 non_trait_ident_uses: CountedMap::from_map(pf.non_trait_ident_uses),
                 strict_type_non_trait_uses: CountedMap::from_map(pf.strict_type_non_trait_uses),
                 trait_zone_ident_uses: CountedMap::from_map(pf.trait_zone_ident_uses),
+                macro_invoked_idents: CountedMap::from_map(pf.macro_invoked_idents),
+                invoked_item_macro_names: CountedMap::from_map(pf.invoked_item_macro_names),
+                zero_arg_item_macros: CountedVec::from_vec(pf.zero_arg_item_macros),
+                has_opaque_impl_macro: pf.has_opaque_impl_macro,
+                has_file_opaque_impl_macro: pf.has_file_opaque_impl_macro,
+                macro_impl_defs: CountedVec::from_vec(pf.macro_impl_defs),
             });
         }
         link(files, results, sources, options, &sidecars)
@@ -652,6 +693,12 @@ fn parse_path_facts(
         non_trait_ident_uses: HashMap::new(),
         strict_type_non_trait_uses: HashMap::new(),
         trait_zone_ident_uses: HashMap::new(),
+        macro_invoked_idents: HashMap::new(),
+        invoked_item_macro_names: HashMap::new(),
+        zero_arg_item_macros: Vec::new(),
+        has_opaque_impl_macro: false,
+        has_file_opaque_impl_macro: false,
+        macro_impl_defs: Vec::new(),
     };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
@@ -3226,33 +3273,27 @@ fn derived_std_trait_specs_for_method(method: &str) -> &'static [DerivedStdTrait
     }
 }
 
-struct ScopeExtTraits {
-    known_methods: Vec<(&'static str, u8)>,
-    has_unknown_ext_trait: bool,
-    visible_paths: HashMap<Vec<String>, bool>,
-    visible_non_std_names: HashMap<String, bool>,
-    visible_glob_prefixes: Vec<Vec<String>>,
+#[derive(Default)]
+struct ExtVisSet {
+    visible_paths: CountedMap<Vec<String>, bool>,
+    visible_non_std_names: CountedMap<String, bool>,
+    visible_glob_prefixes: CountedMap<Vec<String>, bool>,
+    non_std_glob_roots: CountedMap<String, bool>,
+    has_std_io_prelude_glob: bool,
+    has_serde_glob: bool,
 }
 
-impl ScopeExtTraits {
-    fn new() -> Self {
-        Self {
-            known_methods: Vec::new(),
-            has_unknown_ext_trait: false,
-            visible_paths: HashMap::new(),
-            visible_non_std_names: HashMap::new(),
-            visible_glob_prefixes: Vec::new(),
-        }
+impl ExtVisSet {
+    fn is_empty(&self) -> bool {
+        self.visible_paths.is_empty()
+            && self.visible_non_std_names.is_empty()
+            && self.visible_glob_prefixes.is_empty()
     }
 
-    fn add_known_methods(&mut self, methods: &'static [(&'static str, u8)]) {
-        for &(m, mask) in methods {
-            if let Some(entry) = self.known_methods.iter_mut().find(|(x, _)| *x == m) {
-                entry.1 |= mask;
-            } else {
-                self.known_methods.push((m, mask));
-            }
-        }
+    fn entry_count(&self) -> usize {
+        self.visible_paths.0.len()
+            + self.visible_non_std_names.0.len()
+            + self.visible_glob_prefixes.0.len()
     }
 
     fn add_visible_ext_path(&mut self, norm: Vec<String>) {
@@ -3269,10 +3310,237 @@ impl ScopeExtTraits {
     }
 
     fn add_visible_glob_prefix(&mut self, prefix: Vec<String>) {
-        if prefix.is_empty() || slice_has(&self.visible_glob_prefixes, &prefix) {
+        if prefix.is_empty() {
             return;
         }
-        self.visible_glob_prefixes.push(prefix);
+        if prefix.len() == 3 && prefix[0] == "std" && prefix[1] == "io" && prefix[2] == "prelude" {
+            self.has_std_io_prelude_glob = true;
+        }
+        if prefix.len() == 1 && prefix[0] == "serde" {
+            self.has_serde_glob = true;
+        }
+        if prefix[0] != "std" && !prefix[0].is_empty() {
+            self.non_std_glob_roots.insert(prefix[0].clone(), true);
+        }
+        self.visible_glob_prefixes.insert(prefix, true);
+    }
+
+    fn extend_from(&mut self, other: &Self) {
+        for p in other.visible_paths.keys() {
+            self.visible_paths.insert(p.clone(), true);
+        }
+        for nm in other.visible_non_std_names.keys() {
+            self.visible_non_std_names.insert(nm.clone(), true);
+        }
+        for gp in other.visible_glob_prefixes.keys() {
+            self.visible_glob_prefixes.insert(gp.clone(), true);
+        }
+        for root in other.non_std_glob_roots.keys() {
+            self.non_std_glob_roots.insert(root.clone(), true);
+        }
+        self.has_std_io_prelude_glob |= other.has_std_io_prelude_glob;
+        self.has_serde_glob |= other.has_serde_glob;
+    }
+
+    fn matches_ext_trait(&self, norm_path: &[String], last_name: &str, is_std: bool) -> bool {
+        if self.visible_paths.contains_key(norm_path) {
+            return true;
+        }
+        if !is_std && !last_name.is_empty() && self.visible_non_std_names.contains_key(last_name) {
+            return true;
+        }
+        if is_std {
+            if self.has_std_io_prelude_glob && is_std_io_prelude_trait(norm_path) {
+                return true;
+            }
+            if !self.visible_glob_prefixes.is_empty() && norm_path.len() > 1 {
+                let mut pref = Vec::with_capacity(norm_path.len() - 1);
+                for seg in norm_path.iter().take(norm_path.len() - 1) {
+                    pref.push(seg.clone());
+                    if self.visible_glob_prefixes.contains_key(&pref) {
+                        return true;
+                    }
+                }
+            }
+        } else if let Some(first) = norm_path.first()
+            && self.non_std_glob_roots.contains_key(first)
+        {
+            return true;
+        }
+        false
+    }
+
+    fn matches_non_std_name(&self, name: &str) -> bool {
+        self.visible_non_std_names.contains_key(name) || self.has_serde_glob
+    }
+
+    fn collect_up_to_two_glob_prefixes(&self, found: &mut Vec<Vec<String>>) -> bool {
+        if self.visible_glob_prefixes.len() > 1 {
+            return false;
+        }
+        for p in self.visible_glob_prefixes.keys() {
+            if !slice_has(found, p) {
+                found.push(p.clone());
+                if found.len() > 1 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+const MAX_SHARED_EXT_VIS_IDS: usize = 16;
+
+struct ScopeExtTraits {
+    known_methods: Vec<(&'static str, u8)>,
+    has_unknown_ext_trait: bool,
+    direct_vis: ExtVisSet,
+    shared_vis_ids: Vec<usize>,
+    shared_vis_seen: HashMap<usize, bool>,
+}
+
+impl ScopeExtTraits {
+    fn new() -> Self {
+        Self {
+            known_methods: Vec::new(),
+            has_unknown_ext_trait: false,
+            direct_vis: ExtVisSet::default(),
+            shared_vis_ids: Vec::new(),
+            shared_vis_seen: HashMap::new(),
+        }
+    }
+
+    fn add_known_methods(&mut self, methods: &'static [(&'static str, u8)]) {
+        for &(m, mask) in methods {
+            if let Some(entry) = self.known_methods.iter_mut().find(|(x, _)| *x == m) {
+                entry.1 |= mask;
+            } else {
+                self.known_methods.push((m, mask));
+            }
+        }
+    }
+
+    fn add_visible_ext_path(&mut self, norm: Vec<String>) {
+        self.direct_vis.add_visible_ext_path(norm);
+    }
+
+    fn add_visible_glob_prefix(&mut self, prefix: Vec<String>) {
+        self.direct_vis.add_visible_glob_prefix(prefix);
+    }
+
+    fn add_shared_vis(&mut self, id: usize) {
+        inc_link_work_steps(1);
+        if self.shared_vis_seen.is_empty() && self.shared_vis_ids.len() < MAX_SHARED_EXT_VIS_IDS {
+            if !slice_has(&self.shared_vis_ids, &id) {
+                self.shared_vis_ids.push(id);
+            }
+            return;
+        }
+        if self.shared_vis_seen.is_empty() {
+            for &prev in &self.shared_vis_ids {
+                self.shared_vis_seen.insert(prev, true);
+            }
+        }
+        if self.shared_vis_seen.insert(id, true).is_none() {
+            self.shared_vis_ids.push(id);
+        }
+    }
+}
+
+#[derive(Default)]
+struct ScopeExtTraitTables {
+    by_file: CountedVec<CountedMap<LexicalScope, ScopeExtTraits>>,
+    shared_vis_sets: CountedVec<ExtVisSet>,
+}
+
+impl ScopeExtTraitTables {
+    fn has_visible_ext_trait(
+        &self,
+        file_idx: usize,
+        scope: &LexicalScope,
+        norm_path: &[String],
+        last_name: &str,
+        is_std: bool,
+    ) -> bool {
+        let Some(ext_map) = self.by_file.get(file_idx) else {
+            return false;
+        };
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            let Some(st) = ext_map.get(&prefix) else {
+                continue;
+            };
+            if st
+                .direct_vis
+                .matches_ext_trait(norm_path, last_name, is_std)
+            {
+                return true;
+            }
+            for &vid in &st.shared_vis_ids {
+                if self.shared_vis_sets[vid].matches_ext_trait(norm_path, last_name, is_std) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn has_visible_non_std_name(&self, file_idx: usize, scope: &LexicalScope, name: &str) -> bool {
+        let Some(ext_map) = self.by_file.get(file_idx) else {
+            return false;
+        };
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            let Some(st) = ext_map.get(&prefix) else {
+                continue;
+            };
+            if st.direct_vis.matches_non_std_name(name) {
+                return true;
+            }
+            for &vid in &st.shared_vis_ids {
+                if self.shared_vis_sets[vid].matches_non_std_name(name) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn unique_visible_ext_glob_prefix(
+        &self,
+        file_idx: usize,
+        scope: &LexicalScope,
+    ) -> Option<Vec<String>> {
+        let map = self.by_file.get(file_idx)?;
+        let mut found: Vec<Vec<String>> = Vec::new();
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            if let Some(st) = map.get(&prefix) {
+                if !st.direct_vis.collect_up_to_two_glob_prefixes(&mut found) {
+                    return None;
+                }
+                for &vid in &st.shared_vis_ids {
+                    if !self.shared_vis_sets[vid].collect_up_to_two_glob_prefixes(&mut found) {
+                        return None;
+                    }
+                }
+            }
+        }
+        if found.len() == 1 {
+            found.into_iter().next()
+        } else {
+            None
+        }
     }
 }
 
@@ -3477,6 +3745,7 @@ struct LinkTables<'a> {
     inherent_methods: &'a CountedMap<(TypeKey, String), InherentMethodEntry>,
     local_self_methods: &'a CountedMap<LocalSelfMethodKey, InherentMethodEntry>,
     types_with_unknown_inherent_impl: &'a CountedMap<TypeKey, bool>,
+    types_with_macro_inherent_impl: &'a CountedMap<TypeKey, bool>,
     trait_methods: &'a CountedMap<(TypeKey, String), usize>,
     concrete_trait_impls: &'a CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
     trait_has_unkeyed_override: &'a CountedMap<(TypeKey, String), bool>,
@@ -3499,7 +3768,7 @@ struct LinkTables<'a> {
     local_enum_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc, String)>>,
     external_globs: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
     refused_poison_scopes: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
-    scope_ext_traits: CountedSlice<'a, CountedMap<LexicalScope, ScopeExtTraits>>,
+    scope_ext_traits: &'a ScopeExtTraitTables,
     ext_binding_paths: CountedSlice<'a, CountedMap<(LexicalScope, String), Vec<String>>>,
     resolved_type_aliases: &'a CountedMap<TypeKey, Option<ResolvedAliasEntry>>,
 }
@@ -4293,7 +4562,7 @@ struct UseTables {
     local_enum_globs: CountedVec<CountedVec<(LexicalScope, ModLoc, String)>>,
     external_globs: CountedVec<CountedMap<LexicalScope, bool>>,
     refused_poison_scopes: CountedVec<CountedMap<LexicalScope, bool>>,
-    scope_ext_traits: CountedVec<CountedMap<LexicalScope, ScopeExtTraits>>,
+    scope_ext_traits: ScopeExtTraitTables,
     ext_binding_paths: CountedVec<CountedMap<(LexicalScope, String), Vec<String>>>,
     local_anon_uses: CountedVec<CountedVec<LocalAnonUseEntry>>,
 }
@@ -6608,18 +6877,12 @@ fn propagate_two_phase_glob_bits(
 struct ModOwnExtSet {
     known_slices: Vec<&'static [(&'static str, u8)]>,
     unknown_names: Vec<String>,
-    visible_paths: Vec<Vec<String>>,
-    visible_non_std_names: Vec<String>,
-    glob_prefixes: Vec<Vec<String>>,
+    vis: ExtVisSet,
 }
 
 impl ModOwnExtSet {
     fn is_empty(&self) -> bool {
-        self.known_slices.is_empty()
-            && self.unknown_names.is_empty()
-            && self.visible_paths.is_empty()
-            && self.visible_non_std_names.is_empty()
-            && self.glob_prefixes.is_empty()
+        self.known_slices.is_empty() && self.unknown_names.is_empty() && self.vis.is_empty()
     }
 
     fn push_known(&mut self, slice: &'static [(&'static str, u8)]) {
@@ -6633,25 +6896,11 @@ impl ModOwnExtSet {
     }
 
     fn push_visible_path(&mut self, path: Vec<String>) {
-        if path.is_empty() {
-            return;
-        }
-        if let Some(last) = path.last()
-            && path[0] != "std"
-            && !last.is_empty()
-            && !self.visible_non_std_names.iter().any(|n| n == last)
-        {
-            self.visible_non_std_names.push(last.clone());
-        }
-        if !slice_has(&self.visible_paths, &path) {
-            self.visible_paths.push(path);
-        }
+        self.vis.add_visible_ext_path(path);
     }
 
     fn push_glob_prefix(&mut self, prefix: Vec<String>) {
-        if !prefix.is_empty() && !slice_has(&self.glob_prefixes, &prefix) {
-            self.glob_prefixes.push(prefix);
-        }
+        self.vis.add_visible_glob_prefix(prefix);
     }
 }
 
@@ -6918,21 +7167,19 @@ struct TargetExtSummary {
     uncond_unknown: bool,
     known_slices: Vec<&'static [(&'static str, u8)]>,
     unknown_names: Vec<String>,
-    visible_paths: Vec<Vec<String>>,
-    visible_non_std_names: Vec<String>,
-    glob_prefixes: Vec<Vec<String>>,
+    vis_set_id: Option<usize>,
 }
 
-fn build_target_ext_summary(sets: &[ModOwnExtSet], state_bits: &BitState) -> TargetExtSummary {
+fn build_target_ext_summary(
+    sets: &[ModOwnExtSet],
+    set_vis_ids: &[Option<usize>],
+    shared_vis_sets: &mut Vec<ExtVisSet>,
+    state_bits: &BitState,
+) -> TargetExtSummary {
     let mut known_slices: Vec<&'static [(&'static str, u8)]> = Vec::new();
     let mut unknown_names: Vec<String> = Vec::new();
     let mut seen_names: HashMap<&str, bool> = HashMap::new();
-    let mut visible_paths: Vec<Vec<String>> = Vec::new();
-    let mut seen_paths: HashMap<&[String], bool> = HashMap::new();
-    let mut visible_non_std_names: Vec<String> = Vec::new();
-    let mut seen_non_std: HashMap<&str, bool> = HashMap::new();
-    let mut glob_prefixes: Vec<Vec<String>> = Vec::new();
-    let mut seen_prefixes: HashMap<&[String], bool> = HashMap::new();
+    let mut vis_ids: Vec<usize> = Vec::new();
     iter_bit_ids(state_bits, |set_id| {
         inc_link_work_steps(1);
         let set = &sets[set_id];
@@ -6950,30 +7197,38 @@ fn build_target_ext_summary(sets: &[ModOwnExtSet], state_bits: &BitState) -> Tar
                 unknown_names.push(nm.clone());
             }
         }
-        for p in &set.visible_paths {
-            if seen_paths.insert(p.as_slice(), true).is_none() {
-                visible_paths.push(p.clone());
-            }
-        }
-        for nm in &set.visible_non_std_names {
-            if seen_non_std.insert(nm.as_str(), true).is_none() {
-                visible_non_std_names.push(nm.clone());
-            }
-        }
-        for gp in &set.glob_prefixes {
-            if seen_prefixes.insert(gp.as_slice(), true).is_none() {
-                glob_prefixes.push(gp.clone());
-            }
+        if let Some(vid) = set_vis_ids[set_id] {
+            vis_ids.push(vid);
         }
     });
+    let vis_set_id = if vis_ids.is_empty() {
+        None
+    } else if vis_ids.len() == 1 {
+        Some(vis_ids[0])
+    } else {
+        let mut merged = ExtVisSet::default();
+        for vid in vis_ids {
+            inc_link_work_steps(1);
+            let other = &shared_vis_sets[vid];
+            merged.extend_from(other);
+        }
+        let new_id = shared_vis_sets.len();
+        shared_vis_sets.push(merged);
+        Some(new_id)
+    };
     TargetExtSummary {
         uncond_unknown: state_bits.flag,
         known_slices,
         unknown_names,
-        visible_paths,
-        visible_non_std_names,
-        glob_prefixes,
+        vis_set_id,
     }
+}
+
+struct ExtGlobPropag<'a> {
+    sets: &'a [ModOwnExtSet],
+    pub_states: &'a [BitState],
+    all_states: &'a [BitState],
+    set_vis_ids: &'a [Option<usize>],
 }
 
 fn apply_ext_glob_traits(
@@ -6981,10 +7236,10 @@ fn apply_ext_glob_traits(
     sidecars: CountedSlice<'_, RustFileSidecar>,
     local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     graph: &GlobGraph,
-    propag: (&[ModOwnExtSet], &[BitState], &[BitState]),
+    propag: &ExtGlobPropag<'_>,
+    shared_vis_sets: &mut Vec<ExtVisSet>,
     scope_ext_traits: &mut [CountedMap<LexicalScope, ScopeExtTraits>],
 ) {
-    let (sets, pub_states, all_states) = propag;
     let mut summary_cache: HashMap<(usize, bool), TargetExtSummary> = HashMap::new();
     for (idx, entries) in local_mod_globs.iter().enumerate() {
         let sc_non_trait = &sidecars[idx].non_trait_ident_uses;
@@ -6999,9 +7254,9 @@ fn apply_ext_glob_traits(
             };
             let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
             let state_bits = if is_anc {
-                &all_states[t_id]
+                &propag.all_states[t_id]
             } else {
-                &pub_states[t_id]
+                &propag.pub_states[t_id]
             };
             if !state_bits.flag && state_bits.words.is_empty() {
                 continue;
@@ -7009,17 +7264,16 @@ fn apply_ext_glob_traits(
             let st = scope_ext_traits[idx]
                 .entry(gscope.clone())
                 .or_insert_with(ScopeExtTraits::new);
-            let summary = summary_cache
-                .entry((t_id, is_anc))
-                .or_insert_with(|| build_target_ext_summary(sets, state_bits));
-            for p in &summary.visible_paths {
-                st.add_visible_ext_path(p.clone());
-            }
-            for nm in &summary.visible_non_std_names {
-                st.visible_non_std_names.insert(nm.clone(), true);
-            }
-            for gp in &summary.glob_prefixes {
-                st.add_visible_glob_prefix(gp.clone());
+            let summary = summary_cache.entry((t_id, is_anc)).or_insert_with(|| {
+                build_target_ext_summary(
+                    propag.sets,
+                    propag.set_vis_ids,
+                    shared_vis_sets,
+                    state_bits,
+                )
+            });
+            if let Some(vis_id) = summary.vis_set_id {
+                st.add_shared_vis(vis_id);
             }
             if st.has_unknown_ext_trait {
                 continue;
@@ -7098,9 +7352,13 @@ fn seed_ext_anon_and_glob_prefixes(
                 && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
             {
                 let mid = (idx, scope.inline_mods.clone());
-                let pub_list = state.pub_external_glob_prefixes.get(&mid);
+                let pub_set: HashMap<&[String], bool> = state
+                    .pub_external_glob_prefixes
+                    .get(&mid)
+                    .map(|v| v.iter().map(|x| (x.as_slice(), true)).collect())
+                    .unwrap_or_default();
                 for p in prefixes {
-                    let is_pub = pub_list.is_some_and(|v| v.iter().any(|x| x == p));
+                    let is_pub = pub_set.contains_key(p.as_slice());
                     accum.record_glob_prefix(mid_id, is_pub, p.clone());
                 }
             }
@@ -7115,30 +7373,57 @@ fn seed_ext_anon_and_glob_prefixes(
     }
 }
 
-type ScopeExtTraitsPerFile = CountedVec<CountedMap<LexicalScope, ScopeExtTraits>>;
+fn extract_shared_vis_sets(sets: &mut [ModOwnExtSet]) -> (Vec<ExtVisSet>, Vec<Option<usize>>) {
+    let mut shared_vis_sets: Vec<ExtVisSet> = Vec::new();
+    let mut set_vis_ids: Vec<Option<usize>> = Vec::with_capacity(sets.len());
+    for set in sets {
+        if set.vis.is_empty() {
+            set_vis_ids.push(None);
+        } else {
+            let vid = shared_vis_sets.len();
+            shared_vis_sets.push(std::mem::take(&mut set.vis));
+            set_vis_ids.push(Some(vid));
+        }
+    }
+    (shared_vis_sets, set_vis_ids)
+}
+
+fn count_total_ext_vis_entries(
+    scope_ext_traits: &[CountedMap<LexicalScope, ScopeExtTraits>],
+    shared_vis_sets: &[ExtVisSet],
+) -> usize {
+    let direct: usize = scope_ext_traits
+        .iter()
+        .map(|file_map| {
+            file_map
+                .0
+                .values()
+                .map(|st| st.direct_vis.entry_count())
+                .sum::<usize>()
+        })
+        .sum();
+    let shared: usize = shared_vis_sets.iter().map(ExtVisSet::entry_count).sum();
+    direct + shared
+}
+
 type ExtBindingPathsPerFile = CountedVec<CountedMap<(LexicalScope, String), Vec<String>>>;
 
-fn build_scope_ext_traits(
-    layout: &CargoLayout,
+struct DirectExtSeedOut {
+    accum: ModOwnExtAccum,
+    scope_ext_traits: Vec<CountedMap<LexicalScope, ScopeExtTraits>>,
+    ext_binding_paths: Vec<CountedMap<(LexicalScope, String), Vec<String>>>,
+}
+
+fn seed_direct_ext_bindings(
     sidecars: CountedSlice<'_, RustFileSidecar>,
     state: &UsePassState,
     resolved_reexports: &ReexportMap,
     finalized_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-) -> (ScopeExtTraitsPerFile, ExtBindingPathsPerFile) {
-    let n = sidecars.len();
-    let proofs = collect_ext_path_type_proofs(sidecars, state, finalized_bindings);
-    let graph = build_glob_graph(
-        layout,
-        &state.pub_glob_edges,
-        state.local_mod_globs.as_counted_slice(),
-    );
-    let mut accum = ModOwnExtAccum::new(graph.target_mods.len());
-    let mut scope_ext_traits: Vec<CountedMap<LexicalScope, ScopeExtTraits>> =
-        (0..n).map(|_| CountedMap::new()).collect();
-    let mut ext_binding_paths: Vec<CountedMap<(LexicalScope, String), Vec<String>>> =
-        (0..n).map(|_| CountedMap::new()).collect();
-
-    for idx in 0..n {
+    proofs: &ExtPathProofs,
+    graph: &GlobGraph,
+    out: &mut DirectExtSeedOut,
+) {
+    for idx in 0..sidecars.len() {
         for ((scope, local), binding) in finalized_bindings[idx].iter() {
             if !matches!(binding, UseBinding::External) {
                 continue;
@@ -7154,7 +7439,7 @@ fn build_scope_ext_traits(
                             .and_then(|m| m.get(local)),
                         Some(UseBinding::External)
                     ));
-            let st = scope_ext_traits[idx]
+            let st = out.scope_ext_traits[idx]
                 .entry(scope.clone())
                 .or_insert_with(ScopeExtTraits::new);
             let effective_ek = classify_effective_ext_kind(
@@ -7162,20 +7447,20 @@ fn build_scope_ext_traits(
                 local,
                 ek,
                 pkey_opt.as_ref(),
-                &proofs,
+                proofs,
                 st,
             );
             if let Some(ExtPathKey::External(segs)) = pkey_opt.as_ref() {
                 let norm = normalize_std_ext_path(segs);
                 if !norm.is_empty() {
-                    ext_binding_paths[idx].insert((scope.clone(), local.clone()), norm.clone());
+                    out.ext_binding_paths[idx].insert((scope.clone(), local.clone()), norm.clone());
                     if effective_ek != ExtImportKind::NonTrait {
                         st.add_visible_ext_path(norm.clone());
                         if scope.block_ids.is_empty()
                             && let Some(&mid_id) =
                                 graph.target_mods.get(&(idx, scope.inline_mods.clone()))
                         {
-                            accum.record_visible_path(mid_id, is_pub, norm);
+                            out.accum.record_visible_path(mid_id, is_pub, norm);
                         }
                     }
                 }
@@ -7183,14 +7468,50 @@ fn build_scope_ext_traits(
             if scope.block_ids.is_empty()
                 && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
             {
-                accum.record_kind(mid_id, is_pub, effective_ek, Some(local));
+                out.accum
+                    .record_kind(mid_id, is_pub, effective_ek, Some(local));
             }
         }
     }
-    seed_ext_anon_and_glob_prefixes(state, &graph, &mut scope_ext_traits, &mut accum);
+}
+
+fn build_scope_ext_traits(
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    state: &UsePassState,
+    resolved_reexports: &ReexportMap,
+    finalized_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+) -> (ScopeExtTraitTables, ExtBindingPathsPerFile) {
+    let n = sidecars.len();
+    let proofs = collect_ext_path_type_proofs(sidecars, state, finalized_bindings);
+    let graph = build_glob_graph(
+        layout,
+        &state.pub_glob_edges,
+        state.local_mod_globs.as_counted_slice(),
+    );
+    let mut seed_out = DirectExtSeedOut {
+        accum: ModOwnExtAccum::new(graph.target_mods.len()),
+        scope_ext_traits: (0..n).map(|_| CountedMap::new()).collect(),
+        ext_binding_paths: (0..n).map(|_| CountedMap::new()).collect(),
+    };
+    seed_direct_ext_bindings(
+        sidecars,
+        state,
+        resolved_reexports,
+        finalized_bindings,
+        &proofs,
+        &graph,
+        &mut seed_out,
+    );
+    seed_ext_anon_and_glob_prefixes(
+        state,
+        &graph,
+        &mut seed_out.scope_ext_traits,
+        &mut seed_out.accum,
+    );
     for mid in state.pub_external_glob_mods.keys() {
         if let Some(&mid_id) = graph.target_mods.get(mid) {
-            accum.pub_uncond[mid_id] = true;
+            seed_out.accum.pub_uncond[mid_id] = true;
         }
     }
     for (idx, ext_map) in state.external_globs.iter().enumerate() {
@@ -7198,24 +7519,39 @@ fn build_scope_ext_traits(
             if gscope.block_ids.is_empty()
                 && let Some(&mid_id) = graph.target_mods.get(&(idx, gscope.inline_mods.clone()))
             {
-                accum.priv_uncond[mid_id] = true;
+                seed_out.accum.priv_uncond[mid_id] = true;
             }
         }
     }
 
-    let (sets, mut pub_states, mut all_states) = accum.into_sets_and_states();
+    let (mut sets, mut pub_states, mut all_states) = seed_out.accum.into_sets_and_states();
     propagate_two_phase_glob_bits(&graph, &mut pub_states, &mut all_states);
+    let (mut shared_vis_sets, set_vis_ids) = extract_shared_vis_sets(&mut sets);
+    let propag = ExtGlobPropag {
+        sets: &sets,
+        pub_states: &pub_states,
+        all_states: &all_states,
+        set_vis_ids: &set_vis_ids,
+    };
     apply_ext_glob_traits(
         layout,
         sidecars,
         state.local_mod_globs.as_counted_slice(),
         &graph,
-        (&sets, &pub_states, &all_states),
-        &mut scope_ext_traits,
+        &propag,
+        &mut shared_vis_sets,
+        &mut seed_out.scope_ext_traits,
     );
+    set_ext_vis_entries(count_total_ext_vis_entries(
+        &seed_out.scope_ext_traits,
+        &shared_vis_sets,
+    ));
     (
-        CountedVec::from_vec(scope_ext_traits),
-        CountedVec::from_vec(ext_binding_paths),
+        ScopeExtTraitTables {
+            by_file: CountedVec::from_vec(seed_out.scope_ext_traits),
+            shared_vis_sets: CountedVec::from_vec(shared_vis_sets),
+        },
+        CountedVec::from_vec(seed_out.ext_binding_paths),
     )
 }
 
@@ -7953,6 +8289,7 @@ struct TypeAndMethodRegistries {
     inherent_methods: CountedMap<(TypeKey, String), InherentMethodEntry>,
     local_self_methods: CountedMap<LocalSelfMethodKey, InherentMethodEntry>,
     types_with_unknown_inherent_impl: CountedMap<TypeKey, bool>,
+    types_with_macro_inherent_impl: CountedMap<TypeKey, bool>,
     trait_methods: CountedMap<(TypeKey, String), usize>,
     trait_all_methods: CountedMap<TypeKey, Vec<TraitMethodInfo>>,
     concrete_trait_impls: CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
@@ -9006,6 +9343,13 @@ fn register_inherent_impl_record(
     } else {
         (None, None)
     };
+    if rec.has_macro_body
+        && let Some(tkey) = resolved_tkey.clone().or_else(|| {
+            resolve_trait_target_tkey_or_alias(gctx, impl_file, rec, reg).map(|(tk, _)| tk)
+        })
+    {
+        reg.types_with_macro_inherent_impl.insert(tkey, true);
+    }
     let resolved_form = resolved_tkey.as_ref().map(|tkey| {
         let decl_arity = gctx.ctx.sidecars[tkey.0]
             .type_generic_arity
@@ -9170,33 +9514,6 @@ fn lookup_ext_binding_path(
     None
 }
 
-fn unique_visible_ext_glob_prefix(
-    scope_ext_traits: CountedSlice<'_, CountedMap<LexicalScope, ScopeExtTraits>>,
-    file_idx: usize,
-    scope: &LexicalScope,
-) -> Option<Vec<String>> {
-    let map = scope_ext_traits.get(file_idx)?;
-    let mut found: Vec<Vec<String>> = Vec::new();
-    for depth in (0..=scope.block_ids.len()).rev() {
-        let prefix = LexicalScope {
-            inline_mods: scope.inline_mods.clone(),
-            block_ids: scope.block_ids.iter().take(depth).copied().collect(),
-        };
-        if let Some(st) = map.get(&prefix) {
-            for p in &st.visible_glob_prefixes {
-                if !found.iter().any(|x| x == p) {
-                    found.push(p.clone());
-                }
-            }
-        }
-    }
-    if found.len() == 1 {
-        found.into_iter().next()
-    } else {
-        None
-    }
-}
-
 fn synthesize_glob_trait_key(prefix: Vec<String>, name: &str) -> Option<TraitKey> {
     let mut raw = prefix;
     raw.push(name.to_owned());
@@ -9206,7 +9523,7 @@ fn synthesize_glob_trait_key(prefix: Vec<String>, name: &str) -> Option<TraitKey
 
 struct TraitScopeTables<'a> {
     ext_binding_paths: CountedSlice<'a, CountedMap<(LexicalScope, String), Vec<String>>>,
-    scope_ext_traits: CountedSlice<'a, CountedMap<LexicalScope, ScopeExtTraits>>,
+    scope_ext_traits: &'a ScopeExtTraitTables,
     refused_poison_scopes: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
 }
 
@@ -9229,7 +9546,9 @@ fn resolve_single_seg_non_ws_trait_key(
             if let Some(pt) = prelude_trait_by_name(name) {
                 Some(TraitKey::Prelude(pt))
             } else if !scope_is_refused_poisoned(stables.refused_poison_scopes, impl_file, scope) {
-                unique_visible_ext_glob_prefix(stables.scope_ext_traits, impl_file, scope)
+                stables
+                    .scope_ext_traits
+                    .unique_visible_ext_glob_prefix(impl_file, scope)
                     .and_then(|p| synthesize_glob_trait_key(p, name))
             } else {
                 None
@@ -9253,7 +9572,9 @@ fn resolve_single_seg_non_ws_trait_key(
             if let Some(pt) = prelude_trait_by_name(name) {
                 Some(TraitKey::Prelude(pt))
             } else {
-                unique_visible_ext_glob_prefix(stables.scope_ext_traits, impl_file, scope)
+                stables
+                    .scope_ext_traits
+                    .unique_visible_ext_glob_prefix(impl_file, scope)
                     .and_then(|p| synthesize_glob_trait_key(p, name))
             }
         }
@@ -9350,7 +9671,7 @@ fn resolve_impl_trait_key(
     let trait_segs = rec.trait_segs.as_deref()?;
     let stables = TraitScopeTables {
         ext_binding_paths: use_tables.ext_binding_paths.as_counted_slice(),
-        scope_ext_traits: use_tables.scope_ext_traits.as_counted_slice(),
+        scope_ext_traits: &use_tables.scope_ext_traits,
         refused_poison_scopes: use_tables.refused_poison_scopes.as_counted_slice(),
     };
     resolve_non_ws_trait_segs_key(gctx, &stables, impl_file, &rec.scope, trait_segs)
@@ -9988,6 +10309,7 @@ fn build_type_and_method_registries(
         inherent_methods: CountedMap::new(),
         local_self_methods: CountedMap::new(),
         types_with_unknown_inherent_impl: CountedMap::new(),
+        types_with_macro_inherent_impl: CountedMap::new(),
         trait_methods: CountedMap::new(),
         trait_all_methods: CountedMap::new(),
         concrete_trait_impls: CountedMap::new(),
@@ -10098,7 +10420,111 @@ fn build_type_and_method_registries(
         }
     }
 
+    populate_macro_inherent_impl_poisons(layout, sidecars, &mut reg);
+
     reg
+}
+
+fn populate_macro_inherent_impl_poisons(
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    reg: &mut TypeAndMethodRegistries,
+) {
+    let mut macro_impl_defs_by_name: HashMap<String, Vec<&MacroImplDefInfo>> = HashMap::new();
+    for sc in sidecars {
+        for def in &sc.macro_impl_defs {
+            macro_impl_defs_by_name
+                .entry(def.name.clone())
+                .or_default()
+                .push(def);
+        }
+    }
+
+    let mut crate_macro_idents: HashMap<usize, CountedMap<String, bool>> = HashMap::new();
+    let mut crate_opaque: HashMap<usize, bool> = HashMap::new();
+    for (idx, sc) in sidecars.iter().enumerate() {
+        let mut seen_cids: HashMap<usize, bool> = HashMap::new();
+        for &(cid, _) in &layout.file_unit_mods[idx] {
+            if seen_cids.insert(cid, true).is_some() {
+                continue;
+            }
+            if sc.has_opaque_impl_macro {
+                crate_opaque.insert(cid, true);
+            }
+            for zname in &sc.zero_arg_item_macros {
+                if !macro_impl_defs_by_name.contains_key(zname) {
+                    crate_opaque.insert(cid, true);
+                }
+            }
+            let ident_map = crate_macro_idents.entry(cid).or_default();
+            for id in sc.macro_invoked_idents.keys() {
+                ident_map.insert(id.clone(), true);
+            }
+            for mname in sc.invoked_item_macro_names.keys() {
+                if let Some(defs) = macro_impl_defs_by_name.get(mname) {
+                    for def in defs {
+                        if def.may_synth_any_type {
+                            crate_opaque.insert(cid, true);
+                        }
+                        for rhs_id in &def.rhs_idents {
+                            ident_map.insert(rhs_id.clone(), true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut alias_names_for_tkey: HashMap<TypeKey, Vec<(usize, String)>> = HashMap::new();
+    for (ak, entry_opt) in &reg.resolved_type_aliases {
+        if let Some(entry) = entry_opt
+            && let Some(ref tk) = entry.target
+        {
+            alias_names_for_tkey
+                .entry(tk.clone())
+                .or_default()
+                .push((ak.0, ak.2.clone()));
+        }
+    }
+
+    let mut file_cids: Vec<HashMap<usize, bool>> = Vec::with_capacity(sidecars.len());
+    for um in &layout.file_unit_mods {
+        let mut set = HashMap::new();
+        for &(cid, _) in um {
+            set.insert(cid, true);
+        }
+        file_cids.push(set);
+    }
+
+    for (idx, sc) in sidecars.iter().enumerate() {
+        for ((inline_mod, name), kind) in &sc.type_defs {
+            if !matches!(kind, TypeDefKind::Struct | TypeDefKind::Enum) {
+                continue;
+            }
+            let tkey = (idx, inline_mod.clone(), name.clone());
+            let mut poison = sc.has_file_opaque_impl_macro;
+            for &cid in file_cids[idx].keys() {
+                if crate_opaque.contains_key(&cid)
+                    || crate_macro_idents
+                        .get(&cid)
+                        .is_some_and(|m| m.contains_key(name))
+                    || alias_names_for_tkey.get(&tkey).is_some_and(|aliases| {
+                        crate_macro_idents.get(&cid).is_some_and(|m| {
+                            aliases.iter().any(|(a_file, a_name)| {
+                                file_cids[*a_file].contains_key(&cid) && m.contains_key(a_name)
+                            })
+                        })
+                    })
+                {
+                    poison = true;
+                    break;
+                }
+            }
+            if poison {
+                reg.types_with_macro_inherent_impl.insert(tkey, true);
+            }
+        }
+    }
 }
 
 fn emit_cross_file_impl_defines(
@@ -10809,7 +11235,7 @@ fn may_trait_method_be_visible(
     {
         return true;
     }
-    let ext_traits = &tables.scope_ext_traits[caller_file];
+    let ext_traits = &tables.scope_ext_traits.by_file[caller_file];
     let ext_globs = &tables.external_globs[caller_file];
     let opaque_scopes = &tables.sidecars[caller_file].opaque_scopes;
 
@@ -11299,45 +11725,13 @@ fn is_trait_key_visible_in_scope(
             norm_path,
             last_name,
             is_std,
-        } => {
-            let Some(ext_map) = tables.scope_ext_traits.get(caller_file) else {
-                return false;
-            };
-            for depth in (0..=caller_scope.block_ids.len()).rev() {
-                let prefix = LexicalScope {
-                    inline_mods: caller_scope.inline_mods.clone(),
-                    block_ids: caller_scope.block_ids.iter().take(depth).copied().collect(),
-                };
-                let Some(st) = ext_map.get(&prefix) else {
-                    continue;
-                };
-                if st.visible_paths.contains_key(norm_path) {
-                    return true;
-                }
-                if !*is_std
-                    && !last_name.is_empty()
-                    && st.visible_non_std_names.contains_key(last_name)
-                {
-                    return true;
-                }
-                for gp in &st.visible_glob_prefixes {
-                    if *is_std {
-                        if (slice_is_prefix(gp, norm_path) && gp.len() < norm_path.len())
-                            || (gp.len() == 3
-                                && gp[0] == "std"
-                                && gp[1] == "io"
-                                && gp[2] == "prelude"
-                                && is_std_io_prelude_trait(norm_path))
-                        {
-                            return true;
-                        }
-                    } else if !gp.is_empty() && gp.first() == norm_path.first() {
-                        return true;
-                    }
-                }
-            }
-            false
-        }
+        } => tables.scope_ext_traits.has_visible_ext_trait(
+            caller_file,
+            caller_scope,
+            norm_path,
+            last_name,
+            *is_std,
+        ),
     }
 }
 
@@ -11357,27 +11751,9 @@ fn is_non_std_name_visible_in_scope(
     {
         return true;
     }
-    let Some(ext_map) = tables.scope_ext_traits.get(caller_file) else {
-        return false;
-    };
-    for depth in (0..=caller_scope.block_ids.len()).rev() {
-        let prefix = LexicalScope {
-            inline_mods: caller_scope.inline_mods.clone(),
-            block_ids: caller_scope.block_ids.iter().take(depth).copied().collect(),
-        };
-        let Some(st) = ext_map.get(&prefix) else {
-            continue;
-        };
-        if st.visible_non_std_names.contains_key(name)
-            || st
-                .visible_glob_prefixes
-                .iter()
-                .any(|gp| gp.len() == 1 && gp[0] == "serde")
-        {
-            return true;
-        }
-    }
-    false
+    tables
+        .scope_ext_traits
+        .has_visible_non_std_name(caller_file, caller_scope, name)
 }
 
 fn has_visible_derived_std_trait_for_method(
@@ -11689,13 +12065,7 @@ fn resolve_call_arg_type(
             is_mut: false,
             inner: Box::new(ResolvedTypeArg::PrimitiveOrStd("str".to_owned())),
         }),
-        CallArgTypeFact::Literal("bool") => {
-            Some(ResolvedTypeArg::PrimitiveOrStd("bool".to_owned()))
-        }
-        CallArgTypeFact::Literal("char") => {
-            Some(ResolvedTypeArg::PrimitiveOrStd("char".to_owned()))
-        }
-        CallArgTypeFact::Literal(_) => None,
+        CallArgTypeFact::Literal(prim) => Some(ResolvedTypeArg::PrimitiveOrStd((*prim).to_owned())),
         CallArgTypeFact::Raw { scope, raw } => {
             let ctx = reexport_ctx_from_tables(tables);
             let gctx = glob_ctx_from_tables(tables, &ctx);
@@ -11872,36 +12242,108 @@ fn disambiguate_by_call_args<'a>(
         .collect()
 }
 
-fn passes_from_identity_guard(
+fn conversion_arg_matches_param(
+    tables: &LinkTables<'_>,
+    arg: &ResolvedTypeArg,
+    param: &ResolvedTypeArg,
+) -> bool {
+    match (arg, param) {
+        (
+            ResolvedTypeArg::Nominal { tk: ta, args: aa },
+            ResolvedTypeArg::Nominal { tk: tb, args: ab },
+        ) => {
+            if ta != tb || aa.len() != ab.len() {
+                return false;
+            }
+            let decl_arity = tables.sidecars[ta.0]
+                .type_generic_arity
+                .get(&(ta.1.clone(), ta.2.clone()))
+                .copied()
+                .unwrap_or(0);
+            if decl_arity > 0 && aa.len() != decl_arity {
+                return false;
+            }
+            aa.iter()
+                .zip(ab.iter())
+                .all(|(xa, xb)| conversion_arg_matches_param(tables, xa, xb))
+        }
+        (ResolvedTypeArg::PrimitiveOrStd(a), ResolvedTypeArg::PrimitiveOrStd(b)) => {
+            a == b && a != "!"
+        }
+        (
+            ResolvedTypeArg::Ref {
+                is_mut: am,
+                inner: ai,
+            },
+            ResolvedTypeArg::Ref {
+                is_mut: pm,
+                inner: pi,
+            },
+        ) => am == pm && conversion_arg_matches_param(tables, ai, pi),
+        (ResolvedTypeArg::Tuple(aa), ResolvedTypeArg::Tuple(ab)) => {
+            aa.len() == ab.len()
+                && aa
+                    .iter()
+                    .zip(ab.iter())
+                    .all(|(xa, xb)| conversion_arg_matches_param(tables, xa, xb))
+        }
+        (
+            ResolvedTypeArg::Array { elem: ea, len: la },
+            ResolvedTypeArg::Array { elem: eb, len: lb },
+        ) => la == lb && conversion_arg_matches_param(tables, ea, eb),
+        (
+            ResolvedTypeArg::ExtNominal { key: ka, args: aa },
+            ResolvedTypeArg::ExtNominal { key: kb, args: ab },
+        ) => {
+            is_canonical_std_ext_key(ka)
+                && ka == kb
+                && aa.len() == ab.len()
+                && aa
+                    .iter()
+                    .zip(ab.iter())
+                    .all(|(xa, xb)| conversion_arg_matches_param(tables, xa, xb))
+        }
+        _ => false,
+    }
+}
+
+fn passes_conversion_trait_guard(
     tables: &LinkTables<'_>,
     reg: &TypeAndMethodRegistries,
     qctx: &TraitImplQueryCtx<'_>,
     cand: &TraitImplMethodCandidate,
 ) -> bool {
-    if cand.trait_key != TraitKey::Prelude(PreludeTrait::From) || qctx.method != "from" {
-        return true;
+    match (&cand.trait_key, qctx.method) {
+        (TraitKey::Prelude(PreludeTrait::Into), "into")
+        | (TraitKey::Prelude(PreludeTrait::TryInto), "try_into") => false,
+        (TraitKey::Prelude(PreludeTrait::From), "from")
+        | (TraitKey::Prelude(PreludeTrait::TryFrom), "try_from") => {
+            let skip_self =
+                usize::from(qctx.method_ctx.is_none() && cand.self_kind != SelfParamKind::None);
+            if skip_self != 0 {
+                return false;
+            }
+            let Some(args) = qctx.call_args else {
+                return false;
+            };
+            if args.len() != 1 {
+                return false;
+            }
+            let Some(arg_fact) = args[0].as_ref() else {
+                return false;
+            };
+            let Some(arg_ty) =
+                resolve_call_arg_type(tables, reg, qctx.caller_file, qctx.caller_scope, arg_fact)
+            else {
+                return false;
+            };
+            let Some([Some(param_ty)]) = cand.param_types.as_deref() else {
+                return false;
+            };
+            conversion_arg_matches_param(tables, &arg_ty, param_ty)
+        }
+        _ => true,
     }
-    let Some(args) = qctx.call_args else {
-        return true;
-    };
-    if args.len() != 1 {
-        return true;
-    }
-    let Some(arg_fact) = args[0].as_ref() else {
-        return true;
-    };
-    let Some(ResolvedTypeArg::Nominal { tk, .. }) =
-        resolve_call_arg_type(tables, reg, qctx.caller_file, qctx.caller_scope, arg_fact)
-    else {
-        return true;
-    };
-    if tk != *qctx.tkey {
-        return true;
-    }
-    matches!(
-        cand.param_types.as_deref(),
-        Some([Some(ResolvedTypeArg::Nominal { tk: ptk, .. })]) if ptk == qctx.tkey
-    )
 }
 
 fn trait_impl_preconditions_ok(tables: &LinkTables<'_>, qctx: &TraitImplQueryCtx<'_>) -> bool {
@@ -11909,6 +12351,9 @@ fn trait_impl_preconditions_ok(tables: &LinkTables<'_>, qctx: &TraitImplQueryCtx
     if tables
         .types_with_unknown_inherent_impl
         .contains_key(qctx.tkey)
+        || tables
+            .types_with_macro_inherent_impl
+            .contains_key(qctx.tkey)
         || tables.inherent_methods.contains_key(&mkey)
         || scope_is_refused_poisoned(
             tables.refused_poison_scopes,
@@ -11991,9 +12436,7 @@ fn select_trait_impl_candidate_core(
     if cands.is_empty() {
         return None;
     }
-    if cands.len() > 1 {
-        cands = disambiguate_by_call_args(tables, reg, qctx, cands);
-    }
+    cands = disambiguate_by_call_args(tables, reg, qctx, cands);
     if cands.len() != 1 {
         return None;
     }
@@ -12008,7 +12451,7 @@ fn select_trait_impl_candidate_core(
     if is_from_blanket && !chosen.is_unconstrained_blanket {
         return None;
     }
-    if !passes_from_identity_guard(tables, reg, qctx, chosen) {
+    if !passes_conversion_trait_guard(tables, reg, qctx, chosen) {
         return None;
     }
     Some((chosen.target_file, chosen.target_owner.clone()))
@@ -15509,6 +15952,7 @@ fn link_enhanced(
         inherent_methods: &reg.inherent_methods,
         local_self_methods: &reg.local_self_methods,
         types_with_unknown_inherent_impl: &reg.types_with_unknown_inherent_impl,
+        types_with_macro_inherent_impl: &reg.types_with_macro_inherent_impl,
         trait_methods: &reg.trait_methods,
         concrete_trait_impls: &reg.concrete_trait_impls,
         trait_has_unkeyed_override: &reg.trait_has_unkeyed_override,
@@ -15531,7 +15975,7 @@ fn link_enhanced(
         local_enum_globs: use_tables.local_enum_globs.as_counted_slice(),
         external_globs: use_tables.external_globs.as_counted_slice(),
         refused_poison_scopes: use_tables.refused_poison_scopes.as_counted_slice(),
-        scope_ext_traits: use_tables.scope_ext_traits.as_counted_slice(),
+        scope_ext_traits: &use_tables.scope_ext_traits,
         ext_binding_paths: use_tables.ext_binding_paths.as_counted_slice(),
         resolved_type_aliases: &reg.resolved_type_aliases,
     };
