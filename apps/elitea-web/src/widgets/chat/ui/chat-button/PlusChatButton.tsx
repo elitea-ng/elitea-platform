@@ -123,6 +123,8 @@ export const PlusChatButton = memo(
     const [submenuAnchor, setSubmenuAnchor] = useState<HTMLElement | null>(null);
     const [searchValue, setSearchValue] = useState('');
     const anchorRef = useRef<HTMLButtonElement>(null);
+    // Issue 4093: the focus Escape hands back is not the user's; it must not reopen the tooltip.
+    const quietFocusRef = useRef(false);
 
     const availableTools = agentEditorHooks.useAvailableInternalTools();
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
@@ -169,6 +171,7 @@ export const PlusChatButton = memo(
           return;
         }
         closeMenu();
+        quietFocusRef.current = true;
         anchorRef.current?.focus();
       };
       window.addEventListener('keydown', handleEscape, true);
@@ -264,7 +267,7 @@ export const PlusChatButton = memo(
           onError={onError}
         />
 
-        <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} menuOpen={menuOpen} />
+        <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} menuOpen={menuOpen} quietFocusRef={quietFocusRef} />
 
         <Popper
           open={menuOpen}

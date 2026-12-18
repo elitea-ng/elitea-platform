@@ -6,7 +6,7 @@
  * budget. See `PlusChatButton.helpers.ts` for the pure (non-JSX) helpers.
  */
 import { useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode, RefObject, SyntheticEvent } from 'react';
 
 import { useRouterState } from '@tanstack/react-router';
 
@@ -220,10 +220,15 @@ interface PlusTriggerProps {
   readonly onClick: () => void;
   /** The menu is open: the tooltip stays closed, so it never covers the menu or the button. */
   readonly menuOpen: boolean;
+  /**
+   * Set just before the menu hands focus back to the button (Escape): that focus is the program's, not the user's, so
+   * it must not bring the tooltip back (issue 4093). Cleared when the button loses focus.
+   */
+  readonly quietFocusRef: RefObject<boolean>;
 }
 
 /** The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way. */
-export function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTriggerProps) {
+export function PlusTrigger({ native, anchorRef, onClick, menuOpen, quietFocusRef }: PlusTriggerProps) {
   if (native) {
     return (
       <ComposerIconButton ref={anchorRef} label={plusTooltip()} data-testid="plus-menu-button" onClick={onClick}>
@@ -231,7 +236,7 @@ export function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTrigge
       </ComposerIconButton>
     );
   }
-  return <TooltipPlusTrigger anchorRef={anchorRef} onClick={onClick} menuOpen={menuOpen} />;
+  return <TooltipPlusTrigger anchorRef={anchorRef} onClick={onClick} menuOpen={menuOpen} quietFocusRef={quietFocusRef} />;
 }
 
 function plusTooltip(): string {
@@ -243,17 +248,33 @@ function plusTooltip(): string {
  * on (issue 3911): a navigation that keeps the composer mounted sends no
  * pointer-leave, so an open flag alone stayed up over the next page. It is
  * kept as the path it opened at. Only this look reads the route.
+ *
+ * Issue 4093: the open flag is also dropped whenever the menu opens or
+ * closes. While the menu is open the tooltip is held shut, and MUI only calls
+ * `onClose` for a tooltip it believes open, so the pointer leaving the button
+ * or focus moving to the message input reported nothing. The flag survived
+ * the menu, and the tooltip came back over the input the moment the menu
+ * closed, with nothing left to close it.
  */
-function TooltipPlusTrigger({ anchorRef, onClick, menuOpen }: Omit<PlusTriggerProps, 'native'>) {
+function TooltipPlusTrigger({ anchorRef, onClick, menuOpen, quietFocusRef }: Omit<PlusTriggerProps, 'native'>) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [hintedAt, setHintedAt] = useState<string | null>(null);
+  const [menuWasOpen, setMenuWasOpen] = useState(menuOpen);
+  if (menuWasOpen !== menuOpen) {
+    setMenuWasOpen(menuOpen);
+    setHintedAt(null);
+  }
+  const onOpen = (event: SyntheticEvent) => {
+    if (event.type === 'focus' && quietFocusRef.current) return;
+    setHintedAt(pathname);
+  };
   return (
     <Tooltip
       title={plusTooltip()}
       placement="top"
       disableInteractive
       open={hintedAt === pathname && !menuOpen}
-      onOpen={() => setHintedAt(pathname)}
+      onOpen={onOpen}
       onClose={() => setHintedAt(null)}
       slotProps={TOOLTIP_SLOT_PROPS}
     >
@@ -263,6 +284,9 @@ function TooltipPlusTrigger({ anchorRef, onClick, menuOpen }: Omit<PlusTriggerPr
         aria-label={t('widgets.chat.plusChatButton.ariaLabel', 'plus menu')}
         data-testid="plus-menu-button"
         onClick={onClick}
+        onBlur={() => {
+          quietFocusRef.current = false;
+        }}
         sx={{ marginLeft: 0 }}
       >
         <AddIcon fontSize="small" />
