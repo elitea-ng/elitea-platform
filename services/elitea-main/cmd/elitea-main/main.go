@@ -109,6 +109,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/tokenstream"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -2129,6 +2130,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		providerChatStore = providerChatRepo
 	}
 
+	// Provider tools' answers as they are written (issue #3975): the hop
+	// that accepts an invoke relays the provider's token stream to the
+	// invoking user over the project event stream. Without the live-update
+	// plane there is no stream to relay to, and the browser polls.
+	var providerTokens *tokenstream.Relay
+	if liveNATSBus != nil {
+		providerTokens = tokenstream.New(liveNATSBus, logger)
+	}
+
 	var inventoryRoute *v2inventory.Route
 	// The facade instances the provider bridge serves a governed run's index
 	// reads on (#4015, ADR-0039 A1.6): the same facades, built with the run
@@ -2146,6 +2156,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if hopErr != nil {
 			return fmt.Errorf("build the Inventory facade: %w", hopErr)
 		}
+		// Only investigate writes an answer (#3975).
+		inventoryHop.WithTokenRelay(providerTokens, "investigate")
 		// The registrar starts FIRST: it is what learns the provider's own
 		// name, and the gate the route carries reads that name per request.
 		inventoryConfig.Admission = providerAdmissionGate(logger, pool,
@@ -2300,6 +2312,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if hopErr != nil {
 			return fmt.Errorf("compose DeepWiki facade: %w", hopErr)
 		}
+		// Only the wiki chat's ask streams its answer (#3975).
+		deepwikiHop.WithTokenRelay(providerTokens, "ask")
 		deepwikiConfig.Admission = providerAdmissionGate(logger, pool,
 			currentConfigurationsConfig.PublicProjectID, admissionPosture,
 			startProviderRegistrar(ctx, logger, pool, currentConfigurationsConfig.PublicProjectID,

@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! Invoke(invocation_id, tool, arguments_json)
-//!   → stream: thinking and token events interleaved, then one result | error
+//!   → stream: thinking and token events interleaved, at most one usage,
+//!     then one result | error
 //! Stop(invocation_id)   a cooperative stop → stopped
 //! Health()              status "UP", runner, active[, tools]
 //! ```
@@ -23,7 +24,7 @@
 use crate::proto::engine_service_server::{EngineService, EngineServiceServer};
 use crate::proto::{
     EngineError as WireError, HealthRequest, HealthResponse, InvokeEvent, InvokeRequest,
-    StopRequest, StopResponse, invoke_event,
+    StopRequest, StopResponse, TokenUsage, invoke_event,
 };
 use elitea_engine_core::errors::EngineError;
 use elitea_engine_core::pyjson::dumps;
@@ -161,6 +162,11 @@ fn event(line: &Line) -> InvokeEvent {
     let event = match line {
         Line::Thinking(text) => invoke_event::Event::Thinking(text.clone()),
         Line::Token(text) => invoke_event::Event::Token(text.clone()),
+        Line::Usage(usage) => invoke_event::Event::Usage(TokenUsage {
+            tokens_in: i64::try_from(usage.tokens_in).unwrap_or(i64::MAX),
+            tokens_out: i64::try_from(usage.tokens_out).unwrap_or(i64::MAX),
+            duration_ms: i64::try_from(usage.duration_ms).unwrap_or(i64::MAX),
+        }),
         Line::Result(result) => invoke_event::Event::ResultJson(dumps(result).into_bytes().into()),
         Line::Error(error) => invoke_event::Event::Error(WireError {
             message: error.wire_message().to_owned(),

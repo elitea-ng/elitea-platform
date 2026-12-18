@@ -128,6 +128,11 @@ pub fn event_json(event: &InvokeEvent) -> Value {
     match &event.event {
         Some(invoke_event::Event::Thinking(text)) => json!({ "thinking": text }),
         Some(invoke_event::Event::Token(text)) => json!({ "token": text }),
+        Some(invoke_event::Event::Usage(usage)) => json!({ "usage": {
+            "tokens_in": usage.tokens_in,
+            "tokens_out": usage.tokens_out,
+            "duration_ms": usage.duration_ms,
+        } }),
         Some(invoke_event::Event::ResultJson(raw)) => json!({
             "result": serde_json::from_slice::<Value>(raw).unwrap_or(Value::Null)
         }),

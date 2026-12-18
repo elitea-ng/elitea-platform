@@ -106,6 +106,21 @@ async fn answer_fragments_are_token_lines_between_progress() {
         json!(format!("Looking. {}tail", "a".repeat(400)))
     );
     assert!(tokens.iter().all(|t| !t.is_empty()));
+    // #3975: the answer's cost follows its last fragment, once. A streamed
+    // call of the script reports no usage, so the counts are zero.
+    let usage: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(at, l)| l.get("usage").map(|_| at))
+        .collect();
+    let last_token = lines
+        .iter()
+        .rposition(|l| l.get("token").is_some())
+        .expect("a token");
+    assert_eq!(usage.len(), 1, "one usage line");
+    assert!(usage[0] > last_token, "after the last fragment");
+    assert_eq!(lines[usage[0]]["usage"]["tokens_in"], json!(0));
+    assert!(lines[usage[0]]["usage"]["duration_ms"].is_u64());
     // The token envelope the host builds from these lines is the
     // conformance fixture's; the engine side is the line shape.
     let fixture: Value = serde_json::from_str(

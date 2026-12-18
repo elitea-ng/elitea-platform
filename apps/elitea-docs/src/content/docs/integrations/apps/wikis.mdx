@@ -45,6 +45,8 @@ You can attach two kinds of context to a question:
 
 Both stay attached across questions in the same session until you remove them.
 
+While the chat answers, the answer appears as the model writes it, formatted as it goes, and the complete answer replaces it when it is done. The text reaches your browser over the project's live event stream, and only the user who asked receives it. Without that stream (a deployment without the live-update plane, or a proxy that blocks it), the drawer shows the answer from its regular progress check once a second instead, with nothing lost. Only the complete answer is saved in the conversation.
+
 ### How answers use the wiki
 
 You do not have to attach pages for the chat to read the wiki. Each generation splits every page into its heading sections and indexes them, and the chat searches those sections (by keyword and by meaning) before it reads the code, then reads the sections that answer the question. The wiki was generated from the code, so the chat still checks implementation details in the code.

@@ -781,19 +781,36 @@ impl NativeRunner {
     /// The investigation's model: the toolkit's, through the gateway, and
     /// its summarisation policy (the client reports usage, so the count
     /// scales).
+    ///
+    /// The agent's turns stream (issue #3975): each fragment of the model's
+    /// text reaches the invocation as an answer token while the call is in
+    /// flight (`ChatClient::chat`, which streams unless the model's
+    /// `streaming` setting is off, and then hands the whole text over at
+    /// once). The summaries go through `complete` and stream nothing.
     fn chat_model(
         &self,
         settings: &ModelSettings,
-        stop: &StopSignal,
+        context: &Context,
     ) -> crate::investigate::ChatModel {
         let client = Arc::new(ChatClient::new(self.transport.clone(), settings.clone()));
-        let stop = stop.clone();
+        let stop = context.stop_signal();
+        let turns: crate::investigate::Chat = {
+            let (client, stop, context) = (Arc::clone(&client), stop.clone(), context.clone());
+            Arc::new(move |request| {
+                let (client, stop, context) = (Arc::clone(&client), stop.clone(), context.clone());
+                Box::pin(async move {
+                    let mut on_text = |fragment: &str| context.token(fragment);
+                    client.chat(&request, &stop, &mut on_text).await
+                })
+            })
+        };
         crate::investigate::ChatModel {
             name: settings.model_name.clone(),
             chat: Arc::new(move |request| {
                 let (client, stop) = (Arc::clone(&client), stop.clone());
                 Box::pin(async move { client.complete(&request, &stop).await })
             }),
+            turns: Some(turns),
             policy: elitea_conversation::Policy::for_model(
                 &settings.model_name,
                 settings.provider == elitea_model_client::settings::Provider::Anthropic,
@@ -850,7 +867,7 @@ impl NativeRunner {
         // checked out on first read and removed when this call returns.
         let files = self.source_files(key, params, caller, &view, &stop);
         let embed = self.ranker(&view, &settings, key, &stop);
-        let model = self.chat_model(&settings, &stop);
+        let model = self.chat_model(&settings, context);
         let reach = agent::Reach {
             toolkits,
             call_source,
@@ -858,6 +875,7 @@ impl NativeRunner {
         };
         let result =
             agent::investigate(&question, view, &model, &reach, embed.as_ref(), &stop).await?;
+        agent::report_usage(&result, context);
         Ok(crate::retrieval::answer(agent::report(
             &result,
             json_format(params),
