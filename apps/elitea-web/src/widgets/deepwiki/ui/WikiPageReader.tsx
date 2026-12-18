@@ -55,6 +55,7 @@ interface WikiPageReaderProps {
   readonly onSelectSlug?: ((slug: string) => void) | undefined;
   /** The page, for the chat's page and section scopes (issue 3990). */
   readonly askPage?: WikiReaderLayoutProps['askPage'];
+  readonly questions?: WikiReaderLayoutProps['questions'];
 }
 
 /** A proposed repair, held until the user decides. */
@@ -98,6 +99,7 @@ export function WikiPageReader({
   linkFor,
   onSelectSlug,
   askPage,
+  questions,
 }: WikiPageReaderProps): React.JSX.Element {
   const queryClient = useQueryClient();
   // The content on screen. It starts as what was fetched and moves as fixes
@@ -222,6 +224,7 @@ export function WikiPageReader({
           linkFor={linkFor}
           onSelectSlug={onSelectSlug}
           askPage={askPage}
+          questions={questions}
           renderDiagram={(code, position) => {
             const index = fixIndex.get(position) ?? -1;
             const error = index < 0 ? '' : (errors[index] ?? '');

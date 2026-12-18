@@ -87,6 +87,16 @@ describe('Ask about this page', () => {
     ]);
   });
 
+  it("prefers the engine's questions for the page (issue 3994 L5), at most three", () => {
+    const entries = parseWikiDocument(PAGE).headings.map(({ slug, label, depth }) => ({ slug, label, depth }));
+    expect(suggestedQuestions(entries, ['How are retries scheduled?', 'A?', 'B?', 'C?']).map((e) => e.question)).toEqual([
+      'How are retries scheduled?',
+      'A?',
+      'B?',
+    ]);
+    expect(suggestedQuestions(entries, []).map((e) => e.question)[0]).toBe('Explain Request flow');
+  });
+
   it('opens the chat scoped to the page with the suggestion in the composer', async () => {
     wideScreen();
     const ask = show();

@@ -30,8 +30,16 @@ const boxSx: SxProps<Theme> = {
 const titleSx: SxProps<Theme> = { color: 'role.textMuted', marginBottom: 0.5 };
 const suggestionSx: SxProps<Theme> = { justifyContent: 'flex-start', textAlign: 'start' };
 
-/** The questions the box suggests: the page's first H2 headings, as "Explain …". */
-export function suggestedQuestions(entries: readonly TocEntry[]): { readonly slug: string; readonly question: string }[] {
+/**
+ * The questions the box suggests: the ones the engine wrote for the page
+ * (issue 3994 L5, from what the planner asked it to cover) when it has any,
+ * else the page's first H2 headings, as "Explain …".
+ */
+export function suggestedQuestions(
+  entries: readonly TocEntry[],
+  engine: readonly string[] = [],
+): { readonly slug: string; readonly question: string }[] {
+  if (engine.length > 0) return engine.slice(0, SUGGESTIONS).map((question) => ({ slug: question, question }));
   return entries
     .filter((entry) => entry.depth === 2)
     .slice(0, SUGGESTIONS)
@@ -40,9 +48,12 @@ export function suggestedQuestions(entries: readonly TocEntry[]): { readonly slu
 
 export function WikiAskAboutPage({
   entries,
+  questions,
   onAsk,
 }: {
   readonly entries: readonly TocEntry[];
+  /** The engine's questions for the page (issue 3994 L5); the headings when none. */
+  readonly questions?: readonly string[] | undefined;
   /** Open the chat about this page; with a question to start from, or none. */
   readonly onAsk: (question?: string) => void;
 }): React.JSX.Element {
@@ -53,7 +64,7 @@ export function WikiAskAboutPage({
         {title}
       </Typography>
       {/* Keyed by slug: two H2s may share a label, never a slug. */}
-      {suggestedQuestions(entries).map(({ slug, question }) => (
+      {suggestedQuestions(entries, questions).map(({ slug, question }) => (
         <BaseBtn
           key={slug}
           variant="tertiary"

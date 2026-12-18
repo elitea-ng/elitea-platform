@@ -110,6 +110,33 @@ func TestAGovernedRunReachesOnlyTheAllowlistOnTheGovernedHandler(t *testing.T) {
 	}
 }
 
+// #3994: read_source reads the repository with the source credential, and
+// generate_page writes a wiki: neither is in ADR-0039 A1.6's allowlist, so a
+// governed run is refused both by name before any provider call.
+func TestAGovernedRunIsRefusedReadSourceAndGeneratePage(t *testing.T) {
+	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
+	server, public, _ := governedProviders(t, true)
+	ctx := asCaller(governedToken)
+	for _, tool := range []string{"read_source", "generate_page"} {
+		_, err := server.CallProviderToolAs(ctx, internaltoolgrpc.ProviderToolCall{
+			ProjectID: 7, ToolkitID: 43, Tool: tool, Arguments: json.RawMessage(`{"path":"src/a.py"}`),
+		})
+		if status.Code(err) != codes.PermissionDenied || !strings.HasPrefix(status.Convert(err).Message(), internaltoolgrpc.GovernedRefusalCode) {
+			t.Fatalf("%s on a governed run: %v, want the named refusal", tool, err)
+		}
+	}
+	// The governed handler reads the toolkit's row and type to know the
+	// tool is off the list; the public handler is never used.
+	if public.served() != 0 {
+		t.Fatalf("a refused call reached the public handler %d times", public.served())
+	}
+	for _, tools := range internaltoolgrpc.GovernedProviderTools() {
+		if slices.Contains(tools, "read_source") || slices.Contains(tools, "generate_page") {
+			t.Fatalf("the governed allowlist holds a #3994 tool: %v", tools)
+		}
+	}
+}
+
 // Without a governed handler composed, a governed run's calls are refused by
 // name rather than tried on the public handler (which refuses the token).
 func TestAGovernedRunWithoutTheGovernedHandlerIsRefused(t *testing.T) {

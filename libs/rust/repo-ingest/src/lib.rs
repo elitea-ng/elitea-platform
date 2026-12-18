@@ -25,6 +25,7 @@ pub mod identity;
 pub mod limits;
 pub mod names;
 pub mod providers;
+pub mod read;
 pub use elitea_engine_core::secret;
 pub mod discover;
 pub mod source;

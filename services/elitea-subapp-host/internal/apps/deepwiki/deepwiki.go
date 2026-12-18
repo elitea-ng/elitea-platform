@@ -19,6 +19,10 @@
 //	                          (issue #4015)
 //	search_symbols            the code symbol search, for the web palette
 //	                          (issue #3994 L4)
+//	read_source               one file at the wiki's commit, on Wikis and
+//	                          wikis_query (issue #3994 L1)
+//	generate_page             one page of the newest version written
+//	                          again, on Wikis (issue #3994 L7)
 //
 // It is generated, not hand-edited: conformance/provider/tools/
 // build_descriptor_v1.py derives it from legacy-v0 and writes both this
@@ -72,7 +76,9 @@ var Toolkits = spi.Toolkits{
 		{
 			Name:    "main",
 			Aliases: []string{"WikiBuilderToolkit", "deepwiki", "Deepwiki", "wiki", "DeepWikiToolkit", "DeepWiki", "Wiki", "wikis", "Wikis"},
-			Tools:   []string{"generate_wiki", "ask", "deep_research"},
+			// read_source (#3994 L1) feeds the reader's code peek;
+			// generate_page (#3994 L7) writes one page again.
+			Tools: []string{"generate_wiki", "ask", "deep_research", "read_source", "generate_page"},
 		},
 		{
 			Name:    "query",
@@ -80,8 +86,9 @@ var Toolkits = spi.Toolkits{
 			// search_wiki and read_wiki_page (issue #3991) read the wiki's
 			// section index directly, without a model; search_code (issue
 			// #4015) searches its indexed code the same way, and
-			// search_symbols (issue #3994 L4) its symbol index.
-			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page", "search_code", "search_symbols"},
+			// search_symbols (issue #3994 L4) its symbol index. read_source
+			// (#3994 L1) reads a cited file at the wiki's commit.
+			Tools:                     []string{"ask", "deep_research", "search_wiki", "read_wiki_page", "search_code", "search_symbols", "read_source"},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "deepwiki_query",
 		},

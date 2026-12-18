@@ -63,4 +63,12 @@ describe('a symbol', () => {
     openSymbol(HIT, { ...OPEN, commit_hash: null });
     expect(open).not.toHaveBeenCalled();
   });
+
+  it('opens a symbol in the code peek when the reader offers it (issue 3994 L4)', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const peek = vi.fn();
+    openSymbol(HIT, OPEN, peek);
+    expect(peek).toHaveBeenCalledWith({ kind: 'file', source: 'code', path: 'internal/api/router.go', startLine: 12, endLine: 40 });
+    expect(open).not.toHaveBeenCalled();
+  });
 });

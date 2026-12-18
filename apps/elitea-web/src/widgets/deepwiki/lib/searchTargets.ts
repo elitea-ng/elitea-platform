@@ -17,6 +17,8 @@
 import { chatPinsFor, sourceLinks, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
 import type { WikiSymbolHit } from '@/features/wiki-search';
 
+import type { ReaderActions } from '../model/readerActions';
+
 /** The toolkit's own model under the platform's key, else the legacy prefixed one. */
 function settingOf(settings: ToolkitSettings, key: string): unknown {
   return settings[key] ?? settings[`toolkit_configuration_${key}`];
@@ -61,8 +63,22 @@ export function symbolLink(hit: WikiSymbolHit, open: WikiManifest | undefined): 
   });
 }
 
-/** Opens a symbol the palette found: its code on the code host, in a new tab. */
-export function openSymbol(hit: WikiSymbolHit, open: WikiManifest | undefined): void {
+/**
+ * Opens a symbol the palette found: in the code peek, at the wiki's commit,
+ * when the reader offers it (the owner's L4 decision, issue 3994), else its
+ * code on the code host, in a new tab.
+ */
+export function openSymbol(hit: WikiSymbolHit, open: WikiManifest | undefined, peek?: ReaderActions['peek']): void {
+  if (peek !== undefined && hit.path !== '') {
+    peek({
+      kind: 'file',
+      source: 'code',
+      path: hit.path,
+      ...(hit.startLine === undefined ? {} : { startLine: hit.startLine }),
+      ...(hit.endLine === undefined ? {} : { endLine: hit.endLine }),
+    });
+    return;
+  }
   const href = symbolLink(hit, open);
   if (href !== null) window.open(href, '_blank', 'noopener,noreferrer');
 }

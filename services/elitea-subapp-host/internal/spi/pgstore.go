@@ -1094,3 +1094,39 @@ func (s *PostgresStore) Count(ctx context.Context) (int, error) {
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM `+s.invocations).Scan(&n)
 	return n, err
 }
+
+// keyLockSeed seeds hashtextextended('key:' || schema || ':' || key, seed),
+// the key of LockKey's session advisory lock.
+const keyLockSeed = 0x53_41_46_33 // "SAF3"
+
+// LockKey holds key for the fleet (KeyLocker): a session advisory lock on a
+// connection taken from the pool and held until unlock, which releases the
+// lock and returns the connection. A context that ends while waiting gives
+// up the wait.
+func (s *PostgresStore) LockKey(ctx context.Context, key string) (func(), error) {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	name := "key:" + s.schema + ":" + key
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended($1, $2))`, name, keyLockSeed); err != nil {
+		// A connection whose wait was cancelled may still hold the lock
+		// once the server answers: it is closed rather than reused.
+		_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		conn.Release()
+		return nil, err
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, $2))`, name, keyLockSeed); err != nil {
+				_ = conn.Conn().Close(unlockCtx)
+			}
+			conn.Release()
+		})
+	}, nil
+}
+
+var _ KeyLocker = (*PostgresStore)(nil)

@@ -24,6 +24,7 @@ import { t } from '@/shared/i18n';
 import type { ReaderJump } from '../lib/readerJump';
 import { READER_ATTRIBUTE } from '../lib/readerJump';
 import { openSymbol, remoteSearchSource } from '../lib/searchTargets';
+import type { PeekBridge } from './readerActions';
 
 /** What the workspace needs to know to search and to jump. */
 export interface SearchWorkspace {
@@ -127,7 +128,11 @@ function searchPages(tree: WikiTree): SearchPage[] {
 }
 
 /** `onAsk` is undefined where the wiki has no chat: the palette then offers no Ask. */
-export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraft) => void) | undefined) {
+export function useWorkspaceSearch(
+  ws: SearchWorkspace,
+  onAsk: ((draft: ChatDraft) => void) | undefined,
+  peek?: PeekBridge,
+) {
   const [open, setOpen] = useState(false);
   const [scoped, setScoped] = useState(false);
   const [jump, setJump] = useState<Jump | null>(null);
@@ -177,7 +182,7 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraf
       source,
       remote,
       onOpenSymbol: (hit: WikiSymbolHit) => {
-        openSymbol(hit, ws.manifest);
+        openSymbol(hit, ws.manifest, peek?.current);
       },
       // The title the tree shows (the README is "Overview").
       scopeTitle: scopePage === null ? null : (pages.find((page) => page.id === scopePage.id)?.title ?? scopePage.title),

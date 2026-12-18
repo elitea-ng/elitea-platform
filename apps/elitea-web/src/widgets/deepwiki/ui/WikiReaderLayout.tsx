@@ -60,6 +60,8 @@ export interface WikiReaderLayoutProps {
   readonly renderDiagram: (code: string, position: number) => React.ReactNode;
   /** The page, for the chat's page and section scopes (issue 3990). */
   readonly askPage?: { readonly pageKey: string; readonly page: string } | undefined;
+  /** The engine's suggested questions for the page (issue 3994 L5). */
+  readonly questions?: readonly string[] | undefined;
 }
 
 type AskPage = NonNullable<WikiReaderLayoutProps['askPage']>;
@@ -96,6 +98,7 @@ export function WikiReaderLayout({
   onSelectSlug,
   renderDiagram,
   askPage,
+  questions,
 }: WikiReaderLayoutProps): React.JSX.Element {
   const asker = useWikiAsk();
   const { onAskPage, onAskSection } = useAskEntries(asker, askPage, doc);
@@ -138,7 +141,7 @@ export function WikiReaderLayout({
       {article}
       <Box sx={railSx}>
         <WikiTocRail entries={entries} active={active} onSelect={select}>
-          {onAskPage === undefined ? null : <WikiAskAboutPage entries={entries} onAsk={onAskPage} />}
+          {onAskPage === undefined ? null : <WikiAskAboutPage entries={entries} questions={questions} onAsk={onAskPage} />}
         </WikiTocRail>
       </Box>
     </Box>

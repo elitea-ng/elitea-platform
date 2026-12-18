@@ -387,6 +387,9 @@ type Manager struct {
 	// that admission turned away, which an autoscaler adds to the running
 	// load (MetricSlotRefusals).
 	refusals [3]atomic.Int64
+	// local serialises LockKey within this process for a store that
+	// cannot lock for the fleet.
+	local localLocks
 }
 
 // SetSlots sets how many slot-holding invocations this process runs at once

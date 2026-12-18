@@ -14,6 +14,9 @@
  *   reducer said running": a resumed run's first poll can carry no events.
  * - Regenerating an existing wiki is confirmed first; while the listing has
  *   not said whether one exists, Generate waits.
+ * - ONE PAGE WRITTEN AGAIN (issue 3994 L7) is a run of `generate_page`,
+ *   shown in the same card (`kind: 'page'`) and resumed the same way, from
+ *   its own storage key.
  */
 import { useCallback, useMemo, useState } from 'react';
 
@@ -31,11 +34,13 @@ import {
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
-import { createGenerationStorage } from '../lib/generationStorage';
+import { createGenerationStorage, createPageRegenerationStorage } from '../lib/generationStorage';
 import { generationDefaults, generationParameters, runPages } from '../lib/generationParameters';
 
 const WIKI_TOOLKIT_NAME = 'wikis';
 const TOOL = 'generate_wiki';
+const PAGE_TOOL = 'generate_page';
+type RunTool = typeof TOOL | typeof PAGE_TOOL;
 /** The legacy cadence for the slots poll. */
 const SLOTS_REFETCH_MS = 5000;
 
@@ -70,16 +75,20 @@ function messageOf(cause: unknown): string {
 /** The invocation in flight and when it started; seeded from storage so a reload resumes it. */
 function useInvocation(projectId: string, toolkitId: string | undefined) {
   const storage = useMemo(() => createGenerationStorage(projectId, toolkitId ?? 'none'), [projectId, toolkitId]);
-  const [run, setRun] = useState(() => {
-    const stored = toolkitId === undefined ? null : storage.load();
-    return stored === null ? null : { id: stored.invocationId, startedAt: stored.startedAt };
+  const pageStorage = useMemo(() => createPageRegenerationStorage(projectId, toolkitId ?? 'none'), [projectId, toolkitId]);
+  const [run, setRun] = useState<{ id: string; startedAt: number; tool: RunTool } | null>(() => {
+    if (toolkitId === undefined) return null;
+    const page = pageStorage.load();
+    if (page !== null) return { id: page.invocationId, startedAt: page.startedAt, tool: PAGE_TOOL };
+    const stored = storage.load();
+    return stored === null ? null : { id: stored.invocationId, startedAt: stored.startedAt, tool: TOOL };
   });
-  return { storage, run, setRun };
+  return { storage, pageStorage, run, setRun };
 }
 
 function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof useInvocation>) {
   const { projectId, settings } = input;
-  const { storage, run, setRun } = invocation;
+  const { storage, pageStorage, run, setRun } = invocation;
   // The run's choice, else what the settings form saved (issue 3994 L8), else
   // the defaults: a saved planner is the one the popover starts on.
   const defaults = generationDefaults(settings);
@@ -110,11 +119,36 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
       );
       const startedAt = Date.now();
       storage.save({ invocationId: id, startedAt });
-      setRun({ id, startedAt });
+      setRun({ id, startedAt, tool: TOOL });
     } catch (cause) {
       setStartError(messageOf(cause));
     }
   }, [excludeTests, planner, projectId, settings, storage, setRun]);
+
+  // One page of the newest version written again (issue 3994 L7).
+  const regeneratePage = useCallback(
+    async (pageKey: string, wikiVersionId: string) => {
+      setStartError(null);
+      const parameters = settings === undefined ? null : generationParameters(settings);
+      if (parameters === null) return;
+      try {
+        const response = await invokeDeepWikiTool(Number(projectId), WIKI_TOOLKIT_NAME, PAGE_TOOL, {
+          configuration: { parameters },
+          parameters: { page_key: pageKey, wiki_version_id: wikiVersionId },
+        });
+        const id = invocationIdFrom(
+          unwrapBody(response),
+          t('deepwiki.generate.noInvocation', 'The provider accepted the request but returned no invocation to follow.'),
+        );
+        const startedAt = Date.now();
+        pageStorage.save({ invocationId: id, startedAt });
+        setRun({ id, startedAt, tool: PAGE_TOOL });
+      } catch (cause) {
+        setStartError(messageOf(cause));
+      }
+    },
+    [projectId, settings, pageStorage, setRun],
+  );
 
   // Stopping is a DELETE on the invocation, the facade's cancel; the poll
   // that follows reports Stopped, which the reducer reads as an error status.
@@ -122,7 +156,7 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
     if (run === null) return;
     setStopping(true);
     try {
-      await cancelDeepWikiInvocation(Number(projectId), WIKI_TOOLKIT_NAME, TOOL, run.id);
+      await cancelDeepWikiInvocation(Number(projectId), WIKI_TOOLKIT_NAME, run.tool, run.id);
       setStoppedId(run.id);
     } catch (cause) {
       setStartError(messageOf(cause));
@@ -131,7 +165,19 @@ function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof
     }
   }, [run, projectId]);
 
-  return { planner, setPlanner, excludeTests, setExcludeTests, startError, setStartError, stopping, stoppedId, start, stop };
+  return {
+    planner,
+    setPlanner,
+    excludeTests,
+    setExcludeTests,
+    startError,
+    setStartError,
+    stopping,
+    stoppedId,
+    start,
+    stop,
+    regeneratePage,
+  };
 }
 
 /**
@@ -154,7 +200,7 @@ export function useGenerationRun(input: GenerationRunInput) {
   const { projectId, toolkitId, settings, hasWiki } = input;
   const queryClient = useQueryClient();
   const invocation = useInvocation(projectId, toolkitId);
-  const { storage, run, setRun } = invocation;
+  const { storage, pageStorage, run, setRun } = invocation;
   const controls = useRunControls(input, invocation);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const available = toolkitId !== undefined && settings !== undefined;
@@ -168,12 +214,14 @@ export function useGenerationRun(input: GenerationRunInput) {
     (state: GenerationState) => {
       // Forget the run: a reload after this must not poll a finished invocation.
       storage.clear();
+      pageStorage.clear();
       if (state.status.status === 'completed') void queryClient.invalidateQueries({ queryKey: ['deepwiki'] });
     },
-    [queryClient, storage],
+    [queryClient, storage, pageStorage],
   );
   const generation = useWikiGeneration(run?.id ?? null, {
-    poll: async (id) => unwrapBody(await getDeepWikiInvocation(Number(projectId), WIKI_TOOLKIT_NAME, TOOL, id)) as never,
+    poll: async (id) =>
+      unwrapBody(await getDeepWikiInvocation(Number(projectId), WIKI_TOOLKIT_NAME, run?.tool ?? TOOL, id)) as never,
     onSettled,
   });
   const status = generation.status.status;
@@ -184,6 +232,8 @@ export function useGenerationRun(input: GenerationRunInput) {
 
   return {
     available,
+    /** A whole wiki, or one page of it written again (issue 3994 L7). */
+    kind: run?.tool === PAGE_TOOL ? ('page' as const) : ('wiki' as const),
     slots,
     canStart: slots?.canStart !== false,
     /** Undefined while the listing has not said whether a wiki exists: Generate waits. */

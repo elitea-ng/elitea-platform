@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 pub use elitea_engine_core::stream::{Context, Line, StopSignal};
 
 /// The tools the sidecar serves. The Go host serves everything else itself.
-pub const ENGINE_TOOLS: [&str; 11] = [
+pub const ENGINE_TOOLS: [&str; 13] = [
     "generate_wiki",
     "ask",
     "deep_research",
@@ -43,6 +43,10 @@ pub const ENGINE_TOOLS: [&str; 11] = [
     // The section index sync of a page edit and of a wiki generated before
     // the index (issue #4013); the host calls it before a question.
     "sync_wiki_sections",
+    // One file at the wiki's commit (#3994 L1), and one page written
+    // again (#3994 L7).
+    crate::read_source::READ_SOURCE,
+    crate::generate::page::GENERATE_PAGE,
 ];
 
 /// Reader-selected wiki pages (`context_paths`) and their pinned version.

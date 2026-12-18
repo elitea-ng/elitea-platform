@@ -81,6 +81,10 @@ const ALLOCATION_FAILED: &str = "memory allocation of ";
 /// The subcommand the child runs.
 pub const WORKER_SUBCOMMAND: &str = "worker";
 
+/// The tools the worker child runs: a whole wiki, and one page of it
+/// regenerated (#3994 L7). Both clone, parse and call the model.
+pub const WORKER_TOOLS: [&str; 2] = ["generate_wiki", crate::generate::page::GENERATE_PAGE];
+
 /// How the child is started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerCommand {
@@ -447,7 +451,14 @@ impl NativeRunner {
             )
             .await;
         }
-        if tool != "generate_wiki" {
+        if tool == crate::read_source::READ_SOURCE {
+            // In this process: one shallow fetch of one commit, no model.
+            let arguments = prepare_arguments(tool, arguments)?;
+            context.checkpoint()?;
+            return crate::read_source::run(&arguments, &self.settings, &self.query_pool, context)
+                .await;
+        }
+        if !WORKER_TOOLS.contains(&tool) {
             return Err(EngineError::new(
                 ErrorType::Key,
                 format!("Unknown tool: {tool}"),
@@ -484,7 +495,7 @@ impl NativeRunner {
                 .cloned(),
         };
         let outcome = self
-            .supervise(&directory, arguments, context, &mut guard)
+            .supervise(&directory, tool, arguments, context, &mut guard)
             .await;
         guard.finish().await;
         outcome
@@ -539,6 +550,7 @@ impl NativeRunner {
     async fn supervise(
         &self,
         directory: &Path,
+        tool: &str,
         arguments: Map<String, Value>,
         context: &Context,
         guard: &mut JobGuard,
@@ -554,6 +566,7 @@ impl NativeRunner {
             pid.map_or_else(|| "?".to_owned(), |p| p.to_string())
         ));
         let request = json!({
+            "tool": tool,
             "arguments": Value::Object(arguments),
             "scratch": directory,
             "boot_id": process_boot_id(),

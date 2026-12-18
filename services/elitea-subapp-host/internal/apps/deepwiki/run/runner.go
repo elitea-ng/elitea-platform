@@ -79,6 +79,22 @@ const (
 	labelWiki    = "wiki"
 )
 
+// writesWiki reports a tool that writes into a wiki: a generation, and one
+// page of it written again (#3994 L7). A deletion stops both.
+func writesWiki(tool string) bool { return tool == generateTool || tool == GeneratePageTool }
+
+// LockKey holds key for the fleet through the invocation registry, or for
+// this process when the runner has none (a runner built outside a server).
+func (r *Runner) LockKey(ctx context.Context, key string) (func(), error) {
+	if r.manager != nil {
+		return r.manager.LockKey(ctx, key)
+	}
+	return processLocks.LockKey(ctx, key)
+}
+
+// processLocks serialises LockKey for a runner with no registry.
+var processLocks = spi.NewLocalLocker()
+
 // AttachManager hands the runner the host's invocation registry (spi.Server
 // does it once), which is how a deletion finds and stops running generations.
 func (r *Runner) AttachManager(manager *spi.Manager) { r.manager = manager }
@@ -123,10 +139,15 @@ func (r *Runner) StopGenerations(ctx context.Context, wikiID string) error {
 	if wait <= 0 {
 		wait = DefaultStopWait
 	}
-	remaining := r.manager.StopMatching(ctx, spi.StopFence{
-		Tool:   generateTool,
-		Labels: map[string]string{labelProject: project, labelWiki: wikiID},
-	}, wait)
+	// A whole generation and a page regeneration (#3994 L7) both write into
+	// the wiki: a deletion stops either.
+	remaining := 0
+	for _, tool := range []string{generateTool, GeneratePageTool} {
+		remaining += r.manager.StopMatching(ctx, spi.StopFence{
+			Tool:   tool,
+			Labels: map[string]string{labelProject: project, labelWiki: wikiID},
+		}, wait)
+	}
 	if remaining > 0 {
 		r.logger().Warn("generations are still running after the wait; the deletion is refused",
 			"project_id", project, "wiki_id", wikiID, "running", remaining, "waited", wait.String())
@@ -219,13 +240,15 @@ var _ spi.Labeler = (*Runner)(nil)
 var _ spi.SlotHolder = (*Runner)(nil)
 
 // HoldsSlot names the calls that take one of the generation slots: a wiki
-// generation (generate_wiki of a family other than query), the same test
+// generation (generate_wiki of a family other than query) and one page of a
+// wiki written again (generate_page, #3994 L7: it clones, parses and calls
+// the model as a generation does), the same test
 // Labels applies. A question, a page read or a deletion takes none. The
 // host admits a generation only while the fleet has a free slot, and the
 // slots report counts the generations, so the UI's can_start and the
 // admission agree.
 func (r *Runner) HoldsSlot(call spi.Invoke) bool {
-	return call.Tool == generateTool && call.Family.Name != "query"
+	return (call.Tool == generateTool || call.Tool == GeneratePageTool) && call.Family.Name != "query"
 }
 
 // Labels names the project and wiki a generation publishes into, for the
@@ -235,7 +258,7 @@ func (r *Runner) HoldsSlot(call spi.Invoke) bool {
 // the values are the same); a generation whose project cannot be resolved
 // here carries none and is refused by Invoke anyway.
 func (r *Runner) Labels(call spi.Invoke) map[string]string {
-	if call.Tool != generateTool || call.Family.Name == "query" {
+	if !writesWiki(call.Tool) || call.Family.Name == "query" {
 		return nil
 	}
 	params := MergeParameters(call.Request)
@@ -287,7 +310,7 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 	// — is stamped with the same project, and none can name another.
 	project, projectErr := TrustedProject(call.Identity, r.VerifiedIdentity, params)
 	ctx = withProject(ctx, projectResolution{id: project, err: projectErr})
-	if call.Tool == generateTool && project != "" {
+	if writesWiki(call.Tool) && project != "" {
 		// Found by a deletion of this project or wiki, which stops it
 		// before it deletes anything (StopGenerations).
 		tc.SetLabel(labelProject, project)

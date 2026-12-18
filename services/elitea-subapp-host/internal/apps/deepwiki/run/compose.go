@@ -157,6 +157,13 @@ func ComposeResultObjects(tool string, result map[string]any) []Object {
 	case "list_wikis", "resolve_and_ask", "resolve_and_deep_research", "delete_wiki", SearchWikiTool, ReadWikiPageTool, SearchCodeTool, SearchSymbolsTool:
 		return []Object{Response(stringOr(result, "object_type", "message"), str(result["data"]))}
 	}
+	if tool == ReadSourceTool {
+		// The text a model reads (a `message`, what an agent's answer
+		// reading keeps), then the lines as data for the reader's code
+		// peek (#3994 L1).
+		source, _ := json.Marshal(result["source"])
+		return []Object{Message(str(result["data"])), Response("source_file", string(source))}
+	}
 	switch tool {
 	case "ask":
 		objects = append(objects, Message(stringOr(result, "answer", "Question answered successfully")))

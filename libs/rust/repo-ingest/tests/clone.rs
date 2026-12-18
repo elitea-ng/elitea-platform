@@ -428,6 +428,62 @@ async fn a_shallow_clone_of_the_branch_head_with_its_identity() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// #3994: a file is read at the commit a wiki names, not at the branch head
+/// it has since moved past. Only that commit is fetched, checked out
+/// detached; a commit the remote does not hold is not found.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pinned_commit_is_checked_out_instead_of_the_branch_head() {
+    let root = scratch("pinned");
+    let (served, main, _dev) = served_repository(&root);
+    // The first commit of main, behind its head: src/app.py returned 1 there.
+    let first = git(&served.join("o/r.git"), &["rev-parse", "main~1"]);
+    assert_ne!(first, main);
+    git(
+        &served.join("o/r.git"),
+        &["config", "uploadpack.allowAnySHA1InWant", "true"],
+    );
+    let http = serve(&served, None, Duration::ZERO).await;
+    let job = root.join("job");
+
+    let pinned = admitted(http.port, "o/r", "main", None)
+        .at_commit(&first.to_uppercase())
+        .unwrap();
+    assert_eq!(pinned.target().revision(), Some(first.as_str()));
+    let cloned = ingest_admitted(pinned, limits(), &job, Arc::new(AtomicBool::new(false)))
+        .await
+        .unwrap();
+    assert_eq!(cloned.identity.commit(), first);
+    assert_eq!(cloned.identity.branch(), "main");
+    assert_eq!(
+        std::fs::read_to_string(cloned.path.join("src/app.py")).unwrap(),
+        "def hello():\n    return 1\n"
+    );
+    assert_eq!(git(&cloned.path, &["rev-list", "--count", "HEAD"]), "1");
+
+    // A short or non-hex id is refused before anything is fetched.
+    for refused in ["abc123", &first[..39], "z".repeat(40).as_str()] {
+        assert!(
+            admitted(http.port, "o/r", "main", None)
+                .at_commit(refused)
+                .is_err(),
+            "{refused}"
+        );
+    }
+    // A commit the remote does not hold fails the clone.
+    let missing = admitted(http.port, "o/r", "main", None)
+        .at_commit(&"0".repeat(40))
+        .unwrap();
+    let failed = ingest_admitted(
+        missing,
+        limits(),
+        &root.join("job-missing"),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await;
+    assert!(failed.is_err());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_credential_is_a_header_and_never_reaches_the_disk() {
     let root = scratch("credential");

@@ -17,6 +17,8 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 function run(over: Partial<GenerationRun>): GenerationRun {
   return {
     available: true,
+    kind: 'wiki',
+    regeneratePage: vi.fn(),
     slots: { free: 2, total: 5, canStart: true },
     canStart: true,
     hasWiki: true,
@@ -72,6 +74,16 @@ describe('WikiGenerationCard', () => {
   it('counts failed pages', () => {
     show(run({ counts: { done: 10, total: 24, failed: 2 } }));
     expect(screen.getByTestId('wiki-generation-counts')).toHaveTextContent('10 of 24 pages (2 failed)');
+  });
+
+  it('names a page regeneration (issue 3994 L7) and offers no whole-wiki Retry when it fails', () => {
+    show(run({ kind: 'page', counts: { done: 0, total: 1, failed: 0 } }));
+    expect(screen.getByTestId('wiki-generation-headline')).toHaveTextContent('Regenerating page · 1:01');
+    show(run({ kind: 'page', running: false, status: 'error', message: 'the model timed out' }));
+    expect(screen.getByText('Page regeneration failed')).toBeInTheDocument();
+    expect(screen.queryByTestId('wiki-generation-retry')).toBeNull();
+    show(run({ kind: 'page', running: false, status: 'completed' }));
+    expect(screen.getByText('Page regenerated')).toBeInTheDocument();
   });
 
   it('renders nothing when no run is shown', () => {

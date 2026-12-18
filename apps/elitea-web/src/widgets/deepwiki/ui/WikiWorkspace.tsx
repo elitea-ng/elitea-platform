@@ -48,6 +48,7 @@ import { WikiAskContext, type WikiAskContextValue } from '../model/askContext';
 import { WHOLE_WIKI, type WikiChatScope } from '../model/chatScope';
 import { attachablePages, chatTargetFor } from '../model/chatTarget';
 import { useGenerationRun, type GenerationRun } from '../model/useGenerationRun';
+import { usePeekBridge } from '../model/readerActions';
 import { useWikiChatDock } from '../model/useWikiChatDock';
 import { useWikiWorkspace, type WikiLinkChange } from '../model/useWikiWorkspace';
 import { searchWorkspaceOf, useWorkspaceSearch, type ChatDraft } from '../model/useWorkspaceSearch';
@@ -55,6 +56,7 @@ import { DeleteWikiDialog } from './DeleteWikiDialog';
 import type { ReaderJump } from '../lib/readerJump';
 import { GenerationConfirm, WikiGenerateButton } from './WikiGenerateButton';
 import { WikiGenerationCard } from './WikiGenerationCard';
+import { WikiReaderActions } from './WikiReaderActions';
 import { WikiReaderFrame } from './WikiReaderFrame';
 import { WikiHero, WikiRestricted } from './WikiReaderStates';
 import type { SettingsModelPicker } from './WikiSettingsForm';
@@ -287,7 +289,8 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const run = useGenerationRun({ projectId, toolkitId, settings, hasWiki: hasWikiOf(ws) });
   const chatTarget = chatTargetFor(projectId, toolkitId, settings, ws.open);
   const chat = useWorkspaceChat(ui.setOverlay, ui.overlay === 'chat' && !narrow, chatTarget !== null, ws);
-  const search = useWorkspaceSearch(searchWorkspaceOf(projectId, toolkitId, settings, ws), chat.fromSearch);
+  const peekBridge = usePeekBridge();
+  const search = useWorkspaceSearch(searchWorkspaceOf(projectId, toolkitId, settings, ws), chat.fromSearch, peekBridge);
   const close = () => {
     ui.setOverlay(null);
   };
@@ -323,25 +326,27 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         onSelectVersion={ws.selectVersion}
         actions={{ ...actions, compact, generate: <HeaderGenerate run={run} compact={compact} /> }}
       />
-      <Box sx={chat.bodyStyle}>
-        {narrow || ws.open === undefined ? null : <TreeRail footer={card}>{tree}</TreeRail>}
-        <WikiAskContext.Provider value={chat.askContext}>
-        <ReaderColumn
-          projectId={projectId}
-          ws={ws}
-          fullWidth={ws.open === undefined && !narrow}
-          deleteOpen={ui.overlay === 'delete'}
-          onCloseDelete={close}
-          onOpen={openPage}
-          onEdit={(pageKey, markdown) => {
-            ui.setEditing({ pageKey, markdown });
-          }}
-          edited={ui.edited}
-          generation={{ run, source: generationSourceLabel(settings, props.identity), inline: narrow }}
-          jump={search.readerJump}
-        />
-        </WikiAskContext.Provider>
-      </Box>
+      <WikiReaderActions projectId={projectId} settings={settings} wiki={ws.open} versions={ws.versions} run={run} bridge={peekBridge}>
+        <Box sx={chat.bodyStyle}>
+          {narrow || ws.open === undefined ? null : <TreeRail footer={card}>{tree}</TreeRail>}
+          <WikiAskContext.Provider value={chat.askContext}>
+          <ReaderColumn
+            projectId={projectId}
+            ws={ws}
+            fullWidth={ws.open === undefined && !narrow}
+            deleteOpen={ui.overlay === 'delete'}
+            onCloseDelete={close}
+            onOpen={openPage}
+            onEdit={(pageKey, markdown) => {
+              ui.setEditing({ pageKey, markdown });
+            }}
+            edited={ui.edited}
+            generation={{ run, source: generationSourceLabel(settings, props.identity), inline: narrow }}
+            jump={search.readerJump}
+          />
+          </WikiAskContext.Provider>
+        </Box>
+      </WikiReaderActions>
       {narrow ? (
         <TreeDrawer open={ui.overlay === 'tree'} onClose={close}>
           {tree}
@@ -379,13 +384,12 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   );
 }
 
-
-/** Unknown (`undefined`) until the listing loads: Generate then waits, see `useGenerationRun`. */
 /** Over a wiki only: with no wiki the hero holds the one Generate. */
 function HeaderGenerate({ run, compact }: { readonly run: GenerationRun; readonly compact: boolean }) {
   return run.hasWiki === true ? <WikiGenerateButton run={run} compact={compact} /> : null;
 }
 
+/** Unknown (`undefined`) until the listing loads: Generate then waits, see `useGenerationRun`. */
 function hasWikiOf(ws: Workspace): boolean | undefined {
   return ws.data === undefined ? undefined : ws.open !== undefined;
 }

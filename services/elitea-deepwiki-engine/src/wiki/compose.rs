@@ -115,7 +115,16 @@ pub fn rebase_artifact_name(name: &str, wiki_id: &str, subfolder: &str) -> Strin
 pub const MANIFEST_SCHEMA_VERSION: u64 = 3;
 
 /// The keys version 3 adds after every version-2 key, in order.
-pub const MANIFEST_V3_KEYS: [&str; 2] = ["sections", "failed_pages"];
+/// `plan_key` (#3994 L7) names this version's planner structure, what
+/// regenerating one page reads; null when the run kept none.
+pub const MANIFEST_V3_KEYS: [&str; 3] = ["sections", "failed_pages", "plan_key"];
+
+/// The planner structure of a version, beside its pages (#3994 L7):
+/// `{wiki_id}/versions/{wiki_version_id}/wiki_plan.json`.
+#[must_use]
+pub fn plan_key(wiki_id: &str, wiki_version_id: &str) -> String {
+    format!("{}wiki_plan.json", version_prefix(wiki_id, wiki_version_id))
+}
 
 /// How many versions of one wiki are kept (owner decision, #3985). The
 /// host prunes older ones after it uploads a new version; the rule is
@@ -312,6 +321,12 @@ pub struct ComposeInput {
     pub index: ExportIndex,
     pub errors: Vec<String>,
     pub failed_pages: Vec<FailedPage>,
+    /// The planner structure after the split (`WikiStructureSpec`), kept
+    /// beside the version's pages so one page can be regenerated (#3994
+    /// L7); none keeps no plan.
+    pub plan: Option<Value>,
+    /// The suggested questions of each page, by page id (#3994 L5).
+    pub questions: HashMap<String, Vec<String>>,
     /// The wrapper's `result` message.
     pub message: String,
     pub execution_time: f64,
@@ -411,6 +426,7 @@ fn manifest_page(
     position: usize,
     described: Option<&IndexedPage>,
     errors: &HashMap<&str, &FailedPage>,
+    questions: &HashMap<String, Vec<String>>,
 ) -> Value {
     let mut entry = Map::new();
     entry.insert("key".into(), json!(key));
@@ -431,6 +447,17 @@ fn manifest_page(
             entry.insert("status".into(), json!("ok"));
         }
         entry.insert("key_files".into(), json!(page.key_files));
+        // #3994: what one page's regeneration names (L7), and the questions
+        // the wiki chat offers for it (L5). Both after the version-3 keys,
+        // so a reader of the earlier entry shape is unchanged.
+        if !page.page_id.is_empty() {
+            entry.insert("page_id".into(), json!(page.page_id));
+            if let Some(asked) = questions.get(&page.page_id).filter(|q| !q.is_empty())
+                && !page.failed
+            {
+                entry.insert("suggested_questions".into(), json!(asked));
+            }
+        }
     } else {
         let (folder, file) = key.rsplit_once('/').unwrap_or(("", key));
         let section = folder
@@ -526,7 +553,15 @@ pub fn compose(input: ComposeInput, clock: &VersionClock) -> Composed {
     let page_entries: Vec<Value> = pages
         .iter()
         .enumerate()
-        .map(|(position, key)| manifest_page(key, position, described.get(key).copied(), &errors))
+        .map(|(position, key)| {
+            manifest_page(
+                key,
+                position,
+                described.get(key).copied(),
+                &errors,
+                &input.questions,
+            )
+        })
         .collect();
     let failed_entries: Vec<Value> = input
         .failed_pages
@@ -593,6 +628,17 @@ pub fn compose(input: ComposeInput, clock: &VersionClock) -> Composed {
     );
     manifest.insert("sections".into(), Value::Array(sections));
     manifest.insert("failed_pages".into(), Value::Array(failed_entries));
+    let plan = input.plan.map(|plan| Artifact {
+        name: plan_key(&wiki_id, &wiki_version_id),
+        object_type: None,
+        mime: "application/json".to_owned(),
+        data: pyjson::dumps_with(&plan, Some(2), false),
+    });
+    manifest.insert(
+        "plan_key".into(),
+        plan.as_ref().map_or(Value::Null, |p| json!(p.name)),
+    );
+    artifacts.extend(plan);
     artifacts.push(Artifact {
         name: format!("{wiki_id}/wiki_manifest_{wiki_version_id}.json"),
         object_type: Some("wiki_manifest".to_owned()),
@@ -699,7 +745,13 @@ mod tests {
     /// A page the export did not describe is listed from its key.
     #[test]
     fn an_undescribed_page_is_listed_from_its_key() {
-        let entry = manifest_page("w/versions/V/wiki_pages/s/a-b.md", 3, None, &HashMap::new());
+        let entry = manifest_page(
+            "w/versions/V/wiki_pages/s/a-b.md",
+            3,
+            None,
+            &HashMap::new(),
+            &HashMap::new(),
+        );
         assert_eq!(
             entry,
             json!({"key": "w/versions/V/wiki_pages/s/a-b.md", "kind": "page", "title": "a-b",
@@ -709,6 +761,7 @@ mod tests {
             "w/versions/V/wiki_pages/README.md",
             0,
             None,
+            &HashMap::new(),
             &HashMap::new(),
         );
         assert_eq!(readme["kind"], "index");

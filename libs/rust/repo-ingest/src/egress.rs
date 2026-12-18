@@ -172,6 +172,17 @@ impl AdmittedTarget {
     pub fn names(&self) -> &'static SettingNames {
         self.1
     }
+
+    /// The same admitted target, pinned to `commit`
+    /// ([`CloneTarget::at_commit`]). The host was admitted already; pinning
+    /// changes what is fetched, not where from.
+    ///
+    /// # Errors
+    ///
+    /// A `ValueError` for a commit that is not a full object id.
+    pub fn at_commit(self, commit: &str) -> Result<Self, EngineError> {
+        Ok(Self(self.0.at_commit(commit)?, self.1))
+    }
 }
 
 #[cfg(test)]
