@@ -231,6 +231,16 @@ pub fn has_type(sdk_type: &str) -> bool {
     snapshot().contains_key(sdk_type)
 }
 
+/// The SDK's argument schema of one tool (the pinned snapshot with the
+/// post-pin tools and overrides merged in), if the SDK type declares it.
+pub fn sdk_tool_schema(sdk_type: &str, tool: &str) -> Option<Map<String, Value>> {
+    snapshot()
+        .get(sdk_type)
+        .and_then(|tools| tools.get(tool))
+        .and_then(Value::as_object)
+        .cloned()
+}
+
 /// Every tool name the SDK type declares, for a family test that selects
 /// tools by name: select them all and let the family keep what it serves.
 pub fn sdk_tool_names(sdk_type: &str) -> Vec<String> {

@@ -162,7 +162,7 @@ impl WriteKind {
                 "Add a comment to an issue or pull request. issue_number is the number as a string, for example `42`. Returns the comment URL. This is a remote write."
             }
             Self::CreatePullRequest => {
-                "Create a pull request from head into base (default the toolkit's base branch) with title and body. Returns the PR number and URL. This is a remote write."
+                "Create a pull request from head into base (default the toolkit's base branch) with title and body; draft=true opens it as a draft (when the toolkit's always-draft setting is on, every pull request is a draft whatever draft says). Returns the PR number and URL. This is a remote write."
             }
             Self::CreateFile => {
                 "Create a new file on branch from file_contents, or copy a platform artifact with filepath (/{bucket}/{filename}); give exactly one of the two. An existing file is never replaced (use update_file). The base branch is protected. This is a remote write."
@@ -228,7 +228,8 @@ impl WriteKind {
                     "body": {"type": "string", "maxLength": MAX_WRITE_BYTES, "description": "Body of the pull request"},
                     "head": text(1_024, "The active branch containing the changes"),
                     "base": {"type": ["string", "null"], "maxLength": 1_024, "description": "The target branch (defaults to github_base_branch)"},
-                    "repo_name": repo
+                    "repo_name": repo,
+                    "draft": {"type": ["boolean", "null"], "default": false, "description": "Open the pull request as a draft. When the toolkit's always-draft setting is on, the pull request is a draft whatever this says."}
                 },
                 "required": ["title", "body", "head"],
                 "additionalProperties": false
@@ -1442,10 +1443,16 @@ async fn create_pull_request(client: &GitHubClient, arguments: &Map<String, Valu
         Some(base) if !base.trim().is_empty() => base,
         _ => base_branch(client),
     };
+    let requested_draft = match arguments.get("draft") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(value)) => Some(*value),
+        Some(_) => return Err(argument("`draft` must be true or false")),
+    };
     branch_name("head", head)?;
     branch_name("base", base)?;
     let (owner, repo) = repository(client, arguments)?;
-    let request = json!({"title": title, "body": body, "head": head, "base": base});
+    let draft = PullRequestDraft::of(client, requested_draft);
+    let request = draft.request(title, body, head, base);
     let reply = client
         .write(
             Method::POST,
@@ -1454,9 +1461,63 @@ async fn create_pull_request(client: &GitHubClient, arguments: &Map<String, Valu
         )
         .await?;
     let (number, url) = created(&reply, "number")?;
-    text(format!(
-        "Pull request created successfully! PR #{number}, URL: {url}"
-    ))
+    text(draft.answer(number, &url))
+}
+
+/// Whether a new pull request is a draft, and why (#3870): the call asked
+/// for one, or the toolkit's always-draft setting made it one whatever the
+/// call asked for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PullRequestDraft {
+    Ready,
+    Requested,
+    /// The setting is on; `draft=false` was asked for when `overruled`.
+    Forced {
+        overruled: bool,
+    },
+}
+
+impl PullRequestDraft {
+    fn of(client: &GitHubClient, requested: Option<bool>) -> Self {
+        if client.rest.config().always_draft_pull_requests() {
+            Self::Forced {
+                overruled: requested == Some(false),
+            }
+        } else if requested == Some(true) {
+            Self::Requested
+        } else {
+            Self::Ready
+        }
+    }
+
+    /// The body of `POST /pulls`. `draft` is sent only when it is true, so
+    /// a ready pull request is the exact request it always was.
+    fn request(self, title: &str, body: &str, head: &str, base: &str) -> Value {
+        let mut request = json!({"title": title, "body": body, "head": head, "base": base});
+        if self != Self::Ready {
+            request["draft"] = Value::Bool(true);
+        }
+        request
+    }
+
+    fn answer(self, number: u64, url: &str) -> String {
+        match self {
+            Self::Ready => {
+                format!("Pull request created successfully! PR #{number}, URL: {url}")
+            }
+            Self::Requested => {
+                format!("Pull request created successfully as a draft! PR #{number}, URL: {url}")
+            }
+            Self::Forced { overruled } => format!(
+                "Pull request created successfully as a draft! PR #{number}, URL: {url}. It is a draft because this toolkit's always-draft setting is on{}; a person marks it ready for review.",
+                if overruled {
+                    " (draft=false was asked for and was not applied)"
+                } else {
+                    ""
+                }
+            ),
+        }
+    }
 }
 
 async fn create_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> Outcome {
@@ -2164,7 +2225,8 @@ pub(in crate::toolkits) async fn open_pull_request_from_branch(
     branch_name("branch", head).map_err(sentence)?;
     branch_name("base", base).map_err(sentence)?;
     let (owner, repo) = repository(client, &Map::new()).map_err(sentence)?;
-    let pull = json!({"title": title, "body": body, "head": head, "base": base});
+    // A bound toolkit's always-draft setting holds here too (#3870).
+    let pull = PullRequestDraft::of(client, None).request(title, body, head, base);
     let reply = client
         .write(
             Method::POST,
@@ -2258,8 +2320,12 @@ async fn open_pull_request_inner(
             reason,
         });
     }
-    let pull =
-        json!({"title": request.title, "body": request.body, "head": branch, "base": request.base});
+    let pull = PullRequestDraft::of(client, None).request(
+        request.title,
+        request.body,
+        &branch,
+        request.base,
+    );
     let opened = match client
         .write(
             Method::POST,

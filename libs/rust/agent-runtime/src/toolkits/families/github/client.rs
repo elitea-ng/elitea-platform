@@ -26,6 +26,7 @@ use elitea_connectors::github::client::{REQUEST_TIMEOUT, map_status};
 #[cfg(test)]
 use elitea_connectors::transport::{HeaderMap, Request, StatusCode};
 
+pub(in crate::toolkits) use super::checks::{GitHubCheckRunsQuery, GitHubPage};
 use super::code_search::{
     MAX_CODE_SEARCH_RESPONSE_BYTES, project_code_search, scope_code_search_query,
     validate_code_search_window,
@@ -325,6 +326,31 @@ pub(crate) trait GitHubApi: Send + Sync {
     async fn get_workflow_runs(
         &self,
         query: GitHubWorkflowRunsQuery,
+    ) -> Result<Value, GitHubClientError>;
+
+    async fn get_check_runs_for_ref(
+        &self,
+        query: GitHubCheckRunsQuery,
+    ) -> Result<Value, GitHubClientError>;
+
+    async fn get_combined_status_for_ref(
+        &self,
+        reference: &str,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError>;
+
+    async fn list_pull_request_reviews(
+        &self,
+        pull_request_number: u64,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError>;
+
+    async fn list_pull_request_review_comments(
+        &self,
+        pull_request_number: u64,
+        repository: Option<&str>,
+        page: GitHubPage,
     ) -> Result<Value, GitHubClientError>;
 }
 
@@ -869,6 +895,41 @@ impl GitHubApi for GitHubClient {
             }
             Err(error) => Err(error),
         }
+    }
+
+    async fn get_check_runs_for_ref(
+        &self,
+        query: GitHubCheckRunsQuery,
+    ) -> Result<Value, GitHubClientError> {
+        self.check_runs_for_ref(query).await
+    }
+
+    async fn get_combined_status_for_ref(
+        &self,
+        reference: &str,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError> {
+        self.combined_status_for_ref(reference, repository).await
+    }
+
+    async fn list_pull_request_reviews(
+        &self,
+        pull_request_number: u64,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.pull_request_reviews(pull_request_number, repository, page)
+            .await
+    }
+
+    async fn list_pull_request_review_comments(
+        &self,
+        pull_request_number: u64,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.pull_request_review_comments(pull_request_number, repository, page)
+            .await
     }
 
     async fn list_project_issues(

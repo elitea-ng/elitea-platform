@@ -295,19 +295,61 @@ fn rust_only_types() -> serde_json::Value {
         "pptx".to_owned(),
         serde_json::Value::Object(pptx::schema::rust_only_catalogue_tools()),
     );
+    // The GitHub family's own CI feedback reads (#3871) sit beside the
+    // SDK's post-pin `get_workflow_runs`.
+    let github = types
+        .entry("github".to_owned())
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .expect("the github tools are an object");
+    for (name, schema) in github::tools::ci_feedback_schemas() {
+        github.insert(
+            name.to_owned(),
+            office_common::catalogue_schema(name, schema),
+        );
+    }
     serde_json::Value::Object(types)
 }
 
 /// The tools whose argument schema upstream changed after the pin: the SDK's
 /// current schema replaces the pinned one in the Go catalogue.
+///
+/// `github/create_pull_request` is the family's own additive change (#3870):
+/// the SDK's schema with the optional `draft` flag, so the toolkit editor's
+/// test pane and pipeline mappings can pass it.
 #[cfg(all(test, feature = "toolkit-office"))]
 fn rust_only_overrides() -> serde_json::Value {
-    serde_json::Value::Object(
+    let mut overrides: serde_json::Map<String, serde_json::Value> =
         crate::toolkits::sdk_conformance::post_pin_overrides()
             .into_iter()
             .map(|(sdk_type, tools)| (sdk_type, serde_json::Value::Object(tools)))
-            .collect(),
-    )
+            .collect();
+    let mut create_pull_request =
+        crate::toolkits::sdk_conformance::sdk_tool_schema("github", "create_pull_request")
+            .expect("the SDK declares github/create_pull_request");
+    create_pull_request
+        .get_mut("properties")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("create_pull_request properties")
+        .insert(
+            "draft".to_owned(),
+            serde_json::json!({
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": false,
+                "description": "Open the pull request as a draft. When the toolkit's always-draft setting is on, the pull request is a draft whatever this says.",
+                "title": "Draft"
+            }),
+        );
+    overrides
+        .entry("github".to_owned())
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .expect("the github overrides are an object")
+        .insert(
+            "create_pull_request".to_owned(),
+            serde_json::Value::Object(create_pull_request),
+        );
+    serde_json::Value::Object(overrides)
 }
 
 #[cfg(all(test, feature = "toolkit-office"))]

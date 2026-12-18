@@ -1935,6 +1935,10 @@
         ],
         "title": "Active Branch"
       },
+      "always_draft_pull_requests": {
+        "title": "Always Draft Pull Requests",
+        "type": "boolean"
+      },
       "base_branch": {
         "anyOf": [
           {

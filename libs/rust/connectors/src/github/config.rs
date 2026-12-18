@@ -92,8 +92,13 @@ pub struct GitHubToolkitConfig {
     active_branch: Box<str>,
     base_branch: Box<str>,
     selected_tools: Vec<Box<str>>,
+    always_draft_pull_requests: bool,
     auth: GitHubAuth,
 }
+
+/// The toolkit setting that makes every pull request the toolkit opens a
+/// draft, whatever a tool call asks for (#3870).
+pub const ALWAYS_DRAFT_PULL_REQUESTS: &str = "always_draft_pull_requests";
 
 pub(crate) enum GitHubAuth {
     Anonymous,
@@ -138,6 +143,7 @@ impl GitHubToolkitConfig {
         validate_runtime_name(&active_branch, MAX_BRANCH_BYTES)?;
         validate_runtime_name(&base_branch, MAX_BRANCH_BYTES)?;
         let selected_tools = selected_tools(settings)?;
+        let always_draft_pull_requests = optional_bool(settings, ALWAYS_DRAFT_PULL_REQUESTS)?;
         let auth = parse_auth(configuration)?;
 
         Ok(Self {
@@ -146,6 +152,7 @@ impl GitHubToolkitConfig {
             active_branch,
             base_branch,
             selected_tools,
+            always_draft_pull_requests,
             auth,
         })
     }
@@ -183,6 +190,13 @@ impl GitHubToolkitConfig {
     #[must_use]
     pub fn selected_tools(&self) -> &[Box<str>] {
         &self.selected_tools
+    }
+
+    /// Whether every pull request this toolkit opens is a draft, whatever
+    /// the call asks for. Absent or null in the saved settings is `false`.
+    #[must_use]
+    pub const fn always_draft_pull_requests(&self) -> bool {
+        self.always_draft_pull_requests
     }
 
     pub(crate) const fn auth(&self) -> &GitHubAuth {
@@ -372,6 +386,16 @@ fn optional_text<'a>(
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) if value.trim().is_empty() => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.as_str())),
+        Some(_) => Err(invalid_configuration()),
+    }
+}
+
+/// A boolean setting: absent or null is `false`; any other non-boolean
+/// value is refused.
+fn optional_bool(values: &Map<String, Value>, key: &str) -> Result<bool, GitHubToolkitConfigError> {
+    match values.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
         Some(_) => Err(invalid_configuration()),
     }
 }
