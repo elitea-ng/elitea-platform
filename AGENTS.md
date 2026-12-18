@@ -48,8 +48,8 @@ prototype shortcuts into new code merely to preserve current behavior.
 - Take colours from the colour roles, `theme.vars.palette.role.*`. Write
   spacing as a step of the scale: `theme.spacing(n)` or a unitless `sx`
   number. Take a part that more than one module needs from `shared/ui`.
-  The spacing and check 10 messages name the fix; the `elitea/no-raw-color`
-  message names only `theme.vars.palette.*`, so use the role there.
+  The spacing, check 10 and `elitea/no-raw-color` messages name the fix;
+  the colour message points at `theme.vars.palette.role.*`.
 
 ## Architecture boundaries
 

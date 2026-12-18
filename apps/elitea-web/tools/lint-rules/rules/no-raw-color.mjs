@@ -108,7 +108,7 @@ export const noRawColor = {
     type: 'problem',
     docs: {
       description:
-        'R-T1: raw colour literals are banned outside shared/brand/tokens/ — use brand tokens (theme.vars / --el-*)',
+        'R-T1: raw colour literals are banned outside shared/brand/tokens/ — use the colour roles (theme.vars.palette.role.* / --el-palette-role-*)',
     },
     schema: [],
   },
@@ -116,7 +116,7 @@ export const noRawColor = {
     const report = (node, sample) => {
       context.report({
         node,
-        message: `R-T1: raw colour literal ${JSON.stringify(sample)} — colours come from brand tokens (theme.vars.palette.* / var(--el-*)), never literals`,
+        message: `R-T1: raw colour literal ${JSON.stringify(sample)} — take the colour from a colour role (theme.vars.palette.role.* / var(--el-palette-role-*)), never a literal`,
       });
     };
 
