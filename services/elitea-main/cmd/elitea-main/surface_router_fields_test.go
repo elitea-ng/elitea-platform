@@ -53,6 +53,9 @@ var surfaceRouterUnsetFields = map[string]string{
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,
+	"GovernedProviderToolkits": "the provider bridge's governed toolkit reads (#4015, ADR-0039 A1.6): bound, never " +
+		"mounted on the router, served only to InternalToolService's in-process calls for a run token, gated in the " +
+		"default mode against {projectID}; no administration decision",
 	"EvidenceReferenceKeys": "the keys that verify an evidence reference token (ADR-0058 E7.1b), read by the " +
 		"resolve handler after the route's runs.evidence.read gate admitted; without them the route mounts " +
 		"behind the same gate and refuses every token",

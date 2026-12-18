@@ -59,8 +59,24 @@ type InvokeRewriter struct {
 	credentials *CredentialResolver
 	main        material.ReferenceRewriter
 	wikisQuery  material.ReferenceRewriter
-	bucketQuery material.ReferenceRewriter
+	// wikisIndexEmbed is wikisQuery for the index reads of an ordinary run
+	// (WikiIndexTools): the same reference, expanded WITHOUT the vault, with
+	// a short-lived callback grant for the query embedding and the host's
+	// section sync, which reads the wiki's pages from the bucket (#4015).
+	wikisIndexEmbed material.ReferenceRewriter
+	// wikisIndexRead is the same with no callback grant at all: every index
+	// read of a facade composed without model callbacks (the governed one).
+	wikisIndexRead material.ReferenceRewriter
+	bucketQuery    material.ReferenceRewriter
+	// noCallbacks routes every index read to wikisIndexRead
+	// (WithoutModelCallbacks).
+	noCallbacks bool
 }
+
+// indexEmbeddingGrantLifetime bounds the grant an index read is minted for:
+// it embeds one query and syncs a few edited pages, so it needs minutes, not
+// the generation-sized CallbackTokenTTL.
+const indexEmbeddingGrantLifetime = 5 * time.Minute
 
 // NewInvokeRewriter refuses one that cannot do its job.
 //
@@ -104,6 +120,19 @@ func NewInvokeRewriter(
 		Keys: []string{"code_toolkit", "toolkit_configuration_code_toolkit"},
 	}
 	rewriter.wikisQuery.Expand = rewriter.expandWikisToolkit
+
+	// The index reads (#4015) name the same wiki with no credential. Their
+	// grant is the narrowest the callback mechanism has: a
+	// short-lived, project-bound callback bearer recorded for DeepWiki,
+	// which reaches the model gateway (and the provider's vector reads) for
+	// this project only, for at most indexEmbeddingGrantLifetime. The
+	// mechanism has no per-route scope, so it cannot be narrowed to the
+	// embeddings route alone.
+	rewriter.wikisIndexEmbed = rewriter.wikisQuery
+	rewriter.wikisIndexEmbed.Expand = rewriter.describeWikisToolkit
+	rewriter.wikisIndexEmbed.Lifetime = min(lifetime, indexEmbeddingGrantLifetime)
+	rewriter.wikisIndexRead = rewriter.wikisIndexEmbed
+	rewriter.wikisIndexRead.NoCallback = true
 
 	// No Field: a wiki_query toolkit names no reference at all.
 	rewriter.bucketQuery = shared

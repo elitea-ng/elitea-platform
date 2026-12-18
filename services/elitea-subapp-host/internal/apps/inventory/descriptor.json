@@ -1250,6 +1250,79 @@
           "tool_result_type": "String",
           "sync_invocation_supported": true,
           "async_invocation_supported": true
+        },
+        {
+          "name": "read_file",
+          "description": "Read a file of one of this Inventory toolkit's sources: its lines with line numbers, read from the repository on demand with the source's own credential and never stored. Only text files inside the source's configured scope that the caller may see are read. An answer holds at most 256 KB and says where to read on; a file is read up to 4 MiB.",
+          "args_schema": {
+            "path": {
+              "type": "String",
+              "required": true,
+              "description": "The file path inside the source, as citations and search results give it; 'path:12-30' reads those lines"
+            },
+            "source": {
+              "type": "String",
+              "required": false,
+              "description": "The source to read: its name (or toolkit id) as citations and search results name it. Optional when the Inventory toolkit has one source"
+            },
+            "line_start": {
+              "type": "Integer",
+              "required": false,
+              "description": "First line to read, 1-based"
+            },
+            "line_end": {
+              "type": "Integer",
+              "required": false,
+              "description": "Last line to read, inclusive"
+            }
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "search_code",
+          "description": "Search the files of this Inventory toolkit's sources for a text (case-insensitive), read from the repositories on demand and never stored. Returns source:path:line matches; read a match with read_file before describing it. At most 50 matches and 64 MiB scanned per search.",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "The text to find"
+            },
+            "source": {
+              "type": "String",
+              "required": false,
+              "description": "The source to search: its name (or toolkit id). Every readable source when omitted"
+            },
+            "path_glob": {
+              "type": "String",
+              "required": false,
+              "description": "Only files whose path matches this glob, e.g. 'src/*.py'"
+            },
+            "max_results": {
+              "type": "Integer",
+              "required": false,
+              "description": "Most matches to return (1 to 50)",
+              "default": 20
+            }
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "get_entity_content",
+          "description": "Retrieve the source code for an entity using its citation",
+          "args_schema": {
+            "entity_name": {
+              "type": "String",
+              "required": true,
+              "description": "Entity reference - copy from search results. Supports 'Name', 'Name (type)', or 'Name (type) @ source - path'"
+            }
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
         }
       ],
       "toolkit_metadata": {

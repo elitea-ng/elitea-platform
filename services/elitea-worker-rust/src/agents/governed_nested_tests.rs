@@ -728,3 +728,112 @@ async fn nested_memory_toolkit_materializes_when_lent_and_withholds_when_absent(
     .expect("withheld build");
     assert!(withheld.configured.is_empty());
 }
+
+/// #4015: a nested agent's or saved pipeline's provider toolkit runs through
+/// the claim's bridge, as the root's does. Before, the nested authority lent
+/// no bridge and the toolkit was left out with `ProviderToolkitNotLent`.
+#[tokio::test]
+async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
+    use elitea_platform_rpc::internal_tools::InternalToolClient;
+    use elitea_platform_rpc::testing::{FakeInternalTools, serve};
+    use elitea_platform_rpc::{Bearer, pb};
+
+    let tool = pb::ProviderToolV1 {
+        name: "search_wiki".to_owned(),
+        description: "Search the wiki's sections".to_owned(),
+        input_schema_json: bytes::Bytes::from(
+            json!({"type": "object", "properties": {"query": {"type": "string"}}}).to_string(),
+        ),
+        read_only: true,
+    };
+    let fake = FakeInternalTools::new("actor-of-the-claim")
+        .with_provider_tools(pb::ProviderToolListResponseV1 {
+            toolkit_type: "wikis_query".to_owned(),
+            tools: vec![tool],
+        })
+        .with_provider_result(pb::ProviderToolResultV1 {
+            ok: true,
+            result: "Setup is in <wiki_page: overview#setup>.".to_owned(),
+            toolkit_id: "60".to_owned(),
+            toolkit_type: "wikis_query".to_owned(),
+            invocation_id: "inv-1".to_owned(),
+            ..pb::ProviderToolResultV1::default()
+        });
+    let host = crate::toolkits::ProviderToolHost::new(
+        InternalToolClient::new(serve(None, Some(fake.clone()))),
+        Bearer::new("actor-of-the-claim").expect("bearer"),
+        7,
+    );
+    let version = json!({"tools": [{
+        "id": 60, "type": "wikis_query", "toolkit_name": "team_wiki", "settings": {}
+    }]});
+    let policy =
+        Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("tool admission policy"));
+    let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+        .expect("snapshot")
+        .apply_policy(policy.as_ref());
+    let authority = Arc::new(test_runtime_context_authority());
+    let servers = Arc::new(Servers::default());
+    let connector: Arc<dyn McpConnector> = Arc::new(Connector(servers));
+    let build = |artifacts: crate::toolkits::ArtifactToolAuthority| {
+        let snapshot = &snapshot;
+        let authority = &authority;
+        let policy = &policy;
+        let connector = &connector;
+        async move {
+            materialize_nested_toolsets(
+                snapshot,
+                NestedToolsetInputs {
+                    authority,
+                    governed: None,
+                    policy,
+                    connector,
+                    mcp_tokens: &Map::new(),
+                    artifacts: Some(&artifacts),
+                    index_tools: crate::toolkits::IndexToolSupport::Withheld(
+                        crate::toolkits::IndexToolsWithheld::NotRequested,
+                    ),
+                },
+                &errors(),
+            )
+            .await
+            .expect("nested build")
+        }
+    };
+
+    let lent = build(super::provider_bridge::nested_artifact_authority(
+        Arc::new(StubPlatformWriter::default()),
+        Some(host),
+    ))
+    .await;
+    assert_eq!(lent.configured.len(), 1);
+    assert_eq!(lent.left_out.len(), 0);
+    let context: Arc<dyn ToolContext> =
+        Arc::new(SimpleToolContext::new("nested").with_function_call_id("call-wiki"));
+    let readonly: Arc<dyn ReadonlyContext> = context.clone();
+    let tools = lent.configured[0].tools(readonly).await.expect("tools");
+    let search = tools
+        .into_iter()
+        .find(|tool| tool.name() == "search_wiki")
+        .expect("search_wiki");
+    let answer = search
+        .execute(context, json!({"query": "setup"}))
+        .await
+        .expect("answer");
+    assert_eq!(answer["toolkit_id"], "60");
+    let invoke = fake.calls().pop().expect("invoke");
+    assert_eq!(
+        (invoke.bearer.as_str(), invoke.project_id),
+        ("actor-of-the-claim", 7)
+    );
+
+    // Without a bridge (a worker with no platform channel) the toolkit is
+    // left out and named, never a failed build.
+    let unlent = build(super::provider_bridge::nested_artifact_authority(
+        Arc::new(StubPlatformWriter::default()),
+        None,
+    ))
+    .await;
+    assert_eq!(unlent.configured.len(), 0);
+    assert_eq!(unlent.left_out.len(), 1);
+}
