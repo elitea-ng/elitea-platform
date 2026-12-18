@@ -1,5 +1,5 @@
 ---
-date: 2026-12-15
+date: 2026-12-17
 ---
 ## The Move to folder list matches the rest of the app
 
@@ -10,3 +10,4 @@ In **Chats**, the list of folders that **Move to folder…** opens from a conver
 - Keyboard focus draws a ring inside the focused row, in place of a grey fill.
 - In the dark scheme the hover fill is a little fainter.
 - The current folder, or **No folder**, has a slightly stronger selected fill, the same as a selected menu item.
+- In Windows high contrast mode the current folder, or **No folder**, has an outline, so it can be told apart without its fill.

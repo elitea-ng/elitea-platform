@@ -208,7 +208,11 @@ function interactiveItemSx(selected: boolean, disabled: boolean): SxProps<Theme>
   return (theme: Theme) => ({
     ...itemBaseSx,
     borderRadius: theme.vars.shape.radiusSm,
-    ...(selected && { backgroundColor: theme.vars.palette.role.selected }),
+    ...(selected && {
+      backgroundColor: theme.vars.palette.role.selected,
+      // Forced colours drop the fill, so the current row also gets an outline there (not colour alone).
+      '@media (forced-colors: active)': { outline: '0.0625rem solid Highlight', outlineOffset: '-0.0625rem' },
+    }),
     // A disabled row cannot be hovered into a state, so it carries no hover rules.
     ...(!disabled && {
       '&:hover': {

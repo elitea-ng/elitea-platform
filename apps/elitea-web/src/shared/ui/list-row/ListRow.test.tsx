@@ -158,6 +158,17 @@ describe('ListRow', () => {
     );
   });
 
+  it('outlines the selected row in forced colours, where its fill is dropped', () => {
+    renderWithTheme(
+      <ListRows>
+        <ListRow primary="Inbox" selected onClick={() => {}} data-testid="selected" />
+        <ListRow primary="Archive" onClick={() => {}} data-testid="plain" />
+      </ListRows>,
+    );
+    expect(lastValue(screen.getByTestId('selected'), base, 'outline', '(forced-colors: active)')).toBe('0.0625rem solid Highlight');
+    expect(lastValue(screen.getByTestId('plain'), base, 'outline', '(forced-colors: active)')).toBe('');
+  });
+
   it('dims a disabled row, ignores clicks and emits no hover rules', () => {
     const onClick = vi.fn();
     renderWithTheme(

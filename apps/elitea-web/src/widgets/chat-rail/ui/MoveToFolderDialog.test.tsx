@@ -10,6 +10,29 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { MoveToFolderDialog } from './MoveToFolderDialog';
 
+/**
+ * The winning value of a property on an element across the document's style rules, by specificity (classes,
+ * attributes and pseudo-classes counted) and then source order. jsdom's computed style ignores specificity, and the
+ * dialog's top padding is decided by it: MUI zeroes it with a two-class sibling rule, the dialog outranks that.
+ */
+function winning(element: Element, ...properties: string[]): string {
+  let best = { weight: -1, value: '' };
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      if (!(rule instanceof CSSStyleRule)) continue;
+      // A shorthand holding var() stays unexpanded in jsdom, so a longhand is also read from its shorthand.
+      const value = properties.map((property) => rule.style.getPropertyValue(property)).find((v) => v !== '') ?? '';
+      if (value === '') continue;
+      for (const part of rule.selectorText.split(/,\s*/)) {
+        if (!element.matches(part)) continue;
+        const weight = (part.match(/[.:[]/g) ?? []).length;
+        if (weight >= best.weight) best = { weight, value };
+      }
+    }
+  }
+  return best.value;
+}
+
 const FOLDERS = [
   { id: 'f1', name: 'Specs' },
   { id: 'f2', name: 'Research' },
@@ -33,6 +56,16 @@ describe('MoveToFolderDialog', () => {
     expect(list).not.toHaveAttribute('aria-labelledby');
     expect(within(list).getAllByRole('button').map((row) => row.textContent)).toEqual(['Specs', 'Research', 'No folder']);
     expect(screen.getByRole('dialog', { name: 'Move “Release notes” to' })).toBeInTheDocument();
+  });
+
+  it('separates the list from the title with one line and keeps a spacing-1 inset on every side', () => {
+    const { list } = mount(null);
+    const content = list.parentElement as HTMLElement;
+    expect(content).toHaveClass('MuiDialogContent-root');
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      expect(winning(content, `padding-${side}`, 'padding')).toBe('var(--el-spacing)');
+    }
+    expect(winning(content, 'border-top')).toBe('0.0625rem solid var(--el-palette-role-border)');
   });
 
   it('marks the folder that holds the conversation as current', () => {
@@ -74,12 +107,14 @@ describe('MoveToFolderDialog', () => {
     const user = userEvent.setup();
     const { list, onMove } = mount(null);
     const specs = within(list).getByRole('button', { name: 'Specs' });
-    for (let i = 0; i < 10 && document.activeElement !== specs; i += 1) await user.tab();
+    // The dialog takes focus when it opens; the first Tab enters the list at its first row.
+    await user.tab();
     expect(specs).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(onMove).toHaveBeenLastCalledWith('f1');
-    const research = within(list).getByRole('button', { name: 'Research' });
-    research.focus();
+    // The next Tab reaches the next row.
+    await user.tab();
+    expect(within(list).getByRole('button', { name: 'Research' })).toHaveFocus();
     await user.keyboard(' ');
     expect(onMove).toHaveBeenLastCalledWith('f2');
   });
