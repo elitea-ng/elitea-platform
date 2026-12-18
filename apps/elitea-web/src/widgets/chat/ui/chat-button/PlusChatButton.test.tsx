@@ -28,7 +28,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { remToPx } from '@/shared/ui/lib/testTheme';
@@ -64,6 +64,8 @@ async function renderPlusButton(props: {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} onError={props.onError} {...(props.skills ? { skills: props.skills } : {})} {...(props.entitySubmenus ? { entitySubmenus: props.entitySubmenus } : {})} />
+          {/* The composer's message input, beside the "+" as on the chat page. */}
+          <textarea aria-label="Message" />
         </ThemeProvider>
       </QueryClientProvider>
     );
@@ -349,6 +351,132 @@ describe('PlusChatButton — the tooltip never covers the button', () => {
     fireEvent.mouseOver(screen.getByTestId('plus-menu-button'));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(screen.queryByRole('tooltip', { name: TOOLTIP })).toBeNull();
+  });
+});
+
+/**
+ * Issue 4093: the tooltip stayed up over the message input after the pointer and focus had left. While the menu is
+ * open the tooltip is held shut and MUI reports no close for it, so the open flag outlived the menu and the tooltip
+ * reappeared, unowned, when the menu closed.
+ */
+describe('PlusChatButton — the tooltip does not outlive the pointer or the focus (issue 4093)', () => {
+  const TOOLTIP = 'Add files, agents, toolkits and more...';
+  const noTooltip = () => expect(screen.queryByRole('tooltip', { name: TOOLTIP })).toBeNull();
+  /** Longer than MUI's enter delay, so a tooltip that was going to open has opened. */
+  const settle = () =>
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+  // Fake clock (still advancing for `waitFor`): the enter delay is passed by advancing it, not by waiting on it.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  /**
+   * jsdom never matches `:focus-visible`. A browser does after a key press (Tab, or the Escape that closes the menu),
+   * so these tests make the "+" button match it while it has focus, as the browser would for a keyboard user.
+   */
+  function keyboardModality(): void {
+    const button = screen.getByTestId('plus-menu-button');
+    vi.spyOn(button, 'matches').mockImplementation((selector: string) =>
+      selector === ':focus-visible' ? button === document.activeElement : HTMLElement.prototype.matches.call(button, selector),
+    );
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function openMenuFromHover(): Promise<HTMLElement> {
+    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
+    const button = screen.getByTestId('plus-menu-button');
+    fireEvent.mouseOver(button);
+    await screen.findByRole('tooltip', { name: TOOLTIP });
+    act(() => {
+      button.focus();
+      button.click();
+    });
+    await waitFor(() => expect(screen.getByTestId('plus-menu-agents')).toBeInTheDocument());
+    // The pointer leaves the button for the menu while the tooltip is held shut.
+    // The pointer is well clear of the button before the user does anything else.
+    fireEvent.mouseLeave(button);
+    settle();
+    return button;
+  }
+
+  it('stays closed when the menu is closed by a click into the message input', async () => {
+    await openMenuFromHover();
+    const input = screen.getByRole('textbox', { name: 'Message' });
+    // Press: focus leaves the button while the menu is still open. Release, a moment later: the click closes it.
+    act(() => {
+      fireEvent.mouseDown(input);
+      input.focus();
+    });
+    settle();
+    act(() => {
+      fireEvent.mouseUp(input);
+      fireEvent.click(input);
+    });
+    await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
+    fireEvent.change(input, { target: { value: '#case' } });
+
+    settle();
+    noTooltip();
+  });
+
+  it('stays closed when Escape closes the menu and hands focus back to the button', async () => {
+    const button = await openMenuFromHover();
+    keyboardModality();
+    act(() => {
+      button.blur();
+    });
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
+    expect(button).toHaveFocus();
+
+    settle();
+    noTooltip();
+
+    // The user tabs away and back: that focus is theirs, and the tooltip shows for it.
+    act(() => {
+      screen.getByRole('textbox', { name: 'Message' }).focus();
+    });
+    act(() => {
+      button.focus();
+    });
+    await screen.findByRole('tooltip', { name: TOOLTIP });
+  });
+
+  it('closes when focus moves from the button to the message input', async () => {
+    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
+    const button = screen.getByTestId('plus-menu-button');
+    act(() => {
+      button.focus();
+    });
+    fireEvent.mouseOver(button);
+    await screen.findByRole('tooltip', { name: TOOLTIP });
+
+    // Focus alone: the pointer has not left the button.
+    act(() => {
+      screen.getByRole('textbox', { name: 'Message' }).focus();
+    });
+
+    await waitFor(noTooltip);
+  });
+
+  it('still opens for a keyboard user who tabs onto the button', async () => {
+    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
+    keyboardModality();
+    act(() => {
+      screen.getByTestId('plus-menu-button').focus();
+    });
+    await screen.findByRole('tooltip', { name: TOOLTIP });
+
+    act(() => {
+      screen.getByRole('textbox', { name: 'Message' }).focus();
+    });
+    await waitFor(noTooltip);
   });
 });
 

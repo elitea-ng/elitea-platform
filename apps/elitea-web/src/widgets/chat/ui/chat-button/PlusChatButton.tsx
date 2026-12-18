@@ -123,6 +123,8 @@ export const PlusChatButton = memo(
     const [submenuAnchor, setSubmenuAnchor] = useState<HTMLElement | null>(null);
     const [searchValue, setSearchValue] = useState('');
     const anchorRef = useRef<HTMLButtonElement>(null);
+    // Issue 4093: the focus Escape hands back is not the user's; it must not reopen the tooltip.
+    const quietFocusRef = useRef(false);
 
     const availableTools = agentEditorHooks.useAvailableInternalTools();
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
@@ -169,11 +171,13 @@ export const PlusChatButton = memo(
           return;
         }
         closeMenu();
+        // Marked only when a focus event will follow (the web look, focus elsewhere); the trigger consumes the mark.
+        quietFocusRef.current = !native && anchorRef.current !== document.activeElement;
         anchorRef.current?.focus();
       };
       window.addEventListener('keydown', handleEscape, true);
       return () => window.removeEventListener('keydown', handleEscape, true);
-    }, [menuOpen, activeSubmenu, closeSubmenu, closeMenu]);
+    }, [menuOpen, activeSubmenu, closeSubmenu, closeMenu, native]);
 
     // The hovered row is not the anchor any more; the main menu paper is,
     // and it is mounted whenever a row can be hovered.
@@ -264,7 +268,7 @@ export const PlusChatButton = memo(
           onError={onError}
         />
 
-        <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} menuOpen={menuOpen} />
+        <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} menuOpen={menuOpen} quietFocusRef={quietFocusRef} />
 
         <Popper
           open={menuOpen}
