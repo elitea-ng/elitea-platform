@@ -96,9 +96,11 @@ describe('elitea/no-raw-color — issue references are not colours', () => {
 // `theme.vars.palette.*` alone sent authors to the legacy keys that
 // elitea/legacy-palette-id then flags.
 describe('elitea/no-raw-color — the message names the colour roles', () => {
-  it('points at theme.vars.palette.role.* and its CSS variable', () => {
-    const [message] = findings('#c428dd');
-    expect(message).toContain('theme.vars.palette.role.*');
-    expect(message).toContain('var(--el-palette-role-*)');
+  const fix = '— take the colour from a colour role (theme.vars.palette.role.* / var(--el-palette-role-*)), never a literal';
+  it.each([
+    ['a hex literal', '#c428dd', '"#c428dd"'],
+    ['a colour function', 'rgb(1, 2, 3)', '"rgb()…"'],
+  ])('names the role fix for %s, and only that fix', (_name, text, sample) => {
+    expect(findings(text)).toEqual([`R-T1: raw colour literal ${sample} ${fix}`]);
   });
 });

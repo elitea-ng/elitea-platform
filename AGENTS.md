@@ -49,7 +49,7 @@ prototype shortcuts into new code merely to preserve current behavior.
   spacing as a step of the scale: `theme.spacing(n)` or a unitless `sx`
   number. Take a part that more than one module needs from `shared/ui`.
   The spacing, check 10 and `elitea/no-raw-color` messages name the fix;
-  the colour message points at `theme.vars.palette.role.*`.
+  for colour it is `theme.vars.palette.role.*`.
 
 ## Architecture boundaries
 
