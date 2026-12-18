@@ -17,12 +17,12 @@
  * a NAVIGATION side effect this page cannot itself trigger without a
  * router (see `CreateCredential.tsx`/`EditCredential.tsx`'s doc comments
  * for the same router-injection pattern used throughout this unit). The
- * type filter is derived from the CURRENTLY LOADED page
+ * type filter is derived from all loaded pages
  * (`generateCredentialTagList`), not the full project catalogue the
  * baseline's `useListCredentialTypesQuery`-backed panel shows — a real,
  * disclosed narrowing (a type present only on a later page won't appear
  * as a filter chip until that page loads), traded for one fewer cross-page
- * request and a `useConfigurationsList`-only data path.
+ * request. Loaded pages stay in the infinite query cache.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -38,7 +38,7 @@ import { EntityCardList, EntityEmptyState, entityTypeIcon, type EntityListItem }
 import { combineSx } from '@/shared/ui/lib/combineSx';
 import { PageToolbar, pageBodySx, pageSx, useListSearchQuery } from '@/widgets/page-header';
 
-import { generateCredentialTagList, normalizeCredentialPage, useConfigurationsList, useCredentialValidation } from '@/features/credentials';
+import { ConfigurationLists, generateCredentialTagList, normalizeCredentialPage, useCredentialValidation } from '@/features/credentials';
 
 import { CredentialsTypesPanel } from './CredentialsTypesPanel';
 
@@ -102,16 +102,10 @@ function ListStatus({ isLoading, isError, error }: ListStatusProps): ReactNode {
 export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: CredentialsListProps): ReactNode {
   const query = useListSearchQuery();
   const [selectedTypes, setSelectedTypes] = useState<readonly string[]>([]);
-  const [page, setPage] = useState(0);
   const { batchValidateCredentials, getCredentialStatus } = useCredentialValidation();
 
-  useEffect(() => {
-    setPage(0);
-  }, [selectedTypes, query]);
-
-  const list = useConfigurationsList({
+  const list = ConfigurationLists.useInfinite({
     projectId,
-    page,
     pageSize: PAGE_SIZE,
     section: 'credentials',
     ...(selectedTypes.length > 0 ? { type: selectedTypes } : {}),
@@ -119,12 +113,14 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
     params: { query },
   });
 
-  const normalized = useMemo(() => (list.data ? normalizeCredentialPage(list.data) : undefined), [list.data]);
   const allRows = useMemo(() => {
-    const own = normalized?.items ?? [];
-    const shared = normalized?.shared?.items ?? [];
-    return sortCredentialsPinnedFirst([...own, ...shared]);
-  }, [normalized]);
+    const rows = list.data?.pages.flatMap((page) => {
+      const normalized = normalizeCredentialPage(page);
+      return [...normalized.items, ...(normalized.shared?.items ?? [])];
+    }) ?? [];
+    const unique = new Map(rows.map((row) => [row.id, row]));
+    return sortCredentialsPinnedFirst([...unique.values()]);
+  }, [list.data]);
 
   const tagList = useMemo(() => generateCredentialTagList(allRows), [allRows]);
 
@@ -156,8 +152,8 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
     );
   }, [allRows, batchValidateCredentials, projectId]);
 
-  const total = normalized?.total ?? 0;
-  const hasMore = (page + 1) * PAGE_SIZE < total;
+  const total = list.data?.pages[0]?.total ?? 0;
+  const hasMore = list.hasNextPage;
 
   const toggleType = (type: string): void => {
     setSelectedTypes((prev) => (prev.includes(type) ? prev.filter((t2) => t2 !== type) : [...prev, type]));
@@ -179,7 +175,7 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
             error={list.error}
           />
         )}
-        {!list.isLoading && !list.isError && (
+        {list.data !== undefined && (
           <EntityCardList
             items={cards}
             emptyState={
@@ -201,7 +197,7 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
             variant="secondary"
             disabled={list.isFetching}
             onClick={() => {
-              setPage((prev) => prev + 1);
+              void list.fetchNextPage();
             }}
             sx={loadMoreSx}
           >

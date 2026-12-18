@@ -25,7 +25,7 @@ import { useCallback, useMemo } from 'react';
 import { useRouter } from '@tanstack/react-router';
 
 import type { Credential } from '@/entities/credential';
-import { normalizeCredentialPage, useConfigurationsList } from '@/features/credentials';
+import { ConfigurationLists, normalizeCredentialPage } from '@/features/credentials';
 
 import { usePersonalProjectId } from './usePersonalProjectId';
 
@@ -147,11 +147,11 @@ export function useCredentialRows(params: UseCredentialRowsParams): UseCredentia
   const wantsPersonalRows =
     !onlyPublic && personalProjectId !== undefined && personalProjectId !== projectId;
 
-  const projectQuery = useConfigurationsList(
+  const projectQuery = ConfigurationLists.usePage(
     { projectId: projectId ?? '', section, pageSize: PICKER_PAGE_SIZE, sharedLimit: PICKER_PAGE_SIZE, includeShared: true },
     { enabled: projectId !== undefined },
   );
-  const personalQuery = useConfigurationsList(
+  const personalQuery = ConfigurationLists.usePage(
     { projectId: personalProjectId ?? '', section, pageSize: PICKER_PAGE_SIZE, sharedLimit: PICKER_PAGE_SIZE, includeShared: true },
     { enabled: wantsPersonalRows },
   );

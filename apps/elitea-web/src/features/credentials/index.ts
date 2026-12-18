@@ -96,7 +96,8 @@
  * written to end. Every other symbol here has at least one live external
  * importer, so grouping was the only move that did not cost reach.
  */
-import { useCheckStoredConfigurationConnection, useTestConfigurationConnection } from './api/useConfigurations';
+import { useCheckStoredConfigurationConnection, useConfigurationsList, useTestConfigurationConnection } from './api/useConfigurations';
+import { useInfiniteConfigurationsList } from './api/useInfiniteConfigurationsList';
 import {
   checkboxOptionsOf,
   classifySchemaField,
@@ -119,7 +120,6 @@ export type {
 export {
   useAvailableConfigurationsType,
   useConfigurationDetail,
-  useConfigurationsList,
   useCreateConfiguration,
   useDeleteConfiguration,
   useUpdateConfiguration,
@@ -128,6 +128,12 @@ export { extractInformationFromCredentialError } from './lib/credentialError';
 export { generateCredentialTagList } from './lib/credentialTags';
 export { normalizeCredentialPage } from './lib/normalizeCredential';
 export { useCredentialValidation } from './model/useCredentialValidation';
+
+/** Two pagination modes for the same resource. Grouped within the slice export budget. */
+export const ConfigurationLists = {
+  usePage: useConfigurationsList,
+  useInfinite: useInfiniteConfigurationsList,
+} as const;
 export { CredentialsSelect } from './ui/CredentialsSelect';
 
 /**
