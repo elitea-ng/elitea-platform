@@ -211,6 +211,35 @@ describe('tool-picker hooks', () => {
     }
   });
 
+  it('applies an agent picked from a contract response whose ids are numeric strings (issue 4077)', async () => {
+    const calls: string[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/55`, () =>
+        HttpResponse.json({ id: '55', name: 'SubBot', version_details: { id: '2', agent_type: 'classic' } }),
+      ),
+      http.patch(`${BASE}/elitea_core/application_relation/prompt_lib/${PROJECT_ID}/55/2`, () => {
+        calls.push('add-app-55-v2');
+        return HttpResponse.json({ tool_id: 901 });
+      }),
+    );
+    const onError = vi.fn();
+    const probe = mountHookWithRouter(() => ({
+      attach: usePipelineToolAttachments({ tools: [], onToolsChange: vi.fn(), projectId: PROJECT_ID, onError }),
+      apply: useApplyPipelineAttachments({ projectId: PROJECT_ID, onError }),
+    }));
+    await waitFor(() => expect(probe.current()).toBeDefined());
+
+    const prepared = await act(async () => probe.current().attach.prepareApplicationAttachment({ id: 55, name: 'SubBot' }));
+    expect(prepared?.settings).toEqual({ application_id: 55, application_version_id: 2 });
+
+    const outcome = await act(async () =>
+      probe.current().apply.applyAttachments({ applicationId: 100, versionId: 1, initialTools: [], tools: [prepared as PickerToolEntry] }),
+    );
+    expect(onError).not.toHaveBeenCalled();
+    expect(outcome).not.toBe(false);
+    expect(calls).toEqual(['add-app-55-v2']);
+  });
+
   it('useReconcilePipelineAttachments reconciles tools against current YAML', async () => {
     const onToolsChange = vi.fn();
     const initialTools: PickerToolEntry[] = [

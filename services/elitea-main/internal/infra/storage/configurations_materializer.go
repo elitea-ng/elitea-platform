@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"math"
 	"sort"
 	"strconv"
@@ -568,6 +569,11 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 			if !ok || materialized == nil {
 				return errInvalidCurrentFrozenConfiguration
 			}
+		} else if toolkitType == "mcp" {
+			materialized, err = m.materializeMCPSettings(ctx, projectID, settings, walker)
+			if err != nil {
+				return err
+			}
 		} else {
 			materialized, err = walker.materializeOwnedMap(ctx, projectID, settings, 0, true)
 			if err != nil {
@@ -600,9 +606,32 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkit(
 	}
 
 	walker := currentFrozenConfigurationWalker{unsecreter: m.unsecreter}
+	var headers any
+	settings, _ := toolkit["settings"].(map[string]any)
+	_, hasHeaders := settings[mcpHeadersSetting]
+	mcpHeaders := isCurrentMCPToolkitType(toolkitType) && hasHeaders
+	if mcpHeaders {
+		// #4088: the headers are redeemed from the project vault only.
+		headers = settings[mcpHeadersSetting]
+		settings = maps.Clone(settings)
+		delete(settings, mcpHeadersSetting)
+		toolkit = maps.Clone(toolkit)
+		toolkit["settings"] = settings
+	}
 	materialized, err := walker.materializeOwnedMap(ctx, projectID, toolkit, 0, true)
 	if err != nil {
 		return nil, currentMaterializationError(ctx, err)
+	}
+	if mcpHeaders {
+		resolved, err := m.projectOnlyHeaders(ctx, projectID, headers)
+		if err != nil {
+			return nil, currentMaterializationError(ctx, err)
+		}
+		materializedSettings, ok := materialized["settings"].(map[string]any)
+		if !ok {
+			return nil, ErrContentRejected
+		}
+		materializedSettings[mcpHeadersSetting] = resolved
 	}
 	return encodeCurrentMaterializationObject(materialized, maxBytes)
 }

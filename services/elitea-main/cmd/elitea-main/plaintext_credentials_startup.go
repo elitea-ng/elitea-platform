@@ -54,8 +54,8 @@ const (
 	// plaintextSealLockKey is the session advisory lock of the start-up
 	// pass (a constant no other lock uses).
 	plaintextSealLockKey int64 = 0x706c61696e736c // "plainsl"
-	// mcpClientSecretSealLockKey is the lock of the MCP client secret move
-	// (#4043), its own so it never waits on the AI provider pass.
+	// mcpClientSecretSealLockKey is the lock of the MCP credential move
+	// (#4043, #4088), its own so it never waits on the AI provider pass.
 	mcpClientSecretSealLockKey int64 = 0x6d63707365616c // "mcpseal"
 )
 
@@ -83,26 +83,33 @@ func sealPlaintextCredentialsOnStart(ctx context.Context, pool *pgxpool.Pool, lo
 	})
 }
 
-// sealMCPClientSecretsOnStart moves the client secret of every MCP toolkit
-// (`mcp`, `mcp_<server>`, `mcp_config`) still stored with the ordinary
-// settings into the project vault (#4043). Until this release the Remote MCP
-// schema did not mark client_secret secret, so a save kept it in plain text;
-// the run and the OAuth token exchange now redeem the field from the vault,
-// and a run refuses a plain-text value. It is the same pass as the AI provider
-// seal, over the MCP toolkit rows only, under its own lock: idempotent (a
+// sealMCPCredentialsOnStart moves the client secret and the typed header
+// values of every MCP toolkit (`mcp`, `mcp_<server>`, `mcp_config`) still
+// stored with the ordinary settings into the project vault (#4043, #4088).
+// Until #4043 the Remote MCP schema did not mark client_secret secret, so a
+// save kept it in plain text; the run and the OAuth token exchange now redeem
+// the field from the vault, and a run refuses a plain-text value. Until #4088
+// a save kept a typed header (a personal token) in plain text, every read hid
+// it, and the next save dropped it; a save now seals it, and this pass moves
+// the rows saved before, so their next read serves the reference and the
+// edit keeps it. It is the same pass as the AI provider seal, over the MCP
+// toolkit rows only, under its own lock (the same key as before #4088, so
+// replicas of both releases never run it twice at once): idempotent (a
 // reference is skipped), one row per transaction, counts-only logging, and
 // the same ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START switch.
-func sealMCPClientSecretsOnStart(ctx context.Context, pool *pgxpool.Pool, lookup func(string) (string, bool), logger *slog.Logger) {
+func sealMCPCredentialsOnStart(ctx context.Context, pool *pgxpool.Pool, lookup func(string) (string, bool), logger *slog.Logger) {
 	runStartupSeal(ctx, pool, lookup, logger, startupSeal{
 		lockKey: mcpClientSecretSealLockKey,
-		name:    "MCP client secret move",
-		done:    "moved plain-text MCP client secrets into the project vault",
+		name:    "MCP credential move",
+		done:    "moved plain-text MCP client secrets and header values into the project vault",
 		run:     plaintextRun{mcpToolkits: true},
-		// Only the client secrets are this pass's: another credential in an
-		// MCP row (a header, an operator parameter) is not counted as left.
+		// Only the client secrets and the header values are this pass's:
+		// another credential in an MCP row (an operator parameter) is not
+		// counted as left.
 		secretFieldsOnly: true,
-		unmoved: "MCP toolkits hold a client secret in plain text and their runs are refused " +
-			"(secret_not_sealed) until it is moved: run `elitea-main plaintext-credentials seal --apply`",
+		unmoved: "MCP toolkits hold a client secret or a header value in plain text: a run of one with a " +
+			"client secret is refused (secret_not_sealed) and an edit drops a hidden header until it is moved: " +
+			"run `elitea-main plaintext-credentials seal --apply`",
 	})
 }
 

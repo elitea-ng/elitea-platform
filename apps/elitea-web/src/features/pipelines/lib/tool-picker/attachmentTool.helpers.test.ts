@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { toPipelineToolEntries } from '../flowEditorVersionInputs.helpers';
+import { toNodeToolRows } from './attachmentSeed.helpers';
+
 import {
   buildApplicationAttachment,
   buildToolkitAttachment,
   getAttachmentPagePath,
   getToolkitAvailableTools,
+  toPositiveInt,
   withApplicationVersion,
 } from './attachmentTool.helpers';
 
@@ -86,5 +90,29 @@ describe('attachmentTool.helpers', () => {
     expect(getAttachmentPagePath({ id: '5/../../etc', type: 'github' })).toBeNull();
     expect(getAttachmentPagePath({ id: '5%2Fadmin', type: 'github' })).toBeNull();
     expect(getAttachmentPagePath({ id: '5\r\nX-Injected: 1', type: 'github' })).toBeNull();
+  });
+
+  it('reads the numeric-string ids the contract serves as positive integers (issue 4077)', () => {
+    const app = buildApplicationAttachment({
+      id: '42' as unknown as number,
+      name: 'Child',
+      version_details: { id: '118', agent_type: 'classic' },
+    });
+    expect(app.settings).toEqual({ application_id: 42, application_version_id: 118 });
+  });
+
+  it('keeps a freshly picked agent\'s default version visible to the Agent node (issue 4077)', () => {
+    const app = buildApplicationAttachment({ id: 42, name: 'Child', version_details: { id: '118' } });
+    const [entry] = toPipelineToolEntries(toNodeToolRows([app]));
+    expect(entry?.settings?.application_id).toBe(42);
+    expect(entry?.settings?.application_version_id).toBe(118);
+  });
+
+  it('toPositiveInt rejects anything that is not a positive integer id', () => {
+    expect(toPositiveInt('7')).toBe(7);
+    expect(toPositiveInt(7)).toBe(7);
+    for (const bad of ['', '0', '-1', '1.5', '07', 'abc', 0, -3, 1.5, null, undefined, {}]) {
+      expect(toPositiveInt(bad)).toBeUndefined();
+    }
   });
 });
