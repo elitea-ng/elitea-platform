@@ -3,6 +3,8 @@ import { useId, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
+
 /** The heading levels a section can take: `h2` under a page title, deeper when the section sits under another heading. */
 export type FormSectionHeadingLevel = 2 | 3 | 4;
 
@@ -14,28 +16,25 @@ export interface FormSectionProps {
   /** A short explanation under the heading, in a `<div>`, so a list or a second paragraph is valid HTML too. */
   readonly description?: ReactNode;
   /**
-   * The heading's level. Default 2, as a section title right under the page title (`MuiTypography`'s
-   * `variantMapping`); 3 or 4 when the section sits under another heading, such as a tab's.
+   * The heading's level: 2 right under the page title, 3 or 4 when the section sits under another heading, such as a
+   * tab's. Required: the level depends on where the section is placed, and a default would put a section under a tab
+   * at the tab's own level without a word.
    */
-  readonly headingLevel?: FormSectionHeadingLevel | undefined;
+  readonly headingLevel: FormSectionHeadingLevel;
   /** The fields, one under another. Put fields that may stand side by side in `FormFields`. */
   readonly children: ReactNode;
   readonly 'data-testid'?: string | undefined;
 }
 
-/** Conditional props do not reserve an empty line. */
-function isEmpty(node: ReactNode): boolean {
-  return node === null || node === undefined || node === false || node === '';
-}
-
 /**
  * One section of a form: a heading, an optional explanation, then the fields (ADR-0062 decision 4, stage 2a).
  * Taken from the agent settings sections of issue 3137 (`pages/agents/ui/meta`): the same spacing, width and outline.
+ * It sets no outer margin, like the other `shared/ui` blocks: the parent spaces the sections and what follows them.
  */
 export function FormSection({
   title,
   description,
-  headingLevel = 2,
+  headingLevel,
   children,
   'data-testid': testId,
 }: FormSectionProps): ReactNode {
@@ -50,7 +49,6 @@ export function FormSection({
         flexDirection: 'column',
         gap: 1.5,
         maxWidth: '48rem',
-        marginBottom: 3,
       }}
     >
       <Typography
@@ -60,7 +58,7 @@ export function FormSection({
       >
         {title}
       </Typography>
-      {isEmpty(description) ? null : (
+      {isEmptyNode(description) ? null : (
         <Typography
           component="div"
           variant="bodySmall"

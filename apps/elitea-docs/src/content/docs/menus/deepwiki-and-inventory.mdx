@@ -17,12 +17,12 @@ DeepWiki generates a searchable, AI-authored wiki from a connected code reposito
 
 The workspace has three parts:
 
-- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one shows that generation: its commit, time, page list and page text. Your choice is remembered for the toolkit. **Search** finds pages and passages (see [Searching a wiki](#searching-a-wiki)), **Ask** opens the wiki chat, **Regenerate** generates the wiki again (see [Generating a wiki](#generating-a-wiki)), and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
+- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Picking one shows that generation: its commit, time, page list and page text. Your choice is remembered for the toolkit. **Compare with…** at the foot of the list compares two versions (see [Comparing versions](#comparing-versions)). **Search** finds pages and passages (see [Searching a wiki](#searching-a-wiki)), **Ask** opens the wiki chat, **Regenerate** generates the wiki again (see [Generating a wiki](#generating-a-wiki)), and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki** (it deletes every version of the wiki).
 - **Page tree.** On the left: **Overview** first, then each section with its pages, by title. A page that failed to generate is marked with a warning dot. While a generation runs, its progress sits at the foot of the tree. Type in **Filter pages** to narrow the tree; letters match in order, so `rqfl` finds "Request flow".
 - **Reader.** The page, with its section and title above it, and **Previous** and **Next** links below it in tree order.
 - **On this page.** On a screen 1200 px or wider, the page's sections (its second- and third-level headings) are listed on the right, and the section you are reading is highlighted as you scroll. On a narrower screen the same list opens from **On this page** above the page.
 
-**Settings** open in a side panel beside the wiki, so you can keep reading while you change them. On a screen narrower than 900 px the tree moves into a panel you open with the **☰** button in the header.
+**Settings** open in a side panel beside the wiki, so you can keep reading while you change them. The panel shows the settings most toolkits change as a form: **Repository** (`owner/repo`; leave it empty to use the code toolkit's repository), **Branch**, **Chat model** (picked from the project's models, or **Engine default**), **Embedding model**, **Planner** (**Default**, **Agentic** or **Clustering**) and **Skip tests**. Every other setting is under **Advanced JSON**, the raw settings document. The form and the JSON are one document: a change in either shows in the other at once, and **Save settings** saves it. While the JSON does not parse, the form is disabled until you fix it. The saved **Planner** and **Skip tests** are where the **Generate wiki** options start. On a screen narrower than 900 px the tree moves into a panel you open with the **☰** button in the header.
 
 **Links.** The open page is part of the address (`?page=architecture/router`), and a heading can be added after `#` (`#request-flow`), so you can reload, bookmark or share the exact place. **Copy link** in the **⋮** menu copies the link to the open page. To link to one section, point at its heading and select the link icon beside it.
 
@@ -39,6 +39,17 @@ Where the wiki has a chat, the last row is always **Ask**. Select it, or press `
 
 The search runs in your browser. The first time you open it for a wiki version it reads that version's pages (**Indexing pages… 12 of 40**); results fill in as pages arrive. Pages that failed to generate are not searched. After you save an edit, the search reads the page again.
 
+When you pause typing, the search also asks the server, and two more groups join the list under their own labels, after the results above:
+
+- **From the search index**: sections the wiki's own search index finds by meaning as well as by words, marked **Search index**. A section the browser search already listed is not repeated, and only sections of the version you are reading are shown.
+- **Symbols**: classes, functions and other symbols of the repository's code whose name or text matches, with the file and lines (`internal/api/router.go · L12–40`). Selecting one opens those lines on the code host, at the wiki's commit.
+
+The browser results come first and do not wait for the server, and the server's rows stay in place while you keep typing until its next answer arrives. A query of one character is not sent to the server. The server's index is the newest version's, so while you read an older version the search runs in your browser only. **Symbols** appear only where the code host and the commit of the wiki are known. If the server search is unavailable, the list shows the browser results only.
+
+#### Comparing versions
+
+Select **Version**, then **Compare with…**, to compare the version you are reading with another one; the version just older than it is chosen first, and you can pick any other. The comparison always reads from the older version to the newer one. It lists the pages the newer version **Added**, **Removed** and **Changed**, with a count of each and of the pages that are unchanged. Select a page to see its text as a line diff: removed lines are marked `-` and added lines `+`. A page that could not be read in one of the versions says so. The pages are read a few at a time, so a large wiki fills in the counts as it goes. Pages that failed to generate are left out. Versions generated before each version kept its own pages share one set of pages, so they compare as unchanged.
+
 #### Generating a wiki
 
 When a toolkit has no wiki yet, the page shows one **Generate wiki** button, with the repository and branch (or the artifact folder) it will read, so you can spot a wrong one before you start. Once a wiki exists, the header button says **Regenerate**, and asks you to confirm first.
@@ -54,15 +65,19 @@ If the wiki was generated from a source you cannot read, the page says **You can
 
 #### Reading a page
 
-**Source chips.** Where a page cites code, the file and its lines appear as a chip, for example `internal/api/router.go · L12–40 ↗`. Select the chip to open those exact lines on the code host (GitHub, GitLab, Bitbucket or Azure DevOps) in a new tab, at the commit the wiki was generated from, so the lines match the text even after the code has changed. A code block that was copied from a file shows its file and lines as a chip above it. When the wiki has no recorded commit, or the code host is not one of these four, the chip shows the file and lines without a link. Line ranges never appear in headings or in **On this page**.
+**Source chips.** Where a page cites code, the file and its lines appear as a chip, for example `internal/api/router.go · L12–40 ↗`. Select the chip to open the **code peek**: a side panel with that file read at the commit the wiki was generated from, the cited lines highlighted, so the lines match the text even after the code has changed. In the panel, **Show 20 lines around** adds the 20 lines before and after the range, **Open on code host** opens the same lines on GitHub, GitLab, Bitbucket or Azure DevOps in a new tab, and **Copy** copies the cited lines. The file is read when you open the panel, with the repository toolkit's credential. The checkout of that commit is kept for about ten minutes, so the next citation of the same wiki opens at once, and then removed; nothing of it is stored. `Ctrl`-select (or `⌘`-select on a Mac) a chip to go straight to the code host. A wiki generated from an artifact folder has no code peek. A code block that was copied from a file shows its file and lines as a chip above it. When the wiki has no recorded commit, or the code host is not one of these four, the chip shows the file and lines without a link. Line ranges never appear in headings or in **On this page**.
 
 **Relevant source files.** Under the page title, **Relevant source files (N)** lists every file the page cites, once each. Select it to show the list.
 
 **Code blocks** have a **Copy code** button.
 
+**Asking about a page.** In the **On this page** rail (on screens 1200 px wide and up, while the chat is closed), **Ask about this page** offers up to three questions the generation wrote for this page, from what the wiki's planner asked the page to cover (for a wiki generated before that, questions built from the page's main headings, for example **Explain Request flow**), and an **Ask a question** button. Either one opens the wiki chat about this page, with the question ready to send or edit. On every screen size, each heading also has an **Ask about this section** button (beside its copy-link button), which opens the chat about that section and puts **Explain** and the heading in the question box.
+
 **Diagrams.** Each diagram has a toolbar: **−** and **+** zoom out and in (from 25% to 400%), the fit button returns the diagram to its full size in the frame, and the fullscreen button opens it in a window of its own with the same toolbar (press `Esc` to close it). Hold `Ctrl` (or `⌘` on a Mac) and scroll over a diagram to zoom around the pointer; scrolling without the key scrolls the page. Once zoomed in, drag the diagram to move it. If a diagram fails to draw, **Quick Fix** proposes a repair to review and accept, as before.
 
 **Editing.** The edit button (pencil) above every page opens the page editor, also on pages without headings; press `e` to open it from the keyboard. After you save, **Edited** and the time appear beside the button. In the newest version, the wiki chat answers from the edited text from your next question on (see [How answers use the wiki](/integrations/apps/wikis#how-answers-use-the-wiki)). A page that failed to generate says so, with the error when the generation recorded one, and can still be written from the editor.
+
+**Regenerate this page.** On the newest version of a wiki, the regenerate button beside the edit button (and **Regenerate this page** on a page that failed to generate) writes that one page again: the repository is read at the version's commit, the page is drafted the way a generation drafts it, and its sections are indexed again for the chat. The progress card shows **Regenerating page** and then **Page regenerated**, and the page reloads with its new text. The rest of the version does not change. It uses a generation slot while it runs, and it is not offered on an older version or while another run is in progress. Deleting the wiki stops a page that is being regenerated. A version generated before this change keeps no plan of its pages, and a wiki generated from an artifact folder cannot regenerate one page: for both, the button is shown disabled, and holding the pointer over it says why. Generate the wiki again to make its pages regenerable. A regenerated page reads the same code and the same page groups as the rest of its version, but the cross-file links that a full generation adds while it embeds the repository are not computed again for one page, so its context can be slightly narrower.
 
 **Keyboard:**
 
@@ -87,18 +102,41 @@ With a diagram selected (select it or move to it with `Tab`):
 
 The keys do nothing while you are typing in a field.
 
+#### The wiki chat
+
+The chat opens beside the page you are reading, from **Ask** in the header or from the reader's ask buttons. On a wide screen it sits to the right of the page and you can still read and scroll the page; drag its edge to make it wider or narrower. On a narrow screen it opens over the page.
+
+- **Scope.** The chip above the question box says what the question is about. **Whole wiki** (from **Ask** in the header) lets the answer search every page of the wiki. **This page** (from **Ask about this page**, or the search palette's **Ask** row while a page is open) sends the open page with the question; **This page › Section** (from a heading's ask button) also sends that section's text. Select the chip's **×** to ask about the whole wiki instead. Pages you attach yourself are sent as well, whatever the scope.
+- **Model.** The model picker beside the scope chip starts at **Default** (the toolkit's model). Choose any model in your project's catalogue to answer the next question with it; your choice is remembered for this toolkit in this browser tab. A model that is not in the catalogue is refused with a message.
+- **Stop.** While an answer is being written, the send button becomes **Stop**, which stops the run.
+- **Full height.** The expand button in the chat's header opens the same conversation on a page of its own, `/deepwiki/<toolkit>/ask`, with your saved conversations listed beside it. Its address names the open conversation, so you can bookmark or share it with yourself, and a reload returns to it. **Dock beside the wiki** goes back to the reader with the chat open.
+
 **What you can do:**
 
 - Browse generated wiki pages and architecture diagrams, page by page or from a shared link.
 - See when each generation ran and which commit it read, from **Version**.
-- Ask questions in the wiki chat drawer as a continuable, multi-turn session: it's saved server-side, survives closing the drawer and reloading the page, and each new question carries earlier turns as context.
+- Ask questions in the wiki chat as a continuable, multi-turn session, about the whole wiki, one page or one section, with any model in your project's catalogue: it's saved server-side, survives closing the chat and reloading the page, and each new question carries earlier turns as context.
 - Get answers grounded in the wiki itself: the chat searches the wiki's pages section by section before it reads the code, and cites the sections and code lines it used inline (`<wiki_page: …>`, `<code_source: …>`). See [How answers use the wiki](/integrations/apps/wikis#how-answers-use-the-wiki).
-- List, resume, or delete this toolkit's past wiki chat sessions from the drawer's history control.
+- List, resume, or delete this toolkit's past wiki chat sessions from the chat's history control, or from the list beside the full-height chat.
 - Attach context to a question — specific wiki pages, small text files from your own machine (Markdown, plain text, CSV, source code; a few hundred KB and up to five files per question), or both together.
 - Edit a generated page directly, or regenerate content for the connected repository.
 - Follow a generation as it runs: the progress line counts pages as they are written (for example, "12 of 24 pages").
 - Open an earlier version of the wiki. Each generation keeps its own pages, so an older version shows the pages as they were generated then, and editing a page changes only the version you are reading. Versions generated before this change share one set of pages. DeepWiki keeps the five newest versions of each wiki and removes older ones when a new generation finishes. Deleting a wiki removes every version.
 - See which pages failed. A page that could not be generated says so, with the reason, instead of showing as empty.
+
+### DeepWiki on the mobile app
+
+The mobile app reads wikis; it does not generate, edit or chat with them. Open **Settings** › **Wikis** (shown on a workspace on client contract 1.65 or later, with a project selected):
+
+- **Wikis** lists the project's DeepWiki toolkits. Select one to open its wiki.
+- The wiki shows **Version**, every generation newest first by time and commit, with the newest marked **Latest**, and the page tree of the version you pick: **Overview** first, then each section's pages. A page that failed to generate says so.
+- A page shows its text. A code citation is a link to those lines on the code host at the wiki's commit, or the file and lines without a link when the commit is not known. A wiki page citation opens that page in the app, at the section it names. **Previous** and **Next** walk the tree.
+- Diagrams are drawn on the page, also offline: the app carries its own copy of the diagram library and fetches nothing to draw them. A diagram that does not draw shows its source with **View in the web app**.
+- A link to a page that the version you read does not have (the wiki was generated again without it) says **This page is not in this version**, with **Show all pages**.
+- A **Sources** chip on a chat answer that names a wiki page opens the page here, at its section.
+- **View in the web app** and an Inventory entity chip open the web app in the in-app browser, which does not share the app's sign-in: sign in there the first time.
+
+The app reads wikis online only and keeps no copy on the device.
 
 ## Inventory
 
@@ -119,32 +157,36 @@ Inventory builds a knowledge graph of your codebase — components, dependencies
 
 ## Using DeepWiki and Inventory from agents, chats and pipelines
 
-DeepWiki and Inventory publish toolkits for agents, chats and pipelines: **wikis_query** (ask an existing wiki) and **inventory_search** (search an existing knowledge graph). Attach one to an agent, a pipeline node, or a chat as any other toolkit, from the toolkit picker, a pipeline node's toolkit picker, or the chat **+** menu. The agent can then call its tools:
+DeepWiki and Inventory publish toolkits for agents, chats and pipelines: **wikis_query** (ask one existing wiki), **wiki_query** (find the right wiki among the project's wikis, then ask it) and **inventory_search** (search an existing knowledge graph and read its sources' files). Attach one to an agent, a pipeline node, or a chat as any other toolkit, from the toolkit picker, a pipeline node's toolkit picker, or the chat **+** menu. The agent can then call its tools:
 
-- **wikis_query**: **ask** (a short answer from the wiki), **deep_research** (a longer, multi-step report), **search_wiki** (the wiki sections that best match a query, each with its `<wiki_page: …>` marker) and **read_wiki_page** (a page or one section of it).
-- **inventory_search**: **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph**, **list_entity_types**, and **investigate** (a multi-step answer over the graph, as Inventory's Ask panel gives).
+- **wikis_query**: **ask** (a short answer from the wiki), **deep_research** (a longer, multi-step report), **search_wiki** (the wiki sections that best match a query, each with its `<wiki_page: …>` marker), **read_wiki_page** (a page or one section of it), **search_code** (the repository code the wiki indexed that best matches a query) **search_symbols** (code symbols whose name or text matches, each with its `<code_source: …>` file and lines) and **read_source** (lines of a repository file at the wiki's commit, for checking a `<code_source: …>` citation; it uses the repository's credential, so a run under the enterprise credential profile does not get it).
+- **wiki_query**: **list_wikis**, **resolve_and_ask** and **resolve_and_deep_research** (decide which of the project's wikis a question is about, then ask it). Agents never get **delete_wiki**, even when the toolkit selects it: deleting a wiki stays on the DeepWiki page.
+- **inventory_search**: **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph**, **list_entity_types**, **investigate** (a multi-step answer over the graph, as Inventory's Ask panel gives), **read_file** (a file of one of the Inventory's sources, or a range of its lines), **search_code** (lines that contain a text, across the sources' files) and **get_entity_content** (the lines an entity is cited at). See [What Ask can read](/integrations/apps/inventory#what-ask-can-read) for the limits the two read tools share with Ask.
+
+**Which wiki toolkit to use.** Use **wikis_query** when the agent works with one wiki you choose: it is bound to that wiki, and has the search and read tools. Use **wiki_query** when the agent must pick among all the wikis of the project by the question. Both run the same wiki answer; **wiki_query** only adds the choice of wiki.
 
 The tools the agent sees are the ones you selected in the toolkit, with the descriptions and arguments the provider declares. A tool the provider adds later shows up on its own.
 
-The DeepWiki and Inventory toolkits that agents cannot run yet, **wiki_query** and the Inventory ingestion toolkit **inventory**, stay unavailable:
+The Inventory ingestion toolkit **inventory**, which builds and edits a graph, is not for agents and stays unavailable:
 
 - The toolkit picker in the agent editor, the chat **+** menu and the toolkit pickers of pipeline nodes list them as unavailable, with the reason, and do not attach them.
 - On the **Toolkits** page their tiles are greyed out with the same reason.
 - An agent, chat or pipeline that already has one attached keeps it. The agent editor, the chat participant list and the pipeline's **Tools** list mark it unavailable, and you can still remove it there. A run leaves it out.
 
-**Whose access is used.** A call runs as the person whose conversation it is, in the conversation's project, with the same checks the `/deepwiki` and `/inventory` pages apply: that person must be able to open the toolkit and use the provider's app in that project. For **wikis_query** that means the permission to generate DeepWiki wikis in the project, the same one the DeepWiki page needs to ask a question; for **inventory_search**, the permission to run Inventory tools. An agent never gets more access to a wiki or a graph than its user has on those pages. If they cannot, the toolkit is left out of the run and the conversation says why. The toolkit's settings and the credentials it uses stay on the platform: the agent runner and the model never receive them.
+**Whose access is used.** A call runs as the person whose conversation it is, in the conversation's project, with the same checks the `/deepwiki` and `/inventory` pages apply: that person must be able to open the toolkit and use the provider's app in that project. For **wikis_query** and **wiki_query** that means the permission to generate DeepWiki wikis in the project, the same one the DeepWiki page needs to ask a question; for **inventory_search**, the permission to run Inventory tools, the same one Inventory's Ask panel needs. **read_file**, **search_code** and **get_entity_content** read the sources with the source toolkits' own credentials, which never leave the platform, and keep nothing after the call.
+
+**Where it works.** The toolkits run on an agent, a chat or a pipeline the conversation runs, on a sub-agent or saved pipeline they call (it runs as the same person, in the same project), and on the desktop app's local agent (its call runs on the platform, as the person signed in to the app). On the desktop app only the tools the platform knows to only read run, which today is all of them. An agent never gets more access to a wiki or a graph than its user has on those pages. If they cannot, the toolkit is left out of the run and the conversation says why. The toolkit's settings and the credentials it uses stay on the platform: the agent runner and the model never receive them.
 
 **Cost.** Model use by the provider (the wiki's model answering **ask**, or Inventory's model for **investigate**) is charged to the conversation's project, as it is on the provider's own page.
 
 **What the model reads.** The answer comes back as text that the model treats as untrusted content, like any other tool result. A long answer is cut and marked as cut.
 
-**Sources in the answer.** When an answer cites wiki pages or code, the chat shows the sources as chips under it. A wiki page chip shows `Page › Section` and opens that page and section in DeepWiki. A code chip shows `path · L45–120`. In the DeepWiki chat it opens those lines on the code host, at the commit of the wiki version you are reading. Elsewhere the commit is not known, so the chip is a label, never a link to lines that may have moved. Inventory Ask shows its entity and file chips with the same component.
+**Sources in the answer.** When an answer cites wiki pages or code, the chat shows the sources as chips under it. A wiki page chip shows `Page › Section` and opens that page and section in DeepWiki. A code chip shows `path · L45–120`. In the DeepWiki chat it opens those lines on the code host, at the commit of the wiki version you are reading. Elsewhere the commit is not known, so the chip is a label, never a link to lines that may have moved. Inventory Ask shows its entity and file chips with the same component. The mobile app shows the row too: its wiki page chips open the app's wiki reader, and the entities an **inventory_search** call cited open the graph in the web app, searched for the entity.
 
 **Limits.**
 
-- **wiki_query** (the multi-wiki toolkit, which can also delete wikis) is not available to agents, chats and pipelines: the pickers mark it unavailable. Use **wikis_query**, one per wiki.
-- A run under the enterprise credential profile leaves provider toolkits out, as it does other toolkits without a governed adapter.
-- A saved agent or pipeline that another agent calls as a tool cannot use provider toolkits yet; they are left out of that nested run and named.
+- A run under the enterprise credential profile gets only the tools that search and read what a generation or ingestion already built: **search_wiki**, **read_wiki_page** and **search_code** of **wikis_query**, and **search_knowledge_graph**, **get_entity_details**, **get_related_entities**, **query_graph** and **list_entity_types** of **inventory_search**. They use no credential and call no model there, so the two wiki searches rank by keywords only. Every other tool (asking, research, **investigate**, reading the repository or the sources, and all of **wiki_query**) is left out of such a run, which names the reason.
+- **delete_wiki** is never offered to an agent.
 
 The same applies to agent toolkits from any other provider your administrator adds once the agent runner supports them; until then the pickers mark them unavailable.
 
@@ -152,8 +194,8 @@ The same applies to agent toolkits from any other provider your administrator ad
 
 <AccordionGroup>
   <Accordion title="/deepwiki or /inventory shows an empty state">No toolkit of that type is configured yet in this project — configure one from [Applications](/menus/applications).</Accordion>
-  <Accordion title="An agent, chat or pipeline shows a DeepWiki or Inventory toolkit as unavailable">**wiki_query** and **inventory** are not available to agents, chats and pipelines; use a **wikis_query** toolkit for the wiki, or an **inventory_search** toolkit for the graph, instead (see above).</Accordion>
-  <Accordion title="A run says a DeepWiki or Inventory toolkit was left out">The platform refused the toolkit for the conversation's user: check that they can open the toolkit and use DeepWiki or Inventory in the conversation's project. A run under the enterprise credential profile, a nested saved agent or pipeline, and the desktop app's local agent also leave these toolkits out, and name the reason.</Accordion>
+  <Accordion title="An agent, chat or pipeline shows an Inventory toolkit as unavailable">The ingestion toolkit **inventory** is not available to agents, chats and pipelines; use an **inventory_search** toolkit over it instead (see above).</Accordion>
+  <Accordion title="A run says a DeepWiki or Inventory toolkit was left out">The platform refused the toolkit for the conversation's user: check that they can open the toolkit and use DeepWiki or Inventory in the conversation's project. A run under the enterprise credential profile keeps only the search and read tools listed above, and leaves out a toolkit that has none of them selected.</Accordion>
   <Accordion title="Generation or ingestion never completes">Confirm the underlying repository toolkit's credentials are still valid, and check for a completion notification.</Accordion>
 </AccordionGroup>
 

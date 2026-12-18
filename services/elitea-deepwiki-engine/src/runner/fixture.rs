@@ -26,6 +26,12 @@ const GENERATE_STEPS: [&str; 5] = [
     "Writing 3 pages",
     "Assembling the manifest",
 ];
+/// One page written again (#3994 L7): a page count the progress card reads.
+const PAGE_STEPS: [&str; 3] = [
+    "Fetching the repository at the wiki's commit",
+    "{\"event\": \"page_progress\", \"data\": {\"pages_total\": 1, \"pages_done\": 0, \"pages_failed\": 0}}",
+    "{\"event\": \"page_progress\", \"data\": {\"pages_total\": 1, \"pages_done\": 1, \"pages_failed\": 0, \"page_title\": \"Storage\"}}",
+];
 const ASK_STEPS: [&str; 2] = ["Searching the wiki index", "Composing the answer"];
 /// `None` is the structured research-plan event (see [`todo_update_event`]).
 const RESEARCH_STEPS: [Option<&str>; 4] = [
@@ -70,6 +76,7 @@ pub fn todo_update_event() -> String {
 pub fn steps_for(tool: &str) -> Vec<String> {
     match tool {
         "generate_wiki" => GENERATE_STEPS.iter().map(|s| (*s).to_owned()).collect(),
+        "generate_page" => PAGE_STEPS.iter().map(|s| (*s).to_owned()).collect(),
         "ask" => ASK_STEPS.iter().map(|s| (*s).to_owned()).collect(),
         "deep_research" => RESEARCH_STEPS
             .iter()
@@ -131,6 +138,10 @@ impl FixtureRunner {
             "resolve_wiki" => resolve_wiki(&arguments)?,
             "search_wiki" => search_wiki(&arguments)?,
             "read_wiki_page" => read_wiki_page(&arguments)?,
+            "search_code" => search_code(&arguments)?,
+            "search_symbols" => search_symbols(&arguments)?,
+            "read_source" => read_source(&arguments)?,
+            "generate_page" => generate_page(&arguments)?,
             // The fixture holds no index, so there is nothing to delete.
             "delete_wiki_index" => serde_json::json!({
                 "success": true,
@@ -254,11 +265,7 @@ fn generate_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
             "wiki_pages/architecture/request-flow.md",
             BROKEN_MERMAID_PAGE.to_owned(),
         ),
-        (
-            "wiki_pages/components/storage.md",
-            "# Storage\n\nObjects live in the `wiki-artifacts` bucket, one key per page.\n"
-                .to_owned(),
-        ),
+        ("wiki_pages/components/storage.md", STORAGE_PAGE.to_owned()),
     ];
     let wiki_title = format!("{} wiki", repository.rsplit('/').next().unwrap_or_default());
     let manifest_branch = if py_truthy(&branch_value) {
@@ -278,6 +285,13 @@ fn generate_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
         "branch": manifest_branch,
         "provider_type": provider_type,
         "pages": pages.iter().map(|(key, _)| *key).collect::<Vec<_>>(),
+        // #3994: the commit a code citation is read at, and a plan, which
+        // is what makes a page of this version regenerable. The fixture's
+        // plan is its structure: an object the run uploads, so the host
+        // reads it (a named plan the bucket lacks fails the call), and the
+        // fixture's generate_page needs nothing of it.
+        "commit_hash": FIXTURE_COMMIT,
+        "plan_key": format!("{wiki_id}/analysis/wiki_structure_fixture.json"),
     });
     let structure = json!({
         "title": wiki_title,
@@ -340,6 +354,74 @@ fn deep_research(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
     }))
 }
 
+/// The commit the fixture wiki names (#3994 L1).
+pub const FIXTURE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// The storage page: it cites code, so the reader's code peek has a range
+/// to open (#3994 L1).
+pub const STORAGE_PAGE: &str = "# Storage\n\nObjects live in the `wiki-artifacts` bucket, one key per page. The upload is in <code_source: src/storage.py:L3-L5>.\n";
+
+/// The file a fixture `read_source` reads: sixty numbered lines, enough for
+/// every range the fixture wikis cite (`src/storage.py:L3-L5`, and the
+/// palette's symbol `internal/api/router.go:L12-L40`) with its context.
+fn fixture_lines() -> Vec<String> {
+    (1..=60)
+        .map(|n| format!("line {n} of the fixture source"))
+        .collect()
+}
+
+/// `read_source` without a repository (#3994 L1): the range with its
+/// context, from sixty canned lines.
+fn read_source(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let request = crate::read_source::SourceRequest::parse(arguments)?;
+    let lines = fixture_lines();
+    let total = lines.len();
+    let start = request.start_line.unwrap_or(1).min(total);
+    let end = request.end_line.unwrap_or(total).clamp(start, total);
+    let first = start.saturating_sub(request.context_lines).max(1);
+    let last = end.saturating_add(request.context_lines).min(total);
+    let read = crate::read_source::SourceLines {
+        path: request.path,
+        commit: request
+            .commit_hash
+            .unwrap_or_else(|| FIXTURE_COMMIT.to_owned()),
+        start_line: start,
+        end_line: end,
+        first_line: first,
+        last_line: last,
+        total_lines: total,
+        truncated: false,
+        lines: lines[first - 1..last].to_vec(),
+    };
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": read.model_text(),
+        "source": read.to_json(),
+    }))
+}
+
+/// `generate_page` without a model (#3994 L7): the page under its own key,
+/// with text that says it was written again.
+fn generate_page(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let page_key = py_str(required("generate_page", arguments, "page_key")?);
+    Ok(json!({
+        "success": true,
+        "result": "Regenerated the page Storage",
+        "artifacts": [{
+            "name": page_key,
+            "type": "text/markdown",
+            "data": "# Storage\n\nRegenerated by the fixture runner.\n",
+        }],
+        "page": {
+            "key": page_key,
+            "status": "ok",
+            "suggested_questions": ["Where are wiki pages stored?"],
+        },
+        "errors": [],
+    }))
+}
+
 /// The fixture's one wiki page, in the section form the native index gives.
 const FIXTURE_PAGE_KEY: &str = "wiki_pages/overview/getting-started.md";
 
@@ -361,6 +443,28 @@ fn search_wiki(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
             "score": 1.0,
             "marker": marker,
         }],
+    }))
+}
+
+/// `search_code` (issue #4015) over the fixture's one file: one hit, in the
+/// text `search_codebase` answers.
+fn search_code(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let query = py_str(required("search_code", arguments, "query")?);
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": format!("## Search Results for: {query}\n\nFound 1 relevant items:\n\n### [1] README.md (unified_db_fts)\n**Symbol:** `README` (document)\n**Lines:** 1-3\n\n```\n# Fixture\n```\n"),
+    }))
+}
+
+/// `search_symbols` over the fixture's one symbol (issue #3994 L4). The Go
+/// host's fixture answers the same text.
+fn search_symbols(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let query = py_str(required("search_symbols", arguments, "query")?);
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": format!("Found 1 symbols for: {query}\n\n1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u{2014} Wires every route."),
     }))
 }
 
@@ -455,6 +559,16 @@ mod tests {
     }
 
     #[test]
+    fn search_symbols_answers_one_hit_with_its_range() {
+        let result = search_symbols(&args(&json!({"query": "router"}))).unwrap_or_default();
+        assert_eq!(
+            result["data"],
+            "Found 1 symbols for: router\n\n1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u{2014} Wires every route."
+        );
+        assert!(search_symbols(&args(&json!({}))).is_err());
+    }
+
+    #[test]
     fn deep_research_publishes_its_plan_before_the_work() {
         let steps = steps_for("deep_research");
         assert_eq!(steps[0], "Planning the research");
@@ -472,6 +586,24 @@ mod tests {
         for tool in ["generate_wiki", "ask", "resolve_wiki"] {
             assert!(steps_for(tool).iter().all(|s| !s.contains("todo_update")));
         }
+    }
+
+    /// #4015: the socket serves `search_code`, the `wikis_query` toolkit's
+    /// direct code search, and the fixture answers it as a message.
+    #[test]
+    fn search_code_is_served_and_answers_a_message() {
+        assert!(crate::runner::ENGINE_TOOLS.contains(&"search_code"));
+        assert!(crate::ask::QUERY_TOOLS.contains(&"search_code"));
+        let result = search_code(&args(&json!({"query": "login"}))).unwrap_or_default();
+        assert_eq!(result["success"], true);
+        assert_eq!(result["object_type"], "message");
+        assert!(
+            result["data"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("## Search Results for: login")
+        );
+        assert!(search_code(&args(&json!({}))).is_err());
     }
 
     #[test]
@@ -516,6 +648,67 @@ mod tests {
         }
         let truthy = generate_wiki(&args(&json!({"query": "q", "active_branch": 7})));
         assert_eq!(truthy.err().map(|e| e.error_type), Some(ErrorType::Generic));
+    }
+
+    /// #3994: the code peek and the page regeneration journeys run on these.
+    #[test]
+    fn the_fixture_reads_a_range_and_regenerates_a_page() {
+        let read = read_source(&args(&json!({
+            "path": "src/storage.py:L3-L5", "context_lines": 20,
+        })));
+        let Ok(read) = read else {
+            panic!("read_source refused");
+        };
+        assert_eq!(read["source"]["start_line"], 3);
+        assert_eq!(read["source"]["first_line"], 1);
+        assert_eq!(read["source"]["last_line"], 25);
+        let symbol = read_source(&args(&json!({
+            "path": "internal/api/router.go", "start_line": 12, "end_line": 40, "context_lines": 20,
+        })));
+        let Ok(symbol) = symbol else {
+            panic!("read_source refused");
+        };
+        assert_eq!(
+            (
+                &symbol["source"]["start_line"],
+                &symbol["source"]["end_line"]
+            ),
+            (&json!(12), &json!(40))
+        );
+        assert_eq!(read["source"]["commit"], FIXTURE_COMMIT);
+        let page = generate_page(&args(
+            &json!({"page_key": "w/wiki_pages/components/storage.md"}),
+        ));
+        let Ok(page) = page else {
+            panic!("generate_page refused");
+        };
+        assert_eq!(
+            page["artifacts"][0]["name"],
+            "w/wiki_pages/components/storage.md"
+        );
+        assert!(STORAGE_PAGE.contains("<code_source: src/storage.py:L3-L5>"));
+    }
+
+    /// The host reads the plan a manifest names before a page is
+    /// regenerated: the fixture's must be an object its run uploads.
+    #[test]
+    fn the_fixture_manifest_names_a_plan_the_run_uploads() {
+        let Ok(result) = generate_wiki(&args(&json!({"query": "GO"}))) else {
+            panic!("generate_wiki refused");
+        };
+        let artifacts = result["artifacts"].as_array().cloned().unwrap_or_default();
+        let manifest = artifacts
+            .iter()
+            .find(|a| {
+                a["name"]
+                    .as_str()
+                    .is_some_and(|n| n.contains("wiki_manifest_"))
+            })
+            .and_then(|a| a["data"].as_str())
+            .and_then(|d| serde_json::from_str::<Value>(d).ok())
+            .unwrap_or_default();
+        let plan = manifest["plan_key"].as_str().unwrap_or_default();
+        assert!(artifacts.iter().any(|a| a["name"] == plan), "{plan}");
     }
 
     #[test]

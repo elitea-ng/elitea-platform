@@ -81,6 +81,10 @@ const ALLOCATION_FAILED: &str = "memory allocation of ";
 /// The subcommand the child runs.
 pub const WORKER_SUBCOMMAND: &str = "worker";
 
+/// The tools the worker child runs: a whole wiki, and one page of it
+/// regenerated (#3994 L7). Both clone, parse and call the model.
+pub const WORKER_TOOLS: [&str; 2] = ["generate_wiki", crate::generate::page::GENERATE_PAGE];
+
 /// How the child is started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerCommand {
@@ -330,8 +334,9 @@ impl NativeRunner {
         self
     }
 
-    /// `ask`, `deep_research`, `resolve_wiki` or a wiki tool
-    /// (`search_wiki`, `read_wiki_page`), in this process.
+    /// `ask`, `deep_research`, `resolve_wiki` or a `wikis_query` tool
+    /// (`search_wiki`, `read_wiki_page`, `search_code`, `search_symbols`), in
+    /// this process.
     ///
     /// No repository analysis is passed: the Python ask loaded it from the
     /// analysis store on scratch, which a query replica does not have
@@ -347,9 +352,7 @@ impl NativeRunner {
         // `resolve_wiki` and the wiki tools read no limit.
         let limits = match &self.query_limits {
             Ok(limits) => *limits,
-            Err(_)
-                if tool == "resolve_wiki" || crate::ask::wiki_tools::WIKI_TOOLS.contains(&tool) =>
-            {
+            Err(_) if tool == "resolve_wiki" || crate::ask::DIRECT_TOOLS.contains(&tool) => {
                 crate::ask::Limits::default()
             }
             Err(error) => return Err(error.clone()),
@@ -448,7 +451,14 @@ impl NativeRunner {
             )
             .await;
         }
-        if tool != "generate_wiki" {
+        if tool == crate::read_source::READ_SOURCE {
+            // In this process: one shallow fetch of one commit, no model.
+            let arguments = prepare_arguments(tool, arguments)?;
+            context.checkpoint()?;
+            return crate::read_source::run(&arguments, &self.settings, &self.query_pool, context)
+                .await;
+        }
+        if !WORKER_TOOLS.contains(&tool) {
             return Err(EngineError::new(
                 ErrorType::Key,
                 format!("Unknown tool: {tool}"),
@@ -485,7 +495,7 @@ impl NativeRunner {
                 .cloned(),
         };
         let outcome = self
-            .supervise(&directory, arguments, context, &mut guard)
+            .supervise(&directory, tool, arguments, context, &mut guard)
             .await;
         guard.finish().await;
         outcome
@@ -540,6 +550,7 @@ impl NativeRunner {
     async fn supervise(
         &self,
         directory: &Path,
+        tool: &str,
         arguments: Map<String, Value>,
         context: &Context,
         guard: &mut JobGuard,
@@ -555,6 +566,7 @@ impl NativeRunner {
             pid.map_or_else(|| "?".to_owned(), |p| p.to_string())
         ));
         let request = json!({
+            "tool": tool,
             "arguments": Value::Object(arguments),
             "scratch": directory,
             "boot_id": process_boot_id(),

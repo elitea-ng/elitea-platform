@@ -118,6 +118,9 @@ fn normalised_artifacts(result: &Value) -> Map<String, Value> {
         .as_array()
         .unwrap()
         .iter()
+        // DELIBERATE DIFFERENCE (#3994 L7): the planner structure kept for
+        // one page's regeneration; Python kept none.
+        .filter(|a| !a["name"].as_str().unwrap().ends_with("/wiki_plan.json"))
         .map(|a| {
             let name = normalise(a["name"].as_str().unwrap(), &version, &stamp)
                 .replace("/versions/VERSION/", "/");
@@ -367,6 +370,43 @@ async fn the_rust_manifest_is_version_3() {
     let sections = manifest["sections"].as_array().unwrap();
     assert_eq!(sections.len(), outcome.structure.sections.len());
     assert_eq!(manifest["failed_pages"], serde_json::json!([]));
+
+    // #3994 L7: every page names its planner page, and the version keeps
+    // the plan those ids index, beside its pages.
+    let plan_key = manifest["plan_key"].as_str().unwrap();
+    assert_eq!(
+        plan_key,
+        format!("acme--notes--main/versions/{version}/wiki_plan.json")
+    );
+    let plan = result["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == plan_key)
+        .unwrap();
+    let plan: Value = serde_json::from_str(plan["data"].as_str().unwrap()).unwrap();
+    assert_eq!(plan, outcome.structure.to_value().unwrap());
+    for entry in &entries[1..] {
+        let page_id = entry["page_id"].as_str().unwrap();
+        let (section, page) = page_id.split_once('#').unwrap();
+        let spec = &plan["sections"][section.parse::<usize>().unwrap()]["pages"]
+            [page.parse::<usize>().unwrap()];
+        assert_eq!(spec["page_name"], entry["title"]);
+        // #3994 L5: the engine's questions, from what the planner asked for
+        // (none when the planner said nothing a reader would ask about).
+        let asked = entry
+            .get("suggested_questions")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        assert!(asked <= 3, "{entry}");
+    }
+    assert!(
+        entries[1..]
+            .iter()
+            .any(|e| e.get("suggested_questions").is_some()),
+        "no page carries suggested questions"
+    );
+    assert!(entries[0].get("page_id").is_none());
 }
 
 /// The page phase reports page counts as `page_progress` events: 0 of N

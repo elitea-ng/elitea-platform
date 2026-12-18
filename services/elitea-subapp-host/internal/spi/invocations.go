@@ -52,6 +52,10 @@ type Invocation struct {
 	HoldsSlot bool
 	Events    []map[string]any
 	Result    map[string]any
+	// tap is the live answer stream a caller asked for when it invoked
+	// (Submission.Tap, issue #3975): set at registration, in the process
+	// that runs the invocation only; a store never sees it.
+	tap *TokenTap
 }
 
 // state is the part of the invocation a store persists, copied — the
@@ -231,11 +235,25 @@ func (c *Context) Thinking(ctx context.Context, message string) error {
 // message is empty, but this message would not be empty — it would be a
 // well-formed envelope around nothing — so it would survive the drain and
 // reach the browser as a token that adds no text.
+//
+// A caller that asked for the answer as it is written (a token stream,
+// issue #3975) also receives the fragment at once through the invocation's
+// tap. The event list keeps it either way: the poll stays the whole answer,
+// and the stream is only ever the faster copy.
 func (c *Context) Token(ctx context.Context, text string) error {
 	if text == "" {
 		return nil
 	}
+	c.invocation.tap.offer(TapEvent{Text: text})
 	return c.manager.store.AppendEvent(ctx, c.invocation.ID, TokenEvent(text))
+}
+
+// Usage reports what the answer cost, once its last fragment was sent (the
+// token stream's `llm_end`, issue #3975). It reaches a token stream only: it
+// is not an event of the poll, whose envelope is frozen, and the terminal
+// body carries the cost a tool reports in its own result.
+func (c *Context) Usage(usage TokenUsage) {
+	c.invocation.tap.offer(TapEvent{Usage: &usage})
 }
 
 // tokenEvent is the envelope one answer fragment travels in. A STRUCT and
@@ -369,6 +387,9 @@ type Manager struct {
 	// that admission turned away, which an autoscaler adds to the running
 	// load (MetricSlotRefusals).
 	refusals [3]atomic.Int64
+	// local serialises LockKey within this process for a store that
+	// cannot lock for the fleet.
+	local localLocks
 }
 
 // SetSlots sets how many slot-holding invocations this process runs at once
@@ -498,6 +519,10 @@ type Submission struct {
 	// HoldsSlot makes the invocation take one of the limited slots
 	// (SlotHolder).
 	HoldsSlot bool
+	// Tap receives the invocation's answer as it is written (a token
+	// stream, issue #3975). It is closed when the invocation ends, whether it
+	// ran or was refused at once. Nil: no stream.
+	Tap *TokenTap
 }
 
 // SubmitWith is SubmitLabelled with the slot flag.
@@ -550,9 +575,9 @@ func (m *Manager) SubmitWith(ctx context.Context, toolkit, tool string, submissi
 		m.mu.Unlock()
 		switch {
 		case limited && draining:
-			return m.refuse(ctx, invocation, Failf(KindRuntime, drainingMessage), RefusalDraining)
+			return m.refuse(ctx, invocation, submission.Tap, Failf(KindRuntime, drainingMessage), RefusalDraining)
 		case full && !fleet:
-			return m.refuse(ctx, invocation, Failf(KindRuntime, noLocalSlotMessage, slots), RefusalLocalFull)
+			return m.refuse(ctx, invocation, submission.Tap, Failf(KindRuntime, noLocalSlotMessage, slots), RefusalLocalFull)
 		}
 	}
 	invocation.HoldsSlot = holds
@@ -563,10 +588,11 @@ func (m *Manager) SubmitWith(ctx context.Context, toolkit, tool string, submissi
 		var noSlot *NoSlotError
 		switch {
 		case errors.As(err, &noSlot):
-			return m.refuse(ctx, invocation, Failf(KindRuntime, noSlotMessage, noSlot.Total), RefusalFleetFull)
+			return m.refuse(ctx, invocation, submission.Tap, Failf(KindRuntime, noSlotMessage, noSlot.Total), RefusalFleetFull)
 		case errors.Is(err, ErrFenced):
-			return m.refuse(ctx, invocation, Failf(KindRuntime, fencedMessage), "")
+			return m.refuse(ctx, invocation, submission.Tap, Failf(KindRuntime, fencedMessage), "")
 		}
+		submission.Tap.finish(nil)
 		return nil, err
 	}
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -586,11 +612,13 @@ func (m *Manager) SubmitWith(ctx context.Context, toolkit, tool string, submissi
 		snapshot := invocation.state()
 		m.mu.Unlock()
 		cancel()
+		submission.Tap.finish(snapshot.Result)
 		if err := m.store.Update(ctx, &snapshot); err != nil {
 			return nil, err
 		}
 		return invocation, nil
 	}
+	invocation.tap = submission.Tap
 	m.inFlight[invocation.ID] = &inFlight{cancel: cancel, invocation: invocation}
 	m.mu.Unlock()
 	m.wg.Add(1)
@@ -603,7 +631,9 @@ func (m *Manager) SubmitWith(ctx context.Context, toolkit, tool string, submissi
 			if holds {
 				m.holders--
 			}
+			result := invocation.Result
 			m.mu.Unlock()
+			invocation.tap.finish(result)
 		}()
 		m.run(runCtx, invocation, call)
 	}()
@@ -621,8 +651,10 @@ func (m *Manager) releaseHolder() {
 // returns it as accepted (SubmitWith). The row it writes holds no slot and
 // is finished, so a refusal never counts against the fleet. A busy refusal
 // (reason not empty) is counted by reason, and its result carries the
-// reason under BusyReasonKey.
-func (m *Manager) refuse(ctx context.Context, invocation *Invocation, refusal error, reason string) (*Invocation, error) {
+// reason under BusyReasonKey. A token stream's tap ends with it: nothing
+// will be written.
+func (m *Manager) refuse(ctx context.Context, invocation *Invocation, tap *TokenTap, refusal error, reason string) (*Invocation, error) {
+	defer func() { tap.finish(invocation.Result) }()
 	invocation.HoldsSlot = false
 	invocation.Status = statusStopped
 	invocation.FinishedAt = time.Now()

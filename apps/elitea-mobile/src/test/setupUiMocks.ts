@@ -10,7 +10,9 @@
  * - expo-haptics: no-ops a test can assert on;
  * - react-native-reanimated: `src/test/reanimatedMock.ts` (the library's own mock loads the native
  *   runtime and throws under jest; animated styles resolve to their first frame);
- * - expo-image and expo-video: Views carrying their props, and a fake video player (avatar packs).
+ * - expo-image and expo-video: Views carrying their props, and a fake video player (avatar packs);
+ * - react-native-webview: a View carrying its props (the wiki reader's diagrams), so a test can
+ *   read the document and send it a message through `onMessage`.
  * A test file that mocks one of these itself still wins.
  */
 jest.mock('react-native-reanimated', () => require('./reanimatedMock'));
@@ -27,6 +29,11 @@ jest.mock('expo-symbols', () => {
         symbolAndroid: typeof name === 'string' ? undefined : name.android,
       }),
   };
+});
+jest.mock('react-native-webview', () => {
+  const { createElement } = require('react');
+  const { View } = require('react-native');
+  return { WebView: (props: Record<string, unknown>) => createElement(View, props) };
 });
 jest.mock('expo-glass-effect', () => {
   const { View } = require('react-native');

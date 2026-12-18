@@ -6,7 +6,7 @@
 #![cfg(feature = "server")]
 
 use elitea_engine_core::errors::{EngineError, ErrorType};
-use elitea_engine_core::stream::Context;
+use elitea_engine_core::stream::{Context, Usage};
 use elitea_engine_sidecar::client::EngineClient;
 use elitea_engine_sidecar::{Engine, healthcheck, server};
 use serde_json::{Map, Value, json};
@@ -59,6 +59,11 @@ impl Engine for Toy {
                 context.token("an ");
                 context.token("");
                 context.token("answer");
+                context.usage(Usage {
+                    tokens_in: 7,
+                    tokens_out: 2,
+                    duration_ms: 40,
+                });
                 Ok(json!({"success": true, "arguments": arguments}))
             }
             "wait" => {
@@ -152,9 +157,10 @@ async fn a_run_streams_progress_then_tokens_then_one_result() {
             json!({"thinking": "two"}),
             json!({"token": "an "}),
             json!({"token": "answer"}),
+            json!({"usage": {"tokens_in": 7, "tokens_out": 2, "duration_ms": 40}}),
             json!({"result": {"success": true, "arguments": {"q": 1}}}),
         ],
-        "an empty token is dropped, the result is last"
+        "an empty token is dropped, the usage follows the answer, the result is last"
     );
     assert_eq!(
         toy.published.load(Ordering::SeqCst),

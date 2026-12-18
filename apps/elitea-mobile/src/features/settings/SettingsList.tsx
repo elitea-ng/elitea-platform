@@ -43,6 +43,8 @@ export interface SettingsListProps {
   onMemory?: (() => void) | null;
   /** Opens Workforce proposals (client contract 1.56 with a project); no row without it. */
   onWorkforce?: (() => void) | null;
+  /** Opens the project's wikis (DeepWiki, read only; client contract 1.65 with a project); no row without it. */
+  onWikis?: (() => void) | null;
   /** Opens Signed-in devices (a native sign-in, not a developer token); no row without it. */
   onDevices?: (() => void) | null;
   /** Opens About Elitea AI (the Elitea mark, the version, the links). */
@@ -84,6 +86,7 @@ export function SettingsList({
   usage,
   onMemory,
   onWorkforce,
+  onWikis,
   onDevices,
   onAbout,
   appVersion,
@@ -183,6 +186,12 @@ export function SettingsList({
       {onMemory ? (
         <ListSection>
           <ListRow icon="memory" title="Memory" accessibilityHint="What the workspace remembers about you in this project" onPress={onMemory} />
+        </ListSection>
+      ) : null}
+
+      {onWikis ? (
+        <ListSection>
+          <ListRow icon="document" title="Wikis" accessibilityHint="Read the project's DeepWikis" onPress={onWikis} />
         </ListSection>
       ) : null}
 

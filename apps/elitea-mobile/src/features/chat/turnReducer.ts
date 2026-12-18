@@ -17,6 +17,7 @@ import {
 import type { ExecutionFailed, Frame, NodeEvent } from '@/features/chat/frames';
 import { budgetRefusalText, budgetScopeOf, type BudgetScope } from '@/features/usage/budgetRefusal';
 import { CAP_REACHED_CODE, capReachedNotice } from '@/features/chat/blockedNotice';
+import { skippedOfFrame } from '@/features/chat/skippedNotice';
 import {
   isToolFrame,
   mergeFanout,
@@ -115,6 +116,12 @@ export interface TurnState {
   subAgents: readonly CloudSubAgentLane[];
   /** Client contract 1.60: refused or narrowed delegations (`delegation_refused` / `delegation_narrowed`), one per tool call. */
   delegationNotices: readonly DelegationNotice[];
+  /**
+   * What the turn could not serve (`skipped_capabilities` of the answering agent's own
+   * `agent_start` or final frame, #4044): raw, read by `skippedForAnswer`. Undefined until a
+   * frame names any.
+   */
+  skipped?: unknown;
 }
 
 /**
@@ -238,7 +245,10 @@ export function reduceTurn(state: TurnState, frame: Frame): TurnState {
   }
 
   const { node } = frame;
-  const streaming: TurnState = state.phase === 'sending' ? { ...state, phase: 'streaming' } : state;
+  const started: TurnState = state.phase === 'sending' ? { ...state, phase: 'streaming' } : state;
+  // The skipped list rides on frames that also do other work (agent_start, the final answer).
+  const skipped = skippedOfFrame(node);
+  const streaming: TurnState = skipped === undefined ? started : { ...started, skipped };
   if (node.type === FRAME_TYPE.AgentSubAgent) {
     const subAgents = foldSubAgentEntry(streaming.subAgents, subAgentEntryOf(node));
     return subAgents === streaming.subAgents ? streaming : { ...streaming, subAgents };

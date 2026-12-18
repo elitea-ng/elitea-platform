@@ -42,6 +42,18 @@ use std::collections::HashSet;
 /// `DEEPWIKI_MAX_DOC_RESULTS`' default (see [`super::Limits`]).
 pub const MAX_DOC_RESULTS: usize = 3;
 
+/// The `wikis_query` toolkit's direct `search_code` (issue #4015): its
+/// name, its default `k` and its largest `k`.
+pub const SEARCH_CODE_TOOL: &str = "search_code";
+pub const SEARCH_CODE_DEFAULT_K: i64 = 8;
+pub const MAX_SEARCH_CODE_K: i64 = 20;
+
+/// `search_code`'s `k`, clamped to 1..=[`MAX_SEARCH_CODE_K`].
+#[must_use]
+pub fn search_code_k(k: i64) -> usize {
+    clamp(k, 1, MAX_SEARCH_CODE_K)
+}
+
 /// The ask tool set, in the order the model is offered it. The two wiki
 /// tools (issue #3991) come first: a question about the wiki is answered
 /// from it.
@@ -65,6 +77,102 @@ pub const RESEARCH_TOOLS: &[&str] = &[
     "search_graph",
     "think",
 ];
+
+/// Every progressive symbol type: `search_symbols`' types when the model
+/// names none.
+fn progressive_types() -> HashSet<String> {
+    symbols::progressive_sorted()
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The first line of a docstring, cut to 80 characters (Python's).
+fn doc_one_liner(docstring: &str) -> String {
+    if docstring.is_empty() {
+        return String::new();
+    }
+    let first = crate::graph::pystr::strip(docstring)
+        .split('\n')
+        .next()
+        .unwrap_or_default();
+    let first = crate::graph::pystr::strip(first);
+    if pyfmt::len(first) > 80 {
+        format!("{}...", pyfmt::head(first, 77))
+    } else {
+        first.to_owned()
+    }
+}
+
+/// The most symbols a direct `search_symbols` returns.
+pub const DIRECT_SYMBOLS_MAX_K: i64 = 20;
+
+/// `search_symbols` called directly (the `wikis_query` toolkit, issue
+/// #3994 L4): the agents' search with no type or path filter, each hit
+/// carrying the line range of its source so a client can open it. This is
+/// a separate text from the agents' (`Codebase::search_symbols`), whose
+/// bytes the golden fixtures pin.
+///
+/// # Errors
+///
+/// A storage failure.
+pub async fn direct_symbols_text<S: IndexStore>(
+    store: &S,
+    query: &str,
+    k: i64,
+) -> Result<String, EngineError> {
+    let service = QueryService { store };
+    let types = progressive_types();
+    let filters = Filters {
+        symbol_types: Some(&types),
+        exclude_types: Some(DOC_SYMBOL_TYPES),
+        layer: None,
+        path_prefix: None,
+    };
+    let found = service
+        .search(query, clamp(k, 1, DIRECT_SYMBOLS_MAX_K), &filters)
+        .await?;
+    if found.is_empty() {
+        return Ok(format!("No symbols found for: {query}"));
+    }
+    let mut lines = vec![format!("Found {} symbols for: {query}\n", found.len())];
+    for (index, result) in found.iter().enumerate() {
+        let node = service.get_node(&result.node_id).await?;
+        let (start, end) = node.as_ref().map_or((0, 0), |n| (n.start_line, n.end_line));
+        let docstring = node.map(|n| n.docstring).unwrap_or_default();
+        lines.push(direct_symbol_line(
+            index + 1,
+            result,
+            (start, end),
+            &doc_one_liner(&docstring),
+        ));
+    }
+    Ok(lines.join("\n"))
+}
+
+/// One line of [`direct_symbols_text`]; the range is left out when the
+/// index does not know it.
+fn direct_symbol_line(
+    number: usize,
+    result: &super::query::SymbolResult,
+    (start, end): (i32, i32),
+    doc: &str,
+) -> String {
+    let range = if start > 0 && end > 0 {
+        format!(":L{start}-L{end}")
+    } else {
+        String::new()
+    };
+    let doc = if doc.is_empty() {
+        String::new()
+    } else {
+        format!(" \u{2014} {doc}")
+    };
+    format!(
+        "{number}. `{}` ({}) <code_source: {}{range}> [{} refs]{doc}",
+        result.symbol_name, result.symbol_type, result.rel_path, result.connections
+    )
+}
 
 fn clamp(value: i64, low: i64, high: i64) -> usize {
     usize::try_from(value.clamp(low, high)).unwrap_or(0)
@@ -163,10 +271,7 @@ impl<S: IndexStore> Codebase<'_, S> {
         let k = clamp(args.int("k"), 1, 100);
         let symbol_type = args.str("symbol_type");
         let types: HashSet<String> = if symbol_type.is_empty() {
-            symbols::progressive_sorted()
-                .into_iter()
-                .map(str::to_owned)
-                .collect()
+            progressive_types()
         } else {
             let lowered = symbol_type.to_lowercase();
             if !symbols::is_progressive(&lowered) {
@@ -193,19 +298,7 @@ impl<S: IndexStore> Codebase<'_, S> {
         for (index, result) in found.iter().enumerate() {
             let node = service.get_node(&result.node_id).await?;
             let docstring = node.map(|n| n.docstring).unwrap_or_default();
-            let mut one_line = String::new();
-            if !docstring.is_empty() {
-                let first = crate::graph::pystr::strip(&docstring)
-                    .split('\n')
-                    .next()
-                    .unwrap_or_default();
-                let first = crate::graph::pystr::strip(first);
-                one_line = if pyfmt::len(first) > 80 {
-                    format!("{}...", pyfmt::head(first, 77))
-                } else {
-                    first.to_owned()
-                };
-            }
+            let one_line = doc_one_liner(&docstring);
             let doc = if one_line.is_empty() {
                 String::new()
             } else {
@@ -431,8 +524,18 @@ impl<S: IndexStore> Codebase<'_, S> {
     }
 
     async fn search_codebase(&self, args: &Args) -> Result<String, EngineError> {
-        let query = args.str("query");
-        let k = clamp(args.int("k"), 1, 100);
+        self.search_code(args.str("query"), clamp(args.int("k"), 1, 100))
+            .await
+    }
+
+    /// `search_codebase`'s search (documents, then the keyword index), for
+    /// `k` results; also the `wikis_query` toolkit's direct `search_code`
+    /// (issue #4015), which clamps `k` to 1..=[`MAX_SEARCH_CODE_K`] first.
+    ///
+    /// # Errors
+    ///
+    /// A storage failure, or the stop line.
+    pub async fn search_code(&self, query: &str, k: usize) -> Result<String, EngineError> {
         let k_doc = k.min(self.doc_results);
         let mut all = if k_doc == 0 {
             Vec::new()
@@ -667,5 +770,38 @@ mod tests {
         assert_eq!(C::keywords("handle_search"), vec!["handle_search"]);
         assert_eq!(clamp(-5, 1, 100), 1);
         assert_eq!(clamp(i64::MAX, 1, 100), 100);
+    }
+
+    fn hit() -> super::super::query::SymbolResult {
+        super::super::query::SymbolResult {
+            node_id: "n1".into(),
+            symbol_name: "Router".into(),
+            symbol_type: "class".into(),
+            layer: "api".into(),
+            rel_path: "internal/api/router.go".into(),
+            connections: 2,
+            docstring: String::new(),
+        }
+    }
+
+    /// Issue #3994 L4: the direct text carries the line range and no layer.
+    #[test]
+    fn a_direct_symbol_line_names_its_range_and_doc() {
+        assert_eq!(
+            direct_symbol_line(1, &hit(), (12, 40), "Wires every route."),
+            "1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u{2014} Wires every route."
+        );
+        assert_eq!(
+            direct_symbol_line(2, &hit(), (0, 0), ""),
+            "2. `Router` (class) <code_source: internal/api/router.go> [2 refs]"
+        );
+    }
+
+    #[test]
+    fn a_docstring_is_its_first_line_cut_to_eighty() {
+        assert_eq!(doc_one_liner(""), "");
+        assert_eq!(doc_one_liner("  First.\nSecond."), "First.");
+        let long = "x".repeat(100);
+        assert_eq!(doc_one_liner(&long), format!("{}...", "x".repeat(77)));
     }
 }

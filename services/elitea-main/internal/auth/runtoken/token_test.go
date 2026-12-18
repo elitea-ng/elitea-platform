@@ -87,15 +87,15 @@ func TestVerifyRefusesForgedTamperedAndExpiredTokens(t *testing.T) {
 	}
 }
 
-// Default tokens carry model-gateway and artifact audiences only; AudienceOrchestrator
-// requires Binding.Orchestrator == true.
+// Default tokens carry the model-gateway, artifact and provider-tools (#4015)
+// audiences; AudienceOrchestrator requires Binding.Orchestrator == true.
 func TestVerifyChecksTheRouteGroupAudience(t *testing.T) {
 	signer := testSigner(t, "pat-signing-key", time.Now())
 	defaultToken, err := signer.Issue(testBinding())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, audience := range []string{AudienceModelGateway, AudienceArtifacts} {
+	for _, audience := range []string{AudienceModelGateway, AudienceArtifacts, AudienceProviderTools} {
 		got, err := signer.Verify(defaultToken, audience)
 		if err != nil {
 			t.Fatalf("%s: %v", audience, err)

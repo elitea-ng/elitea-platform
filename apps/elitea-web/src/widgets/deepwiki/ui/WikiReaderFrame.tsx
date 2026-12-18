@@ -9,7 +9,7 @@
  * Rendering the page itself — mermaid, the quick fix, citations, the table of
  * contents — is the reader's (`WikiPageReader`).
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -34,9 +34,12 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { StatusChip } from '@/shared/ui/status-chip';
 
 import { wikiPageOfHref } from '../lib/citationMarkup';
+import { pageSuggestedQuestions } from '../lib/suggestedQuestions';
+import { useCodePeekChips } from '../lib/useCodePeekChips';
 import { useHeadingAnchors } from '../lib/useHeadingAnchors';
 import { useTermHighlight } from '../lib/useTermHighlight';
 import { anchoredSx, READER_ATTRIBUTE, type ReaderJump } from '../lib/readerJump';
+import { RegeneratePageButton } from './RegeneratePageButton';
 import { WikiPageReader } from './WikiPageReader';
 
 export interface WikiReaderFrameProps {
@@ -148,8 +151,12 @@ function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, 
   useHeadingAnchors(ref, pageKey, markdown, slug, jump?.nonce ?? null);
   useTermHighlight(ref, jump?.words ?? NO_WORDS, markdown);
   useWikiPageChips(ref, tree, onOpen);
+  useCodePeekChips(ref, markdown, wiki);
   const pageId = page.id;
   const linkFor = useCallback((heading: string) => wikiLinkUrl(window.location.href, { page: pageId, slug: heading }), [pageId]);
+  // The manifest entry is what the chat attaches for a page scope (issue 3990).
+  const askPage = useMemo(() => ({ pageKey: page.key, page: pageTitle(page) }), [page]);
+  const questions = useMemo(() => pageSuggestedQuestions(wiki, page.key), [wiki, page.key]);
   return (
     <Box ref={ref} sx={anchoredSx}>
       <WikiPageReader
@@ -158,6 +165,8 @@ function AnchoredReader({ projectId, wiki, tree, page, pageKey, markdown, slug, 
         markdown={markdown}
         wiki={wiki}
         linkFor={linkFor}
+        askPage={askPage}
+        questions={questions}
         onSelectSlug={(heading) => {
           onOpen(page, heading);
         }}
@@ -264,9 +273,9 @@ function failedPageError(wiki: WikiManifest, key: string): string | null {
   return null;
 }
 
-function FailedPage({ error }: { readonly error: string | null }): React.JSX.Element {
+function FailedPage({ error, pageKey }: { readonly error: string | null; readonly pageKey: string }): React.JSX.Element {
   return (
-    <Alert severity="warning" data-testid="wiki-page-failed">
+    <Alert severity="warning" data-testid="wiki-page-failed" action={<RegeneratePageButton pageKey={pageKey} failed />}>
       {t('deepwiki.page.failedToGenerate', 'This page failed to generate.')}
       {error === null ? null : (
         <Typography component="pre" variant="bodySmall" sx={errorSx} data-testid="wiki-page-failed-error">
@@ -280,10 +289,12 @@ function FailedPage({ error }: { readonly error: string | null }): React.JSX.Ele
 function PageTop({
   reader,
   crumb,
+  pageKey,
   editedAt,
   onEdit,
 }: {
   readonly reader: React.RefObject<HTMLElement | null>;
+  readonly pageKey: string;
   readonly crumb: string;
   readonly editedAt: Date | undefined;
   readonly onEdit: () => void;
@@ -301,6 +312,7 @@ function PageTop({
           data-testid="wiki-page-edited"
         />
       )}
+      <RegeneratePageButton pageKey={pageKey} />
       <IconButton
         color="tertiary"
         aria-label={t('deepwiki.editor.open', 'Edit page')}
@@ -336,12 +348,13 @@ export function WikiReaderFrame({
         <PageTop
           reader={readerRef}
           crumb={crumb}
+          pageKey={pageKey}
           editedAt={edited?.pageKey === pageKey ? edited.at : undefined}
           onEdit={() => {
             onEdit(pageKey, '');
           }}
         />
-        <FailedPage error={failedPageError(wiki, page.key)} />
+        <FailedPage error={failedPageError(wiki, page.key)} pageKey={pageKey} />
         <Pager tree={tree} page={page} onOpen={onOpen} />
       </Box>
     );
@@ -357,6 +370,7 @@ export function WikiReaderFrame({
             <PageTop
               reader={readerRef}
               crumb={crumb}
+              pageKey={pageKey}
               editedAt={edited?.pageKey === pageKey ? edited.at : undefined}
               onEdit={() => {
                 onEdit(pageKey, markdown);

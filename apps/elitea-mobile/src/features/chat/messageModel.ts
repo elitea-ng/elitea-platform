@@ -80,6 +80,11 @@ export interface ChatMessage {
   runId?: string;
   /** ADR-0058 E6.6: a failed answer whose code maps to a blocked notice kind; absent for any other answer. */
   failure?: StoredFailure;
+  /**
+   * What the answer's turn could not serve (`meta.skipped_capabilities`, #3592, #4044), raw;
+   * `skippedForAnswer` reads it. Absent when the turn left nothing out.
+   */
+  skippedCapabilities?: unknown;
 }
 
 /** The failure of a stored answer that a control may have refused (`meta.error_code` in E6.1b's table). */
@@ -296,6 +301,12 @@ function projectInstructionsField(role: string, meta: unknown): { projectInstruc
   return record === null ? {} : { projectInstructions: record };
 }
 
+function skippedOf(role: ChatRole, group: Record<string, unknown>): Pick<ChatMessage, 'skippedCapabilities'> {
+  if (role !== 'assistant') return {};
+  const raw = (asRecord(group.meta) ?? asRecord(group.metadata))?.skipped_capabilities;
+  return raw === undefined || raw === null ? {} : { skippedCapabilities: raw };
+}
+
 function delegationNoticesOf(role: ChatRole, group: Record<string, unknown>): Pick<ChatMessage, 'delegationNotices'> {
   if (role !== 'assistant') return {};
   const notices = storedDelegationNotices(asRecord(group.meta) ?? asRecord(group.metadata));
@@ -355,6 +366,7 @@ export function toChatMessages(
       ),
       ...subAgentsOf(role, group),
       ...delegationNoticesOf(role, group),
+      ...skippedOf(role, group),
       ...failureFields(role, group),
       ...(role === 'assistant' && ranOutsideSandbox(asRecord(group.meta) ?? asRecord(group.metadata)) ? { ranOutsideSandbox: true } : {}),
       ...(role === 'assistant' && ranInFullAuto(asRecord(group.meta) ?? asRecord(group.metadata)) ? { fullAuto: true } : {}),

@@ -109,6 +109,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/tokenstream"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -2129,7 +2130,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		providerChatStore = providerChatRepo
 	}
 
+	// Provider tools' answers as they are written (issue #3975): the hop
+	// that accepts an invoke relays the provider's token stream to the
+	// invoking user over the project event stream. Without the live-update
+	// plane there is no stream to relay to, and the browser polls.
+	var providerTokens *tokenstream.Relay
+	if liveNATSBus != nil {
+		providerTokens = tokenstream.New(liveNATSBus, logger)
+	}
+
 	var inventoryRoute *v2inventory.Route
+	// The facade instances the provider bridge serves a governed run's index
+	// reads on (#4015, ADR-0039 A1.6): the same facades, built with the run
+	// token's provider-tools scope, never mounted on the public router.
+	// Assigned through nil interfaces, so an unbuilt one reads as absent.
+	var governedInventory, governedDeepwiki http.Handler
 	inventoryConfig, err := facade.ConfigFromEnv(v2inventory.EnvNames, os.LookupEnv)
 	if err != nil {
 		return fmt.Errorf("read Inventory facade configuration: %w", err)
@@ -2141,6 +2156,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if hopErr != nil {
 			return fmt.Errorf("build the Inventory facade: %w", hopErr)
 		}
+		// Only investigate writes an answer (#3975).
+		inventoryHop.WithTokenRelay(providerTokens, "investigate")
 		// The registrar starts FIRST: it is what learns the provider's own
 		// name, and the gate the route carries reads that name per request.
 		inventoryConfig.Admission = providerAdmissionGate(logger, pool,
@@ -2210,6 +2227,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		)
 		if err != nil {
 			return fmt.Errorf("build the Inventory facade: %w", err)
+		}
+		if runTokens.Validator != nil {
+			route, err := v2inventory.NewRoute(inventoryConfig,
+				governedProviderAuth(apiGroupAuth, runTokens.Validator),
+				legacyrbac.NewPostgresResolver(pool), inventorySources, nil, logger,
+				providerproxy.WithHop(inventoryHop))
+			if err != nil {
+				return fmt.Errorf("build the governed Inventory facade: %w", err)
+			}
+			governedInventory = route
 		}
 	}
 
@@ -2285,6 +2312,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if hopErr != nil {
 			return fmt.Errorf("compose DeepWiki facade: %w", hopErr)
 		}
+		// Only the wiki chat's ask streams its answer (#3975).
+		deepwikiHop.WithTokenRelay(providerTokens, "ask")
 		deepwikiConfig.Admission = providerAdmissionGate(logger, pool,
 			currentConfigurationsConfig.PublicProjectID, admissionPosture,
 			startProviderRegistrar(ctx, logger, pool, currentConfigurationsConfig.PublicProjectID,
@@ -2327,7 +2356,22 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return fmt.Errorf("compose DeepWiki facade: %w", err)
 		}
+		if runTokens.Validator != nil {
+			route, err := v2deepwiki.NewRoute(deepwikiConfig,
+				governedProviderAuth(apiGroupAuth, runTokens.Validator),
+				legacyrbac.NewPostgresResolver(pool), deepwikiCredentials, deepwikiToolkitReader,
+				deepwikiMinter, slog.Default(), v2deepwiki.WithHop(deepwikiHop),
+				// A governed run's index searches rank by keywords: no
+				// callback grant on this instance (ADR-0039 A1.6).
+				v2deepwiki.WithoutModelCallbacks())
+			if err != nil {
+				return fmt.Errorf("compose the governed DeepWiki facade: %w", err)
+			}
+			governedDeepwiki = route
+		}
 	}
+	// The toolkit reads of the same governed handler, bound by the router.
+	governedToolkits := api.NewGovernedProviderToolkits()
 	// The application engines' platform services (#1243, #1244): the gRPC
 	// clients that delete a project's (and a toolkit's) data in DeepWiki and
 	// Inventory, read beside the two facades whose mTLS material they present.
@@ -2478,6 +2522,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// resolved definition names each platform server's tools from the same
 	// listing (issue 1231).
 	platformMCPTools := desktopopsapi.NewPlatformToolBridge()
+	// Bound once the router exists: a desktop local turn's DeepWiki or
+	// Inventory toolkit tool runs through the provider bridge in process
+	// (#4015), on the same facades a cloud turn's does.
+	desktopProviders := desktopopsapi.NewProviderToolBridge()
 	// The upload-time attachment extraction warm-up (issue 1062), assigned
 	// only under the same guard so an absent reader leaves a NIL interface.
 	var attachmentExtractionWarmer v2convs.AttachmentExtractionWarmer
@@ -3441,7 +3489,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("compose resolved version route: %w", err)
 	}
 	currentRemoteToolkit, err := composeRemoteToolkit(pool, toolkitToolRun, remoteToolAuthorizer, workerImplementation,
-		nativePolicy, auditRecorder, platformMCPTools, platformMCPReplays, apiGroupAuth, logger)
+		nativePolicy, auditRecorder, platformMCPTools, platformMCPReplays, desktopProviders, apiGroupAuth, logger)
 	if err != nil {
 		return fmt.Errorf("compose remote toolkit route: %w", err)
 	}
@@ -3731,6 +3779,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CurrentRemoteToolkit:           currentRemoteToolkit,
 		CurrentChildTurns:              currentChildTurns,
 		PlatformMCPTools:               platformMCPTools,
+		GovernedProviderToolkits:       governedToolkits,
 		CurrentNodeRecovery:            currentNodeRecovery,
 		CurrentExecutionInterrupts:     currentExecutionInterrupts,
 		CurrentApplicationTask:         currentApplicationTask,
@@ -3852,6 +3901,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	desktopProviders.Bind(newDesktopProviderTools(r, logger))
 	// The route templates signal.api may hold (ADR-0058 decision 7).
 	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
 	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
@@ -3900,7 +3950,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if internalOBO.Verifier != nil {
 			grpcOBO = internalOBO.Verifier
 		}
-		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, grpcOBO, platformClientLists, logger)
+		var governedProviders http.Handler
+		if runTokens.Validator != nil {
+			governedProviders = governedProviderHandler(governedToolkits, governedDeepwiki, governedInventory)
+		}
+		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, governedProviders, grpcOBO, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}

@@ -22,10 +22,24 @@ additionalProperties passthrough, so NO api/v2.yaml edit is needed and none
 is made: this is about what the descriptor ADVERTISES, not about what the
 HTTP schema permits.
 
-TWO TOOLS, ON THE QUERY TOOLKIT (issue #3991). `wikis_query` gains
-`search_wiki` and `read_wiki_page`, appended after its two tools: they read
-the section index a generation publishes, without a model, and name every
-section by the marker an answer cites it with (`<wiki_page: page_key#slug>`).
+THREE TOOLS, ON THE QUERY TOOLKIT (issue #3991; `search_symbols` is issue
+#3994 L4: the code symbol search the ask agents have, for the web palette).
+`wikis_query` gains `search_wiki`, `read_wiki_page` and `search_symbols`,
+appended after its two tools: they read the index a generation publishes,
+without a model. The first two name every section by the marker an answer
+cites it with (`<wiki_page: page_key#slug>`).
+
+ONE MORE, IN THE SAME REVISION (issue #4015). `search_code`, after the
+first two (`search_symbols` stays last):
+the search of the wiki's indexed code that deep research's
+`search_codebase` runs, without a model, so an agent with the toolkit can
+look up code the wiki describes.
+
+TWO TOOLS FOR #3994. `read_source` (L1) reads one file of the wiki's
+repository at the wiki's commit, on demand: on `Wikis` (the reader's code
+peek) and on `wikis_query` (agents), read-only on both. `generate_page`
+(L7) writes one page of the newest wiki version again: on `Wikis` only,
+the toolkit that generates.
 
 Generated rather than hand-edited so the diff against legacy-v0 is exactly
 these insertions and nothing else — a hand edit of a 17 KB document cannot
@@ -206,7 +220,122 @@ ADDED_TOOLS = [
             ]
         ),
     ),
+    _single_message(
+        "search_code",
+        "Search the referenced wiki's indexed source code (the repository the "
+        "wiki was generated from) by keywords and meaning. Returns the best "
+        "matching symbols and documents with their file, lines and code. The "
+        "referenced Wikis toolkit must have a wiki already generated.",
+        _od(
+            [
+                ("query", _arg("String", True, "What code to look for")),
+                (
+                    "k",
+                    _arg(
+                        "Integer",
+                        False,
+                        "Maximum number of results to return (1 to 20)",
+                        8,
+                    ),
+                ),
+            ]
+        ),
+    ),
+    _single_message(
+        "search_symbols",
+        "Search the referenced wiki's code index for symbols (classes, "
+        "functions, modules) by name and text. Returns each symbol with "
+        "its kind, the file and line range it lives at, and how many "
+        "references it has. The referenced Wikis toolkit must have a wiki "
+        "already generated.",
+        _od(
+            [
+                ("query", _arg("String", True, "What symbol to look for")),
+                (
+                    "k",
+                    _arg(
+                        "Integer",
+                        False,
+                        "Maximum number of symbols to return (1 to 20)",
+                        10,
+                    ),
+                ),
+            ]
+        ),
+    ),
 ]
+
+
+READ_SOURCE = _single_message(
+    "read_source",
+    "Read lines of one file of the wiki's repository at the commit the wiki "
+    "was generated at (read on demand with the source toolkit's credential; "
+    "nothing is stored). Use it to check the code a wiki page or a "
+    "<code_source: path:Lx-Ly> citation points to.",
+    _od(
+        [
+            (
+                "path",
+                _arg(
+                    "String",
+                    True,
+                    "The file's path in the repository; a citation form "
+                    "(path:L12-L30) carries its line range",
+                ),
+            ),
+            ("start_line", _arg("Integer", False, "First line to read (from 1)")),
+            ("end_line", _arg("Integer", False, "Last line to read")),
+            (
+                "context_lines",
+                _arg(
+                    "Integer",
+                    False,
+                    "Lines to add on each side of the range (at most 200)",
+                    0,
+                ),
+            ),
+            (
+                "commit_hash",
+                _arg(
+                    "String",
+                    False,
+                    "The commit to read at; the wiki's own commit when omitted",
+                ),
+            ),
+        ]
+    ),
+)
+
+GENERATE_PAGE = _single_message(
+    "generate_page",
+    "Write one page of the newest wiki version again (a failed or stale "
+    "page), at the version's commit, and re-index its sections. The rest of "
+    "the version is unchanged.",
+    _od(
+        [
+            (
+                "page_key",
+                _arg(
+                    "String",
+                    True,
+                    "The page's key as the newest version's manifest lists it",
+                ),
+            ),
+            (
+                "wiki_version_id",
+                _arg(
+                    "String",
+                    True,
+                    "The version the page belongs to; only the newest version "
+                    "is accepted",
+                ),
+            ),
+        ]
+    ),
+)
+
+#: The generating toolkit, which gains both #3994 tools.
+MAIN_TOOLKIT = "Wikis"
 
 
 def build() -> str:
@@ -220,6 +349,9 @@ def build() -> str:
                 schema[name] = spec
         if toolkit.get("name") == QUERY_TOOLKIT:
             toolkit["provided_tools"].extend(ADDED_TOOLS)
+            toolkit["provided_tools"].append(READ_SOURCE)
+        if toolkit.get("name") == MAIN_TOOLKIT:
+            toolkit["provided_tools"].extend([READ_SOURCE, GENERATE_PAGE])
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 

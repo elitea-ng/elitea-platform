@@ -38,11 +38,13 @@
 
 mod run;
 
+pub use run::direct_file_call;
 pub use run::investigate;
 
 use crate::retrieval::{self, Call, view::GraphView};
 use elitea_conversation::Policy;
 use elitea_engine_core::errors::EngineError;
+use elitea_engine_core::stream::{Context, Usage};
 use elitea_inventory_core::extract::assets::ASSET;
 use elitea_model_client::chat::{ChatRequest, ChatResponse, ToolDefinition};
 use serde_json::{Map, Value, json};
@@ -69,8 +71,27 @@ pub type Chat = Arc<dyn Fn(ChatRequest) -> Boxed<ChatResponse> + Send + Sync>;
 pub struct ChatModel {
     /// The model's name (adk's `Llm::name`).
     pub name: String,
+    /// Every completion that is not one of the agent's turns: the
+    /// summaries of a long conversation. Never streamed: a summary is not
+    /// the answer.
     pub chat: Chat,
+    /// The agent's own turns, the ones that write the answer, when they
+    /// stream it (issue #3975): production hands each fragment of the
+    /// model's text to the invocation as an answer token while the call is
+    /// in flight. `None` sends the turns through `chat`.
+    pub turns: Option<Chat>,
     pub policy: Policy,
+}
+
+/// What an investigation cost, as the live answer stream's last event
+/// (`llm_end`, issue #3975): sent once the answer is complete, before the
+/// result.
+pub fn report_usage(result: &Investigation, context: &Context) {
+    context.usage(Usage {
+        tokens_in: result.tokens_in,
+        tokens_out: result.tokens_out,
+        duration_ms: result.duration_ms,
+    });
 }
 
 /// One source-toolkit tool call: `(toolkit_id, tool_name, arguments)` → the
@@ -1034,7 +1055,7 @@ pub fn missing_question() -> String {
 mod tests {
     use super::*;
     use crate::graph::Graph;
-    use elitea_engine_core::stream::StopSignal;
+    use elitea_engine_core::stream::{Line, StopSignal};
     use elitea_model_client::chat::{ChatMessage, ToolCall};
     use std::sync::Mutex;
 
@@ -1103,6 +1124,7 @@ mod tests {
         let model = ChatModel {
             name: "m".to_owned(),
             chat,
+            turns: None,
             policy: Policy {
                 trigger_tokens: 200,
                 keep_tokens: None,
@@ -1161,6 +1183,7 @@ mod tests {
                 let answer = script(round);
                 Box::pin(async move { answer })
             }),
+            turns: None,
             policy: Policy::for_model("m", false, false),
         }
     }
@@ -1180,6 +1203,60 @@ mod tests {
             }),
             ..ChatResponse::default()
         }
+    }
+
+    /// #3975: the agent's turns stream the answer as tokens, in the order
+    /// the model wrote them; a summary streams nothing; the usage follows
+    /// the last token, and the joined tokens are the answer.
+    #[tokio::test]
+    async fn the_answer_streams_in_order_and_the_usage_comes_last() {
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let context = Context::new(sender, StopSignal::default());
+        let streaming = context.clone();
+        let turns: Chat = Arc::new(move |_request: ChatRequest| {
+            let context = streaming.clone();
+            Box::pin(async move {
+                for fragment in ["Refunds ", "live in ", "billing."] {
+                    context.token(fragment);
+                }
+                Ok(ChatResponse {
+                    content: "Refunds live in billing.".to_owned(),
+                    usage: Some(elitea_model_client::chat::Usage {
+                        prompt_tokens: 30,
+                        completion_tokens: 6,
+                        total_tokens: 36,
+                        ..Default::default()
+                    }),
+                    ..ChatResponse::default()
+                })
+            })
+        });
+        let mut model = scripted(|_| {
+            Ok(ChatResponse {
+                content: "a summary is never the answer".to_owned(),
+                ..ChatResponse::default()
+            })
+        });
+        model.turns = Some(turns);
+        let Ok(result) = run(&model, &StopSignal::default()).await else {
+            panic!("investigates");
+        };
+        report_usage(&result, &context);
+        let lines: Vec<Line> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
+        assert_eq!(
+            lines,
+            [
+                Line::Token("Refunds ".to_owned()),
+                Line::Token("live in ".to_owned()),
+                Line::Token("billing.".to_owned()),
+                Line::Usage(Usage {
+                    tokens_in: 30,
+                    tokens_out: 6,
+                    duration_ms: result.duration_ms,
+                }),
+            ]
+        );
+        assert_eq!(result.answer, "Refunds live in billing.");
     }
 
     async fn run(model: &ChatModel, stop: &StopSignal) -> Result<Investigation, EngineError> {
@@ -1287,6 +1364,7 @@ mod tests {
                     })
                 })
             }),
+            turns: None,
             policy: Policy::for_model("m", false, false),
         };
         let params = json!({

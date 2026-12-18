@@ -23,7 +23,7 @@ prototype shortcuts into new code merely to preserve current behavior.
 | Path | Ownership |
 | --- | --- |
 | `services/elitea-main/` | Go API, auth, control plane, persistence, and browser streaming |
-| `apps/elitea-web/` | The web UI (React SPA); also builds the admin console, maintenance page and embedded docs |
+| `apps/elitea-web/` | The web UI (React SPA); also builds the admin console, maintenance page and embedded docs. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
 | `apps/elitea-mobile/` | Mobile app "Elitea AI" (Expo / React Native): a standalone npm project with its own `AGENTS.md`; its API client is generated from `services/elitea-main/api/openapi/v2.yaml`, and `ci-mobile.yml` fails when it is stale |
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
@@ -31,6 +31,25 @@ prototype shortcuts into new code merely to preserve current behavior.
 | `libs/proto/` | Versioned cross-language contracts and generated-code inputs |
 | `deploy/` | Local compose and Kubernetes packaging |
 | `docs/` | Prototype-local implementation notes; architecture decisions belong in `elitea-docs` |
+
+### Web style checks (`apps/elitea-web`)
+
+- `npm run lint` runs `.oxlintrc.json`. Of the spacing rules it fails only
+  on raw px (`elitea/raw-px-spacing` has no options there). It does not run
+  `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input` or
+  `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
+- `npm run theme-gate` runs checks 1–10. Check 10 is the ADR-0062 style
+  ratchet (`scripts/style-ratchet.oxlintrc.json`): it counts rem spacing,
+  spacing off the scale, raw px spacing, the rules above that lint does not
+  run, and MUI parts used past their `shared/ui` wrappers. Per folder and
+  kind, a PR must not raise the count.
+- Without `--base <tree>`, check 10 only prints the counts. CI writes the
+  base tree with `scripts/style-ratchet-base.mjs` on a pull request.
+- Take colours from the colour roles, `theme.vars.palette.role.*`. Write
+  spacing as a step of the scale: `theme.spacing(n)` or a unitless `sx`
+  number. Take a part that more than one module needs from `shared/ui`.
+  The spacing, check 10 and `elitea/no-raw-color` messages name the fix;
+  for colour it is `theme.vars.palette.role.*`.
 
 ## Architecture boundaries
 

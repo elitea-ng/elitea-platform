@@ -176,10 +176,10 @@ func withSecuritySignalReports(services []runtimegrpc.PlatformService, raw strin
 // required; the artifact and internal-tool services register only when their
 // list names someone (an entry that is not an identity is refused either way).
 func platformServices(publicHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
-	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, clients, logger)
+	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, nil, clients, logger)
 }
 
-func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
+func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler, governedProviders http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
 	if errors.Is(err, grpcauth.ErrNoClients) && credentialOnlyListener(clients) {
 		// The gateway-only listener (issue #2973): the runtime is off, so no
@@ -242,6 +242,11 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 			server.WithInternalOBO(oboValidator)
 		}
 		server.WithProviderFacades(agentProviderFacades()...)
+		// A governed run's index reads (#4015, ADR-0039 A1.6): nil where no
+		// governed run can be served, and the bridge then refuses them.
+		if governedProviders != nil {
+			server.WithGovernedProviderHandler(governedProviders)
+		}
 		services = append(services, server.PlatformService(tools))
 	}
 	return services, nil
@@ -250,31 +255,49 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 // agentProviderFacades are the provider facades the worker → provider bridge
 // (InternalToolService.ListProviderTools/InvokeProviderTool, #3992) routes to,
 // each with the toolkit types agents and chats run through it. The list is the
-// allowlist: a type not named here is refused. `wiki_query` (project-wide,
-// with delete_wiki) and Inventory's ingestion family `inventory` are not
-// agent-facing and stay out. The worker's capability snapshot lists the same
+// allowlist: a type not named here is refused. `wiki_query` is DeepWiki's
+// project-wide resolver (#4015, #3994 L10): agents get its read tools only,
+// never delete_wiki. Inventory's ingestion family `inventory` is not
+// agent-facing and stays out. The worker's capability snapshot lists the same
 // types (TestAgentProviderTypesAreTheWorkerSnapshots).
 func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 	return []internaltoolgrpc.ProviderFacade{
 		{
-			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeWikisQuery},
+			InvokePath: v2deepwiki.InvokePath, InvocationPath: v2deepwiki.InvocationPath,
+			Types: []string{toolkitcatalogue.ProviderToolTypeWikisQuery, toolkitcatalogue.ProviderToolTypeWikiQuery},
 			// The wiki query tools answer from a generated wiki; none writes.
-			// search_wiki and read_wiki_page (#4012) read its section index.
-			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeWikisQuery: {
-				"ask", "deep_research", "search_wiki", "read_wiki_page",
-			}},
+			// search_wiki and read_wiki_page (#4012) read its section index,
+			// search_code (#4015) its indexed code, search_symbols (#3994 L4)
+			// its symbol index; read_source (#3994 L1) reads a cited file at
+			// the wiki's commit. wiki_query's three read tools resolve a
+			// project's wiki, then ask it.
+			ReadOnlyTools: map[string][]string{
+				toolkitcatalogue.ProviderToolTypeWikisQuery: {
+					"ask", "deep_research", "search_wiki", "read_wiki_page", "search_code", "search_symbols", "read_source",
+				},
+				toolkitcatalogue.ProviderToolTypeWikiQuery: wikiQueryAgentTools,
+			},
+			// delete_wiki deletes a wiki of the project: an owner's action on
+			// the wiki page, never an agent's.
+			AgentTools: map[string][]string{toolkitcatalogue.ProviderToolTypeWikiQuery: wikiQueryAgentTools},
 		},
 		{
 			InvokePath: v2inventory.InvokePath, InvocationPath: v2inventory.InvocationPath, Types: []string{toolkitcatalogue.ProviderToolTypeInventorySearch},
 			// The search family reads a built graph; building and editing a
 			// graph are the `inventory` family's, which agents do not get.
+			// read_file and search_code (#4008) read the sources' files on
+			// demand, as Ask does, and store nothing.
 			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeInventorySearch: {
 				"search_knowledge_graph", "get_entity_details", "get_related_entities",
-				"query_graph", "list_entity_types", "investigate",
+				"query_graph", "list_entity_types", "investigate", "read_file", "search_code", "get_entity_content",
 			}},
 		},
 	}
 }
+
+// wikiQueryAgentTools are the wiki_query tools agents get (#4015): the
+// resolver's reads. delete_wiki is withheld from the listing and refused.
+var wikiQueryAgentTools = []string{"list_wikis", "resolve_and_ask", "resolve_and_deep_research"}
 
 // credentialOnlyListener is a listener whose only caller is the LLM gateway:
 // no ModelService clients and no artifact or internal-tool clients, but a

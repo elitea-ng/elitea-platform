@@ -82,7 +82,10 @@ type Server struct {
 	skillFileHandler http.Handler
 	oboValidator     OBOValidator
 	providers        []ProviderFacade
-	logger           *slog.Logger
+	// governedProviders serves the provider bridge's in-process calls for a
+	// governed run's token (#4015, ADR-0039 A1.6); nil refuses them.
+	governedProviders http.Handler
+	logger            *slog.Logger
 }
 
 // NewServer builds the service over handler, elitea-main's public handler.

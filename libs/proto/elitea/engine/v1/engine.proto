@@ -15,7 +15,8 @@ syntax = "proto3";
 //
 // FLOW. The host runs one tool per Invoke and reads its stream: progress
 // (`thinking`) and answer fragments (`token`) interleaved IN THE ORDER THE
-// TOOL PRODUCED THEM, then exactly one `result` or `error`. A stream the host
+// TOOL PRODUCED THEM, at most one `usage` once the answer is complete (issue
+// #3975), then exactly one `result` or `error`. A stream the host
 // drops before its end is a stop: nothing will read the result. Stop is the
 // explicit, cooperative one the host sends when the invocation is cancelled.
 
@@ -59,7 +60,20 @@ message InvokeEvent {
     bytes result_json = 3;
     // A failure the host classifies. Ends the stream.
     EngineError error = 4;
+    // What the answer cost, sent once after its last `token` and before the
+    // `result` (issue #3975: the live answer stream's `llm_end`). Optional:
+    // a tool that streams no answer sends none, and an older engine sends
+    // none at all.
+    TokenUsage usage = 5;
   }
+}
+
+// TokenUsage is what one answer cost: the model's tokens, summed over every
+// model call the tool made for it, and the tool's wall time.
+message TokenUsage {
+  int64 tokens_in = 1;
+  int64 tokens_out = 2;
+  int64 duration_ms = 3;
 }
 
 // EngineError is a tool's failure, in the legacy vocabulary the host's

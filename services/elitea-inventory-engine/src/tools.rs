@@ -4,7 +4,8 @@
 //! `tests/fixtures/PROVENANCE.md`): the `inventory` family (ingestion, graph
 //! management, retrieval, presets, cache, status, maintenance, and — since
 //! descriptor revision `legacy-v2` — graph transfer) and the
-//! `inventory_search` family the agent surfaces call; `get_subgraph` (the
+//! `inventory_search` family the agent surfaces call (since `legacy-v3`, with
+//! the source file reads); `get_subgraph` (the
 //! canvas's bounded neighbourhood, #3970) is this engine's own. The five tools the descriptor advertises and no
 //! implementation ever served (`delta_update` and four never-routed ones) are
 //! not here: the Go host refuses them before the socket (`DeferredTools` in
@@ -45,14 +46,19 @@ pub const INVENTORY_TOOLS: [&str; 30] = [
     "export_graph",
 ];
 
-/// The `inventory_search` family.
-pub const SEARCH_TOOLS: [&str; 6] = [
+/// The `inventory_search` family. `read_file`, `search_code` and
+/// `get_entity_content` (descriptor revision `legacy-v3`, #4008) read the
+/// toolkit's source files directly, as Ask's tools of the same names do.
+pub const SEARCH_TOOLS: [&str; 9] = [
     "search_knowledge_graph",
     "get_entity_details",
     "get_related_entities",
     "query_graph",
     "list_entity_types",
     "investigate",
+    "read_file",
+    "search_code",
+    "get_entity_content",
 ];
 
 /// The `platform` family (issue #1244): the two deletions the platform
@@ -82,10 +88,39 @@ pub fn family(name: &str) -> Option<&'static [&'static str]> {
     }
 }
 
+/// Whether `tool` of `family` reads the toolkit's source files directly
+/// (#4008): `read_file` and `search_code`, and the search family's
+/// `get_entity_content`, which reads the cited lines. The `inventory`
+/// family's `get_entity_content` stays the graph-only location.
+#[must_use]
+pub fn reads_source_files(family: &str, tool: &str) -> bool {
+    matches!(tool, "read_file" | "search_code")
+        || (family == "inventory_search" && tool == "get_entity_content")
+}
+
 /// Whether any family routes `tool` — what the socket admits.
 #[must_use]
 pub fn serves(tool: &str) -> bool {
     INVENTORY_TOOLS.contains(&tool)
         || SEARCH_TOOLS.contains(&tool)
         || PLATFORM_TOOLS.contains(&tool)
+}
+
+#[cfg(test)]
+mod reads_source_files_tests {
+    use super::reads_source_files;
+
+    /// #4008: only the search family's `get_entity_content` reads the
+    /// sources; the ingestion family's answers the location, as before.
+    #[test]
+    fn only_the_search_familys_entity_content_reads_sources() {
+        assert!(reads_source_files("inventory_search", "get_entity_content"));
+        assert!(!reads_source_files("inventory", "get_entity_content"));
+        assert!(reads_source_files("inventory_search", "read_file"));
+        assert!(reads_source_files("inventory_search", "search_code"));
+        assert!(!reads_source_files(
+            "inventory_search",
+            "get_entity_details"
+        ));
+    }
 }

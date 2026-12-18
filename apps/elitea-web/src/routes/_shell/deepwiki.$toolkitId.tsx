@@ -17,10 +17,12 @@ import { RouteError, RoutePending } from '../-ui/RouteStatus';
 import { pickParams } from '../-search/params';
 import { DeepWikiToolkit } from '@/pages/deepwiki/DeepWikiToolkit';
 import { useWikiRouteLink } from '@/pages/deepwiki/useWikiRouteLink';
+import { useChatOpenOnLoad, useExpandWikiChat } from '@/pages/deepwiki/useWikiChatRoute';
 
 export const Route = createFileRoute('/_shell/deepwiki/$toolkitId')({
   // `?page=` is the open wiki page; the heading rides in the hash (issue 3984).
-  validateSearch: pickParams('page'),
+  // `?tab=ask` opens the chat docked beside it (issue 3990).
+  validateSearch: pickParams('page', 'tab'),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: DeepWikiToolkitRoute,
@@ -30,7 +32,20 @@ function DeepWikiToolkitRoute(): React.JSX.Element | null {
   const { toolkitId } = Route.useParams();
   const projectId = useSelectedProjectStore((state) => state.project?.id ?? '');
   const { link, onLinkChange } = useWikiRouteLink();
+  const expandChat = useExpandWikiChat();
+  const chatOpenOnLoad = useChatOpenOnLoad();
 
   if (!hasBackendCapability('deepwiki')) return null;
-  return <DeepWikiToolkit projectId={projectId} toolkitId={toolkitId} link={link} onLinkChange={onLinkChange} />;
+  return (
+    <DeepWikiToolkit
+      projectId={projectId}
+      toolkitId={toolkitId}
+      link={link}
+      onLinkChange={onLinkChange}
+      onExpandChat={(conversationId) => {
+        expandChat(toolkitId, conversationId);
+      }}
+      chatOpenOnLoad={chatOpenOnLoad}
+    />
+  );
 }

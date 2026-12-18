@@ -31,3 +31,20 @@ export function createGenerationStorage(
   // applied on load is the run entity's (ADR-0023 d4).
   return createRunStorage({ key: keyFor(projectId, toolkitId), ttlMs: GENERATION_STATE_TTL_MS, now });
 }
+
+/**
+ * One page written again (issue 3994 L7) is a run of its own tool, remembered
+ * under its own key: a reload polls it on `generate_page`, not on
+ * `generate_wiki`.
+ */
+export function createPageRegenerationStorage(
+  projectId: string | number,
+  toolkitId: string | number,
+  now: () => number = Date.now,
+): GenerationStorage {
+  return createRunStorage({
+    key: `deepwiki.page-regeneration.${String(projectId)}.${String(toolkitId)}`,
+    ttlMs: GENERATION_STATE_TTL_MS,
+    now,
+  });
+}

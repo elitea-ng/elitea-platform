@@ -316,6 +316,13 @@ const MaxInvokeBytes = 4 << 20
 // browser's poll loops expect. Refusing at the door would be tidier and would
 // break both.
 func (s *Server) Accept(ctx context.Context, identity Identity, toolkit, tool string, request map[string]any) (*Invocation, error) {
+	return s.AcceptWithTap(ctx, identity, toolkit, tool, request, nil)
+}
+
+// AcceptWithTap is Accept with a token tap attached at registration: the
+// invocation's answer reaches it as it is written (issue #3975). A nil tap
+// is Accept.
+func (s *Server) AcceptWithTap(ctx context.Context, identity Identity, toolkit, tool string, request map[string]any, tap *TokenTap) (*Invocation, error) {
 	call := func(ctx context.Context, tc *Context) (map[string]any, error) {
 		family, err := s.app.Toolkits.Resolve(toolkit)
 		if err != nil {
@@ -331,7 +338,7 @@ func (s *Server) Accept(ctx context.Context, identity Identity, toolkit, tool st
 	// SetLabel yet would be invisible to a StopMatching in between
 	// (Manager.SubmitLabelled). An unknown toolkit has no family and so no
 	// labels; the run refuses it.
-	var submission Submission
+	submission := Submission{Tap: tap}
 	if family, err := s.app.Toolkits.Resolve(toolkit); err == nil {
 		invoke := Invoke{Family: family, Toolkit: toolkit, Tool: tool, Request: request, Identity: identity}
 		if labeler, ok := s.app.Runner.(Labeler); ok {

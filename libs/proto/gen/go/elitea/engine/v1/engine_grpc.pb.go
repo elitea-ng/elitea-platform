@@ -19,7 +19,8 @@
 //
 // FLOW. The host runs one tool per Invoke and reads its stream: progress
 // (`thinking`) and answer fragments (`token`) interleaved IN THE ORDER THE
-// TOOL PRODUCED THEM, then exactly one `result` or `error`. A stream the host
+// TOOL PRODUCED THEM, at most one `usage` once the answer is complete (issue
+// #3975), then exactly one `result` or `error`. A stream the host
 // drops before its end is a stop: nothing will read the result. Stop is the
 // explicit, cooperative one the host sends when the invocation is cancelled.
 

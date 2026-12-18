@@ -11,6 +11,7 @@ use super::pages::{
 use super::search::PageSearch;
 use super::spec::{PageStatus, WikiStructureSpec};
 use crate::errors::EngineError;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The worker inputs the composition reads.
@@ -92,6 +93,8 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
     };
     let artifacts = exporter.export(&structure, &pages.pages, &clock.now.file_stamp())?;
     let index = exporter.index(&structure, &pages.pages)?;
+    let questions = questions_by_page(&structure);
+    let plan = structure.to_value().ok();
     let execution_time = started.elapsed().as_secs_f64();
     let message = wrapper_message(
         &identity.repository,
@@ -114,6 +117,8 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
             index,
             errors: pages.errors.clone(),
             failed_pages,
+            plan,
+            questions,
             message,
             execution_time,
         },
@@ -124,4 +129,20 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
         pages,
         composed,
     })
+}
+
+/// Each page's suggested questions (#3994 L5), by the page id the pages are
+/// generated under (`"{section}#{page}"`, the indices in the split structure).
+#[must_use]
+pub fn questions_by_page(structure: &WikiStructureSpec) -> HashMap<String, Vec<String>> {
+    let mut questions = HashMap::new();
+    for (section_index, section) in structure.sections.iter().enumerate() {
+        for (page_index, page) in section.pages.iter().enumerate() {
+            questions.insert(
+                format!("{section_index}#{page_index}"),
+                super::questions::suggested_questions(page),
+            );
+        }
+    }
+    questions
 }
