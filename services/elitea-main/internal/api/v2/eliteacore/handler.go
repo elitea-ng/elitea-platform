@@ -5506,7 +5506,7 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 	// The caller's own headers name project secrets as a saved toolkit does
 	// (`{{secret.NAME}}`, #4088): resolved here, before the pre-built
 	// catalogue fills what the caller left empty.
-	headers, ok := h.resolveMCPSyncHeaders(w, r, chi.URLParam(r, "projectID"), body.Headers)
+	headers, ok := h.resolveMCPSyncHeaders(w, r, chi.URLParam(r, "projectID"), body.URL, body.Headers)
 	if !ok {
 		return
 	}

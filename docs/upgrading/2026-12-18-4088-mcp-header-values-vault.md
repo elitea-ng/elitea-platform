@@ -18,10 +18,24 @@ not declare, was refused as an undeclared credential; it is sealed now.
 now replaces each `{{secret.NAME}}` reference in the request's headers with
 the secret from that project's vault (its regular secrets, then the hidden
 ones a save sealed; never the admin vault) before it dials the server. Before,
-the placeholder was sent as typed and the server answered 401. A reference the
-project does not hold answers `success: false` with a sentence naming the
-header and the secret; a vault that cannot be read answers 503. Neither sends
-anything to the server.
+the placeholder was sent as typed and the server answered 401. A sealed
+secret (the 32-hex name a save mints) resolves only for the server URL an MCP
+toolkit of the project already sends it to, so a saved value is never sent to
+another URL the caller types; such a request answers `success: false` asking
+for the value again. A reference the project does not hold (or that holds a
+non-text value) answers `success: false` with a sentence naming the header and
+the secret; a resolved value with a line break is refused; a vault that cannot
+be read answers 503. None of these sends anything to the server.
+
+A header value that mixes a typed credential with a reference (for example
+`Bearer <token>{{secret.suffix}}`) is refused on save as a plain-text
+credential naming `headers.<name>`: it cannot be sealed whole without
+breaking its reference. Put the token in a project secret instead. A template
+of references and other text (`{{secret.user}}:{{secret.password}}`) is kept.
+
+A toolkit update that replaces a sealed header value leaves the earlier
+hidden secret in the vault, as for every other secret toolkit field; its
+purge is tracked in #4102.
 
 **Runs** resolve the references in an MCP toolkit's headers from the
 project's own vault only, like Load Tools. Before, a run filled a header

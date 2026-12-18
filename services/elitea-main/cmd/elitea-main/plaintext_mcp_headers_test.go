@@ -57,3 +57,21 @@ func TestPinnedPlaintextSchemasLeaveOtherTypesHeadersAlone(t *testing.T) {
 		t.Fatalf("openapi headers planned for the vault: %v", sealing["headers"])
 	}
 }
+
+// A credential the seal does not move stays in the report: a header that
+// mixes a typed token with a reference is listed for a manual fix beside the
+// headers the seal moves, never hidden by them.
+func TestPlaintextReportKeepsAnUnmovedHeaderCredential(t *testing.T) {
+	schemas, err := loadPinnedPlaintextSchemas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := map[string]any{"url": "https://mcp.example.test/mcp", "headers": map[string]any{
+		"Authorization": "Bearer ghp_" + strings.Repeat("a", 36) + " {{secret.suffix}}",
+		"X-Test":        "plain",
+	}}
+	got := reasonsByField(classifyPlaintextRow(1, plaintextTableToolkit, 1, "mcp", data, schemas))
+	if got["headers.X-Test"] != reasonSecretNotSealed || got["headers.Authorization"] != reasonDeclaredNotSecret {
+		t.Fatalf("findings = %v, want X-Test moved and Authorization left for a manual fix", got)
+	}
+}

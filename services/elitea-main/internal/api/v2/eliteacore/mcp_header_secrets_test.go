@@ -156,3 +156,37 @@ func TestMCPSyncToolsSendsPlainHeadersWithoutAVault(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
 	require.Equal(t, true, result["success"], recorder.Body.String())
 }
+
+// A sealed secret (the 32-hex name a save mints) is never sent to a URL the
+// caller chose unless an MCP toolkit of the project already sends it there;
+// without a database to say so, it is refused and nothing is sent.
+func TestMCPSyncToolsRefusesASealedSecretForAnUnboundURL(t *testing.T) {
+	var seen []string
+	server := headerEchoServer(t, "never", &seen)
+	defer server.Close()
+	vault := &fakeHeaderSecrets{project: 7, secrets: map[string]string{"0123456789abcdef0123456789abcdef": "test-sealed"}}
+	recorder := httptest.NewRecorder()
+	NewHandler(nil, WithHTTPClient(server.Client()), WithMCPHeaderSecrets(vault)).MCPSyncTools(recorder,
+		projectSyncRequest(t, map[string]any{"url": server.URL + "/mcp",
+			"headers": map[string]string{"Authorization": "{{secret.0123456789abcdef0123456789abcdef}}"}}))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Empty(t, seen, "nothing was sent to the server")
+	require.Empty(t, vault.asked, "the vault was not read")
+	require.Contains(t, recorder.Body.String(), "another server URL")
+	require.NotContains(t, recorder.Body.String(), "test-sealed")
+}
+
+// A secret that holds a line break is never put in a header.
+func TestMCPSyncToolsRefusesASecretWithALineBreak(t *testing.T) {
+	var seen []string
+	server := headerEchoServer(t, "never", &seen)
+	defer server.Close()
+	vault := &fakeHeaderSecrets{project: 7, secrets: map[string]string{"crlf": "a\r\nX-Injected: 1"}}
+	recorder := httptest.NewRecorder()
+	NewHandler(nil, WithHTTPClient(server.Client()), WithMCPHeaderSecrets(vault)).MCPSyncTools(recorder,
+		projectSyncRequest(t, map[string]any{"url": server.URL + "/mcp", "headers": map[string]string{"X-Key": "{{secret.crlf}}"}}))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Empty(t, seen)
+	require.Contains(t, recorder.Body.String(), "line break")
+	require.NotContains(t, recorder.Body.String(), "X-Injected")
+}

@@ -49,6 +49,16 @@ func HeaderSealingSchema(settings map[string]any) (schema map[string]any, ok boo
 	return map[string]any{"type": "object", "properties": properties}, true
 }
 
+// HeaderTemplateResidue is a header value with its `{{secret.NAME}}`
+// references removed: the literal text a template keeps in the row. A value
+// with no reference has none (it is sealed whole).
+func HeaderTemplateResidue(value string) string {
+	if !headerSecretReference.MatchString(value) {
+		return ""
+	}
+	return headerSecretReference.ReplaceAllString(value, "")
+}
+
 // HeaderSecretReferences reports whether any header value in headers names
 // a `{{secret.NAME}}` reference.
 func HeaderSecretReferences(headers map[string]string) bool {

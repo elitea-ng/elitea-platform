@@ -133,3 +133,24 @@ func TestANonMCPToolkitsHeadersAreNotSealed(t *testing.T) {
 		t.Fatal("an openapi toolkit's headers were planned for the vault")
 	}
 }
+
+// A header that mixes a typed token with a reference is refused, naming the
+// header: neither sealed whole (its reference would stop resolving) nor
+// stored as typed. A template of references and a scheme word is kept.
+func TestAnMCPHeaderMixingATokenWithAReferenceIsRefused(t *testing.T) {
+	t.Parallel()
+	_, _, failure := sealingHandler().sealToolkitSettings(context.Background(), remoteMCPToolkitType, map[string]any{
+		"url":     "https://mcp.example.test/mcp",
+		"headers": map[string]any{"Authorization": "Bearer ghp_" + strings.Repeat("a", 36) + " {{secret.suffix}}"},
+	})
+	if failure == nil || failure.field != "headers.Authorization" {
+		t.Fatalf("failure = %+v, want the header refused", failure)
+	}
+	for _, template := range []string{"{{secret.a}}:{{secret.b}}", "token={{secret.a}}", "Bearer {{secret.a}}"} {
+		sealed, mutations, failure := NewHandlerWithRepo(nil).sealToolkitSettings(context.Background(), remoteMCPToolkitType,
+			map[string]any{"url": "https://mcp.example.test/mcp", "headers": map[string]any{"X": template}})
+		if failure != nil || len(mutations) != 0 || sealed["headers"].(map[string]any)["X"] != template {
+			t.Fatalf("template %q: failure=%+v mutations=%d", template, failure, len(mutations))
+		}
+	}
+}

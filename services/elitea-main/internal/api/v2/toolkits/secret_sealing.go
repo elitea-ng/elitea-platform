@@ -249,6 +249,26 @@ func withMCPClientSecretSealed(toolkitType string, schema toolkitWriteSchema) to
 	return schema
 }
 
+// mcpTemplateCredentialHeader returns the first (sorted) header path whose
+// value mixes a `{{secret.NAME}}` reference with a typed credential
+// (`Bearer ghp_…{{secret.suffix}}`). Such a value cannot be sealed whole (the
+// reference in it would no longer resolve) and is not sealed as a template,
+// so it is refused like an undeclared credential: the token belongs in a
+// project secret.
+func mcpTemplateCredentialHeader(settings map[string]any) string {
+	headers, ok := settings[mcpregistry.HeadersSetting].(map[string]any)
+	if !ok {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		value, _ := headers[name].(string)
+		if residue := mcpregistry.HeaderTemplateResidue(value); residue != "" && credentialshape.CredentialValue(residue) {
+			return mcpregistry.HeadersSetting + "." + name
+		}
+	}
+	return ""
+}
+
 // isMCPFamilyToolkitType reports the toolkit types of the MCP family: the
 // Remote MCP (`mcp`), a pre-built server (`mcp_<server>`) and the legacy
 // `mcp_config` (runtimecomposition.IsMCPToolkitType).
@@ -359,7 +379,11 @@ func (h *Handler) sealToolkitSettings(
 	if len(settings) == 0 {
 		return settings, nil, nil
 	}
-	if field := plaintextCredentialField(settings, schema.properties); field != "" {
+	field := plaintextCredentialField(settings, schema.properties)
+	if field == "" && isMCPFamilyToolkitType(toolkitType) {
+		field = mcpTemplateCredentialHeader(settings)
+	}
+	if field != "" {
 		return nil, nil, &toolkitWriteFailure{
 			status:  http.StatusBadRequest,
 			message: "settings." + field + " holds a credential in plain text; enter credentials only in a secret field",

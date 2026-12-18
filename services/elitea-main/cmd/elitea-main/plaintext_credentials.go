@@ -217,18 +217,21 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 			findings = append(findings, finding(mutation.Field, reasonSecretNotSealed, actionReported))
 		}
 	}
-	// The top-level fields a seal moves something out of: a secret field
-	// itself, or an MCP toolkit's headers (`headers.Authorization`).
+	// The exact field paths a seal moves: a secret field itself, or one MCP
+	// header (`headers.Authorization`). A declared field is scanned for the
+	// rest: a credential in it that the seal does not move (a sibling leaf,
+	// a header that mixes a typed token with a reference) is still reported.
 	sealable := map[string]bool{}
 	for _, f := range findings {
-		top, _, _ := strings.Cut(f.Field, ".")
-		sealable[top] = true
+		sealable[f.Field] = true
 	}
 	for _, key := range slices.Sorted(maps.Keys(data)) {
 		if _, declared := properties[key]; declared && known {
 			if !sealable[key] {
 				for _, path := range credentialshape.Finds("", map[string]any{key: data[key]}) {
-					findings = append(findings, finding(path, reasonDeclaredNotSecret, actionManual))
+					if !sealable[path] {
+						findings = append(findings, finding(path, reasonDeclaredNotSecret, actionManual))
+					}
 				}
 			}
 			continue

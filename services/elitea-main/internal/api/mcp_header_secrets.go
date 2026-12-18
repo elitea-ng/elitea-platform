@@ -19,7 +19,8 @@ type projectVaultHeaderSecrets struct {
 
 func (s projectVaultHeaderSecrets) ReadMCPHeaderSecret(ctx context.Context, projectID int64, name string) (string, bool, error) {
 	value, err := s.vault.ResolveSecretValue(ctx, strconv.FormatInt(projectID, 10), "{{secret."+name+"}}")
-	if errors.Is(err, v2secrets.ErrSecretNotFound) || errors.Is(err, v2secrets.ErrVaultAbsent) {
+	if errors.Is(err, v2secrets.ErrSecretNotFound) || errors.Is(err, v2secrets.ErrVaultAbsent) ||
+		errors.Is(err, v2secrets.ErrSecretNotString) {
 		return "", false, nil
 	}
 	if err != nil {
