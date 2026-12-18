@@ -249,6 +249,17 @@ func ConversationsChannel(projectID string) string {
 	return fmt.Sprintf("project:%s:conversations", projectID)
 }
 
+// ProviderTokensChannel is the logical channel of one project's provider
+// token frames (issue #3975): NATS subject
+// elitea.events.project.<id>.provider_tokens, in elitea-main's own NATS
+// account, published by elitea-main alone — the replica that holds the
+// invocation's token stream from the provider (providerhost/tokenstream).
+// Every frame names its audience, the invoking user; the SSE stream relays
+// it only to them and strips the audience.
+func ProviderTokensChannel(projectID string) string {
+	return fmt.Sprintf("project:%s:provider_tokens", projectID)
+}
+
 // NewConversationsPublisher builds the Publisher conversation activity frames
 // go through: onto ConversationsChannel, and to no sink.
 func NewConversationsPublisher(bus Bus) *Publisher {

@@ -135,8 +135,26 @@ type adapter struct {
 	handler http.Handler
 }
 
+// The token stream of an invoke (InvokeRequest.stream_tokens, issue #3975),
+// in the handler's terms: the double tells the handler the stream was asked
+// for with StreamTokensHeader on the invoke request, and the handler scripts
+// it with response headers — each TokensHeader value one fragment, in order,
+// then the terminal event with TerminalStatusHeader (Completed when unset).
+const (
+	StreamTokensHeader   = "X-Providertest-Stream-Tokens"
+	TokensHeader         = "X-Providertest-Tokens"
+	TerminalStatusHeader = "X-Providertest-Terminal-Status"
+)
+
 // serve runs the handler on the request the call stands for.
 func (a *adapter) serve(ctx context.Context, method, path string, body []byte) (int, []byte) {
+	code, answer, _ := a.serveWith(ctx, method, path, body, nil)
+	return code, answer
+}
+
+// serveWith is serve with extra request headers, answering the handler's
+// response headers too.
+func (a *adapter) serveWith(ctx context.Context, method, path string, body []byte, extra http.Header) (int, []byte, http.Header) {
 	request := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(body))
 	request.Header = http.Header{}
 	md, _ := metadata.FromIncomingContext(ctx)
@@ -153,9 +171,12 @@ func (a *adapter) serve(ctx context.Context, method, path string, body []byte) (
 	if len(body) > 0 {
 		request.Header.Set("Content-Type", "application/json")
 	}
+	for key, values := range extra {
+		request.Header[key] = values
+	}
 	recorder := httptest.NewRecorder()
 	a.handler.ServeHTTP(recorder, request)
-	return recorder.Code, recorder.Body.Bytes()
+	return recorder.Code, recorder.Body.Bytes(), recorder.Header()
 }
 
 // refusal is the gRPC status the provider service answers for what the
@@ -221,7 +242,11 @@ func invocationPath(toolkit, tool, id string) string {
 }
 
 func (a *adapter) Invoke(request *subappv1.InvokeRequest, stream grpc.ServerStreamingServer[subappv1.InvokeEvent]) error {
-	code, body := a.serve(stream.Context(), http.MethodPost, invokePath(request.GetToolkit(), request.GetTool()), request.GetRequestJson())
+	var extra http.Header
+	if request.GetStreamTokens() {
+		extra = http.Header{StreamTokensHeader: {"true"}}
+	}
+	code, body, headers := a.serveWith(stream.Context(), http.MethodPost, invokePath(request.GetToolkit(), request.GetTool()), request.GetRequestJson(), extra)
 	if code != http.StatusOK {
 		return refusal(code, body)
 	}
@@ -230,7 +255,22 @@ func (a *adapter) Invoke(request *subappv1.InvokeRequest, stream grpc.ServerStre
 		Status       string `json:"status"`
 	}
 	_ = json.Unmarshal(body, &accepted)
-	return stream.Send(&subappv1.InvokeEvent{InvocationId: accepted.InvocationID, Status: accepted.Status, BodyJson: body})
+	if err := stream.Send(&subappv1.InvokeEvent{InvocationId: accepted.InvocationID, Status: accepted.Status, BodyJson: body}); err != nil {
+		return err
+	}
+	if !request.GetStreamTokens() || request.GetFollow() {
+		return nil
+	}
+	for _, text := range headers.Values(TokensHeader) {
+		if err := stream.Send(&subappv1.InvokeEvent{InvocationId: accepted.InvocationID, Status: "InProgress", Token: &subappv1.TokenDelta{Text: text}}); err != nil {
+			return err
+		}
+	}
+	final := headers.Get(TerminalStatusHeader)
+	if final == "" {
+		final = "Completed"
+	}
+	return stream.Send(&subappv1.InvokeEvent{InvocationId: accepted.InvocationID, Status: final, Terminal: true})
 }
 
 func (a *adapter) GetInvocation(ctx context.Context, request *subappv1.GetInvocationRequest) (*subappv1.GetInvocationResponse, error) {

@@ -545,6 +545,7 @@ check("elitea-main publishes presence on its own family, never the gateway's",
       "elitea.events.project.*.presence" in mainp.get("publish", {}).get("allow", [])
       and "elitea.events.project.*.workspace" in mainp.get("publish", {}).get("allow", [])
       and "elitea.events.project.*.conversations" in mainp.get("publish", {}).get("allow", [])
+      and "elitea.events.project.*.provider_tokens" in mainp.get("publish", {}).get("allow", [])
       and not any(p.startswith("gateway.") for p in mainp.get("publish", {}).get("allow", []))
       and "gateway.>" in mainp.get("publish", {}).get("deny", []), mainp.get("publish"))
 check("elitea-main publishes the credential change subject and does not read it (#3515)",
@@ -554,8 +555,8 @@ check("the gateway reads the credential change subject and may not publish it (#
       and CRED not in users.get(URI("elitea-llm-gateway"), {}).get("publish", {}).get("allow", []))
 check("only the gateway reads the credential change subject (#3515)",
       [i for i in ALL if CRED in users.get(URI(i), {}).get("subscribe", {}).get("allow", [])] == ["elitea-llm-gateway"])
-check("elitea-main reads exactly the four families the SSE route forwards and the signal feed",
-      sorted(mainp.get("subscribe", {}).get("allow", [])) == sorted(["elitea.events.project.*.presence", "elitea.events.project.*.workspace", "elitea.events.project.*.conversations", ALERTS, "elitea.events.security.signals", "_INBOX_elitea-main.>"]), mainp.get("subscribe"))
+check("elitea-main reads exactly the five families the SSE route forwards and the signal feed",
+      sorted(mainp.get("subscribe", {}).get("allow", [])) == sorted(["elitea.events.project.*.presence", "elitea.events.project.*.workspace", "elitea.events.project.*.conversations", "elitea.events.project.*.provider_tokens", ALERTS, "elitea.events.security.signals", "_INBOX_elitea-main.>"]), mainp.get("subscribe"))
 check("elitea-main publishes and reads the security signal live feed; no other identity reads or publishes it (E5.12)",
       "elitea.events.security.signals" in mainp.get("publish", {}).get("allow", [])
       and [i for i in ALL if any(p.startswith("elitea.events.security") or p in ("elitea.events.>", "elitea.>", ">")

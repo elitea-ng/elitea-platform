@@ -39,15 +39,20 @@ func Serve(t testing.TB, server enginev1.EngineServiceServer) string {
 }
 
 // Event is one event from the JSON document the NDJSON protocol carried for
-// it — `{"thinking": …}`, `{"token": …}`, `{"result": {…}}` or
+// it — `{"thinking": …}`, `{"token": …}`, `{"usage": {…}}`, `{"result": {…}}` or
 // `{"error": {message, error_type, error_category[, code]}}` — so a test
 // scripts a stream the way it always read.
 func Event(line string) (*enginev1.InvokeEvent, error) {
 	var document struct {
-		Thinking *string         `json:"thinking"`
-		Token    *string         `json:"token"`
-		Result   json.RawMessage `json:"result"`
-		Error    *struct {
+		Thinking *string `json:"thinking"`
+		Token    *string `json:"token"`
+		Usage    *struct {
+			TokensIn   int64 `json:"tokens_in"`
+			TokensOut  int64 `json:"tokens_out"`
+			DurationMS int64 `json:"duration_ms"`
+		} `json:"usage"`
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
 			Message       string `json:"message"`
 			ErrorType     string `json:"error_type"`
 			ErrorCategory string `json:"error_category"`
@@ -62,6 +67,10 @@ func Event(line string) (*enginev1.InvokeEvent, error) {
 		return &enginev1.InvokeEvent{Event: &enginev1.InvokeEvent_Thinking{Thinking: *document.Thinking}}, nil
 	case document.Token != nil:
 		return &enginev1.InvokeEvent{Event: &enginev1.InvokeEvent_Token{Token: *document.Token}}, nil
+	case document.Usage != nil:
+		return &enginev1.InvokeEvent{Event: &enginev1.InvokeEvent_Usage{Usage: &enginev1.TokenUsage{
+			TokensIn: document.Usage.TokensIn, TokensOut: document.Usage.TokensOut, DurationMs: document.Usage.DurationMS,
+		}}}, nil
 	case document.Error != nil:
 		return &enginev1.InvokeEvent{Event: &enginev1.InvokeEvent_Error{Error: &enginev1.EngineError{
 			Message: document.Error.Message, ErrorType: document.Error.ErrorType,
@@ -70,5 +79,5 @@ func Event(line string) (*enginev1.InvokeEvent, error) {
 	case document.Result != nil:
 		return &enginev1.InvokeEvent{Event: &enginev1.InvokeEvent_ResultJson{ResultJson: document.Result}}, nil
 	}
-	return nil, fmt.Errorf("%q is none of thinking, token, result or error", line)
+	return nil, fmt.Errorf("%q is none of thinking, token, usage, result or error", line)
 }

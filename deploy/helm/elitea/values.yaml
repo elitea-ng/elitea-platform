@@ -1140,6 +1140,11 @@ nats:
                     # its own family too; the SSE route relays them only to
                     # each frame's audience.
                     - "elitea.events.project.*.conversations"
+                    # Provider token frames (issue #3975): a provider
+                    # invocation's answer as it is written; its own family
+                    # too; the SSE route relays each frame only to its
+                    # audience, the invoking user.
+                    - "elitea.events.project.*.provider_tokens"
                     # The security signal live feed (ADR-0058 E5.12): one
                     # platform-wide subject, its own; the stream route relays
                     # each frame only to a viewer who may see its project.
@@ -1195,10 +1200,11 @@ nats:
                     - "$JS.API.ACCOUNT.PURGE.>"
                 subscribe:
                   allow:
-                    # The four families the project SSE route reads.
+                    # The five families the project SSE route reads.
                     - "elitea.events.project.*.presence"
                     - "elitea.events.project.*.workspace"
                     - "elitea.events.project.*.conversations"
+                    - "elitea.events.project.*.provider_tokens"
                     - "gateway.events.project.*.events"
                     # The security signal live feed (E5.12): the signal
                     # stream route reads the subject every replica publishes.

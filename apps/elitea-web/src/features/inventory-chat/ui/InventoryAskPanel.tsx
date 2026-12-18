@@ -2,6 +2,11 @@
  * The ask panel: a question, what the agent did, and the answer with its
  * citations.
  *
+ * THE ANSWER GROWS AS IT IS WRITTEN (#3975), under the steps, through the
+ * same Markdown as a landed answer: `splitStreamingMarkdown` keeps a half
+ * written code fence or table from breaking the text before it. When the
+ * question lands, the terminal document replaces it.
+ *
  * THE STEPS ARE SHOWN WHILE THE QUESTION RUNS AND DROPPED WHEN IT LANDS. They
  * are the evidence that something is happening during a wait that is measured
  * in tens of seconds; once the answer is there, they are noise beside it. The
@@ -66,7 +71,11 @@ function QuestionBubble({ question }: { readonly question: string }): React.JSX.
 export interface InventoryAskPanelProps {
   readonly turns: readonly AskTurn[];
   readonly pendingQuestion: string | null;
-  readonly steps: readonly string[];
+  /**
+   * What the running question has produced so far: the agent's steps, and
+   * the answer as it is written (#3975; '' or absent: none yet).
+   */
+  readonly progress: { readonly steps: readonly string[]; readonly answer?: string };
   readonly error: string | null;
   readonly onAsk: (question: string) => void;
   readonly onStop: () => void;
@@ -128,7 +137,7 @@ function AskHeader({
 export function InventoryAskPanel({
   turns,
   pendingQuestion,
-  steps,
+  progress,
   error,
   onAsk,
   onStop,
@@ -141,6 +150,7 @@ export function InventoryAskPanel({
 }: InventoryAskPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('');
   const running = pendingQuestion !== null;
+  const { steps, answer: streamingAnswer = '' } = progress;
 
   // Keyed on the request's nonce and text, not the object: a parent that
   // re-renders with an equal request must not overwrite what the user typed.
@@ -200,6 +210,11 @@ export function InventoryAskPanel({
                 ))
               )}
             </Stack>
+            {streamingAnswer === '' ? null : (
+              <Markdown renderHtml={false} copyableCode data-testid="inventory-ask-streaming">
+                {streamingAnswer}
+              </Markdown>
+            )}
           </Box>
         )}
 

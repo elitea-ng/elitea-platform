@@ -53,6 +53,20 @@ service ProviderService {
   // stream carries every poll body as the invocation produces events and
   // ends with the terminal one.
   //
+  // With `stream_tokens` true (and `follow` false) the stream stays open
+  // after the acceptance and carries the ANSWER as it is written (issue
+  // #3975): one `token` event per fragment the tool produced, in order, at
+  // most one `usage` event once the answer is complete, and a last event
+  // with `terminal` true and the invocation's final wire status. These
+  // events carry no body: nothing is drained from the invocation, so a
+  // caller that reads GetInvocation meanwhile still receives every
+  // custom_event, the answer fragments included. The token stream is live
+  // only, and only the replica that runs the invocation has it: a caller
+  // that loses it reads the answer through GetInvocation. A token stream
+  // the host cannot keep up with is cut short, never given a gap: the
+  // fragments it carried are a prefix of the answer, and the stream ends
+  // WITHOUT the terminal event, as a broken one would.
+  //
   // An unknown toolkit or tool is accepted and terminates as
   // resource_not_found, as the HTTP surface did (the fixtures record it).
   // A request that is not a JSON object is INVALID_ARGUMENT.
@@ -107,6 +121,9 @@ message InvokeRequest {
   bytes request_json = 3;
   // Stream the invocation to its end rather than only its acceptance.
   bool follow = 4;
+  // Keep the stream open for the answer's fragments (see Invoke). Ignored
+  // when `follow` is set.
+  bool stream_tokens = 5;
 }
 
 message InvokeEvent {
@@ -117,6 +134,24 @@ message InvokeEvent {
   bytes body_json = 3;
   // True on the last event of a followed invocation.
   bool terminal = 4;
+  // One fragment of the answer, on a token stream (InvokeRequest
+  // stream_tokens). Fragments join in order with no separator.
+  TokenDelta token = 5;
+  // What the answer cost, once, on a token stream.
+  TokenUsage usage = 6;
+}
+
+// TokenDelta is one fragment of an invocation's answer.
+message TokenDelta {
+  string text = 1;
+}
+
+// TokenUsage is what one answer cost: the model's tokens and the tool's wall
+// time (elitea.engine.v1.TokenUsage, as the engine reported it).
+message TokenUsage {
+  int64 tokens_in = 1;
+  int64 tokens_out = 2;
+  int64 duration_ms = 3;
 }
 
 message GetInvocationRequest {

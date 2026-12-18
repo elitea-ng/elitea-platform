@@ -571,9 +571,11 @@ pub async fn investigate(
         embed: embed.cloned(),
         files: reach.files.clone(),
     });
+    // The agent's turns write the answer, so they stream it when the
+    // caller can (`ChatModel::turns`); the summaries never do.
     let gateway = GatewayModel::new(
         model.name.clone(),
-        Arc::clone(&model.chat),
+        Arc::clone(model.turns.as_ref().unwrap_or(&model.chat)),
         Profile {
             system: Some(SystemPrompt::text(system)),
             sampling: Sampling::Default,
