@@ -518,6 +518,7 @@ pub(super) struct MacroInherentFileFacts {
     pub has_opaque_impl_macro: bool,
     pub has_file_opaque_impl_macro: bool,
     pub macro_impl_defs: Vec<MacroImplDefInfo>,
+    pub attr_macro_poisoned_types: Vec<(Vec<String>, String)>,
 }
 
 #[derive(Default)]
@@ -558,6 +559,7 @@ pub(super) struct RustFileSidecar {
     pub has_opaque_impl_macro: bool,
     pub has_file_opaque_impl_macro: bool,
     pub macro_impl_defs: CountedVec<MacroImplDefInfo>,
+    pub attr_macro_poisoned_types: CountedVec<(Vec<String>, String)>,
 }
 
 /// The Rust [`LanguageParser`].
@@ -647,6 +649,7 @@ impl LanguageParser for RustParser {
                 has_opaque_impl_macro: pf.has_opaque_impl_macro,
                 has_file_opaque_impl_macro: pf.has_file_opaque_impl_macro,
                 macro_impl_defs: CountedVec::from_vec(pf.macro_impl_defs),
+                attr_macro_poisoned_types: CountedVec::from_vec(pf.attr_macro_poisoned_types),
             });
         }
         link(files, results, sources, options, &sidecars)
@@ -699,6 +702,7 @@ fn parse_path_facts(
         has_opaque_impl_macro: false,
         has_file_opaque_impl_macro: false,
         macro_impl_defs: Vec::new(),
+        attr_macro_poisoned_types: Vec::new(),
     };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
@@ -10497,6 +10501,10 @@ fn populate_macro_inherent_impl_poisons(
     }
 
     for (idx, sc) in sidecars.iter().enumerate() {
+        for (inline_mod, name) in &sc.attr_macro_poisoned_types {
+            reg.types_with_macro_inherent_impl
+                .insert((idx, inline_mod.clone(), name.clone()), true);
+        }
         for ((inline_mod, name), kind) in &sc.type_defs {
             if !matches!(kind, TypeDefKind::Struct | TypeDefKind::Enum) {
                 continue;

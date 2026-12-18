@@ -115,6 +115,7 @@ pub(super) struct ParsedRustFile {
     pub has_opaque_impl_macro: bool,
     pub has_file_opaque_impl_macro: bool,
     pub macro_impl_defs: Vec<super::MacroImplDefInfo>,
+    pub attr_macro_poisoned_types: Vec<(Vec<String>, String)>,
 }
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
@@ -173,6 +174,7 @@ fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
         has_opaque_impl_macro: false,
         has_file_opaque_impl_macro: false,
         macro_impl_defs: Vec::new(),
+        attr_macro_poisoned_types: Vec::new(),
     }
 }
 
@@ -312,6 +314,7 @@ impl Visitor<'_> {
             has_opaque_impl_macro: self.macro_inherent_facts.has_opaque_impl_macro,
             has_file_opaque_impl_macro: self.macro_inherent_facts.has_file_opaque_impl_macro,
             macro_impl_defs: self.macro_inherent_facts.macro_impl_defs,
+            attr_macro_poisoned_types: self.macro_inherent_facts.attr_macro_poisoned_types,
         }
     }
 }
@@ -1561,6 +1564,11 @@ impl<'s> Visitor<'s> {
         if self.enhanced_graph {
             let clean_name = super::strip_raw_ident(name).to_owned();
             self.record_enhanced_type_derives(&clean_name, &derives);
+            if node_has_opaque_macro_attr(self.source, node, false, false) {
+                self.macro_inherent_facts
+                    .attr_macro_poisoned_types
+                    .push((self.inline_mod_stack.clone(), clean_name.clone()));
+            }
             let arity = count_non_lifetime_type_params(node);
             if arity > 0 {
                 self.type_generic_arity
@@ -1758,6 +1766,11 @@ impl<'s> Visitor<'s> {
         if self.enhanced_graph {
             let clean_name = super::strip_raw_ident(name).to_owned();
             self.record_enhanced_type_derives(&clean_name, &derives);
+            if node_has_opaque_macro_attr(self.source, node, false, false) {
+                self.macro_inherent_facts
+                    .attr_macro_poisoned_types
+                    .push((self.inline_mod_stack.clone(), clean_name.clone()));
+            }
             let arity = count_non_lifetime_type_params(node);
             if arity > 0 {
                 self.type_generic_arity
@@ -2442,6 +2455,8 @@ impl<'s> Visitor<'s> {
         if let Some(trait_name) = trait_name.as_deref() {
             self.emit_impl_trait_edge(node, &target, trait_name, impl_generics.as_ref());
         }
+        let has_opaque_impl_attr = self.enhanced_graph
+            && node_has_opaque_macro_attr(self.source, node, true, trait_name.is_some());
         let (impl_methods, has_macro_body) = self.collect_impl_body_items(
             node,
             &target,
@@ -2456,7 +2471,7 @@ impl<'s> Visitor<'s> {
             impl_methods,
             ImplRecordFlags {
                 is_trait_impl: trait_name.is_some(),
-                has_macro_body,
+                has_macro_body: has_macro_body || has_opaque_impl_attr,
                 is_unconstrained_blanket,
                 inherent_form,
                 trait_target_form,
@@ -4434,6 +4449,225 @@ fn collect_derive_names_from_token_tree(src: &str, tt: Node<'_>, out: &mut Vec<S
             out.push(path);
         }
     }
+}
+
+fn attr_path_parts<'a>(src: &'a str, attr_node: Node<'_>) -> Vec<&'a str> {
+    for child in children(attr_node) {
+        match child.kind() {
+            "identifier" | "crate" | "self" | "super" | "unsafe" => {
+                return vec![super::strip_raw_ident(slice_src(src, child))];
+            }
+            "scoped_identifier" => {
+                let mut parts = Vec::new();
+                collect_scoped_ident_parts(src, child, &mut parts);
+                return parts.into_iter().map(super::strip_raw_ident).collect();
+            }
+            _ => {}
+        }
+    }
+    Vec::new()
+}
+
+fn group_path_parts<'a>(src: &'a str, grp: &[Node<'_>]) -> Vec<&'a str> {
+    let mut parts = Vec::new();
+    for tok in grp {
+        match tok.kind() {
+            "line_comment" | "block_comment" | "::" => {}
+            "identifier" | "type_identifier" | "crate" | "self" | "super" | "unsafe" => {
+                parts.push(super::strip_raw_ident(slice_src(src, *tok)));
+            }
+            "scoped_identifier" | "scoped_type_identifier" => {
+                let mut scoped = Vec::new();
+                collect_scoped_ident_parts(src, *tok, &mut scoped);
+                for seg in scoped {
+                    parts.push(super::strip_raw_ident(seg));
+                }
+            }
+            _ => break,
+        }
+    }
+    parts
+}
+
+fn is_allowed_trait_only_derive_parts(parts: &[&str]) -> bool {
+    match parts {
+        [] => false,
+        [name] => matches!(
+            *name,
+            "Clone"
+                | "Copy"
+                | "Debug"
+                | "Default"
+                | "PartialEq"
+                | "Eq"
+                | "PartialOrd"
+                | "Ord"
+                | "Hash"
+                | "Serialize"
+                | "Deserialize"
+                | "JsonSchema"
+        ),
+        _ => {
+            (matches!(parts.first().copied(), Some("std" | "core"))
+                && matches!(
+                    parts.last().copied(),
+                    Some(
+                        "Clone"
+                            | "Copy"
+                            | "Debug"
+                            | "Default"
+                            | "PartialEq"
+                            | "Eq"
+                            | "PartialOrd"
+                            | "Ord"
+                            | "Hash"
+                    )
+                ))
+                || (parts.len() >= 2
+                    && matches!(parts[parts.len() - 2], "serde" | "serde_derive")
+                    && matches!(parts[parts.len() - 1], "Serialize" | "Deserialize"))
+                || *parts == ["schemars", "JsonSchema"]
+                || *parts == ["thiserror", "Error"]
+        }
+    }
+}
+
+fn is_allowed_non_derive_attr_parts(parts: &[&str], is_impl: bool, is_trait_impl: bool) -> bool {
+    match parts {
+        [] => false,
+        [name] => {
+            matches!(
+                *name,
+                "cfg"
+                    | "allow"
+                    | "warn"
+                    | "deny"
+                    | "forbid"
+                    | "expect"
+                    | "doc"
+                    | "repr"
+                    | "non_exhaustive"
+                    | "must_use"
+                    | "deprecated"
+                    | "inline"
+                    | "cold"
+                    | "hot"
+                    | "track_caller"
+                    | "target_feature"
+                    | "no_mangle"
+                    | "export_name"
+                    | "link_name"
+                    | "link_section"
+                    | "used"
+                    | "automatically_derived"
+                    | "unsafe"
+                    | "test"
+                    | "ignore"
+                    | "should_panic"
+                    | "bench"
+                    | "path"
+                    | "macro_use"
+                    | "macro_export"
+            ) || (!is_impl && matches!(*name, "serde" | "schemars"))
+                || (is_impl && is_trait_impl && *name == "async_trait")
+        }
+        _ => {
+            parts.first().copied() == Some("diagnostic")
+                || (is_impl
+                    && is_trait_impl
+                    && (*parts == ["async_trait", "async_trait"]
+                        || *parts == ["tonic", "async_trait"]))
+        }
+    }
+}
+
+fn derive_tt_has_opaque_derive(src: &str, tt: Node<'_>) -> bool {
+    for grp in split_token_tree_groups(tt) {
+        let parts = group_path_parts(src, &grp);
+        if !is_allowed_trait_only_derive_parts(&parts) {
+            return true;
+        }
+    }
+    false
+}
+
+fn cfg_attr_tt_has_opaque_attr(
+    src: &str,
+    tt: Node<'_>,
+    is_impl: bool,
+    is_trait_impl: bool,
+    depth: u8,
+) -> bool {
+    let groups = split_token_tree_groups(tt);
+    for grp in groups.iter().skip(1) {
+        let parts = group_path_parts(src, grp);
+        if parts.is_empty() {
+            return true;
+        }
+        let nested_tt = grp.iter().find(|n| n.kind() == "token_tree").copied();
+        if parts.last().copied() == Some("derive") {
+            if is_impl || nested_tt.is_none_or(|n| derive_tt_has_opaque_derive(src, n)) {
+                return true;
+            }
+        } else if parts == ["cfg_attr"] {
+            if depth >= 2
+                || nested_tt.is_none_or(|n| {
+                    cfg_attr_tt_has_opaque_attr(src, n, is_impl, is_trait_impl, depth + 1)
+                })
+            {
+                return true;
+            }
+        } else if !is_allowed_non_derive_attr_parts(&parts, is_impl, is_trait_impl) {
+            return true;
+        }
+    }
+    false
+}
+
+fn attr_item_is_opaque(src: &str, attr_item: Node<'_>, is_impl: bool, is_trait_impl: bool) -> bool {
+    let Some(attr) = child_of_kind(attr_item, "attribute") else {
+        return true;
+    };
+    let parts = attr_path_parts(src, attr);
+    if parts.is_empty() {
+        return true;
+    }
+    if parts.last().copied() == Some("derive") {
+        if is_impl {
+            return true;
+        }
+        return attr
+            .child_by_field_name("arguments")
+            .is_none_or(|tt| derive_tt_has_opaque_derive(src, tt));
+    }
+    if parts == ["cfg_attr"] {
+        return attr
+            .child_by_field_name("arguments")
+            .is_none_or(|tt| cfg_attr_tt_has_opaque_attr(src, tt, is_impl, is_trait_impl, 0));
+    }
+    !is_allowed_non_derive_attr_parts(&parts, is_impl, is_trait_impl)
+}
+
+fn node_has_opaque_macro_attr(
+    src: &str,
+    node: Node<'_>,
+    is_impl: bool,
+    is_trait_impl: bool,
+) -> bool {
+    let mut cur = node.prev_sibling();
+    while let Some(sib) = cur {
+        match sib.kind() {
+            "line_comment" | "block_comment" => cur = sib.prev_sibling(),
+            "attribute_item" => {
+                if attr_item_is_opaque(src, sib, is_impl, is_trait_impl) {
+                    return true;
+                }
+                cur = sib.prev_sibling();
+            }
+            _ => break,
+        }
+    }
+    false
 }
 
 fn group_leading_attr_path(src: &str, grp: &[Node<'_>]) -> (String, Option<Node<'static>>) {

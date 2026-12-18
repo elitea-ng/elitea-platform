@@ -2186,3 +2186,230 @@ fn rust_glob_4000_uses_4000_inline_children_and_child_files_stay_linear() {
         }
     }
 }
+
+#[test]
+fn rust_derive_and_attribute_macros_block_trait_fallback() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"derive_attr_guards\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod defs;\npub mod caller;\n"),
+            (
+                "src/defs.rs",
+                r#"
+pub trait Fallback {
+    fn m(&self);
+}
+pub trait NewTr {
+    fn new() -> Self;
+    fn m(&self);
+}
+pub trait GettersTr {
+    fn val(&self) -> u32;
+}
+
+#[derive(new)]
+pub struct DeriveNew {
+    pub x: u32,
+}
+impl DeriveNew {
+    pub fn hand(&self) {}
+}
+impl NewTr for DeriveNew {
+    fn new() -> Self {
+        Self { x: 0 }
+    }
+    fn m(&self) {}
+}
+
+#[derive(derive_new::new)]
+pub struct DeriveNewScoped {
+    pub x: u32,
+}
+impl NewTr for DeriveNewScoped {
+    fn new() -> Self {
+        Self { x: 0 }
+    }
+    fn m(&self) {}
+}
+
+#[derive(Getters)]
+pub struct DeriveGetters {
+    pub val: u32,
+}
+impl GettersTr for DeriveGetters {
+    fn val(&self) -> u32 {
+        self.val
+    }
+}
+
+#[derive(getset::Getters)]
+/// doc comment between derive and struct
+pub struct DeriveGettersScoped {
+    pub val: u32,
+}
+impl GettersTr for DeriveGettersScoped {
+    fn val(&self) -> u32 {
+        self.val
+    }
+}
+
+pub struct EmptyAttrImpl;
+#[my_impl_attr]
+impl EmptyAttrImpl {}
+impl Fallback for EmptyAttrImpl {
+    fn m(&self) {}
+}
+
+pub struct HandAttrImpl;
+#[my_crate::add_methods]
+/* comment between attr and impl */
+impl HandAttrImpl {
+    pub fn hand(&self) {}
+}
+impl Fallback for HandAttrImpl {
+    fn m(&self) {}
+}
+
+#[my_struct_attr]
+/// doc comment between attr and struct
+pub struct AttrStruct;
+impl Fallback for AttrStruct {
+    fn m(&self) {}
+}
+
+#[my_enum_attr]
+pub enum AttrEnum {
+    A,
+}
+impl Fallback for AttrEnum {
+    fn m(&self) {}
+}
+
+#[cfg_attr(feature = "gen", my_struct_attr)]
+pub struct CfgAttrStruct;
+impl Fallback for CfgAttrStruct {
+    fn m(&self) {}
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+pub struct CleanSerde;
+impl Fallback for CleanSerde {
+    fn m(&self) {}
+}
+
+pub struct CleanAsync;
+#[async_trait]
+impl Fallback for CleanAsync {
+    fn m(&self) {}
+}
+
+pub struct CleanTonic;
+#[tonic::async_trait]
+impl Fallback for CleanTonic {
+    fn m(&self) {}
+}
+
+#[cfg_attr(test, derive(Clone, PartialEq))]
+pub struct CleanCfgAttr;
+impl Fallback for CleanCfgAttr {
+    fn m(&self) {}
+}
+"#,
+            ),
+            (
+                "src/caller.rs",
+                r#"
+use crate::defs::{
+    AttrEnum, AttrStruct, CfgAttrStruct, CleanAsync, CleanCfgAttr, CleanSerde, CleanTonic,
+    DeriveGetters, DeriveGettersScoped, DeriveNew, DeriveNewScoped, EmptyAttrImpl, Fallback,
+    GettersTr, HandAttrImpl, NewTr,
+};
+
+pub fn run_all(
+    dn: DeriveNew,
+    dns: DeriveNewScoped,
+    dg: DeriveGetters,
+    dgs: DeriveGettersScoped,
+    ea: EmptyAttrImpl,
+    ha: HandAttrImpl,
+    ast: AttrStruct,
+    aen: AttrEnum,
+    cas: CfgAttrStruct,
+    cs: CleanSerde,
+    ca: CleanAsync,
+    ct: CleanTonic,
+    cca: CleanCfgAttr,
+) {
+    let _ = DeriveNew::new();
+    dn.m();
+    dn.hand();
+    let _ = DeriveNewScoped::new();
+    dns.m();
+    let _ = dg.val();
+    let _ = dgs.val();
+    ea.m();
+    ha.m();
+    ha.hand();
+    ast.m();
+    aen.m();
+    cas.m();
+    cs.m();
+    ca.m();
+    ct.m();
+    cca.m();
+}
+"#,
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    for blocked in [
+        "<unresolved>.new",
+        "dn.m",
+        "dns.m",
+        "dg.val",
+        "dgs.val",
+        "ea.m",
+        "ha.m",
+        "ast.m",
+        "aen.m",
+        "cas.m",
+    ] {
+        assert_eq!(
+            find_call(caller, "run_all", blocked).target_file,
+            None,
+            "{blocked} must remain unresolved when derive/attribute macro may generate inherent method"
+        );
+    }
+    assert_eq!(
+        find_call(caller, "run_all", "DeriveNew.hand")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(caller, "run_all", "HandAttrImpl.hand")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    for allowed in [
+        "CleanSerde.m",
+        "CleanAsync.m",
+        "CleanTonic.m",
+        "CleanCfgAttr.m",
+    ] {
+        assert_eq!(
+            find_call(caller, "run_all", allowed).target_file.as_deref(),
+            Some("src/defs.rs"),
+            "{allowed} allowlisted derive/attribute control must still resolve"
+        );
+    }
+}
