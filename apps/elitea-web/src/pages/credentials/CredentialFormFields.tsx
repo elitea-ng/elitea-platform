@@ -28,7 +28,7 @@ import { CommonStringField } from '@/shared/ui/CommonStringField';
 import { SecretManagementInput } from '@/shared/ui/SecretManagementInput';
 
 import { useSecretFieldOptions } from '@/entities/secret';
-import { SchemaField, useConfigurationsList } from '@/features/credentials';
+import { ConfigurationLists, SchemaField } from '@/features/credentials';
 import type { ConfigSchemaNode } from '@/features/credentials';
 
 import { buildConfigurationReference, configurationReferenceTitle, toConfigurationReference } from './configurationReference';
@@ -132,7 +132,7 @@ function CredentialConfigurationField({
 }): ReactNode {
   const { fieldKey, value, error, required, projectId, onChange } = field;
   const labelId = useId();
-  const listQuery = useConfigurationsList(
+  const listQuery = ConfigurationLists.usePage(
     { projectId, section: sections, includeShared: true, pageSize: LINKED_CONFIGURATION_PAGE_SIZE },
     { enabled: projectId !== '' && sections.length > 0 },
   );
