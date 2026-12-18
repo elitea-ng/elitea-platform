@@ -10,10 +10,16 @@ export type FormSectionHeadingLevel = 2 | 3 | 4;
 
 const HEADING_TAG = { 2: 'h2', 3: 'h3', 4: 'h4' } as const satisfies Record<FormSectionHeadingLevel, string>;
 
+/** The type requires a level; a JavaScript caller or a cast that gives none still gets a heading `aria-labelledby` can name. */
+const FALLBACK_HEADING_TAG = HEADING_TAG[2];
+
 export interface FormSectionProps {
   /** The section's heading. It also names the section for assistive technology. */
   readonly title: ReactNode;
-  /** A short explanation under the heading, in a `<div>`, so a list or a second paragraph is valid HTML too. */
+  /**
+   * A short explanation under the heading, in a `<div>`, so a list or a second paragraph is valid HTML too. It also
+   * describes the section (`aria-describedby`), so a screen reader that moves to the section reads it with the name.
+   */
   readonly description?: ReactNode;
   /**
    * The heading's level: 2 right under the page title, 3 or 4 when the section sits under another heading, such as a
@@ -39,10 +45,13 @@ export function FormSection({
   'data-testid': testId,
 }: FormSectionProps): ReactNode {
   const headingId = useId();
+  const descriptionId = useId();
+  const hasDescription = !isEmptyNode(description);
   return (
     <Box
       component="section"
       aria-labelledby={headingId}
+      aria-describedby={hasDescription ? descriptionId : undefined}
       data-testid={testId}
       sx={{
         display: 'flex',
@@ -53,20 +62,21 @@ export function FormSection({
     >
       <Typography
         id={headingId}
-        component={HEADING_TAG[headingLevel]}
+        component={HEADING_TAG[headingLevel] ?? FALLBACK_HEADING_TAG}
         variant="headingSmall"
       >
         {title}
       </Typography>
-      {isEmptyNode(description) ? null : (
+      {hasDescription ? (
         <Typography
+          id={descriptionId}
           component="div"
           variant="bodySmall"
           sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}
         >
           {description}
         </Typography>
-      )}
+      ) : null}
       {children}
     </Box>
   );
@@ -77,7 +87,11 @@ export interface FormFieldsProps {
   readonly 'data-testid'?: string | undefined;
 }
 
-/** Fields side by side: columns of at least 14rem that wrap to one column on a narrow screen. */
+/**
+ * Fields side by side: columns of at least 14rem that wrap to one column on a narrow screen. `auto-fill` on purpose: a
+ * row with fewer fields keeps the column width and leaves the rest empty, so fields line up across rows and sections, as
+ * in the agent settings this is taken from; `auto-fit` would stretch two fields over three columns.
+ */
 export function FormFields({ children, 'data-testid': testId }: FormFieldsProps): ReactNode {
   return (
     <Box
