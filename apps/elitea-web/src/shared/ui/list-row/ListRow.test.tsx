@@ -117,59 +117,93 @@ describe('ListRow', () => {
     expect(screen.getByRole('button', { name: 'Archive' })).not.toHaveAttribute('aria-current');
   });
 
-  it('paints hover, selected, selected hover and the focus ring with the theme roles', () => {
+  it('paints hover, selected and selected hover on the whole row, and the focus ring on the button', () => {
     renderWithTheme(
       <ListRows>
-        <ListRow primary="Inbox" selected onClick={() => {}} />
+        <ListRow primary="Inbox" selected onClick={() => {}} data-testid="selected" />
+        <ListRow primary="Archive" onClick={() => {}} data-testid="plain" />
       </ListRows>,
     );
-    const button = screen.getByRole('button', { name: 'Inbox' });
-    expect(lastValue(button, exactly(':hover'), 'background-color')).toBe('var(--el-palette-role-hover)');
-    expect(lastValue(button, exactly('.Mui-selected'), 'background-color')).toBe('var(--el-palette-role-selected)');
-    expect(lastValue(button, exactly('.Mui-selected:hover'), 'background-color')).toBe(
+    const selected = screen.getByTestId('selected');
+    const plain = screen.getByTestId('plain');
+    expect(lastValue(selected, base, 'background-color')).toBe('var(--el-palette-role-selected)');
+    expect(lastValue(selected, exactly(':hover'), 'background-color')).toBe(
       'var(--el-palette-background-select-selected-hover)',
     );
+    expect(lastValue(selected, base, 'border-radius')).toBe('var(--el-shape-radiusSm)');
+    expect(lastValue(plain, base, 'background-color')).toBe('');
+    expect(lastValue(plain, exactly(':hover'), 'background-color')).toBe('var(--el-palette-role-hover)');
+    const button = screen.getByRole('button', { name: 'Inbox' });
     expect(lastValue(button, exactly('.Mui-focusVisible'), 'outline')).toBe('0.125rem solid var(--el-palette-focus-ring)');
     expect(lastValue(button, exactly('.Mui-focusVisible'), 'outline-offset')).toBe('-0.125rem');
-    // A focused row keeps its state's fill: the selected fill outranks the cleared focus tint.
-    expect(lastValue(button, exactly('.Mui-selected.Mui-focusVisible'), 'background-color')).toBe(
-      'var(--el-palette-role-selected)',
-    );
     expect(lastValue(button, base, 'border-radius')).toBe('var(--el-shape-radiusSm)');
+    // The button paints no state of its own, so a focused row keeps its fill and MUI's tints never show.
+    for (const suffix of ['', ':hover', '.Mui-selected', '.Mui-selected:hover', '.Mui-focusVisible', '.Mui-selected.Mui-focusVisible']) {
+      expect(lastValue(button, exactly(suffix), 'background-color')).toBe('transparent');
+    }
   });
 
   it('keeps no hover fill on touch screens', () => {
     renderWithTheme(
       <ListRows>
-        <ListRow primary="Inbox" onClick={() => {}} />
+        <ListRow primary="Inbox" onClick={() => {}} data-testid="plain" />
+        <ListRow primary="Archive" selected onClick={() => {}} data-testid="selected" />
       </ListRows>,
     );
-    const button = screen.getByRole('button', { name: 'Inbox' });
-    expect(lastValue(button, exactly(':hover'), 'background-color', '(hover: none)')).toBe(
+    expect(lastValue(screen.getByTestId('plain'), exactly(':hover'), 'background-color', '(hover: none)')).toBe(
       'transparent',
+    );
+    expect(lastValue(screen.getByTestId('selected'), exactly(':hover'), 'background-color', '(hover: none)')).toBe(
+      'var(--el-palette-role-selected)',
     );
   });
 
-  it('dims a disabled row, ignores clicks and emits no hover or focus rules of its own', () => {
+  it('dims a disabled row, ignores clicks and emits no hover rules', () => {
     const onClick = vi.fn();
     renderWithTheme(
       <ListRows>
-        <ListRow primary="Inbox" disabled onClick={onClick} />
+        <ListRow primary="Inbox" disabled onClick={onClick} data-testid="row" />
       </ListRows>,
     );
     const button = screen.getByRole('button', { name: 'Inbox' });
     fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
     expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('tabindex', '-1');
     expect(lastValue(button, (selector) => selector.endsWith('.Mui-disabled'), 'opacity')).toBe('0.5');
-    const own = rulesFor(button).filter(({ style }) => style.getPropertyValue('outline').includes('focus-ring'));
-    expect(own).toHaveLength(0);
-    expect(
-      rulesFor(button).some(
-        ({ selector, style }) =>
-          selector.endsWith(':hover') && style.getPropertyValue('background-color').includes('role-hover'),
-      ),
-    ).toBe(false);
+    for (const element of [screen.getByTestId('row'), button]) {
+      expect(
+        rulesFor(element).some(
+          ({ selector, style }) => selector.endsWith(':hover') && /role-hover|selected-hover/.test(style.getPropertyValue('background-color')),
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it('dims the actions of a disabled row and makes them inert', () => {
+    renderWithTheme(
+      <ListRows>
+        <ListRow
+          primary="Inbox"
+          disabled
+          onClick={() => {}}
+          actions={<button type="button">Delete</button>}
+          data-testid="off"
+        />
+        <ListRow
+          primary="Archive"
+          onClick={() => {}}
+          actions={<button type="button">Delete</button>}
+          data-testid="on"
+        />
+      </ListRows>,
+    );
+    const off = screen.getByTestId('off').lastElementChild as HTMLElement;
+    const on = screen.getByTestId('on').lastElementChild as HTMLElement;
+    expect(off).toHaveAttribute('inert');
+    expect(lastValue(off, base, 'opacity')).toBe('0.5');
+    expect(on).not.toHaveAttribute('inert');
+    expect(lastValue(on, base, 'opacity')).toBe('');
   });
 
   it('puts start and end inside the click area and actions outside it', () => {

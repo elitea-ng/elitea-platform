@@ -1,8 +1,9 @@
-import { Avatar, Box, Card, Chip, Dialog, Drawer, ListItem, Table, TextField, Typography } from '@mui/material';
+import { Avatar, Box, Card, Chip, Dialog, Drawer, ListItem, ListItemAvatar, Table, TextField, Typography } from '@mui/material';
 import MuiAvatar from '@mui/material/Avatar';
 import AvatarGroup from '@mui/material/AvatarGroup';
 import CardActionArea from '@mui/material/CardActionArea';
 import ListItemButton from '@mui/material/ListItemButton';
+import ListItemSecondaryAction from '@mui/material/ListItemSecondaryAction';
 
 import art from '@/assets/empty-states/applications-light.webp';
 
@@ -23,7 +24,9 @@ export const Panel = () => (
     <CardActionArea />
     <TextField type="search" />
     <ListItem>
+      <ListItemAvatar />
       <ListItemButton />
+      <ListItemSecondaryAction />
     </ListItem>
   </Dialog>
 );
