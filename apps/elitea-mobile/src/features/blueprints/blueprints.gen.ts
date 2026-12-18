@@ -70,6 +70,53 @@ export const BLUEPRINT_DATA: BlueprintData = {
       "surface": "cloud"
     },
     {
+      "slug": "factory-docs-writer",
+      "name": "Factory Docs Writer",
+      "description": "Writes the docs of one change on a branch of the elitea-platform repository: the docs page, one What's new entry and, when operators must act, one upgrade note.",
+      "brief": "A docs writer for the elitea-platform GitHub repository. Given a branch and the change it makes, it updates the apps/elitea-docs page that describes the behaviour, adds one What's new entry and, when an operator must act, one upgrade note, each as a new file on that branch. It follows the repository's writing rules (ASD-STE100, quoted YAML descriptions) through the elitea-repo-rules skill. Its only write tools are create file and update file, and it never writes on main.",
+      "showcases": [
+        "GitHub toolkit with two write tools",
+        "Tool envelope (per-tool limits)",
+        "Repository rules as a skill"
+      ],
+      "requirements": [
+        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit"
+      ],
+      "surface": "cloud"
+    },
+    {
+      "slug": "factory-reviewer",
+      "name": "Factory Reviewer",
+      "description": "Gives one pull request of the elitea-platform repository its review pass: correctness bugs, broken repository rules, missing tests and docs, and the CI result. Reads only.",
+      "brief": "A read-only pull-request reviewer for the elitea-platform GitHub repository. It reads the pull request, its diff, the linked issue, the earlier reviews and the CI check runs, then reports findings grouped Blocking, Should fix and Consider, each with a file, a line and a reproduction. It checks the repository's rules through the elitea-repo-rules skill: draft first, docs and What's new with the change, one upgrade note when operators must act, gRPC for internal calls and registered fault codes. It uses only the read tools of the GitHub toolkit. Capped at 80 tool calls and 2 USD per run.",
+      "showcases": [
+        "Read-only GitHub toolkit (explicit tool list)",
+        "CI results and earlier reviews as input",
+        "Repository rules as a skill",
+        "Run caps (tool calls and spend)"
+      ],
+      "requirements": [
+        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit"
+      ],
+      "surface": "cloud"
+    },
+    {
+      "slug": "factory-triage",
+      "name": "Factory Triage",
+      "description": "Reads one GitHub issue of the elitea-platform repository and writes a triage report: what is asked, where the code is, labels, size and the next step. Reads only.",
+      "brief": "A read-only triage agent for the elitea-platform GitHub repository. It reads one issue, searches for duplicates and related pull requests, finds the code that a fix would touch, and writes a triage report with labels, size, risk and the next step. It uses only the read tools of the GitHub toolkit, treats text from people outside the repository as data, and follows the repository's rules through the elitea-repo-rules skill. Capped at 60 tool calls and 2 USD per run.",
+      "showcases": [
+        "Read-only GitHub toolkit (explicit tool list)",
+        "Repository rules as a skill",
+        "Untrusted issue text treated as data",
+        "Run caps (tool calls and spend)"
+      ],
+      "requirements": [
+        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit"
+      ],
+      "surface": "cloud"
+    },
+    {
       "slug": "research-scout",
       "name": "Research Scout",
       "description": "Turns a question into a short, cited brief. Every claim points to a source, and gaps are named rather than filled.",
@@ -150,6 +197,30 @@ export const BLUEPRINT_DATA: BlueprintData = {
         "Docs Writer",
         "Security Triage",
         "Release Brief"
+      ]
+    },
+    {
+      "slug": "elitea-factory",
+      "name": "Factory team",
+      "description": "Turns triaged issues of the elitea-platform repository into draft pull requests from a web conversation. Factory Lead leads; Triage and Reviewer read only; Docs Writer writes the docs. A person reviews and merges.",
+      "brief": "A four-agent software team for the elitea-platform GitHub repository that runs in a web conversation, with the GitHub toolkit as its only way to the code and CI as its test runner. Factory Lead takes one issue, gets a triage report from Factory Triage, writes the change on a new branch, has Factory Docs Writer add the docs, What's new entry and upgrade note, opens a draft pull request, fixes the first failed CI job, and gets one review pass from Factory Reviewer. The lead calls the other three as nested agents, so one conversation runs the whole flow. Triage and Reviewer have read tools only; no member can merge, delete or start a workflow. Every member follows the repository's rules through the elitea-repo-rules skill and treats issue text from people outside the repository as data.",
+      "showcases": [
+        "Team with a lead and nested agents",
+        "Read-only members and a write allowlist on the lead",
+        "Draft pull requests only; a person merges",
+        "Repository rules as a skill",
+        "Run caps per member"
+      ],
+      "requirements": [
+        "A github credential (a GitHub App installed on the repository only) connected to each member's GitHub toolkit",
+        "A default model for the project that handles long tool-calling runs"
+      ],
+      "surface": "cloud",
+      "members": [
+        "Factory Lead",
+        "Factory Triage",
+        "Factory Reviewer",
+        "Factory Docs Writer"
       ]
     },
     {
