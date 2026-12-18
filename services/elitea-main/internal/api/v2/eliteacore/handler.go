@@ -143,9 +143,12 @@ type Handler struct {
 	mcpDiscoveryBudget time.Duration
 	mcpExchangeBudget  time.Duration
 	prebuiltMCPVault   PrebuiltSecretReader
-	delegatedAuth      DelegatedAuthToolkitSettingsResolver
-	dcrClients         MCPDCRClients
-	delegatedTokens    MCPDelegatedTokens
+	// mcpHeaderSecrets resolves the `{{secret.NAME}}` references in the
+	// headers Load Tools sends, from the project vault (mcp_header_secrets.go).
+	mcpHeaderSecrets MCPHeaderSecretReader
+	delegatedAuth    DelegatedAuthToolkitSettingsResolver
+	dcrClients       MCPDCRClients
+	delegatedTokens  MCPDelegatedTokens
 	// Outbound e-mail for project invitations (users_write.go); nil means
 	// the invite result reports no delivery.
 	mailer InviteMailer
@@ -5497,6 +5500,14 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 	if !decodeMCPProxyRequest(w, r, &body) {
 		return
 	}
+	// The caller's own headers name project secrets as a saved toolkit does
+	// (`{{secret.NAME}}`, #4088): resolved here, before the pre-built
+	// catalogue fills what the caller left empty.
+	headers, ok := h.resolveMCPSyncHeaders(w, r, chi.URLParam(r, "projectID"), body.Headers)
+	if !ok {
+		return
+	}
+	body.Headers = headers
 
 	// `ssl_verify` is read from the body by the legacy runtime and honoured. It is
 	// ignored here, and TLS verification always applies: AGENTS.md makes

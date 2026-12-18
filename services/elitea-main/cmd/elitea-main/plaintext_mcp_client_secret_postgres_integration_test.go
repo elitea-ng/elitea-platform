@@ -79,7 +79,7 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 		replicas.Add(1)
 		go func() {
 			defer replicas.Done()
-			sealMCPClientSecretsOnStart(ctx, pool, env, logger)
+			sealMCPCredentialsOnStart(ctx, pool, env, logger)
 		}()
 	}
 	replicas.Wait()
@@ -132,7 +132,7 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 		before[id] = string(encoded)
 	}
 	vaultBefore := vaultDigest(t, pool)
-	sealMCPClientSecretsOnStart(ctx, pool, env, logger)
+	sealMCPCredentialsOnStart(ctx, pool, env, logger)
 	for _, id := range rowIDs {
 		encoded, _ := json.Marshal(readMCPSecretTestToolkit(t, pool, id))
 		if string(encoded) != before[id] {
@@ -151,7 +151,7 @@ func TestStartupMoveSealsMCPClientSecretsOnce(t *testing.T) {
 		}
 		return env(name)
 	}
-	sealMCPClientSecretsOnStart(ctx, pool, off, logger)
+	sealMCPCredentialsOnStart(ctx, pool, off, logger)
 	if got := readMCPSecretTestToolkit(t, pool, 7); got["client_secret"] != plaintextMCPTestSecret {
 		t.Fatal("the move ran with ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START=false")
 	}
