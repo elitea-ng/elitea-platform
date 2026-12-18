@@ -15,7 +15,8 @@ import type { SvgIconComponent } from '../svg-icon.types';
  * glyphs the toolkit-type catalogue needs (`GithubIcon`/`GitlabIcon`/
  * `ConfluenceIcon`) — the baseline keeps those as inline JSX under
  * `src/components/Icons/` rather than as files under `src/assets/`, which is
- * why the asset sweep missed them. 197 at first; the count test below lists every icon added since. Per-icon hand-written tests would be
+ * why the asset sweep missed them. 197 at first; the count test below
+ * lists every icon added since. Per-icon hand-written tests would be
  * pure boilerplate, so this file auto-discovers every sibling icon module via
  * `import.meta.glob` and asserts, for each one:
  *  - it renders an <svg> element (the vite-plugin-svgr transform produced a
@@ -53,7 +54,7 @@ describe('shared/ui/icons — full-set smoke test', () => {
     // borrow now belongs to Settings › General) and `ContextIcon` (the glyph
     // above Project Context's empty state). `SortArrowsIcon`, which the
     // Notifications table's sortable headers now draw, was already here and
-    // had no call site. Then 11 more from `EliteaUI/src/assets/`, the glyphs
+    // had no call site. Then 11 more from the same legacy assets, the glyphs
     // that legacy screens draw where this app still imports MUI icons
     // (`CloseIcon`, `CopyIcon`, `DeleteIcon`, `DownloadIcon`, `SearchIcon`,
     // `GroupsIcon`, `HelpCenterIcon`, `MonitoringIcon`, `QuestionnaireIcon`,
