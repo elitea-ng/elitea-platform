@@ -664,17 +664,16 @@
       // TEMPORARY (Wave 2 — remove when t() shim and token refactoring land):
       // F1's Wave-2 onboarding page predates the i18n layer and brand tokens;
       // eslint-disable-next-line comments do not propagate through the
-      // jsPlugins bridge. Also disables elitea fencing rules (raw-color,
-      // spacing, radius, MUI selectors, palette) that were introduced after
-      // this code was written. TypeScript type-aware rules stay enforced.
+      // jsPlugins bridge. Also disables the elitea fencing rules this code
+      // still breaks (spacing, radius, MUI selectors); raw-color and palette
+      // are on — the page has none left. TypeScript type-aware rules stay
+      // enforced.
       "files": ["src/pages/onboarding/**"],
       "rules": {
         "complexity": "off",
         "max-lines": "off",
         "i18next/no-literal-string": "off",
-        "elitea/no-raw-color": "off",
         "elitea/no-mui-internal-selector": "off",
-        "elitea/no-theme-palette": "off",
         "elitea/raw-px-spacing": "off",
         "elitea/ad-hoc-radius": "off"
       }
@@ -683,15 +682,14 @@
       // TEMPORARY (Wave 2 — remove when t() shim and token refactoring land):
       // F1's Wave-2 onboarding feature (not just the page) predates the i18n
       // layer and brand tokens; eslint-disable-next-line comments do not
-      // propagate through the jsPlugins bridge. TypeScript type-aware rules
-      // stay enforced.
+      // propagate through the jsPlugins bridge. MUI selectors are fenced here
+      // (none left). TypeScript type-aware rules stay enforced.
       "files": ["src/features/onboarding/**"],
       "rules": {
         "complexity": "off",
         "max-lines": "off",
         "i18next/no-literal-string": "off",
         "elitea/no-raw-color": "off",
-        "elitea/no-mui-internal-selector": "off",
         "elitea/no-theme-palette": "off",
         "elitea/raw-px-spacing": "off",
         "elitea/ad-hoc-radius": "off"
@@ -699,29 +697,34 @@
     },
     {
       // TEMPORARY (Wave 2 — remove when t() shim and token refactoring land):
-      // F1's Wave-2 mode-switch widget predates the i18n layer and brand tokens.
-      // TypeScript type-aware rules stay enforced.
+      // F1's Wave-2 mode-switch widget predates the i18n layer. The elitea
+      // fencing rules are on for it (no findings left), except spacing on the
+      // page, in the block below. TypeScript type-aware rules stay enforced.
       "files": ["src/pages/mode-switch/**", "src/shared/ui/ThemeModeToggle.tsx"],
       "rules": {
         "complexity": "off",
         "max-lines": "off",
         "i18next/no-literal-string": "off",
-        "elitea/no-raw-color": "off",
-        "elitea/no-mui-internal-selector": "off",
-        "elitea/no-theme-palette": "off",
-        "elitea/raw-px-spacing": "off",
-        "elitea/ad-hoc-radius": "off",
         "typescript/no-unnecessary-type-assertion": "off"
       }
     },
     {
-      // TEMPORARY (Wave 2 — remove when t() shim and token refactoring land):
-      // F1's Wave-2 entities/application unit (useCardLike) predates the store
-      // factory convention (R-S2) and brand tokens. TypeScript type-aware
-      // rules stay enforced.
+      // TEMPORARY (remove with the visible spacing fix): ModeSwitch.tsx writes
+      // `marginRight: '10px'`, off the spacing scale; the nearest steps move it
+      // on screen, so it waits for a visible change. Check 10 still counts it
+      // (ADR-0062 decision 3.6).
+      "files": ["src/pages/mode-switch/**"],
+      "rules": {
+        "elitea/raw-px-spacing": "off"
+      }
+    },
+    {
+      // TEMPORARY (Wave 2 — remove when t() shim lands): F1's Wave-2
+      // entities/application unit (useCardLike) predates the store factory
+      // convention (R-S2). Raw colours are fenced here (none left).
+      // TypeScript type-aware rules stay enforced.
       "files": ["src/entities/application/model/useCardLike.ts"],
       "rules": {
-        "elitea/no-raw-color": "off",
         "elitea/no-module-scope-store": "off",
         "i18next/no-literal-string": "off"
       }
