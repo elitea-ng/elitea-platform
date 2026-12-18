@@ -544,6 +544,7 @@ fn reading_model(
                 }
             })
         }),
+        turns: None,
         policy: elitea_conversation::Policy::for_model("m", false, false),
     }
 }

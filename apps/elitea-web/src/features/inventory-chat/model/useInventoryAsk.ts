@@ -44,6 +44,13 @@
  * A turn that failed is not sent: its "answer" is a refusal, and the model
  * must not read it as something it said.
  *
+ * THE ANSWER IS SHOWN AS IT IS WRITTEN (#3975). The engine streams the
+ * model's text: each fragment reaches the invoking user over the project event
+ * stream (`useStreamedAnswer`) and, in the same order, the poll's
+ * `custom_events` as an `llm_chunk` event — which is an answer fragment, not a
+ * step. `streamingAnswer` is the longer of the two copies, so a lost stream
+ * falls back to the poll with no text lost; the terminal document replaces it.
+ *
  * THE MODEL IS THE CALLER'S CHOICE (#3971). A non-empty `model` is sent as the
  * tool argument `llm_model`; elitea-main checks it against the project's
  * model catalogue and refuses one outside it with a 400 that says "Model not
@@ -58,9 +65,11 @@ import {
   type InventoryTarget,
 } from '@/entities/inventory';
 import {
+  answerFragment,
   drainEventMessages,
   terminalOutcome,
   useInvocationPoll,
+  useStreamedAnswer,
   type InvocationPoll,
 } from '@/entities/provider-run';
 
@@ -118,6 +127,8 @@ export interface InventoryAskController {
   readonly pendingQuestion: string | null;
   /** What the agent has said it is doing, for the question in flight. */
   readonly steps: readonly string[];
+  /** The answer to the question in flight, as it is written; '' until it starts. */
+  readonly streamingAnswer: string;
   readonly error: string | null;
   readonly ask: (question: string) => void;
   readonly stop: () => void;
@@ -143,6 +154,20 @@ function progressText(message: unknown): string {
   return '';
 }
 
+/** A poll's drained events, split into the answer's fragments and the steps. */
+function splitEvents(poll: InvocationPoll | undefined): { fragments: string[]; steps: string[] } {
+  const fragments: string[] = [];
+  const steps: string[] = [];
+  for (const message of drainEventMessages(poll)) {
+    const fragment = answerFragment(message);
+    if (fragment !== null) fragments.push(fragment);
+    else {
+      const line = progressText(message);
+      if (line !== '') steps.push(line);
+    }
+  }
+  return { fragments, steps };
+}
 
 export function useInventoryAsk(
   target: InventoryTarget,
@@ -160,6 +185,9 @@ export function useInventoryAsk(
   const [invocationId, setInvocationId] = useState<string | null>(null);
   const [steps, setSteps] = useState<readonly string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Followed from the moment the question is sent until it settles.
+  const answer = useStreamedAnswer(target.projectId, pendingQuestion !== null, invocationId);
+  const { reset: resetAnswer, addPolled, closeStream } = answer;
   // The question is held in a ref as well as in state: the poll handler needs
   // it when the answer lands, and reading it from state there would capture
   // whatever it was when the handler was created.
@@ -208,6 +236,7 @@ export function useInventoryAsk(
       settledRef.current = false;
       runningRef.current = true;
       stopRequestedRef.current = false;
+      resetAnswer();
       setPendingQuestion(text);
       setSteps([]);
       setError(null);
@@ -237,15 +266,17 @@ export function useInventoryAsk(
           setError(refusalText(reason));
         });
     },
-    [invocationId, target],
+    [invocationId, resetAnswer, target],
   );
 
   const stop = useCallback(() => {
     stopRequestedRef.current = true;
+    // The run stops: its stream adds nothing more, and the poll settles it.
+    closeStream();
     const id = invocationIdRef.current;
     if (id === null) return;
     void inventoryInvocations.cancel(target, INVENTORY_SEARCH_FAMILY, ASK_TOOL, id);
-  }, [target]);
+  }, [closeStream, target]);
 
   const adopt = useCallback((next: readonly AskTurn[], key: string) => {
     chatKeyRef.current = key;
@@ -272,8 +303,9 @@ export function useInventoryAsk(
   );
 
   const handlePoll = useCallback((poll: InvocationPoll | undefined) => {
-    const lines = drainEventMessages(poll).map(progressText).filter((line) => line !== '');
+    const { fragments, steps: lines } = splitEvents(poll);
     if (lines.length > 0) setSteps((current) => [...current, ...lines]);
+    addPolled(fragments);
 
     const outcome = terminalOutcome(poll, 'The question ended without an answer.');
     if (outcome === null || settledRef.current) return;
@@ -282,6 +314,8 @@ export function useInventoryAsk(
     invocationIdRef.current = null;
     setInvocationId(null);
     setPendingQuestion(null);
+    // The terminal document is the answer; the streamed copy goes.
+    resetAnswer();
 
     if (outcome.kind === 'failed') {
       setError(inventoryDocuments.errorText(outcome.message));
@@ -302,7 +336,7 @@ export function useInventoryAsk(
     };
     setTurns((current) => [...current, turn]);
     setAnswered(turn);
-  }, []);
+  }, [addPolled, resetAnswer]);
 
   useInvocationPoll(invocationId, {
     poll: (id) => inventoryInvocations.poll(target, INVENTORY_SEARCH_FAMILY, ASK_TOOL, id),
@@ -312,5 +346,7 @@ export function useInventoryAsk(
 
   const resolveEntity = useCallback((name: string) => resolveCitedEntity(target, name), [target]);
 
-  return { turns, answered, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
+  return {
+    turns, answered, pendingQuestion, steps, streamingAnswer: answer.text, error, ask, stop, clear, chatKey, resume, resolveEntity,
+  };
 }

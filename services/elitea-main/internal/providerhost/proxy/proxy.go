@@ -43,6 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/hop"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/tokenstream"
 )
 
 // MaxInvokeBytes bounds an invoke body, the provider's own limit: large
@@ -60,6 +61,31 @@ type Proxy struct {
 	identitySecret []byte
 	timeout        time.Duration
 	logger         *slog.Logger
+	// tokens relays an invocation's answer as it is written to the
+	// invoking user's browser (issue #3975). Nil: no invoke asks the
+	// provider for a token stream, and the browser polls, as before.
+	tokens *tokenstream.Relay
+	// answerTools are the tools whose invoke asks for a token stream: the
+	// ones that write an answer. Any other tool (a generation, an index, an
+	// admin tool) would hold a relay slot for its whole run and stream
+	// nothing.
+	answerTools map[string]bool
+}
+
+// WithTokenRelay has an invoke of one of answerTools through this hop ask the
+// provider for its answer as it is written, and relay it (tokenstream). The
+// composition root sets it when the live-update plane is on, naming the
+// provider's answer tools. Call it before the hop serves.
+func (p *Proxy) WithTokenRelay(relay *tokenstream.Relay, answerTools ...string) *Proxy {
+	if p == nil {
+		return p
+	}
+	p.tokens = relay
+	p.answerTools = make(map[string]bool, len(answerTools))
+	for _, tool := range answerTools {
+		p.answerTools[tool] = true
+	}
+	return p
 }
 
 // Outcome carries the provider's status back to the caller of Forward: the
@@ -206,7 +232,8 @@ func (p *Proxy) Forward(
 	// The tenant is part of the canonical string both sides sign, so it must
 	// travel even though this facade never reads it.
 	tenantID, _ := tenant.TenantFromContext(r.Context())
-	ctx := SignedContext(r.Context(), p.identitySecret, projectID, userID, tenantID)
+	signed := SignedContext(r.Context(), p.identitySecret, projectID, userID, tenantID)
+	ctx := signed
 	if p.timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, p.timeout)
@@ -235,22 +262,7 @@ func (p *Proxy) Forward(
 			p.answer(w, r, http.StatusBadRequest, transportError(http.StatusBadRequest, "Bad Request"))
 			return
 		}
-		// follow=false: the acceptance is the whole answer. The browser polls
-		// for progress, and a poll may land on any elitea-main replica, which
-		// reads the invocation from whichever host replica it reaches.
-		stream, err := p.client.Invoke(ctx, &subappv1.InvokeRequest{
-			Toolkit: call.toolkit, Tool: call.tool, RequestJson: raw,
-		})
-		if err != nil {
-			p.refused(w, r, providerPath, err)
-			return
-		}
-		accepted, err := stream.Recv()
-		if err != nil {
-			p.refused(w, r, providerPath, err)
-			return
-		}
-		p.answer(w, r, http.StatusOK, accepted.GetBodyJson())
+		p.invoke(signed, w, r, call, raw, providerPath, projectID, userID)
 	case callPoll:
 		response, err := p.client.GetInvocation(ctx, &subappv1.GetInvocationRequest{
 			Toolkit: call.toolkit, Tool: call.tool, InvocationId: call.invocation,
@@ -272,6 +284,75 @@ func (p *Proxy) Forward(
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// invoke starts one invocation and answers its acceptance.
+//
+// follow=false: the acceptance is the whole answer. The browser polls for
+// progress, and a poll may land on any elitea-main replica, which reads the
+// invocation from whichever host replica it reaches.
+//
+// With a token relay, the invoke also asks for the answer as it is written
+// (stream_tokens, issue #3975): the provider's stream then stays open after
+// the acceptance, on a context of its own (the request's ends with this
+// handler), and the relay carries it to the invoking user's browser over the
+// project event stream. A relay with no room, or a caller with no user id to
+// address, asks for no stream: the poll is the answer either way.
+func (p *Proxy) invoke(
+	signed context.Context, w http.ResponseWriter, r *http.Request,
+	call spiCall, raw []byte, providerPath, projectID, userID string,
+) {
+	uid, addressable := tokenstream.UserID(userID)
+	streaming := addressable && p.answerTools[call.tool] && p.tokens.Acquire()
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if streaming {
+		// The stream outlives this handler; the hop's timeout still bounds
+		// the acceptance (stopped once it arrives).
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(signed), tokenstream.MaxLifetime)
+	} else if p.timeout > 0 {
+		ctx, cancel = context.WithTimeout(signed, p.timeout)
+	} else {
+		ctx, cancel = context.WithCancel(signed)
+	}
+	var acceptance *time.Timer
+	if streaming && p.timeout > 0 {
+		acceptance = time.AfterFunc(p.timeout, cancel)
+	}
+	abandon := func() {
+		cancel()
+		if streaming {
+			p.tokens.Release()
+		}
+	}
+	stream, err := p.client.Invoke(ctx, &subappv1.InvokeRequest{
+		Toolkit: call.toolkit, Tool: call.tool, RequestJson: raw, StreamTokens: streaming,
+	})
+	if err != nil {
+		abandon()
+		p.refused(w, r, providerPath, err)
+		return
+	}
+	accepted, err := stream.Recv()
+	if acceptance != nil {
+		acceptance.Stop()
+	}
+	if err != nil {
+		abandon()
+		p.refused(w, r, providerPath, err)
+		return
+	}
+	if !streaming {
+		cancel()
+		p.answer(w, r, http.StatusOK, accepted.GetBodyJson())
+		return
+	}
+	target := tokenstream.Target{ProjectID: projectID, UserID: uid, InvocationID: accepted.GetInvocationId()}
+	go func() {
+		defer cancel()
+		p.tokens.Run(ctx, target, stream.Recv)
+	}()
+	p.answer(w, r, http.StatusOK, accepted.GetBodyJson())
 }
 
 // refused answers what the provider refused with, as the HTTP SPI did: its

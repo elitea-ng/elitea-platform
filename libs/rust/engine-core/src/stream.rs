@@ -2,7 +2,7 @@
 //!
 //! Every engine sidecar answers an Invoke (elitea.engine.v1, served by
 //! engine-sidecar) with the same lines, one event each — `thinking`,
-//! `token`, then one `result` or `error` — and every long call
+//! `token`, at most one `usage`, then one `result` or `error` — and every long call
 //! inside a tool (a model request, a clone, a worker child) waits on the same
 //! stop flag. These types are that contract, shared by the sidecar server and
 //! the clients that must abort when a stop arrives.
@@ -21,6 +21,9 @@ pub enum Line {
     Thinking(String),
     /// One fragment of the ANSWER (issue #701).
     Token(String),
+    /// What the answer cost, once its last fragment was sent (issue #3975):
+    /// the live answer stream's `llm_end`.
+    Usage(Usage),
     /// The tool's result dict — success or not; the host maps a failed one.
     Result(Value),
     /// A failure the host classifies by `error_type`.
@@ -34,10 +37,24 @@ impl Line {
         match self {
             Self::Thinking(text) => serde_json::json!({ "thinking": text }),
             Self::Token(text) => serde_json::json!({ "token": text }),
+            Self::Usage(usage) => serde_json::json!({ "usage": {
+                "tokens_in": usage.tokens_in,
+                "tokens_out": usage.tokens_out,
+                "duration_ms": usage.duration_ms,
+            } }),
             Self::Result(result) => serde_json::json!({ "result": result }),
             Self::Error(error) => error.to_line(),
         }
     }
+}
+
+/// What one answer cost: the model's tokens, summed over every model call
+/// the tool made for it, and the tool's wall time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    pub duration_ms: u64,
 }
 
 /// The stop flag of one invocation, shared by the socket and the tool.
@@ -116,6 +133,12 @@ impl Context {
         }
     }
 
+    /// Report what the answer cost, once, after its last fragment and
+    /// before the result (the live answer stream's `llm_end`, issue #3975).
+    pub fn usage(&self, usage: Usage) {
+        let _ = self.lines.send(Line::Usage(usage));
+    }
+
     /// Fail with the stop line once a stop was requested.
     ///
     /// # Errors
@@ -171,5 +194,25 @@ mod tests {
         context.token("x");
         assert_eq!(receiver.try_recv().ok(), Some(Line::Token("x".to_owned())));
         assert!(receiver.try_recv().is_err());
+    }
+
+    #[test]
+    fn usage_is_one_line_with_the_three_counts() {
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        let context = Context::new(sender, StopSignal::default());
+        let usage = Usage {
+            tokens_in: 12,
+            tokens_out: 34,
+            duration_ms: 56,
+        };
+        context.usage(usage);
+        let line = receiver.try_recv().ok();
+        assert_eq!(line, Some(Line::Usage(usage)));
+        assert_eq!(
+            line.map(|line| line.to_json()),
+            Some(
+                serde_json::json!({"usage": {"tokens_in": 12, "tokens_out": 34, "duration_ms": 56}})
+            )
+        );
     }
 }

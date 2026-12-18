@@ -89,6 +89,8 @@ export function useWikiChatPanel({ open, target, scope, llmModel, newId }: WikiC
     cancel: (invocationId) => cancelWikiChat(target, pendingTool(chat.state.pendingCapability), invocationId),
     storage,
     newId: mintId,
+    // The answer as it is written (#3975), on the project event stream.
+    streamProjectId: target.projectId,
   });
 
   // Opening restores the capability the LAST ANSWER was produced with.

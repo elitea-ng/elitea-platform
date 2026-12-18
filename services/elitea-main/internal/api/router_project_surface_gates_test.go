@@ -176,6 +176,10 @@ func (s closedEventSource) Raw(_ context.Context, channel string) (<-chan natsbu
 	select {
 	case s.asked <- channel:
 	default:
+		// Never drop one silently: a dropped channel reads as "the stream
+		// did not subscribe" (#3975, where a fifth family overflowed a
+		// buffer of four).
+		panic(fmt.Sprintf("closedEventSource: more than %d channels asked; raise its buffer", cap(s.asked)))
 	}
 	events := make(chan natsbus.Event)
 	close(events)
@@ -198,7 +202,8 @@ func newProjectSurfaceRouter(resolver fakePermissionResolver, source closedEvent
 }
 
 func newEventSource() closedEventSource {
-	return closedEventSource{asked: make(chan string, 4)}
+	// Room for every family the stream can subscribe to, with headroom.
+	return closedEventSource{asked: make(chan string, 32)}
 }
 
 // entitledForProjectSevenOnTheseSurfaces holds every permission these groups
@@ -366,12 +371,22 @@ func assertSubscribedToOwnProject(t *testing.T, source closedEventSource, projec
 	t.Helper()
 	got := drainAsked(source)
 	sort.Strings(got)
-	// The project's live updates, canvas presence and handoff state events
-	// (ADR-0034), each on its own channel; the conversation activity frames
+	// The project's live updates, canvas presence, handoff state events
+	// (ADR-0034) and the provider token frames of its own invocations
+	// (#3975), each on its own channel; the conversation activity frames
 	// (client contract 1.12) only for a caller who may list conversations.
-	want := []string{fmt.Sprintf("project:%d:events", projectID), fmt.Sprintf("project:%d:presence", projectID), fmt.Sprintf("project:%d:workspace", projectID)}
+	// Every one is the path's project: none names another.
+	want := []string{
+		fmt.Sprintf("project:%d:events", projectID), fmt.Sprintf("project:%d:presence", projectID),
+		fmt.Sprintf("project:%d:provider_tokens", projectID), fmt.Sprintf("project:%d:workspace", projectID),
+	}
 	if canListConversations {
 		want = append([]string{fmt.Sprintf("project:%d:conversations", projectID)}, want...)
+	}
+	for _, channel := range got {
+		if !strings.HasPrefix(channel, fmt.Sprintf("project:%d:", projectID)) {
+			t.Fatalf("the admitted stream subscribed to %q, another project's channel", channel)
+		}
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the admitted stream subscribed to %q, want %q", got, want)

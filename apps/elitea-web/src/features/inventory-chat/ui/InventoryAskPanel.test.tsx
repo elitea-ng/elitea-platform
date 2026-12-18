@@ -58,7 +58,7 @@ function props(overrides: Partial<Parameters<typeof InventoryAskPanel>[0]> = {})
   return {
     turns: [],
     pendingQuestion: null,
-    steps: [],
+    progress: { steps: [] },
     error: null,
     onAsk: vi.fn(),
     onStop: vi.fn(),
@@ -104,7 +104,7 @@ describe('InventoryAskPanel', () => {
       <InventoryAskPanel
         {...props({
           pendingQuestion: 'What places orders?',
-          steps: ['Planning the investigation', 'Reading the graph'],
+          progress: { steps: ['Planning the investigation', 'Reading the graph'] },
           onStop,
         })}
       />,
@@ -120,8 +120,23 @@ describe('InventoryAskPanel', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
+  it('renders the answer as it is written as Markdown, safe on a half-written fence (issue 3975)', () => {
+    const partial = ['**CheckoutService** places orders:', '', '```python', 'def place_order(ca'].join('\n');
+    const { unmount } = renderWithProviders(
+      <InventoryAskPanel {...props({ pendingQuestion: 'What places orders?', progress: { steps: ['Searching'], answer: partial } })} />,
+    );
+    const streaming = screen.getByTestId('inventory-ask-streaming');
+    expect(within(streaming).getByText('CheckoutService').tagName).toBe('STRONG');
+    expect(streaming).toHaveTextContent('def place_order(ca');
+    expect(screen.getByTestId('inventory-ask-steps')).toHaveTextContent('Searching');
+    // Nothing written yet: no empty answer block.
+    unmount();
+    renderWithProviders(<InventoryAskPanel {...props({ pendingQuestion: 'What places orders?', progress: { steps: [], answer: '' } })} />);
+    expect(screen.queryByTestId('inventory-ask-streaming')).toBeNull();
+  });
+
   it('says the graph is being read when the agent has not spoken yet', () => {
-    renderWithProviders(<InventoryAskPanel {...props({ pendingQuestion: 'anything', steps: [] })} />);
+    renderWithProviders(<InventoryAskPanel {...props({ pendingQuestion: 'anything', progress: { steps: [] } })} />);
     expect(screen.getByTestId('inventory-ask-steps')).toHaveTextContent(/Reading the graph/);
   });
 

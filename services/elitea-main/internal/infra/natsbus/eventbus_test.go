@@ -163,6 +163,8 @@ func TestSubjectFor(t *testing.T) {
 		"project:123:workspace": "elitea.events.project.123.workspace",
 		// And the conversation activity family (client contract 1.12).
 		"project:123:conversations": "elitea.events.project.123.conversations",
+		// And the provider token family (issue #3975).
+		"project:123:provider_tokens": "elitea.events.project.123.provider_tokens",
 		// The security signal live feed (ADR-0058 E5.12): one
 		// platform-wide subject in elitea-main's own space.
 		"security:signals": "elitea.events.security.signals",
