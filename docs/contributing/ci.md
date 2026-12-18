@@ -55,7 +55,10 @@ that a later push cancelled.
   `scripts/ci/check-tiering.mjs` refuses a gate without that step, with the step after the verdict, or without
   `actions: write`.
 
-A required status check can point at `CI / ci-gate` alone. The repository ruleset does not require it today.
+A required status check can point at `CI / ci-gate` alone. Since 2026-12-18 the ruleset of `main` requires it:
+the check `ci-gate` from GitHub Actions, with 0 required approvals and an empty bypass list. A pull request
+cannot merge until `ci-gate` passes, and nobody can skip it. One required approval comes later, just before
+the factory GitHub App gets write access.
 
 ### A job GitHub never acquired
 
@@ -206,6 +209,9 @@ A new job that runs docker adds `- uses: ./.github/actions/dockerhub-mirror` aft
 `eng-runner-env` on a routed job). A new service names its image through the mirror.
 
 ### Make `ci-gate` required (repository owner)
+
+The ruleset of `main` already requires `ci-gate` (2026-12-18). Use these steps to check it, or to set it up
+again on a fork or a new repository.
 
 1. Open **Settings > Rules > Rulesets** and edit the ruleset that targets `main` (or create one).
 2. Enable **Require status checks to pass**.
