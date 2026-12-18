@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubapp"
 )
 
 type CodeRepositoryFile struct {
@@ -57,8 +59,10 @@ func (r *CodeRepositoryCapabilities) capability(kind string) (CodeRepositoryCapa
 	return c, nil
 }
 
-// GitHub supports the existing anonymous, token, and basic read authorities.
-// The current GitHub toolkit also refuses App authentication for repository reads.
+// GitHub supports the anonymous, token, basic and GitHub App read authorities.
+// An App reads with an installation token minted for the saved repository at
+// the start of each acquisition (#3886), narrowed to that repository, held for
+// that acquisition only and never logged.
 type CodeWorkspaceGitHub struct {
 	allowed *egresslib.Allowlist
 	client  *http.Client
@@ -190,49 +194,78 @@ func (g *CodeWorkspaceGitHub) Preflight(ctx context.Context, settings map[string
 	return ErrCodeWorkspaceCapability
 }
 
-func githubWorkspaceAuthorization(configuration map[string]any, request *http.Request) error {
+// githubWorkspaceAuthorization resolves the saved credential once per
+// acquisition into the header every request of it carries: an access token, a
+// user and password pair, a GitHub App (an installation token minted now for
+// the saved repository), or nothing (anonymous).
+func (g *CodeWorkspaceGitHub) githubWorkspaceAuthorization(ctx context.Context, base *url.URL, repository string, configuration map[string]any) (func(*http.Request), error) {
 	text := func(key string) (string, error) {
 		value, present := configuration[key]
 		if !present || value == nil {
 			return "", nil
 		}
 		v, ok := value.(string)
-		if !ok || len(v) > 64<<10 || strings.ContainsAny(v, "\r\n\x00") {
+		// A PEM key spans lines; no other field may.
+		breaks := "\r\n\x00"
+		if key == "app_private_key" {
+			breaks = "\x00"
+		}
+		if !ok || len(v) > 64<<10 || strings.ContainsAny(v, breaks) {
 			return "", ErrCodeWorkspaceCapability
 		}
 		return v, nil
 	}
 	token, err := text("access_token")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if token != "" {
-		request.Header.Set("Authorization", "token "+token)
-		return nil
+		return func(request *http.Request) { request.Header.Set("Authorization", "token "+token) }, nil
 	}
 	username, err := text("username")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	password, err := text("password")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if (username == "") != (password == "") {
-		return ErrCodeWorkspaceCapability
+		return nil, ErrCodeWorkspaceCapability
 	}
 	if username != "" {
-		request.SetBasicAuth(username, password)
-		return nil
+		return func(request *http.Request) { request.SetBasicAuth(username, password) }, nil
 	}
-	// Do not create a new App credential flow under a workspace request.
-	if configuration["app_id"] != nil || configuration["app_private_key"] != nil {
-		return ErrCodeWorkspaceCapability
+	appID, err := text("app_id")
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	privateKey, err := text("app_private_key")
+	if err != nil {
+		return nil, err
+	}
+	if appID == "" && privateKey == "" {
+		return func(*http.Request) {}, nil
+	}
+	if appID == "" || privateKey == "" {
+		return nil, ErrCodeWorkspaceCapability
+	}
+	owner, name, _ := strings.Cut(repository, "/")
+	installation, err := githubapp.MintInstallationToken(ctx, g.client, base, appID, privateKey, owner, name, time.Now())
+	switch {
+	case err == nil:
+	case errors.Is(err, githubapp.ErrUnavailable):
+		return nil, ErrCodeWorkspaceUnavailable
+	default:
+		// Not installed on the saved repository, a permission it lacks, or a
+		// key GitHub refused: this toolkit cannot read the repository.
+		return nil, ErrCodeWorkspaceCapability
+	}
+	authorization := installation.Authorization()
+	return func(request *http.Request) { request.Header.Set("Authorization", authorization) }, nil
 }
 
-func (g *CodeWorkspaceGitHub) get(ctx context.Context, base *url.URL, configuration map[string]any, path string, limit uint64, output any) (err error) {
+func (g *CodeWorkspaceGitHub) get(ctx context.Context, base *url.URL, authorize func(*http.Request), path string, limit uint64, output any) (err error) {
 	endpoint := *base
 	endpoint.Path = strings.TrimSuffix(base.Path, "/") + "/repos/" + path
 	if strings.Contains(path, "?") {
@@ -246,9 +279,7 @@ func (g *CodeWorkspaceGitHub) get(ctx context.Context, base *url.URL, configurat
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	request.Header.Set("User-Agent", "elitea-code-workspace")
-	if err := githubWorkspaceAuthorization(configuration, request); err != nil {
-		return err
-	}
+	authorize(request)
 	response, err := g.client.Do(request)
 	if err != nil {
 		return ErrCodeWorkspaceUnavailable
@@ -279,11 +310,15 @@ func (g *CodeWorkspaceGitHub) Acquire(ctx context.Context, settings map[string]a
 	if err != nil {
 		return nil, err
 	}
+	authorize, err := g.githubWorkspaceAuthorization(ctx, base, repository, configuration)
+	if err != nil {
+		return nil, err
+	}
 	var identity struct {
 		ID       json.Number `json:"id"`
 		FullName string      `json:"full_name"`
 	}
-	if err := g.get(ctx, base, configuration, repository, 64<<10, &identity); err != nil {
+	if err := g.get(ctx, base, authorize, repository, 64<<10, &identity); err != nil {
 		return nil, err
 	}
 	if identity.ID.String() != selection.RepositoryID || !strings.EqualFold(identity.FullName, repository) {
@@ -295,7 +330,7 @@ func (g *CodeWorkspaceGitHub) Acquire(ctx context.Context, settings map[string]a
 			SHA string `json:"sha"`
 		} `json:"tree"`
 	}
-	if err := g.get(ctx, base, configuration, repository+"/git/commits/"+selection.Commit, 1<<20, &commit); err != nil {
+	if err := g.get(ctx, base, authorize, repository+"/git/commits/"+selection.Commit, 1<<20, &commit); err != nil {
 		return nil, err
 	}
 	if commit.SHA != selection.Commit || !workspaceHex(commit.Tree.SHA, 40, 64) {
@@ -312,7 +347,7 @@ func (g *CodeWorkspaceGitHub) Acquire(ctx context.Context, settings map[string]a
 			Size uint64 `json:"size"`
 		} `json:"tree"`
 	}
-	if err := g.get(ctx, base, configuration, repository+"/git/trees/"+commit.Tree.SHA+"?recursive=1", 16<<20, &tree); err != nil {
+	if err := g.get(ctx, base, authorize, repository+"/git/trees/"+commit.Tree.SHA+"?recursive=1", 16<<20, &tree); err != nil {
 		return nil, err
 	}
 	if tree.SHA != commit.Tree.SHA || tree.Truncated || len(tree.Tree) > 100000 {
@@ -349,7 +384,7 @@ func (g *CodeWorkspaceGitHub) Acquire(ctx context.Context, settings map[string]a
 			Encoding string `json:"encoding"`
 			Content  string `json:"content"`
 		}
-		if err := g.get(ctx, base, configuration, repository+"/git/blobs/"+item.SHA, policy.MaxFileBytes*2+(64<<10), &blob); err != nil {
+		if err := g.get(ctx, base, authorize, repository+"/git/blobs/"+item.SHA, policy.MaxFileBytes*2+(64<<10), &blob); err != nil {
 			return nil, err
 		}
 		if blob.SHA != item.SHA || blob.Size != item.Size || blob.Encoding != "base64" {

@@ -12,7 +12,10 @@
 //! The token is cached in this process (never persisted, never logged, never
 //! returned to a tool or an audit record) per credential, host and
 //! repository until five minutes before it expires, and is zeroized when it
-//! is dropped. A request GitHub answers 401 forgets it and mints one more.
+//! is dropped. The repository is the one a request names (#3886): a tool
+//! call that names a repository other than the toolkit's own gets a token
+//! narrowed to that repository, minted from that repository's installation,
+//! and is refused (`AppNotInstalled`) when the App is not installed there. A request GitHub answers 401 forgets it and mints one more.
 //! A caller that holds the token for longer than one request (a git clone)
 //! asks for a minimum remaining lifetime instead
 //! ([`GitHubRest::app_git_secret_lasting`]): a cached token with less left
@@ -102,7 +105,7 @@ impl GitHubRest {
         self.config.auth().app().is_some()
     }
 
-    fn cache_key(&self) -> Option<CacheKey> {
+    fn cache_key(&self, repository: &str) -> Option<CacheKey> {
         let (app_id, private_key) = self.config.auth().app()?;
         let mut key_digest = [0_u8; 32];
         key_digest.copy_from_slice(digest(&SHA256, private_key.as_bytes()).as_ref());
@@ -110,13 +113,18 @@ impl GitHubRest {
             base_url: self.config.base_url().as_str().to_owned(),
             app_id: app_id.to_owned(),
             key_digest,
-            repository: self.config.repository().to_ascii_lowercase(),
+            repository: repository.to_ascii_lowercase(),
         })
     }
 
-    /// The cached installation token while GitHub still accepts it.
-    pub(super) fn cached_installation_token(&self, now: SystemTime) -> Option<Zeroizing<String>> {
-        let key = self.cache_key()?;
+    /// The cached installation token for `repository` while GitHub still
+    /// accepts it.
+    pub(super) fn cached_installation_token(
+        &self,
+        repository: &str,
+        now: SystemTime,
+    ) -> Option<Zeroizing<String>> {
+        let key = self.cache_key(repository)?;
         let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
         guard
             .get(&key)
@@ -124,9 +132,15 @@ impl GitHubRest {
             .map(|entry| entry.token.clone())
     }
 
-    /// Drop the cached token (GitHub refused it).
+    /// Drop the cached token of the configured repository (GitHub refused
+    /// it).
     pub fn forget_installation_token(&self) {
-        if let Some(key) = self.cache_key() {
+        self.forget_installation_token_for(self.config.repository());
+    }
+
+    /// Drop the cached token of `repository` (GitHub refused it).
+    pub fn forget_installation_token_for(&self, repository: &str) {
+        if let Some(key) = self.cache_key(repository) {
             cache()
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -139,26 +153,32 @@ impl GitHubRest {
         self.uses_app() && failure.code() == GitHubClientErrorCode::Authentication
     }
 
-    /// Make sure an installation token that lasts is cached. A no-op for a
-    /// token, basic or anonymous credential. Call it before building a
-    /// repository request.
+    /// Make sure an installation token that lasts is cached for the
+    /// configured repository. A no-op for a token, basic or anonymous
+    /// credential. Call it before building a request for that repository.
     pub async fn prepare(&self) -> Result<(), GitHubClientError> {
-        self.prepare_at(SystemTime::now()).await
+        self.prepare_for(self.config.repository()).await
     }
 
-    pub(super) async fn prepare_at(&self, now: SystemTime) -> Result<(), GitHubClientError> {
-        self.prepare_lasting_at(now, REFRESH_MARGIN).await
+    /// [`Self::prepare`] for `repository` (`owner/name`), which may be
+    /// another repository than the configured one: the token is minted from
+    /// the installation that covers `repository` and narrowed to it. An App
+    /// not installed there is `AppNotInstalled`, before any request for it.
+    pub async fn prepare_for(&self, repository: &str) -> Result<(), GitHubClientError> {
+        self.prepare_lasting_at(repository, SystemTime::now(), REFRESH_MARGIN)
+            .await
     }
 
-    /// [`Self::prepare_at`], requiring the cached token to be accepted for
+    /// [`Self::prepare_for`] at `now`, requiring the cached token to be accepted for
     /// at least `min_ttl` more (never less than the refresh margin). A
     /// fresh token that would not last that long is an error, not a token.
     pub(super) async fn prepare_lasting_at(
         &self,
+        repository: &str,
         now: SystemTime,
         min_ttl: Duration,
     ) -> Result<(), GitHubClientError> {
-        let Some(key) = self.cache_key() else {
+        let Some(key) = self.cache_key(repository) else {
             return Ok(());
         };
         if min_ttl > MAX_MIN_TTL {
@@ -188,7 +208,7 @@ impl GitHubRest {
             if is_fresh(&key) {
                 Ok(())
             } else {
-                match self.mint_and_store(&key, now).await {
+                match self.mint_and_store(repository, &key, now).await {
                     // GitHub answered with a token shorter-lived than a
                     // caller that asked for a lifetime needs. The default
                     // (per-request) callers keep using such a token.
@@ -209,10 +229,11 @@ impl GitHubRest {
 
     async fn mint_and_store(
         &self,
+        repository: &str,
         key: &CacheKey,
         now: SystemTime,
     ) -> Result<(), GitHubClientError> {
-        let entry = self.mint(now).await?;
+        let entry = self.mint(repository, now).await?;
         let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
         if guard.len() >= MAX_CACHED && !guard.contains_key(key) {
             guard.retain(|_, entry| now < entry.expires_at);
@@ -262,8 +283,11 @@ impl GitHubRest {
         if !self.uses_app() {
             return Ok(None);
         }
-        self.prepare_lasting_at(now, min_ttl).await?;
-        let key = self.cache_key().ok_or_else(invalid_configuration)?;
+        let repository = self.config.repository();
+        self.prepare_lasting_at(repository, now, min_ttl).await?;
+        let key = self
+            .cache_key(repository)
+            .ok_or_else(invalid_configuration)?;
         // The default caller takes any token GitHub still accepts (as a
         // request does); a caller that asked for a lifetime gets one only.
         let needed = if min_ttl > REFRESH_MARGIN {
@@ -326,9 +350,10 @@ impl GitHubRest {
         serde_json::from_slice(&body).map_err(|_| invalid_response())
     }
 
-    /// Look the installation up and mint a token narrowed to the repository.
-    async fn mint(&self, now: SystemTime) -> Result<Cached, GitHubClientError> {
-        let (owner, name) = validate_repository(self.config.repository())?;
+    /// Look up the installation that covers `repository` and mint a token
+    /// narrowed to it.
+    async fn mint(&self, repository: &str, now: SystemTime) -> Result<Cached, GitHubClientError> {
+        let (owner, name) = validate_repository(repository)?;
         let lookup = self.app_request(
             Method::GET,
             &["repos", owner, name, "installation"],

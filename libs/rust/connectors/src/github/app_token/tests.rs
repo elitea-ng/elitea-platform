@@ -595,3 +595,198 @@ async fn a_lifetime_no_token_has_is_refused_before_any_request() {
     };
     assert_eq!(failure.code(), GitHubClientErrorCode::InvalidConfiguration);
 }
+
+// ----- a call that names another repository (#3886) -----------------------------------
+
+/// Two installations: `elitea/home-*` is installation 77, `partner/*` is 88,
+/// and `stranger/*` has none (404). Each mint answers its own token; the
+/// token value carries a canary so a leak into an error is visible.
+fn two_installations(tag: &'static str) -> Arc<Fake> {
+    Fake::new(
+        move |request, _| match (request.method(), request.url().path()) {
+            (&Method::GET, path)
+                if path.starts_with("/repos/elitea/") && path.ends_with("/installation") =>
+            {
+                (StatusCode::OK, json!({"id": 77}))
+            }
+            (&Method::GET, path)
+                if path.starts_with("/repos/partner/") && path.ends_with("/installation") =>
+            {
+                (StatusCode::OK, json!({"id": 88}))
+            }
+            (&Method::GET, path) if path.ends_with("/installation") => (
+                StatusCode::NOT_FOUND,
+                json!({"message": "GITHUB-BODY-MUST-NOT-LEAK"}),
+            ),
+            (&Method::POST, "/app/installations/77/access_tokens") => {
+                minted(&format!("ghs_home_{tag}_CANARY"), 60)
+            }
+            (&Method::POST, "/app/installations/88/access_tokens") => {
+                minted(&format!("ghs_partner_{tag}_CANARY"), 60)
+            }
+            _ => (StatusCode::OK, json!({"number": 1})),
+        },
+    )
+}
+
+fn mint_body(request: &Request) -> Value {
+    serde_json::from_slice(request.body().and_then(|b| b.as_bytes()).expect("a body"))
+        .expect("json")
+}
+
+/// A read of another repository mints from THAT repository's installation,
+/// narrowed to it, and never presents the toolkit repository's token; the
+/// toolkit repository keeps its own token.
+#[tokio::test]
+async fn a_call_naming_another_repository_uses_a_token_for_that_repository() {
+    let fake = two_installations("cross");
+    let rest = rest_for("https://api.github.com", "elitea/home-cross", fake.clone());
+    rest.get_json(
+        GitHubRequestKind::Repository,
+        &["repos", "elitea", "home-cross", "issues", "1"],
+        &[],
+        4096,
+    )
+    .await
+    .expect("the toolkit's own repository");
+    rest.get_json(
+        GitHubRequestKind::Repository,
+        &["repos", "partner", "elsewhere-cross", "issues", "1"],
+        &[],
+        4096,
+    )
+    .await
+    .expect("another repository the App is installed on");
+    let reply = rest
+        .send_effect(
+            Method::POST,
+            &[
+                "repos",
+                "partner",
+                "elsewhere-cross",
+                "issues",
+                "1",
+                "comments",
+            ],
+            &[],
+            Some(&json!({"body": "b"})),
+            4096,
+        )
+        .await
+        .expect("a write to the other repository");
+    assert_eq!(reply.status(), StatusCode::OK);
+
+    assert_eq!(
+        fake.lines(),
+        [
+            "GET /repos/elitea/home-cross/installation",
+            "POST /app/installations/77/access_tokens",
+            "GET /repos/elitea/home-cross/issues/1",
+            "GET /repos/partner/elsewhere-cross/installation",
+            "POST /app/installations/88/access_tokens",
+            "GET /repos/partner/elsewhere-cross/issues/1",
+            "POST /repos/partner/elsewhere-cross/issues/1/comments",
+        ]
+    );
+    let requests = fake.requests();
+    assert_eq!(
+        mint_body(&requests[1]),
+        json!({"repositories": ["home-cross"]})
+    );
+    assert_eq!(
+        mint_body(&requests[4]),
+        json!({"repositories": ["elsewhere-cross"]})
+    );
+    assert_eq!(authorization(&requests[2]), "Bearer ghs_home_cross_CANARY");
+    assert_eq!(
+        authorization(&requests[5]),
+        "Bearer ghs_partner_cross_CANARY"
+    );
+    assert_eq!(
+        authorization(&requests[6]),
+        "Bearer ghs_partner_cross_CANARY"
+    );
+}
+
+/// A repository the App is not installed on is refused as `AppNotInstalled`
+/// before any request for it is sent, and neither token nor GitHub's body
+/// is in the error.
+#[tokio::test]
+async fn a_call_naming_an_uncovered_repository_is_refused_without_leaking() {
+    let fake = two_installations("refused");
+    let rest = rest_for(
+        "https://api.github.com",
+        "elitea/home-refused",
+        fake.clone(),
+    );
+    rest.get_json(
+        GitHubRequestKind::Repository,
+        &["repos", "elitea", "home-refused", "issues", "1"],
+        &[],
+        4096,
+    )
+    .await
+    .expect("the toolkit's own repository");
+    let read = rest
+        .get_json(
+            GitHubRequestKind::Repository,
+            &["repos", "stranger", "secret-refused", "issues", "1"],
+            &[],
+            4096,
+        )
+        .await
+        .expect_err("no installation covers it");
+    let write = rest
+        .send_effect(
+            Method::POST,
+            &["repos", "stranger", "secret-refused", "issues"],
+            &[],
+            Some(&json!({"title": "t"})),
+            4096,
+        )
+        .await
+        .expect_err("no installation covers it");
+    for failure in [read, write] {
+        assert_eq!(failure.code(), GitHubClientErrorCode::AppNotInstalled);
+        let shown = format!("{failure} {failure:?}");
+        assert!(!shown.contains("CANARY"), "{shown}");
+        assert!(!shown.contains("GITHUB-BODY-MUST-NOT-LEAK"), "{shown}");
+    }
+    assert!(
+        fake.lines().iter().all(|line| !line
+            .starts_with("GET /repos/stranger/secret-refused/issues")
+            && !line.starts_with("POST /repos/stranger/")),
+        "{:?}",
+        fake.lines()
+    );
+}
+
+/// A search scoped to another repository (`repo:` in the query, no
+/// repository in the path) is authorized for that repository.
+#[tokio::test]
+async fn a_search_scoped_to_another_repository_uses_its_token() {
+    let fake = two_installations("search");
+    let rest = rest_for("https://api.github.com", "elitea/home-search", fake.clone());
+    rest.get_json_in(
+        "partner/elsewhere-search",
+        GitHubRequestKind::Repository,
+        &["search", "issues"],
+        &[("q", "repo:partner/elsewhere-search bug".to_owned())],
+        4096,
+    )
+    .await
+    .expect("a scoped search");
+    let requests = fake.requests();
+    assert_eq!(
+        fake.lines(),
+        [
+            "GET /repos/partner/elsewhere-search/installation",
+            "POST /app/installations/88/access_tokens",
+            "GET /search/issues",
+        ]
+    );
+    assert_eq!(
+        authorization(&requests[2]),
+        "Bearer ghs_partner_search_CANARY"
+    );
+}
