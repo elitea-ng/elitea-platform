@@ -1,17 +1,15 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { remToPx, renderWithTheme } from '../lib/testTheme';
+import { remToPx, renderWithTheme, spacingStep as step } from '../lib/testTheme';
 import { FormFields, FormFieldset, FormSection } from '.';
-
-const step = (value: number) =>
-  value === 0 ? '0px' : value === 1 ? 'var(--el-spacing)' : `calc(${value} * var(--el-spacing))`;
 
 describe('FormSection', () => {
   it('renders a section named by its heading', () => {
     renderWithTheme(
       <FormSection
         title="Memory settings"
+        headingLevel={2}
         data-testid="section"
       >
         <input aria-label="Recall budget" />
@@ -26,25 +24,41 @@ describe('FormSection', () => {
     expect(within(section).getByRole('textbox', { name: 'Recall budget' })).toBeInTheDocument();
   });
 
-  it('takes the heading level it is given', () => {
+  it.each([2, 3, 4] as const)('renders the heading at the level it is given (%i)', (level) => {
     renderWithTheme(
       <FormSection
         title="Run caps"
-        headingLevel={3}
+        headingLevel={level}
       >
         <span />
       </FormSection>,
     );
-    expect(screen.getByRole('heading', { name: 'Run caps', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Run caps', level })).toBeInTheDocument();
+  });
+
+  it('has no default heading level: the caller states where the section sits', () => {
+    renderWithTheme(
+      // @ts-expect-error -- `headingLevel` is required, so a section under a tab cannot silently take the tab's level.
+      <FormSection title="Run caps">
+        <span />
+      </FormSection>,
+    );
+    expect(screen.getByText('Run caps')).toBeInTheDocument();
   });
 
   it('gives each section its own heading id', () => {
     renderWithTheme(
       <>
-        <FormSection title="First">
+        <FormSection
+          title="First"
+          headingLevel={2}
+        >
           <span />
         </FormSection>
-        <FormSection title="Second">
+        <FormSection
+          title="Second"
+          headingLevel={2}
+        >
           <span />
         </FormSection>
       </>,
@@ -57,6 +71,7 @@ describe('FormSection', () => {
     renderWithTheme(
       <FormSection
         title="Memory settings"
+        headingLevel={2}
         description="Saved with the version."
         data-testid="section"
       >
@@ -78,6 +93,7 @@ describe('FormSection', () => {
     renderWithTheme(
       <FormSection
         title="Memory settings"
+        headingLevel={2}
         description={description}
         data-testid="section"
       >
@@ -91,6 +107,7 @@ describe('FormSection', () => {
     renderWithTheme(
       <FormSection
         title="Memory settings"
+        headingLevel={2}
         data-testid="section"
       >
         <span />
@@ -102,7 +119,23 @@ describe('FormSection', () => {
     expect(style.gap).toBe(step(1.5));
     // jsdom turns the declared rem into px.
     expect(style.maxWidth).toBe(remToPx('48rem'));
-    expect(style.marginBottom).toBe(step(3));
+  });
+
+  it('sets no outer margin, so a parent with a gap does not get a doubled space', () => {
+    renderWithTheme(
+      <FormSection
+        title="Memory settings"
+        headingLevel={2}
+        data-testid="section"
+      >
+        <span />
+      </FormSection>,
+    );
+    const style = getComputedStyle(screen.getByTestId('section'));
+    // jsdom 30 reports an unset margin as '0'; the pattern also takes '' and '0px', the forms other versions give.
+    for (const side of [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft]) {
+      expect(side).toMatch(/^(0|0px)?$/);
+    }
   });
 });
 
@@ -116,7 +149,9 @@ describe('FormFields', () => {
     );
     const style = getComputedStyle(screen.getByTestId('fields'));
     expect(style.display).toBe('grid');
-    expect(style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(min(100%, 14rem), 1fr))');
+    // jsdom 30 resolves a plain rem length (see `remToPx`) but, today, not one inside a grid track list; the pattern
+    // takes either form, so the test holds what the component declares, not how this jsdom version reports it.
+    expect(style.gridTemplateColumns).toMatch(/^repeat\(auto-fill, minmax\(min\(100%, (14rem|224px)\), 1fr\)\)$/);
     expect(style.gap).toBe(step(2));
   });
 });

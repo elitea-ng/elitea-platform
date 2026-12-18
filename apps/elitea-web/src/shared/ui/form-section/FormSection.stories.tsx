@@ -30,7 +30,7 @@ interface DemoProps {
 }
 
 /** A settings form section in a frame of a given width, as a page or a tab would give it room. */
-function Demo({ description, headingLevel, width = '60rem', group = false }: DemoProps) {
+function Demo({ description, headingLevel = 2, width = '60rem', group = false }: DemoProps) {
   return (
     <Box
       data-testid="frame"
@@ -114,7 +114,8 @@ export const Default: Story = {
     await expect(section).toHaveAttribute('aria-labelledby', heading.id);
     await expect(style.rowGap).toBe('12px');
     await expect(style.maxWidth).toBe('768px');
-    await expect(style.marginBottom).toBe('24px');
+    // No outer margin: the page or tab that stacks sections spaces them.
+    await expect(style.marginBottom).toBe('0px');
     // The frame is wider than 48rem: the section stops at its own width.
     await expect(section.getBoundingClientRect().width).toBe(768);
     await expect(getComputedStyle(description).color).toBe(tokenColor(description, 'role-textMuted'));
