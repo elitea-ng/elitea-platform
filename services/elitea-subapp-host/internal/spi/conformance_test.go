@@ -518,8 +518,8 @@ func TestTheEchoApplicationWalksTheSamePath(t *testing.T) {
 // under cover of the same diff.
 //
 // Issue #3991 added two tools to the query toolkit, `search_wiki` and
-// `read_wiki_page`, and issue #4015 `search_code`; they are stripped (and
-// required) here the same way.
+// `read_wiki_page`, issue #4015 `search_code` and issue #3994 L4
+// `search_symbols`; they are stripped (and required) here the same way.
 func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 	added := []string{"chat_history", "context_paths", "context_wiki_version_id"}
 	carrying := map[string]bool{"ask": true, "deep_research": true}
@@ -529,6 +529,7 @@ func TestDeepWikiLegacyV1AddsThreeArgumentsAndChangesNothingElse(t *testing.T) {
 		"search_wiki":    {"wikis_query"},
 		"read_wiki_page": {"wikis_query"},
 		"search_code":    {"wikis_query"},
+		"search_symbols": {"wikis_query"},
 		"read_source":    {"Wikis", "wikis_query"},
 		"generate_page":  {"Wikis"},
 	}

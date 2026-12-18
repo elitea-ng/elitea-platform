@@ -267,12 +267,13 @@ func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 			Types: []string{toolkitcatalogue.ProviderToolTypeWikisQuery, toolkitcatalogue.ProviderToolTypeWikiQuery},
 			// The wiki query tools answer from a generated wiki; none writes.
 			// search_wiki and read_wiki_page (#4012) read its section index,
-			// search_code (#4015) its indexed code; read_source (#3994 L1)
-			// reads a cited file at the wiki's commit. wiki_query's three read
-			// tools resolve a project's wiki, then ask it.
+			// search_code (#4015) its indexed code, search_symbols (#3994 L4)
+			// its symbol index; read_source (#3994 L1) reads a cited file at
+			// the wiki's commit. wiki_query's three read tools resolve a
+			// project's wiki, then ask it.
 			ReadOnlyTools: map[string][]string{
 				toolkitcatalogue.ProviderToolTypeWikisQuery: {
-					"ask", "deep_research", "search_wiki", "read_wiki_page", "search_code", "read_source",
+					"ask", "deep_research", "search_wiki", "read_wiki_page", "search_code", "search_symbols", "read_source",
 				},
 				toolkitcatalogue.ProviderToolTypeWikiQuery: wikiQueryAgentTools,
 			},

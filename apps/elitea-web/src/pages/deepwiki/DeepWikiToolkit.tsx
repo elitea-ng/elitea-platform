@@ -19,7 +19,13 @@
  *
  * IT COMPOSES THE CHAT'S MODEL PICKER (issue 3990), as the Inventory page
  * does: the workspace may not import another widget.
+ *
+ * IT COMPOSES THE SETTINGS FORM'S MODEL PICKER (issue 3994 L8), as the
+ * Inventory page composes its Ask picker: the workspace may not import
+ * another widget.
  */
+import { useMemo } from 'react';
+
 import Box from '@mui/material/Box';
 
 import { useWikiToolkit } from '@/entities/wiki';
@@ -32,6 +38,8 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { RoutePending } from '@/routes/-ui/RouteStatus';
 
 import { useWikiChatModel } from './wikiChatModel';
+
+import { settingsModelPicker } from './settingsModelPicker';
 
 export interface DeepWikiToolkitProps {
   readonly projectId: string;
@@ -55,6 +63,7 @@ export function DeepWikiToolkit({
 }: DeepWikiToolkitProps): React.JSX.Element {
   const query = useWikiToolkit(projectId, toolkitId);
   const model = useWikiChatModel(projectId, toolkitId, query.data?.settings);
+  const modelPicker = useMemo(() => settingsModelPicker(projectId), [projectId]);
 
   if (query.isPending) return <RoutePending />;
 
@@ -85,6 +94,7 @@ export function DeepWikiToolkit({
       {...(link === undefined ? {} : { link })}
       {...(onLinkChange === undefined ? {} : { onLinkChange })}
       chat={{ ...model, onExpand: onExpandChat, openOnLoad: chatOpenOnLoad }}
+      settingsModelPicker={modelPicker}
     />
   );
 }

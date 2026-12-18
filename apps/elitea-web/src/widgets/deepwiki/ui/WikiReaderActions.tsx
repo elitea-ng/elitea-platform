@@ -8,14 +8,14 @@
  *   older version would mix two runs), and not while a run is going: the
  *   progress card holds one run at a time.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { getArtifactSource, type ToolkitSettings, type WikiManifest } from '@/entities/wiki';
 import { t } from '@/shared/i18n';
 
 import type { WikiCitation } from '../lib/citationMarkup';
 import type { GenerationRun } from '../model/useGenerationRun';
-import { ReaderActionsContext, type ReaderActions } from '../model/readerActions';
+import { ReaderActionsContext, type PeekBridge, type ReaderActions } from '../model/readerActions';
 import { CodePeekPanel } from './CodePeekPanel';
 
 type FileCitation = Extract<WikiCitation, { kind: 'file' }>;
@@ -27,6 +27,8 @@ export interface WikiReaderActionsProps {
   /** The wiki's versions, newest first: only the newest can regenerate a page. */
   readonly versions: readonly { readonly wiki: WikiManifest }[];
   readonly run: Pick<GenerationRun, 'running' | 'regeneratePage'>;
+  /** Kept pointing at the peek, for the search palette's symbols (issue 3994 L4). */
+  readonly bridge?: PeekBridge | undefined;
   readonly children: React.ReactNode;
 }
 
@@ -82,6 +84,7 @@ export function WikiReaderActions({
   wiki,
   versions,
   run,
+  bridge,
   children,
 }: WikiReaderActionsProps): React.JSX.Element {
   const [citation, setCitation] = useState<FileCitation | null>(null);
@@ -91,6 +94,13 @@ export function WikiReaderActions({
     () => readerActionsFor({ settings, wiki, newest, run: { running, regeneratePage } }, setCitation),
     [settings, wiki, newest, running, regeneratePage],
   );
+  useEffect(() => {
+    if (bridge === undefined) return undefined;
+    bridge.current = actions.peek;
+    return () => {
+      bridge.current = undefined;
+    };
+  }, [bridge, actions.peek]);
   return (
     <ReaderActionsContext.Provider value={actions}>
       {children}

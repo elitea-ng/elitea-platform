@@ -171,7 +171,8 @@ func TestTheGovernedAllowlistIsTheAmendments(t *testing.T) {
 			t.Errorf("%s: %v, want %v", toolkitType, have, tools)
 		}
 	}
-	for _, refused := range []string{"ask", "deep_research", "investigate", "read_file", "get_entity_content", "read_source"} {
+	// search_symbols (#3994 L4) is an index read too, but not one A1.6 lists.
+	for _, refused := range []string{"ask", "deep_research", "investigate", "read_file", "get_entity_content", "read_source", "search_symbols"} {
 		for toolkitType, tools := range got {
 			if slices.Contains(tools, refused) {
 				t.Errorf("%s.%s must stay refused on a governed run", toolkitType, refused)

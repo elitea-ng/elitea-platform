@@ -22,12 +22,15 @@ additionalProperties passthrough, so NO api/v2.yaml edit is needed and none
 is made: this is about what the descriptor ADVERTISES, not about what the
 HTTP schema permits.
 
-TWO TOOLS, ON THE QUERY TOOLKIT (issue #3991). `wikis_query` gains
-`search_wiki` and `read_wiki_page`, appended after its two tools: they read
-the section index a generation publishes, without a model, and name every
-section by the marker an answer cites it with (`<wiki_page: page_key#slug>`).
+THREE TOOLS, ON THE QUERY TOOLKIT (issue #3991; `search_symbols` is issue
+#3994 L4: the code symbol search the ask agents have, for the web palette).
+`wikis_query` gains `search_wiki`, `read_wiki_page` and `search_symbols`,
+appended after its two tools: they read the index a generation publishes,
+without a model. The first two name every section by the marker an answer
+cites it with (`<wiki_page: page_key#slug>`).
 
-ONE MORE, IN THE SAME REVISION (issue #4015). `search_code`, after them:
+ONE MORE, IN THE SAME REVISION (issue #4015). `search_code`, after the
+first two (`search_symbols` stays last):
 the search of the wiki's indexed code that deep research's
 `search_codebase` runs, without a model, so an agent with the toolkit can
 look up code the wiki describes.
@@ -233,6 +236,28 @@ ADDED_TOOLS = [
                         False,
                         "Maximum number of results to return (1 to 20)",
                         8,
+                    ),
+                ),
+            ]
+        ),
+    ),
+    _single_message(
+        "search_symbols",
+        "Search the referenced wiki's code index for symbols (classes, "
+        "functions, modules) by name and text. Returns each symbol with "
+        "its kind, the file and line range it lives at, and how many "
+        "references it has. The referenced Wikis toolkit must have a wiki "
+        "already generated.",
+        _od(
+            [
+                ("query", _arg("String", True, "What symbol to look for")),
+                (
+                    "k",
+                    _arg(
+                        "Integer",
+                        False,
+                        "Maximum number of symbols to return (1 to 20)",
+                        10,
                     ),
                 ),
             ]

@@ -275,3 +275,14 @@ func TestGeneratePageSaysTheIndexIsAheadWhenThePageCannotBeSaved(t *testing.T) {
 		t.Fatalf("%v", result)
 	}
 }
+
+// #3994: read_source and generate_page clone the repository, so they keep
+// the clone-destination allowlist check: neither is an index read.
+func TestReadSourceAndGeneratePageAreNotIndexReads(t *testing.T) {
+	t.Parallel()
+	for _, tool := range []string{run.ReadSourceTool, run.GeneratePageTool} {
+		if run.IndexReadTools[tool] {
+			t.Errorf("%s skips the clone allowlist", tool)
+		}
+	}
+}

@@ -7,7 +7,7 @@
  * repository source has no peek; an older version, or a run already going,
  * has no regenerate.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef } from 'react';
 
 import type { WikiCitation } from '../lib/citationMarkup';
 
@@ -29,4 +29,17 @@ export const ReaderActionsContext = createContext<ReaderActions>(NONE);
 
 export function useReaderActions(): ReaderActions {
   return useContext(ReaderActionsContext);
+}
+
+/**
+ * The peek, for a caller outside the reader's provider: the search palette
+ * opens a symbol it found in the code peek (issue 3994 L4). The provider
+ * keeps it current; undefined while no peek is offered.
+ */
+export interface PeekBridge {
+  current: ReaderActions['peek'];
+}
+
+export function usePeekBridge(): PeekBridge {
+  return useRef<ReaderActions['peek']>(undefined);
 }

@@ -19,12 +19,13 @@ import IconButton from '@mui/material/IconButton';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { WikiManifest } from '@/entities/wiki';
-import { shortSha, WikiVersionPicker, type versionOptions, type WikiTree } from '@/features/wiki-browser';
+import { shortSha, type versionOptions, type WikiTree } from '@/features/wiki-browser';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PageHeader } from '@/shared/ui/page-frame';
 
 import { WikiHeaderMenu, type WikiHeaderMenuActions } from './WikiHeaderMenu';
+import { WikiVersionControls } from './WikiVersionControls';
 
 type VersionOption = ReturnType<typeof versionOptions>[number];
 
@@ -42,6 +43,8 @@ interface WikiHeaderActions extends WikiHeaderMenuActions {
 }
 
 export interface WikiWorkspaceHeaderProps {
+  /** The project the versions are read from, for "Compare with…" (issue 3994 L2). */
+  readonly projectId: string;
   readonly wiki: WikiManifest | undefined;
   readonly tree: WikiTree;
   readonly versions: readonly VersionOption[];
@@ -119,6 +122,7 @@ function SearchAction({ onSearch, compact }: Pick<WikiHeaderActions, 'onSearch' 
 }
 
 export function WikiWorkspaceHeader({
+  projectId,
   wiki,
   tree,
   versions,
@@ -131,12 +135,11 @@ export function WikiWorkspaceHeader({
     wiki === undefined ? null : (
       <Box component="span" sx={metaSx}>
         <span data-testid="wiki-header-meta">{metaLine(wiki, tree)}</span>
-        <WikiVersionPicker
-          options={versions}
-          selectedId={selectedVersionId}
-          onSelect={(option) => {
-            onSelectVersion(option.wiki);
-          }}
+        <WikiVersionControls
+          projectId={projectId}
+          versions={versions}
+          selectedVersionId={selectedVersionId}
+          onSelectVersion={onSelectVersion}
         />
       </Box>
     );

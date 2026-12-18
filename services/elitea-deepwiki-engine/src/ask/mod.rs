@@ -70,14 +70,26 @@ use summarize::Policy;
 /// also tools of the `wikis_query` toolkit (issue #3991): called directly,
 /// without a model, over the wiki's section index. `search_code` (issue
 /// #4015) is that toolkit's direct search of the wiki's indexed code, the
-/// search deep research's `search_codebase` runs.
-pub const QUERY_TOOLS: [&str; 6] = [
+/// search deep research's `search_codebase` runs, and `search_symbols`
+/// (issue #3994 L4) its direct symbol search.
+pub const QUERY_TOOLS: [&str; 7] = [
     "ask",
     "deep_research",
     "resolve_wiki",
     "search_wiki",
     "read_wiki_page",
     tools::SEARCH_CODE_TOOL,
+    "search_symbols",
+];
+
+/// The `wikis_query` tools run directly ([`run_wiki_tool`]). Not
+/// [`wiki_tools::WIKI_TOOLS`]: that list is the wiki tools of the agents'
+/// index check, and `search_symbols` is an agent tool of its own.
+pub const DIRECT_TOOLS: [&str; 4] = [
+    "search_wiki",
+    "read_wiki_page",
+    tools::SEARCH_CODE_TOOL,
+    "search_symbols",
 ];
 
 /// `DEEPWIKI_ASK_MAX_ITERATIONS`' default (Python's).
@@ -714,7 +726,7 @@ pub async fn run_tool(
     if tool == "resolve_wiki" {
         return resolve::resolve_wiki(arguments, &deps.transport, context).await;
     }
-    if wiki_tools::WIKI_TOOLS.contains(&tool) || tool == tools::SEARCH_CODE_TOOL {
+    if DIRECT_TOOLS.contains(&tool) {
         return run_wiki_tool(tool, arguments, deps, context).await;
     }
     let mode = match tool {
@@ -826,9 +838,9 @@ async fn wiki_embedder(
     ))
 }
 
-/// `search_wiki` / `read_wiki_page` / `search_code` called directly (the
-/// `wikis_query` toolkit): the wiki named as `ask` names it, in the caller's
-/// project, the arguments validated as the agents' are. The result is
+/// `search_wiki` / `read_wiki_page` / `search_code` / `search_symbols` called
+/// directly (the `wikis_query` toolkit): the wiki named as `ask` names it, in
+/// the caller's project, the arguments validated as the agents' are. The result is
 /// `{"success": true, "object_type": "message", "data": <text>}`, the text
 /// the agents read; `search_wiki` adds `results`, the hits as data.
 /// `search_code` answers the text deep research's `search_codebase` reads,
@@ -849,7 +861,7 @@ pub async fn run_wiki_tool(
         Ok(named) => named,
         Err(result) => return Ok(result),
     };
-    let Some(params) = args::params(tool) else {
+    let Some(params) = args::direct_params(tool) else {
         return Err(EngineError::new(
             ErrorType::Key,
             format!("Unknown tool: {tool}"),
@@ -906,6 +918,12 @@ pub async fn run_wiki_tool(
         let text = codebase
             .search_code(call.str("query"), tools::search_code_k(call.int("k")))
             .await?;
+        return Ok(json!({"success": true, "object_type": "message", "data": text}));
+    }
+    if tool == "search_symbols" {
+        // Symbols need no embedder: the full-text search and the name
+        // fallback of the agents' own tool.
+        let text = tools::direct_symbols_text(&store, call.str("query"), call.int("k")).await?;
         return Ok(json!({"success": true, "object_type": "message", "data": text}));
     }
     Ok(if tool == "search_wiki" {

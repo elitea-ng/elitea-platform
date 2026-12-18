@@ -21,7 +21,7 @@ DeepWiki needs the deployment's `-engine` image tag and `ELITEA_DEEPWIKI_ENABLED
 If the project has none yet, add one — the Wikis area prompts you to when it finds none for the project.
 </Step>
 <Step title="Point it at a source">
-Under the toolkit's own settings, set the wiki source: a repository toolkit to clone, an artifact folder, or a bucket. Optionally set a folder prefix to scope a bucket or artifact source.
+Under the toolkit's own settings, set the wiki source: a repository toolkit to clone, an artifact folder, or a bucket. Optionally set a folder prefix to scope a bucket or artifact source. On the DeepWiki page, **⋮** → **Settings** shows the repository, branch, models, planner and **Skip tests** as a form, with every other setting under **Advanced JSON**.
 </Step>
 <Step title="Generate">
 Select **Generate wiki**. Choose a planner mode (**Agentic** or **Clustering**) and whether to **Skip tests**, then confirm. Generation can take several minutes and runs one at a time per slot — if all slots are busy, wait or stop another run first.
@@ -66,20 +66,21 @@ Only the newest generation of a wiki is indexed this way.
 
 ### Wiki tools for API callers
 
-The `wikis_query` toolkit has four more tools besides `ask` and `deep_research`. `read_source` reads the repository, at the wiki's commit, with the repository toolkit's credential (like `ask`), and is not available to a run under the enterprise credential profile. The other three read only the index the wiki's generation built (the first two its sections, the third its code), so they never use the repository's credential. The two searches rank by keywords and by meaning (the query is embedded with the wiki's model). A run under the enterprise credential profile can use these three, and no other wiki tool; there the searches rank by keywords only:
+The `wikis_query` toolkit has five more tools besides `ask` and `deep_research`. `read_source` reads the repository, at the wiki's commit, with the repository toolkit's credential (like `ask`), and is not available to a run under the enterprise credential profile. The other four read only the index the wiki's generation built (the first two its sections, the last two its code), so they never use the repository's credential. The two searches `search_wiki` and `search_code` rank by keywords and by meaning (the query is embedded with the wiki's model); `search_symbols` matches by keywords and name and calls no model at all. A run under the enterprise credential profile can use `search_wiki`, `read_wiki_page` and `search_code`, and no other wiki tool; there the searches rank by keywords only:
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
 | `search_wiki` | `query` (required), `k` (1 to 20, default 8) | The best sections, each with its marker, title, heading path and a short snippet |
 | `read_wiki_page` | `page_key` (required), `section` (a slug, optional) | The page's or the section's markdown, cut at 24,000 characters with a visible marker |
 | `search_code` | `query` (required), `k` (1 to 20, default 8) | The repository code that best matches the query, by keywords and meaning, from the code the wiki's generation indexed |
+| `search_symbols` | `query` (required), `k` (1 to 20, default 10) | The code symbols whose name or text matches (full-text search, then a name match), one per line: name, kind, `<code_source: path:Lx-Ly>`, how many other symbols refer to it, and the first line of its docstring |
 | `read_source` | `path` (required; `path:L12-L30` carries its range), `start_line`, `end_line`, `context_lines` (0 to 200), `commit_hash` | The lines of a repository file, numbered, read at the wiki's commit (or `commit_hash`) with the source toolkit's credential; nothing is stored |
 
-`page_key` can also be a whole marker body, `page_key#slug`, to read one section. Agents, chats and pipelines can call these tools too, through a **wikis_query** toolkit (see below).
+`page_key` can also be a whole marker body, `page_key#slug`, to read one section. `search_symbols` searches the code index the wiki's generation built, so it finds what the wiki was generated from, not later commits. Agents, chats and pipelines can call these tools too, through a **wikis_query** toolkit (see below). The DeepWiki page's search (`⌘K`) uses `search_wiki` and `search_symbols` through the same toolkit.
 
 ## Use a wiki from agents and chats
 
-Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki**, **read_wiki_page**, **search_code** and **read_source**, as selected in the toolkit) as the person in the conversation. This works on sub-agents and saved pipelines the agent calls, and on the desktop app's local agent, too.
+Attach a **wikis_query** toolkit to an agent, a pipeline or a chat, and the agent can call that wiki's tools (**ask**, **deep_research**, **search_wiki**, **read_wiki_page**, **search_code**, **search_symbols** and **read_source**, as selected in the toolkit) as the person in the conversation. This works on sub-agents and saved pipelines the agent calls, and on the desktop app's local agent, too.
 
 To let an agent pick among all the project's wikis by the question, attach a **wiki_query** toolkit instead: it lists the project's wikis and resolves which one a question is about before it asks it (**list_wikis**, **resolve_and_ask**, **resolve_and_deep_research**). Agents never get its **delete_wiki** tool. See [Using DeepWiki and Inventory from agents and chats](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
 

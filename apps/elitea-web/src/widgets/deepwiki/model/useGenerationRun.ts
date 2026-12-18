@@ -35,7 +35,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import { createGenerationStorage, createPageRegenerationStorage } from '../lib/generationStorage';
-import { generationParameters, runPages } from '../lib/generationParameters';
+import { generationDefaults, generationParameters, runPages } from '../lib/generationParameters';
 
 const WIKI_TOOLKIT_NAME = 'wikis';
 const TOOL = 'generate_wiki';
@@ -89,8 +89,13 @@ function useInvocation(projectId: string, toolkitId: string | undefined) {
 function useRunControls(input: GenerationRunInput, invocation: ReturnType<typeof useInvocation>) {
   const { projectId, settings } = input;
   const { storage, pageStorage, run, setRun } = invocation;
-  const [planner, setPlanner] = useState<PlannerMode>('cluster');
-  const [excludeTests, setExcludeTests] = useState(true);
+  // The run's choice, else what the settings form saved (issue 3994 L8), else
+  // the defaults: a saved planner is the one the popover starts on.
+  const defaults = generationDefaults(settings);
+  const [plannerChoice, setPlanner] = useState<PlannerMode | null>(null);
+  const [testsChoice, setExcludeTests] = useState<boolean | null>(null);
+  const planner = plannerChoice ?? defaults.planner;
+  const excludeTests = testsChoice ?? defaults.excludeTests;
   const [startError, setStartError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   // The run the user stopped: its "error" ending is a stop, not a failure.

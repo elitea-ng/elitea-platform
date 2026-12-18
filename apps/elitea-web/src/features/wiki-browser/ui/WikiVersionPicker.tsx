@@ -6,10 +6,16 @@
  * A version is the whole generation: its manifest (commit, time, page list)
  * and, since issue 3985, its own page text. The note that said versions
  * shared their pages went with that change.
+ *
+ * "Compare with…" (issue 3994 L2) closes the menu and hands over to the
+ * caller, which opens the comparison: it is offered only where there is a
+ * second version to compare with.
  */
 import { useState } from 'react';
 
 import CheckIcon from '@mui/icons-material/Check';
+import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
+import Divider from '@mui/material/Divider';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
@@ -25,13 +31,15 @@ export interface WikiVersionPickerProps {
   readonly options: readonly WikiVersionOption[];
   readonly selectedId: string | undefined;
   readonly onSelect: (option: WikiVersionOption) => void;
+  /** Opens the comparison of the selected version with another; absent, no "Compare with…". */
+  readonly onCompare?: (() => void) | undefined;
 }
 
 function optionText(option: WikiVersionOption): string {
   return option.latest ? t('deepwiki.version.latest', '{{label}} (Latest)', { label: option.label }) : option.label;
 }
 
-export function WikiVersionPicker({ options, selectedId, onSelect }: WikiVersionPickerProps): React.JSX.Element | null {
+export function WikiVersionPicker({ options, selectedId, onSelect, onCompare }: WikiVersionPickerProps): React.JSX.Element | null {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (options.length === 0) return null;
   const selected = options.find((option) => option.id === selectedId) ?? options[0];
@@ -76,6 +84,21 @@ export function WikiVersionPicker({ options, selectedId, onSelect }: WikiVersion
             </MenuItem>
           );
         })}
+        {onCompare !== undefined && options.length > 1 ? <Divider /> : null}
+        {onCompare !== undefined && options.length > 1 ? (
+          <MenuItem
+            data-testid="wiki-version-compare"
+            onClick={() => {
+              setAnchor(null);
+              onCompare();
+            }}
+          >
+            <ListItemIcon>
+              <CompareArrowsIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{t('deepwiki.version.compare', 'Compare with…')}</ListItemText>
+          </MenuItem>
+        ) : null}
       </Menu>
     </>
   );

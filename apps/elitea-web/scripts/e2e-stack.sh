@@ -2599,6 +2599,25 @@ VALUES (
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
 
+-- A THIRD wiki toolkit, for the reader-tools journey (DWIKI-026, issue 3994
+-- R5b). No objects are seeded for it: the journey writes two versions of
+-- acme--e2e-compare--main itself (a comparison needs two, and the read-only
+-- wiki above must keep exactly one), saves its settings through the form and
+-- puts them back, and deletes what it wrote.
+INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+VALUES (
+    9003,
+    'E2E Compare Wiki',
+    'wikis',
+    'Seeded by scripts/e2e-stack.sh for the DeepWiki reader-tools journey',
+    90200,
+    1,
+    '{"repository": "acme/e2e-compare", "branch": "main",
+      "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+    SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
+
 -- The DeepWiki permissions, on THIS project's roles. Migration 0106 grants
 -- them centrally and to every project that had role overrides at migration
 -- time; 90200 is created afterwards and copies project 1's overrides, which

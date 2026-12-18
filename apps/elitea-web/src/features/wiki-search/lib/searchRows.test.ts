@@ -31,6 +31,27 @@ describe('searchRows', () => {
   });
 });
 
+describe('searchRows with server hits (issue 3994 L3/L4)', () => {
+  const symbol = { name: 'Router', kind: 'class', marker: '<code_source: r.go:L1-L2>', path: 'r.go', startLine: 1, endLine: 2, doc: '' };
+  const section = (pageId: string, slug: string | null) => ({ pageId, slug, place: 'P', snippet: '' });
+
+  it('puts server sections and symbols after the local rows and before Ask', () => {
+    const rows = searchRows(PAGES, [HIT], 'router', true, { sections: [section('c', 'roll')], symbols: [symbol] });
+    expect(rows.map((row) => row.kind)).toEqual(['page', 'page', 'content', 'server', 'symbol', 'ask']);
+    expect(rows[3]).toMatchObject({ kind: 'server', pageTitle: 'Deploy' });
+  });
+
+  it('drops a section the local index already listed, a repeat, and one on a page not in the open version', () => {
+    const sections = [section('a', 'x'), section('c', 'roll'), section('c', 'roll'), section('gone', null)];
+    const rows = searchRows(PAGES, [HIT], 'zzz', false, { sections, symbols: [] });
+    expect(rows.filter((row) => row.kind === 'server')).toHaveLength(1);
+  });
+
+  it('shows server rows when the local index found nothing', () => {
+    expect(searchRows(PAGES, [], 'zzz', true, { sections: [], symbols: [symbol] }).map((row) => row.kind)).toEqual(['symbol', 'ask']);
+  });
+});
+
 describe('searchKeyAction', () => {
   const rows = searchRows(PAGES, [HIT], 'router');
 
