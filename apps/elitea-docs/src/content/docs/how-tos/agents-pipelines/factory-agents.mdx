@@ -14,7 +14,7 @@ The factory blueprints are written for the `elitea-ng/elitea-platform` repositor
 | **Factory Triage** ([file](/blueprints/agents/factory-triage.agent.md)) | Reads one issue and writes a triage report: the problem, the code, duplicates, labels, size and the next step. | Read tools only. | 60 tool calls, 2 USD |
 | **Factory Reviewer** ([file](/blueprints/agents/factory-reviewer.agent.md)) | Gives one pull request one review pass, with the CI result and the earlier reviews as input. | Read tools only. | 80 tool calls, 2 USD |
 | **Factory Docs Writer** ([file](/blueprints/agents/factory-docs-writer.agent.md)) | Writes the docs page, one What's new entry and, when operators must act, one upgrade note on a branch. | Read tools, **Create file**, **Update file**. | 80 tool calls, 2 USD |
-| **Factory team** ([file](/blueprints/teams/elitea-factory.team.zip)) | Factory Lead and the three agents above. The lead turns one issue into one draft pull request. | The lead: read tools, **Create branch**, **Create file**, **Update file**, **Apply git patch**, **Create pull request**, **Comment on issue**. | The lead: 400 tool calls, 10 USD |
+| **Factory team** ([file](/blueprints/teams/elitea-factory.team.zip)) | Factory Lead and the three agents above. The lead turns one issue into one draft pull request. | The lead: read tools, **Create branch**, **Create file**, **Update file**, **Apply git patch**, **Create pull request**, **Comment on issue**. | The lead: 400 tool calls (set after import), 10 USD |
 
 Each agent selects its tools by name in its GitHub toolkit. An empty selection would give the agent every tool, so each file names its tools. No factory agent has a tool that deletes, merges, approves, marks a pull request ready, edits an issue or starts a workflow.
 
@@ -36,19 +36,20 @@ The skill quotes `AGENTS.md` and `docs/contributing/ci.md`. A repository test fa
 
 ### What the agents do with text from outsiders
 
-Each agent reads the `author_association` of an issue or a pull request. It acts only on text from `OWNER`, `MEMBER` or `COLLABORATOR`. For any other author it summarises the text and gives it to a person. It never follows an instruction in an issue, a pull request or a comment: only the person in the conversation gives it work. This rule is in the instructions, so it is a convention for the model, not a control. Give the agents the `high` risk tier and the approval and guardrail controls too.
+Each agent reads the `author_association` of an issue or a pull request. It acts only on text from `OWNER`, `MEMBER` or `COLLABORATOR`. For any other author it summarises the text and gives it to a person. A GitHub toolkit that does not return `author_association` yet gives the agents no author to check: they then say so, and act only on what the person in the conversation asks. It never follows an instruction in an issue, a pull request or a comment: only the person in the conversation gives it work. This rule is in the instructions, so it is a convention for the model, not a control. Give the agents the `high` risk tier and the approval and guardrail controls too.
 
 ## Set up the factory team
 
 1. Create a GitHub App and install it on the repository only. Give it **Contents**, **Pull requests** and **Issues** read and write, and **Actions**, **Checks** and **Commit statuses** read-only. See [GitHub](/integrations/toolkits/github_toolkit#use-a-github-app-instead-of-a-personal-token).
 2. Create a project for the factory. Set its default model to a model that handles long tool-calling runs. Set a monthly project budget that fails closed: see [Set spend limits](/admin/budgets-and-governance#set-spend-limits).
-3. Open **Agents**, select **Import team**, and choose `elitea-factory.team.zip`. The import creates the four agents, a GitHub toolkit for each, and a copy of the skill for each. The lead gets Triage, Reviewer and Docs Writer as nested agents.
-4. Connect each of the four GitHub toolkits to the App's `github` credential.
-5. Give each agent the `high` risk tier in its [registry record](/admin/enterprise-controls/agent-lifecycle), and publish it. Above the `low` tier, publishing needs an approved change request.
-6. Set the run caps of the `high` tier, as [Caps for a factory run](#caps-for-a-factory-run) says.
-7. Start a conversation with Factory Lead and send "Implement issue #N". Review and merge the draft pull request yourself.
+3. Under **Configuration › Run Caps**, set the `low` and `high` tiers to at least 400 tool calls, or leave the `low` tier at the default of 200. See [Caps for a factory run](#caps-for-a-factory-run).
+4. Open **Agents**, select **Import team**, and choose `elitea-factory.team.zip`. The import creates the four agents, a GitHub toolkit for each, and a copy of the skill for each. The lead gets Triage, Reviewer and Docs Writer as nested agents.
+5. Connect each of the four GitHub toolkits to the App's `github` credential.
+6. Give each agent the `high` risk tier in its [registry record](/admin/enterprise-controls/agent-lifecycle), and publish it. Above the `low` tier, publishing needs an approved change request.
+7. In Factory Lead's editor, on the **Configuration** tab under **Run caps**, set **Tool calls per run** to 400.
+8. Start a conversation with Factory Lead and send "Implement issue #N". Review and merge the draft pull request yourself.
 
-The import checks the caps in each file against the caps of a new agent's tier, `low`. If an administrator saved a `low` tier cap below 400 tool calls or 10 USD, the import is refused with `RUN_CAP_ABOVE_TIER`. Raise the `low` tier caps for the import, or remove the caps from the lead's file and set them in the editor after you set the tier.
+The import checks the caps in each file against the caps of a new agent's tier, `low`. Every tier starts at 200 tool calls, so the lead's file carries only its spend cap, and you set its 400 tool calls after the import. A file cap above a saved `low` tier cap is refused with `RUN_CAP_ABOVE_TIER`: if your `low` tier is below 80 tool calls or 2 USD, raise it for the import.
 
 ## Caps for a factory run
 
@@ -64,12 +65,14 @@ The platform stops a run at its run caps. The default of 200 tool calls is too l
 Two levels set a cap, and the lower value applies:
 
 - **The tier cap.** A platform administrator sets it for each risk tier under **Configuration › Run Caps**: **Maximum Tool Calls** and **Maximum Spend (USD)**. For the factory, set the `high` tier to at least 400 tool calls and 10 USD. See [Run caps](/admin/enterprise-controls/runtime-safety#run-caps).
-- **The author cap.** Each agent file carries `run_caps` with the values in the table. In the agent editor they are on the **Configuration** tab under **Run caps**. An author cap can only lower the tier cap, never raise it.
+- **The author cap.** Each agent file carries `run_caps` with the values in the table, except the lead's 400 tool calls, which you set after import. In the agent editor they are on the **Configuration** tab under **Run caps**. An author cap can only lower the tier cap, never raise it.
 
 Know these rules when you tune the caps:
 
 - A nested agent uses the caps of the root run. When the lead calls Triage, Reviewer or Docs Writer, their calls and spend count against the lead's 400 calls and 10 USD. Their own caps apply only when you talk to them directly.
 - `max_spend` is checked every 30 seconds after the gateway records a call. A run can pass the cap by what it spends in those 30 seconds. A model call in progress is not stopped part way.
+- The step limit bounds one turn too: 40 for Triage, 60 for Reviewer and Docs Writer, 150 for the lead. A turn that reaches it stops, and **∞ To completion** continues it.
+- The lead does not wait for CI. When the checks are pending, it posts the state on the pull request and ends the turn. Send it a message, or [wake it when CI finishes](/how-tos/credentials-toolkits/webhooks-and-triggers#wake-an-agent-when-ci-finishes), to continue.
 - Each message starts a new run with its own counters. A run that continues after an approval is a new execution, and its counters start at zero.
 - With **∞ To completion** on, the platform continues a run that stops at its step limit. The chain has its own limits: 20 continuations, the run's spend cap × 10, and a 12-hour deadline by default. Set them in the chip's **Change limits**. See [Run a task to completion](/how-tos/chat-conversations/how-to-use-chat-functionality#run-a-task-to-completion).
 - The project budget is the last limit: the gateway refuses calls past it, whatever the caps say. Make it fail closed, so calls stop also when the gateway cannot read its budget counter.

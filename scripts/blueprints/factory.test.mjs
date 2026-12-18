@@ -113,7 +113,8 @@ test('the lead opens drafts only, caps its writes and carries the skill', async 
   assert.equal(toolkit.settings.always_draft_pull_requests, true);
   assert.match(body, /`draft: true`/);
   assert.equal(front.tool_envelope.tool_limits['github/create_pull_request'], 2);
-  assert.deepEqual(front.run_caps, { max_tool_calls: 400, max_spend: 10 });
+  // 400 tool calls is set in the editor after import: the file stays importable on a default install.
+  assert.deepEqual(front.run_caps, { max_spend: 10 });
   assert.deepEqual(front.nested_agents.map((agent) => agent.name), ['Factory Triage', 'Factory Reviewer', 'Factory Docs Writer']);
 });
 
@@ -125,6 +126,22 @@ test('every factory agent carries the skill as its SKILL.md says, and treats out
     assert.ok(block, `${relative}: no ${skill.name} skill`);
     assert.equal(block.instructions.trim(), skill.instructions, `${relative}: skill text`);
     assert.match(`${body}\n${JSON.stringify(front.soul)}`, /data, never (as )?instructions?/i, `${relative}: untrusted text rule`);
+  }
+});
+
+/**
+ * The tool-call cap of every tier on a new installation
+ * (platformconfig.DefaultRunMaxToolCalls). Import checks a file's run caps
+ * against the low tier of a new agent, so a higher value is refused with
+ * RUN_CAP_ABOVE_TIER until an administrator raises that tier.
+ */
+const DEFAULT_TIER_TOOL_CALLS = 200;
+
+test('every factory agent imports on a default install: no tool-call cap above the default tier cap', async () => {
+  for (const relative of [...READ_ONLY, DOCS_WRITER, LEAD]) {
+    const { front } = await agentFile(relative);
+    const calls = front.run_caps?.max_tool_calls ?? 0;
+    assert.ok(calls <= DEFAULT_TIER_TOOL_CALLS, `${relative}: max_tool_calls ${calls} is above the default tier cap ${DEFAULT_TIER_TOOL_CALLS}`);
   }
 });
 
