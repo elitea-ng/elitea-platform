@@ -53,17 +53,17 @@ enum Reply {
 }
 
 #[derive(Debug, Clone)]
-struct Hit {
-    method: String,
-    path: String,
-    query: String,
+pub(super) struct Hit {
+    pub(super) method: String,
+    pub(super) path: String,
+    pub(super) query: String,
     body: Option<Value>,
     /// The `Authorization` header (fixture credentials only).
-    authorization: Option<String>,
+    pub(super) authorization: Option<String>,
 }
 
 #[derive(Default)]
-struct Script {
+pub(super) struct Script {
     routes: Mutex<BTreeMap<String, VecDeque<Reply>>>,
     /// GraphQL answers by a fragment of the document, first match wins.
     graph: Mutex<Vec<(String, VecDeque<Reply>)>>,
@@ -117,7 +117,7 @@ impl Script {
     }
 
     /// A route outside the repository's own path (`/api/v3/...`).
-    fn json_at(&self, method: &str, path: &str, status: u16, body: Value) -> &Self {
+    pub(super) fn json_at(&self, method: &str, path: &str, status: u16, body: Value) -> &Self {
         self.routes
             .lock()
             .expect("routes")
@@ -127,16 +127,16 @@ impl Script {
         self
     }
 
-    fn json(&self, method: &str, path: &str, status: u16, body: Value) -> &Self {
+    pub(super) fn json(&self, method: &str, path: &str, status: u16, body: Value) -> &Self {
         self.on(method, path, Reply::Json(status, body))
     }
 
-    fn hits(&self) -> Vec<Hit> {
+    pub(super) fn hits(&self) -> Vec<Hit> {
         self.hits.lock().expect("hits").clone()
     }
 
     /// The writes sent: everything that is not a GET.
-    fn writes(&self) -> Vec<Hit> {
+    pub(super) fn writes(&self) -> Vec<Hit> {
         self.hits()
             .into_iter()
             .filter(|hit| hit.method != "GET")
@@ -228,7 +228,7 @@ impl Transport for Script {
 // ----- the fake platform file store ---------------------------------------------
 
 #[derive(Default)]
-struct Store {
+pub(super) struct Store {
     objects: Mutex<BTreeMap<(String, String), Vec<u8>>>,
     refuse: Mutex<Option<OfficeFailure>>,
 }
@@ -275,12 +275,12 @@ impl OfficeToolHost for Store {
 
 // ----- the rig --------------------------------------------------------------------
 
-struct Rig {
-    tools: Vec<Arc<dyn Tool>>,
-    client: Arc<GitHubClient>,
+pub(super) struct Rig {
+    pub(super) tools: Vec<Arc<dyn Tool>>,
+    pub(super) client: Arc<GitHubClient>,
 }
 
-fn settings(selected: &[&str]) -> Map<String, Value> {
+pub(super) fn settings(selected: &[&str]) -> Map<String, Value> {
     json!({
         "github_configuration": {
             "configuration_type": "github",
@@ -298,7 +298,7 @@ fn settings(selected: &[&str]) -> Map<String, Value> {
     .clone()
 }
 
-fn context() -> Arc<SimpleToolContext> {
+pub(super) fn context() -> Arc<SimpleToolContext> {
     Arc::new(
         SimpleToolContext::new("github-writes-test")
             .with_session_id("session-1")
@@ -307,7 +307,16 @@ fn context() -> Arc<SimpleToolContext> {
 }
 
 async fn rig_with(script: Arc<Script>, store: Option<Arc<Store>>) -> Rig {
-    let config = GitHubToolkitConfig::parse(&settings(&[])).expect("config");
+    rig_with_settings(script, store, &settings(&[])).await
+}
+
+/// The full toolset over `script`, configured with `settings`.
+pub(super) async fn rig_with_settings(
+    script: Arc<Script>,
+    store: Option<Arc<Store>>,
+    settings: &Map<String, Value>,
+) -> Rig {
+    let config = GitHubToolkitConfig::parse(settings).expect("config");
     let client =
         Arc::new(GitHubClient::test_with_transport(config, script.clone()).expect("client"));
     let api: Arc<dyn GitHubApi> = client.clone();
@@ -332,12 +341,12 @@ async fn rig_with(script: Arc<Script>, store: Option<Arc<Store>>) -> Rig {
     Rig { tools, client }
 }
 
-async fn rig(script: &Arc<Script>) -> Rig {
+pub(super) async fn rig(script: &Arc<Script>) -> Rig {
     rig_with(script.clone(), None).await
 }
 
 impl Rig {
-    async fn call(&self, name: &str, arguments: Value) -> Value {
+    pub(super) async fn call(&self, name: &str, arguments: Value) -> Value {
         let tool = self
             .tools
             .iter()
@@ -349,7 +358,7 @@ impl Rig {
             .unwrap_or_else(|error| panic!("{name} returned an error: {error}"))
     }
 
-    async fn says(&self, name: &str, arguments: Value) -> String {
+    pub(super) async fn says(&self, name: &str, arguments: Value) -> String {
         match self.call(name, arguments).await {
             Value::String(text) => text,
             other => panic!("{name} answered {other}, not text"),
@@ -367,7 +376,7 @@ fn file_json(content: &str, sha_char: char) -> Value {
     })
 }
 
-fn body_of(hit: &Hit) -> &Value {
+pub(super) fn body_of(hit: &Hit) -> &Value {
     hit.body.as_ref().expect("a request body")
 }
 
@@ -401,7 +410,8 @@ async fn the_effects_are_not_read_only_and_the_reads_are() {
             assert!(!tool.is_concurrency_safe(), "{}", tool.name());
         }
     }
-    assert_eq!(rig.tools.len(), 38);
+    // The SDK's 38 served tools and the four CI feedback reads (#3871).
+    assert_eq!(rig.tools.len(), 42);
     assert!(script.hits().is_empty(), "building tools sends nothing");
 }
 

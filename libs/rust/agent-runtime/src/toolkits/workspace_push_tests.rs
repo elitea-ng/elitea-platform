@@ -870,3 +870,61 @@ async fn a_refused_push_or_credential_is_reported_and_not_audited() {
     );
     assert_eq!(forge.hits().len(), 1, "no pack after a refused credential");
 }
+
+/// #3870: a bound GitHub toolkit with the always-draft setting opens the
+/// cloud executor's pull request as a draft, and the answer says so.
+#[tokio::test]
+async fn a_bound_github_toolkit_with_always_draft_opens_a_draft_and_says_so() {
+    let forge = Forge::with_branches(&["main"]);
+    let settings: Map<String, Value> = json!({
+        "github_configuration": {"base_url": "https://github.example.test/api/v3", "access_token": "ghp-toolkit-token"},
+        "repository": "EliteaAI/elitea-platform",
+        "always_draft_pull_requests": true
+    })
+    .as_object()
+    .expect("settings")
+    .clone();
+    let transport: Arc<dyn Transport> = forge.clone();
+    let rig = Rig::new(
+        &forge,
+        None,
+        vec![PullRequestTarget::github_test(
+            "team-github",
+            &settings,
+            &transport,
+        )],
+        source("https://github.example.test/EliteaAI/elitea-platform.git"),
+    )
+    .await;
+    let pushed = rig
+        .call(
+            "git_push",
+            json!({"branch": "cloud-change", "toolkit": "team-github"}),
+        )
+        .await;
+    assert_eq!(pushed["status"], "ok", "{pushed}");
+    let branch = pushed["branch"].as_str().expect("branch").to_owned();
+    let result = rig
+        .call(
+            "open_pull_request",
+            json!({"title": "Cloud change", "branch": branch, "push": false, "toolkit": "team-github"}),
+        )
+        .await;
+    assert_eq!(result["status"], "ok", "{result}");
+    assert_eq!(result["draft"], true, "{result}");
+    assert!(
+        result["message"]
+            .as_str()
+            .expect("message")
+            .contains("opened as a draft because the toolkit's always-draft setting is on"),
+        "{result}"
+    );
+    let hits = forge.hits();
+    let pull = hits
+        .iter()
+        .rev()
+        .find(|hit| hit.url.ends_with("/pulls"))
+        .expect("the pull request request");
+    let pull: Value = serde_json::from_slice(&pull.body).expect("json");
+    assert_eq!(pull["draft"], true, "{pull}");
+}

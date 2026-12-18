@@ -8,6 +8,7 @@
 
 #![allow(dead_code)] // Production tool assembly remains capability-gated.
 
+pub(in crate::toolkits) mod checks;
 pub(in crate::toolkits) mod client;
 pub(in crate::toolkits) mod code_search;
 pub(in crate::toolkits) mod commits;

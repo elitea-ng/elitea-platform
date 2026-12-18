@@ -12,11 +12,11 @@ use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, RETRY_AFTER};
 use serde_json::{Map, Value, json};
 
 use super::families::github::client::{
-    GitHubApi, GitHubClient, GitHubClientError, GitHubClientErrorCode, GitHubCodeSearchQuery,
-    GitHubCommitQuery, GitHubFileScope, GitHubRequestKind, GitHubWorkflowRunsQuery,
-    test_map_status, test_project_branches, test_project_issue_detail, test_project_issue_list,
-    test_project_issue_search, test_project_text_file, test_project_tree_files,
-    test_project_tree_sha, test_project_user, test_validate_file_path,
+    GitHubApi, GitHubCheckRunsQuery, GitHubClient, GitHubClientError, GitHubClientErrorCode,
+    GitHubCodeSearchQuery, GitHubCommitQuery, GitHubFileScope, GitHubPage, GitHubRequestKind,
+    GitHubWorkflowRunsQuery, test_map_status, test_project_branches, test_project_issue_detail,
+    test_project_issue_list, test_project_issue_search, test_project_text_file,
+    test_project_tree_files, test_project_tree_sha, test_project_user, test_validate_file_path,
 };
 use super::families::github::code_search::{
     test_project_code_search, test_scope_code_search_query,
@@ -2227,7 +2227,8 @@ async fn an_empty_selection_serves_every_ported_tool_and_a_wholly_unported_one_i
     let mut expected = super::families::github::tools::test_served_names();
     expected.sort();
     assert_eq!(names, expected);
-    assert_eq!(names.len(), 38);
+    // The SDK's 38 served tools and the four CI feedback reads (#3871).
+    assert_eq!(names.len(), 42);
 
     // generic_github_api_call (a PyGithub method dispatcher) and the index
     // tools are not served by this family.
@@ -2463,6 +2464,7 @@ struct FixtureGitHubApi {
     workflow_status_calls: Mutex<Vec<String>>,
     workflow_runs_calls: Mutex<Vec<String>>,
     project_calls: Mutex<Vec<String>>,
+    check_calls: Mutex<Vec<String>>,
 }
 
 type FileCall = (String, Option<String>, Option<String>);
@@ -2695,6 +2697,67 @@ impl GitHubApi for FixtureGitHubApi {
         Ok(json!({"repository": "x", "count": 0, "runs": []}))
     }
 
+    async fn get_check_runs_for_ref(
+        &self,
+        query: GitHubCheckRunsQuery,
+    ) -> Result<Value, GitHubClientError> {
+        self.check_calls.lock().expect("check calls").push(format!(
+            "check_runs:{}:{}:{}:{}:{}:{}",
+            query.repository.as_deref().unwrap_or("default"),
+            query.reference,
+            query.check_name.as_deref().unwrap_or("-"),
+            query.status.as_deref().unwrap_or("-"),
+            query.page.per_page,
+            query.page.page
+        ));
+        Ok(json!({"check_runs": []}))
+    }
+
+    async fn get_combined_status_for_ref(
+        &self,
+        reference: &str,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.check_calls.lock().expect("check calls").push(format!(
+            "status:{}:{reference}:{}:{}",
+            repository.unwrap_or("default"),
+            page.per_page,
+            page.page
+        ));
+        Ok(json!({"statuses": []}))
+    }
+
+    async fn list_pull_request_reviews(
+        &self,
+        pull_request_number: u64,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.check_calls.lock().expect("check calls").push(format!(
+            "reviews:{}:{pull_request_number}:{}:{}",
+            repository.unwrap_or("default"),
+            page.per_page,
+            page.page
+        ));
+        Ok(json!({"reviews": []}))
+    }
+
+    async fn list_pull_request_review_comments(
+        &self,
+        pull_request_number: u64,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.check_calls.lock().expect("check calls").push(format!(
+            "comments:{}:{pull_request_number}:{}:{}",
+            repository.unwrap_or("default"),
+            page.per_page,
+            page.page
+        ));
+        Ok(json!({"comments": []}))
+    }
+
     async fn search_project_issues(
         &self,
         board_repository: &str,
@@ -2748,9 +2811,9 @@ impl GitHubApi for FixtureGitHubApi {
 #[tokio::test]
 async fn every_tool_keeps_the_sdk_contract() {
     let client = Arc::new(FixtureGitHubApi::default());
-    let names = &super::families::github::tools::test_supported_names(
-        &super::sdk_conformance::sdk_tool_names("github"),
-    );
+    // Every tool the family serves: the SDK's, and its own CI feedback reads
+    // (#3871), which the exemptions name as the family's own.
+    let names = &super::families::github::tools::test_served_names();
     // The effects are bound to a real client over a transport that must not
     // be reached: a schema check sends nothing.
     let writer = super::families::github::tools::WriteBinding {
@@ -2771,7 +2834,7 @@ async fn every_tool_keeps_the_sdk_contract() {
     .expect("native GitHub toolset");
     let readonly: Arc<dyn ReadonlyContext> = context();
     let tools = toolset.tools(readonly).await.expect("native GitHub tools");
-    assert_eq!(tools.len(), 38);
+    assert_eq!(tools.len(), 42);
     super::sdk_conformance::assert_sdk_conformance("github", &tools);
 }
 
