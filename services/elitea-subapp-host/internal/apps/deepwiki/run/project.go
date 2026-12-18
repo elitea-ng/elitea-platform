@@ -49,8 +49,9 @@ var IndexTools = map[string]bool{
 	"generate_wiki": true, "ask": true, "deep_research": true,
 	// The wiki section tools read the index (issue #3991).
 	SearchWikiTool: true, ReadWikiPageTool: true,
-	// The query toolkit's code search reads the index (issue #4015).
-	SearchCodeTool: true,
+	// The query toolkit's code search reads the index (issue #4015), and
+	// so does its symbol search (issue #3994 L4).
+	SearchCodeTool: true, SearchSymbolsTool: true,
 	// The index deletions (issue #1243): they delete rows, so they are
 	// refused without an authenticated project like the rest.
 	// DeleteProjectWikisTool is never a toolkit tool; the platform route

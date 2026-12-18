@@ -55,6 +55,12 @@ var (
 	// invoke expands no credential, for every run. `ask`, `deep_research`
 	// and any tool not named here keep the full expansion.
 	WikiIndexTools = []string{"search_wiki", "read_wiki_page", "search_code"}
+	// WikiModelFreeIndexTools read only the index too, and call no model
+	// either: their invoke expands no credential AND mints no grant, on any
+	// run. search_symbols (#3994 L4) is the engine's full-text symbol search;
+	// it embeds nothing and reads no page, so a grant would only widen it.
+	// A governed run still refuses it: it is not on ADR-0039 A1.6's list.
+	WikiModelFreeIndexTools = []string{"search_symbols"}
 )
 
 // AdmittedWikisToolkitTypes are the toolkit types a `wikis_toolkit` id may
@@ -83,6 +89,8 @@ func (rw *InvokeRewriter) For(toolkitName, toolName string) material.Rewriter {
 		return nil
 	case slices.Contains(WikiQueryToolkits, toolkitName):
 		return rw.bucketQuery.Rewrite
+	case slices.Contains(WikisQueryToolkits, toolkitName) && slices.Contains(WikiModelFreeIndexTools, toolName):
+		return rw.wikisIndexRead.Rewrite
 	case slices.Contains(WikisQueryToolkits, toolkitName) && slices.Contains(WikiIndexTools, toolName):
 		// On an ordinary run every index read keeps a short-lived grant: the
 		// searches embed their query with it, and the host's section sync

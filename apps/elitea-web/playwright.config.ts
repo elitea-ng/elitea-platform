@@ -161,7 +161,7 @@ export const E2E_TIMEZONE = process.env['E2E_TZ'] ?? 'UTC';
  * under production Form authentication.
  */
 const PROVIDER_BACKED_JOURNEYS =
-  /journeys\/deepwiki\/deepwiki\.(generation|chat|admission|wiki-query|folder-source|agent-tools)\.spec\.ts/;
+  /journeys\/deepwiki\/deepwiki\.(generation|chat|admission|wiki-query|folder-source|agent-tools|reader-tools)\.spec\.ts/;
 
 /*
  * The admission journey (DWIKI-013) needs a stack that composes a PUBLIC
@@ -189,6 +189,14 @@ const WIKI_QUERY_JOURNEY = /journeys\/deepwiki\/deepwiki\.wiki-query\.spec\.ts/;
  * runs in the `deepwiki-stack` project only.
  */
 const AGENT_TOOLS_JOURNEY = /journeys\/deepwiki\/deepwiki\.agent-tools\.spec\.ts/;
+
+/*
+ * The reader-tools journey (DWIKI-026, issue 3994 R5b) runs the `wikis_query`
+ * search tools through the facade from the browser and writes its own wiki
+ * versions into toolkit 9003: the standalone stack only, like the agent
+ * journey above.
+ */
+const READER_TOOLS_JOURNEY = /journeys\/deepwiki\/deepwiki\.reader-tools\.spec\.ts/;
 
 /*
  * The real-engine journey (DWIKI-014) drives the native analysis engine —
@@ -609,6 +617,7 @@ export default defineConfig({
         REAL_ENGINE_JOURNEY,
         WIKI_QUERY_JOURNEY,
         AGENT_TOOLS_JOURNEY,
+        READER_TOOLS_JOURNEY,
         SUPPORT_JOURNEY,
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,
@@ -634,6 +643,7 @@ export default defineConfig({
         REAL_ENGINE_JOURNEY,
         WIKI_QUERY_JOURNEY,
         AGENT_TOOLS_JOURNEY,
+        READER_TOOLS_JOURNEY,
         SUPPORT_JOURNEY,
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,

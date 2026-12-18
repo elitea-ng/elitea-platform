@@ -469,6 +469,36 @@
           "tool_result_type": "String",
           "sync_invocation_supported": true,
           "async_invocation_supported": true
+        },
+        {
+          "name": "search_symbols",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What symbol to look for"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of symbols to return (1 to 20)",
+              "default": 10
+            }
+          },
+          "description": "Search the referenced wiki's code index for symbols (classes, functions, modules) by name and text. Returns each symbol with its kind, the file and line range it lives at, and how many references it has. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
         }
       ],
       "toolkit_metadata": {

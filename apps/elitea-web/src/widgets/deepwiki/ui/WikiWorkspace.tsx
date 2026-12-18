@@ -50,13 +50,14 @@ import { attachablePages, chatTargetFor } from '../model/chatTarget';
 import { useGenerationRun, type GenerationRun } from '../model/useGenerationRun';
 import { useWikiChatDock } from '../model/useWikiChatDock';
 import { useWikiWorkspace, type WikiLinkChange } from '../model/useWikiWorkspace';
-import { useWorkspaceSearch, type ChatDraft } from '../model/useWorkspaceSearch';
+import { searchWorkspaceOf, useWorkspaceSearch, type ChatDraft } from '../model/useWorkspaceSearch';
 import { DeleteWikiDialog } from './DeleteWikiDialog';
 import type { ReaderJump } from '../lib/readerJump';
 import { GenerationConfirm, WikiGenerateButton } from './WikiGenerateButton';
 import { WikiGenerationCard } from './WikiGenerationCard';
 import { WikiReaderFrame } from './WikiReaderFrame';
 import { WikiHero, WikiRestricted } from './WikiReaderStates';
+import type { SettingsModelPicker } from './WikiSettingsForm';
 import { WikiWorkspaceHeader } from './WikiWorkspaceHeader';
 import { TreeDrawer, TreeRail, WorkspaceDrawers, type Overlay, type WikiChatSlots } from './WikiWorkspaceParts';
 
@@ -72,6 +73,8 @@ export interface WikiWorkspaceProps {
   readonly onLinkChange?: WikiLinkChange | undefined;
   /** What the page composes into the chat (issue 3990): the model picker, the full-height hand-off. */
   readonly chat?: WikiChatSlots | undefined;
+  /** The page's chat-model picker for the settings form (issue 3994 L8). */
+  readonly settingsModelPicker?: SettingsModelPicker | undefined;
 }
 
 /**
@@ -284,18 +287,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   const run = useGenerationRun({ projectId, toolkitId, settings, hasWiki: hasWikiOf(ws) });
   const chatTarget = chatTargetFor(projectId, toolkitId, settings, ws.open);
   const chat = useWorkspaceChat(ui.setOverlay, ui.overlay === 'chat' && !narrow, chatTarget !== null, ws);
-  const search = useWorkspaceSearch(
-    {
-      projectId,
-      wikiId: ws.open?.wiki_id,
-      versionId: ws.selectedVersionId,
-      tree: ws.tree,
-      activePage: ws.activePage,
-      slug: ws.slug,
-      openPage: ws.openPage,
-    },
-    chat.fromSearch,
-  );
+  const search = useWorkspaceSearch(searchWorkspaceOf(projectId, toolkitId, settings, ws), chat.fromSearch);
   const close = () => {
     ui.setOverlay(null);
   };
@@ -323,6 +315,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
   return (
     <Box sx={pageSx} data-testid="wiki-workspace">
       <WikiWorkspaceHeader
+        projectId={projectId}
         wiki={ws.open}
         tree={ws.tree}
         versions={ws.versions}
@@ -378,6 +371,7 @@ export function WikiWorkspace(props: WikiWorkspaceProps): React.JSX.Element {
         onSaved={(pageKey) => {
           ui.setEdited({ pageKey, at: new Date() });
         }}
+        settingsModelPicker={props.settingsModelPicker}
       />
       <WikiSearchPalette {...search.palette} />
       <GenerationConfirm run={run} />

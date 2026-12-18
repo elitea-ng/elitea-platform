@@ -15,6 +15,7 @@ import type { WikiChatScope } from '../model/chatScope';
 import { WikiChatDrawer, type WikiChatDrawerProps } from './WikiChatDrawer';
 import { WikiPageEditor } from './WikiPageEditor';
 import { WikiSettingsDrawer } from './WikiSettingsDrawer';
+import type { SettingsModelPicker } from './WikiSettingsForm';
 
 /** The one surface open over the workspace at a time. The page editor is apart: it holds a page. */
 export type Overlay = 'chat' | 'settings' | 'delete' | 'tree' | null;
@@ -114,6 +115,8 @@ interface WorkspaceDrawersProps {
   readonly onCloseEditor: () => void;
   /** The editor saved the page (the reader shows when it was edited). */
   readonly onSaved?: ((pageKey: string) => void) | undefined;
+  /** The page's chat-model picker for the settings form (issue 3994 L8). */
+  readonly settingsModelPicker?: SettingsModelPicker | undefined;
 }
 
 /**
@@ -145,6 +148,7 @@ export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Elemen
           toolkitId={toolkitId}
           toolkit={toolkit}
           settings={settings}
+          modelPicker={props.settingsModelPicker}
         />
       )}
       {chat.target === null ? null : (

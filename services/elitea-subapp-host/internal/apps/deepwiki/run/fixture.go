@@ -184,13 +184,14 @@ func FixtureTools(step time.Duration) map[string]Tool {
 		}
 	}
 	return map[string]Tool{
-		"generate_wiki":  paced("generate_wiki", fixtureGenerateWiki),
-		"ask":            paced("ask", fixtureAsk),
-		"deep_research":  paced("deep_research", fixtureDeepResearch),
-		ResolveWikiTool:  paced(ResolveWikiTool, fixtureResolveWiki),
-		SearchWikiTool:   paced(SearchWikiTool, fixtureSearchWiki),
-		ReadWikiPageTool: paced(ReadWikiPageTool, fixtureReadWikiPage),
-		SearchCodeTool:   paced(SearchCodeTool, fixtureSearchCode),
+		"generate_wiki":   paced("generate_wiki", fixtureGenerateWiki),
+		"ask":             paced("ask", fixtureAsk),
+		"deep_research":   paced("deep_research", fixtureDeepResearch),
+		ResolveWikiTool:   paced(ResolveWikiTool, fixtureResolveWiki),
+		SearchWikiTool:    paced(SearchWikiTool, fixtureSearchWiki),
+		ReadWikiPageTool:  paced(ReadWikiPageTool, fixtureReadWikiPage),
+		SearchCodeTool:    paced(SearchCodeTool, fixtureSearchCode),
+		SearchSymbolsTool: paced(SearchSymbolsTool, fixtureSearchSymbols),
 	}
 }
 
@@ -217,6 +218,16 @@ func fixtureSearchCode(arguments map[string]any) map[string]any {
 		"object_type": "message",
 		"data": "## Search Results for: " + str(arguments["query"]) + "\n\nFound 1 relevant items:\n\n" +
 			"### [1] README.md (unified_db_fts)\n**Symbol:** `README` (document)\n**Lines:** 1-3\n\n```\n# Fixture\n```\n",
+	}
+}
+
+// fixtureSearchSymbols is the fixture's one symbol (issue #3994 L4); the
+// engine's fixture answers the same text.
+func fixtureSearchSymbols(arguments map[string]any) map[string]any {
+	return map[string]any{
+		"success":     true,
+		"object_type": "message",
+		"data":        "Found 1 symbols for: " + str(arguments["query"]) + "\n\n1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u2014 Wires every route.",
 	}
 }
 

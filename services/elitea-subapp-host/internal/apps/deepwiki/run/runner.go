@@ -315,10 +315,14 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 		return nil, err
 	}
 
-	if host, err := CheckEgressReporting(r.Egress, params, r.refusals, call.Identity); err != nil {
-		return nil, err
-	} else if host != "" {
-		r.logger().Info("clone destination permitted by the egress allowlist", "host", host)
+	// An index read clones nothing (IndexReadTools): the allowlist decides
+	// clone destinations, and there is none to decide.
+	if !IndexReadTools[call.Tool] {
+		if host, err := CheckEgressReporting(r.Egress, params, r.refusals, call.Identity); err != nil {
+			return nil, err
+		} else if host != "" {
+			r.logger().Info("clone destination permitted by the egress allowlist", "host", host)
+		}
 	}
 
 	if err := tc.Checkpoint(); err != nil {

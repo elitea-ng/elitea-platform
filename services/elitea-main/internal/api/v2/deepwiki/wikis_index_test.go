@@ -102,3 +102,18 @@ func TestAGovernedFacadesIndexReadsMintNothing(t *testing.T) {
 		t.Fatalf("opened the vault %d time(s), minted %d grant(s)", unsecreter.opens, len(minter.minted))
 	}
 }
+
+// #3994 L4: search_symbols reads the code index and calls no model, so on an
+// ordinary run as well as a governed one it opens no vault, mints no grant,
+// and names the wiki with the project-only llm_settings block.
+func TestTheSymbolSearchOpensNoVaultAndMintsNoGrant(t *testing.T) {
+	rewriter, unsecreter, minter := indexRewriter(t)
+	parameters, bearer := indexCall(t, rewriter, "search_symbols")
+	settings, _ := parameters["llm_settings"].(map[string]any)
+	if bearer != "" || len(settings) != 1 || settings["organization"] != "7" {
+		t.Errorf("search_symbols: want the project-only block and no grant, got %v", settings)
+	}
+	if unsecreter.opens != 0 || len(minter.minted) != 0 {
+		t.Fatalf("search_symbols opened the vault %d time(s), minted %d grant(s)", unsecreter.opens, len(minter.minted))
+	}
+}

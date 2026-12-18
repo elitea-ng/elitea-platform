@@ -331,7 +331,8 @@ impl NativeRunner {
     }
 
     /// `ask`, `deep_research`, `resolve_wiki` or a `wikis_query` tool
-    /// (`search_wiki`, `read_wiki_page`, `search_code`), in this process.
+    /// (`search_wiki`, `read_wiki_page`, `search_code`, `search_symbols`), in
+    /// this process.
     ///
     /// No repository analysis is passed: the Python ask loaded it from the
     /// analysis store on scratch, which a query replica does not have
@@ -347,11 +348,7 @@ impl NativeRunner {
         // `resolve_wiki` and the wiki tools read no limit.
         let limits = match &self.query_limits {
             Ok(limits) => *limits,
-            Err(_)
-                if tool == "resolve_wiki"
-                    || tool == crate::ask::tools::SEARCH_CODE_TOOL
-                    || crate::ask::wiki_tools::WIKI_TOOLS.contains(&tool) =>
-            {
+            Err(_) if tool == "resolve_wiki" || crate::ask::DIRECT_TOOLS.contains(&tool) => {
                 crate::ask::Limits::default()
             }
             Err(error) => return Err(error.clone()),

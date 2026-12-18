@@ -52,8 +52,8 @@ def test_ask_and_deep_research_declare_the_attachment_arguments() -> None:
 
 
 def test_the_query_toolkit_declares_the_wiki_section_tools() -> None:
-    """Issue #3991: `search_wiki` and `read_wiki_page`, and issue #4015:
-    `search_code`, on wikis_query only."""
+    """Issue #3991: `search_wiki` and `read_wiki_page`, issue #4015: `search_code`,
+    and issue #3994 L4: `search_symbols`, on wikis_query only."""
     document = json.loads(V1.read_text(encoding="utf-8"))
     tools = {
         toolkit["name"]: [tool["name"] for tool in toolkit["provided_tools"]]
@@ -65,8 +65,9 @@ def test_the_query_toolkit_declares_the_wiki_section_tools() -> None:
         "search_wiki",
         "read_wiki_page",
         "search_code",
+        "search_symbols",
     ]
     for name, names in tools.items():
         if name != "wikis_query":
-            for added in ("search_wiki", "read_wiki_page", "search_code"):
+            for added in ("search_wiki", "read_wiki_page", "search_code", "search_symbols"):
                 assert added not in names, (name, added)

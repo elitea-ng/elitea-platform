@@ -132,6 +132,7 @@ impl FixtureRunner {
             "search_wiki" => search_wiki(&arguments)?,
             "read_wiki_page" => read_wiki_page(&arguments)?,
             "search_code" => search_code(&arguments)?,
+            "search_symbols" => search_symbols(&arguments)?,
             // The fixture holds no index, so there is nothing to delete.
             "delete_wiki_index" => serde_json::json!({
                 "success": true,
@@ -376,6 +377,17 @@ fn search_code(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
     }))
 }
 
+/// `search_symbols` over the fixture's one symbol (issue #3994 L4). The Go
+/// host's fixture answers the same text.
+fn search_symbols(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
+    let query = py_str(required("search_symbols", arguments, "query")?);
+    Ok(json!({
+        "success": true,
+        "object_type": "message",
+        "data": format!("Found 1 symbols for: {query}\n\n1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u{2014} Wires every route."),
+    }))
+}
+
 /// `read_wiki_page` of the fixture's one page.
 fn read_wiki_page(arguments: &Map<String, Value>) -> Result<Value, EngineError> {
     let page_key = py_str(required("read_wiki_page", arguments, "page_key")?);
@@ -464,6 +476,16 @@ mod tests {
             assert!(fragments.iter().all(|f| !f.is_empty()));
         }
         assert_eq!(answer_fragments("abcd", 3), ["ab", "cd"]);
+    }
+
+    #[test]
+    fn search_symbols_answers_one_hit_with_its_range() {
+        let result = search_symbols(&args(&json!({"query": "router"}))).unwrap_or_default();
+        assert_eq!(
+            result["data"],
+            "Found 1 symbols for: router\n\n1. `Router` (class) <code_source: internal/api/router.go:L12-L40> [2 refs] \u{2014} Wires every route."
+        );
+        assert!(search_symbols(&args(&json!({}))).is_err());
     }
 
     #[test]
