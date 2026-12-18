@@ -143,7 +143,7 @@ impl GitHubToolkitConfig {
         validate_runtime_name(&active_branch, MAX_BRANCH_BYTES)?;
         validate_runtime_name(&base_branch, MAX_BRANCH_BYTES)?;
         let selected_tools = selected_tools(settings)?;
-        let always_draft_pull_requests = optional_bool(settings, ALWAYS_DRAFT_PULL_REQUESTS)?;
+        let always_draft_pull_requests = always_draft(settings);
         let auth = parse_auth(configuration)?;
 
         Ok(Self {
@@ -193,7 +193,8 @@ impl GitHubToolkitConfig {
     }
 
     /// Whether every pull request this toolkit opens is a draft, whatever
-    /// the call asks for. Absent or null in the saved settings is `false`.
+    /// the call asks for. Absent, null or `false` in the saved settings is
+    /// off; any other value is on (fails safe to drafts).
     #[must_use]
     pub const fn always_draft_pull_requests(&self) -> bool {
         self.always_draft_pull_requests
@@ -390,14 +391,15 @@ fn optional_text<'a>(
     }
 }
 
-/// A boolean setting: absent or null is `false`; any other non-boolean
-/// value is refused.
-fn optional_bool(values: &Map<String, Value>, key: &str) -> Result<bool, GitHubToolkitConfigError> {
-    match values.get(key) {
-        None | Some(Value::Null) => Ok(false),
-        Some(Value::Bool(value)) => Ok(*value),
-        Some(_) => Err(invalid_configuration()),
-    }
+/// The always-draft setting. Absent, null or `false` is off; ANY other value
+/// is on, so a malformed stored value fails safe to drafts. It never refuses
+/// the configuration: indexing and Inventory read these settings too, and
+/// elitea-main refuses a non-boolean value when the toolkit is saved.
+fn always_draft(values: &Map<String, Value>) -> bool {
+    !matches!(
+        values.get(ALWAYS_DRAFT_PULL_REQUESTS),
+        None | Some(Value::Null | Value::Bool(false))
+    )
 }
 
 fn optional_owned_secret(

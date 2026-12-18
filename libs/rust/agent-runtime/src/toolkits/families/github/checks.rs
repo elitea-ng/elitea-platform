@@ -8,8 +8,10 @@
 //! `workflow_runs.rs`: one entry GitHub answers badly is left out and
 //! counted (`skipped`), long free text (a review body, a check summary) is
 //! cut with a `*_truncated` flag, and entries past the output budget are left
-//! out and counted (`omitted_for_size`) instead of failing the whole read.
-//! `next_page` says where the next provider page starts, when there may be one.
+//! out and counted (`omitted_for_size`) instead of failing the whole read;
+//! `resume` then names the `max_count` and `page` that continue right after
+//! the last entry returned. `next_page` says where the next provider page
+//! starts, when there may be one and nothing on this page was left out.
 
 use serde_json::{Map, Value, json};
 
@@ -28,8 +30,9 @@ pub(in crate::toolkits) const MAX_CHECK_PAGE_ITEMS: usize = 100;
 pub(in crate::toolkits) const DEFAULT_CHECK_PAGE_ITEMS: usize = 100;
 /// The highest page a call may ask for: 100 pages of 100 entries.
 pub(in crate::toolkits) const MAX_CHECK_PAGE: usize = 100;
-/// The most bytes of one provider page of check runs or statuses.
-const MAX_CHECKS_RESPONSE_BYTES: usize = 4 * 1_024 * 1_024;
+/// The most bytes of one provider page of check runs or statuses (a check
+/// run's output summary and text can each be 64 KiB).
+const MAX_CHECKS_RESPONSE_BYTES: usize = 16 * 1_024 * 1_024;
 /// The most bytes of one provider page of reviews or review comments (a
 /// review body can be 64 KiB).
 const MAX_REVIEWS_RESPONSE_BYTES: usize = 8 * 1_024 * 1_024;
@@ -136,20 +139,18 @@ impl GitHubClient {
         )
     }
 
-    /// `GET /repos/{o}/{r}/commits/{ref}/status`: the combined state and the
-    /// latest status of each context, one page.
+    /// `GET /repos/{o}/{r}/commits/{ref}/status`: the combined state and,
+    /// one page of them, the latest status of each context.
     pub(super) async fn combined_status_for_ref(
         &self,
         reference: &str,
         repository: Option<&str>,
+        page: GitHubPage,
     ) -> Result<Value, GitHubClientError> {
+        let page = page.validate()?;
         validate_ref(reference)?;
         let repository = repository.unwrap_or_else(|| self.rest.config().repository());
         let (owner, name) = validate_repository(repository)?;
-        let page = GitHubPage {
-            per_page: MAX_CHECK_PAGE_ITEMS,
-            page: 1,
-        };
         let response = self
             .rest
             .get_json(
@@ -159,7 +160,7 @@ impl GitHubClient {
                 MAX_CHECKS_RESPONSE_BYTES,
             )
             .await?;
-        project_combined_status(&format!("{owner}/{name}"), reference, &response)
+        project_combined_status(&format!("{owner}/{name}"), reference, &response, page)
     }
 
     /// `GET /repos/{o}/{r}/pulls/{n}/reviews`: one page.
@@ -237,6 +238,9 @@ struct Collected {
     items: Vec<Value>,
     skipped: usize,
     omitted_for_size: usize,
+    /// Provider entries before the first one omitted for size (returned or
+    /// skipped).
+    consumed: usize,
 }
 
 /// Project each entry; an entry GitHub answered badly is skipped and
@@ -252,6 +256,7 @@ fn collect(
         items: Vec::with_capacity(entries.len()),
         skipped: 0,
         omitted_for_size: 0,
+        consumed: 0,
     };
     let mut used = 0_usize;
     for entry in entries {
@@ -261,6 +266,7 @@ fn collect(
         }
         let Ok(item) = project(entry) else {
             collected.skipped += 1;
+            collected.consumed += 1;
             continue;
         };
         let size = item.to_string().chars().count();
@@ -269,6 +275,7 @@ fn collect(
             continue;
         }
         used += size;
+        collected.consumed += 1;
         collected.items.push(item);
     }
     collected
@@ -277,23 +284,60 @@ fn collect(
 impl Collected {
     /// The answer: `envelope` plus the entries under `key`, their count and
     /// the counts of what was left out (only when something was).
+    ///
+    /// When entries were left out for size, `next_page` (the next page at
+    /// this size) would skip them, so it is `null` and `resume` names the
+    /// page size and page that start right after the last entry consumed.
     fn into_answer(
         self,
         mut envelope: Map<String, Value>,
         key: &str,
+        page: GitHubPage,
         next_page: Option<usize>,
     ) -> Value {
         envelope.insert("count".to_owned(), json!(self.items.len()));
         envelope.insert(key.to_owned(), Value::Array(self.items));
-        envelope.insert("next_page".to_owned(), json!(next_page));
         if self.skipped > 0 {
             envelope.insert("skipped".to_owned(), json!(self.skipped));
         }
         if self.omitted_for_size > 0 {
+            envelope.insert("next_page".to_owned(), Value::Null);
             envelope.insert("omitted_for_size".to_owned(), json!(self.omitted_for_size));
+            envelope.insert(
+                "resume".to_owned(),
+                resume_after(page, self.consumed).map_or(
+                    Value::Null,
+                    |(max_count, page)| json!({"max_count": max_count, "page": page}),
+                ),
+            );
+        } else {
+            envelope.insert("next_page".to_owned(), json!(next_page));
         }
         Value::Object(envelope)
     }
+}
+
+/// The `(max_count, page)` whose page starts at the entry right after the
+/// `consumed` entries of `page`: a page size that divides both the page's
+/// offset and `consumed`, so the boundary falls exactly there. `None` when
+/// nothing was consumed or the page would be past the last one allowed.
+fn resume_after(page: GitHubPage, consumed: usize) -> Option<(usize, usize)> {
+    if consumed == 0 {
+        return None;
+    }
+    let offset = (page.page - 1) * page.per_page;
+    let size = gcd(offset, consumed).min(MAX_CHECK_PAGE_ITEMS);
+    let next = (offset + consumed) / size + 1;
+    (size > 0 && (offset + consumed) % size == 0 && next <= MAX_CHECK_PAGE).then_some((size, next))
+}
+
+const fn gcd(mut a: usize, mut b: usize) -> usize {
+    while b != 0 {
+        let rest = a % b;
+        a = b;
+        b = rest;
+    }
+    a
 }
 
 fn project_check_runs(
@@ -318,7 +362,7 @@ fn project_check_runs(
     envelope.insert("ref".to_owned(), json!(reference));
     envelope.insert("total_count".to_owned(), json!(total));
     envelope.insert("page".to_owned(), json!(page.page));
-    Ok(collect(runs, project_check_run).into_answer(envelope, "check_runs", next_page))
+    Ok(collect(runs, project_check_run).into_answer(envelope, "check_runs", page, next_page))
 }
 
 fn project_check_run(value: &Value) -> Result<Value, GitHubClientError> {
@@ -367,6 +411,7 @@ fn project_combined_status(
     repository: &str,
     reference: &str,
     response: &Value,
+    page: GitHubPage,
 ) -> Result<Value, GitHubClientError> {
     let response = response.as_object().ok_or_else(invalid_response)?;
     let statuses = response
@@ -389,10 +434,11 @@ fn project_combined_status(
         lenient_text(response, "sha", MAX_METADATA_BYTES)?,
     );
     envelope.insert("total_count".to_owned(), json!(total));
-    // The combined status is the latest status of each context; past the
-    // first 100 contexts GitHub pages, which this read does not follow.
-    let next_page = (total > u64::try_from(MAX_CHECK_PAGE_ITEMS).unwrap_or(u64::MAX)).then_some(2);
-    Ok(collect(statuses, project_status).into_answer(envelope, "statuses", next_page))
+    envelope.insert("page".to_owned(), json!(page.page));
+    // `state` is combined over every context; the statuses are one page.
+    let read_through = u64::try_from(page.page.saturating_mul(page.per_page)).unwrap_or(u64::MAX);
+    let next_page = (read_through < total && page.page < MAX_CHECK_PAGE).then_some(page.page + 1);
+    Ok(collect(statuses, project_status).into_answer(envelope, "statuses", page, next_page))
 }
 
 fn project_status(value: &Value) -> Result<Value, GitHubClientError> {
@@ -426,6 +472,7 @@ fn project_reviews(
     Ok(collect(reviews, project_review).into_answer(
         envelope,
         "reviews",
+        page,
         list_next_page(reviews, page),
     ))
 }
@@ -463,6 +510,7 @@ fn project_review_comments(
     Ok(collect(comments, project_review_comment).into_answer(
         envelope,
         "comments",
+        page,
         list_next_page(comments, page),
     ))
 }
@@ -542,4 +590,12 @@ fn free_text(value: Option<&Value>, max_chars: usize) -> Result<(Value, bool), G
         count += 1;
     }
     Ok((Value::String(kept), truncated))
+}
+
+#[cfg(test)]
+pub(in crate::toolkits) fn test_resume_after(
+    page: GitHubPage,
+    consumed: usize,
+) -> Option<(usize, usize)> {
+    resume_after(page, consumed)
 }

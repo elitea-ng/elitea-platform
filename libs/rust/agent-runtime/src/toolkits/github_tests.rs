@@ -2641,10 +2641,13 @@ impl GitHubApi for FixtureGitHubApi {
         &self,
         reference: &str,
         repository: Option<&str>,
+        page: GitHubPage,
     ) -> Result<Value, GitHubClientError> {
         self.check_calls.lock().expect("check calls").push(format!(
-            "status:{}:{reference}",
-            repository.unwrap_or("default")
+            "status:{}:{reference}:{}:{}",
+            repository.unwrap_or("default"),
+            page.per_page,
+            page.page
         ));
         Ok(json!({"statuses": []}))
     }

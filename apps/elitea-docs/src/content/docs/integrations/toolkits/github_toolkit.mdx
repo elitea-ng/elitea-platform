@@ -137,20 +137,20 @@ A workflow or repository that does not exist is answered with an error message r
 
 **Create pull request** takes an optional **draft** argument. With `draft` set to `true` the pull request is opened as a draft, and the answer says *Pull request created successfully as a draft!*. A draft cannot be merged until a person selects **Ready for review** on GitHub. There is no tool that marks a pull request ready: a person does it.
 
-Turn on the toolkit setting **Always Draft Pull Requests** to make every pull request the toolkit opens a draft, whatever the agent asks for. If the agent passes `draft: false`, the pull request is still a draft, and the answer says that the setting made it one and that `draft=false` was not applied. The setting also covers the pull request a cloud workspace opens through this toolkit. It is off by default, so a toolkit saved before it existed opens pull requests as before.
+Turn on the toolkit setting **Always Draft Pull Requests** to make every pull request the toolkit opens a draft, whatever the agent asks for. If the agent passes `draft: false`, the pull request is still a draft, and the answer says that the setting made it one and that `draft=false` was not applied. The setting also covers the pull request a cloud workspace opens through this toolkit. It is off by default, so a toolkit saved before it existed opens pull requests as before. The cloud workspace's answer also says when the setting made its pull request a draft.
 
-GitHub offers drafts on public repositories and, depending on the plan, on private ones. If the repository's plan does not offer them, GitHub refuses the request and the answer gives GitHub's reason.
+GitHub offers drafts on public repositories and, depending on the plan, on private ones. If the repository does not offer them, GitHub refuses the request. The answer gives GitHub's reason and says what to do: with the setting on, turn it off to open pull requests in that repository; otherwise, call again without `draft`.
 
 ## Reading CI results and reviews
 
 Four read-only tools let an agent see what CI and reviewers said about its change. Each reads one page of up to 100 entries (**max_count**, 100 by default; **page**, 1 by default). When there may be more, the answer's `next_page` names the page to ask for next. Each takes an optional **repo_name** for another repository.
 
 - **Get check runs for ref** lists the check runs of a branch, tag or commit SHA (**ref**): GitHub Actions jobs and checks from other CI apps. Each run carries its name, status, conclusion, times, the app that reported it, its URL, and the check's title and summary. Filter by **check_name** (an exact name) or **status** (`queued`, `in_progress` or `completed`). The full check output text is not returned; open the run's URL for it.
-- **Get combined status for ref** gives the combined commit status of a ref (`success`, `failure`, `pending` or `error`) and the latest status of each context. Commit statuses are what CI systems outside GitHub Actions often report.
+- **Get combined status for ref** gives the combined commit status of a ref (`success`, `failure`, `pending` or `error`) and the latest status of each context, a page of contexts at a time. The state is combined over every context, not only the page. Commit statuses are what CI systems outside GitHub Actions often report.
 - **List pull request reviews** lists a pull request's reviews (**pr_number**): the reviewer, the state (`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED` or `PENDING`), the review text and the commit it reviewed.
 - **List pull request review comments** lists the inline comments on a pull request's diff: the file path, the line, the commented diff hunk, the comment text, the reviewer and, for a reply, the comment it answers (`in_reply_to_id`).
 
-Long text is shortened: a review or comment body to 16,384 characters, a check summary or a diff hunk to 4,096. A shortened field has a `*_truncated: true` flag beside it. An entry GitHub returns that the tool cannot read safely is left out and counted in `skipped`. If a page is too large to return whole (the answer is limited to 200,000 characters), the entries that do not fit are counted in `omitted_for_size`; ask again with a smaller **max_count**.
+Long text is shortened: a review or comment body to 16,384 characters, a check summary or a diff hunk to 4,096. A shortened field has a `*_truncated: true` flag beside it. An entry GitHub returns that the tool cannot read safely is left out and counted in `skipped`. If a page is too large to return whole (the answer is limited to 200,000 characters), the entries that do not fit are counted in `omitted_for_size`. `next_page` is then empty, and `resume` gives the **max_count** and **page** that continue right after the last entry returned.
 
 With a GitHub App, these tools need only **Checks**, **Commit statuses** and **Pull requests** read access.
 

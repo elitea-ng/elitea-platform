@@ -658,7 +658,7 @@ impl PullRequestTarget {
         base: &str,
         title: &str,
         body: &str,
-    ) -> Result<(u64, String), String> {
+    ) -> Result<(u64, String, bool), String> {
         match &self.opener {
             Opener::GitHub(client) => {
                 open_pull_request_from_branch(client, title, body, head, base).await
@@ -666,8 +666,19 @@ impl PullRequestTarget {
             Opener::GitLab(client) => client
                 .open_merge_request(head, base, title, body)
                 .await
+                .map(|(number, url)| (number, url, false))
                 .map_err(|error| format!("GitLab refused it ({:?})", error.code())),
         }
+    }
+}
+
+/// What an opened pull request's message adds when the toolkit's
+/// always-draft setting made it a draft (#3870).
+fn draft_note(draft: bool) -> &'static str {
+    if draft {
+        ". It was opened as a draft because the toolkit's always-draft setting is on; a person marks it ready for review"
+    } else {
+        ""
     }
 }
 
@@ -1359,7 +1370,7 @@ impl OpenPullRequestTool {
     async fn open(&self, pushed: &PushOutcome, title: &str, body: &str) -> Result<Value, Value> {
         let target = &pushed.target;
         let noun = target.kind.request_noun();
-        let (number, url) = target
+        let (number, url, draft) = target
             .open_request(&pushed.branch, &pushed.upstream.branch, title, body)
             .await
             .map_err(|sentence| {
@@ -1385,10 +1396,10 @@ impl OpenPullRequestTool {
         };
         Ok(json!({
             "status": "ok",
-            "message": format!("{} {marker}{number} opened: {url}", capitalized(noun)),
+            "message": format!("{} {marker}{number} opened: {url}{}", capitalized(noun), draft_note(draft)),
             "pull_request": number, "url": url, "branch": pushed.branch,
             "base": pushed.upstream.branch, "files": pushed.files,
-            "forge": target.kind.as_str(),
+            "forge": target.kind.as_str(), "draft": draft,
         }))
     }
 
@@ -1448,6 +1459,7 @@ impl OpenPullRequestTool {
                 number,
                 url,
                 files,
+                draft,
             }) => {
                 shared.audit.opened(&PullRequestOpened {
                     toolkit: target.toolkit_name.clone(),
@@ -1461,9 +1473,10 @@ impl OpenPullRequestTool {
                 });
                 json!({
                     "status": "ok",
-                    "message": format!("Pull request #{number} opened: {url}"),
+                    "message": format!("Pull request #{number} opened: {url}{}", draft_note(draft)),
                     "pull_request": number, "url": url, "branch": branch,
                     "base": diff.upstream_branch, "files": files, "forge": "github",
+                    "draft": draft,
                 })
             }
             Ok(PullRequestFromDiffOutcome::Refused { reason }) => answer("refused", reason),

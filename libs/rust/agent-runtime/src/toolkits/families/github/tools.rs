@@ -426,16 +426,16 @@ impl GitHubReadTool {
                 "Search one GitHub Project V2 with GitHub's item filter (for example status:Todo or label:bug) and return up to 100 matching items with fields and bodies."
             }
             GitHubReadToolKind::GetCheckRunsForRef => {
-                "List the check runs (GitHub Actions jobs and other CI checks) of a branch, tag or commit SHA: name, status, conclusion, the check's summary and its URL. Filter by check_name or status; one page of up to 100 (next_page says when there are more). Read-only."
+                "List the check runs (GitHub Actions jobs and other CI checks) of a branch, tag or commit SHA: name, status, conclusion, the check's summary and its URL. Filter by check_name or status; one page of up to 100 (next_page says when there are more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
             GitHubReadToolKind::GetCombinedStatusForRef => {
-                "Get the combined commit status of a branch, tag or commit SHA (success, failure, pending or error) and the latest status of each context, as reported by CI systems through the commit status API. Read-only."
+                "Get the combined commit status of a branch, tag or commit SHA (success, failure, pending or error) and the latest status of each context, as reported by CI systems through the commit status API. One page of up to 100 contexts (next_page says when there are more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
             GitHubReadToolKind::ListPullRequestReviews => {
-                "List the reviews of a pull request: reviewer, state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING), body and commit. One page of up to 100 (next_page says when there may be more). Read-only."
+                "List the reviews of a pull request: reviewer, state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING), body and commit. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
             GitHubReadToolKind::ListPullRequestReviewComments => {
-                "List the inline review comments on a pull request's diff: file path, line, the commented diff hunk, body, reviewer and the comment it replies to. One page of up to 100 (next_page says when there may be more). Read-only."
+                "List the inline review comments on a pull request's diff: file path, line, the commented diff hunk, body, reviewer and the comment it replies to. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
         };
         let description = bounded_description(&format!(
@@ -1138,10 +1138,13 @@ fn check_runs_schema() -> Value {
 }
 
 fn combined_status_schema() -> Value {
+    let (max_count, page) = page_schemas();
     json!({
         "type": "object",
         "properties": {
             "ref": ref_schema(),
+            "max_count": max_count,
+            "page": page,
             "repo_name": optional_string_schema(512, "Name of the repository (e.g., 'owner/repo'). If None, uses the default repository.")
         },
         "required": ["ref"],
@@ -1661,11 +1664,11 @@ impl GitHubReadTool {
         &self,
         arguments: &Map<String, Value>,
     ) -> adk_core::Result<Value> {
-        reject_unknown_keys(arguments, &["ref", "repo_name"])?;
+        reject_unknown_keys(arguments, &["ref", "max_count", "page", "repo_name"])?;
         let reference = required_ref(arguments)?;
         let repository = optional_text(arguments, "repo_name", 512)?;
         self.client
-            .get_combined_status_for_ref(reference, repository)
+            .get_combined_status_for_ref(reference, repository, page_arguments(arguments)?)
             .await
             .map_err(GitHubClientError::into_adk)
     }

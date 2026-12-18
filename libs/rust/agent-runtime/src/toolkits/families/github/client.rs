@@ -337,6 +337,7 @@ pub(crate) trait GitHubApi: Send + Sync {
         &self,
         reference: &str,
         repository: Option<&str>,
+        page: GitHubPage,
     ) -> Result<Value, GitHubClientError>;
 
     async fn list_pull_request_reviews(
@@ -908,8 +909,10 @@ impl GitHubApi for GitHubClient {
         &self,
         reference: &str,
         repository: Option<&str>,
+        page: GitHubPage,
     ) -> Result<Value, GitHubClientError> {
-        self.combined_status_for_ref(reference, repository).await
+        self.combined_status_for_ref(reference, repository, page)
+            .await
     }
 
     async fn list_pull_request_reviews(

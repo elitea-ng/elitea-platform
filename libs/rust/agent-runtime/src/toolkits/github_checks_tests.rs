@@ -13,7 +13,7 @@ use std::sync::Arc;
 use adk_core::{Tool, ToolContext};
 use serde_json::{Map, Value, json};
 
-use super::families::github::config::{GitHubConfigFault, GitHubToolkitConfig};
+use super::families::github::config::GitHubToolkitConfig;
 use super::families::github::tools::CI_FEEDBACK_TOOLS;
 use super::families::github::writes::open_pull_request_from_branch;
 use super::github_writes_tests::{Rig, Script, body_of, context, rig, rig_with_settings, settings};
@@ -259,6 +259,7 @@ async fn the_combined_status_is_the_state_and_the_latest_status_of_each_context(
             "state": "failure",
             "sha": SHA,
             "total_count": 2,
+            "page": 1,
             "count": 2,
             "next_page": null,
             "statuses": [
@@ -454,7 +455,26 @@ async fn review_comments_past_the_output_budget_are_counted_not_failed() {
     assert!(count > 0 && omitted > 0, "{count} {omitted}");
     assert_eq!(count + omitted, 100);
     assert!(answer.to_string().chars().count() <= 200_000);
-    assert_eq!(answer["next_page"], 2);
+    // The next page at this size would skip the omitted entries: `resume`
+    // starts right after the last one returned instead.
+    assert_eq!(answer["next_page"], Value::Null);
+    assert_eq!(answer["resume"], json!({"max_count": count, "page": 2}));
+}
+
+#[test]
+fn resume_names_a_page_whose_boundary_is_right_after_the_last_entry() {
+    use super::families::github::checks::{GitHubPage, test_resume_after};
+    let page = |per_page, page| GitHubPage { per_page, page };
+    // First page: the entries that fit are the new page size.
+    assert_eq!(test_resume_after(page(100, 1), 9), Some((9, 2)));
+    // Page 3 of 10 (offset 20), 4 consumed: size gcd(20, 4) = 4, page 7
+    // starts at entry 24.
+    assert_eq!(test_resume_after(page(10, 3), 4), Some((4, 7)));
+    // Offset 30, 7 consumed: only size 1 lines up; page 38 starts at 37.
+    assert_eq!(test_resume_after(page(10, 4), 7), Some((1, 38)));
+    // Past the last page allowed, or nothing consumed: no resume.
+    assert_eq!(test_resume_after(page(100, 2), 7), None);
+    assert_eq!(test_resume_after(page(100, 1), 0), None);
 }
 
 // ----- arguments ------------------------------------------------------------------------
@@ -488,7 +508,11 @@ async fn bad_ci_feedback_arguments_are_refused_before_any_request() {
         ("get_combined_status_for_ref", json!({"ref": "."})),
         (
             "get_combined_status_for_ref",
-            json!({"ref": "main", "page": 2}),
+            json!({"ref": "main", "page": 101}),
+        ),
+        (
+            "get_combined_status_for_ref",
+            json!({"ref": "main", "sha": "x"}),
         ),
         ("list_pull_request_reviews", json!({})),
         ("list_pull_request_reviews", json!({"pr_number": 0})),
@@ -724,19 +748,21 @@ async fn the_always_draft_setting_holds_for_the_cloud_executor_pull_request() {
         .await
         .expect("opened");
     assert_eq!(opened.0, 7);
+    assert!(opened.2, "the answer knows the setting made it a draft");
     assert_eq!(body_of(&script.writes()[0])["draft"], true);
 
     let script = Arc::new(Script::default());
     created_pull(&script);
     let rig = self::rig(&script).await;
-    open_pull_request_from_branch(&rig.client, "t", "b", "elitea/work", "main")
+    let opened = open_pull_request_from_branch(&rig.client, "t", "b", "elitea/work", "main")
         .await
         .expect("opened");
+    assert!(!opened.2);
     assert!(body_of(&script.writes()[0]).get("draft").is_none());
 }
 
 #[test]
-fn the_always_draft_setting_parses_as_a_boolean_that_defaults_off() {
+fn the_always_draft_setting_defaults_off_and_fails_safe_to_on() {
     let parse = |value: Value| GitHubToolkitConfig::parse(&always_draft_settings(value));
     assert!(
         !GitHubToolkitConfig::parse(&settings(&[]))
@@ -758,10 +784,94 @@ fn the_always_draft_setting_parses_as_a_boolean_that_defaults_off() {
             .expect("true")
             .always_draft_pull_requests()
     );
-    for refused in [json!("true"), json!(1), json!({})] {
-        let Err(error) = parse(refused.clone()) else {
-            panic!("{refused} is not a boolean");
-        };
-        assert_eq!(error.fault(), GitHubConfigFault::Other, "{refused}");
+    // A malformed stored value never invalidates the configuration
+    // (indexing and Inventory read it too) and counts as on: drafts are the
+    // safe side. elitea-main refuses such a value at save.
+    for malformed in [
+        json!("true"),
+        json!("false"),
+        json!(0),
+        json!({}),
+        json!([]),
+    ] {
+        let config = parse(malformed.clone())
+            .unwrap_or_else(|_| panic!("{malformed} must not refuse the configuration"));
+        assert!(config.always_draft_pull_requests(), "{malformed}");
     }
+}
+
+#[tokio::test]
+async fn a_repository_without_drafts_names_the_setting_to_turn_off() {
+    let refusal = json!({"message": "Validation Failed", "errors": [{"message": "Draft pull requests are not supported in this repository."}]});
+    let script = Arc::new(Script::default());
+    script.json("POST", "/pulls", 422, refusal.clone());
+    let rig = rig_with_settings(script.clone(), None, &always_draft_settings(json!(true))).await;
+    let says = rig
+        .says(
+            "create_pull_request",
+            json!({"title": "t", "body": "b", "head": "work", "draft": false}),
+        )
+        .await;
+    assert!(
+        says.contains("Draft pull requests are not supported"),
+        "{says}"
+    );
+    assert!(says.contains("turn the setting off"), "{says}");
+
+    // Asked for by the call: the advice is to ask without a draft.
+    let script = Arc::new(Script::default());
+    script.json("POST", "/pulls", 422, refusal);
+    let rig = self::rig(&script).await;
+    let says = rig
+        .says(
+            "create_pull_request",
+            json!({"title": "t", "body": "b", "head": "work", "draft": true}),
+        )
+        .await;
+    assert!(says.contains("call again with draft=false"), "{says}");
+
+    // Another refusal of a ready pull request is GitHub's reason alone.
+    let script = Arc::new(Script::default());
+    script.json(
+        "POST",
+        "/pulls",
+        422,
+        json!({"message": "Validation Failed", "errors": [{"message": "A pull request already exists for EliteaAI:work."}]}),
+    );
+    let rig = self::rig(&script).await;
+    let says = rig
+        .says(
+            "create_pull_request",
+            json!({"title": "t", "body": "b", "head": "work"}),
+        )
+        .await;
+    assert!(!says.contains("draft"), "{says}");
+}
+
+#[tokio::test]
+async fn the_combined_status_reads_the_page_asked_for() {
+    let script = Arc::new(Script::default());
+    script.json(
+        "GET",
+        "/commits/main/status",
+        200,
+        json!({"state": "pending", "sha": SHA, "total_count": 150, "statuses": [
+            {"context": "c101", "state": "pending"}
+        ]}),
+    );
+    let rig = rig(&script).await;
+    let answer = rig
+        .call(
+            "get_combined_status_for_ref",
+            json!({"ref": "main", "max_count": 100, "page": 2}),
+        )
+        .await;
+    assert_eq!(answer["page"], 2);
+    assert_eq!(answer["next_page"], Value::Null);
+    assert_eq!(answer["count"], 1);
+    assert_eq!(script.hits()[0].query, "per_page=100&page=2");
+    let first = rig
+        .call("get_combined_status_for_ref", json!({"ref": "main"}))
+        .await;
+    assert_eq!(first["next_page"], 2, "{first}");
 }

@@ -1459,7 +1459,8 @@ async fn create_pull_request(client: &GitHubClient, arguments: &Map<String, Valu
             &["repos", &owner, &repo, "pulls"],
             Some(&request),
         )
-        .await?;
+        .await
+        .map_err(|fail| draft.explain(fail))?;
     let (number, url) = created(&reply, "number")?;
     text(draft.answer(number, &url))
 }
@@ -1487,6 +1488,35 @@ impl PullRequestDraft {
             Self::Requested
         } else {
             Self::Ready
+        }
+    }
+
+    /// Whether the toolkit's setting made the pull request a draft.
+    pub(in crate::toolkits) const fn forced(self) -> bool {
+        matches!(self, Self::Forced { .. })
+    }
+
+    /// A refusal GitHub gave because the repository does not offer drafts
+    /// (its plan, for a private repository) says what to do about it: with
+    /// the setting on, every pull request would be refused the same way.
+    fn explain(self, fail: Fail) -> Fail {
+        match fail {
+            Fail::Client(error, Some(reason))
+                if self != Self::Ready && reason.to_ascii_lowercase().contains("draft") =>
+            {
+                let advice = if self.forced() {
+                    "this toolkit's always-draft setting asks for every pull request to be a draft, so turn the setting off to open pull requests in this repository"
+                } else {
+                    "call again with draft=false"
+                };
+                Fail::Client(
+                    error,
+                    Some(format!(
+                        "{reason} (the repository does not offer draft pull requests: {advice})"
+                    )),
+                )
+            }
+            other => other,
         }
     }
 
@@ -2173,6 +2203,8 @@ pub(in crate::toolkits) enum PullRequestFromDiffOutcome {
         number: u64,
         url: String,
         files: usize,
+        /// The toolkit's always-draft setting made it a draft (#3870).
+        draft: bool,
     },
     /// Refused before any write (binary changes, an empty or oversized
     /// diff, a refused branch name).
@@ -2211,13 +2243,16 @@ pub(in crate::toolkits) async fn open_pull_request_from_diff(
 /// # Errors
 ///
 /// The sentence of the failure: a refused name, or GitHub's answer.
+///
+/// The answer's third value says whether the toolkit's always-draft setting
+/// made the pull request a draft.
 pub(in crate::toolkits) async fn open_pull_request_from_branch(
     client: &GitHubClient,
     title: &str,
     body: &str,
     head: &str,
     base: &str,
-) -> Result<(u64, String), String> {
+) -> Result<(u64, String, bool), String> {
     let sentence = |fail: Fail| match fail {
         Fail::Argument(sentence) => sentence,
         client_fail @ Fail::Client(..) => fail_sentence(&client_fail),
@@ -2226,7 +2261,8 @@ pub(in crate::toolkits) async fn open_pull_request_from_branch(
     branch_name("base", base).map_err(sentence)?;
     let (owner, repo) = repository(client, &Map::new()).map_err(sentence)?;
     // A bound toolkit's always-draft setting holds here too (#3870).
-    let pull = PullRequestDraft::of(client, None).request(title, body, head, base);
+    let draft = PullRequestDraft::of(client, None);
+    let pull = draft.request(title, body, head, base);
     let reply = client
         .write(
             Method::POST,
@@ -2234,8 +2270,9 @@ pub(in crate::toolkits) async fn open_pull_request_from_branch(
             Some(&pull),
         )
         .await
-        .map_err(sentence)?;
-    created(&reply, "number").map_err(sentence)
+        .map_err(|fail| sentence(draft.explain(fail)))?;
+    let (number, url) = created(&reply, "number").map_err(sentence)?;
+    Ok((number, url, draft.forced()))
 }
 
 #[allow(
@@ -2320,12 +2357,8 @@ async fn open_pull_request_inner(
             reason,
         });
     }
-    let pull = PullRequestDraft::of(client, None).request(
-        request.title,
-        request.body,
-        &branch,
-        request.base,
-    );
+    let draft = PullRequestDraft::of(client, None);
+    let pull = draft.request(request.title, request.body, &branch, request.base);
     let opened = match client
         .write(
             Method::POST,
@@ -2335,7 +2368,7 @@ async fn open_pull_request_inner(
         .await
     {
         Ok(reply) => created(&reply, "number"),
-        Err(fail) => Err(fail),
+        Err(fail) => Err(draft.explain(fail)),
     };
     match opened {
         Ok((number, url)) => Ok(PullRequestFromDiffOutcome::Opened {
@@ -2343,6 +2376,7 @@ async fn open_pull_request_inner(
             number,
             url,
             files: done.len(),
+            draft: draft.forced(),
         }),
         Err(fail) => Ok(PullRequestFromDiffOutcome::Partial {
             branch,
