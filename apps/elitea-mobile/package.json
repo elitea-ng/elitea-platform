@@ -9,6 +9,7 @@
     "expo": "~58.0.6",
     "expo-app-intents": "~0.5.3",
     "expo-application": "~58.0.4",
+    "expo-asset": "~58.0.21",
     "expo-clipboard": "~58.0.3",
     "expo-constants": "~58.0.9",
     "expo-crypto": "~58.0.5",
@@ -41,6 +42,7 @@
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.0.6",
     "expo-widgets": "~58.0.14",
+    "mermaid": "12.4.1",
     "openapi-fetch": "0.17.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -53,6 +55,7 @@
     "react-native-screens": "~4.28.0",
     "react-native-svg": "15.15.5",
     "react-native-web": "~0.21.3",
+    "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.0",
     "zod": "^4.6.7"
   },
@@ -72,7 +75,7 @@
     "yaml": "^2.9.1"
   },
   "scripts": {
-    "postinstall": "patch-package",
+    "postinstall": "patch-package && node scripts/mermaid-asset.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -86,7 +89,8 @@
     "contract:check": "node scripts/check-generated-client.mjs",
     "check:generated-client": "node scripts/check-generated-client.mjs",
     "check:release-config": "node scripts/assert-release-config.mjs",
-    "check:link-files": "node scripts/check-link-files.mjs"
+    "check:link-files": "node scripts/check-link-files.mjs",
+    "check:mermaid-asset": "node scripts/mermaid-asset.mjs --check"
   },
   "private": true,
   "jest": {
@@ -97,7 +101,8 @@
     ],
     "moduleNameMapper": {
       "^@elitea/client-core/(.*)$": "<rootDir>/../../libs/ts/client-core/src/$1/index.ts",
-      "^(\\.\\./)+scripts/brand/load\\.mjs$": "<rootDir>/src/test/brandLoader.ts"
+      "^(\\.\\./)+scripts/brand/load\\.mjs$": "<rootDir>/src/test/brandLoader.ts",
+      "^.+/assets/generated/mermaid\\.min\\.txt$": "<rootDir>/src/test/mermaidAssetStub.ts"
     },
     "testPathIgnorePatterns": [
       "/node_modules/",

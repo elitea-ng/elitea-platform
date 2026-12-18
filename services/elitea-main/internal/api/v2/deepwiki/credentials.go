@@ -25,7 +25,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -62,67 +61,6 @@ type ConfigurationReader interface {
 // pushes is the one the project actually holds.
 type Unsecreter interface {
 	Unsecret(ctx context.Context, configurationProjectID int32, data map[string]any) (map[string]any, error)
-}
-
-// repositoryProvider names one supported code toolkit.
-//
-// configurationType is the platform's own `configuration.type`;
-// engineKey is the key the engine's repo_config normaliser looks for;
-// hostField is the field carrying the host, which is what the egress
-// allowlist is checked against.
-type repositoryProvider struct {
-	configurationType string
-	engineKey         string
-	hostField         string
-	defaultHost       string
-}
-
-// The four repository toolkits the descriptor admits
-// (`json_schema_extra.toolkit_types`: github, gitlab, bitbucket, ado_repos).
-//
-// Note the asymmetry, which is real and not a typo: the descriptor's toolkit
-// TYPE is `ado_repos`, the platform's configuration type is `ado`, and the
-// engine's payload key is `ado_configuration`. Three names for one thing,
-// none of them ours to change.
-var repositoryProviders = []repositoryProvider{
-	{
-		configurationType: "github",
-		engineKey:         "github_configuration",
-		hostField:         "base_url",
-		// The engine's own default when the field is absent
-		// (repo_providers/factory.py). Reproduced so the allowlist check sees
-		// the host the clone will actually reach rather than an empty string.
-		defaultHost: "https://api.github.com",
-	},
-	{
-		configurationType: "gitlab",
-		engineKey:         "gitlab_configuration",
-		hostField:         "url",
-		defaultHost:       "https://gitlab.com",
-	},
-	{
-		configurationType: "bitbucket",
-		engineKey:         "bitbucket_configuration",
-		hostField:         "url",
-		defaultHost:       "https://bitbucket.org",
-	},
-	{
-		configurationType: "ado",
-		engineKey:         "ado_configuration",
-		hostField:         "organization_url",
-		// No default: the engine reads `config.get('organization_url', '')`,
-		// so an absent one is an empty host and there is nothing to allow.
-		defaultHost: "",
-	},
-}
-
-func providerFor(configurationType string) (repositoryProvider, bool) {
-	for _, candidate := range repositoryProviders {
-		if strings.EqualFold(candidate.configurationType, configurationType) {
-			return candidate, true
-		}
-	}
-	return repositoryProvider{}, false
 }
 
 // CredentialResolver expands a code_toolkit id into the payload the engine
@@ -185,39 +123,16 @@ func (r *CredentialResolver) Resolve(
 	repository string,
 	branch string,
 ) (ResolvedToolkit, error) {
-	if r == nil {
-		return ResolvedToolkit{}, ErrCredentialsUnavailable
-	}
-	if projectID <= 0 || toolkitID <= 0 {
-		return ResolvedToolkit{}, fmt.Errorf(
-			"%w: project %d toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
-	}
-
-	configuration, err := r.configurations.Get(ctx, projectID, toolkitID)
+	configuration, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
 	if err != nil {
-		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
-			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
-			return ResolvedToolkit{}, fmt.Errorf(
-				"%w: configuration %d in project %d",
-				ErrToolkitNotResolvable, toolkitID, projectID)
-		}
-		return ResolvedToolkit{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
-	}
-
-	provider, ok := providerFor(configuration.Type)
-	if !ok {
-		// A configuration that exists but is, say, a Jira credential. The
-		// descriptor admits four toolkit types and this is not one of them.
-		return ResolvedToolkit{}, fmt.Errorf(
-			"%w: configuration %d is a %q configuration, not a repository toolkit",
-			ErrToolkitNotResolvable, toolkitID, configuration.Type)
+		return ResolvedToolkit{}, err
 	}
 
 	// The host, read from the UNEXPANDED data. A host is not a secret, and
 	// reading it here is what makes the check-before-decrypt order possible at
 	// all: expanding first to find the host would decrypt every field on the
 	// way to a host that may then be refused.
-	host, err := providerHost(configuration.Data, provider)
+	host, err := kind.Host(configuration.Data)
 	if err != nil {
 		return ResolvedToolkit{}, err
 	}
@@ -229,30 +144,57 @@ func (r *CredentialResolver) Resolve(
 	if err != nil {
 		return ResolvedToolkit{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
 	}
-	if expanded == nil {
-		expanded = map[string]any{}
-	}
-
-	payload := map[string]any{provider.engineKey: expanded}
-	// repository and branch sit at the TOOLKIT level, not inside the provider
-	// dict — repo_config.py reads them from the merged toolkit payload while
-	// the provider dict supplies only host and credentials. Putting them in the
-	// wrong half produces a clone of nothing, with no error.
-	if repository != "" {
-		payload["repository"] = repository
-	}
-	if branch != "" {
-		payload["active_branch"] = branch
-	}
-
-	return ResolvedToolkit{Payload: payload, Host: host}, nil
+	return ResolvedToolkit{Payload: material.RepositoryPayload(kind, expanded, repository, branch), Host: host}, nil
 }
 
-// providerHost reads the host the clone will reach, from the UNEXPANDED
-// row: a host is not a secret, and reading it before the vault is opened is
-// what makes the check-before-decrypt order possible. The parse, and the
-// refusal of a URL assembled from a secret, are material.HostFrom's.
-func providerHost(data map[string]any, provider repositoryProvider) (string, error) {
-	value, _ := data[provider.hostField].(string)
-	return material.HostFrom(value, provider.defaultHost, provider.hostField)
+// Describe is Resolve without the vault (#4015): the repository toolkit's
+// provider, with an EMPTY provider configuration, plus the repository and
+// branch. It is what an index read (search_wiki, read_wiki_page,
+// search_code) needs to name the wiki: those read the index a generation
+// already built, in the engine's own store, and never reach the repository,
+// so no credential is decrypted and no host is contacted (the same
+// empty-configuration shape wiki_query's retrieval has always sent, see the
+// host's RepoConfigFor). The row is still read, and must still be a
+// repository toolkit of this project.
+func (r *CredentialResolver) Describe(
+	ctx context.Context, projectID, toolkitID int32, repository, branch string,
+) (map[string]any, error) {
+	_, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
+	if err != nil {
+		return nil, err
+	}
+	return material.RepositoryPayload(kind, nil, repository, branch), nil
+}
+
+// repositoryRow reads the code toolkit's configuration row in the project
+// and its repository kind; a row that is absent or not a repository toolkit
+// is ErrToolkitNotResolvable.
+func (r *CredentialResolver) repositoryRow(
+	ctx context.Context, projectID, toolkitID int32,
+) (configurationapp.CurrentConfiguration, material.RepositoryKind, error) {
+	if r == nil {
+		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, ErrCredentialsUnavailable
+	}
+	if projectID <= 0 || toolkitID <= 0 {
+		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
+			"%w: project %d toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
+	}
+	configuration, err := r.configurations.Get(ctx, projectID, toolkitID)
+	if err != nil {
+		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
+			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
+			return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
+				"%w: configuration %d in project %d", ErrToolkitNotResolvable, toolkitID, projectID)
+		}
+		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
+	}
+	kind, ok := material.RepositoryKindFor(configuration.Type)
+	if !ok {
+		// A configuration that exists but is, say, a Jira credential. The
+		// descriptor admits four toolkit types and this is not one of them.
+		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
+			"%w: configuration %d is a %q configuration, not a repository toolkit",
+			ErrToolkitNotResolvable, toolkitID, configuration.Type)
+	}
+	return configuration, kind, nil
 }

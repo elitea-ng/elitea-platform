@@ -33,13 +33,17 @@
     "main": [
       "generate_wiki",
       "ask",
-      "deep_research"
+      "deep_research",
+      "read_source",
+      "generate_page"
     ],
     "query": [
       "ask",
       "deep_research",
       "search_wiki",
-      "read_wiki_page"
+      "read_wiki_page",
+      "search_symbols",
+      "read_source"
     ],
     "wiki_query": [
       "list_wikis",

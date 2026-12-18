@@ -42,7 +42,8 @@ export default function SettingsScreen() {
   const host = serverOrigin ? displayHost(serverOrigin) : null;
   const supportContact = useSupportContact();
   // Client contract 1.3: memory and usage.
-  const contract13 = speaksContract(useWorkspaceInfo()?.discovery, 1, 3);
+  const discovery = useWorkspaceInfo()?.discovery;
+  const contract13 = speaksContract(discovery, 1, 3);
   // Client contract 1.56: the workforce proposals of the project.
   const workforceAvailable = useWorkforceAvailable();
   // ADR-0058 E9.7: error reports go only with a native sign-in, under the token response's policy.
@@ -119,6 +120,8 @@ export default function SettingsScreen() {
         usage={contract13 && projectId !== null ? <UsageCard projectId={projectId} /> : null}
         onMemory={contract13 && projectId !== null ? () => router.push('/memory') : null}
         onWorkforce={workforceAvailable && projectId !== null ? () => router.push('/workforce-proposals') : null}
+        // #3994 L9: the wiki toolkits are listed by type (client contract 1.65).
+        onWikis={speaksContract(discovery, 1, 65) && projectId !== null ? () => router.push('/wikis') : null}
         // A developer token is no device session: only a native sign-in lists devices.
         onDevices={credentialKind !== null && credentialKind !== 'pat' ? () => router.push('/devices') : null}
         onAbout={() => router.push('/about')}

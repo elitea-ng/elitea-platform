@@ -9,15 +9,22 @@
  * issue 3990). "Inside" is where focus is; with nothing focused (a click on
  * the page's text focuses nothing), it is where the last click landed.
  * Opened anywhere else, Ask is about the whole wiki.
+ *
+ * SERVER HITS (issue 3994 L3/L4). With a toolkit, the palette also asks the
+ * wiki's section index and its symbol search (`remoteSearchSource`); a symbol
+ * opens its code (`openSymbol`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { ToolkitSettings, WikiManifest } from '@/entities/wiki';
 import type { WikiTree, WikiTreePage } from '@/features/wiki-browser';
-import { useSearchShortcut, type SearchPage, type WikiSearchTarget } from '@/features/wiki-search';
+import { useSearchShortcut, type SearchPage, type WikiSearchTarget, type WikiSymbolHit } from '@/features/wiki-search';
 import { t } from '@/shared/i18n';
 
 import type { ReaderJump } from '../lib/readerJump';
 import { READER_ATTRIBUTE } from '../lib/readerJump';
+import { openSymbol, remoteSearchSource } from '../lib/searchTargets';
+import type { PeekBridge } from './readerActions';
 
 /** What the workspace needs to know to search and to jump. */
 export interface SearchWorkspace {
@@ -28,6 +35,48 @@ export interface SearchWorkspace {
   readonly activePage: WikiTreePage | null;
   readonly slug: string | null;
   readonly openPage: (page: WikiTreePage, slug?: string | null) => void;
+  /** The wiki's toolkit and the open manifest, for the server searches; absent, the search is local only. */
+  readonly toolkitId?: string | undefined;
+  readonly settings?: ToolkitSettings | undefined;
+  readonly manifest?: WikiManifest | undefined;
+  /** Whether the open version is the newest: the server's index is that version's only. */
+  readonly latest?: boolean | undefined;
+}
+
+/** The workspace state the search reads (`useWikiWorkspace`'s, narrowed). */
+interface WorkspaceState {
+  readonly open: WikiManifest | undefined;
+  readonly selectedVersionId: string | undefined;
+  readonly versions: readonly { readonly wiki: WikiManifest }[];
+  readonly tree: WikiTree;
+  readonly activePage: WikiTreePage | null;
+  readonly slug: string | null;
+  readonly openPage: (page: WikiTreePage, slug?: string | null) => void;
+}
+
+/**
+ * The search's view of the workspace. `latest`: the open version is the
+ * newest, the only one the server's search index holds (issue 3994 L3/L4).
+ */
+export function searchWorkspaceOf(
+  projectId: string,
+  toolkitId: string | undefined,
+  settings: ToolkitSettings | undefined,
+  ws: WorkspaceState,
+): SearchWorkspace {
+  return {
+    projectId,
+    wikiId: ws.open?.wiki_id,
+    versionId: ws.selectedVersionId,
+    tree: ws.tree,
+    activePage: ws.activePage,
+    slug: ws.slug,
+    openPage: ws.openPage,
+    toolkitId,
+    settings,
+    manifest: ws.open,
+    latest: ws.open !== undefined && ws.versions[0]?.wiki === ws.open,
+  };
 }
 
 /** A question for the wiki chat: the text to prefill, and the page to attach when scoped. */
@@ -79,7 +128,11 @@ function searchPages(tree: WikiTree): SearchPage[] {
 }
 
 /** `onAsk` is undefined where the wiki has no chat: the palette then offers no Ask. */
-export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraft) => void) | undefined) {
+export function useWorkspaceSearch(
+  ws: SearchWorkspace,
+  onAsk: ((draft: ChatDraft) => void) | undefined,
+  peek?: PeekBridge,
+) {
   const [open, setOpen] = useState(false);
   const [scoped, setScoped] = useState(false);
   const [jump, setJump] = useState<Jump | null>(null);
@@ -95,6 +148,10 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraf
   const source = useMemo(
     () => ({ projectId: ws.projectId, wikiId: ws.wikiId ?? '', versionKey: ws.versionId ?? '', pages }),
     [ws.projectId, ws.wikiId, ws.versionId, pages],
+  );
+  const remote = useMemo(
+    () => remoteSearchSource(ws.projectId, ws.toolkitId, ws.settings, ws.manifest, { key: ws.versionId ?? '', latest: ws.latest === true }),
+    [ws.projectId, ws.toolkitId, ws.settings, ws.manifest, ws.versionId, ws.latest],
   );
   const scopePage = scoped ? ws.activePage : null;
   const { openPage } = ws;
@@ -123,6 +180,10 @@ export function useWorkspaceSearch(ws: SearchWorkspace, onAsk: ((draft: ChatDraf
         setOpen(false);
       },
       source,
+      remote,
+      onOpenSymbol: (hit: WikiSymbolHit) => {
+        openSymbol(hit, ws.manifest, peek?.current);
+      },
       // The title the tree shows (the README is "Overview").
       scopeTitle: scopePage === null ? null : (pages.find((page) => page.id === scopePage.id)?.title ?? scopePage.title),
       onOpenResult,

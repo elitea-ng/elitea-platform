@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/spi"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -117,12 +118,17 @@ type Invocation struct {
 	// credential would mint a callback grant for work that asks for none.
 	// Empty rewrites every tool, which is DeepWiki's shape.
 	Tools []string
+	// FamilyTools are tools rewritten for one toolkit family only, beside
+	// Tools: the same tool of another family forwards plainly.
+	FamilyTools map[string][]string
 }
 
 // Handler is Serve with the tool filter applied.
 func (in Invocation) Handler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if len(in.Tools) > 0 && !allowed(in.Tools, chi.URLParam(r, "tool_name")) {
+		tool := chi.URLParam(r, "tool_name")
+		if len(in.Tools) > 0 && !allowed(in.Tools, tool) &&
+			!allowed(in.FamilyTools[chi.URLParam(r, "toolkit_name")], tool) {
 			ObservedForward(in.Forward)(w, r, in.Path(r),
 				chi.URLParam(r, "project_id"), facade.UserID(r))
 			return
@@ -399,4 +405,11 @@ func Status(err error, own func(error) (int, string)) (int, string) {
 			"Model not available: the chosen llm_model is not in this project's model catalogue."
 	}
 	return own(err)
+}
+
+// RouteInvokePath is the provider's SPI invoke path for the facade route a
+// request matched, from its {toolkit_name} and {tool_name}: where both
+// facades forward an invoke.
+func RouteInvokePath(r *http.Request) string {
+	return spi.InvokePath(chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
 }

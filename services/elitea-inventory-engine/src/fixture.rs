@@ -28,6 +28,7 @@ use elitea_engine_core::pyjson::dumps;
 use elitea_engine_core::pyvalue::{py_repr, py_str, py_truthy};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::Path;
 
 /// The packaged graph: a checked-in copy of the conformance file.
@@ -1081,6 +1082,91 @@ fn export_graph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     result
 }
 
+/// The canned sources' files, `(source, path, content)`: the content of every
+/// entity the graph cites in a file, in the order the graph first cites it.
+/// The Go fixture (`fixtureFiles`) builds the same list.
+fn files(graph: &FixtureGraph) -> Vec<(String, String, String)> {
+    let mut files: Vec<(String, String, String)> = Vec::new();
+    for entity in &graph.entities {
+        let known = files.iter_mut().find(|(source, path, _)| {
+            *source == entity.source_toolkit && *path == entity.file_path
+        });
+        if let Some((_, _, content)) = known {
+            content.push_str(&entity.content);
+        } else {
+            files.push((
+                entity.source_toolkit.clone(),
+                entity.file_path.clone(),
+                entity.content.clone(),
+            ));
+        }
+    }
+    files
+}
+
+/// The engine's direct `read_file` (#4008) over the canned files: numbered,
+/// as `source:path lines 1-N of N`; a path no canned source holds is
+/// answered in band, as the engine answers a file it cannot read.
+fn read_file(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+    let path = first_str(params, &["path", "file_path"]).trim().to_owned();
+    if path.is_empty() {
+        let message = "Error: read_file needs a path";
+        return answer(
+            params,
+            &json!({"error": "read_file needs a path"}),
+            message.to_owned(),
+        );
+    }
+    let Some((source, _, content)) = files(graph).into_iter().find(|(_, file, _)| *file == path)
+    else {
+        let message = format!("Error: '{path}' is not a file of any source");
+        let document = json!({"error": message.clone()});
+        return answer(params, &document, message);
+    };
+    let lines: Vec<&str> = content.trim_end_matches('\n').split('\n').collect();
+    let mut text = format!("{source}:{path} lines 1-{0} of {0}\n", lines.len());
+    for (index, line) in lines.iter().enumerate() {
+        let _ = writeln!(text, "{:>6}\t{line}", index + 1);
+    }
+    answer(
+        params,
+        &json!({"source": source, "path": path, "content": content}),
+        text,
+    )
+}
+
+/// The engine's direct `search_code` (#4008) over the canned files: the lines
+/// containing the query, case-insensitively, as `source:path:line: text`.
+fn search_code(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+    let query = first_str(params, &["query"]).trim().to_lowercase();
+    if query.is_empty() {
+        let message = "search_code needs a non-empty query";
+        return answer(
+            params,
+            &json!({"error": message}),
+            format!("Error: {message}"),
+        );
+    }
+    let mut hits: Vec<String> = Vec::new();
+    for (source, path, content) in files(graph) {
+        for (index, line) in content.trim_end_matches('\n').split('\n').enumerate() {
+            if line.to_lowercase().contains(&query) {
+                hits.push(format!("{source}:{path}:{}: {}", index + 1, line.trim()));
+            }
+        }
+    }
+    let text = if hits.is_empty() {
+        format!("No matches for '{query}'.")
+    } else {
+        format!(
+            "{} match(es) for '{query}':\n{}",
+            hits.len(),
+            hits.join("\n")
+        )
+    };
+    answer(params, &json!({"matches": hits}), text)
+}
+
 /// One canned answer.
 pub type Handler = fn(&FixtureGraph, &Map<String, Value>) -> Value;
 
@@ -1115,6 +1201,8 @@ pub fn handler(tool: &str) -> Option<Handler> {
         "list_entity_types" => list_entity_types,
         "query_graph" => query_graph,
         "investigate" => investigate,
+        "read_file" => read_file,
+        "search_code" => search_code,
         "list_presets" => list_presets,
         "get_preset_info" => get_preset_info,
         "get_cache_stats" => get_cache_stats,
@@ -1133,6 +1221,31 @@ pub fn handler(tool: &str) -> Option<Handler> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4008: the fixture answers the two read tools from the canned files,
+    /// with the Go fixture's text.
+    #[test]
+    fn the_read_tools_read_and_search_the_canned_files() {
+        let graph = FixtureGraph::parse(PACKAGED_GRAPH).unwrap_or_else(|e| panic!("{e}"));
+        let call = |tool: &str, params: Value| {
+            let handler = handler(tool).unwrap_or_else(|| panic!("{tool}: no handler"));
+            handler(&graph, params.as_object().unwrap_or(&Map::new()))["result"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let read = call("read_file", json!({"path": "src/checkout/service.py"}));
+        assert!(
+            read.contains("code:src/checkout/service.py lines 1-4 of 4"),
+            "{read}"
+        );
+        assert!(read.contains("     3\tdef place_order(cart):"), "{read}");
+        let found = call("search_code", json!({"query": "ORDER("}));
+        assert!(
+            found.contains("code:src/checkout/service.py:4: return Order(cart)"),
+            "{found}"
+        );
+    }
 
     #[test]
     fn the_packaged_graph_parses_and_has_the_documented_shape() {

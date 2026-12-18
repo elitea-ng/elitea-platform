@@ -58,6 +58,11 @@ export interface ParticipantsSheetProps {
   /** The conversation's numeric id (the participant routes take it). */
   conversationId: string;
   participants: readonly Participant[];
+  /**
+   * #4010: participant id → why that toolkit cannot run (the newest answer left it out, or its
+   * credential is gone), shown under the toolkit's row.
+   */
+  toolkitIssues?: ReadonlyMap<number, string>;
   selfUserId: number | null;
   offline: boolean;
   /**
@@ -116,6 +121,18 @@ function AgentRowAvatar({ projectId, participant, name }: { projectId: number; p
   return <PackAvatar projectId={projectId} pack={pack} motion="still" name={name} imageUri={icon} mark={false} size={36} />;
 }
 
+/** Why an attached toolkit cannot run (#4010), under its row: the worker's reason or the missing credential. */
+function ToolkitIssue({ text, participantId }: { text: string; participantId: number }) {
+  return (
+    <View style={styles.issue} testID={`toolkit-issue-${participantId}`}>
+      <Icon name="warning" size={14} tone="warning" />
+      <Text variant="footnote" tone="warning" style={styles.flex}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 /** Agents and pipelines: the participants a lead can be. */
 export function canLead(participant: Participant): boolean {
   return participant.entity_name === 'application' || participant.entity_name === 'pipeline';
@@ -142,6 +159,7 @@ function SheetBody({
   projectId,
   conversationId,
   participants,
+  toolkitIssues,
   selfUserId,
   offline,
   canAddAgent = true,
@@ -271,9 +289,13 @@ function SheetBody({
               const remembers = agentId !== null && onAgentMemory ? () => onAgentMemory(agentId, name) : undefined;
               const delegatesId = onAgentDelegations ? participantAgentId(p) : null;
               const delegations = delegatesId !== null && onAgentDelegations ? () => onAgentDelegations(delegatesId, name) : undefined;
+              const issue = p.entity_name === 'toolkit' ? toolkitIssues?.get(p.id) : undefined;
               return (
                 <ListRow
                   key={p.id}
+                  footer={issue === undefined ? undefined : <ToolkitIssue text={issue} participantId={p.id} />}
+                  // The row is read as one element: its label carries the reason too.
+                  accessibilityLabel={issue === undefined ? undefined : `${name}, ${kind}, ${issue}`}
                   title={me ? `${name} (you)` : name}
                   subtitle={isLead ? `${kind} · ${TURN_TAKING_COPY.lead}` : kind}
                   leading={
@@ -466,6 +488,7 @@ function SheetBody({
 
 const styles = StyleSheet.create({
   sheet: { flex: 1, paddingHorizontal: 16, gap: 12 },
+  issue: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, paddingTop: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   trailing: { flexDirection: 'row', alignItems: 'center', gap: 4 },

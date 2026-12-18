@@ -70,11 +70,20 @@ function useElapsed(startedAt: number | null, running: boolean): string | null {
   return startedAt === null ? null : elapsedLabel(now - startedAt);
 }
 
+/** One page written again (issue 3994 L7) says so in the same card. */
+function pageHeadline(run: GenerationRun): string {
+  if (run.status === 'completed') return t('deepwiki.regenerate.done', 'Page regenerated');
+  if (run.status === 'error') return t('deepwiki.regenerate.failed', 'Page regeneration failed');
+  if (run.status === 'stopped') return t('deepwiki.regenerate.stopped', 'Page regeneration stopped');
+  return t('deepwiki.regenerate.running', 'Regenerating page');
+}
+
 function headline(run: GenerationRun, elapsed: string | null): string {
+  if (run.kind === 'page' && run.status !== 'running') return pageHeadline(run);
   if (run.status === 'completed') return t('deepwiki.generation.done', 'Wiki generated');
   if (run.status === 'error') return t('deepwiki.generation.failed', 'Generation failed');
   if (run.status === 'stopped') return t('deepwiki.generation.stopped', 'Generation stopped');
-  const parts = [t('deepwiki.generation.running', 'Generating')];
+  const parts = [run.kind === 'page' ? pageHeadline(run) : t('deepwiki.generation.running', 'Generating')];
   // Once the engine counts pages, its latest step IS the count, shown on its
   // own line below: the headline keeps to the state and the time.
   const step = run.counts === null ? run.message.trim() : '';
@@ -149,7 +158,8 @@ function Actions({ run }: { readonly run: GenerationRun }): React.JSX.Element {
   }
   return (
     <>
-      {run.status === 'error' ? (
+      {/* A page's Retry would start a whole generation: the page action retries a page. */}
+      {run.status === 'error' && run.kind === 'wiki' ? (
         <BaseBtn variant="secondary" size="small" onClick={run.request} disabled={!run.canStart} data-testid="wiki-generation-retry">
           {t('deepwiki.generation.retry', 'Retry')}
         </BaseBtn>

@@ -90,6 +90,13 @@ const workspaceSuffix = ":workspace"
 // presence.
 const conversationsSuffix = ":conversations"
 
+// providerTokensSuffix marks a channel of the provider token family (issue
+// #3975): project:<id>:provider_tokens →
+// elitea.events.project.<id>.provider_tokens, elitea-main's own account, like
+// presence. A provider invocation's answer as it is written, relayed by the
+// elitea-main replica that holds the invocation's token stream.
+const providerTokensSuffix = ":provider_tokens"
+
 // securitySignalsChannel is the security signal live feed (ADR-0058 E5.12):
 // security:signals → elitea.events.security.signals, elitea-main's own
 // account, like presence. One platform-wide subject, not a project family:
@@ -187,7 +194,7 @@ func subjectFor(channel string) string {
 		return PresenceSubjectRoot + ".security.signals"
 	}
 	if (strings.HasSuffix(channel, presenceSuffix) || strings.HasSuffix(channel, workspaceSuffix) ||
-		strings.HasSuffix(channel, conversationsSuffix)) &&
+		strings.HasSuffix(channel, conversationsSuffix) || strings.HasSuffix(channel, providerTokensSuffix)) &&
 		!strings.Contains(channel, "*") {
 		return PresenceSubjectRoot + "." + strings.ReplaceAll(channel, ":", ".")
 	}

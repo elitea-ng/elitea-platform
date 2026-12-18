@@ -2599,6 +2599,25 @@ VALUES (
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
 
+-- A THIRD wiki toolkit, for the reader-tools journey (DWIKI-026, issue 3994
+-- R5b). No objects are seeded for it: the journey writes two versions of
+-- acme--e2e-compare--main itself (a comparison needs two, and the read-only
+-- wiki above must keep exactly one), saves its settings through the form and
+-- puts them back, and deletes what it wrote.
+INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+VALUES (
+    9003,
+    'E2E Compare Wiki',
+    'wikis',
+    'Seeded by scripts/e2e-stack.sh for the DeepWiki reader-tools journey',
+    90200,
+    1,
+    '{"repository": "acme/e2e-compare", "branch": "main",
+      "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+    SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
+
 -- The DeepWiki permissions, on THIS project's roles. Migration 0106 grants
 -- them centrally and to every project that had role overrides at migration
 -- time; 90200 is created afterwards and copies project 1's overrides, which
@@ -2635,6 +2654,21 @@ VALUES
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, section = EXCLUDED.section, data = EXCLUDED.data, updated_at = NOW();
+
+-- The project's MODEL CATALOGUE row (`section = 'llm'`), for DWIKI-031
+-- (issue 3990): the wiki chat's model picker offers "Default (<the toolkit's
+-- model>)" and then this catalogue, and a choice goes out as `llm_model`,
+-- which elitea-main checks against the same catalogue before it answers with
+-- it. INV-012's row for project 90300 below is the same thing for Inventory.
+INSERT INTO p_90200.configuration
+    (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
+VALUES
+    (90200, 'e2e-deepwiki-model-llm', 'E2E-DEEPWIKI-MODEL', 'llm_model', 'llm',
+     '{"name":"E2E-DEEPWIKI-MODEL"}',
+     '{}', false, true, 'user', NOW(), NOW())
+ON CONFLICT (elitea_title) DO UPDATE
+    SET data = EXCLUDED.data, section = EXCLUDED.section, type = EXCLUDED.type,
+        label = EXCLUDED.label, shared = false, status_ok = true, updated_at = NOW();
 
 -- The project vault the resolver opens to read that row. COPIED from
 -- project-1 for the reason the personal-project clone above gives: the
@@ -2855,6 +2889,25 @@ VALUES (
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
 
+-- An Inventory toolkit in the DeepWiki project 90200, for DWIKI-024: an
+-- agent there attaches a wikis_query toolkit AND an inventory_search one over
+-- this toolkit, and calls an Inventory read tool through the provider bridge
+-- (#4008, #4015). The fixture runner answers read_file and search_code from
+-- its canned files whatever the sources, so it names none. 90300's chooser
+-- count (INV-001) is untouched: this row is another project's.
+INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+VALUES (
+    9120,
+    'E2E Inventory For Agents',
+    'inventory',
+    'Seeded by scripts/e2e-stack.sh for the DeepWiki agent journey (DWIKI-024)',
+    90200,
+    1,
+    '{"bucket": "inventory-graph", "llm_model": "gpt-4o-mini", "sources": []}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+    SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
+
 -- The Inventory permissions, on THIS project's roles. Migration 0108 grants
 -- them centrally and to every project that had role overrides at migration
 -- time; 90300 is created afterwards and copies project 1's overrides, which
@@ -2871,7 +2924,7 @@ JOIN (VALUES
     ('admin',  'models.applications.inventory.invoke'),
     ('editor', 'models.applications.inventory.invoke')
 ) AS grant_row(role_name, permission) ON grant_row.role_name = r.name
-WHERE r.project_id IN (1, 90300)
+WHERE r.project_id IN (1, 90200, 90300)
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The source toolkit both Inventory toolkits name in `sources`. THE FACADE

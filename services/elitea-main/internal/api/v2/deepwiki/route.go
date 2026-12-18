@@ -13,7 +13,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/routes"
-	"github.com/go-chi/chi/v5"
 )
 
 // Facade paths, matching api/openapi/v2.yaml.
@@ -99,6 +98,7 @@ func NewRoute(
 	if err != nil {
 		return nil, err
 	}
+	rewriter.noCallbacks = settings.noCallbacks
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -115,13 +115,10 @@ func NewRoute(
 		RewriteFor: rewriter.For,
 		Rewrite:    rewriter.Rewrite,
 		Forward:    proxy.Forward,
-		Path: func(r *http.Request) string {
-			return providerInvokePath(
-				chi.URLParam(r, "toolkit_name"), chi.URLParam(r, "tool_name"))
-		},
-		Minter: minter,
-		Status: invokeError,
-		Logger: logger,
+		Path:       material.RouteInvokePath,
+		Minter:     minter,
+		Status:     invokeError,
+		Logger:     logger,
 	}.Serve
 
 	// guard, the project accessor and the id rule all come from
@@ -157,8 +154,17 @@ func NewRoute(
 type Option func(*routeOptions)
 
 type routeOptions struct {
-	history *chathistory.History
-	hop     *providerproxy.Proxy
+	history     *chathistory.History
+	hop         *providerproxy.Proxy
+	noCallbacks bool
+}
+
+// WithoutModelCallbacks composes a facade whose index reads mint no
+// callback grant (#4015, ADR-0039 A1.6): the instance the provider bridge
+// serves a governed run on, where search_wiki and search_code rank by
+// keywords. Only the index reads reach that instance.
+func WithoutModelCallbacks() Option {
+	return func(o *routeOptions) { o.noCallbacks = true }
 }
 
 // WithHop is providerproxy.WithHop for this facade's options.

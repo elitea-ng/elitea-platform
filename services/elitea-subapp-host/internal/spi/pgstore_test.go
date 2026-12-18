@@ -473,3 +473,29 @@ func TestPostgresStoreSizesItsPoolFromTheSetting(t *testing.T) {
 		t.Fatalf("pool MaxConns = %d, want 3", got)
 	}
 }
+
+// LockKey holds a key for the fleet: a second store (another replica) waits
+// until the first unlocks.
+func TestPostgresStoreLockKeyHoldsAcrossStores(t *testing.T) {
+	first, _ := testStore(t, "lock-a")
+	unlock, err := first.LockKey(context.Background(), "deepwiki-manifest:7/w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := first.LockKey(ctx, "deepwiki-manifest:7/w"); err == nil {
+		t.Fatal("the key was taken while held")
+	}
+	other, err := first.LockKey(context.Background(), "deepwiki-manifest:7/other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other()
+	unlock()
+	again, err := first.LockKey(context.Background(), "deepwiki-manifest:7/w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again()
+}

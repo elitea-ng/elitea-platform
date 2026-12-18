@@ -108,6 +108,9 @@ pub struct CloneTarget {
     branch: String,
     auth_method: &'static str,
     authorization: Option<Secret>,
+    /// The commit to check out instead of the branch head (#3994): a full
+    /// hex object id, set by [`CloneTarget::at_commit`].
+    revision: Option<String>,
 }
 
 impl CloneTarget {
@@ -144,7 +147,33 @@ impl CloneTarget {
             branch,
             auth_method,
             authorization,
+            revision: None,
         })
+    }
+
+    /// The same target, checking out `commit` (detached) instead of the
+    /// branch head: what reads a file at a wiki's commit (#3994). Only that
+    /// commit is fetched, at depth 1; the branch is kept for the identity.
+    ///
+    /// # Errors
+    ///
+    /// A `ValueError` unless `commit` is a full SHA-1 or SHA-256 hex id.
+    pub fn at_commit(mut self, commit: &str) -> Result<Self, EngineError> {
+        let commit = commit.trim();
+        let full = matches!(commit.len(), 40 | 64) && commit.bytes().all(|b| b.is_ascii_hexdigit());
+        if !full {
+            return Err(value_error(format!(
+                "{commit:?} is not a full commit id; a file is read at the commit a wiki names in full"
+            )));
+        }
+        self.revision = Some(commit.to_ascii_lowercase());
+        Ok(self)
+    }
+
+    /// The commit [`CloneTarget::at_commit`] pinned, if any.
+    #[must_use]
+    pub fn revision(&self) -> Option<&str> {
+        self.revision.as_deref()
     }
 
     #[must_use]

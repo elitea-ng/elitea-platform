@@ -39,14 +39,15 @@ use elitea_content_source::{Acl, Caller, is_text, mime_of};
 use elitea_engine_core::errors::{EngineError, ErrorType};
 use elitea_engine_core::pystr;
 use elitea_inventory_core::ingest::files::Selection;
+// The reader is shared with DeepWiki's `read_source` (#3994 L1).
+use elitea_repo_ingest::read::{normalize, numbered, read_text, split_line_suffix, window};
 use elitea_untrusted_envelope::{
     EnvelopeHeader, Provenance, ProvenanceFields, document_id, write_envelope,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
-use std::io::Read as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -62,8 +63,6 @@ pub const SEARCH_ENVELOPE: &str = "inventory:search";
 
 /// The longest matching line a search shows, in characters.
 const MATCH_CHARS: usize = 200;
-/// How much of a file is looked at for a NUL byte (a binary file).
-const BINARY_PROBE: usize = 8 * 1024;
 
 /// What one question may read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,100 +196,6 @@ fn value_error(message: impl Into<String>) -> EngineError {
 
 fn not_found(message: impl Into<String>) -> EngineError {
     EngineError::new(ErrorType::FileNotFound, message.into())
-}
-
-/// A path as the checkout keys it, or `None` for one that cannot name a
-/// file of the tree (empty, `..`, `.`, `.git`, a NUL or a backslash).
-fn normalize(path: &str) -> Option<String> {
-    let mut trimmed = path.trim();
-    while let Some(rest) = trimmed.strip_prefix("./") {
-        trimmed = rest;
-    }
-    let trimmed = trimmed.trim_start_matches('/');
-    if trimmed.is_empty() || trimmed.contains(['\0', '\\']) {
-        return None;
-    }
-    let parts: Vec<&str> = trimmed.split('/').filter(|part| !part.is_empty()).collect();
-    if parts.is_empty()
-        || parts.iter().any(|part| matches!(*part, ".." | "."))
-        || parts.first() == Some(&".git")
-    {
-        return None;
-    }
-    Some(parts.join("/"))
-}
-
-/// `path:12` or `path:12-30` as `(path, 12, Some(30))`: the form a citation
-/// prints, which a model may pass back as the path.
-fn split_line_suffix(path: &str) -> Option<(&str, usize, Option<usize>)> {
-    let (head, tail) = path.rsplit_once(':')?;
-    let (start, end) = match tail.split_once('-') {
-        Some((start, end)) => (start.parse().ok()?, Some(end.parse().ok()?)),
-        None => (tail.parse().ok()?, None),
-    };
-    (!head.is_empty()).then_some((head, start, end))
-}
-
-/// `text` cut to at most `bytes`, at a character boundary.
-fn cut(text: &str, bytes: usize) -> &str {
-    if text.len() <= bytes {
-        return text;
-    }
-    let mut end = bytes;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
-/// A file's text (at most `max` bytes of it) and whether it was cut.
-fn read_text(root: &Path, key: &str, max: u64) -> Result<(String, bool), EngineError> {
-    let path = root.join(key);
-    let unreadable =
-        |error: &std::io::Error| not_found(format!("'{key}' cannot be read: {}", error.kind()));
-    // A regular file, never a link (the listing holds none; this is the
-    // second check, at the moment of reading).
-    let metadata = std::fs::symlink_metadata(&path).map_err(|e| unreadable(&e))?;
-    if !metadata.file_type().is_file() {
-        return Err(not_found(format!("'{key}' is not a regular file")));
-    }
-    let file = std::fs::File::open(&path).map_err(|e| unreadable(&e))?;
-    let mut bytes = Vec::new();
-    file.take(max)
-        .read_to_end(&mut bytes)
-        .map_err(|e| unreadable(&e))?;
-    if bytes[..bytes.len().min(BINARY_PROBE)].contains(&0) {
-        return Err(value_error(format!(
-            "'{key}' is a binary file; only text files can be read"
-        )));
-    }
-    Ok((
-        String::from_utf8_lossy(&bytes).into_owned(),
-        metadata.len() > max,
-    ))
-}
-
-/// The lines `first..=last` of `text`, numbered, within `max_bytes`: the
-/// numbered text and the last line shown.
-fn numbered(lines: &[&str], first: usize, last: usize, max_bytes: usize) -> (String, usize) {
-    let mut out = String::new();
-    let mut shown = first.saturating_sub(1);
-    for (index, line) in lines.iter().enumerate().take(last).skip(first - 1) {
-        let number = index + 1;
-        let entry = format!("{number:>6}\t{line}\n");
-        if out.len() + entry.len() > max_bytes {
-            if out.is_empty() {
-                // One line longer than the whole answer: its start.
-                out.push_str(cut(&entry, max_bytes));
-                out.push('\n');
-                shown = number;
-            }
-            break;
-        }
-        out.push_str(&entry);
-        shown = number;
-    }
-    (out, shown)
 }
 
 fn envelope(source: &str, record: Option<&str>, content: &str) -> String {
@@ -643,25 +548,10 @@ impl SourceFiles {
             .map_err(|_| EngineError::new(ErrorType::Runtime, "the read stopped unexpectedly"))??;
         let lines: Vec<&str> = text.lines().collect();
         let total = lines.len();
-        let first = line_start.unwrap_or(1).max(1);
         if total == 0 {
             return Ok(format!("{}:{key} is empty.", entry.name));
         }
-        if first > total {
-            return Err(value_error(if cut_file {
-                format!(
-                    "line_start {first} is beyond what can be read of '{key}': only its first {max} bytes ({total} lines) are read; the file has more lines"
-                )
-            } else {
-                format!("line_start {first} is past the end of '{key}' ({total} lines)")
-            }));
-        }
-        let last = line_end.unwrap_or(total).min(total);
-        if last < first {
-            return Err(value_error(format!(
-                "line_end {last} is before line_start {first}"
-            )));
-        }
+        let (first, last) = window(&key, total, line_start, line_end, cut_file, max)?;
         let (body, shown) = numbered(&lines, first, last, self.limits.max_bytes);
         if let Ok(mut touched) = self.touched.lock() {
             touched.push(Touched {
@@ -925,52 +815,6 @@ fn scan(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn paths_are_kept_inside_the_tree() {
-        assert_eq!(normalize("./src//app.py").as_deref(), Some("src/app.py"));
-        assert_eq!(normalize("/src/app.py").as_deref(), Some("src/app.py"));
-        for refused in [
-            "",
-            "  ",
-            "../etc/passwd",
-            "src/../../x",
-            "src/./x",
-            ".git/config",
-            "a\\b",
-            "a\0b",
-        ] {
-            assert_eq!(normalize(refused), None, "{refused:?}");
-        }
-    }
-
-    #[test]
-    fn a_cited_line_suffix_is_read_as_lines() {
-        assert_eq!(
-            split_line_suffix("src/app.py:12-30"),
-            Some(("src/app.py", 12, Some(30)))
-        );
-        assert_eq!(
-            split_line_suffix("src/app.py:7"),
-            Some(("src/app.py", 7, None))
-        );
-        assert_eq!(split_line_suffix("src/app.py"), None);
-        assert_eq!(split_line_suffix("c:x"), None);
-    }
-
-    #[test]
-    fn numbering_stops_within_the_byte_limit() {
-        let lines = ["alpha", "beta", "gamma"];
-        let (text, shown) = numbered(&lines, 1, 3, 1024);
-        assert_eq!(text, "     1\talpha\n     2\tbeta\n     3\tgamma\n");
-        assert_eq!(shown, 3);
-        let (text, shown) = numbered(&lines, 2, 3, 15);
-        assert_eq!((text.as_str(), shown), ("     2\tbeta\n", 2));
-        let long = "x".repeat(100);
-        let (text, shown) = numbered(&[long.as_str()], 1, 1, 20);
-        assert_eq!(shown, 1);
-        assert!(text.len() <= 21, "{text}");
-    }
 
     #[test]
     fn file_text_is_enveloped_and_cannot_close_its_envelope() {

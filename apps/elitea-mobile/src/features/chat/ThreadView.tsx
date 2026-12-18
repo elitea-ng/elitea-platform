@@ -65,6 +65,7 @@ import { queryKeys } from '@/api/queries/keys';
 import { addAgentParticipant, participantErrorText } from '@/api/queries/participants';
 import type { PickResult } from '@/features/chat/Composer';
 import { ParticipantsSheet } from '@/features/chat/ParticipantsSheet';
+import { useToolkitIssues } from '@/api/queries/toolkitIssues';
 import type { Suggestion, SuggestionState } from '@/features/chat/SuggestionStrip';
 import { TargetChip } from '@/features/chat/TargetChip';
 import { addressWithChosen, canAddressAgents } from '@/features/chat/peoplePick';
@@ -120,7 +121,7 @@ import { CloudExecutorNotice } from '@/features/localWork/CloudExecutorNotice';
 import { lastAnswerRanOnDesktop } from '@/features/localWork/model';
 import { useLocalWork } from '@/features/localWork/useLocalWork';
 import { useGuardrailNotices, type TurnGuardrailNotices } from '@/features/chat/useGuardrailNotices';
-import { useSelfUserId } from '@/state/selfIdentity';
+import { usePersonalProjectId, useSelfUserId } from '@/state/selfIdentity';
 import { useSession } from '@/state/session';
 import { useOutboxItems } from '@/sync/appOutbox';
 import { isOfflineCopy } from '@/sync/offlineReads';
@@ -144,6 +145,18 @@ type Row =
  * (iPad, issue #15), with its own bar on top of the column (the navigation bar is the list's).
  */
 export type ThreadChrome = 'stack' | 'pane';
+
+/** A stable empty list while the conversation is not read yet. */
+const NO_PARTICIPANTS: never[] = [];
+
+/** The left-out list of the newest settled answer (#4010), found from the end without copying. */
+function newestSkippedOf(messages: readonly ChatMessage[]): unknown {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (m.role === 'assistant' && !m.isStreaming) return m.skippedCapabilities;
+  }
+  return undefined;
+}
 
 /** One conversation: its latest messages, newest at the bottom, and the composer. */
 export function ThreadView({
@@ -738,6 +751,10 @@ export function ThreadView({
     }
   };
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const personalProjectId = usePersonalProjectId();
+  // #4010: why an attached toolkit cannot run, read while the participants sheet is open.
+  const newestSkipped = newestSkippedOf(messages);
+  const toolkitIssues = useToolkitIssues(projectId, detail?.participants ?? NO_PARTICIPANTS, newestSkipped, personalProjectId, peopleOpen && online && !isOfflineCopy(detail));
   // Export (1.3, allow_share_out): the whole transcript to the share sheet.
   const canExport = contract13 && policy.allow_share_out && online && !isOfflineCopy(detail) && conversationNumericId !== null && projectId !== null;
   const [exporting, setExporting] = useState(false);
@@ -922,6 +939,7 @@ export function ThreadView({
           projectId={projectId}
           conversationId={conversationNumericId}
           participants={detail?.participants ?? []}
+          toolkitIssues={toolkitIssues}
           selfUserId={me}
           offline={!online}
           canAddAgent={agentsCanJoin(detail)}
@@ -1014,6 +1032,7 @@ export function ThreadView({
                           }
                           onOpenTool={setOpenStep}
                           projectId={projectId}
+                          online={online && !isOfflineCopy(detail)}
                           showNotices={message.failure !== undefined && (message.runId === undefined || message.runId !== live?.execution?.executionId)}
                           onActions={() => setActionsFor({ message, dislike: false })}
                           avatar={message.role === 'assistant' ? avatarFor(message.authorParticipantId, message.author) : undefined}

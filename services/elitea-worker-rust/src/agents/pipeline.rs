@@ -1326,12 +1326,24 @@ impl PipelineNativeAgentAssembler {
         materialization.record_left_out_toolkits(&left_out);
         // FU-353 D4(a)/D6(a): nested agents and nested saved pipelines receive
         // a plain pinned `ArtifactToolAuthority` (no Office/Web/Browser hosts).
+        // It carries the provider bridge (#4015) when this claim has one, so
+        // a nested agent's or saved pipeline's DeepWiki or Inventory toolkit
+        // runs as this claim's actor in its project, like the root's.
+        let nested_provider_host =
+            self.model_facade
+                .as_ref()
+                .zip(context.as_ref())
+                .and_then(|(facade, context)| {
+                    super::provider_bridge::provider_tool_host(facade, context)
+                });
         let nested_artifacts = self.platform.as_ref().map(|platform| {
-            ArtifactToolAuthority::new(Arc::new(ClaimPlatformWriter::new(
-                Arc::clone(platform),
-                Arc::clone(runtime_context),
-            )))
-            .with_pinned_bucket()
+            super::provider_bridge::nested_artifact_authority(
+                Arc::new(ClaimPlatformWriter::new(
+                    Arc::clone(platform),
+                    Arc::clone(runtime_context),
+                )),
+                nested_provider_host,
+            )
         });
         let caller_attachments_enabled = profile.shell().internal_tools().attachments_enabled();
         let nested_agent_memory = self.platform.as_ref().map(|platform| {

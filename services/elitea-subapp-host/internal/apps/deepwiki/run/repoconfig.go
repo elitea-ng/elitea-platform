@@ -280,6 +280,17 @@ func DestinationHost(config RepoConfig) string {
 	return defaultHosts[provider]
 }
 
+// IndexReadTools read only the index a generation built, in the project, and
+// never reach a git host: the egress allowlist, which decides CLONE
+// destinations, has nothing to decide for them. Checking them anyway refused
+// every index read the facade sends credential-free (#4015): its described
+// code toolkit names a provider with no base URL, so the destination fell
+// back to the bare repository path, whose owner segment ("acme" of
+// "acme/notes") is read as a host and is on no allowlist (#3994 R5b).
+var IndexReadTools = map[string]bool{
+	SearchWikiTool: true, ReadWikiPageTool: true, SearchCodeTool: true, SearchSymbolsTool: true,
+}
+
 // CheckEgress refuses a clone destination that is not on the allowlist. A
 // request that names no repository at all is not a clone and passes; one
 // that names one is checked, and an unresolvable host is refused too. The

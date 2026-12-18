@@ -29,6 +29,7 @@ deploy/data/production/
 /services/elitea-main/elitea-auth-material
 /services/elitea-main/elitea-auth-validate
 /services/elitea-main/elitea-main
+/services/elitea-main/cmd/elitea-main/elitea-main
 /services/elitea-main/elitea-migrate
 /services/elitea-main/elitea-runtime-material
 /services/elitea-main/index-v2-preflight

@@ -192,6 +192,8 @@ fn composed_with(
             index,
             errors: Vec::new(),
             failed_pages,
+            plan: None,
+            questions: std::collections::HashMap::new(),
             message: "Wiki generated: 5 pages across 2 sections".into(),
             execution_time: 1.0,
         },

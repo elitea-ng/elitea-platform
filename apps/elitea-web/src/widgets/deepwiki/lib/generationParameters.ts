@@ -12,6 +12,32 @@
  * why only one of them is ever put in the body.
  */
 import { getArtifactSource, type RepositoryIdentity, type ToolkitSettings } from '@/entities/wiki';
+import { readCommonSettings } from '@/features/wiki-settings';
+
+/**
+ * The run arguments a generation sends itself (the popover's choice), never
+ * from the settings. The provider merges a tool argument over a configured
+ * one only when it is truthy, so a saved `exclude_tests: true` left in the
+ * configuration would overrule a run that turned it off.
+ */
+const RUN_ARGUMENTS = ['planner_type', 'planner_mode', 'exclude_tests'] as const;
+
+function withoutRunArguments(parameters: Record<string, unknown>): Record<string, unknown> {
+  for (const key of RUN_ARGUMENTS) delete parameters[key];
+  return parameters;
+}
+
+/**
+ * The popover's starting choice (issue 3994 L8): the planner and "skip tests"
+ * the settings form saved, else Clustering with tests skipped.
+ */
+export function generationDefaults(settings: ToolkitSettings | undefined): {
+  readonly planner: 'cluster' | 'deepagents';
+  readonly excludeTests: boolean;
+} {
+  const saved = readCommonSettings(settings ?? {});
+  return { planner: saved.planner === '' ? 'cluster' : saved.planner, excludeTests: saved.skipTests ?? true };
+}
 
 function codeToolkitOf(settings: ToolkitSettings): number | null {
   const raw = settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit'];
@@ -31,12 +57,12 @@ function codeToolkitOf(settings: ToolkitSettings): number | null {
 export function generationParameters(settings: ToolkitSettings): Record<string, unknown> | null {
   if (getArtifactSource(settings) === null) {
     const codeToolkit = codeToolkitOf(settings);
-    return codeToolkit === null ? null : { ...settings, code_toolkit: codeToolkit };
+    return codeToolkit === null ? null : withoutRunArguments({ ...settings, code_toolkit: codeToolkit });
   }
   const parameters: Record<string, unknown> = { ...settings };
   delete parameters['code_toolkit'];
   delete parameters['toolkit_configuration_code_toolkit'];
-  return parameters;
+  return withoutRunArguments(parameters);
 }
 
 /**

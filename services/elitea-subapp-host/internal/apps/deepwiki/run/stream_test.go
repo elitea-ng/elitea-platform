@@ -354,3 +354,79 @@ func quote(t *testing.T, value string) string {
 	}
 	return string(encoded)
 }
+
+// #3975: an answer the engine streams reaches a token stream's tap as it is
+// written — the golden fragments in order, then the usage the engine sent
+// after them — while the poll keeps every fragment.
+func TestTheEnginesAnswerAndUsageReachATokenTapInOrder(t *testing.T) {
+	golden := loadTokenGolden(t)
+	lines := make([]string, 0, len(golden.GoldenSequence.EngineLines)+1)
+	for _, line := range golden.GoldenSequence.EngineLines {
+		encoded, err := json.Marshal(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, result := line["result"]; result {
+			lines = append(lines, `{"usage": {"tokens_in": 40, "tokens_out": 11, "duration_ms": 900}}`)
+		}
+		lines = append(lines, string(encoded))
+	}
+	runner := engineRunner(newFakeSidecar(t, lines, 0), &fakeArtifactClient{})
+
+	manager := spi.NewManager(nil, time.Hour, nil)
+	manager.Start(context.Background())
+	defer manager.Stop()
+	tap := spi.NewTokenTap(spi.TokenTapCapacity)
+	ctx := context.Background()
+	invocation, err := manager.SubmitWith(ctx, "Wikis", "ask", spi.Submission{Tap: tap}, func(ctx context.Context, tc *spi.Context) (map[string]any, error) {
+		return runner.Invoke(ctx, spi.Invoke{
+			Family: spi.Family{Name: "main"}, Toolkit: "Wikis", Tool: "ask",
+			Request: askRequest("Where do the wiki pages live?"),
+		}, tc)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-tap.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tap never ended")
+	}
+	var text strings.Builder
+	var usage *spi.TokenUsage
+	for len(tap.Events()) > 0 {
+		event := <-tap.Events()
+		if event.Usage != nil {
+			usage = event.Usage
+			continue
+		}
+		if usage != nil {
+			t.Fatal("a fragment after the usage")
+		}
+		text.WriteString(event.Text)
+	}
+	if text.String() != golden.GoldenSequence.StreamingText {
+		t.Fatalf("the tap carried %q, want %q", text.String(), golden.GoldenSequence.StreamingText)
+	}
+	if usage == nil || *usage != (spi.TokenUsage{TokensIn: 40, TokensOut: 11, DurationMS: 900}) {
+		t.Fatalf("usage %+v", usage)
+	}
+	if tap.Status() != "Completed" {
+		t.Fatalf("status %q", tap.Status())
+	}
+	body, err := manager.Poll(ctx, "Wikis", "ask", invocation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var messages []string
+	if raw, ok := body["custom_events"].([]map[string]any); ok {
+		for _, event := range raw {
+			data, _ := event["data"].(map[string]any)
+			messages = append(messages, str(data["message"]))
+		}
+	}
+	fragments, _ := answerFragmentsOf(t, messages)
+	if strings.Join(fragments, "") != golden.GoldenSequence.StreamingText {
+		t.Fatalf("the poll lost fragments to the stream: %q", fragments)
+	}
+}

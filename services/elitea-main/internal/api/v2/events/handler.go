@@ -112,6 +112,13 @@ const StreamPermission = "models.project_context.view"
 //     a decision value) plus conversation_id and root_response_id;
 //     agent_fanout_wake_admitted carries conversation_id, root_response_id,
 //     execution_id, generation. Their audience is the conversation's readers.
+//   - provider token frames (issue #3975): events.ProviderTokensChannel →
+//     elitea.events.project.<id>.provider_tokens, MAIN, published by
+//     elitea-main alone (providerhost/tokenstream). AUDIENCE-SCOPED to the
+//     ONE user who invoked the provider tool: a frame carries a fragment of
+//     that invocation's answer (provider_token) or its end with the token
+//     counts (provider_token_end). The answer is the invoking user's own; no
+//     other project viewer receives it, and the frame names no one else.
 var streamFamilies = []struct {
 	channel    func(projectID string) string
 	eventTypes []string
@@ -128,7 +135,16 @@ var streamFamilies = []struct {
 	{events.PresenceChannel, []string{canvaspresence.EventType}, false, false, ""},
 	{events.WorkspaceChannel, []string{WorkspaceHandoffEventType}, true, false, ""},
 	{events.ConversationsChannel, []string{ConversationActivityEventType, InterruptResolvedEventType, FanoutWakeAdmittedEventType}, true, true, ConversationListPermission},
+	{events.ProviderTokensChannel, []string{ProviderTokenEventType, ProviderTokenEndEventType}, true, false, ""},
 }
+
+// ProviderTokenEventType and ProviderTokenEndEventType are the provider token
+// family's frames (tokenstream.EventToken, tokenstream.EventEnd), named here
+// so the relay table does not depend on the provider host packages.
+const (
+	ProviderTokenEventType    = "provider_token"
+	ProviderTokenEndEventType = "provider_token_end"
+)
 
 // InterruptResolvedEventType and FanoutWakeAdmittedEventType are the
 // per-interrupt HITL ledger's live frames (repos.ExecutionInterruptSignals).

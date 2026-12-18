@@ -139,6 +139,17 @@ export async function clearWiki(request: APIRequestContext, wikiId: string): Pro
 }
 
 /**
+ * Opens the settings panel's "Advanced JSON" section (issue 3994 L8), where
+ * the raw editor now sits under the form. Idempotent: an open section stays
+ * open.
+ */
+export async function openAdvancedJson(page: Page): Promise<void> {
+  const summary = page.getByTestId('wiki-settings-advanced').getByRole('button', { name: 'Advanced JSON' });
+  if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
+  await expect(page.getByTestId('wiki-settings-panel').locator('.cm-content')).toBeVisible();
+}
+
+/**
  * Types into a CodeMirror editor. `insertText` is one transaction carrying
  * the exact text, so bracket auto-closing never interleaves with it.
  */

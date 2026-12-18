@@ -185,20 +185,48 @@ func ArgumentsFor(tool string, params Params) map[string]any {
 			arguments["enable_subagents"] = get(params, "enable_subagents", true)
 		}
 		return arguments
-	case SearchWikiTool, ReadWikiPageTool:
-		// The wiki section tools (issue #3991) name the wiki as ask does.
+	case SearchWikiTool, ReadWikiPageTool, SearchCodeTool, SearchSymbolsTool:
+		// The wiki section tools (issue #3991), the code search (issue #4015)
+		// and the symbol search (issue #3994 L4) name the wiki as ask does.
 		arguments := merge(common, map[string]any{
 			"repo_config":              ExtractRepoConfig(params).Map(),
 			"repo_identifier_override": params["repo_identifier_override"],
 		})
-		if tool == SearchWikiTool {
+		switch tool {
+		case SearchWikiTool, SearchCodeTool:
 			arguments["query"] = get(params, "query", "")
 			arguments["k"] = get(params, "k", 8)
-		} else {
+		case SearchSymbolsTool:
+			arguments["query"] = get(params, "query", "")
+			arguments["k"] = get(params, "k", 10)
+		default:
 			arguments["page_key"] = get(params, "page_key", "")
 			arguments["section"] = params["section"]
 		}
 		return arguments
+	case ReadSourceTool:
+		// One file at the wiki's commit (#3994 L1): named as ask names the
+		// wiki, so the engine can fall back to the commit its index records.
+		return merge(common, map[string]any{
+			"repo_config":              ExtractRepoConfig(params).Map(),
+			"repo_identifier_override": params["repo_identifier_override"],
+			"path":                     get(params, "path", ""),
+			"start_line":               params["start_line"],
+			"end_line":                 params["end_line"],
+			"context_lines":            get(params, "context_lines", 0),
+			"commit_hash":              params["commit_hash"],
+		})
+	case GeneratePageTool:
+		// One page written again (#3994 L7); GeneratePage adds what it reads
+		// from the version before the engine runs.
+		return merge(common, map[string]any{
+			"query":           get(params, "query", "Regenerate one wiki page"),
+			"repo_config":     ExtractRepoConfig(params).Map(),
+			"active_branch":   get(params, "active_branch", "main"),
+			"exclude_tests":   params["exclude_tests"],
+			"page_key":        get(params, "page_key", ""),
+			"wiki_version_id": get(params, "wiki_version_id", ""),
+		})
 	case "list_wikis":
 		// The wiki_query family, from the legacy `_handle_wiki_query_tool`
 		// merge: each handler read its keywords off the merged `params`

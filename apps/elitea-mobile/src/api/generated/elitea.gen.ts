@@ -5,7 +5,7 @@
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
  * client contract:    1.134
- * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
+ * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -82,6 +82,48 @@ export interface paths {
          * @description Immutable for a year. A `Range` request answers 206, as a <video> element asks. Client contract 1.46: a native client downloads the pack media `persona.avatar_pack` names through this route. It is root-mounted with no credential, so the X-Client-Version gate never judges it (like getBrandingPackJSON) and it never answers 426.
          */
         get: operations["getAgentMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/objects/{projectID}/{bucket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucket: string;
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        /** List objects in a bucket */
+        get: operations["listObjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/objects/{projectID}/{bucket}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucket: string;
+                /** @description May itself contain `/` characters. */
+                key: string;
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        /** Download an object, with optional byte-range support */
+        get: operations["downloadObject"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2220,6 +2262,40 @@ export interface paths {
          *     id.
          */
         post: operations["handOffChatExecutionSteering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/elitea_core/tool/prompt_lib/{project_id}/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+                tool_id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Retrieve a single toolkit instance
+         * @description NOTE(1c): internal/api/v2/toolkits/handler.go:586-595 (Get) calling
+         *     pgRepo.GetToolkit. Registered at internal/api/router.go:648/673.
+         *
+         *     This route has always been mounted; it was simply absent from this
+         *     spec, which is why `apps/elitea-web`'s features/toolkits/api/toolkits.ts
+         *     calls it handwritten via `eliteaFetch` instead of a generated hook.
+         *     404 means the toolkit is not in this project: no row, an id that is
+         *     not a number, or a project id that cannot name a project. Any other
+         *     read failure answers 500, so a client that leaves the editor on a 404
+         *     (the web toolkit editor, issue 3390) does not leave for a toolkit
+         *     that exists.
+         */
+        get: operations["getToolkit"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4826,6 +4902,19 @@ export interface components {
             offset: number;
             rows: components["schemas"]["EditorTestRun"][];
         };
+        /** @description The artifact API's error envelope. Distinct from the legacy ErrorResponse ({"error": "message"} — a plain string) used by every other operation in this spec; this is a deliberately richer, typed shape scoped to the new artifact operations only. */
+        Error: {
+            error: {
+                /** @enum {string} */
+                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch";
+                /** @description Closed set — one optional key. Not an open map: `details` is populated at exactly one site in the service (internal/api/v2/artifacts/grants.go:339), so it is typed here rather than carrying an x-elitea-passthrough marker. Widen this schema, do not re-open it, if a future handler adds a second diagnostic key. */
+                details?: {
+                    /** @description The only diagnostic key any artifact handler emits. Set solely by rejectCommit (internal/api/v2/artifacts/grants.go:333-343), when a commitTransferGrant verification failure (TooLarge / MediaTypeMismatch / DigestMismatch / QuotaExceeded — its five call sites at grants.go:438, 450, 462, 468, 504) is followed by a FAILED cleanup delete of the just-uploaded object; the value is that delete's error string. Every other error response goes through writeError (internal/api/v2/artifacts/handler.go:100-104), which emits code+message only and no details member at all. */
+                    cleanup_error?: string;
+                };
+                message: string;
+            };
+        };
         /** @description NOTE(W2): wire truth from pkg/apierr/apierr.go:47-59 (apierr.Write encodes `{"error": message}`) and the handlers' inline `map[string]any{"error": ...}` writes. No operation documented in this spec emits the compatibility `ok` field via THIS schema; the five social/handler.go 500 sites (:268, 301, 321, 341, 419) use the named `SocialActionErrorResponse` schema instead (see there), and five more UNDOCUMENTED sites remain on toolkits/handler.go (:286, 312, 324, 350, 362). */
         ErrorResponse: {
             /** @description Human-readable error message */
@@ -4937,6 +5026,12 @@ export interface components {
             error_description: string;
             msg?: string;
             param?: string;
+        };
+        ListObjectsResponse: {
+            common_prefixes: string[];
+            /** @description Omitted when the listing is exhausted (S9). */
+            next_cursor?: string;
+            objects: components["schemas"]["ObjectSummary"][];
         };
         LlmSettings: {
             max_tokens?: number;
@@ -5594,6 +5689,15 @@ export interface components {
             tombstones?: components["schemas"]["SyncTombstone"][];
             /** Format: int64 */
             total: number;
+        };
+        ObjectSummary: {
+            etag: string;
+            key: string;
+            media_type: string;
+            /** Format: date-time */
+            modified_at: string;
+            /** Format: int64 */
+            size_bytes: number;
         };
         /** @description NOTE(W2): `{"ok": true}` acknowledgements — SetDefaultVersion (internal/api/v2/applications/handler.go:981), BatchReplaceVersion (:994), UpdateAttachmentStorage (internal/api/v2/eliteacore/handler.go:1783), UpdateIcon (:1860), BatchUpdateEntitySettings (internal/api/v2/conversations/handler.go:675), and social/handler.go's UpdateAuthor (:133, 166), Like (:271, plus the no-op shortcuts at :253, 258), Unlike (:304, plus :288, 293), Pin (:324, plus :315), and Unpin (:344, plus :335). */
         OkResponse: {
@@ -6936,6 +7040,143 @@ export interface operations {
                 };
             };
             404: components["responses"]["404"];
+        };
+    };
+    listObjects: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                delimiter?: string;
+                limit?: number;
+                prefix?: string;
+            };
+            header?: never;
+            path: {
+                bucket: string;
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Object listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "common_prefixes": [
+                     *         "acme--notes-service--main/"
+                     *       ],
+                     *       "objects": [
+                     *         {
+                     *           "key": "acme--notes-service--main/wiki_manifest_20260101T000000Z-0000000a.json",
+                     *           "size_bytes": 2048,
+                     *           "media_type": "application/json",
+                     *           "etag": "5f3a1c7e9b2d4a6c8e0f2a4b6c8d0e2f",
+                     *           "modified_at": "2026-01-01T00:00:00Z"
+                     *         },
+                     *         {
+                     *           "key": "acme--notes-service--main/wiki_pages/overview/getting-started.md",
+                     *           "size_bytes": 1536,
+                     *           "media_type": "text/markdown; charset=utf-8",
+                     *           "etag": "00b2c3d4e5f60718293a4b5c6d7e8f9",
+                     *           "modified_at": "2026-01-01T00:00:00Z"
+                     *         },
+                     *         {
+                     *           "key": "acme--notes-service--main/wiki_pages/overview/architecture-data-flow.md",
+                     *           "size_bytes": 2240,
+                     *           "media_type": "text/markdown; charset=utf-8",
+                     *           "etag": "01b2c3d4e5f60718293a4b5c6d7e8f9",
+                     *           "modified_at": "2026-01-01T00:00:00Z"
+                     *         },
+                     *         {
+                     *           "key": "acme--notes-service--main/wiki_pages/components/note-storage.md",
+                     *           "size_bytes": 2240,
+                     *           "media_type": "text/markdown; charset=utf-8",
+                     *           "etag": "02b2c3d4e5f60718293a4b5c6d7e8f9",
+                     *           "modified_at": "2026-01-01T00:00:00Z"
+                     *         },
+                     *         {
+                     *           "key": "acme--notes-service--main/wiki_pages/components/search-ranking.md",
+                     *           "size_bytes": 1792,
+                     *           "media_type": "text/markdown; charset=utf-8",
+                     *           "etag": "03b2c3d4e5f60718293a4b5c6d7e8f9",
+                     *           "modified_at": "2026-01-01T00:00:00Z"
+                     *         },
+                     *         {
+                     *           "key": "acme--notes-service--main/wiki_pages/components/bearer-tokens.md",
+                     *           "size_bytes": 1408,
+                     *           "media_type": "text/markdown; charset=utf-8",
+                     *           "etag": "04b2c3d4e5f60718293a4b5c6d7e8f9",
+                     *           "modified_at": "2026-01-01T00:00:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ListObjectsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadObject: {
+        parameters: {
+            query?: never;
+            header?: {
+                Range?: string;
+            };
+            path: {
+                bucket: string;
+                /** @description May itself contain `/` characters. */
+                key: string;
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full object */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Partial content (Range honoured) */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listNativeDevices: {
@@ -10647,6 +10888,34 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    getToolkit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+                tool_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Toolkit instance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolkitInstance"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            500: components["responses"]["500"];
         };
     };
     listToolkitAvailableTools: {

@@ -160,6 +160,19 @@ fn branch_missing(target: &CloneTarget) -> EngineError {
     ))
 }
 
+/// A pinned commit the remote does not serve (#3994): gone after a force
+/// push, or a server that refuses a fetch by object id.
+fn revision_missing(target: &CloneTarget, commit: &str) -> EngineError {
+    EngineError::new(
+        ErrorType::FileNotFound,
+        format!(
+            "Commit {} is not available from repository {}: the branch may have been rewritten since",
+            py_repr(commit),
+            py_repr(target.repo_identifier())
+        ),
+    )
+}
+
 /// Map a gitoxide failure onto the messages `_clone_repository` raised,
 /// in its order: authentication, then a missing repository, then the
 /// generic failure with the cause.
@@ -524,7 +537,15 @@ pub fn clone_repository(
     std::fs::create_dir_all(scratch)
         .map_err(|e| runtime_error(format!("Cannot create {}: {e}", scratch.display())))?;
 
-    let head = ls_remote(admitted, scratch)?.ok_or_else(|| branch_missing(target))?;
+    // A pinned commit (#3994) is fetched by its id: there is no branch head
+    // to resolve first, and the branch may have moved on since.
+    let head = match target.revision() {
+        Some(commit) => RemoteHead {
+            reference: String::new(),
+            commit: commit.to_owned(),
+        },
+        None => ls_remote(admitted, scratch)?.ok_or_else(|| branch_missing(target))?,
+    };
     if Instant::now() >= deadline {
         return Err(timeout_error(
             target.repo_identifier(),
@@ -607,7 +628,7 @@ fn fetch_and_checkout(
         format!("gitoxide.objects.allocLimit={alloc_limit}"),
         format!("pack.threads={PACK_THREADS}"),
     ]);
-    let mut prepare = gix::clone::PrepareFetch::new(
+    let prepare = gix::clone::PrepareFetch::new(
         target.url(),
         destination,
         gix::create::Kind::WithWorktree,
@@ -615,23 +636,31 @@ fn fetch_and_checkout(
         open,
     )
     .map_err(|e| classify_failure(target, &e))?
-    .with_shallow(gix::remote::fetch::Shallow::DepthAtRemote(NonZeroU32::MIN))
-    .with_ref_name(Some(target.branch()))
-    .map_err(|_| branch_missing(target))?
-    .configure_remote(|remote| {
-        // Since gix 0.90 a custom `configure_remote` turns the single-branch
-        // shortcut off and the clone falls back to the `refs/heads/*`
-        // wildcard, which would fetch every branch tip. Drop that default:
-        // the refspec for `with_ref_name` is added by the clone itself.
-        let mut remote = remote;
-        remote.replace_refspecs(std::iter::empty::<&str>(), gix::remote::Direction::Fetch)?;
-        Ok(remote.with_fetch_tags(gix::remote::fetch::Tags::None))
-    })
-    .configure_connection(move |connection| {
-        connection.set_credentials(no_credentials);
-        connection.set_transport_options(Box::new(options.clone()));
-        Ok(())
-    });
+    .with_shallow(gix::remote::fetch::Shallow::DepthAtRemote(NonZeroU32::MIN));
+    let prepare = match target.revision() {
+        // Only the commit, checked out detached (#3994).
+        Some(commit) => prepare
+            .with_revision(Some(commit))
+            .map_err(|_| revision_missing(target, commit))?,
+        None => prepare
+            .with_ref_name(Some(target.branch()))
+            .map_err(|_| branch_missing(target))?,
+    };
+    let mut prepare = prepare
+        .configure_remote(|remote| {
+            // Since gix 0.90 a custom `configure_remote` turns the single-branch
+            // shortcut off and the clone falls back to the `refs/heads/*`
+            // wildcard, which would fetch every branch tip. Drop that default:
+            // the refspec for `with_ref_name` is added by the clone itself.
+            let mut remote = remote;
+            remote.replace_refspecs(std::iter::empty::<&str>(), gix::remote::Direction::Fetch)?;
+            Ok(remote.with_fetch_tags(gix::remote::fetch::Tags::None))
+        })
+        .configure_connection(move |connection| {
+            connection.set_credentials(no_credentials);
+            connection.set_transport_options(Box::new(options.clone()));
+            Ok(())
+        });
 
     let git_dir = destination.join(".git");
     let received = Arc::new(AtomicU64::new(0));

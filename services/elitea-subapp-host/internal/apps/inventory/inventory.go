@@ -1,7 +1,7 @@
 // Package inventory is the Inventory sub-application as the host sees it:
 // its descriptor, its toolkit admission table, and whichever runner a
-// deployment wires. The descriptor is the legacy-v2 document — a copy of
-// conformance/provider/fixtures/inventory/descriptor/legacy-v2/
+// deployment wires. The descriptor is the legacy-v3 document — a copy of
+// conformance/provider/fixtures/inventory/descriptor/legacy-v3/
 // provider_descriptor.json, pinned byte for byte by a test — with the service
 // location the host is configured with written into it.
 //
@@ -44,6 +44,19 @@
 // investigate, `offset` and `sort` on search_graph and the three list tools,
 // `max_nodes` on get_entities_by_ids. The tool arguments are a passthrough,
 // so none of it touches the platform API contract.
+//
+// REVISION legacy-v3 (#4008) adds three tools to the `inventory_search`
+// family, after `investigate`, and changes nothing else:
+//
+//	read_file           a source file's lines, numbered
+//	search_code         lines containing a text in the sources' files
+//	get_entity_content  the lines an entity is cited at (the `inventory`
+//	                    family's tool, which agents do not get)
+//
+// They were tools inside Ask (#3974) only. The engine reads the Inventory
+// toolkit's own sources on demand with each source's credential, which the
+// platform's facade resolves per invocation (`expanded_sources`) and never
+// stores; declaring them lets an agent or a chat call them directly.
 //
 // The ENGINE reaches this host as a sidecar (services/elitea-inventory-engine) over a
 // Unix socket; internal/apps/inventory/run is the runner in front of it. A host
@@ -131,7 +144,7 @@ var Toolkits = spi.Toolkits{
 			Aliases: []string{"inventory_search"},
 			Tools: []string{
 				"search_knowledge_graph", "get_entity_details", "get_related_entities", "query_graph",
-				"list_entity_types", "investigate",
+				"list_entity_types", "investigate", "read_file", "search_code", "get_entity_content",
 			},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "inventory_search",

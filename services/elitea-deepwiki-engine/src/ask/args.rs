@@ -88,11 +88,38 @@ const SEARCH_WIKI: &[Param] = &[
     required("query", STR),
     optional("k", INT, ParamDefault::Int(8)),
 ];
+/// `search_code`, the `wikis_query` toolkit's direct code search (issue
+/// #4015). Not an agent tool: the agents have `search_codebase`.
+const SEARCH_CODE: &[Param] = &[
+    required("query", STR),
+    optional(
+        "k",
+        INT,
+        ParamDefault::Int(super::tools::SEARCH_CODE_DEFAULT_K),
+    ),
+];
 /// `read_wiki_page` (issue #3991).
 const READ_WIKI_PAGE: &[Param] = &[
     required("page_key", STR),
     optional("section", Kind::OptStr, ParamDefault::Null),
 ];
+
+/// `search_symbols` called directly (issue #3994 L4): no type or path
+/// filter, and the toolkit's own default `k` (the agents' is 20).
+const SEARCH_SYMBOLS_DIRECT: &[Param] = &[
+    required("query", STR),
+    optional("k", INT, ParamDefault::Int(10)),
+];
+
+/// The parameters of a tool called directly (the `wikis_query` toolkit);
+/// the agents' ([`params`]) for every tool but `search_symbols`.
+#[must_use]
+pub fn direct_params(tool: &str) -> Option<&'static [Param]> {
+    if tool == "search_symbols" {
+        return Some(SEARCH_SYMBOLS_DIRECT);
+    }
+    params(tool)
+}
 
 /// The parameters of each tool, in schema order.
 #[must_use]
@@ -185,6 +212,7 @@ pub fn params(tool: &str) -> Option<&'static [Param]> {
         "search_graph" => SEARCH_GRAPH,
         "search_wiki" => SEARCH_WIKI,
         "read_wiki_page" => READ_WIKI_PAGE,
+        "search_code" => SEARCH_CODE,
         "ls" => LS,
         "read_file" => READ_FILE,
         "write_file" => WRITE_FILE,
@@ -461,6 +489,39 @@ mod tests {
         assert_eq!(args.map(|a| a.bool("include_neighbors")), Ok(false));
         let args = check("search_symbols", json!({"query": "a", "k": 1e30}));
         assert_eq!(args.map(|a| a.int("k")), Ok(i64::MAX));
+    }
+
+    /// #4015: the direct `search_code` takes a query and a `k` (default
+    /// 8), as `search_wiki` does.
+    #[test]
+    fn search_code_takes_a_query_and_k() {
+        let args = check("search_code", json!({"query": "login"}));
+        assert_eq!(args.map(|a| a.int("k")), Ok(8));
+        let args = check("search_code", json!({"query": "login", "k": "3"}));
+        assert_eq!(args.map(|a| a.int("k")), Ok(3));
+        assert_eq!(
+            check("search_code", json!({"k": 2}))
+                .err()
+                .unwrap_or_default(),
+            vec![("query".to_owned(), "Field required".to_owned())]
+        );
+        assert_eq!(super::super::tools::search_code_k(0), 1);
+        assert_eq!(super::super::tools::search_code_k(500), 20);
+        assert_eq!(super::super::tools::search_code_k(5), 5);
+    }
+
+    #[test]
+    fn the_direct_symbol_search_defaults_k_to_ten_and_ignores_filters() {
+        let direct = |raw| match raw {
+            Value::Object(map) => {
+                validate(direct_params("search_symbols").unwrap_or_default(), &map)
+            }
+            _ => Err(Vec::new()),
+        };
+        let args = direct(json!({"query": "a", "symbol_type": "class"}));
+        assert_eq!(args.map(|a| a.int("k")), Ok(10));
+        let args = check("search_symbols", json!({"query": "a"}));
+        assert_eq!(args.map(|a| a.int("k")), Ok(20));
     }
 
     #[test]

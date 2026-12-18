@@ -880,6 +880,12 @@ type RouterConfig struct {
 	// server's tool through (issue 1231); the router binds it to the MCP
 	// server it builds (mountMCPServerRoutes). Nil when not composed.
 	PlatformMCPTools *desktopopsapi.PlatformToolBridge
+	// GovernedProviderToolkits receives the toolkit row and type catalogue
+	// reads the provider bridge makes for a governed run (#4015, ADR-0039
+	// A1.6), behind the run token's AudienceProviderTools. It is handed to
+	// the bridge alone and never mounted here. Nil composes none, and the
+	// bridge then refuses governed calls.
+	GovernedProviderToolkits *GovernedProviderToolkits
 	// CurrentApplicationTask serves the legacy application_task path (issue
 	// 254 P2): GET polls the run bound to a response message, DELETE stops
 	// it through the SAME use case CurrentAgentCancel runs.
@@ -2572,6 +2578,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		slog.Error("connector catalogue: compose the gate", "err", err)
 	}
 	toolkitHandler := newToolkitHandler(cfg, prebuiltMCPStore, cleanupJournal, connectorGate)
+	// The governed provider bridge's two toolkit reads (#4015): bound, not
+	// mounted. The scope names the run token's provider-tools audience and
+	// the path's project, so the token reads only its own project here.
+	cfg.GovernedProviderToolkits.bind(governedProviderToolkitRoutes(
+		withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceProviderTools, artifactRouteProject)),
+		projectPermission, toolkitHandler))
 	// The platform MCP vault and eliteacore handler are constructed here rather
 	// than inside /api/v2 because both REST and the root-mounted internal MCP
 	// server consume them. One instance keeps project-context validation and
