@@ -120,6 +120,11 @@ type RemoteToolkitDependencies struct {
 	// 501 for platform calls: without it a retry on another replica could
 	// run a write twice.
 	Replays PlatformReplayStore
+	// Provider runs a provider toolkit's tool (DeepWiki, Inventory) in
+	// process through the provider bridge (#4015, *ProviderToolBridge, bound
+	// by the composition root). Nil, or unbound, sends those calls to the
+	// cloud worker as before, which cannot run them.
+	Provider ProviderToolCaller
 }
 
 // RemoteToolkitUseCase is the toolkit.call_tool.v1 producer — the SAME
@@ -184,7 +189,7 @@ func newRemoteToolkitHandler(deps RemoteToolkitDependencies) *remoteToolkitHandl
 	handler := &remoteToolkitHandler{
 		useCase: deps.Runs, worker: deps.Worker, authorizer: deps.Authorizer, turns: deps.Turns,
 		confirmations: deps.Confirmations, audit: recorder, limiter: limiter, now: time.Now,
-		platform: deps.Platform, replays: deps.Replays,
+		platform: deps.Platform, replays: deps.Replays, provider: deps.Provider,
 		replayWait: platformReplayWait, replayPoll: platformReplayPoll, replayPollMax: platformReplayPollMax,
 	}
 	return handler
@@ -205,6 +210,7 @@ type remoteToolkitHandler struct {
 	now           func() time.Time
 	platform      PlatformToolCaller
 	replays       PlatformReplayStore
+	provider      ProviderToolCaller
 	replayWait    time.Duration
 	replayPoll    time.Duration
 	replayPollMax time.Duration
@@ -277,7 +283,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 			"Remote toolkit calls need a native app token or a personal access token.")
 		return
 	}
-	if (!platform && h.useCase == nil) || (platform && h.platform == nil) ||
+	if (!platform && h.useCase == nil && h.provider == nil) || (platform && h.platform == nil) ||
 		h.authorizer == nil || h.turns == nil || h.confirmations == nil {
 		desktopwire.WriteError(writer, http.StatusNotImplemented, "remote_toolkit_unavailable",
 			"This deployment runs no cloud worker that can execute toolkit tools.")
@@ -476,6 +482,15 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	}
 	if platform {
 		h.runPlatformTool(writer, request, call, runRequest.IdempotencyKey, arguments, func() { h.limiter.Fail(limitKey) })
+		return
+	}
+	if h.provider != nil && h.provider.IsProviderToolkitType(grant.ToolkitType) {
+		h.runProviderTool(writer, request, call, runRequest.RequestID, arguments, func() { h.limiter.Fail(limitKey) })
+		return
+	}
+	if h.useCase == nil {
+		desktopwire.WriteError(writer, http.StatusNotImplemented, "remote_toolkit_unavailable",
+			"This deployment runs no cloud worker that can execute toolkit tools.")
 		return
 	}
 	outcome, err := h.useCase.RunTool(request.Context(), runRequest)

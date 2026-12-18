@@ -887,10 +887,17 @@ impl OrdinaryNativeAgentAssembler {
             Arc::clone(runtime_context),
         ));
         let mut artifact_authority = ArtifactToolAuthority::new(Arc::clone(&platform_writer));
+        // The provider bridge (#3992) of this claim: its actor, claim token
+        // and project, whoever's toolkit calls it.
+        let provider_host =
+            super::provider_bridge::provider_tool_host(&self.model_facade, &context);
         // FU-353 D4(a): nested agents and nested saved pipelines get a plain
-        // pinned artifact authority (no Office/Web/Browser hosts).
-        let nested_artifact_authority =
-            ArtifactToolAuthority::new(Arc::clone(&platform_writer)).with_pinned_bucket();
+        // pinned artifact authority (no Office/Web/Browser hosts), with the
+        // provider bridge (#4015).
+        let nested_artifact_authority = super::provider_bridge::nested_artifact_authority(
+            Arc::clone(&platform_writer),
+            provider_host.clone(),
+        );
         // The Office host (ADR-0032) rides on the artifact authority, built
         // only when the snapshot has an Office toolkit: it mints a credential
         // and binds nothing until a tool calls the model.
@@ -970,8 +977,7 @@ impl OrdinaryNativeAgentAssembler {
         // The provider bridge (#3992): a DeepWiki or Inventory toolkit runs
         // through elitea-main as this claim's actor, in its project.
         if super::provider_bridge::snapshot_carries_provider_family(tool_snapshot)
-            && let Some(host) =
-                super::provider_bridge::provider_tool_host(&self.model_facade, &context)
+            && let Some(host) = provider_host
         {
             artifact_authority = artifact_authority.with_provider_tools(host);
         }

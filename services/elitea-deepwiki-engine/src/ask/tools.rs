@@ -42,6 +42,18 @@ use std::collections::HashSet;
 /// `DEEPWIKI_MAX_DOC_RESULTS`' default (see [`super::Limits`]).
 pub const MAX_DOC_RESULTS: usize = 3;
 
+/// The `wikis_query` toolkit's direct `search_code` (issue #4015): its
+/// name, its default `k` and its largest `k`.
+pub const SEARCH_CODE_TOOL: &str = "search_code";
+pub const SEARCH_CODE_DEFAULT_K: i64 = 8;
+pub const MAX_SEARCH_CODE_K: i64 = 20;
+
+/// `search_code`'s `k`, clamped to 1..=[`MAX_SEARCH_CODE_K`].
+#[must_use]
+pub fn search_code_k(k: i64) -> usize {
+    clamp(k, 1, MAX_SEARCH_CODE_K)
+}
+
 /// The ask tool set, in the order the model is offered it. The two wiki
 /// tools (issue #3991) come first: a question about the wiki is answered
 /// from it.
@@ -431,8 +443,18 @@ impl<S: IndexStore> Codebase<'_, S> {
     }
 
     async fn search_codebase(&self, args: &Args) -> Result<String, EngineError> {
-        let query = args.str("query");
-        let k = clamp(args.int("k"), 1, 100);
+        self.search_code(args.str("query"), clamp(args.int("k"), 1, 100))
+            .await
+    }
+
+    /// `search_codebase`'s search (documents, then the keyword index), for
+    /// `k` results; also the `wikis_query` toolkit's direct `search_code`
+    /// (issue #4015), which clamps `k` to 1..=[`MAX_SEARCH_CODE_K`] first.
+    ///
+    /// # Errors
+    ///
+    /// A storage failure, or the stop line.
+    pub async fn search_code(&self, query: &str, k: usize) -> Result<String, EngineError> {
         let k_doc = k.min(self.doc_results);
         let mut all = if k_doc == 0 {
             Vec::new()

@@ -119,6 +119,31 @@ async fn file_call(
     }
 }
 
+/// A direct `read_file`, `search_code` or `get_entity_content` call of the
+/// `inventory_search` family (#4008): the same reader, arguments and limits
+/// as Ask's tool, over the sources this one call expanded. `None` for
+/// another tool.
+///
+/// # Errors
+///
+/// Inside the `Some`: what Ask's tool answers as an error (a missing,
+/// hidden, out-of-scope or binary file, an unreadable source, a stop).
+#[must_use]
+pub async fn direct_file_call(
+    files: Option<&SourceFiles>,
+    view: &GraphView,
+    tool: &str,
+    arguments: &Map<String, Value>,
+) -> Option<Result<String, EngineError>> {
+    let tool = match tool {
+        "read_file" => FileTool::Read,
+        "search_code" => FileTool::Search,
+        "get_entity_content" => FileTool::EntityContent,
+        _ => return None,
+    };
+    Some(file_call(files, view, tool, arguments).await)
+}
+
 /// A tool's whole-number argument: absent (or null, or empty) is `None`; a
 /// whole number of 1 or more, sent as a number (`12` or `12.0`) or a string,
 /// is the value. Anything else is an error the model reads, rather than a

@@ -515,6 +515,36 @@
           "async_invocation_supported": true
         },
         {
+          "name": "search_code",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What code to look for"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of results to return (1 to 20)",
+              "default": 8
+            }
+          },
+          "description": "Search the referenced wiki's indexed source code (the repository the wiki was generated from) by keywords and meaning. Returns the best matching symbols and documents with their file, lines and code. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
           "name": "read_source",
           "args_schema": {
             "path": {

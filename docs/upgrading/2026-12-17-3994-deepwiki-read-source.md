@@ -16,6 +16,9 @@ is not used, so the lines match the wiki after the branch has moved.
   the same lines as JSON, which the web reader's code peek reads.
 - **Toolkits:** the descriptor (`legacy-v1`) declares `read_source` on `Wikis`
   and on `wikis_query`. For agents, it is a read-only tool of `wikis_query`.
+  It keeps the repository credential expansion (it is not one of the
+  credential-free index reads of #4069), so a governed run (enterprise
+  credential profile, ADR-0039 A1.6) is refused it, and `generate_page`.
 - **Reader:** a code citation chip opens a side panel instead of a new tab. The
   panel shows the cited range highlighted, the 20 lines around it on request,
   **Open on code host** and **Copy**. A modified click (`Ctrl` or `⌘`) still

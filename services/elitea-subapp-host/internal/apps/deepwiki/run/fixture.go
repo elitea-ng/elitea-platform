@@ -190,6 +190,7 @@ func FixtureTools(step time.Duration) map[string]Tool {
 		ResolveWikiTool:  paced(ResolveWikiTool, fixtureResolveWiki),
 		SearchWikiTool:   paced(SearchWikiTool, fixtureSearchWiki),
 		ReadWikiPageTool: paced(ReadWikiPageTool, fixtureReadWikiPage),
+		SearchCodeTool:   paced(SearchCodeTool, fixtureSearchCode),
 		ReadSourceTool:   paced(ReadSourceTool, fixtureReadSource),
 		GeneratePageTool: paced(GeneratePageTool, fixtureGeneratePage),
 	}
@@ -237,6 +238,18 @@ func fixtureSearchWiki(arguments map[string]any) map[string]any {
 		"success":     true,
 		"object_type": "message",
 		"data":        "Found 1 wiki sections for: " + str(arguments["query"]) + "\n\n1. " + marker + " \u2014 Getting started (score 1.0000)\n   Fixture section.",
+	}
+}
+
+// fixtureSearchCode is one hit in the fixture's one file, in the text the
+// engine's search_codebase answers; the engine's fixture runner answers the
+// same (issue #4015).
+func fixtureSearchCode(arguments map[string]any) map[string]any {
+	return map[string]any{
+		"success":     true,
+		"object_type": "message",
+		"data": "## Search Results for: " + str(arguments["query"]) + "\n\nFound 1 relevant items:\n\n" +
+			"### [1] README.md (unified_db_fts)\n**Symbol:** `README` (document)\n**Lines:** 1-3\n\n```\n# Fixture\n```\n",
 	}
 }
 

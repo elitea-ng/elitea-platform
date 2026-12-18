@@ -76,10 +76,17 @@ const (
 	// AudienceOrchestrator is the run project's orchestrator capability
 	// discovery/admission routes reached over InternalToolService.
 	AudienceOrchestrator = "elitea-orchestrator"
+	// AudienceProviderTools is the provider bridge's governed index reads
+	// (#4015, ADR-0039 A1.6): accepted ONLY by the internal handler the
+	// bridge (InternalToolService.ListProviderTools/InvokeProviderTool)
+	// serves its in-process calls on, for the run's own project, and only
+	// for the governed allowlist of read tools. No public route group names
+	// it, so every one refuses it.
+	AudienceProviderTools = "elitea-provider-tools"
 )
 
 // baseAudiences is what Issue always signs; AudienceOrchestrator is added only when Binding.Orchestrator is true.
-var baseAudiences = []string{AudienceModelGateway, AudienceArtifacts}
+var baseAudiences = []string{AudienceModelGateway, AudienceArtifacts, AudienceProviderTools}
 
 // MaxLifetime is the signed ceiling. The lease is the real expiry; this only
 // bounds a token whose claim row outlived its run. It equals the runtime's

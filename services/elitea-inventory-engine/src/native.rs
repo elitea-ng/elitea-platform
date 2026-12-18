@@ -309,6 +309,10 @@ impl NativeRunner {
                 self.investigate(key, params, &caller_of(arguments), context)
                     .await
             }
+            _ if tools::reads_source_files(family, tool) => {
+                self.read_source_files(tool, key, params, &caller_of(arguments), context)
+                    .await
+            }
             "remove_source_entities" => self.remove_source(key, params).await,
             "smart_normalize_types" => self.smart_normalize(key, params, context).await,
             "import_graph" => self.import_graph(key, params, context).await,
@@ -860,13 +864,58 @@ impl NativeRunner {
         )))
     }
 
-    /// The sources an `investigate` call carries (`expanded_sources`,
-    /// #3974), read on demand: each is cloned the first time it is read,
-    /// through the path a run clones with, into a scratch directory removed
-    /// when the returned value drops. `None` when the call carries no source.
-    /// Only `investigate` reads the field: elitea-main writes it for that
-    /// tool alone (dropping any caller's copy), so on any other tool it could
-    /// only be a caller's, and no other tool reads files.
+    /// `read_file` / `search_code` / `get_entity_content` of the
+    /// `inventory_search` family (#4008): one read over the sources this call
+    /// carries, with Ask's reader, arguments, scope, ACL and limits, its text
+    /// in the untrusted envelope. The checkout lives for this call only and
+    /// is removed when it returns: nothing is stored. A read the reader
+    /// refuses (a missing or hidden file, a source that cannot be fetched, no
+    /// source at all) is answered in band, as Ask's tool answers it, so an
+    /// agent reads the reason. A `get_entity_content` call that carries no
+    /// source answers the entity's location, as the graph-only tool does.
+    async fn read_source_files(
+        &self,
+        tool: &str,
+        key: GraphKey,
+        params: &Map<String, Value>,
+        caller: &elitea_content_source::Caller,
+        context: &Context,
+    ) -> Result<Value, EngineError> {
+        let stored = self
+            .views
+            .view(key)
+            .await
+            .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?
+            .unwrap_or_default();
+        // Only what the caller may see (ADR-0028 D3), as in investigate.
+        let view = stored.for_caller(caller).map_or(stored, Arc::new);
+        let stop = context.stop_signal();
+        let files = self.source_files(key, params, caller, &view, &stop);
+        if files.is_none() && tool == "get_entity_content" {
+            return self.read(tool, "inventory", key, params, caller).await;
+        }
+        let answered = crate::investigate::direct_file_call(files.as_ref(), &view, tool, params)
+            .await
+            .ok_or_else(|| invalid(format!("Unknown tool: {tool}")))?;
+        // Dropped here, before the answer is returned: the clone is removed.
+        drop(files);
+        let text = match answered {
+            Ok(text) => text,
+            Err(error) if error == EngineError::cancelled() => return Err(error),
+            Err(error) => format!("Error: {}", error.message),
+        };
+        Ok(crate::retrieval::answer(text))
+    }
+
+    /// The sources an `investigate`, `read_file`, `search_code` or (search
+    /// family) `get_entity_content` call carries (`expanded_sources`, #3974,
+    /// #4008), read on demand: each is
+    /// cloned the first time it is read, through the path a run clones with,
+    /// into a scratch directory removed when the returned value drops. `None`
+    /// when the call carries no source. Only those tools read the field:
+    /// elitea-main writes it for them alone (dropping any caller's copy), so
+    /// on any other tool it could only be a caller's, and no other tool reads
+    /// files.
     fn source_files(
         &self,
         key: GraphKey,
@@ -1726,13 +1775,16 @@ mod tests {
     }
 
     /// The tools `run` answers itself, before the read dispatch.
-    const RUN_TOOLS: [&str; 8] = [
+    const RUN_TOOLS: [&str; 11] = [
         "import_graph",
         "export_graph",
         "run_ingestion",
         "get_sources_status",
         "get_ingestion_status",
         "investigate",
+        "read_file",
+        "search_code",
+        "get_entity_content",
         "remove_source_entities",
         "smart_normalize_types",
     ];

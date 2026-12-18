@@ -1,8 +1,8 @@
 """The Inventory legacy-v2 descriptor is generated, so the generator is the gate.
 
-The host serves a byte copy of legacy-v2 (services/elitea-subapp-host/
-internal/apps/inventory/descriptor.json). Without this check, the generator
-is a helper someone remembers to run, and the two copies can drift.
+legacy-v2 is the base legacy-v3 is derived from (#4008); the host serves
+legacy-v3 (test_inventory_descriptor_v3_revision.py). Without this check, the
+generator is a helper someone remembers to run, and the fixture can drift.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _tools(revision: str) -> dict[str, list[dict]]:
     }
 
 
-def test_the_generator_agrees_with_both_committed_copies() -> None:
+def test_the_generator_agrees_with_the_committed_fixture() -> None:
     result = subprocess.run(
         [sys.executable, str(TOOL), "--check"], capture_output=True, text=True
     )

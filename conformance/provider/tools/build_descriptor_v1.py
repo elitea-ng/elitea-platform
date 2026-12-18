@@ -27,6 +27,11 @@ TWO TOOLS, ON THE QUERY TOOLKIT (issue #3991). `wikis_query` gains
 the section index a generation publishes, without a model, and name every
 section by the marker an answer cites it with (`<wiki_page: page_key#slug>`).
 
+ONE MORE, IN THE SAME REVISION (issue #4015). `search_code`, after them:
+the search of the wiki's indexed code that deep research's
+`search_codebase` runs, without a model, so an agent with the toolkit can
+look up code the wiki describes.
+
 TWO TOOLS FOR #3994. `read_source` (L1) reads one file of the wiki's
 repository at the wiki's commit, on demand: on `Wikis` (the reader's code
 peek) and on `wikis_query` (agents), read-only on both. `generate_page`
@@ -207,6 +212,27 @@ ADDED_TOOLS = [
                         "String",
                         False,
                         "Optional section slug, to read only that section",
+                    ),
+                ),
+            ]
+        ),
+    ),
+    _single_message(
+        "search_code",
+        "Search the referenced wiki's indexed source code (the repository the "
+        "wiki was generated from) by keywords and meaning. Returns the best "
+        "matching symbols and documents with their file, lines and code. The "
+        "referenced Wikis toolkit must have a wiki already generated.",
+        _od(
+            [
+                ("query", _arg("String", True, "What code to look for")),
+                (
+                    "k",
+                    _arg(
+                        "Integer",
+                        False,
+                        "Maximum number of results to return (1 to 20)",
+                        8,
                     ),
                 ),
             ]

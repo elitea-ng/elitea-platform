@@ -185,13 +185,14 @@ func ArgumentsFor(tool string, params Params) map[string]any {
 			arguments["enable_subagents"] = get(params, "enable_subagents", true)
 		}
 		return arguments
-	case SearchWikiTool, ReadWikiPageTool:
-		// The wiki section tools (issue #3991) name the wiki as ask does.
+	case SearchWikiTool, ReadWikiPageTool, SearchCodeTool:
+		// The wiki section tools (issue #3991) and the code search (issue
+		// #4015) name the wiki as ask does.
 		arguments := merge(common, map[string]any{
 			"repo_config":              ExtractRepoConfig(params).Map(),
 			"repo_identifier_override": params["repo_identifier_override"],
 		})
-		if tool == SearchWikiTool {
+		if tool == SearchWikiTool || tool == SearchCodeTool {
 			arguments["query"] = get(params, "query", "")
 			arguments["k"] = get(params, "k", 8)
 		} else {

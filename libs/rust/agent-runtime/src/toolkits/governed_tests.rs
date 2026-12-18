@@ -889,6 +889,141 @@ async fn a_governed_pass_refuses_unadapted_toolkits_and_the_legacy_pass_is_uncha
     assert_eq!(legacy.left_out.len(), 0);
 }
 
+/// A governed pass over `version` with the provider bridge lent, the bridge
+/// listing `tools` for `toolkit_type`.
+async fn governed_provider_pass(
+    version: &Value,
+    toolkit_type: &str,
+    tools: &[&str],
+) -> super::materialize::ConfiguredToolsets {
+    use elitea_platform_rpc::internal_tools::InternalToolClient;
+    use elitea_platform_rpc::testing::{FakeInternalTools, serve};
+    use elitea_platform_rpc::{Bearer, pb};
+
+    let listed = tools
+        .iter()
+        .map(|name| pb::ProviderToolV1 {
+            name: (*name).to_owned(),
+            description: format!("{name} tool"),
+            input_schema_json: bytes::Bytes::from(json!({"type": "object"}).to_string()),
+            read_only: true,
+        })
+        .collect();
+    let fake = FakeInternalTools::new("governed-run-token").with_provider_tools(
+        pb::ProviderToolListResponseV1 {
+            toolkit_type: toolkit_type.to_owned(),
+            tools: listed,
+        },
+    );
+    let host = super::families::provider::ProviderToolHost::new(
+        InternalToolClient::new(serve(None, Some(fake))),
+        Bearer::new("governed-run-token").expect("bearer"),
+        7,
+    );
+    let authority = super::families::artifact::ArtifactToolAuthority::new(Arc::new(
+        super::imagegen_tests::NoPlatform,
+    ))
+    .with_provider_tools(host);
+    let policy = policy();
+    let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+        .expect("snapshot")
+        .apply_policy(policy.as_ref());
+    let (client, _) = governed(answering(
+        EnvelopeKind::OauthAccess,
+        &[("access_token", "envelope")],
+        "https://jira.example.test",
+    ));
+    materialize_configured_toolsets_reporting_refusals_governed(
+        &snapshot,
+        &policy,
+        &Map::new(),
+        Some(&authority),
+        IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+        Some(&client),
+    )
+    .await
+    .expect("governed pass")
+}
+
+/// #4015 (ADR-0039 A1.6): a governed run admits a `wikis_query` toolkit with
+/// its index reads only, through the bridge; `wiki_query` has none and is left
+/// out under ADR-0039's named refusal. Before, every provider toolkit was
+/// left out of a governed run as one with "no governed credential adapter".
+#[tokio::test]
+async fn a_governed_run_admits_a_wiki_toolkit_with_its_index_reads_only() {
+    use super::families::UnsupportedSetting;
+    let version = json!({"tools": [
+        {"id": 41, "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}},
+        {"id": 43, "type": "wiki_query", "toolkit_name": "all-wikis", "settings": {}},
+        {"id": 1, "type": "jira", "toolkit_name": "tracker", "settings": {
+            "jira_configuration": {"base_url": "https://jira.example.test", "token": CLAIM_TIME_SECRET}}}
+    ]});
+    let materialized = governed_provider_pass(
+        &version,
+        "wikis_query",
+        &[
+            "ask",
+            "deep_research",
+            "search_wiki",
+            "read_wiki_page",
+            "search_code",
+        ],
+    )
+    .await;
+    assert_eq!(materialized.toolsets.len(), 2, "jira and the wiki");
+    let wiki = materialized
+        .toolsets
+        .iter()
+        .find(|toolset| toolset.name() == "team-wiki")
+        .expect("the wiki toolkit");
+    let context: Arc<dyn ReadonlyContext> = context();
+    let mut names: Vec<String> = wiki
+        .tools(context)
+        .await
+        .expect("tools")
+        .iter()
+        .map(|tool| tool.name().to_owned())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["read_wiki_page", "search_code", "search_wiki"]);
+    assert_eq!(materialized.left_out.len(), 1);
+    let left_out = &materialized.left_out[0];
+    assert_eq!(left_out.toolkit_type(), "wiki_query");
+    assert_eq!(left_out.cause(), LeftOutReason::ToolkitNotGovernable);
+    assert_eq!(left_out.reason_code(), "toolkit_not_governable");
+    assert_eq!(
+        left_out.reason(),
+        UnsupportedSetting::ProviderToolkitNotGoverned.reason()
+    );
+}
+
+/// #4015: an Inventory toolkit whose listed tools are all off the governed
+/// allowlist (Ask and the source reads) is left out of a governed run under
+/// the named refusal, not admitted with nothing.
+#[tokio::test]
+async fn a_governed_run_leaves_out_a_toolkit_with_no_governed_tool() {
+    let version = json!({"tools": [
+        {"id": 42, "type": "inventory_search", "toolkit_name": "graph", "settings": {}}
+    ]});
+    let materialized = governed_provider_pass(
+        &version,
+        "inventory_search",
+        &[
+            "investigate",
+            "read_file",
+            "search_code",
+            "get_entity_content",
+        ],
+    )
+    .await;
+    assert_eq!(materialized.toolsets.len(), 0);
+    assert_eq!(materialized.left_out.len(), 1);
+    assert_eq!(
+        materialized.left_out[0].reason_code(),
+        "toolkit_not_governable"
+    );
+}
+
 /// The worker's canonical target equals Main's for every shared vector: the
 /// envelope's `target_identity` is compared by exact string.
 #[test]
