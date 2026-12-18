@@ -28,7 +28,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { remToPx } from '@/shared/ui/lib/testTheme';
@@ -363,7 +363,14 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
   const TOOLTIP = 'Add files, agents, toolkits and more...';
   const noTooltip = () => expect(screen.queryByRole('tooltip', { name: TOOLTIP })).toBeNull();
   /** Longer than MUI's enter delay, so a tooltip that was going to open has opened. */
-  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 250)));
+  const settle = () =>
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+  // Fake clock (still advancing for `waitFor`): the enter delay is passed by advancing it, not by waiting on it.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
   /**
    * jsdom never matches `:focus-visible`. A browser does after a key press (Tab, or the Escape that closes the menu),
    * so these tests make the "+" button match it while it has focus, as the browser would for a keyboard user.
@@ -375,6 +382,7 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
     );
   }
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -391,7 +399,7 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
     // The pointer leaves the button for the menu while the tooltip is held shut.
     // The pointer is well clear of the button before the user does anything else.
     fireEvent.mouseLeave(button);
-    await settle();
+    settle();
     return button;
   }
 
@@ -403,7 +411,7 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
       fireEvent.mouseDown(input);
       input.focus();
     });
-    await settle();
+    settle();
     act(() => {
       fireEvent.mouseUp(input);
       fireEvent.click(input);
@@ -411,7 +419,7 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
     await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
     fireEvent.change(input, { target: { value: '#case' } });
 
-    await settle();
+    settle();
     noTooltip();
   });
 
@@ -427,7 +435,7 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
     await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
     expect(button).toHaveFocus();
 
-    await settle();
+    settle();
     noTooltip();
 
     // The user tabs away and back: that focus is theirs, and the tooltip shows for it.
@@ -442,13 +450,17 @@ describe('PlusChatButton — the tooltip does not outlive the pointer or the foc
 
   it('closes when focus moves from the button to the message input', async () => {
     await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
-    fireEvent.mouseOver(screen.getByTestId('plus-menu-button'));
+    const button = screen.getByTestId('plus-menu-button');
+    act(() => {
+      button.focus();
+    });
+    fireEvent.mouseOver(button);
     await screen.findByRole('tooltip', { name: TOOLTIP });
 
+    // Focus alone: the pointer has not left the button.
     act(() => {
       screen.getByRole('textbox', { name: 'Message' }).focus();
     });
-    fireEvent.mouseLeave(screen.getByTestId('plus-menu-button'));
 
     await waitFor(noTooltip);
   });

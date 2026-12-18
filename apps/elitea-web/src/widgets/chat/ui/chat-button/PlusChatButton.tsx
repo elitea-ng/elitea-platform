@@ -171,12 +171,13 @@ export const PlusChatButton = memo(
           return;
         }
         closeMenu();
-        quietFocusRef.current = true;
+        // Marked only when a focus event will follow (the web look, focus elsewhere); the trigger consumes the mark.
+        quietFocusRef.current = !native && anchorRef.current !== document.activeElement;
         anchorRef.current?.focus();
       };
       window.addEventListener('keydown', handleEscape, true);
       return () => window.removeEventListener('keydown', handleEscape, true);
-    }, [menuOpen, activeSubmenu, closeSubmenu, closeMenu]);
+    }, [menuOpen, activeSubmenu, closeSubmenu, closeMenu, native]);
 
     // The hovered row is not the anchor any more; the main menu paper is,
     // and it is mounted whenever a row can be hovered.

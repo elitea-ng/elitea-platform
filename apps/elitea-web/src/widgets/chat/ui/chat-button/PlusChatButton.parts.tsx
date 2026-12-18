@@ -222,7 +222,7 @@ interface PlusTriggerProps {
   readonly menuOpen: boolean;
   /**
    * Set just before the menu hands focus back to the button (Escape): that focus is the program's, not the user's, so
-   * it must not bring the tooltip back (issue 4093). Cleared when the button loses focus.
+   * it must not bring the tooltip back (issue 4093). Cleared by the focus it silences, or when the button loses focus.
    */
   readonly quietFocusRef: RefObject<boolean>;
 }
@@ -265,7 +265,10 @@ function TooltipPlusTrigger({ anchorRef, onClick, menuOpen, quietFocusRef }: Omi
     setHintedAt(null);
   }
   const onOpen = (event: SyntheticEvent) => {
-    if (event.type === 'focus' && quietFocusRef.current) return;
+    if (event.type === 'focus' && quietFocusRef.current) {
+      quietFocusRef.current = false;
+      return;
+    }
     setHintedAt(pathname);
   };
   return (
