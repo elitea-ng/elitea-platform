@@ -328,7 +328,8 @@ fn resume_after(page: GitHubPage, consumed: usize) -> Option<(usize, usize)> {
     let offset = (page.page - 1) * page.per_page;
     let size = gcd(offset, consumed).min(MAX_CHECK_PAGE_ITEMS);
     let next = (offset + consumed) / size + 1;
-    (size > 0 && (offset + consumed) % size == 0 && next <= MAX_CHECK_PAGE).then_some((size, next))
+    (size > 0 && (offset + consumed).is_multiple_of(size) && next <= MAX_CHECK_PAGE)
+        .then_some((size, next))
 }
 
 const fn gcd(mut a: usize, mut b: usize) -> usize {
