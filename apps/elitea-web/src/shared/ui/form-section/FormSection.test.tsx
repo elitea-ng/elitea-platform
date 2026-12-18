@@ -36,14 +36,16 @@ describe('FormSection', () => {
     expect(screen.getByRole('heading', { name: 'Run caps', level })).toBeInTheDocument();
   });
 
-  it('has no default heading level: the caller states where the section sits', () => {
+  it('has no default heading level for typed callers, and still draws a heading for one that gives none', () => {
     renderWithTheme(
       // @ts-expect-error -- `headingLevel` is required, so a section under a tab cannot silently take the tab's level.
       <FormSection title="Run caps">
         <span />
       </FormSection>,
     );
-    expect(screen.getByText('Run caps')).toBeInTheDocument();
+    // A JavaScript caller or a cast: the section keeps a heading for its name, not a bare text element.
+    expect(screen.getByRole('region', { name: 'Run caps' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Run caps', level: 2 })).toBeInTheDocument();
   });
 
   it('gives each section its own heading id', () => {
@@ -87,6 +89,9 @@ describe('FormSection', () => {
       screen.getByTestId('field'),
     ]);
     expect(getComputedStyle(description).color).toBe('var(--el-palette-role-textMuted)');
+    // The description also describes the section, so a screen reader reads it on arriving there.
+    expect(screen.getByRole('region', { name: 'Memory settings' })).toHaveAccessibleDescription('Saved with the version.');
+    expect(section).toHaveAttribute('aria-describedby', description.id);
   });
 
   it.each([null, undefined, false, ''])('draws no description element for %j', (description) => {
@@ -101,6 +106,7 @@ describe('FormSection', () => {
       </FormSection>,
     );
     expect(screen.getByTestId('section').children).toHaveLength(2);
+    expect(screen.getByTestId('section')).not.toHaveAttribute('aria-describedby');
   });
 
   it('lays out its parts in a column with the agent settings spacing', () => {
@@ -132,10 +138,8 @@ describe('FormSection', () => {
       </FormSection>,
     );
     const style = getComputedStyle(screen.getByTestId('section'));
-    // jsdom 30 reports an unset margin as '0'; the pattern also takes '' and '0px', the forms other versions give.
-    for (const side of [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft]) {
-      expect(side).toMatch(/^(0|0px)?$/);
-    }
+    // jsdom 30 reports an unset margin as '0'; a margin the section wrote would read as a step or a length.
+    expect([style.marginTop, style.marginRight, style.marginBottom, style.marginLeft]).toEqual(['0', '0', '0', '0']);
   });
 });
 
