@@ -215,9 +215,34 @@ pub(crate) fn family_visible_error(
     })
 }
 
-/// True when `error` was built by [`family_visible_error`].
+/// The metadata key that marks [`family_visible_error_coded`].
+const FAMILY_VISIBLE_MARK: &str = "family_visible";
+
+/// [`family_visible_error`] that keeps the family's own stable `code` (for
+/// example `github.app.not_installed`), so the span, audit and metrics can
+/// still tell the cause apart; the model reads the same bounded sentence.
+pub(crate) fn family_visible_error_coded(
+    category: ErrorCategory,
+    code: &'static str,
+    message: &str,
+    redaction: &McpErrorRedaction,
+) -> AdkError {
+    let mut error = family_visible_error(category, message, redaction);
+    error.code = code;
+    error.details.metadata.insert(
+        FAMILY_VISIBLE_MARK.to_owned(),
+        serde_json::Value::Bool(true),
+    );
+    error
+}
+
+/// True when `error` was built by [`family_visible_error`] or
+/// [`family_visible_error_coded`].
 pub(crate) fn is_family_visible_error(error: &AdkError) -> bool {
-    error.component == ErrorComponent::Tool && error.code == FAMILY_TOOL_ERROR_CODE
+    error.component == ErrorComponent::Tool
+        && (error.code == FAMILY_TOOL_ERROR_CODE
+            || error.details.metadata.get(FAMILY_VISIBLE_MARK)
+                == Some(&serde_json::Value::Bool(true)))
 }
 
 /// The model-visible text of a failed MCP task (`TaskError` display). Only a

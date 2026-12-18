@@ -32,14 +32,34 @@ On the App's settings page copy the **App ID**, then under **Private keys** sele
 </Step>
 </Steps>
 
-At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing), for pushing a cloud workspace's changes to a new branch, and for cloning the repository when the toolkit is an [Inventory](/integrations/apps/inventory#github-app-sources) source. To ingest only, the App needs only Contents read and Metadata read.
+At run time the platform signs a short-lived request with the private key, finds the App's installation for the repository a request is for, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing), for copying the repository into a cloud workspace, for pushing a cloud workspace's changes to a new branch, and for cloning the repository when the toolkit is an [Inventory](/integrations/apps/inventory#github-app-sources) source. To ingest only, the App needs only Contents read and Metadata read.
 
 **Test connection** on a credential checks the App id and key (a credential names no repository). Checking a toolkit also checks that the App is installed on the toolkit's repository. Two errors are specific to Apps:
 
-- *The GitHub App is not installed on the configured repository.* Install the App on that repository (or pick a repository it is installed on).
+- *The GitHub App is not installed on the repository.* Install the App on that repository (or pick a repository it is installed on). A tool call answers *The GitHub App is not installed on the repository this call names*.
 - *The GitHub App lacks permission for this repository.* Grant the App the permission the action needs, then accept the new permissions on the installation (GitHub asks the installation's owner to approve a change).
 
-The tool that shows the authenticated user is not available with a GitHub App (an installation has no user). Tools that change GitHub Projects need the organization's **Projects** permission on the App as well. A GitHub App acts on one repository per toolkit. A tool call that names a different repository than the toolkit's is not covered by the toolkit's installation token.
+The tool that shows the authenticated user is not available with a GitHub App (an installation has no user). Tools that change GitHub Projects need the organization's **Projects** permission on the App as well.
+
+**A tool call that names another repository.** Many tools take an optional **repo_name**. With a GitHub App, a call that names a repository other than the toolkit's gets its own installation token, limited to the repository it names. That repository must be one the App is installed on with **Only select repositories**. An installation on **All repositories** serves the toolkit's own repository only: a call that names another repository of that account is refused, so installing the App broadly never widens what an agent can reach. A refused call gets the message above, and nothing is read from or written to that repository. The refusal is remembered for one minute, so repeated calls for the same repository do not ask GitHub again; after you install the App there, wait a minute or run **Test connection** on the toolkit. **Search issues** with a **repo_name** uses that repository's token. **List project issues** and **Search project issues** use the token of the board's repository (**board_repo**). Limit: **Create issue on project** and **Update issue on project** still use the toolkit repository's token, so with a GitHub App the board and the issue must be in the toolkit's repository.
+
+**Cloud workspace.** Starting a cloud workspace from a GitHub toolkit copies the repository with an installation token for the toolkit's repository. The token is requested when the copy starts and revoked at GitHub when the copy ends. If GitHub stops accepting it during a long copy, the copy requests a new one once. If the App is not installed on the repository, lacks Contents read, or its key is refused, the workspace does not start, and the error says to install the App on the repository with Contents read and to check its App ID and private key.
+
+## Who wrote an issue or a pull request
+
+Text on a public repository can be written by anyone. **Get issue**, **Get issues**, **Search issues**, **List open pull requests** and **Get pull request** (and each comment it returns) include `author_association`: GitHub's relation of the author to the repository, exactly as GitHub sends it. **List project issues** and **Search project issues** include it on each issue and pull request item (a draft item has none).
+
+| Value | The author |
+|---|---|
+| `OWNER` | owns the repository |
+| `MEMBER` | is a member of the organization that owns it |
+| `COLLABORATOR` | was invited to the repository |
+| `CONTRIBUTOR` | had a commit merged before |
+| `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER` | is contributing for the first time |
+| `MANNEQUIN` | is a placeholder from an import |
+| `NONE` | has no relation to the repository |
+
+The field is `null` when GitHub sends none, and also when the value is not one word of letters and `_` (so an unexpected value never fails a list, and the item reads as untrusted). Use it in an agent's instructions, for example "act only on issues whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; triage the others read-only". For the full recipe (instructions, approval policy and guardrails), see [Untrusted issue text](/how-tos/agents-pipelines/factory-agents#untrusted-issue-text).
 
 ## Connect the toolkit
 
