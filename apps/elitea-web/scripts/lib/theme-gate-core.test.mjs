@@ -133,7 +133,7 @@ describe('§4.6 check 3 — theme.palette outside shared/brand', () => {
     expect(
       checkThemePalette([
         file('src/features/onboarding/ui/A.tsx', 'theme.palette.primary.main'),
-        file('src/pages/onboarding/B.tsx', 'theme.palette.primary.main'),
+        file('src/features/onboarding/ui/B.tsx', 'theme.palette.primary.main'),
       ]),
     ).toEqual([]);
     expect(
@@ -144,11 +144,12 @@ describe('§4.6 check 3 — theme.palette outside shared/brand', () => {
   it('flags the units whose exemption was lifted once they had no findings', () => {
     const lifted = [
       'src/features/interactive-tours/ui/A.tsx',
+      'src/pages/onboarding/A.tsx',
       'src/pages/mode-switch/A.tsx',
       'src/pages/help-center/ui/A.tsx',
       'src/entities/application/ui/A.tsx',
     ];
-    expect(checkThemePalette(lifted.map((path) => file(path, 'theme.palette.primary.main')))).toHaveLength(4);
+    expect(checkThemePalette(lifted.map((path) => file(path, 'theme.palette.primary.main')))).toHaveLength(5);
   });
 });
 

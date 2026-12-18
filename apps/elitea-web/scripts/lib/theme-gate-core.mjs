@@ -76,7 +76,7 @@ export function checkModeBranches(files) {
 
 /** §4.6 check 3 — no theme.palette outside shared/brand (tsx, per the spec grep). */
 export function checkThemePalette(files) {
-  const WAVE2_EXEMPT = ['src/features/onboarding/', 'src/pages/onboarding/'];
+  const WAVE2_EXEMPT = ['src/features/onboarding/'];
   return grep(files, THEME_PALETTE_RE, (path) => {
     if (!isTsx(path)) return false;
     if (path.startsWith('src/shared/brand/')) return false;
