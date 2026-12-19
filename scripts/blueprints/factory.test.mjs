@@ -6,7 +6,7 @@
 // (needs scripts/ci's `yaml`: npm ci --prefix scripts/ci).
 
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -174,4 +174,43 @@ test('the builder refuses an agent whose copy of a blueprint skill drifted', asy
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * The nested members of a lead that holds non-agent tools carry no HITL
+ * guard. The worker refuses to start such a lead with
+ * `native_agent.unsupported_capability` ("nested HITL pauses require an
+ * application-only delegation set"): `has_guarded_descendant`
+ * (services/elitea-worker-rust/src/agents/events.rs) counts a nested agent's
+ * internal tools, sensitive tools and delegated authorization as guards, and
+ * `application_tools.rs` / `ordinary.rs` refuse a guarded descendant under a
+ * caller whose own tools are not only agents (issue 4110, demo). Relax this
+ * test when the worker allows it. Sensitive tools are platform configuration,
+ * not part of a file, so the setup page names them; delegated authorization
+ * comes from an MCP toolkit's sign-in, so no member may hold an MCP toolkit.
+ */
+test('a team whose lead holds non-agent tools has nested members with no internal tools and no MCP toolkit', async () => {
+  const teams = await readdir(path.join(root, 'blueprints/teams'));
+  let checked = 0;
+  for (const slug of teams) {
+    const manifestPath = path.join(root, 'blueprints/teams', slug, 'team.yaml');
+    const manifest = yaml.parse(await readFile(manifestPath, 'utf8'));
+    const files = new Map();
+    for (const member of manifest.members) {
+      const relative = path.relative(root, path.join(path.dirname(manifestPath), member));
+      files.set(member, await agentFile(relative));
+    }
+    const lead = files.get(manifest.lead)?.front;
+    const nested = new Set((lead?.nested_agents ?? []).map((agent) => agent.name));
+    const ownTools = (lead?.toolkits ?? []).length > 0 || (lead?.internal_tools ?? []).length > 0;
+    if (nested.size === 0 || !ownTools) continue;
+    for (const [member, { front }] of files) {
+      if (!nested.has(front.name)) continue;
+      checked += 1;
+      assert.deepEqual(front.internal_tools ?? [], [], `${slug}/${member}: a nested member of a lead with its own tools has internal tools`);
+      const mcp = (front.toolkits ?? []).filter((toolkit) => String(toolkit.type ?? '').startsWith('mcp'));
+      assert.deepEqual(mcp, [], `${slug}/${member}: a nested member of a lead with its own tools holds an MCP toolkit`);
+    }
+  }
+  assert.ok(checked >= 3, `checked ${checked} nested members; the factory team alone has 3`);
 });

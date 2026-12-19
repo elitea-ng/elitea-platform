@@ -225,6 +225,30 @@ func NormalizePack(raw any) (json.RawMessage, error) {
 	return canonical, nil
 }
 
+// IsEmptyPack reports whether raw (a decoded JSON body value) is a pack of
+// this schema that names no slot: `{"schema": PackSchema, "slots": {}}`, or
+// with no `slots` key. NormalizePack refuses it (a pack needs a still); a
+// version UPDATE reads it as "no avatar chosen" and leaves the stored pack
+// alone (#4110: editor builds before that fix sent one for an agent whose
+// still is a drawn default).
+func IsEmptyPack(raw any) bool {
+	pack, ok := raw.(map[string]any)
+	if !ok || pack["schema"] != PackSchema {
+		return false
+	}
+	for key := range pack {
+		if key != "schema" && key != "slots" {
+			return false
+		}
+	}
+	slots, present := pack["slots"]
+	if !present {
+		return true
+	}
+	named, ok := slots.(map[string]any)
+	return ok && len(named) == 0
+}
+
 // StillURL reads the still's URL out of a stored pack; "" when there is none.
 func StillURL(pack json.RawMessage) string {
 	var decoded Pack
