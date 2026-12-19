@@ -70,7 +70,7 @@ pub enum GitHubClientErrorCode {
     /// GitHub refused a write because the target changed or is already
     /// there (409).
     Conflict,
-    /// The GitHub App is not installed on the configured repository (the
+    /// The GitHub App is not installed on the repository a request names (the
     /// installation lookup answered 404, or the installation does not
     /// include the repository).
     AppNotInstalled,
@@ -141,7 +141,7 @@ impl fmt::Display for GitHubClientError {
             }
             GitHubClientErrorCode::Conflict => "GitHub reported a conflict with the target",
             GitHubClientErrorCode::AppNotInstalled => {
-                "the GitHub App is not installed on the configured repository"
+                "the GitHub App is not installed on the repository"
             }
             GitHubClientErrorCode::AppLacksPermission => {
                 "the GitHub App lacks permission for this repository"
@@ -225,11 +225,33 @@ impl GitHubRest {
     }
 
     /// Build a request. A GitHub App request kind other than the probe takes
-    /// the cached installation token: call [`Self::prepare`] first (every
-    /// async entry point here does); without one the request is refused as
-    /// an authentication failure and nothing is sent.
+    /// the cached installation token of the repository the path names
+    /// ([`Self::token_repository`]): call [`Self::prepare_for`] for it first
+    /// (every async entry point here does); without one the request is
+    /// refused as an authentication failure and nothing is sent.
     pub fn build_request_at(
         &self,
+        kind: GitHubRequestKind,
+        path: &[&str],
+        query: &[(&str, String)],
+        timeout: Duration,
+        now: SystemTime,
+    ) -> Result<Request, GitHubClientError> {
+        self.build_request_for(
+            &self.token_repository(path),
+            kind,
+            path,
+            query,
+            timeout,
+            now,
+        )
+    }
+
+    /// [`Self::build_request_at`] authorized for `repository` (the
+    /// repository a `repos/…` path names, or the one a search is scoped to).
+    fn build_request_for(
+        &self,
+        repository: &str,
         kind: GitHubRequestKind,
         path: &[&str],
         query: &[(&str, String)],
@@ -265,11 +287,24 @@ impl GitHubRest {
             HeaderName::from_static("x-github-api-version"),
             HeaderValue::from_static(GITHUB_API_VERSION),
         );
-        if let Some(authorization) = self.authorization(kind, now)? {
+        if let Some(authorization) = self.authorization(kind, repository, now)? {
             headers.insert(AUTHORIZATION, authorization);
         }
         *request.timeout_mut() = Some(timeout);
         Ok(request)
+    }
+
+    /// The repository whose installation token a request for `path` takes
+    /// (#3886): the `owner/name` of a `repos/{owner}/{name}/…` path, else
+    /// the configured repository (search, GraphQL and the App's own
+    /// endpoints). A path that names another repository than the
+    /// configured one is authorized for that repository only.
+    #[must_use]
+    pub fn token_repository(&self, path: &[&str]) -> String {
+        match path {
+            ["repos", owner, name, ..] => format!("{owner}/{name}"),
+            _ => self.config.repository().to_owned(),
+        }
     }
 
     pub fn endpoint(&self, path: &[&str]) -> Result<Url, GitHubClientError> {
@@ -292,8 +327,20 @@ impl GitHubRest {
         Ok(endpoint)
     }
 
+    /// A GraphQL request authorized for the configured repository.
     pub fn build_graphql_request_at(
         &self,
+        payload: &Value,
+        now: SystemTime,
+    ) -> Result<Request, GitHubClientError> {
+        self.build_graphql_request_in(self.config.repository(), payload, now)
+    }
+
+    /// A GraphQL request authorized for `repository` (under a GitHub App,
+    /// its installation token: call [`Self::prepare_for`] first).
+    pub fn build_graphql_request_in(
+        &self,
+        repository: &str,
         payload: &Value,
         now: SystemTime,
     ) -> Result<Request, GitHubClientError> {
@@ -302,7 +349,9 @@ impl GitHubRest {
         let headers = request.headers_mut();
         headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        if let Some(authorization) = self.authorization(GitHubRequestKind::Repository, now)? {
+        if let Some(authorization) =
+            self.authorization(GitHubRequestKind::Repository, repository, now)?
+        {
             headers.insert(AUTHORIZATION, authorization);
         }
         *request.timeout_mut() = Some(REQUEST_TIMEOUT);
@@ -313,6 +362,7 @@ impl GitHubRest {
     fn authorization(
         &self,
         kind: GitHubRequestKind,
+        repository: &str,
         now: SystemTime,
     ) -> Result<Option<HeaderValue>, GitHubClientError> {
         if let Some(token) = self.config.auth().token() {
@@ -334,7 +384,7 @@ impl GitHubRest {
         if let Some((app_id, private_key)) = self.config.auth().app() {
             if kind != GitHubRequestKind::Probe {
                 let token = self
-                    .cached_installation_token(now)
+                    .cached_installation_token(repository, now)
                     .ok_or_else(|| error(GitHubClientErrorCode::Authentication))?;
                 return secret_header("Bearer ", &token).map(Some);
             }
@@ -351,20 +401,91 @@ impl GitHubRest {
         query: &[(&str, String)],
         max_response_bytes: usize,
     ) -> Result<Value, GitHubClientError> {
-        self.prepare().await?;
-        let request =
-            self.build_request_at(kind, path, query, REQUEST_TIMEOUT, SystemTime::now())?;
+        let repository = self.token_repository(path);
+        self.get_json_in(&repository, kind, path, query, max_response_bytes)
+            .await
+    }
+
+    /// [`Self::get_json`] authorized for `repository`, for a request whose
+    /// path does not name it (a search scoped to `repo:{repository}`). A
+    /// `repos/…` path still takes its own repository's token.
+    pub async fn get_json_in(
+        &self,
+        repository: &str,
+        kind: GitHubRequestKind,
+        path: &[&str],
+        query: &[(&str, String)],
+        max_response_bytes: usize,
+    ) -> Result<Value, GitHubClientError> {
+        let repository = match path {
+            ["repos", ..] => self.token_repository(path),
+            _ => repository.to_owned(),
+        };
+        self.prepare_for(&repository).await?;
+        let request = self.build_request_for(
+            &repository,
+            kind,
+            path,
+            query,
+            REQUEST_TIMEOUT,
+            SystemTime::now(),
+        )?;
         match self.execute_json_request(request, max_response_bytes).await {
             Err(failure) if self.token_was_refused(&failure) => {
                 // The installation token was revoked or expired early: one
                 // fresh token, one retry (a read, so the retry is safe).
-                self.forget_installation_token();
-                self.prepare().await?;
-                let request =
-                    self.build_request_at(kind, path, query, REQUEST_TIMEOUT, SystemTime::now())?;
+                self.forget_installation_token_for(&repository);
+                self.prepare_for(&repository).await?;
+                let request = self.build_request_for(
+                    &repository,
+                    kind,
+                    path,
+                    query,
+                    REQUEST_TIMEOUT,
+                    SystemTime::now(),
+                )?;
                 self.execute_json_request(request, max_response_bytes).await
             }
             other => other,
+        }
+    }
+
+    /// A GET whose body the caller streams: the status is checked (and an
+    /// App token GitHub refused is renewed once, as [`Self::get_json`] does),
+    /// nothing of the body is read. For an answer whose size follows the
+    /// repository, not the request, such as a recursive tree (#4116): the
+    /// caller bounds what it keeps rather than buffering the whole body.
+    /// `timeout` bounds the whole exchange, body included.
+    ///
+    /// # Errors
+    ///
+    /// The request failed or GitHub answered with an error status.
+    pub async fn get_response(
+        &self,
+        kind: GitHubRequestKind,
+        path: &[&str],
+        query: &[(&str, String)],
+        timeout: Duration,
+    ) -> Result<crate::transport::Response, GitHubClientError> {
+        let repository = self.token_repository(path);
+        let mut renewed = false;
+        loop {
+            self.prepare_for(&repository).await?;
+            let request =
+                self.build_request_for(&repository, kind, path, query, timeout, SystemTime::now())?;
+            let response = self
+                .transport
+                .execute(request)
+                .await
+                .map_err(map_transport_error)?;
+            match map_status(response.status(), response.headers()) {
+                Ok(()) => return Ok(response),
+                Err(failure) if !renewed && self.token_was_refused(&failure) => {
+                    self.forget_installation_token_for(&repository);
+                    renewed = true;
+                }
+                Err(failure) => return Err(failure),
+            }
         }
     }
 
@@ -389,10 +510,12 @@ impl GitHubRest {
             Some(body) => Some(serde_json::to_vec(body).map_err(|_| invalid_input())?),
             None => None,
         };
+        let repository = self.token_repository(path);
         let mut refreshed = false;
         loop {
-            self.prepare().await?;
-            let mut request = self.build_request_at(
+            self.prepare_for(&repository).await?;
+            let mut request = self.build_request_for(
+                &repository,
                 GitHubRequestKind::Repository,
                 path,
                 query,
@@ -411,7 +534,7 @@ impl GitHubRest {
             // installation token cannot repeat the effect.
             if !refreshed && self.uses_app() && reply.status() == StatusCode::UNAUTHORIZED {
                 refreshed = true;
-                self.forget_installation_token();
+                self.forget_installation_token_for(&repository);
                 continue;
             }
             return Ok(reply);
@@ -460,13 +583,27 @@ impl GitHubRest {
         payload: &Value,
         max_response_bytes: usize,
     ) -> Result<Value, GitHubClientError> {
-        self.prepare().await?;
-        let request = self.build_graphql_request_at(payload, SystemTime::now())?;
+        self.post_graphql_json_in(self.config.repository(), payload, max_response_bytes)
+            .await
+    }
+
+    /// [`Self::post_graphql_json`] authorized for `repository`: under a
+    /// GitHub App, a token narrowed to that repository (the board a
+    /// Projects read names).
+    pub async fn post_graphql_json_in(
+        &self,
+        repository: &str,
+        payload: &Value,
+        max_response_bytes: usize,
+    ) -> Result<Value, GitHubClientError> {
+        self.prepare_for(repository).await?;
+        let request = self.build_graphql_request_in(repository, payload, SystemTime::now())?;
         match self.execute_json_request(request, max_response_bytes).await {
             Err(failure) if self.token_was_refused(&failure) => {
-                self.forget_installation_token();
-                self.prepare().await?;
-                let request = self.build_graphql_request_at(payload, SystemTime::now())?;
+                self.forget_installation_token_for(repository);
+                self.prepare_for(repository).await?;
+                let request =
+                    self.build_graphql_request_in(repository, payload, SystemTime::now())?;
                 self.execute_json_request(request, max_response_bytes).await
             }
             other => other,
@@ -705,7 +842,10 @@ pub(super) fn github_rate_limited(headers: &HeaderMap) -> bool {
         || headers.contains_key(RETRY_AFTER)
 }
 
-pub(super) fn map_transport_error(source: TransportError) -> GitHubClientError {
+/// The client error of a transport failure, for a caller that streams a
+/// body itself ([`GitHubRest::get_response`]).
+#[must_use]
+pub fn map_transport_error(source: TransportError) -> GitHubClientError {
     if source.is_refused() {
         return error_code(GitHubClientErrorCode::EgressRefused);
     }

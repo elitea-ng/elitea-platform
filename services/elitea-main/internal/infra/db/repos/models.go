@@ -44,6 +44,51 @@ var (
 type currentModelQueries interface {
 	GetCurrentModelCatalogBounds(context.Context, sqlcgen.GetCurrentModelCatalogBoundsParams) (sqlcgen.GetCurrentModelCatalogBoundsRow, error)
 	ListCurrentModelConfigurations(context.Context, sqlcgen.ListCurrentModelConfigurationsParams) ([]sqlcgen.ListCurrentModelConfigurationsRow, error)
+	ListCurrentModelCredentialTypes(ctx context.Context, projectID int32, sharedOnly bool) ([]currentModelCredentialType, error)
+}
+
+// currentModelCredentialType is one ai_credentials row's title and type. No
+// secret is read: the type alone decides the protocol (issue #4114).
+type currentModelCredentialType struct {
+	Title string
+	Type  string
+}
+
+// currentModelSQL is the generated queries plus the one credential read.
+type currentModelSQL struct {
+	*sqlcgen.Queries
+	queryer pgxQueryer
+}
+
+// currentModelCredentialTypesSQL lists a project's usable provider
+// credentials, oldest first, so the first of two same-titled rows wins.
+const currentModelCredentialTypesSQL = `
+SELECT elitea_title, type
+FROM configuration
+WHERE project_id = $1
+  AND section = 'ai_credentials'
+  AND status_ok = true
+  AND (NOT $2::boolean OR shared = true)
+ORDER BY id ASC
+LIMIT $3`
+
+func (q currentModelSQL) ListCurrentModelCredentialTypes(
+	ctx context.Context, projectID int32, sharedOnly bool,
+) ([]currentModelCredentialType, error) {
+	rows, err := q.queryer.Query(ctx, currentModelCredentialTypesSQL, projectID, sharedOnly, currentModelCatalogQueryRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]currentModelCredentialType, 0)
+	for rows.Next() {
+		var row currentModelCredentialType
+		if err := rows.Scan(&row.Title, &row.Type); err != nil {
+			return nil, err
+		}
+		result = append(result, row)
+	}
+	return result, rows.Err()
 }
 
 type currentModelQueryFactory func(sqlExecutor) (currentModelQueries, error)
@@ -84,7 +129,46 @@ func newCurrentModelQueries(tx sqlExecutor) (currentModelQueries, error) {
 	if !ok || executor.queryer == nil {
 		return nil, errors.New("current model transaction does not support generated queries")
 	}
-	return sqlcgen.New(executor.queryer), nil
+	return currentModelSQL{Queries: sqlcgen.New(executor.queryer), queryer: executor.queryer}, nil
+}
+
+// CredentialTypes reads the type of each provider credential of projectID by
+// title (configurations.CurrentModelCredentialTypeReader, issue #4114). The
+// first row of a title wins, as in the gateway's credential lookup.
+func (r *CurrentModelsRepository) CredentialTypes(
+	ctx context.Context, projectID int32, sharedOnly bool,
+) (map[string]string, error) {
+	if ctx == nil || projectID <= 0 {
+		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
+	}
+	var rows []currentModelCredentialType
+	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	}, func(tx sqlExecutor) error {
+		queries, err := r.queries(tx)
+		if err != nil {
+			return err
+		}
+		rows, err = queries.ListCurrentModelCredentialTypes(ctx, projectID, sharedOnly)
+		if err != nil {
+			return fmt.Errorf("list model provider credentials: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > maxCurrentModelCatalogRows {
+		return nil, errCurrentModelCatalogTooLarge
+	}
+	types := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if _, seen := types[row.Title]; !seen && row.Title != "" {
+			types[row.Title] = row.Type
+		}
+	}
+	return types, nil
 }
 
 // List returns the ordered candidates consumed by BuildCurrentModelCatalog.
@@ -306,7 +390,38 @@ func mapCurrentModelCandidate(
 		return currentModelCandidate{}, err
 	}
 	item.ReasoningControl, item.ReasoningToolSteps, item.ReasoningOffWithTools = currentModelReasoning(data)
+	item.Credential = currentModelCredentialLink(data)
 	return currentModelCandidate{id: row.ID, item: item}, nil
+}
+
+// currentModelCredentialLink reads the row's `data.ai_credentials` link in the
+// shapes the gateway reads (llmproxy modelCredentialRef): the expanded shape
+// carries `configuration_type`, the stored shape a title (`elitea_title`, or
+// the pre-debranding `alita_title`). It is read tolerantly: a malformed link
+// is no link, and the model keeps the protocol its row flag gives it.
+func currentModelCredentialLink(data map[string]json.RawMessage) configurationapp.ModelCredentialLink {
+	raw, ok := data["ai_credentials"]
+	if !ok {
+		return configurationapp.ModelCredentialLink{}
+	}
+	var link struct {
+		EliteaTitle       string `json:"elitea_title"`
+		AlitaTitle        string `json:"alita_title"`
+		Private           bool   `json:"private"`
+		ConfigurationType string `json:"configuration_type"`
+	}
+	if json.Unmarshal(raw, &link) != nil {
+		return configurationapp.ModelCredentialLink{}
+	}
+	title := link.EliteaTitle
+	if title == "" {
+		title = link.AlitaTitle
+	}
+	return configurationapp.ModelCredentialLink{
+		Type:    link.ConfigurationType,
+		Title:   title,
+		Private: link.Private,
+	}
 }
 
 // currentModelReasoning reads the row's own reasoning keys (ADR-0038

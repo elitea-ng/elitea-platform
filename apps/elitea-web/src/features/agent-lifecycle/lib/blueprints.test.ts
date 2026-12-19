@@ -19,10 +19,10 @@ type Rec = Record<string, unknown>;
 const BLUEPRINTS = join(import.meta.dirname, '../../../../../../blueprints');
 const META_KEYS = ['step_limit', 'internal_tools', 'memory', 'context', 'proactivity', 'tool_envelope', 'capabilities', 'run_caps', 'output_contract', 'citations'];
 const IGNORED_KEYS = ['schema', 'blueprint'];
-// Floors: the tree holds 6 agents and 3 teams (18 agent files in all) today.
-const MIN_AGENTS = 6;
-const MIN_TEAMS = 3;
-const MIN_FILES = 18;
+// Floors: the tree holds 9 agents and 4 teams (25 agent files in all) today.
+const MIN_AGENTS = 9;
+const MIN_TEAMS = 4;
+const MIN_FILES = 25;
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -68,7 +68,31 @@ const LANDS: Readonly<Record<string, Check>> = {
     expect(version['skills'], where).toHaveLength(names.length);
   },
   avatar: (value, { version, result }, where) => expectAvatar(value, version, result, where),
+  toolkits: (value, { version, result }, where) => expectToolkits(value as Rec[], version, result, where),
+  nested_agents: (value, { version, result }, where) => {
+    const names = (value as Rec[]).map((agent) => agent['name']);
+    const linked = toolkitsOf(version, result).filter((toolkit) => toolkit['type'] === 'application');
+    expect(linked.map((toolkit) => toolkit['name']), where).toEqual(names);
+  },
 };
+
+/** The document's toolkit entries that the version's tools name. */
+function toolkitsOf(version: Rec, result: ReadImportResult): Rec[] {
+  const keys = new Set((version['tools'] as Rec[]).map((tool) => tool['import_uuid']));
+  return (result.document.toolkits as Rec[]).filter((toolkit) => keys.has(toolkit['import_uuid']));
+}
+
+/** Each toolkit block lands as a toolkit of the version: its name, type, settings and selected tools. */
+function expectToolkits(blocks: Rec[], version: Rec, result: ReadImportResult, where: string): void {
+  const toolkits = toolkitsOf(version, result).filter((toolkit) => toolkit['type'] !== 'application');
+  expect(toolkits, where).toHaveLength(blocks.length);
+  for (const [index, block] of blocks.entries()) {
+    const toolkit = toolkits[index] ?? {};
+    expect(toolkit['name'], where).toBe(block['toolkit']);
+    expect(toolkit['type'], where).toBe(block['type']);
+    expect(toolkit['settings'], where).toEqual({ ...(block['settings'] as Rec), selected_tools: block['tools'] });
+  }
+}
 
 /** Asserts that every key of `front` reached the entry, the version or the document. */
 function expectLossless(front: Rec, body: string, entry: Rec, result: ReadImportResult, file: string): void {

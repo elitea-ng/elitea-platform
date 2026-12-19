@@ -4219,3 +4219,48 @@ async fn gpt5_responses_deduplicates_multipart_summary_done_and_output_item_done
     assert_eq!(thinking, vec!["Part A", "Part B", "Second item"]);
     assert_eq!(text, "Final answer");
 }
+
+/// #4114: a model's own tool call whose arguments are not a JSON object is
+/// the model's content failing, not the provider's format: it is its own
+/// code, which ends as the generic invalid response, never as "the provider
+/// answered in a format the platform could not read".
+#[tokio::test(flavor = "current_thread")]
+async fn malformed_tool_arguments_are_not_an_unreadable_provider_answer() {
+    for arguments in ["{not json", "[1,2]"] {
+        let raw = format!(
+            concat!(
+                "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{{\"name\":\"double\",\"arguments\":{}}}}}]}},\"finish_reason\":null}}]}}\n\n",
+                "data: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\n",
+                "data: [DONE]\n\n",
+            ),
+            serde_json::to_string(arguments).expect("arguments JSON")
+        );
+        let (client, _) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(raw)))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("model gateway client");
+        let bound = client
+            .bind_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                17,
+                test_model_facade_invocation(),
+            )
+            .expect("bound model");
+        let stream = bound
+            .generate_for_test(tool_request(vec![
+                Content::new("user").with_text("double 2"),
+            ]))
+            .await
+            .expect("response head");
+        let error = drain(stream).await.expect_err("malformed tool call");
+        assert_eq!(error.code, "model_gateway.invalid_tool_call", "{arguments}");
+        assert_eq!(
+            crate::protocol::output::model_failure(Some(error.code)),
+            crate::protocol::output::RuntimeFailureKind::ModelResponseInvalid
+        );
+        assert!(crate::protocol::model_detail::model_in(&error).is_none());
+    }
+}

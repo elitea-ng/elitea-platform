@@ -9,7 +9,9 @@ package eliteacore_test
 // every meta block, the avatar (the default key, or every slot's bytes),
 // evaluation datasets, skills and the instructions. memory_seeds are never
 // exported, so the test asserts they landed as pending entries written by
-// the importing person instead.
+// the importing person instead. Each imported version is SAVED once, as the
+// editor saves it, before it is exported (issue 4110,
+// import_save_postgres_integration_test.go).
 //
 // Avatar files take both paths the server has: a single agent's are embedded
 // in the document (`avatar_media`, `{sha256}.{ext}` names, pack urls of
@@ -106,6 +108,7 @@ func roundTripBlueprint(t *testing.T, asset blueprintAsset) int {
 	pool := newImportLinkPool(t)
 	store := newMediaStore()
 	router := blueprintRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(store)), agentmediaapi.NewHandler(store, nil))
+	mountVersionSave(router, pool)
 
 	var agents []blueprintImported
 	if asset.team {
@@ -114,6 +117,11 @@ func roundTripBlueprint(t *testing.T, asset blueprintAsset) int {
 		agents = importBlueprintAgent(t, router, asset)
 	}
 	for _, agent := range agents {
+		// Saved before it is exported: an imported version the editor
+		// cannot save is a failed import (issue 4110), and the save must
+		// not change what the export carries.
+		label, _ := agent.source.front["name"].(string)
+		saveImportedVersion(t, router, pool, agent.appID, label)
 		checkBlueprintExport(t, router, agent)
 		checkMemorySeeds(t, pool, agent)
 	}

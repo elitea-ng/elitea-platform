@@ -464,6 +464,8 @@ func (s *currentModelProjectStore) WithinProjectTx(_ context.Context, projectID 
 }
 
 type currentModelQueriesStub struct {
+	credentials []currentModelCredentialType
+	credCalls   []bool
 	rows        []sqlcgen.ListCurrentModelConfigurationsRow
 	err         error
 	boundParams sqlcgen.GetCurrentModelCatalogBoundsParams
@@ -504,4 +506,11 @@ func (s *currentModelQueriesStub) ListCurrentModelConfigurations(
 	s.listCalls++
 	s.params = params
 	return s.rows, s.err
+}
+
+func (s *currentModelQueriesStub) ListCurrentModelCredentialTypes(
+	_ context.Context, _ int32, sharedOnly bool,
+) ([]currentModelCredentialType, error) {
+	s.credCalls = append(s.credCalls, sharedOnly)
+	return s.credentials, s.err
 }

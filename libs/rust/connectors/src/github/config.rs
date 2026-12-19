@@ -92,8 +92,13 @@ pub struct GitHubToolkitConfig {
     active_branch: Box<str>,
     base_branch: Box<str>,
     selected_tools: Vec<Box<str>>,
+    always_draft_pull_requests: bool,
     auth: GitHubAuth,
 }
+
+/// The toolkit setting that makes every pull request the toolkit opens a
+/// draft, whatever a tool call asks for (#3870).
+pub const ALWAYS_DRAFT_PULL_REQUESTS: &str = "always_draft_pull_requests";
 
 pub(crate) enum GitHubAuth {
     Anonymous,
@@ -138,6 +143,7 @@ impl GitHubToolkitConfig {
         validate_runtime_name(&active_branch, MAX_BRANCH_BYTES)?;
         validate_runtime_name(&base_branch, MAX_BRANCH_BYTES)?;
         let selected_tools = selected_tools(settings)?;
+        let always_draft_pull_requests = always_draft(settings);
         let auth = parse_auth(configuration)?;
 
         Ok(Self {
@@ -146,6 +152,7 @@ impl GitHubToolkitConfig {
             active_branch,
             base_branch,
             selected_tools,
+            always_draft_pull_requests,
             auth,
         })
     }
@@ -183,6 +190,14 @@ impl GitHubToolkitConfig {
     #[must_use]
     pub fn selected_tools(&self) -> &[Box<str>] {
         &self.selected_tools
+    }
+
+    /// Whether every pull request this toolkit opens is a draft, whatever
+    /// the call asks for. Absent, null or `false` in the saved settings is
+    /// off; any other value is on (fails safe to drafts).
+    #[must_use]
+    pub const fn always_draft_pull_requests(&self) -> bool {
+        self.always_draft_pull_requests
     }
 
     pub(crate) const fn auth(&self) -> &GitHubAuth {
@@ -374,6 +389,17 @@ fn optional_text<'a>(
         Some(Value::String(value)) => Ok(Some(value.as_str())),
         Some(_) => Err(invalid_configuration()),
     }
+}
+
+/// The always-draft setting. Absent, null or `false` is off; ANY other value
+/// is on, so a malformed stored value fails safe to drafts. It never refuses
+/// the configuration: indexing and Inventory read these settings too, and
+/// elitea-main refuses a non-boolean value when the toolkit is saved.
+fn always_draft(values: &Map<String, Value>) -> bool {
+    !matches!(
+        values.get(ALWAYS_DRAFT_PULL_REQUESTS),
+        None | Some(Value::Null | Value::Bool(false))
+    )
 }
 
 fn optional_owned_secret(

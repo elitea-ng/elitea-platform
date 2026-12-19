@@ -337,3 +337,43 @@ fn methods_of_a_type_in_another_file_get_a_cross_file_edge() {
         .collect();
     assert_eq!(targets, [a, b.clone(), b]);
 }
+
+#[test]
+fn resolve_reexports_map_demotes_refused_item_even_with_partial_sidecar() {
+    use super::{
+        CountedMap, CountedSlice, GlobEdgeMap, ModLoc, ReexportMap, RustFileSidecar, TypeDefKind,
+        UseBinding, resolve_reexports_map,
+    };
+    let mut refused_sidecar = RustFileSidecar::default();
+    refused_sidecar
+        .type_defs
+        .insert((Vec::new(), "RefusedItem".to_owned()), TypeDefKind::Struct);
+    let sidecars = [RustFileSidecar::default(), refused_sidecar];
+    let mut raw_reexports: ReexportMap = CountedMap::new();
+    let mut mod0_reexports = CountedMap::new();
+    mod0_reexports.insert(
+        "RefusedItem".to_owned(),
+        UseBinding::Item {
+            loc: ModLoc {
+                cid: 0,
+                file_idx: 1,
+                inline_mod: Vec::new(),
+            },
+            item_segs: vec!["RefusedItem".to_owned()],
+        },
+    );
+    raw_reexports.insert((0, Vec::new()), mod0_reexports);
+    let pub_glob_edges: GlobEdgeMap = CountedMap::new();
+    let resolved = resolve_reexports_map(
+        &raw_reexports,
+        CountedSlice::new(&sidecars),
+        &pub_glob_edges,
+        &[false, true],
+    );
+    assert!(matches!(
+        resolved
+            .get(&(0, Vec::new()))
+            .and_then(|m| m.get("RefusedItem")),
+        Some(UseBinding::External)
+    ));
+}

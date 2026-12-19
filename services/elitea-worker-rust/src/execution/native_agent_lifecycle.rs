@@ -2360,9 +2360,10 @@ mod taxonomy_tests {
                 "model_gateway.transport",
                 RuntimeFailureKind::ModelUnavailable,
             ),
+            // Issue #4114: an answer that does not parse names its model.
             (
                 "model_gateway.invalid_sse",
-                RuntimeFailureKind::ModelResponseInvalid,
+                RuntimeFailureKind::ModelResponseUnreadable,
             ),
             (
                 "anthropic_gateway.incomplete_stream",

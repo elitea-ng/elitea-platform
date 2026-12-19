@@ -162,7 +162,7 @@ impl WriteKind {
                 "Add a comment to an issue or pull request. issue_number is the number as a string, for example `42`. Returns the comment URL. This is a remote write."
             }
             Self::CreatePullRequest => {
-                "Create a pull request from head into base (default the toolkit's base branch) with title and body. Returns the PR number and URL. This is a remote write."
+                "Create a pull request from head into base (default the toolkit's base branch) with title and body; draft=true opens it as a draft (when the toolkit's always-draft setting is on, every pull request is a draft whatever draft says). Returns the PR number and URL. This is a remote write."
             }
             Self::CreateFile => {
                 "Create a new file on branch from file_contents, or copy a platform artifact with filepath (/{bucket}/{filename}); give exactly one of the two. An existing file is never replaced (use update_file). The base branch is protected. This is a remote write."
@@ -228,7 +228,8 @@ impl WriteKind {
                     "body": {"type": "string", "maxLength": MAX_WRITE_BYTES, "description": "Body of the pull request"},
                     "head": text(1_024, "The active branch containing the changes"),
                     "base": {"type": ["string", "null"], "maxLength": 1_024, "description": "The target branch (defaults to github_base_branch)"},
-                    "repo_name": repo
+                    "repo_name": repo,
+                    "draft": {"type": ["boolean", "null"], "default": false, "description": "Open the pull request as a draft. When the toolkit's always-draft setting is on, the pull request is a draft whatever this says."}
                 },
                 "required": ["title", "body", "head"],
                 "additionalProperties": false
@@ -1442,21 +1443,111 @@ async fn create_pull_request(client: &GitHubClient, arguments: &Map<String, Valu
         Some(base) if !base.trim().is_empty() => base,
         _ => base_branch(client),
     };
+    let requested_draft = match arguments.get("draft") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(value)) => Some(*value),
+        Some(_) => return Err(argument("`draft` must be true or false")),
+    };
     branch_name("head", head)?;
     branch_name("base", base)?;
     let (owner, repo) = repository(client, arguments)?;
-    let request = json!({"title": title, "body": body, "head": head, "base": base});
+    let draft = PullRequestDraft::of(client, requested_draft);
+    let request = draft.request(title, body, head, base);
     let reply = client
         .write(
             Method::POST,
             &["repos", &owner, &repo, "pulls"],
             Some(&request),
         )
-        .await?;
+        .await
+        .map_err(|fail| draft.explain(fail))?;
     let (number, url) = created(&reply, "number")?;
-    text(format!(
-        "Pull request created successfully! PR #{number}, URL: {url}"
-    ))
+    text(draft.answer(number, &url))
+}
+
+/// Whether a new pull request is a draft, and why (#3870): the call asked
+/// for one, or the toolkit's always-draft setting made it one whatever the
+/// call asked for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PullRequestDraft {
+    Ready,
+    Requested,
+    /// The setting is on; `draft=false` was asked for when `overruled`.
+    Forced {
+        overruled: bool,
+    },
+}
+
+impl PullRequestDraft {
+    fn of(client: &GitHubClient, requested: Option<bool>) -> Self {
+        if client.rest.config().always_draft_pull_requests() {
+            Self::Forced {
+                overruled: requested == Some(false),
+            }
+        } else if requested == Some(true) {
+            Self::Requested
+        } else {
+            Self::Ready
+        }
+    }
+
+    /// Whether the toolkit's setting made the pull request a draft.
+    pub(in crate::toolkits) const fn forced(self) -> bool {
+        matches!(self, Self::Forced { .. })
+    }
+
+    /// A refusal GitHub gave because the repository does not offer drafts
+    /// (its plan, for a private repository) says what to do about it: with
+    /// the setting on, every pull request would be refused the same way.
+    fn explain(self, fail: Fail) -> Fail {
+        match fail {
+            Fail::Client(error, Some(reason))
+                if self != Self::Ready && reason.to_ascii_lowercase().contains("draft") =>
+            {
+                let advice = if self.forced() {
+                    "this toolkit's always-draft setting asks for every pull request to be a draft, so turn the setting off to open pull requests in this repository"
+                } else {
+                    "call again with draft=false"
+                };
+                Fail::Client(
+                    error,
+                    Some(format!(
+                        "{reason} (the repository does not offer draft pull requests: {advice})"
+                    )),
+                )
+            }
+            other => other,
+        }
+    }
+
+    /// The body of `POST /pulls`. `draft` is sent only when it is true, so
+    /// a ready pull request is the exact request it always was.
+    fn request(self, title: &str, body: &str, head: &str, base: &str) -> Value {
+        let mut request = json!({"title": title, "body": body, "head": head, "base": base});
+        if self != Self::Ready {
+            request["draft"] = Value::Bool(true);
+        }
+        request
+    }
+
+    fn answer(self, number: u64, url: &str) -> String {
+        match self {
+            Self::Ready => {
+                format!("Pull request created successfully! PR #{number}, URL: {url}")
+            }
+            Self::Requested => {
+                format!("Pull request created successfully as a draft! PR #{number}, URL: {url}")
+            }
+            Self::Forced { overruled } => format!(
+                "Pull request created successfully as a draft! PR #{number}, URL: {url}. It is a draft because this toolkit's always-draft setting is on{}; a person marks it ready for review.",
+                if overruled {
+                    " (draft=false was asked for and was not applied)"
+                } else {
+                    ""
+                }
+            ),
+        }
+    }
 }
 
 async fn create_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> Outcome {
@@ -2112,6 +2203,8 @@ pub(in crate::toolkits) enum PullRequestFromDiffOutcome {
         number: u64,
         url: String,
         files: usize,
+        /// The toolkit's always-draft setting made it a draft (#3870).
+        draft: bool,
     },
     /// Refused before any write (binary changes, an empty or oversized
     /// diff, a refused branch name).
@@ -2150,13 +2243,16 @@ pub(in crate::toolkits) async fn open_pull_request_from_diff(
 /// # Errors
 ///
 /// The sentence of the failure: a refused name, or GitHub's answer.
+///
+/// The answer's third value says whether the toolkit's always-draft setting
+/// made the pull request a draft.
 pub(in crate::toolkits) async fn open_pull_request_from_branch(
     client: &GitHubClient,
     title: &str,
     body: &str,
     head: &str,
     base: &str,
-) -> Result<(u64, String), String> {
+) -> Result<(u64, String, bool), String> {
     let sentence = |fail: Fail| match fail {
         Fail::Argument(sentence) => sentence,
         client_fail @ Fail::Client(..) => fail_sentence(&client_fail),
@@ -2164,7 +2260,9 @@ pub(in crate::toolkits) async fn open_pull_request_from_branch(
     branch_name("branch", head).map_err(sentence)?;
     branch_name("base", base).map_err(sentence)?;
     let (owner, repo) = repository(client, &Map::new()).map_err(sentence)?;
-    let pull = json!({"title": title, "body": body, "head": head, "base": base});
+    // A bound toolkit's always-draft setting holds here too (#3870).
+    let draft = PullRequestDraft::of(client, None);
+    let pull = draft.request(title, body, head, base);
     let reply = client
         .write(
             Method::POST,
@@ -2172,8 +2270,9 @@ pub(in crate::toolkits) async fn open_pull_request_from_branch(
             Some(&pull),
         )
         .await
-        .map_err(sentence)?;
-    created(&reply, "number").map_err(sentence)
+        .map_err(|fail| sentence(draft.explain(fail)))?;
+    let (number, url) = created(&reply, "number").map_err(sentence)?;
+    Ok((number, url, draft.forced()))
 }
 
 #[allow(
@@ -2258,8 +2357,8 @@ async fn open_pull_request_inner(
             reason,
         });
     }
-    let pull =
-        json!({"title": request.title, "body": request.body, "head": branch, "base": request.base});
+    let draft = PullRequestDraft::of(client, None);
+    let pull = draft.request(request.title, request.body, &branch, request.base);
     let opened = match client
         .write(
             Method::POST,
@@ -2269,7 +2368,7 @@ async fn open_pull_request_inner(
         .await
     {
         Ok(reply) => created(&reply, "number"),
-        Err(fail) => Err(fail),
+        Err(fail) => Err(draft.explain(fail)),
     };
     match opened {
         Ok((number, url)) => Ok(PullRequestFromDiffOutcome::Opened {
@@ -2277,6 +2376,7 @@ async fn open_pull_request_inner(
             number,
             url,
             files: done.len(),
+            draft: draft.forced(),
         }),
         Err(fail) => Ok(PullRequestFromDiffOutcome::Partial {
             branch,

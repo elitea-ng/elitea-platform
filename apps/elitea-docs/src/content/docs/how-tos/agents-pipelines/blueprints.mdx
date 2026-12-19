@@ -50,6 +50,9 @@ The mobile app cannot import a blueprint file yet. Use the web or the desktop ap
 | **Daily Ops Digest** | Wakes on a heartbeat in working hours and posts one short digest a day. | A GitHub toolkit with read access. Turn the heartbeat on after you publish. |
 | **Code Reviewer** | Reviews a change in a desktop **Local work** folder against the folder's `AGENTS.md`. Reads only. | The desktop app with a **Local work** folder. |
 | **Agent Smith** | Splits a large task between temporary sub-agents, merges the results, and proposes useful sub-agents as saved agents. | Nothing. |
+| **Factory Triage** | Reads one GitHub issue and writes a triage report. Reads only. | A GitHub toolkit connected to a GitHub App credential. See [Factory agents](/how-tos/agents-pipelines/factory-agents). |
+| **Factory Reviewer** | Gives one pull request one review pass, with the CI result. Reads only. | A GitHub toolkit connected to a GitHub App credential. |
+| **Factory Docs Writer** | Writes the docs page, the What's new entry and the upgrade note of a change on a branch. | A GitHub toolkit connected to a GitHub App credential. |
 
 ### Teams
 
@@ -58,6 +61,7 @@ The mobile app cannot import a blueprint file yet. Use the web or the desktop ap
 | **Content Studio** | Research Scout (lead), Fact Checker, Writing Editor. | A web search or browser toolkit, if the team should read the web. |
 | **Incident Desk** | Incident Triage (lead, on a heartbeat), Incident Summariser, Comms Drafter. | Turn the heartbeat on for Incident Triage after you publish. Optional: a toolkit that reads your alerts or tickets. |
 | **Elitea dev team** | Eight members with photo avatars. The coordinator leads and hands work to the others. | The desktop app with the repository open as a **Local work** folder, and the `gh` command line signed in on that computer. |
+| **Factory team** | Factory Lead (lead), Factory Triage, Factory Reviewer, Factory Docs Writer. The lead calls the others as nested agents and opens draft pull requests; a person merges. | A GitHub toolkit for each member, connected to a GitHub App credential, and the run caps of the `high` tier. See [Factory agents](/how-tos/agents-pipelines/factory-agents). |
 
 ## Download a blueprint
 
@@ -71,11 +75,16 @@ Each blueprint is also a file that you can download and import with the **Import
 | Daily Ops Digest | [daily-ops-digest.agent.md](/blueprints/agents/daily-ops-digest.agent.md) |
 | Code Reviewer | [code-reviewer.agent.md](/blueprints/agents/code-reviewer.agent.md) |
 | Agent Smith | [agent-smith.agent.md](/blueprints/agents/agent-smith.agent.md) |
+| Factory Triage | [factory-triage.agent.md](/blueprints/agents/factory-triage.agent.md) |
+| Factory Reviewer | [factory-reviewer.agent.md](/blueprints/agents/factory-reviewer.agent.md) |
+| Factory Docs Writer | [factory-docs-writer.agent.md](/blueprints/agents/factory-docs-writer.agent.md) |
 | Content Studio | [content-studio.team.zip](/blueprints/teams/content-studio.team.zip) |
 | Incident Desk | [incident-desk.team.zip](/blueprints/teams/incident-desk.team.zip) |
 | Elitea dev team | [elitea-dev-team.team.zip](/blueprints/teams/elitea-dev-team.team.zip) |
+| Factory team | [elitea-factory.team.zip](/blueprints/teams/elitea-factory.team.zip) |
+| Repository-rules skill | [SKILL.md](/blueprints/skills/elitea-repo-rules/SKILL.md). Import it under **Skills**, then **Import**. |
 
-Every release also attaches the same files, one file for each blueprint: `elitea-agent-<name>-<version>.agent.md` (or `.agent.zip` for an agent with avatar files) and `elitea-team-<name>-<version>.team.zip`. The release notes list them. There is no single archive of all blueprints: import each file as it is.
+Every release also attaches the same files, one file for each blueprint: `elitea-agent-<name>-<version>.agent.md` (or `.agent.zip` for an agent with avatar files) and `elitea-team-<name>-<version>.team.zip`. The release notes list them. There is no single archive of all blueprints: import each file as it is. The repository-rules skill is not a release asset: download it from this page.
 
 To import a downloaded file, open **Agents**, select **Import** (or **Import team** for a `.team.zip`), and choose the file. See [Import and export entities](/how-tos/agents-pipelines/import-export).
 

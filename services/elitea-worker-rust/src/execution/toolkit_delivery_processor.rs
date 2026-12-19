@@ -2489,6 +2489,9 @@ const fn runtime_failure_code(failure: RuntimeFailureKind) -> &'static str {
         RuntimeFailureKind::ModelBudgetExhausted(_) => "runtime.model_budget_exhausted",
         RuntimeFailureKind::ModelRequestRejected => "runtime.model_request_rejected",
         RuntimeFailureKind::ModelResponseInvalid => "runtime.model_response_invalid",
+        RuntimeFailureKind::ModelResponseUnreadable => {
+            elitea_faults::codes::RUNTIME_MODEL_RESPONSE_UNREADABLE.as_str()
+        }
         RuntimeFailureKind::ContextBudgetExceeded => "runtime.context_budget_exceeded",
         RuntimeFailureKind::ModelRequestTooLarge => "runtime.model_request_too_large",
         RuntimeFailureKind::ModelUnavailable => "runtime.model_unavailable",

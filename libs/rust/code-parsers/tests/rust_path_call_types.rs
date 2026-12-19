@@ -1353,12 +1353,22 @@ pub fn go() { b::S::make(); }
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.make");
+    let r = find_call(&out["src/lib.rs"], "go", "Make.make");
     assert_eq!(
-        r.target_file, None,
+        r.target_file.as_deref(),
+        Some("src/lib.rs"),
+        "trait default call on b::S must resolve to trait default Make.make in src/lib.rs: {r:?}"
+    );
+    assert_ne!(
+        r.target_file.as_deref(),
+        Some("src/a.rs"),
         "trait default call on b::S must not bind to a::S::make: {r:?}"
     );
-    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+    assert_eq!(
+        r.annotations.get("receiver_type").and_then(Value::as_str),
+        Some("S"),
+        "{r:?}"
+    );
 }
 
 #[test]
@@ -1555,16 +1565,16 @@ pub fn fail(e: PerfError) -> ToolFailure { ToolFailure::from(e) }
         "{r_self:?}"
     );
 
-    let r_from = find_call(&out["src/carrier/reports.rs"], "fail", "<unresolved>.from");
+    let r_from = find_call(&out["src/carrier/reports.rs"], "fail", "ToolFailure.from");
+    assert_eq!(
+        r_from.target_file.as_deref(),
+        Some("src/carrier/reports.rs"),
+        "ToolFailure::from(PerfError) must resolve to From<PerfError> impl in reports.rs: {r_from:?}"
+    );
     assert_ne!(
         r_from.target_file.as_deref(),
         Some("src/carrier/tools.rs"),
         "ToolFailure::from must never resolve to wrong From overload in tools.rs: {r_from:?}"
-    );
-    assert!(
-        r_from.target_file.is_none()
-            || r_from.target_file.as_deref() == Some("src/carrier/reports.rs"),
-        "{r_from:?}"
     );
 
     let r_dec = find_call(&out["src/sqlx_types/array.rs"], "dec", "Decode.decode");

@@ -197,6 +197,16 @@ pub(crate) fn model_gateway_error_spec(
             "model_gateway.event_after_completion",
             "the model gateway stream emitted an event after completion",
         ),
+        "model_gateway.invalid_tool_call" => (
+            ErrorCategory::Internal,
+            "model_gateway.invalid_tool_call",
+            "the model returned a malformed tool call",
+        ),
+        "anthropic_gateway.invalid_tool_call" => (
+            ErrorCategory::Internal,
+            "anthropic_gateway.invalid_tool_call",
+            "the native Anthropic tool use is malformed",
+        ),
         "anthropic_gateway.invalid_stream" => (
             ErrorCategory::Internal,
             "anthropic_gateway.invalid_stream",
