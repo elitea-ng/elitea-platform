@@ -463,7 +463,9 @@ updates:
       # (stylis 4.2.0): in a right-to-left language, every screen with a text
       # field showed the error screen; rtlStyleCache.test.ts fails 2/2.
       # mermaid keeps its own nested stylis. Move it by hand when
-      # @emotion/cache moves to another stylis: set this pin to that version.
+      # @emotion/cache moves to another stylis: set `stylis` in
+      # apps/elitea-web/package.json to that version (rtlStyleCache.test.ts
+      # checks that the two are equal).
       - dependency-name: stylis
 
   # /apps/elitea-docs is its own npm entry ONLY so that it can carry an ignore
