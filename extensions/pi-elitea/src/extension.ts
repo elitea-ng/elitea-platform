@@ -265,16 +265,31 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     return credentials.access;
   }
 
+  async function resolveBaseUrl(signal?: AbortSignal): Promise<string | undefined> {
+    const config = await readEliteaConfig(getAgentDir());
+    if (config.baseUrl) return config.baseUrl;
+    // The models.json baseUrl is canonical; when it is absent, the extension
+    // appends the default gateway path to the discovery issuer — never a
+    // second origin.
+    const origin = config.origin;
+    if (!origin) return undefined;
+    const discovery = state.discovery ?? await fetchDiscovery(origin, signal).catch(() => undefined);
+    if (discovery?.nativeAuth) {
+      return `${discovery.nativeAuth.issuer.replace(/\/+$/, "")}/llm/v1`;
+    }
+    return `${origin.replace(/\/+$/, "")}/llm/v1`;
+  }
+
   async function refreshModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
-    const baseUrl = (await readEliteaConfig(getAgentDir())).baseUrl;
+    if (!context.allowNetwork) {
+      if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
+      throw new Error("No Elitea model list is available offline");
+    }
+    const baseUrl = await resolveBaseUrl(context.signal);
     if (!baseUrl) {
       // Nothing configured — keep the in-process list or fail closed.
       if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
       throw new Error("No Elitea baseUrl is configured");
-    }
-    if (!context.allowNetwork) {
-      if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
-      throw new Error("No Elitea model list is available offline");
     }
     const credential = context.credential;
     const headers: Record<string, string> = {};
