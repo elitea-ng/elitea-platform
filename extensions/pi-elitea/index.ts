@@ -1,17 +1,15 @@
 /**
  * pi-elitea-ng — Elitea support for Pi (pi.dev, the agent harness).
  *
- * Scaffold (M1): the extension registers itself with Pi and does nothing yet.
- * The full design is ADR-0065 (elitea-docs):
- *
- *  - M2: native RFC 8252 login flow + PAT fallback + automatic model discovery.
- *  - M4: gateway native-token acceptance + discovery verification.
- *  - M5: full read tool surface (toolkits, agents, pipelines, usage, budgets, discovery).
- *  - M6: elitea_ask + SSE stream + commands (status, project).
- *  - M7: greeting + whats-new on session start.
+ * Registers the `elitea` provider with a native RFC 8252 browser sign-in
+ * (PAT fallback for headless/CI) and automatic model discovery from the
+ * gateway. Built on ADR-0065:
+ * https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { registerElitea } from "./src/extension.ts";
 
 export default function (pi: ExtensionAPI): void {
-  void pi;
+  registerElitea(pi, getAgentDir);
 }
