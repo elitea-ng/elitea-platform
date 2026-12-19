@@ -8,6 +8,7 @@ pub(crate) mod egress_proxy;
 pub(crate) mod ephemeral_agents;
 mod error;
 pub(crate) mod execution_registry;
+pub(crate) mod model_detail;
 pub mod node_event;
 pub mod output;
 pub mod preamble;

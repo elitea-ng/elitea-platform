@@ -55,8 +55,11 @@ type CurrentModelCatalogItem struct {
 	SupportsVision        *bool   `json:"supports_vision,omitempty"`
 	LowTier               *bool   `json:"low_tier,omitempty"`
 	HighTier              *bool   `json:"high_tier,omitempty"`
-	OpenAICompatible      *bool   `json:"openai_compatible,omitempty"`
-	Default               bool    `json:"default"`
+	// OpenAICompatible says the model is called over the OpenAI dialect. It
+	// is the row's own flag, or true when the provider the row links speaks
+	// only that dialect (model_protocol.go, issue #4114).
+	OpenAICompatible *bool `json:"openai_compatible,omitempty"`
+	Default          bool  `json:"default"`
 
 	// The price fields are the gateway's own catalogue price for this model
 	// (model_prices.go), served on section=llm items only and only to a caller
@@ -76,6 +79,10 @@ type CurrentModelCatalogItem struct {
 	// It is meaningful on a PUBLIC-scope candidate only. A project's own row is
 	// its own and is offered to it whatever the field says.
 	Grant ModelGrant `json:"-"`
+
+	// Credential is the provider credential the row links (model_protocol.go).
+	// It never reaches the wire; it decides OpenAICompatible.
+	Credential ModelCredentialLink `json:"-"`
 }
 
 // CurrentModelDefault identifies one configured model. ProjectID is canonical
@@ -256,6 +263,10 @@ func normalizeCurrentModelItem(section CurrentModelSection, item CurrentModelCat
 		item.LowTier = currentModelBoolDefault(item.LowTier, false)
 		item.HighTier = currentModelBoolDefault(item.HighTier, false)
 		item.OpenAICompatible = currentModelBoolDefault(item.OpenAICompatible, false)
+		if OpenAIProtocolCredentialType(item.Credential.Type) {
+			// The provider decides, not the name and not a stale row flag.
+			*item.OpenAICompatible = true
+		}
 		return item
 	}
 

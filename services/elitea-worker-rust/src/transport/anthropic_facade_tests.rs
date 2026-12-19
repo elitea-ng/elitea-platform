@@ -752,6 +752,11 @@ async fn event_name_order_tool_and_citation_surfaces_fail_closed() {
         .await
         .expect_err("unsupported native stream");
         assert_eq!(error.code, expected_code);
+        // #4114: an answer that does not parse names the model, and only it.
+        assert_eq!(
+            crate::protocol::model_detail::model_in(&error).as_deref(),
+            (expected_code == "anthropic_gateway.invalid_stream").then_some(MODEL)
+        );
         assert!(!error.to_string().contains("SYNTHETIC_PROVIDER_BODY_MUST_NOT_REACH_UI"));
         assert!(!error.to_string().contains(TOKEN));
     }
@@ -2154,4 +2159,49 @@ async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
         serde_json::from_slice(&clamp_captured.lock().expect("captured")[0].body).expect("json");
     assert_eq!(clamp_body["max_tokens"], 16_000);
     assert_eq!(clamp_body["thinking"]["budget_tokens"], 15_999);
+}
+
+/// #4114: behind the gateway a provider answers under its own id for the
+/// requested name (a gateway alias, a date-suffixed id). That is not a
+/// malformed stream: it parses and the answer arrives.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stream_under_another_model_id_is_read() {
+    for returned in [
+        "claude-haiku-5-5-20261001",
+        "us.anthropic.claude-haiku-5-5-v1:0",
+    ] {
+        let (client, _) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(native_sse(
+                    returned,
+                ))))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("model gateway client");
+        let bound = client
+            .bind_anthropic_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                17,
+                invocation(MODEL, None),
+            )
+            .expect("bound native model");
+        let responses = drain(
+            bound
+                .generate_for_test(request(MODEL, Some(0.7)))
+                .await
+                .expect("native response stream"),
+        )
+        .await
+        .unwrap_or_else(|error| panic!("{returned}: {error}"));
+        let terminal = responses.last().expect("a terminal response");
+        assert!(!terminal.partial, "{returned}: the answer completed");
+        assert_eq!(
+            bound
+                .take_completion_for_test()
+                .expect("the completed answer"),
+            "native response",
+            "{returned}: the answer arrived"
+        );
+    }
 }

@@ -332,6 +332,7 @@ impl Llm for EliteaAnthropicModel {
             "agent.model.request",
             model_adapter = "anthropic",
             model_name = %self.invocation.model_name,
+            response_model = tracing::field::Empty,
             billing_project_id = self.billing_project_id,
             turn,
             tool_count = request.tools.len(),
@@ -393,12 +394,18 @@ impl Llm for EliteaAnthropicModel {
                 AnthropicStreamLimits::of(&self.config),
                 allowed_tools,
                 self.completion.clone(),
+                span.clone(),
             ))
         }
         .instrument(span.clone())
         .await;
         record_anthropic_request_outcome(&span, &result);
-        result
+        // Issue #4114: an answer that does not parse names its model.
+        crate::protocol::model_detail::named(
+            result,
+            &self.execution_id,
+            &self.invocation.model_name,
+        )
     }
 }
 
@@ -1091,6 +1098,9 @@ enum ActiveBlock {
 )]
 struct AnthropicStreamState {
     expected_model: String,
+    /// The model request's span: the provider's own model id is recorded
+    /// on it when it differs from the requested name (#4114).
+    span: tracing::Span,
     started: bool,
     next_block: usize,
     active: Option<(usize, ActiveBlock)>,
@@ -1114,6 +1124,7 @@ impl AnthropicStreamState {
     fn new(expected_model: &str, allowed_tools: HashSet<String>) -> Self {
         Self {
             expected_model: expected_model.to_owned(),
+            span: tracing::Span::none(),
             started: false,
             next_block: 0,
             active: None,
@@ -1129,6 +1140,31 @@ impl AnthropicStreamState {
             text_emitted: false,
             dropped: None,
         }
+    }
+
+    fn on_span(mut self, span: tracing::Span) -> Self {
+        self.span = span;
+        self
+    }
+
+    /// #4114: behind the gateway the model id a provider returns is often an
+    /// alias of the requested name (the provider's real id, a date-suffixed
+    /// id). It is not a malformed stream: the id is recorded on the request's
+    /// span and logged at debug, and the stream is read as usual.
+    fn note_returned_model(&self, returned: &str) {
+        if returned == self.expected_model {
+            return;
+        }
+        let Some(returned) = crate::protocol::model_detail::bounded(returned) else {
+            return;
+        };
+        self.span.record("response_model", returned.as_str());
+        tracing::debug!(
+            event = "model_response_alias",
+            requested_model = %self.expected_model,
+            response_model = %returned,
+            "the provider answered under another model id"
+        );
     }
 
     fn apply(&mut self, event: MessageStreamEvent) -> Result<Option<LlmResponse>, AdkError> {
@@ -1158,7 +1194,6 @@ impl AnthropicStreamState {
     fn start_message(&mut self, event: MessageStartEvent) -> Result<Option<LlmResponse>, AdkError> {
         let message = event.message;
         if self.started
-            || message.model.to_string() != self.expected_model
             || message.role != MessageRole::Assistant
             || message.r#type != "message"
             || !message.content.is_empty()
@@ -1177,6 +1212,7 @@ impl AnthropicStreamState {
         {
             return Err(invalid_anthropic_stream());
         }
+        self.note_returned_model(&message.model.to_string());
         self.started = true;
         self.input_tokens = message.usage.input_tokens;
         self.cache_read_tokens = message.usage.cache_read_input_tokens;
@@ -1334,15 +1370,15 @@ impl AnthropicStreamState {
             if self.tool_calls.iter().any(
                 |part| matches!(part, Part::FunctionCall { id: Some(existing), .. } if existing == &id),
             ) {
-                return Err(invalid_anthropic_stream());
+                return Err(invalid_anthropic_tool_call());
             }
             let args = if arguments.trim().is_empty() {
                 serde_json::Value::Object(serde_json::Map::new())
             } else {
-                serde_json::from_str(&arguments).map_err(|_| invalid_anthropic_stream())?
+                serde_json::from_str(&arguments).map_err(|_| invalid_anthropic_tool_call())?
             };
             if !args.is_object() {
-                return Err(invalid_anthropic_stream());
+                return Err(invalid_anthropic_tool_call());
             }
             self.tool_calls.push(Part::FunctionCall {
                 name,
@@ -1514,6 +1550,7 @@ fn anthropic_response_stream(
     limits: AnthropicStreamLimits,
     allowed_tools: HashSet<String>,
     completion: Arc<Mutex<AnthropicCompletionState>>,
+    span: tracing::Span,
 ) -> LlmResponseStream {
     let expected_model = expected_model.to_owned();
     Box::pin(try_stream! {
@@ -1523,7 +1560,7 @@ fn anthropic_response_stream(
             limits.max_events,
             false,
         );
-        let mut state = AnthropicStreamState::new(&expected_model, allowed_tools);
+        let mut state = AnthropicStreamState::new(&expected_model, allowed_tools).on_span(span);
         let mut accumulated = String::new();
         let mut semantic_bytes = 0_usize;
         loop {
@@ -1693,6 +1730,17 @@ fn invalid_anthropic_stream() -> AdkError {
     )
 }
 
+/// The model's own tool use is malformed (input that is not a JSON object, a
+/// repeated id): the model's content failed, not the provider's format
+/// (#4114).
+fn invalid_anthropic_tool_call() -> AdkError {
+    anthropic_error(
+        ErrorCategory::Unavailable,
+        "invalid_tool_call",
+        "the native Anthropic tool use is malformed",
+    )
+}
+
 fn incomplete_anthropic_stream() -> AdkError {
     anthropic_error(
         ErrorCategory::Unavailable,
@@ -1741,6 +1789,7 @@ fn anthropic_error(
         "invalid_request" => "anthropic_gateway.invalid_request",
         "sampling_unsupported" => "anthropic_gateway.sampling_unsupported",
         "invalid_stream" => "anthropic_gateway.invalid_stream",
+        "invalid_tool_call" => "anthropic_gateway.invalid_tool_call",
         "incomplete_stream" => "anthropic_gateway.incomplete_stream",
         "unsupported_output" => "anthropic_gateway.unsupported_output",
         "citations_unmapped" => "anthropic_gateway.citations_unmapped",

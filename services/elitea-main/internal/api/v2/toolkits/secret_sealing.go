@@ -217,14 +217,14 @@ func builtInSecretProperties(properties map[string]any) map[string]any {
 }
 
 // withMCPClientSecretSealed makes client_secret a sealed field of every MCP
-// type's write schema (#4043): the Remote MCP (`mcp`), a pre-built server
+// type's write schema (#4043), and declares its headers (#4088): the Remote MCP (`mcp`), a pre-built server
 // (`mcp_<server>`, whose catalogue schema never declares the reserved name)
 // and the legacy `mcp_config`. It is the save half of the rule the run-time
 // reader applies (runtimecomposition.withMCPSecretSettings), so a value a
 // save stores is a value a run can read: sealed, never plain text. The
 // schema's own maps are never written to.
 func withMCPClientSecretSealed(toolkitType string, schema toolkitWriteSchema) toolkitWriteSchema {
-	if toolkitType != remoteMCPToolkitType && !mcpregistry.IsPrebuiltToolkitType(toolkitType) {
+	if !isMCPFamilyToolkitType(toolkitType) {
 		return schema
 	}
 	properties := maps.Clone(schema.properties)
@@ -238,8 +238,67 @@ func withMCPClientSecretSealed(toolkitType string, schema toolkitWriteSchema) to
 	// `secret` for a built-in schema's sealing, `format` for a dynamic one's.
 	property["secret"], property["format"] = true, "password"
 	properties["client_secret"] = property
+	// The headers are declared for every MCP type, so a typed token in one
+	// is sealed (withMCPHeadersSealed) rather than refused as an undeclared
+	// credential: a pre-built server's catalogue schema never declares them
+	// (#4088).
+	if _, declared := properties[mcpregistry.HeadersSetting]; !declared {
+		properties[mcpregistry.HeadersSetting] = map[string]any{"type": "object"}
+	}
 	schema.properties = properties
 	return schema
+}
+
+// mcpTemplateCredentialHeader returns the first (sorted) header path whose
+// value mixes a `{{secret.NAME}}` reference with a typed credential
+// (`Bearer ghp_…{{secret.suffix}}`). Such a value cannot be sealed whole (the
+// reference in it would no longer resolve) and is not sealed as a template,
+// so it is refused like an undeclared credential: the token belongs in a
+// project secret.
+func mcpTemplateCredentialHeader(settings map[string]any) string {
+	headers, ok := settings[mcpregistry.HeadersSetting].(map[string]any)
+	if !ok {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		value, _ := headers[name].(string)
+		if residue := mcpregistry.HeaderTemplateResidue(value); residue != "" && credentialshape.CredentialValue(residue) {
+			return mcpregistry.HeadersSetting + "." + name
+		}
+	}
+	return ""
+}
+
+// isMCPFamilyToolkitType reports the toolkit types of the MCP family: the
+// Remote MCP (`mcp`), a pre-built server (`mcp_<server>`) and the legacy
+// `mcp_config` (runtimecomposition.IsMCPToolkitType).
+func isMCPFamilyToolkitType(toolkitType string) bool {
+	return toolkitType == remoteMCPToolkitType || mcpregistry.IsPrebuiltToolkitType(toolkitType)
+}
+
+// withMCPHeadersSealed makes every typed header value of an MCP toolkit a
+// sealed field of this save (#4088, D5): the value moves into the project
+// vault and the row keeps a `{{secret.NAME}}` reference, which a read serves
+// and the next save keeps. A value that already names a reference, and an
+// empty one, is left as typed (mcpregistry.HeaderValueToSeal). The run
+// resolves the reference with the rest of the toolkit's settings
+// (storage.CurrentConfigurationsMaterializer), and Load Tools resolves it
+// from the project vault (eliteacore.MCPSyncTools). sealing is never
+// written to; a new map is returned when a header is sealed.
+func withMCPHeadersSealed(toolkitType string, sealing, settings map[string]any) map[string]any {
+	if !isMCPFamilyToolkitType(toolkitType) {
+		return sealing
+	}
+	headers, ok := mcpregistry.HeaderSealingSchema(settings)
+	if !ok {
+		return sealing
+	}
+	sealing = maps.Clone(sealing)
+	if sealing == nil {
+		sealing = map[string]any{}
+	}
+	sealing[mcpregistry.HeadersSetting] = headers
+	return sealing
 }
 
 // headerSettings are declared, non-secret settings that hold HTTP headers
@@ -320,7 +379,11 @@ func (h *Handler) sealToolkitSettings(
 	if len(settings) == 0 {
 		return settings, nil, nil
 	}
-	if field := plaintextCredentialField(settings, schema.properties); field != "" {
+	field := plaintextCredentialField(settings, schema.properties)
+	if field == "" && isMCPFamilyToolkitType(toolkitType) {
+		field = mcpTemplateCredentialHeader(settings)
+	}
+	if field != "" {
 		return nil, nil, &toolkitWriteFailure{
 			status:  http.StatusBadRequest,
 			message: "settings." + field + " holds a credential in plain text; enter credentials only in a secret field",
@@ -331,6 +394,7 @@ func (h *Handler) sealToolkitSettings(
 	if !schema.dynamic {
 		sealing = builtInSecretProperties(schema.properties)
 	}
+	sealing = withMCPHeadersSealed(toolkitType, sealing, settings)
 	sealed, mutations, err := configurationapp.SealCurrentConfigurationSecrets(
 		ctx,
 		settings,

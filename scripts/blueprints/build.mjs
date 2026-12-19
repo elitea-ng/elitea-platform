@@ -15,6 +15,9 @@
 //                                              team reuses a single agent's file
 //   blueprints/teams/<slug>/members/*.agent.md members of that team only
 //   blueprints/teams/<slug>/avatars/<member>/<slot>.*
+//   blueprints/skills/<slug>/SKILL.md          a skill (Skills > Import); an agent
+//                                              file that carries a skill of the
+//                                              same name must carry this text
 //
 // Built tree (every file importable as it is through Import):
 //
@@ -22,6 +25,7 @@
 //   agents/<slug>.agent.md      a single agent with no media, or
 //   agents/<slug>.agent.zip     one with uploaded avatar media
 //   teams/<slug>.team.zip       team.yaml + members/*.agent.md + avatars/
+//   skills/<slug>/SKILL.md      a skill, as it is
 //   avatars/<team>/<member>/still.<ext>, avatars/agents/<slug>/still.<ext>
 //                               the gallery's card images
 //   release-notes.md            the release body's list of assets
@@ -55,6 +59,16 @@ const MAX_TEAM_MEMBERS = 16;
  * accident (the dev team's 72 animations are ~34 MB).
  */
 export const MAX_TREE_BYTES = 40 * 1024 * 1024;
+/**
+ * A blueprint skill's size (issue 3865). Every agent that carries it puts the
+ * whole text in its instructions, so it stays small.
+ */
+export const SKILL_MAX_BYTES = 6 * 1024;
+/** The skill spec's name rule (services/elitea-main/internal/api/v2/skills/frontmatter.go). */
+const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** The publish minimums of a skill (Skills, "Export, import, fork, and publish"). */
+const SKILL_MIN_DESCRIPTION = 50;
+const SKILL_MIN_INSTRUCTIONS = 100;
 
 /* ── zip (store/deflate, deterministic) ──────────────────────────────────── */
 
@@ -278,13 +292,62 @@ function stillPath(avatar, prefix) {
   return { still: `${prefix}/still${path.extname(still[1])}` };
 }
 
+/* ── skills ──────────────────────────────────────────────────────────────── */
+
+/**
+ * One blueprints/skills/<slug>/SKILL.md: a header with the spec `name` (the
+ * folder's name) and a `description`, then the instructions. Answers the
+ * parts an agent file carries in its `skills` block.
+ */
+export function readSkill(text, file, parseYaml) {
+  const bytes = Buffer.byteLength(text);
+  if (bytes > SKILL_MAX_BYTES) throw new Error(`${file}: ${bytes} bytes, over the ${SKILL_MAX_BYTES}-byte skill budget`);
+  const front = frontMatter(text, file, parseYaml);
+  const header = FRONT_MATTER.exec(text)[0];
+  const slug = path.basename(path.dirname(file));
+  if (typeof front.name !== 'string' || !SKILL_NAME.test(front.name) || front.name !== slug) {
+    throw new Error(`${file}: name must be the folder's name, ${slug}, in lowercase words joined by -`);
+  }
+  if (typeof front.description !== 'string' || front.description.trim().length < SKILL_MIN_DESCRIPTION) {
+    throw new Error(`${file}: description must have at least ${SKILL_MIN_DESCRIPTION} characters`);
+  }
+  const instructions = text.slice(header.length).trim();
+  if (instructions.length < SKILL_MIN_INSTRUCTIONS) throw new Error(`${file}: the instructions must have at least ${SKILL_MIN_INSTRUCTIONS} characters`);
+  return { name: front.name, description: front.description.trim(), instructions };
+}
+
+async function buildSkills(source, root, parseYaml, out) {
+  const skills = new Map();
+  for (const dir of await listFiles(path.join(source, 'skills'), (name) => !name.startsWith('.'))) {
+    const file = path.join(dir, 'SKILL.md');
+    const relative = path.relative(root, file);
+    const text = await readFile(file, 'utf8');
+    const skill = readSkill(text, relative, parseYaml);
+    skills.set(skill.name, { ...skill, file: relative });
+    out.set(`skills/${skill.name}/SKILL.md`, Buffer.from(text));
+  }
+  return skills;
+}
+
+/** Throws when an agent file carries a blueprint skill with text other than its SKILL.md. */
+function checkEmbeddedSkills(front, file, skills) {
+  for (const block of Array.isArray(front.skills) ? front.skills : []) {
+    const skill = skills.get(block?.name);
+    if (skill === undefined) continue;
+    if (String(block.description ?? '').trim() !== skill.description || String(block.instructions ?? '').trim() !== skill.instructions) {
+      throw new Error(`${file}: skill ${skill.name} differs from ${skill.file}; copy its description and instructions again`);
+    }
+  }
+}
+
 /* ── the build ───────────────────────────────────────────────────────────── */
 
-async function buildAgent(file, root, parseYaml, out) {
+async function buildAgent(file, root, parseYaml, out, skills) {
   const text = await readFile(file, 'utf8');
   const front = frontMatter(text, path.relative(root, file), parseYaml);
   const relative = path.relative(root, file);
   checkAgentFront(front, relative);
+  checkEmbeddedSkills(front, relative, skills);
   const meta = blueprintMeta(front, relative);
   const slug = slugOf(file);
   const avatar = await agentAvatar(front, relative, path.dirname(file));
@@ -323,7 +386,7 @@ function checkTeamManifest(manifest, file) {
   if (manifest.floor_policy === 'lead' && manifest.lead === undefined) throw new Error(`${file}: floor_policy lead needs a lead`);
 }
 
-async function buildTeam(dir, root, parseYaml, dumpYaml, out) {
+async function buildTeam(dir, root, parseYaml, dumpYaml, out, skills) {
   const manifestFile = path.join(dir, 'team.yaml');
   const relativeManifest = path.relative(root, manifestFile);
   const manifest = parseYaml(await readFile(manifestFile, 'utf8'));
@@ -346,6 +409,7 @@ async function buildTeam(dir, root, parseYaml, dumpYaml, out) {
     const relative = path.relative(root, absolute);
     const front = frontMatter(text, relative, parseYaml);
     checkAgentFront(front, relative);
+    checkEmbeddedSkills(front, relative, skills);
     // Avatar paths of a member are relative to the team folder, which is the
     // zip root, so its media is the team's avatars/ entries.
     const avatar = await agentAvatar(front, relative, dir);
@@ -416,13 +480,14 @@ export async function buildBlueprints({ root, parseYaml, dumpYaml }) {
   const bytes = await treeBytes(source);
   if (bytes > MAX_TREE_BYTES) throw new Error(`blueprints/ is ${bytes} bytes, over the ${MAX_TREE_BYTES}-byte budget`);
   const files = new Map();
+  const skills = await buildSkills(source, root, parseYaml, files);
   const agents = [];
   for (const file of await listFiles(path.join(source, 'agents'), (name) => name.endsWith('.agent.md'))) {
-    agents.push(await buildAgent(file, root, parseYaml, files));
+    agents.push(await buildAgent(file, root, parseYaml, files, skills));
   }
   const teams = [];
   for (const dir of await listFiles(path.join(source, 'teams'), (name) => !name.startsWith('.'))) {
-    if (existsSync(path.join(dir, 'team.yaml'))) teams.push(await buildTeam(dir, root, parseYaml, dumpYaml, files));
+    if (existsSync(path.join(dir, 'team.yaml'))) teams.push(await buildTeam(dir, root, parseYaml, dumpYaml, files, skills));
   }
   if (agents.length === 0 || teams.length === 0) throw new Error('blueprints/ must hold at least one agent and one team');
   const index = { schema: INDEX_SCHEMA, agents, teams };

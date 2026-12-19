@@ -49,13 +49,21 @@ export function buildToolkitAttachment(
   };
 }
 
+/**
+ * A positive integer id from the wire. The v2 contract serves ids as numeric strings
+ * (`ApplicationVersionDetail.id`), while the relation write and the node reads need numbers (#4077).
+ */
+export function toPositiveInt(value: unknown): number | undefined {
+  const parsed = typeof value === 'string' && /^[1-9][0-9]*$/.test(value) ? Number(value) : value;
+  return typeof parsed === 'number' && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function resolveApplicationSettings(
   id: number | string | undefined,
   versionId: number | undefined,
 ): PickerToolEntry['settings'] {
-  const numericId = Number(id);
   return {
-    application_id: Number.isFinite(numericId) ? numericId : undefined,
+    application_id: toPositiveInt(id),
     application_version_id: versionId,
   };
 }
@@ -79,7 +87,7 @@ export function buildApplicationAttachment(
     description: application.description ?? '',
     agent_type: details?.agent_type ?? application.agent_type,
     icon_meta: details?.icon_meta ?? {},
-    settings: resolveApplicationSettings(application.id, details?.id),
+    settings: resolveApplicationSettings(application.id, toPositiveInt(details?.id)),
     author,
     author_id: author.id,
     variables: resolveVersionVariables(details?.variables),

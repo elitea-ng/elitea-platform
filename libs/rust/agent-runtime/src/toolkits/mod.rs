@@ -111,6 +111,10 @@ mod figma_tests;
 #[cfg(test)]
 mod gcp_tests;
 #[cfg(test)]
+mod github_checks_tests;
+#[cfg(test)]
+mod github_listing_tests;
+#[cfg(test)]
 mod github_tests;
 #[cfg(test)]
 mod github_writes_tests;

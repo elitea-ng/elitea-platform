@@ -63,6 +63,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 )
 
@@ -145,16 +146,29 @@ func (s pinnedPlaintextSchemas) toolkitProperties(toolkitType string) (map[strin
 		// A pre-built MCP server is described by its catalogue row, which this
 		// binary does not pin; its own client_secret is still a secret the
 		// claim-time resolver reads from the vault (#4043).
-		return runtimecomposition.MCPSecretSettingsProperties(), true
+		properties, found = runtimecomposition.MCPSecretSettingsProperties(), true
 	}
-	return properties, err == nil && found
+	if err != nil || !found {
+		return nil, false
+	}
+	if runtimecomposition.IsMCPToolkitType(toolkitType) {
+		// The headers of every MCP type are the save's to seal
+		// (sealingProperties), not an undeclared field (#4088).
+		properties = maps.Clone(properties)
+		if _, declared := properties[mcpregistry.HeadersSetting]; !declared {
+			properties[mcpregistry.HeadersSetting] = map[string]any{"type": "object"}
+		}
+	}
+	return properties, true
 }
 
 // sealingProperties is the schema SealCurrentConfigurationSecrets reads for
 // one row: a configuration's own data schema (password-format fields), or a
 // toolkit's `secret: true` fields as password fields and every other declared
-// field as opaque.
-func sealingProperties(table string, properties map[string]any) map[string]any {
+// field as opaque. An MCP toolkit's typed header values are password fields
+// too (#4088): the rule a save applies (toolkits.withMCPHeadersSealed), so a
+// row this pass moves is the row a save would have stored.
+func sealingProperties(table, rowType string, properties, data map[string]any) map[string]any {
 	if table == plaintextTableConfiguration {
 		return properties
 	}
@@ -166,6 +180,11 @@ func sealingProperties(table string, properties map[string]any) map[string]any {
 			continue
 		}
 		sealing[name] = map[string]any{}
+	}
+	if runtimecomposition.IsMCPToolkitType(rowType) {
+		if headers, ok := mcpregistry.HeaderSealingSchema(data); ok {
+			sealing[mcpregistry.HeadersSetting] = headers
+		}
 	}
 	return sealing
 }
@@ -190,7 +209,7 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 		// the seal would make, found by the sealer itself so the two never
 		// disagree.
 		_, mutations, err := configurationapp.SealCurrentConfigurationSecrets(
-			context.Background(), data, sealingProperties(table, properties), rowType, dryPlaintextSecretIDs())
+			context.Background(), data, sealingProperties(table, rowType, properties, data), rowType, dryPlaintextSecretIDs())
 		if err != nil {
 			findings = append(findings, finding("", reasonRowUnreadable, actionManual))
 		}
@@ -198,6 +217,10 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 			findings = append(findings, finding(mutation.Field, reasonSecretNotSealed, actionReported))
 		}
 	}
+	// The exact field paths a seal moves: a secret field itself, or one MCP
+	// header (`headers.Authorization`). A declared field is scanned for the
+	// rest: a credential in it that the seal does not move (a sibling leaf,
+	// a header that mixes a typed token with a reference) is still reported.
 	sealable := map[string]bool{}
 	for _, f := range findings {
 		sealable[f.Field] = true
@@ -206,7 +229,9 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 		if _, declared := properties[key]; declared && known {
 			if !sealable[key] {
 				for _, path := range credentialshape.Finds("", map[string]any{key: data[key]}) {
-					findings = append(findings, finding(path, reasonDeclaredNotSecret, actionManual))
+					if !sealable[path] {
+						findings = append(findings, finding(path, reasonDeclaredNotSecret, actionManual))
+					}
 				}
 			}
 			continue
@@ -565,7 +590,7 @@ func sealPlaintextRow(table, rowType string, data map[string]any, schemas plaint
 		return data, nil, nil
 	}
 	return configurationapp.SealCurrentConfigurationSecrets(
-		context.Background(), data, sealingProperties(table, properties), rowType, newID)
+		context.Background(), data, sealingProperties(table, rowType, properties, data), rowType, newID)
 }
 
 func printPlaintextFindings(w io.Writer, findings []plaintextFinding, asJSON bool) {

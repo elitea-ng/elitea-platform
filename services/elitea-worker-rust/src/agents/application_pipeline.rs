@@ -1498,7 +1498,7 @@ impl Tool for ApplicationPipelineTool {
         match result {
             Err(error) => {
                 if let Some(report) =
-                    super::application_tools::child_failure_report(&error, None, false)
+                    super::application_tools::child_failure_report(&error, None, false, None)
                 {
                     tracing::error!(
                         event = "nested_pipeline_failed",

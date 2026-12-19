@@ -1628,6 +1628,10 @@ func (h *Handler) StoreSecret(ctx context.Context, _ *http.Request, projectID, n
 // into an accepted default.
 var ErrSecretNotFound = errors.New("secrets: secret not found")
 
+// ErrSecretNotString means the vault holds the name with a value that is not
+// a string (a numeric model id, for one), which no reference can stand for.
+var ErrSecretNotString = errors.New("selected secret is not a string")
+
 // ResolveSecretValue resolves a {{secret.name}} reference to its plaintext value.
 func (h *Handler) ResolveSecretValue(ctx context.Context, projectID, secretRef string) (string, error) {
 	name := strings.TrimSuffix(strings.TrimPrefix(secretRef, "{{secret."), "}}")
@@ -1650,7 +1654,7 @@ func (h *Handler) ResolveSecretValue(ctx context.Context, projectID, secretRef s
 		if raw, ok := collection[name]; ok {
 			var value string
 			if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &value) != nil {
-				return "", errors.New("selected secret is not a string")
+				return "", ErrSecretNotString
 			}
 			return value, nil
 		}

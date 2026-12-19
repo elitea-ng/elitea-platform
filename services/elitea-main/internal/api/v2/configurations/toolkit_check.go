@@ -71,10 +71,7 @@ package configurations
 
 import (
 	"context"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -85,10 +82,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubapp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -511,18 +507,6 @@ func githubProbePath(data map[string]any) string {
 	return "/user"
 }
 
-// githubAppJWTLifetime is how long the minted JWT is valid, measured from its
-// own iat. GitHub refuses an App JWT whose exp is more than ten minutes after
-// its iat, so ten minutes is both the documented maximum and the whole life
-// this probe needs: the token is minted, spent on one GET, and dropped.
-const githubAppJWTLifetime = 10 * time.Minute
-
-// githubAppClockSkew backdates iat. GitHub refuses a JWT issued in its own
-// future, and a host clock a second or two ahead of GitHub's is ordinary. The
-// skew is taken OUT of the ten minutes rather than added to them, so exp - iat
-// stays within the limit above.
-const githubAppClockSkew = 60 * time.Second
-
 // authorizeGitHub accepts all three shapes the type's schema declares.
 //
 // The App branch signs a short-lived RS256 JWT with the stored private key and
@@ -540,7 +524,7 @@ func authorizeGitHub(header http.Header, data map[string]any) authorizeOutcome {
 		setBasicAuth(header, strVal(data, "username"), strVal(data, "password"))
 		return authorizedRequest()
 	case githubAuthApp:
-		token, err := githubAppJWT(strVal(data, "app_id"), strVal(data, "app_private_key"), time.Now())
+		token, err := githubapp.JWT(strVal(data, "app_id"), strVal(data, "app_private_key"), time.Now())
 		if err != nil {
 			return rejectedAuth(toolkitCheckAppKeyMessage)
 		}
@@ -549,58 +533,6 @@ func authorizeGitHub(header http.Header, data map[string]any) authorizeOutcome {
 	default:
 		return unsupportedAuth()
 	}
-}
-
-// githubAppJWT mints the App's own bearer token.
-//
-// now is a parameter so a test can pin the window rather than assert on a clock.
-// The returned error is for the caller's control flow only: it is mapped to the
-// one fixed message above and never reaches a response.
-func githubAppJWT(appID, privateKeyPEM string, now time.Time) (string, error) {
-	appID = strings.TrimSpace(appID)
-	if appID == "" {
-		return "", errors.New("the credential names no GitHub App id")
-	}
-	key, err := parseRSAPrivateKey(privateKeyPEM)
-	if err != nil {
-		return "", err
-	}
-	issued := now.Add(-githubAppClockSkew)
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.RegisteredClaims{
-		Issuer:    appID,
-		IssuedAt:  jwt.NewNumericDate(issued),
-		ExpiresAt: jwt.NewNumericDate(issued.Add(githubAppJWTLifetime)),
-	})
-	return token.SignedString(key)
-}
-
-// parseRSAPrivateKey reads the PEM GitHub hands out when an App key is created.
-//
-// GitHub issues PKCS#1 ("BEGIN RSA PRIVATE KEY"); a key round-tripped through
-// other tooling often comes back as PKCS#8 ("BEGIN PRIVATE KEY"), so both are
-// accepted. A key whose line breaks were lost on the way in (a single-line
-// paste, #3900) is rebuilt first; see normalizePEM. Nothing derived from the
-// input reaches an error message: every failure is one of the static errors
-// below.
-func parseRSAPrivateKey(privateKeyPEM string) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(normalizePEM(strings.TrimSpace(privateKeyPEM))))
-	if block == nil {
-		return nil, errors.New("the stored GitHub App key is not a PEM block")
-	}
-	if key, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
-		return key, nil
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, errors.New("the stored GitHub App key is not a readable private key")
-	}
-	key, isRSA := parsed.(*rsa.PrivateKey)
-	if !isRSA {
-		// GitHub App keys are RSA. Anything else cannot sign the RS256 JWT the
-		// API requires, so it is unusable rather than merely unexpected.
-		return nil, errors.New("the stored GitHub App key is not an RSA key")
-	}
-	return key, nil
 }
 
 // authorizeGitLab uses the header GitLab documents for a personal access

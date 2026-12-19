@@ -20,7 +20,7 @@ In GitHub, open **Settings**, then **Developer settings**, then **GitHub Apps**,
 </Step>
 
 <Step title="Grant only the permissions the toolkit needs">
-Under **Repository permissions** set **Metadata** to read-only (GitHub requires it), **Contents** to read and write, **Pull requests** to read and write, **Issues** to read and write, and **Actions** to read-only. Leave **Workflows** and **Administration** at *No access*: with them the App could change CI workflows or repository settings, and the toolkit never needs either. Set **Contents** to read-only if the toolkit should not write files or push branches.
+Under **Repository permissions** set **Metadata** to read-only (GitHub requires it), **Contents** to read and write, **Pull requests** to read and write, **Issues** to read and write, **Actions** to read-only, and **Checks** and **Commit statuses** to read-only (the CI feedback tools read them; see [Reading CI results and reviews](#reading-ci-results-and-reviews)). Leave **Workflows** and **Administration** at *No access*: with them the App could change CI workflows or repository settings, and the toolkit never needs either. Set **Contents** to read-only if the toolkit should not write files or push branches.
 </Step>
 
 <Step title="Install it on selected repositories only">
@@ -32,14 +32,34 @@ On the App's settings page copy the **App ID**, then under **Private keys** sele
 </Step>
 </Steps>
 
-At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing), for pushing a cloud workspace's changes to a new branch, and for cloning the repository when the toolkit is an [Inventory](/integrations/apps/inventory#github-app-sources) source. To ingest only, the App needs only Contents read and Metadata read.
+At run time the platform signs a short-lived request with the private key, finds the App's installation for the repository a request is for, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing), for copying the repository into a cloud workspace, for pushing a cloud workspace's changes to a new branch, and for cloning the repository when the toolkit is an [Inventory](/integrations/apps/inventory#github-app-sources) source. To ingest only, the App needs only Contents read and Metadata read.
 
 **Test connection** on a credential checks the App id and key (a credential names no repository). Checking a toolkit also checks that the App is installed on the toolkit's repository. Two errors are specific to Apps:
 
-- *The GitHub App is not installed on the configured repository.* Install the App on that repository (or pick a repository it is installed on).
+- *The GitHub App is not installed on the repository.* Install the App on that repository (or pick a repository it is installed on). A tool call answers *The GitHub App is not installed on the repository this call names*.
 - *The GitHub App lacks permission for this repository.* Grant the App the permission the action needs, then accept the new permissions on the installation (GitHub asks the installation's owner to approve a change).
 
-The tool that shows the authenticated user is not available with a GitHub App (an installation has no user). Tools that change GitHub Projects need the organization's **Projects** permission on the App as well. A GitHub App acts on one repository per toolkit. A tool call that names a different repository than the toolkit's is not covered by the toolkit's installation token.
+The tool that shows the authenticated user is not available with a GitHub App (an installation has no user). Tools that change GitHub Projects need the organization's **Projects** permission on the App as well.
+
+**A tool call that names another repository.** Many tools take an optional **repo_name**. With a GitHub App, a call that names a repository other than the toolkit's gets its own installation token, limited to the repository it names. That repository must be one the App is installed on with **Only select repositories**. An installation on **All repositories** serves the toolkit's own repository only: a call that names another repository of that account is refused, so installing the App broadly never widens what an agent can reach. A refused call gets the message above, and nothing is read from or written to that repository. The refusal is remembered for one minute, so repeated calls for the same repository do not ask GitHub again; after you install the App there, wait a minute or run **Test connection** on the toolkit. **Search issues** with a **repo_name** uses that repository's token. **List project issues** and **Search project issues** use the token of the board's repository (**board_repo**). Limit: **Create issue on project** and **Update issue on project** still use the toolkit repository's token, so with a GitHub App the board and the issue must be in the toolkit's repository.
+
+**Cloud workspace.** Starting a cloud workspace from a GitHub toolkit copies the repository with an installation token for the toolkit's repository. The token is requested when the copy starts and revoked at GitHub when the copy ends. If GitHub stops accepting it during a long copy, the copy requests a new one once. If the App is not installed on the repository, lacks Contents read, or its key is refused, the workspace does not start, and the error says to install the App on the repository with Contents read and to check its App ID and private key.
+
+## Who wrote an issue or a pull request
+
+Text on a public repository can be written by anyone. **Get issue**, **Get issues**, **Search issues**, **List open pull requests** and **Get pull request** (and each comment it returns) include `author_association`: GitHub's relation of the author to the repository, exactly as GitHub sends it. **List project issues** and **Search project issues** include it on each issue and pull request item (a draft item has none).
+
+| Value | The author |
+|---|---|
+| `OWNER` | owns the repository |
+| `MEMBER` | is a member of the organization that owns it |
+| `COLLABORATOR` | was invited to the repository |
+| `CONTRIBUTOR` | had a commit merged before |
+| `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER` | is contributing for the first time |
+| `MANNEQUIN` | is a placeholder from an import |
+| `NONE` | has no relation to the repository |
+
+The field is `null` when GitHub sends none, and also when the value is not one word of letters and `_` (so an unexpected value never fails a list, and the item reads as untrusted). Use it in an agent's instructions, for example "act only on issues whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; triage the others read-only". For the full recipe (instructions, approval policy and guardrails), see [Untrusted issue text](/how-tos/agents-pipelines/factory-agents#untrusted-issue-text).
 
 ## Connect the toolkit
 
@@ -50,6 +70,10 @@ In the left navigation, open **Toolkits**, then select **New**. Filter the type 
 
 <Step title="Pick or create a credential">
 Under the credential field, choose an existing **github** credential, or select **Create credential** to add one without leaving the form.
+</Step>
+
+<Step title="Choose whether pull requests are always drafts (optional)">
+Turn on **Always Draft Pull Requests** to make every pull request this toolkit opens a draft, whatever the agent asks for. See [Draft pull requests](#draft-pull-requests).
 </Step>
 
 <Step title="Add indexing settings (optional)">
@@ -65,7 +89,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (45)">
+<Accordion title="Available tools (49)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -82,6 +106,8 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Delete branch | `delete` |
 | Delete file | `delete` |
 | Generic github api call | `write` |
+| Get check runs for ref | `read` |
+| Get combined status for ref | `read` |
 | Get commit changes | `read` |
 | Get commits | `read` |
 | Get commits diff | `read` |
@@ -102,6 +128,8 @@ The category of a tool decides when a run needs human approval to call it. See [
 | List open pull requests | `read` |
 | List project issues | `read` |
 | List pull request diffs | `read` |
+| List pull request review comments | `read` |
+| List pull request reviews | `read` |
 | Read file | `read` |
 | Read multiple files | `read` |
 | Remove index | `delete` |
@@ -119,11 +147,42 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Listing files in a large repository
+
+**Get files from directory** reads only the folder it is given: it finds that folder one level at a time and lists the files under it, at any depth, with paths from the repository root. A small folder in a large repository lists quickly. A path that is not a folder on the branch (missing, or a file) is answered "There is no folder `…` on this branch" instead of an empty list. A path that is a git submodule is answered as one: its files are in another repository.
+
+**List files in main branch** and **List files in bot branch** list the whole branch. One listing returns at most 10,000 files and 200,000 characters of paths. Over that, the tool does not return a cut list: it says how many files the branch has and suggests listing one folder with **Get files from directory**, or finding files with **Search code**. The same applies to a folder that is too large; list one of its sub-folders instead.
+
+The size of the repository's file tree is not itself a limit. GitHub's answer is read as it arrives, and only the listed paths are kept, so a tree of tens of megabytes lists if its files fit the limits above. When GitHub cuts a very large tree short (over about 100,000 entries), the tool reads it folder by folder instead, up to 256 reads and 5 minutes per listing; past that it says the tree is too large to read in one listing.
+
+A tool answer that is over a limit (a listing, a diff, a file over 1 MB) is reported as too large, with code `github.response.resource_exhausted`, not as invalid arguments, so the agent asks for less instead of repeating the call. Diffs, files and pages are limited by what one call asks for (one file, one page, one comparison), not by the size of the repository.
+
 ## Finding workflow runs
 
 **Get workflow runs** lists recent GitHub Actions runs, newest first (10 by default, at most 100). Give a **workflow_id** (a workflow ID or its file name such as `build.yml`) to list one workflow's runs, and filter by **branch**, **status** (`queued`, `in_progress`, `completed`, or a conclusion such as `failure`) and **event** (`push`, `pull_request`, `schedule`, ...). Name another repository with **repo_name**. Each run carries its ID, workflow, run number, event, status, conclusion, times, branch, commit and URL; pass the run ID to **Get workflow status** or **Get workflow logs**.
 
 A workflow or repository that does not exist is answered with an error message rather than an empty list. If GitHub returns a run the tool cannot read safely (for example, a branch name with a control character), that run is left out and `skipped_runs` says how many were.
+
+## Draft pull requests
+
+**Create pull request** takes an optional **draft** argument. With `draft` set to `true` the pull request is opened as a draft, and the answer says *Pull request created successfully as a draft!*. A draft cannot be merged until a person selects **Ready for review** on GitHub. There is no tool that marks a pull request ready: a person does it.
+
+Turn on the toolkit setting **Always Draft Pull Requests** to make every pull request the toolkit opens a draft, whatever the agent asks for. If the agent passes `draft: false`, the pull request is still a draft, and the answer says that the setting made it one and that `draft=false` was not applied. The setting also covers the pull request a cloud workspace opens through this toolkit. It is off by default, so a toolkit saved before it existed opens pull requests as before. The cloud workspace's answer also says when the setting made its pull request a draft.
+
+GitHub offers drafts on public repositories and, depending on the plan, on private ones. If the repository does not offer them, GitHub refuses the request. The answer gives GitHub's reason and says what to do: with the setting on, turn it off to open pull requests in that repository; otherwise, call again without `draft`.
+
+## Reading CI results and reviews
+
+Four read-only tools let an agent see what CI and reviewers said about its change. Each reads one page of up to 100 entries (**max_count**, 100 by default; **page**, 1 by default). When there may be more, the answer's `next_page` names the page to ask for next. Each takes an optional **repo_name** for another repository.
+
+- **Get check runs for ref** lists the check runs of a branch, tag or commit SHA (**ref**): GitHub Actions jobs and checks from other CI apps. Each run carries its name, status, conclusion, times, the app that reported it, its URL, and the check's title and summary. Filter by **check_name** (an exact name) or **status** (`queued`, `in_progress` or `completed`). The full check output text is not returned; open the run's URL for it.
+- **Get combined status for ref** gives the combined commit status of a ref (`success`, `failure`, `pending` or `error`) and the latest status of each context, a page of contexts at a time. The state is combined over every context, not only the page. Commit statuses are what CI systems outside GitHub Actions often report.
+- **List pull request reviews** lists a pull request's reviews (**pr_number**): the reviewer, the state (`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED` or `PENDING`), the review text and the commit it reviewed.
+- **List pull request review comments** lists the inline comments on a pull request's diff: the file path, the line, the commented diff hunk, the comment text, the reviewer and, for a reply, the comment it answers (`in_reply_to_id`).
+
+Long text is shortened: a review or comment body to 16,384 characters, a check summary or a diff hunk to 4,096. A shortened field has a `*_truncated: true` flag beside it. An entry GitHub returns that the tool cannot read safely is left out and counted in `skipped`. If a page is too large to return whole (the answer is limited to 200,000 characters), the entries that do not fit are counted in `omitted_for_size`. `next_page` is then empty, and `resume` gives the **max_count** and **page** that continue right after the last entry returned.
+
+With a GitHub App, these tools need only **Checks**, **Commit statuses** and **Pull requests** read access.
 
 ## Common issues
 

@@ -41,9 +41,20 @@ const built = await buildBlueprints(io);
 
 test('the tree holds the owner-approved blueprints', () => {
   const agents = built.index.agents.map((agent) => agent.slug).sort();
-  assert.deepEqual(agents, ['agent-smith', 'code-reviewer', 'daily-ops-digest', 'data-analyst', 'research-scout', 'writing-editor']);
+  assert.deepEqual(agents, [
+    'agent-smith',
+    'code-reviewer',
+    'daily-ops-digest',
+    'data-analyst',
+    'factory-docs-writer',
+    'factory-reviewer',
+    'factory-triage',
+    'research-scout',
+    'writing-editor',
+  ]);
   const teams = built.index.teams.map((team) => team.slug).sort();
-  assert.deepEqual(teams, ['content-studio', 'elitea-dev-team', 'incident-desk']);
+  assert.deepEqual(teams, ['content-studio', 'elitea-dev-team', 'elitea-factory', 'incident-desk']);
+  assert.ok(built.files.has('skills/elitea-repo-rules/SKILL.md'), 'the repository-rules skill is built');
 });
 
 test('every gallery entry names a built file and carries a brief', () => {

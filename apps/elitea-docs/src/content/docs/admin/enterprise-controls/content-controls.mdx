@@ -976,6 +976,7 @@ The envelope and the built-in preamble are always on. The rule is in **Configura
 
 - Give each production agent its risk tier, so the rule applies to the agents that need it.
 - Train the people who approve to read the arguments of the call, not only its name.
+- For an agent that reads issues or pull requests on a public repository, tell it who may give it work. The GitHub toolkit names each author's `author_association` (see [GitHub](/integrations/toolkits/github_toolkit#who-wrote-an-issue-or-a-pull-request)), and the recipe in [Untrusted issue text](/how-tos/agents-pipelines/factory-agents#untrusted-issue-text) combines it with the envelope, the "read untrusted, then act" rule and the guardrail detectors.
 
 ## Desktop assembler key
 

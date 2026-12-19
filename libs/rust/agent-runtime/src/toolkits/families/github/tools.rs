@@ -15,14 +15,19 @@ use crate::toolkits::families::vcs_text::{
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
+use super::checks::{
+    CHECK_RUN_STATUSES, DEFAULT_CHECK_PAGE_ITEMS, MAX_CHECK_PAGE, MAX_CHECK_PAGE_ITEMS,
+};
 use super::client::{
-    DEFAULT_WORKFLOW_RUNS, GitHubApi, GitHubClient, GitHubClientError, GitHubCodeSearchQuery,
-    GitHubCommitQuery, GitHubFileScope, GitHubWorkflowRunsQuery, MAX_WORKFLOW_RUNS,
-    validate_repository,
+    DEFAULT_WORKFLOW_RUNS, GitHubApi, GitHubCheckRunsQuery, GitHubClient, GitHubClientError,
+    GitHubCodeSearchQuery, GitHubCommitQuery, GitHubFileScope, GitHubListingError, GitHubPage,
+    GitHubWorkflowRunsQuery, MAX_WORKFLOW_RUNS, RESOURCE_EXHAUSTED_CODE, validate_repository,
 };
 use super::config::{GitHubToolkitConfig, GitHubToolkitConfigError};
+use super::tree::{MAX_PROJECTED_FILE_CHARS, MAX_PROJECTED_FILES};
 use super::writes::{GitHubWriteTool, WriteKind};
 use crate::toolkits::families::connector_client::IntoAdk;
+use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
 const GET_ME: &str = "get_me";
 const LIST_BRANCHES: &str = "list_branches_in_repo";
@@ -47,6 +52,10 @@ const LIST_PROJECT_ISSUES: &str = "list_project_issues";
 const GET_WORKFLOW_LOGS: &str = "get_workflow_logs";
 const GET_WORKFLOW_RUNS: &str = "get_workflow_runs";
 const SEARCH_PROJECT_ISSUES: &str = "search_project_issues";
+const GET_CHECK_RUNS_FOR_REF: &str = "get_check_runs_for_ref";
+const GET_COMBINED_STATUS_FOR_REF: &str = "get_combined_status_for_ref";
+const LIST_PULL_REQUEST_REVIEWS: &str = "list_pull_request_reviews";
+const LIST_PULL_REQUEST_REVIEW_COMMENTS: &str = "list_pull_request_review_comments";
 const MAX_DESCRIPTION_BYTES: usize = 1_000;
 
 /// Safe failure returned while constructing the first GitHub tool subset.
@@ -129,8 +138,9 @@ pub(in crate::toolkits) struct WriteBinding {
     pub(in crate::toolkits) office: Option<SharedOfficeToolHost>,
 }
 
-/// Build the GitHub toolset: the SDK's tools this runtime serves, 37 of 44.
-/// The index tools are served by the index toolset; `generic_github_api_call`
+/// Build the GitHub toolset: the SDK's tools this runtime serves, 38 of 45,
+/// and the four CI feedback reads that are this family's own (#3871). The
+/// index tools are served by the index toolset; `generic_github_api_call`
 /// (a `PyGithub` method dispatcher) is not ported (`SOURCE_PARITY.md`).
 ///
 /// An empty selection means every tool served here, as for the other
@@ -196,7 +206,7 @@ fn supported_selection(selected: &[Box<str>]) -> Result<(Vec<String>, usize), Gi
     Ok((supported, omitted_count))
 }
 
-const READ_NAMES: [&str; 23] = [
+const READ_NAMES: [&str; 27] = [
     GET_ME,
     LIST_BRANCHES,
     READ_FILE,
@@ -220,6 +230,18 @@ const READ_NAMES: [&str; 23] = [
     GET_WORKFLOW_LOGS,
     GET_WORKFLOW_RUNS,
     SEARCH_PROJECT_ISSUES,
+    GET_CHECK_RUNS_FOR_REF,
+    GET_COMBINED_STATUS_FOR_REF,
+    LIST_PULL_REQUEST_REVIEWS,
+    LIST_PULL_REQUEST_REVIEW_COMMENTS,
+];
+
+/// The CI feedback reads (#3871): this family's own tools, not the SDK's.
+pub(in crate::toolkits) const CI_FEEDBACK_TOOLS: [&str; 4] = [
+    GET_CHECK_RUNS_FOR_REF,
+    GET_COMBINED_STATUS_FOR_REF,
+    LIST_PULL_REQUEST_REVIEWS,
+    LIST_PULL_REQUEST_REVIEW_COMMENTS,
 ];
 
 fn is_supported(name: &str) -> bool {
@@ -275,6 +297,10 @@ fn build_with_api(
             GET_WORKFLOW_LOGS => GitHubReadToolKind::GetWorkflowLogs,
             GET_WORKFLOW_RUNS => GitHubReadToolKind::GetWorkflowRuns,
             SEARCH_PROJECT_ISSUES => GitHubReadToolKind::SearchProjectIssues,
+            GET_CHECK_RUNS_FOR_REF => GitHubReadToolKind::GetCheckRunsForRef,
+            GET_COMBINED_STATUS_FOR_REF => GitHubReadToolKind::GetCombinedStatusForRef,
+            LIST_PULL_REQUEST_REVIEWS => GitHubReadToolKind::ListPullRequestReviews,
+            LIST_PULL_REQUEST_REVIEW_COMMENTS => GitHubReadToolKind::ListPullRequestReviewComments,
             _ => {
                 return Err(GitHubToolsetError {
                     code: GitHubToolsetErrorCode::UnsupportedSelection,
@@ -316,6 +342,10 @@ enum GitHubReadToolKind {
     GetWorkflowLogs,
     GetWorkflowRuns,
     SearchProjectIssues,
+    GetCheckRunsForRef,
+    GetCombinedStatusForRef,
+    ListPullRequestReviews,
+    ListPullRequestReviewComments,
 }
 
 struct GitHubReadTool {
@@ -397,6 +427,18 @@ impl GitHubReadTool {
             GitHubReadToolKind::SearchProjectIssues => {
                 "Search one GitHub Project V2 with GitHub's item filter (for example status:Todo or label:bug) and return up to 100 matching items with fields and bodies."
             }
+            GitHubReadToolKind::GetCheckRunsForRef => {
+                "List the check runs (GitHub Actions jobs and other CI checks) of a branch, tag or commit SHA: name, status, conclusion, the check's summary and its URL. Filter by check_name or status; one page of up to 100 (next_page says when there are more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
+            }
+            GitHubReadToolKind::GetCombinedStatusForRef => {
+                "Get the combined commit status of a branch, tag or commit SHA (success, failure, pending or error) and the latest status of each context, as reported by CI systems through the commit status API. One page of up to 100 contexts (next_page says when there are more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
+            }
+            GitHubReadToolKind::ListPullRequestReviews => {
+                "List the reviews of a pull request: reviewer, state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING), body and commit. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
+            }
+            GitHubReadToolKind::ListPullRequestReviewComments => {
+                "List the inline review comments on a pull request's diff: file path, line, the commented diff hunk, body, reviewer and the comment it replies to. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
+            }
         };
         let description = bounded_description(&format!(
             "Toolkit: {toolkit_name}\nRepository: {repository}\n{action}"
@@ -436,6 +478,10 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetWorkflowLogs => GET_WORKFLOW_LOGS,
             GitHubReadToolKind::GetWorkflowRuns => GET_WORKFLOW_RUNS,
             GitHubReadToolKind::SearchProjectIssues => SEARCH_PROJECT_ISSUES,
+            GitHubReadToolKind::GetCheckRunsForRef => GET_CHECK_RUNS_FOR_REF,
+            GitHubReadToolKind::GetCombinedStatusForRef => GET_COMBINED_STATUS_FOR_REF,
+            GitHubReadToolKind::ListPullRequestReviews => LIST_PULL_REQUEST_REVIEWS,
+            GitHubReadToolKind::ListPullRequestReviewComments => LIST_PULL_REQUEST_REVIEW_COMMENTS,
         }
     }
 
@@ -478,6 +524,10 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetWorkflowRuns => get_workflow_runs_schema(),
             GitHubReadToolKind::ListProjectIssues => list_project_issues_schema(),
             GitHubReadToolKind::SearchProjectIssues => search_project_issues_schema(),
+            GitHubReadToolKind::GetCheckRunsForRef => check_runs_schema(),
+            GitHubReadToolKind::GetCombinedStatusForRef => combined_status_schema(),
+            GitHubReadToolKind::ListPullRequestReviews
+            | GitHubReadToolKind::ListPullRequestReviewComments => pull_request_page_schema(),
         })
     }
 
@@ -567,6 +617,14 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetWorkflowRuns => self.execute_get_workflow_runs(arguments).await,
             GitHubReadToolKind::SearchProjectIssues => {
                 self.execute_search_project_issues(arguments).await
+            }
+            GitHubReadToolKind::GetCheckRunsForRef => self.execute_check_runs(arguments).await,
+            GitHubReadToolKind::GetCombinedStatusForRef => {
+                self.execute_combined_status(arguments).await
+            }
+            GitHubReadToolKind::ListPullRequestReviews
+            | GitHubReadToolKind::ListPullRequestReviewComments => {
+                self.execute_pull_request_page(arguments).await
             }
         }
     }
@@ -1017,6 +1075,104 @@ fn list_project_issues_schema() -> Value {
     })
 }
 
+/// The argument schemas of the CI feedback reads (#3871), by tool name: what
+/// the model is given, and what the toolkit editor lists.
+pub(in crate::toolkits) fn ci_feedback_schemas() -> Vec<(&'static str, Value)> {
+    vec![
+        (GET_CHECK_RUNS_FOR_REF, check_runs_schema()),
+        (GET_COMBINED_STATUS_FOR_REF, combined_status_schema()),
+        (LIST_PULL_REQUEST_REVIEWS, pull_request_page_schema()),
+        (
+            LIST_PULL_REQUEST_REVIEW_COMMENTS,
+            pull_request_page_schema(),
+        ),
+    ]
+}
+
+fn ref_schema() -> Value {
+    json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024,
+        "description": "Branch name, tag or commit SHA, e.g. `main`, `feature/x` or a 40-character SHA."
+    })
+}
+
+fn page_schemas() -> (Value, Value) {
+    (
+        json!({
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": MAX_CHECK_PAGE_ITEMS,
+            "default": DEFAULT_CHECK_PAGE_ITEMS,
+            "description": "Maximum number of entries to return (one page, 1-100)."
+        }),
+        json!({
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": MAX_CHECK_PAGE,
+            "default": 1,
+            "description": "One-indexed page to read; the answer's next_page names the next one."
+        }),
+    )
+}
+
+fn check_runs_schema() -> Value {
+    let (max_count, page) = page_schemas();
+    json!({
+        "type": "object",
+        "properties": {
+            "ref": ref_schema(),
+            "check_name": optional_string_schema(256, "Only return check runs with this exact name."),
+            "status": {
+                "type": ["string", "null"],
+                "enum": [CHECK_RUN_STATUSES[0], CHECK_RUN_STATUSES[1], CHECK_RUN_STATUSES[2], null],
+                "default": null,
+                "description": "Only return check runs with this status."
+            },
+            "max_count": max_count,
+            "page": page,
+            "repo_name": optional_string_schema(512, "Name of the repository (e.g., 'owner/repo'). If None, uses the default repository.")
+        },
+        "required": ["ref"],
+        "additionalProperties": false
+    })
+}
+
+fn combined_status_schema() -> Value {
+    let (max_count, page) = page_schemas();
+    json!({
+        "type": "object",
+        "properties": {
+            "ref": ref_schema(),
+            "max_count": max_count,
+            "page": page,
+            "repo_name": optional_string_schema(512, "Name of the repository (e.g., 'owner/repo'). If None, uses the default repository.")
+        },
+        "required": ["ref"],
+        "additionalProperties": false
+    })
+}
+
+fn pull_request_page_schema() -> Value {
+    let (max_count, page) = page_schemas();
+    json!({
+        "type": "object",
+        "properties": {
+            "pr_number": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Pull-request number."
+            },
+            "max_count": max_count,
+            "page": page,
+            "repo_name": optional_string_schema(512, "Name of the repository (e.g., 'owner/repo'). If None, uses the default repository.")
+        },
+        "required": ["pr_number"],
+        "additionalProperties": false
+    })
+}
+
 fn optional_string_schema(max_length: usize, description: &str) -> Value {
     json!({
         "type": ["string", "null"],
@@ -1169,7 +1325,7 @@ impl GitHubReadTool {
         self.client
             .list_repository_files(scope, directory)
             .await
-            .map_err(GitHubClientError::into_adk)
+            .map_err(|error| listing_error(error, directory.unwrap_or("")))
     }
 
     async fn execute_get_issue(&self, arguments: &Map<String, Value>) -> adk_core::Result<Value> {
@@ -1471,6 +1627,96 @@ impl GitHubReadTool {
     }
 }
 
+impl GitHubReadTool {
+    async fn execute_check_runs(&self, arguments: &Map<String, Value>) -> adk_core::Result<Value> {
+        reject_unknown_keys(
+            arguments,
+            &[
+                "ref",
+                "check_name",
+                "status",
+                "max_count",
+                "page",
+                "repo_name",
+            ],
+        )?;
+        let reference = required_ref(arguments)?;
+        let check_name = optional_text(arguments, "check_name", 256)?.map(ToOwned::to_owned);
+        let status = optional_text(arguments, "status", 32)?.map(ToOwned::to_owned);
+        if status
+            .as_deref()
+            .is_some_and(|status| !CHECK_RUN_STATUSES.contains(&status))
+        {
+            return Err(invalid_arguments());
+        }
+        let repository = optional_text(arguments, "repo_name", 512)?.map(ToOwned::to_owned);
+        self.client
+            .get_check_runs_for_ref(GitHubCheckRunsQuery {
+                repository,
+                reference: reference.to_owned(),
+                check_name,
+                status,
+                page: page_arguments(arguments)?,
+            })
+            .await
+            .map_err(GitHubClientError::into_adk)
+    }
+
+    async fn execute_combined_status(
+        &self,
+        arguments: &Map<String, Value>,
+    ) -> adk_core::Result<Value> {
+        reject_unknown_keys(arguments, &["ref", "max_count", "page", "repo_name"])?;
+        let reference = required_ref(arguments)?;
+        let repository = optional_text(arguments, "repo_name", 512)?;
+        self.client
+            .get_combined_status_for_ref(reference, repository, page_arguments(arguments)?)
+            .await
+            .map_err(GitHubClientError::into_adk)
+    }
+
+    async fn execute_pull_request_page(
+        &self,
+        arguments: &Map<String, Value>,
+    ) -> adk_core::Result<Value> {
+        reject_unknown_keys(arguments, &["pr_number", "max_count", "page", "repo_name"])?;
+        let number = required_positive_u64(arguments, "pr_number")?;
+        let repository = optional_text(arguments, "repo_name", 512)?;
+        let page = page_arguments(arguments)?;
+        let answer = if matches!(self.kind, GitHubReadToolKind::ListPullRequestReviews) {
+            self.client
+                .list_pull_request_reviews(number, repository, page)
+                .await
+        } else {
+            self.client
+                .list_pull_request_review_comments(number, repository, page)
+                .await
+        };
+        answer.map_err(GitHubClientError::into_adk)
+    }
+}
+
+/// `ref`: a branch, tag or SHA, one URL path segment (`.` and `..` would be
+/// dropped from the URL).
+fn required_ref(arguments: &Map<String, Value>) -> adk_core::Result<&str> {
+    let reference = required_text(arguments, "ref", 1_024)?;
+    if reference.trim().is_empty() || matches!(reference, "." | "..") {
+        return Err(invalid_arguments());
+    }
+    Ok(reference)
+}
+
+/// `max_count` (1-100, default 100) and `page` (1-100, default 1).
+fn page_arguments(arguments: &Map<String, Value>) -> adk_core::Result<GitHubPage> {
+    let per_page =
+        optional_positive_usize(arguments, "max_count")?.unwrap_or(DEFAULT_CHECK_PAGE_ITEMS);
+    let page = optional_positive_usize(arguments, "page")?.unwrap_or(1);
+    if per_page > MAX_CHECK_PAGE_ITEMS || page > MAX_CHECK_PAGE {
+        return Err(invalid_arguments());
+    }
+    Ok(GitHubPage { per_page, page })
+}
+
 fn reject_unknown_keys(arguments: &Map<String, Value>, allowed: &[&str]) -> adk_core::Result<()> {
     if arguments.keys().any(|key| !allowed.contains(&key.as_str())) {
         return Err(invalid_arguments());
@@ -1625,12 +1871,89 @@ fn optional_bool(arguments: &Map<String, Value>, key: &str) -> adk_core::Result<
 }
 
 fn output_resource_exhausted() -> AdkError {
-    AdkError::new(
-        ErrorComponent::Tool,
-        ErrorCategory::InvalidInput,
+    // A limit, not the caller's arguments (#4116): see `into_adk`.
+    family_visible_error_coded(
+        ErrorCategory::Unsupported,
         "github.output.resource_exhausted",
-        "the GitHub tool output exceeds the approved limit",
+        "The GitHub tool output is larger than this tool returns. Repeating the call fails the same way; use a narrower pattern or fewer context lines",
+        &McpErrorRedaction::new(std::iter::empty(), ""),
     )
+}
+
+/// A file listing's failure, told so the model can act on it (#4116): a
+/// listing over its limits names the count and the tools that answer
+/// instead; a folder that is not there says so. Both keep a stable code.
+fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
+    let directory = directory.trim_matches('/');
+    let redaction = McpErrorRedaction::new(std::iter::empty(), "");
+    let alternatives = "find files with search_code, or read a file you know with read_file";
+    match error {
+        GitHubListingError::Client(error) => error.into_adk(),
+        GitHubListingError::DirectoryNotFound => family_visible_error_coded(
+            ErrorCategory::NotFound,
+            "github.resource.not_found",
+            &format!(
+                "There is no folder `{directory}` on this branch. Paths are relative to the repository root; list a parent folder with get_files_from_directory, or {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::Submodule => family_visible_error_coded(
+            ErrorCategory::NotFound,
+            "github.resource.not_found",
+            &format!(
+                "`{directory}` is a git submodule: its files are in another repository, and this toolkit lists only its own. List a folder of this repository with get_files_from_directory, or {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::PathUnreadable => family_visible_error_coded(
+            ErrorCategory::Unsupported,
+            RESOURCE_EXHAUSTED_CODE,
+            &format!(
+                "A folder on the path to `{directory}` holds more entries than GitHub returns in one answer, so `{directory}` could not be found. Do not repeat the call: {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::TreeUnreadable => {
+            let what = if directory.is_empty() {
+                "The repository's file tree on this branch".to_owned()
+            } else {
+                format!("The file tree of the folder `{directory}`")
+            };
+            family_visible_error_coded(
+                ErrorCategory::Unsupported,
+                RESOURCE_EXHAUSTED_CODE,
+                &format!(
+                    "{what} is too large to read in one listing: GitHub returns it only in parts, and it has more folders than one listing reads. Do not repeat the call: list a smaller folder with get_files_from_directory, or {alternatives}"
+                ),
+                &redaction,
+            )
+        }
+        GitHubListingError::TooLarge { files, exact } => {
+            let counted = if exact {
+                format!("{files} files")
+            } else {
+                format!("at least {files} files")
+            };
+            let limit = format!(
+                "more than one listing returns ({MAX_PROJECTED_FILES} files and {MAX_PROJECTED_FILE_CHARS} characters of paths at most)"
+            );
+            let sentence = if directory.is_empty() {
+                format!(
+                    "The repository has {counted} on this branch, {limit}. Do not repeat the call: list one folder with get_files_from_directory, or {alternatives}"
+                )
+            } else {
+                format!(
+                    "The folder `{directory}` has {counted}, {limit}. Do not repeat the call: list one of its sub-folders with get_files_from_directory, or {alternatives}"
+                )
+            };
+            family_visible_error_coded(
+                ErrorCategory::Unsupported,
+                RESOURCE_EXHAUSTED_CODE,
+                &sentence,
+                &redaction,
+            )
+        }
+    }
 }
 
 fn bounded_description(value: &str) -> Box<str> {
