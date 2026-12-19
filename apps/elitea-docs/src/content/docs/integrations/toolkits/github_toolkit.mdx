@@ -196,7 +196,7 @@ Arguments:
 - **required_only** (optional): wait only for the checks that the base branch's **rulesets** require. Classic branch protection is not read (it needs the App's Administration permission). When no ruleset requires a check, the wait is refused with `no_required_checks`; name the checks in **check_names** instead.
 - **timeout_minutes** (optional): how long to wait. The administrator sets the default (3 hours) and the maximum (6 hours); a longer timeout is lowered to the maximum, and the result says so.
 
-When CI has already finished, the tool answers at once. When the wait cannot start, the tool answers with a reason (for example `too_many_waits`, `credential_unsupported` or `external_waits_disabled`) and the run goes on. Otherwise the run pauses, and it continues when:
+When CI has already finished, the tool answers at once. When the wait cannot start, the tool answers with a reason (for example `too_many_waits`, `credential_unsupported`, `external_waits_disabled`, or `poller_unavailable` when an operator switched the poller routine off) and the run goes on. Otherwise the run pauses, and it continues when:
 
 - every watched check run has completed and no commit status is pending (`status: completed`);
 - the wait times out (`timed_out`, with the last state seen);

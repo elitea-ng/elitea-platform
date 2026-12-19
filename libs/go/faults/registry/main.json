@@ -792,6 +792,14 @@
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "run.external_wait.poller_unavailable",
+      "sentence": "No CI poller runs in this deployment, or an operator switched it off, so the run did not wait.",
+      "action": "Check CI from the run instead, or ask an operator to switch on runs.external_condition.poll.v1 on Schedules & Tasks.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

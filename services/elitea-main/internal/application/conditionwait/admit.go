@@ -23,6 +23,7 @@ type Service struct {
 	suspensions Suspensions
 	settings    Settings
 	resumes     Kicker
+	poller      Poller
 	metrics     *Metrics
 	logger      *slog.Logger
 	now         func() time.Time
@@ -38,8 +39,11 @@ type Config struct {
 	Suspensions Suspensions
 	Settings    Settings
 	Resumes     Kicker
-	Metrics     *Metrics
-	Logger      *slog.Logger
+	// Poller is nil when no poller runs in this process: every wait is
+	// then refused with poller_unavailable.
+	Poller  Poller
+	Metrics *Metrics
+	Logger  *slog.Logger
 	// Now and Draw are the clock and the jitter draw in [0, 1); tests fix them.
 	Now  func() time.Time
 	Draw func() float64
@@ -57,7 +61,7 @@ func NewService(cfg Config) (*Service, error) {
 		cfg.Draw = rand.Float64
 	}
 	return &Service{store: cfg.Store, toolkits: cfg.Toolkits, github: cfg.GitHub, suspensions: cfg.Suspensions,
-		settings: cfg.Settings, resumes: cfg.Resumes, metrics: cfg.Metrics, logger: cfg.Logger, now: cfg.Now,
+		settings: cfg.Settings, resumes: cfg.Resumes, poller: cfg.Poller, metrics: cfg.Metrics, logger: cfg.Logger, now: cfg.Now,
 		draw: cfg.Draw}, nil
 }
 
@@ -105,6 +109,14 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 	}
 	if !settings.Enabled {
 		return refused(externalwait.RefusalDisabled), "", nil
+	}
+	if s.poller == nil {
+		return refused(externalwait.RefusalPollerUnavailable), "", nil
+	}
+	if running, err := s.poller.PollerRunning(ctx); err != nil {
+		return AdmitResult{}, "", err
+	} else if !running {
+		return refused(externalwait.RefusalPollerUnavailable), "", nil
 	}
 	if request.ConditionType != externalwait.ConditionCIChecksCompleted || request.ToolkitID <= 0 ||
 		request.ToolCallID == "" || len(request.ToolCallID) > 512 || strings.ContainsRune(request.ToolCallID, '\x00') {

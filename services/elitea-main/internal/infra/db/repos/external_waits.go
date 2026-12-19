@@ -305,6 +305,22 @@ ON CONFLICT (credential_key) DO UPDATE SET
 	return err
 }
 
+// PollerRunning reports whether an operator left the poller job switched on
+// (elitea_runtime.platform_routines). A routine with no row has not
+// registered yet; its runner registers it, switched on, at its first pass.
+func (r *ExternalWaitRepository) PollerRunning(ctx context.Context) (bool, error) {
+	var enabled bool
+	err := r.pool.QueryRow(ctx, `SELECT enabled FROM elitea_runtime.platform_routines WHERE id = $1`,
+		conditionwait.JobID).Scan(&enabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the poller routine: %w", err)
+	}
+	return enabled, nil
+}
+
 // RecordRefusal writes the run.external_wait.refused event.
 func (r *ExternalWaitRepository) RecordRefusal(ctx context.Context, run conditionwait.RunContext, toolkitID int64,
 	conditionType, repository, reason string) error {

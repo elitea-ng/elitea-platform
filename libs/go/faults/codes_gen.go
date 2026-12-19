@@ -304,6 +304,8 @@ const (
 	RunExternalWaitNotParked Code = "run.external_wait.not_parked"
 	// This answer is already waiting for CI, so a second wait was not started.
 	RunExternalWaitOneWaitPerResponse Code = "run.external_wait.one_wait_per_response"
+	// No CI poller runs in this deployment, or an operator switched it off, so the run did not wait.
+	RunExternalWaitPollerUnavailable Code = "run.external_wait.poller_unavailable"
 	// GitHub's rate limit for the toolkit's credential stopped the first check, so the run did not wait.
 	RunExternalWaitRateLimited Code = "run.external_wait.rate_limited"
 	// A governed run can wait only on its GitHub toolkit's saved repository, so this wait was refused.

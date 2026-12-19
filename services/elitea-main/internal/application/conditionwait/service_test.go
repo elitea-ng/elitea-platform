@@ -166,6 +166,12 @@ type fixedSettings struct{ settings externalwait.Settings }
 
 type suspendAll struct{ on bool }
 
+type pollerState struct {
+	running bool
+}
+
+func (p *pollerState) PollerRunning(context.Context) (bool, error) { return p.running, nil }
+
 type kicks struct{ n int }
 
 func (k *kicks) Kick() { k.n++ }
@@ -188,14 +194,15 @@ type harness struct {
 	now      time.Time
 	settings *fixedSettings
 	suspend  *suspendAll
+	poller   *pollerState
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{store: &memoryStore{}, github: &fakeGitHub{head: shaA}, kicks: &kicks{},
 		now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC), settings: &fixedSettings{externalwait.DefaultSettings()},
-		suspend: &suspendAll{}}
-	service, err := NewService(Config{Store: h.store, Toolkits: fixedToolkits{source: tokenSource(t)}, GitHub: h.github,
+		suspend: &suspendAll{}, poller: &pollerState{running: true}}
+	service, err := NewService(Config{Store: h.store, Poller: h.poller, Toolkits: fixedToolkits{source: tokenSource(t)}, GitHub: h.github,
 		Suspensions: h.suspend, Settings: h.settings, Resumes: h.kicks, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now: func() time.Time { return h.now }, Draw: func() float64 { return 0.5 }})
 	if err != nil {
@@ -483,5 +490,29 @@ func TestEgressRefusedEndsUnavailable(t *testing.T) {
 	_, _ = h.service.Pass(context.Background())
 	if len(h.store.decisions) != 1 || !strings.Contains(string(h.store.decisions[0].Result), `"reason":"egress_refused"`) {
 		t.Fatalf("decisions = %+v", h.store.decisions)
+	}
+}
+
+// TestNoPollerRefusesEveryWait: a deployment where no poller runs, or where
+// an operator switched it off, refuses the wait at once and never parks a
+// run nothing would resume.
+func TestNoPollerRefusesEveryWait(t *testing.T) {
+	h := newHarness(t)
+	h.github.runs = []externalwait.CheckRun{{ID: 1, Name: "x", Status: "queued"}}
+	h.poller.running = false
+	if result := admit(t, h, `{"pr_number":5}`); result.Outcome != OutcomeRefused ||
+		result.Reason != externalwait.RefusalPollerUnavailable || len(h.store.inserted) != 0 || h.github.opens != 0 {
+		t.Fatalf("switched off: %+v", result)
+	}
+	service, err := NewService(Config{Store: h.store, Toolkits: fixedToolkits{source: tokenSource(t)}, GitHub: h.github,
+		Settings: h.settings, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: 7, ToolCallID: "c",
+		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":5}`)})
+	if err != nil || result.Reason != externalwait.RefusalPollerUnavailable || len(h.store.inserted) != 0 ||
+		!strings.Contains(string(result.Result), "run.external_wait.poller_unavailable") {
+		t.Fatalf("no poller: %+v %v", result, err)
 	}
 }

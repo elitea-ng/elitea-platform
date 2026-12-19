@@ -1443,12 +1443,14 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// without it admits no wait.
 		if agentStart != nil && executionInterrupts != nil && config.CodeWorkspace != nil {
 			externalWaits, err = composeExternalWaits(dependencies.AdmissionPool, config.CodeWorkspace, executionInterrupts,
-				agentStart, codeToolkitReader, codeToolkitSettings, dependencies.ExecutionSuspensions, dependencies.Logger)
+				agentStart, codeToolkitReader, codeToolkitSettings, dependencies.ExecutionSuspensions, dependencies.Logger,
+				config.SchedulerInstanceID)
 			if err != nil {
 				return nil, fmt.Errorf("compose external condition waits: %w", err)
 			}
 			if externalWaits != nil {
-				publisherRoot, err = newPublisherSet(publisherRoot, named("condition resume admitter", externalWaits.admitter))
+				publisherRoot, err = newPublisherSet(publisherRoot, named("condition resume admitter", externalWaits.admitter),
+					named("external condition poller", externalWaits.runner))
 				if err != nil {
 					return nil, fmt.Errorf("compose condition resume admitter: %w", err)
 				}
@@ -2589,18 +2591,6 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 				patExpirySchedule = parsedPATExpirySchedule
 			}
 
-			// The external-condition poller (ADR-0045 Amendment 1, A1.4).
-			var externalPollJobs []schedulingapp.Job
-			if externalWaits != nil {
-				job, ok, jobErr := externalConditionPollJob(externalWaits.service)
-				if jobErr != nil {
-					return nil, fmt.Errorf("construct external condition poll job: %w", jobErr)
-				}
-				if ok {
-					externalPollJobs = append(externalPollJobs, job)
-				}
-			}
-
 			// One scan observes all projects and may cover the same due index
 			// occurrence as an older scan. Claiming scan occurrences in
 			// parallel only makes the product runner's overlap guard release
@@ -2616,10 +2606,10 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}
 			registry, registryErr := scheduledJobRegistry(
 				schedulerConfig.LeaseDuration,
-				append(scheduledJobs(
+				scheduledJobs(
 					indexDueWork, retentionHandler, patExpiryHandler, agentMediaHandler,
 					schedule, retentionSchedule, patExpirySchedule, agentMediaSchedule,
-				), externalPollJobs...)...,
+				)...,
 			)
 			if registryErr != nil {
 				return nil, fmt.Errorf(

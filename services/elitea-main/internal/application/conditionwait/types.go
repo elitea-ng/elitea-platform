@@ -107,6 +107,13 @@ type Settings interface {
 	Get(ctx context.Context) (externalwait.Settings, error)
 }
 
+// Poller reports whether the poller job can run: composed in this process
+// and not switched off by an operator (A1.4). Admission refuses a wait
+// otherwise, so no run is parked on a wait nothing would resume.
+type Poller interface {
+	PollerRunning(ctx context.Context) (bool, error)
+}
+
 // Kicker starts the resume admission after a decision commits.
 type Kicker interface{ Kick() }
 

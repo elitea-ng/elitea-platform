@@ -101,6 +101,10 @@ const (
 	RefusalToolkitUnsupported    = "toolkit_unsupported"
 	RefusalChainDeadline         = "chain_deadline"
 	RefusalSurfaceUnsupported    = "surface_unsupported"
+	// RefusalPollerUnavailable: no poller can run in this deployment, or an
+	// operator switched runs.external_condition.poll.v1 off. A run is never
+	// parked on a wait nothing would resume.
+	RefusalPollerUnavailable = "poller_unavailable"
 )
 
 // End reasons of a wait that never resumes (external_waits.end_reason).
@@ -128,6 +132,7 @@ var faultCodes = map[string]faults.Code{
 	RefusalToolkitUnsupported:    faults.RunExternalWaitToolkitUnsupported,
 	RefusalChainDeadline:         faults.RunExternalWaitChainDeadline,
 	RefusalSurfaceUnsupported:    faults.RunExternalWaitSurfaceUnsupported,
+	RefusalPollerUnavailable:     faults.RunExternalWaitPollerUnavailable,
 	ReasonNotInstalled:           faults.RunExternalWaitNotInstalled,
 	ReasonLacksPermission:        faults.RunExternalWaitLacksPermission,
 	ReasonNotFound:               faults.RunExternalWaitNotFound,

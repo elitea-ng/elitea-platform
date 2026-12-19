@@ -379,3 +379,19 @@ FROM elitea_runtime.run_chains c WHERE c.root_execution_id = $1`, root).Scan(&co
 	}
 	_ = context.Background()
 }
+
+// TestPostgresPollerSwitchedOffRefusesWaits: an operator who switches the
+// poller routine off on Schedules & Tasks stops new waits (the admission
+// refuses poller_unavailable); before the routine registers it counts as on.
+func TestPostgresPollerSwitchedOffRefusesWaits(t *testing.T) {
+	h := newWaitHarness(t)
+	ctx := t.Context()
+	if running, err := h.waits.PollerRunning(ctx); err != nil || !running {
+		t.Fatalf("unregistered routine = %v %v", running, err)
+	}
+	h.exec(`INSERT INTO elitea_runtime.platform_routines (id, owner, default_schedule, enabled)
+VALUES ($1, 'main', '* * * * *', false)`, conditionwait.JobID)
+	if running, err := h.waits.PollerRunning(ctx); err != nil || running {
+		t.Fatalf("switched-off routine = %v %v", running, err)
+	}
+}

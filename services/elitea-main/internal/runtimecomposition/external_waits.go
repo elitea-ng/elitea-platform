@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -93,6 +95,11 @@ type externalWaitParts struct {
 	service  *conditionwait.Service
 	admitter *agentexecutionapp.ConditionResumeAdmitter
 	store    *repos.ExternalWaitRepository
+	// runner is the poller job's own platform-scheduler runner. Like the
+	// pipeline schedule runner, it does not ride the index scheduler: it
+	// runs wherever waits are composed, whatever
+	// ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED says.
+	runner *schedulingapp.Runner
 }
 
 // composeExternalWaits builds the service and the resume admitter. Without
@@ -100,7 +107,8 @@ type externalWaitParts struct {
 // content route stays Unimplemented, and the tool says so.
 func composeExternalWaits(pool *pgxpool.Pool, workspace *CodeWorkspaceConfig, interrupts *repos.ExecutionInterruptRepository,
 	continuer agentexecutionapp.ConditionResumeContinuer, reader toolkitexecutionapp.CurrentMCPToolkitReader,
-	settings toolkitexecutionapp.CurrentToolkitSettingsResolver, gate *safety.Gate, logger *slog.Logger) (*externalWaitParts, error) {
+	settings toolkitexecutionapp.CurrentToolkitSettingsResolver, gate *safety.Gate, logger *slog.Logger,
+	schedulerInstanceID string) (*externalWaitParts, error) {
 	if pool == nil || workspace == nil || interrupts == nil || continuer == nil || reader == nil || settings == nil {
 		return nil, nil
 	}
@@ -118,8 +126,13 @@ func composeExternalWaits(pool *pgxpool.Pool, workspace *CodeWorkspaceConfig, in
 	}
 	chains := repos.NewRunChainsRepository(pool)
 	store.SetChains(chains)
+	// The poller first: a wait is admitted only where its poller runs.
+	runner, err := externalConditionPollRunner(pool, schedulerInstanceID, logger)
+	if err != nil {
+		return nil, err
+	}
 	service, err := conditionwait.NewService(conditionwait.Config{
-		Store: store, Toolkits: conditionWaitToolkits{reader: reader, settings: settings},
+		Store: store, Poller: store, Toolkits: conditionWaitToolkits{reader: reader, settings: settings},
 		GitHub: conditionWaitGitHub{client: client}, Suspensions: conditionWaitSuspensions{gate: gate},
 		Settings: platformconfig.ExternalWaitSettingsSource{Pool: pool}, Metrics: conditionwait.NewMetrics(nil),
 		Logger: logger,
@@ -132,7 +145,92 @@ func composeExternalWaits(pool *pgxpool.Pool, workspace *CodeWorkspaceConfig, in
 		return nil, err
 	}
 	service.SetResumes(admitter)
-	return &externalWaitParts{service: service, admitter: admitter, store: store}, nil
+	if err := runner.Bind(&externalConditionPoll{service: service}); err != nil {
+		return nil, err
+	}
+	return &externalWaitParts{service: service, admitter: admitter, store: store, runner: runner.runner}, nil
+}
+
+// externalConditionRunner builds the poller's runner before the service
+// exists, then binds the service as the job's handler.
+type externalConditionRunner struct {
+	runner *schedulingapp.Runner
+	poll   *externalConditionPoll
+}
+
+// Bind gives the job its service.
+func (r *externalConditionRunner) Bind(poll *externalConditionPoll) error {
+	if r == nil || r.poll == nil || poll == nil {
+		return errors.New("external condition poller is not composed")
+	}
+	r.poll.service = poll.service
+	return nil
+}
+
+// externalConditionPollRunner is the poller job on its own runner of Main's
+// platform scheduler (the occurrence store, the cross-replica lease and the
+// Schedules page controls), as the pipeline schedule job has.
+func externalConditionPollRunner(pool *pgxpool.Pool, instanceID string, logger *slog.Logger) (*externalConditionRunner, error) {
+	poll := &externalConditionPoll{}
+	job, err := externalConditionPollJob(poll)
+	if err != nil {
+		return nil, err
+	}
+	config := schedulingapp.Config{
+		InstanceID: externalConditionInstanceID(instanceID), LeaseDuration: 2 * time.Minute,
+		MaxParallel: 1, PageSize: 1, MaxPagesPerTick: 2,
+	}
+	registry, err := schedulingapp.NewRegistry(config.LeaseDuration, job)
+	if err != nil {
+		return nil, err
+	}
+	occurrences, err := repos.NewScheduleOccurrenceRepository(pool)
+	if err != nil {
+		return nil, err
+	}
+	runner, err := schedulingapp.NewRunner(occurrences, registry, config, logger)
+	if err != nil {
+		return nil, err
+	}
+	controls, err := repos.NewPlatformRoutineControls(pool)
+	if err != nil {
+		return nil, err
+	}
+	runner.WithControls(controls)
+	return &externalConditionRunner{runner: runner, poll: poll}, nil
+}
+
+// externalConditionInstanceID names this replica for the runner: the
+// operator's scheduler name when set, else the host name (the pod in
+// Kubernetes), projected onto the scheduler's identifier alphabet.
+func externalConditionInstanceID(configured string) string {
+	for _, raw := range []string{configured, hostName()} {
+		var builder strings.Builder
+		for index := 0; index < len(raw) && builder.Len() < 128; index++ {
+			character := raw[index]
+			if character >= 'A' && character <= 'Z' {
+				character += 'a' - 'A'
+			}
+			switch {
+			case (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9'):
+				builder.WriteByte(character)
+			case (character == '.' || character == '_' || character == '-') && builder.Len() > 0:
+				builder.WriteByte(character)
+			}
+		}
+		if builder.Len() > 0 {
+			return builder.String()
+		}
+	}
+	return "elitea-main"
+}
+
+func hostName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	return name
 }
 
 // externalConditionPoll is the poller job's handler.
@@ -158,18 +256,15 @@ func (p *externalConditionPoll) Execute(ctx context.Context, occurrence scheduli
 
 var _ schedulingapp.Handler = (*externalConditionPoll)(nil)
 
-// externalConditionPollJob is the job, or false without the service.
-func externalConditionPollJob(service *conditionwait.Service) (schedulingapp.Job, bool, error) {
-	if service == nil {
-		return schedulingapp.Job{}, false, nil
-	}
+// externalConditionPollJob is the poller job with its handler.
+func externalConditionPollJob(poll *externalConditionPoll) (schedulingapp.Job, error) {
 	schedule, err := schedulingapp.ParseCron(conditionwait.JobCadence)
 	if err != nil {
-		return schedulingapp.Job{}, false, err
+		return schedulingapp.Job{}, err
 	}
 	return schedulingapp.Job{
 		ID: conditionwait.JobID, Revision: externalConditionPollRevision, Mode: schedulingapp.ModeLocalBounded,
-		Schedule: schedule, Timeout: conditionwait.JobTimeout, Handler: &externalConditionPoll{service: service},
+		Schedule: schedule, Timeout: conditionwait.JobTimeout, Handler: poll,
 		Description: conditionwait.JobDescription, Cadence: conditionwait.JobCadence, MinInterval: time.Minute,
-	}, true, nil
+	}, nil
 }

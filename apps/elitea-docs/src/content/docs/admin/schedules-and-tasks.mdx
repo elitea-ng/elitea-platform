@@ -9,7 +9,7 @@ In the console's six labelled areas, both pages are one item, **Platform › Sch
 
 ## Manage schedules
 
-Open **Schedules & Tasks**. It lists every recurring routine the platform runs: the scheduled jobs of the main service (index schedule scan, pipeline schedule scan, artifact retention, token expiry notices, and `runs.external_condition.poll.v1`, which checks GitHub every minute for runs that wait for CI) and the workers of the scheduler service (price sync and the retention sweeps). Each row shows the schedule in force, whether the routine is on, when it last ran and its outcome, and when it runs next.
+Open **Schedules & Tasks**. It lists every recurring routine the platform runs: the scheduled jobs of the main service (index schedule scan, pipeline schedule scan, artifact retention, token expiry notices, and `runs.external_condition.poll.v1`, which checks GitHub every minute for runs that wait for CI; while it is switched off, new waits for CI are refused and the run goes on) and the workers of the scheduler service (price sync and the retention sweeps). Each row shows the schedule in force, whether the routine is on, when it last ran and its outcome, and when it runs next.
 
 <Steps>
   <Step title="Switch a routine off or on">

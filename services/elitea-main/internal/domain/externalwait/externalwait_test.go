@@ -233,7 +233,7 @@ func TestBuildResultNeverCarriesOutputText(t *testing.T) {
 func TestEveryReasonIsARegisteredCode(t *testing.T) {
 	for _, reason := range []string{RefusalDisabled, RefusalInvalidSpec, RefusalNoRequiredChecks,
 		RefusalCredentialUnsupported, RefusalTooManyWaits, RefusalOneWaitPerResponse, RefusalRepositoryNotAllowed,
-		RefusalSuspended, RefusalToolkitUnsupported, RefusalChainDeadline, RefusalSurfaceUnsupported, ReasonNotInstalled,
+		RefusalSuspended, RefusalToolkitUnsupported, RefusalChainDeadline, RefusalSurfaceUnsupported, RefusalPollerUnavailable, ReasonNotInstalled,
 		ReasonLacksPermission, ReasonNotFound, ReasonEgressRefused, ReasonCredentialUseRefused, ReasonRateLimited,
 		ReasonGitHubUnavailable, EndStopped, EndSuperseded, EndSuspended, EndChainDeadline, EndNotParked,
 		EndActorNotAllowed, EndAdmissionRefused} {
