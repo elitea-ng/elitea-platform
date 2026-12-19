@@ -63,13 +63,14 @@ fn version_reply(
     version_id: u64,
     details: serde_json::Value,
 ) -> serde_json::Value {
-    serde_json::json!({
+    let mut reply = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
         "project_id": 17,
         "application_id": application_id,
         "version_id": version_id,
-        "version_details": details,
-    })
+    });
+    reply["version_details"] = details;
+    reply
 }
 
 fn member(instructions: &str, model: &str, internal_tools: &[&str]) -> serde_json::Value {

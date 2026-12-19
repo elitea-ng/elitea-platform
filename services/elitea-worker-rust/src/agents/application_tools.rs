@@ -5880,6 +5880,26 @@ impl ApplicationAgentTool {
         recovering_child_agent(local_agent, ctx)
     }
 
+    /// C0 (#4112): this child is itself a mixed parent whose paused turn held
+    /// calls; they run once after its own children, journaled.
+    fn install_held_calls(&self, held: &[super::turn_hold::HeldCall]) -> adk_rust::Result<()> {
+        if held.is_empty() {
+            return Ok(());
+        }
+        let journal = self
+            .application
+            .agent
+            .model_scopes
+            .as_ref()
+            .and_then(ModelScopeSessions::dispatch_journal);
+        self.resume
+            .as_ref()
+            .ok_or_else(application_event_channel_error)?
+            .turn_hold()
+            .install(held.to_vec(), journal.as_ref())
+            .map_err(|_| application_event_channel_error())
+    }
+
     async fn invoke_child(
         &self,
         ctx: Arc<dyn ToolContext>,
@@ -5915,22 +5935,7 @@ impl ApplicationAgentTool {
         }
         let (agent, content, run_config, history, children) = match resume {
             Some(resume) if resume.tool_name == self.name() && resume.arguments == arguments => {
-                // C0 (#4112): this child is itself a mixed parent whose paused
-                // turn held calls; they run once after its own children.
-                if !resume.held.is_empty() {
-                    let journal = self
-                        .application
-                        .agent
-                        .model_scopes
-                        .as_ref()
-                        .and_then(ModelScopeSessions::dispatch_journal);
-                    self.resume
-                        .as_ref()
-                        .ok_or_else(application_event_channel_error)?
-                        .turn_hold()
-                        .install(resume.held.clone(), journal.as_ref())
-                        .map_err(|_| application_event_channel_error())?;
-                }
+                self.install_held_calls(&resume.held)?;
                 let prepared = CHILD_TURN_STEERING.sync_scope(child_steering.clone(), || {
                     local_agent.prepare_resume(
                         resume.action,
