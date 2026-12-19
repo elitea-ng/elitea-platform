@@ -5689,13 +5689,15 @@ where
         })
         .await
         .map_err(session_store_failure("session_get"))?;
-    let prepared = prepare_direct_resume(
+    // Boxed (C0 #4112): the nested resume's held-call plan keeps the caller's
+    // future small.
+    let prepared = Box::pin(prepare_direct_resume(
         model.provider_model(),
         stored.as_ref(),
         runtime,
         start,
         &journal,
-    )
+    ))
     .await?;
     // Every model step and the root run stop after a failed dispatch record.
     let (agent, mut projector) = build_runtime_agent(

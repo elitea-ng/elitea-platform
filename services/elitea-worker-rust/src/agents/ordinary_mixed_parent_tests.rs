@@ -407,7 +407,9 @@ async fn run_to_end(
         .unwrap_or_else(|error| {
             panic!(
                 "the Lead assembles: {error} {:?}",
-                error.cause().map(|cause| cause.code())
+                error
+                    .cause()
+                    .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code)
             )
         });
     drive_to_end(invocation).await
