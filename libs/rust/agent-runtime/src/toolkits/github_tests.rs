@@ -13,10 +13,10 @@ use serde_json::{Map, Value, json};
 
 use super::families::github::client::{
     GitHubApi, GitHubCheckRunsQuery, GitHubClient, GitHubClientError, GitHubClientErrorCode,
-    GitHubCodeSearchQuery, GitHubCommitQuery, GitHubFileScope, GitHubPage, GitHubRequestKind,
-    GitHubWorkflowRunsQuery, test_map_status, test_project_branches, test_project_issue_detail,
-    test_project_issue_list, test_project_issue_search, test_project_text_file,
-    test_project_tree_files, test_project_tree_sha, test_project_user, test_validate_file_path,
+    GitHubCodeSearchQuery, GitHubCommitQuery, GitHubFileScope, GitHubListingError, GitHubPage,
+    GitHubRequestKind, GitHubWorkflowRunsQuery, test_map_status, test_project_branches,
+    test_project_issue_detail, test_project_issue_list, test_project_issue_search,
+    test_project_text_file, test_project_tree_sha, test_project_user, test_validate_file_path,
 };
 use super::families::github::code_search::{
     test_project_code_search, test_scope_code_search_query,
@@ -24,6 +24,7 @@ use super::families::github::code_search::{
 use super::families::github::commits::{
     test_project_commit_changes, test_project_commit_comparison, test_project_commit_list,
 };
+use super::families::github::tree::test_project_tree_files;
 use elitea_connectors::github::client::{project_commit_tree_sha, project_tree_sha};
 
 use super::families::github::config::{GitHubAuthKind, GitHubConfigFault, GitHubToolkitConfig};
@@ -436,21 +437,27 @@ fn response_projection_is_bounded_and_omits_unknown_or_null_fields() {
         assert!(test_validate_file_path(invalid_path).is_err());
     }
 
+    // The recursive tree of `src`: GitHub's paths are relative to it, the
+    // listing's are repository paths.
     let tree = json!({
         "truncated": false,
         "tree": [
-            {"path": "README.md", "type": "blob"},
-            {"path": "src", "type": "tree"},
-            {"path": "src/lib.rs", "type": "blob"},
-            {"path": "src/nested/mod.rs", "type": "blob"},
+            {"path": "lib.rs", "type": "blob"},
+            {"path": "nested", "type": "tree", "sha": "2".repeat(40)},
+            {"path": "nested/mod.rs", "type": "blob"},
             {"path": "vendor/dependency", "type": "commit"}
         ]
     });
     assert_eq!(
-        test_project_tree_files(&tree, "src").expect("bounded recursive tree"),
-        json!(["src/lib.rs", "src/nested/mod.rs"])
+        test_project_tree_files(&tree, "src/").expect("bounded recursive tree"),
+        (json!(["src/lib.rs", "src/nested/mod.rs"]), false)
     );
-    assert!(test_project_tree_files(&json!({"truncated": true, "tree": []}), "").is_err());
+    assert!(
+        test_project_tree_files(&json!({"tree": [], "truncated": true}), "")
+            .expect("a cut tree is told apart, not failed")
+            .1
+    );
+    assert!(test_project_tree_files(&json!({"tree": []}), "").is_err());
     assert_eq!(
         test_project_tree_sha(&json!({
             "commit": {"commit": {"tree": {"sha": "A".repeat(40)}}}
@@ -2511,7 +2518,7 @@ impl GitHubApi for FixtureGitHubApi {
         &self,
         scope: GitHubFileScope,
         directory_path: Option<&str>,
-    ) -> Result<Value, GitHubClientError> {
+    ) -> Result<Value, GitHubListingError> {
         self.file_list_calls
             .lock()
             .expect("file list call fixture lock")

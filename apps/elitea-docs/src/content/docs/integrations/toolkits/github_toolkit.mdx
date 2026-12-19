@@ -147,6 +147,16 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Listing files in a large repository
+
+**Get files from directory** reads only the folder it is given: it finds that folder one level at a time and lists the files under it, at any depth, with paths from the repository root. A small folder in a large repository lists quickly. A path that is not a folder on the branch (missing, or a file) is answered "There is no folder `…` on this branch" instead of an empty list.
+
+**List files in main branch** and **List files in bot branch** list the whole branch. One listing returns at most 10,000 files and 200,000 characters. Over that, the tool does not return a cut list: it says how many files the branch has and suggests listing one folder with **Get files from directory**, or finding files with **Search code**. The same applies to a folder that is too large; list one of its sub-folders instead.
+
+The size of the repository's file tree is not itself a limit. GitHub's answer is read as it arrives, and only the listed paths are kept, so a tree of tens of megabytes lists if its files fit the limits above. When GitHub cuts a very large tree short (over about 100,000 entries), the tool reads it folder by folder instead, up to 256 reads per listing.
+
+A tool answer that is over a limit (a listing, a diff, a file over 1 MB) is reported as too large, with code `github.response.resource_exhausted`, not as invalid arguments, so the agent asks for less instead of repeating the call. Diffs, files and pages are limited by what one call asks for (one file, one page, one comparison), not by the size of the repository.
+
 ## Finding workflow runs
 
 **Get workflow runs** lists recent GitHub Actions runs, newest first (10 by default, at most 100). Give a **workflow_id** (a workflow ID or its file name such as `build.yml`) to list one workflow's runs, and filter by **branch**, **status** (`queued`, `in_progress`, `completed`, or a conclusion such as `failure`) and **event** (`push`, `pull_request`, `schedule`, ...). Name another repository with **repo_name**. Each run carries its ID, workflow, run number, event, status, conclusion, times, branch, commit and URL; pass the run ID to **Get workflow status** or **Get workflow logs**.

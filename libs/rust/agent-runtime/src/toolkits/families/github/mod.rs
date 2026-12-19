@@ -18,5 +18,6 @@ pub(in crate::toolkits) mod project_writes;
 pub(in crate::toolkits) mod projects;
 pub(in crate::toolkits) mod pull_requests;
 pub(in crate::toolkits) mod tools;
+pub(in crate::toolkits) mod tree;
 pub(in crate::toolkits) mod workflow_runs;
 pub(in crate::toolkits) mod writes;
