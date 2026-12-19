@@ -2225,7 +2225,7 @@ async fn native_project_read_preserves_the_sdk_schema_with_a_visible_hard_bound(
 
 #[tokio::test]
 async fn an_empty_selection_serves_every_ported_tool_and_a_wholly_unported_one_is_refused() {
-    let toolset = build_github_toolset("github", token_config(&[]), &policy(&[]), None)
+    let toolset = build_github_toolset("github", token_config(&[]), &policy(&[]), None, None)
         .expect("an empty selection means every served tool");
     let readonly: Arc<dyn ReadonlyContext> = context();
     let tools = toolset.tools(readonly).await.expect("GitHub tools");
@@ -2240,9 +2240,13 @@ async fn an_empty_selection_serves_every_ported_tool_and_a_wholly_unported_one_i
     // generic_github_api_call (a PyGithub method dispatcher) and the index
     // tools are not served by this family.
     for unserved in ["generic_github_api_call", "index_data", "list_indexes"] {
-        let Err(refused) =
-            build_github_toolset("github", token_config(&[unserved]), &policy(&[]), None)
-        else {
+        let Err(refused) = build_github_toolset(
+            "github",
+            token_config(&[unserved]),
+            &policy(&[]),
+            None,
+            None,
+        ) else {
             panic!("{unserved} is not served here");
         };
         assert_eq!(refused.code(), GitHubToolsetErrorCode::UnsupportedSelection);
