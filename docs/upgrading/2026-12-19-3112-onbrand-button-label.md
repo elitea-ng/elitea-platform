@@ -1,27 +1,35 @@
-# Web branding: the label of a brand-coloured button follows `brand.onBrand` (part of #3112, ADR-0062)
+# The label of a brand-coloured button follows `brand.onBrand` (#3112, ADR-0062)
 
-**What changed.** The web app takes the label of a button with a
-brand-coloured fill from `role.onPrimary`, not from `text.button.primary`.
-These buttons are the contained button, the primary `elitea` button, the
-neutral and positive buttons, and the primary icon button. The start icon of
-the neutral and positive buttons also takes `role.onPrimary`, not
+**What changed.** A button with a brand-coloured fill now takes its label from
+`role.onPrimary`. The previous id is `text.button.primary`. These buttons are
+the contained button, the primary `elitea` button, the neutral and positive
+buttons, and the primary icon button. The start icon of the neutral and
+positive buttons also reads `role.onPrimary`. The previous id is
 `icon.fill.button`. `brand.onBrand` gives its colour to `role.onPrimary` when
-the fill is the brand colour (ADR-0062 decision 1.4). Before, these labels did
-not follow `brand.onBrand`: on a light brand hue, the white label had a
-contrast of approximately 1.4:1.
+the Primary fill is the brand colour (ADR-0062 decision 1.4). Before, these
+labels did not follow `brand.onBrand`: on a light brand hue, the label stayed
+near-white, at approximately 1.4:1. The default pack colours stay the same in
+both schemes.
 
-Disabled labels and the alarm (red) buttons do not change. They keep
-`text.button.primary` and `icon.fill.button`. With the product default pack,
-`role.onPrimary` is white, as before, so the default look does not change.
+**Which ids read what.** The buttons above read `role.onPrimary` for the label
+of the default, hover and pressed states, and the neutral and positive buttons
+read it for the start icon. Their disabled label still reads
+`text.button.primary`. The alarm buttons still read `text.button.primary` for
+the label and `icon.fill.button` for the start icon. The sign-in page and the
+mobile app still read `text.button.primary` for the label on the brand colour.
 
-**Who is affected.** A deployment whose brand pack tunes `text.button.primary`
-or `icon.fill.button` in a scheme. The tuned colour no longer reaches the
-buttons above. These buttons show `role.onPrimary`: the `brand.onBrand`
-colour, or white. A pack that states only `brand.hue` and `brand.onBrand`
-loses nothing.
+**Who is affected.** If a deployment tunes `text.button.primary` or
+`icon.fill.button`, the tuned colour no longer reaches the buttons above.
+These buttons show `role.onPrimary`: the `brand.onBrand` colour, or white. If
+a deployment states `role.onPrimary` with a different colour from
+`text.button.primary`, the buttons above now follow `role.onPrimary`. A pack
+that states only `brand.hue` and `brand.onBrand` sees the fix and loses
+nothing. This applies to a brand pack file (`BRAND_PACK_PATH`) and to
+`scheme_tokens`.
 
-**Action.** If your pack tunes `text.button.primary` or `icon.fill.button`,
-also state `role.onPrimary` with the same colour in the same scheme. Keep the
-tuned id: disabled labels and the alarm buttons still read it. The sign-in
-page and the mobile app still read `text.button.primary` as the label on the
-brand colour, so give the two ids the same colour.
+**What to do.**
+
+- If you tune `text.button.primary` or `icon.fill.button`, also state
+  `role.onPrimary` with the same colour in the same scheme.
+- Keep the tuned id. The disabled labels, the alarm buttons, the sign-in page
+  and the mobile app still read it.
