@@ -5478,14 +5478,15 @@ async fn prepare_direct_resume(
                 &application_tools,
                 coordinator,
                 model,
+                journal,
             )
             .await?;
-            let (replay_model, user_content, run_config) = prepared.into_parts();
+            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
             (
                 replay_model,
                 DirectHitlRunInput::from_parts(user_content, run_config),
                 toolsets,
-                true,
+                parallel,
             )
         }
         ResolvedDirectHitlStart::Nested(decisions) => {
@@ -5496,15 +5497,17 @@ async fn prepare_direct_resume(
                 &application_tools,
                 coordinator,
                 model,
-                journal.owner(),
+                journal,
             )
             .await?;
-            let (replay_model, user_content, run_config) = prepared.into_parts();
+            // C0 (#4112): a mixed root resumes one call at a time, as its
+            // first turn ran, so its held calls run after the child.
+            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
             (
                 replay_model,
                 DirectHitlRunInput::from_parts(user_content, run_config),
                 toolsets,
-                true,
+                parallel,
             )
         }
         ResolvedDirectHitlStart::SubAgent(sub) => {
