@@ -97,7 +97,9 @@ function accentButtonSx(theme: Theme) {
     padding: 0,
     borderRadius: theme.vars.shape.radiusPill,
     backgroundColor: theme.vars.palette.primary.main,
-    color: theme.vars.palette.icon.fill.send,
+    // The icon sits on the brand colour, so it takes the brand's label colour
+    // (`role.onPrimary`, which `brand.onBrand` reaches); disabled keeps its own.
+    color: theme.vars.palette.role.onPrimary,
     '&:hover': { backgroundColor: theme.vars.palette.primary.main },
     '&.Mui-disabled': {
       opacity: 1,

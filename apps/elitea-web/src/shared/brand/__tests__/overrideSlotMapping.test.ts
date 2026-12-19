@@ -84,9 +84,13 @@ function resolveVariantStyle(variant: string, color?: string): StyleObject {
   return entry.style({ theme, ownerState: {} } as never) as StyleObject;
 }
 
-/** Index one level into a style object; `null` selector means the top level. */
+/**
+ * Index into a style object; `null` selector means the top level. A selector
+ * of `DISABLED_START_ICON` walks two levels: the disabled rule, then its start icon.
+ */
 function at(styleObject: StyleObject, selector: string | null): StyleObject {
   if (selector === null) return styleObject;
+  if (selector === DISABLED_START_ICON) return at(at(styleObject, DISABLED), START_ICON);
   const key = selector === START_ICON ? Object.keys(styleObject).find((name) => name.endsWith('-startIcon')) : selector;
   const nested = key === undefined ? undefined : styleObject[key];
   if (nested === null || typeof nested !== 'object') {
@@ -100,6 +104,7 @@ const ACTIVE = '&:active';
 const DISABLED = '&:disabled';
 /** Stands for the variant's start-icon selector, which `at` looks up by its `-startIcon` suffix. */
 const START_ICON = 'startIcon';
+const DISABLED_START_ICON = 'disabled startIcon';
 
 interface ButtonCase {
   variant: string;
@@ -163,7 +168,7 @@ const BUTTON_CASES: ButtonCase[] = [
 
   // maxi — BaseBtn.jsx:689-731
   { variant: 'maxi', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.maxi.default' },
-  { variant: 'maxi', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.maxiDefault' },
+  { variant: 'maxi', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'maxi', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.maxi.hover' },
   { variant: 'maxi', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.maxi.pressed' },
   { variant: 'maxi', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.default' },
@@ -262,6 +267,7 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'neutral', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'neutral', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.neutral.disabled' },
   { variant: 'neutral', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'neutral', state: 'disabledStartIcon', selector: DISABLED_START_ICON, property: 'color', expectedTokenPath: 'icon.fill.button' },
 
   // positive — BaseBtn.jsx:765-793 (text was the literal 'white')
   { variant: 'positive', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.positive.default' },
@@ -273,6 +279,7 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'positive', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'positive', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.positive.disabled' },
   { variant: 'positive', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'positive', state: 'disabledStartIcon', selector: DISABLED_START_ICON, property: 'color', expectedTokenPath: 'icon.fill.button' },
 ];
 
 describe('MuiButton — slot-to-token wiring', () => {

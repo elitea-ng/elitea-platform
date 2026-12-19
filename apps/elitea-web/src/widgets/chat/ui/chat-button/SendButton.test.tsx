@@ -225,3 +225,35 @@ describe('SendButton — the desktop look (native)', () => {
     expect(onExitSpeakingMode).toHaveBeenCalledOnce();
   });
 });
+
+/** The CSS of every emitted rule whose selector names one of the element's classes. */
+function rulesOf(element: Element): string {
+  const classes = Array.from(element.classList);
+  let css = '';
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      const selector = 'selectorText' in rule ? (rule as CSSStyleRule).selectorText : '';
+      if (classes.some((name) => selector.includes(`.${name}`))) css += (rule as CSSStyleRule).cssText;
+    }
+  }
+  return css;
+}
+
+describe('SendButton icon colour on the brand fill', () => {
+  // The send arrow sits on `primary.main`. Its colour must follow the brand's
+  // label colour (`role.onPrimary`, which `brand.onBrand` reaches), or a light
+  // brand hue leaves a white arrow on a light fill. Disabled keeps its own id.
+  it('reads role.onPrimary at rest and icon.fill.send when disabled', async () => {
+    serveFlags(false, false);
+    render(
+      <Harness>
+        <SendButton question="Hello" />
+      </Harness>,
+    );
+
+    const send = await screen.findByTestId('chat-send-button');
+    const css = rulesOf(send);
+    expect(css).toMatch(/[^-]color:\s*var\(--[\w-]*role-onPrimary/);
+    expect(css).toMatch(/Mui-disabled[^{]*\{[^}]*color:\s*var\(--[\w-]*icon-fill-send/);
+  });
+});

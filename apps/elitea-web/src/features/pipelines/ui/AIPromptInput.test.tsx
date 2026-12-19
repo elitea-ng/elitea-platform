@@ -81,4 +81,29 @@ describe('AIPromptInput', () => {
     expect(ui.getByPlaceholderText('Describe your idea to generate or rewrite the value.')).toBeDisabled();
     expect(ui.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
+
+  it('paints the send icon in role.onPrimary, and in icon.fill.send when disabled', () => {
+    // The icon sits on `primary.main`: it follows the brand's label colour
+    // (`role.onPrimary`, which `brand.onBrand` reaches). On the grey disabled
+    // fill the button's own rule gives it `icon.fill.send`.
+    const ui = renderWithTheme(<AIPromptInput disabled />);
+    const button = ui.getByRole('button', { name: 'Send' });
+    const icon = button.querySelector('svg');
+    expect(icon).not.toBeNull();
+    expect(rulesOf(icon as Element)).toMatch(/fill:\s*var\(--[\w-]*role-onPrimary/);
+    expect(rulesOf(button)).toMatch(/Mui-disabled svg\s*\{[^}]*fill:\s*var\(--[\w-]*icon-fill-send/);
+  });
 });
+
+/** The CSS of every emitted rule whose selector names one of the element's classes. */
+function rulesOf(element: Element): string {
+  const classes = Array.from(element.classList);
+  let css = '';
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      const selector = 'selectorText' in rule ? (rule as CSSStyleRule).selectorText : '';
+      if (classes.some((name) => selector.includes(`.${name}`))) css += (rule as CSSStyleRule).cssText;
+    }
+  }
+  return css;
+}

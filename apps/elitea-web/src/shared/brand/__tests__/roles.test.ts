@@ -239,6 +239,7 @@ const BRAND_FILLED_BUTTONS = [
   { variant: 'elitea', color: 'primary' },
   { variant: 'neutral' },
   { variant: 'positive' },
+  { variant: 'maxi' },
 ];
 const ALARM_BUTTONS = [{ variant: 'alarm' }, { variant: 'elitea', color: 'alarm' }];
 
@@ -309,6 +310,8 @@ describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
       const record = DEFAULT_BRAND_PACK.schemes[scheme];
       expect(record['role.onPrimary'], scheme).toBe(record['text.button.primary']);
       expect(record['role.onPrimary'], scheme).toBe(record['icon.fill.button']);
+      expect(record['role.onPrimary'], scheme).toBe(record['text.button.maxiDefault']);
+      expect(record['role.onPrimary'], scheme).toBe(record['icon.fill.send']);
     }
   });
 
