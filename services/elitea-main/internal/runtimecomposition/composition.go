@@ -798,6 +798,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// anything is served.
 	interruptSignals := &repos.ExecutionInterruptSignals{}
 	var fanoutWakes *agentexecutionapp.FanoutWakeAdmitter
+	// Waits for an external condition (ADR-0045 Amendment 1): the admission
+	// service, the poller job's service and the condition_resume admitter.
+	var externalWaits *externalWaitParts
 	// Idle compaction per (conversation, agent) (ADR-0050 decision 9b2):
 	// the admitter of due checks and the after-settle hook that arms them.
 	var idleCompactions *agentexecutionapp.IdleCompactionAdmitter
@@ -1433,6 +1436,22 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			publisherRoot, err = newPublisherSet(publisherRoot, named("idle compaction admitter", idleCompactions))
 			if err != nil {
 				return nil, fmt.Errorf("compose idle compaction admitter: %w", err)
+			}
+		}
+		// ADR-0045 Amendment 1: the GitHub reads go through the egress guard
+		// on the host allowlist the Code workspace copy uses; a deployment
+		// without it admits no wait.
+		if agentStart != nil && executionInterrupts != nil && config.CodeWorkspace != nil {
+			externalWaits, err = composeExternalWaits(dependencies.AdmissionPool, config.CodeWorkspace, executionInterrupts,
+				agentStart, codeToolkitReader, codeToolkitSettings, dependencies.ExecutionSuspensions, dependencies.Logger)
+			if err != nil {
+				return nil, fmt.Errorf("compose external condition waits: %w", err)
+			}
+			if externalWaits != nil {
+				publisherRoot, err = newPublisherSet(publisherRoot, named("condition resume admitter", externalWaits.admitter))
+				if err != nil {
+					return nil, fmt.Errorf("compose condition resume admitter: %w", err)
+				}
 			}
 		}
 		// ADR-0041 decision 5 (#1491): an unattended run's skip is answered
@@ -2570,6 +2589,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 				patExpirySchedule = parsedPATExpirySchedule
 			}
 
+			// The external-condition poller (ADR-0045 Amendment 1, A1.4).
+			var externalPollJobs []schedulingapp.Job
+			if externalWaits != nil {
+				job, ok, jobErr := externalConditionPollJob(externalWaits.service)
+				if jobErr != nil {
+					return nil, fmt.Errorf("construct external condition poll job: %w", jobErr)
+				}
+				if ok {
+					externalPollJobs = append(externalPollJobs, job)
+				}
+			}
+
 			// One scan observes all projects and may cover the same due index
 			// occurrence as an older scan. Claiming scan occurrences in
 			// parallel only makes the product runner's overlap guard release
@@ -2585,10 +2616,10 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}
 			registry, registryErr := scheduledJobRegistry(
 				schedulerConfig.LeaseDuration,
-				scheduledJobs(
+				append(scheduledJobs(
 					indexDueWork, retentionHandler, patExpiryHandler, agentMediaHandler,
 					schedule, retentionSchedule, patExpirySchedule, agentMediaSchedule,
-				)...,
+				), externalPollJobs...)...,
 			)
 			if registryErr != nil {
 				return nil, fmt.Errorf(
@@ -2727,6 +2758,15 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	contentServer = contentServer.WithRuntimeAgentMemory(agentMemoryTools)
 	// hand_floor (#1611): the same claim and pool, absent wherever agent
 	// execution is not dispatched.
+	// AdmitExternalWait (ADR-0045 Amendment 1): absent where waits are not
+	// composed, so the route answers Unimplemented.
+	if externalWaits != nil {
+		waitService, waitErr := storage.NewRuntimeExternalWaitService(contentRepository, externalWaits.service)
+		if waitErr != nil {
+			return nil, fmt.Errorf("construct external wait admission: %w", waitErr)
+		}
+		contentServer = contentServer.WithExternalWaits(waitService)
+	}
 	if agentFloors != nil {
 		handFloor, floorErr := storage.NewRuntimeHandFloorService(contentRepository, agentFloors)
 		if floorErr != nil {

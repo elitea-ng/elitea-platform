@@ -77,6 +77,11 @@ const (
 	ReasonNotFound             = "not_found"
 	ReasonEgressRefused        = "egress_refused"
 	ReasonCredentialUseRefused = "credential_use_refused"
+	// ReasonRateLimited and ReasonGitHubUnavailable answer only an
+	// admission whose reads could not resolve the commit: once a wait is
+	// parked, a rate limit or an outage only delays it.
+	ReasonRateLimited       = "rate_limited"
+	ReasonGitHubUnavailable = "github_unavailable"
 )
 
 // Refusal reasons of an admission. Each is a registered fault code under
