@@ -48,7 +48,8 @@ var (
 	ErrTransient = errors.New("github ci read is unavailable")
 )
 
-// HTTPError is a definite answer: 401, 403 (not a rate limit) or 404.
+// HTTPError is a definite answer: 401, 403 (not a rate limit) or 404 (0
+// when the App token mint answered it).
 type HTTPError struct {
 	Status int
 	// Reason is not_installed (401), lacks_permission (403) or not_found (404).
@@ -95,7 +96,7 @@ type Source struct {
 // Host is the API host[:port] of the source, lower case.
 func (s Source) Host() string { return strings.ToLower(s.Base.Host) }
 
-// APIPath is '' for github.com or /api/v3 for GitHub Enterprise Server.
+// APIPath is ” for github.com or /api/v3 for GitHub Enterprise Server.
 func (s Source) APIPath() string { return strings.TrimSuffix(s.Base.Path, "/") }
 
 // SourceFromSettings reads a GitHub toolkit's resolved settings (claim mode:
@@ -267,11 +268,11 @@ func (c *Client) Open(ctx context.Context, projectID int64, source Source, repos
 	switch {
 	case err == nil:
 	case errors.Is(err, githubapp.ErrNotInstalled):
-		return nil, &HTTPError{Status: http.StatusNotFound, Reason: externalwait.ReasonNotInstalled}
+		return nil, &HTTPError{Reason: externalwait.ReasonNotInstalled}
 	case errors.Is(err, githubapp.ErrLacksPermission):
-		return nil, &HTTPError{Status: http.StatusForbidden, Reason: externalwait.ReasonLacksPermission}
+		return nil, &HTTPError{Reason: externalwait.ReasonLacksPermission}
 	case errors.Is(err, githubapp.ErrAuthentication):
-		return nil, &HTTPError{Status: http.StatusUnauthorized, Reason: externalwait.ReasonNotInstalled}
+		return nil, &HTTPError{Reason: externalwait.ReasonNotInstalled}
 	case errors.Is(err, githubapp.ErrUnavailable):
 		return nil, ErrTransient
 	default:

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // ConditionCIChecksCompleted is the one condition type of this amendment
@@ -97,8 +99,6 @@ const (
 	RefusalRepositoryNotAllowed  = "repository_not_allowed"
 	RefusalSuspended             = "suspended"
 	RefusalToolkitUnsupported    = "toolkit_unsupported"
-	RefusalNotFound              = "not_found"
-	RefusalUnavailable           = "unavailable"
 	RefusalChainDeadline         = "chain_deadline"
 	RefusalSurfaceUnsupported    = "surface_unsupported"
 )
@@ -114,12 +114,42 @@ const (
 	EndAdmissionRefused = "admission_refused"
 )
 
-// FaultCodePrefix is the registered dotted family of every refusal and end
-// reason above.
-const FaultCodePrefix = "run.external_wait."
+// faultCodes maps every short reason above to its registered dotted code
+// (libs/go/faults/registry/main.json, family run.external_wait.).
+var faultCodes = map[string]faults.Code{
+	RefusalDisabled:              faults.RunExternalWaitExternalWaitsDisabled,
+	RefusalInvalidSpec:           faults.RunExternalWaitInvalidSpec,
+	RefusalNoRequiredChecks:      faults.RunExternalWaitNoRequiredChecks,
+	RefusalCredentialUnsupported: faults.RunExternalWaitCredentialUnsupported,
+	RefusalTooManyWaits:          faults.RunExternalWaitTooManyWaits,
+	RefusalOneWaitPerResponse:    faults.RunExternalWaitOneWaitPerResponse,
+	RefusalRepositoryNotAllowed:  faults.RunExternalWaitRepositoryNotAllowed,
+	RefusalSuspended:             faults.RunExternalWaitSuspended,
+	RefusalToolkitUnsupported:    faults.RunExternalWaitToolkitUnsupported,
+	RefusalChainDeadline:         faults.RunExternalWaitChainDeadline,
+	RefusalSurfaceUnsupported:    faults.RunExternalWaitSurfaceUnsupported,
+	ReasonNotInstalled:           faults.RunExternalWaitNotInstalled,
+	ReasonLacksPermission:        faults.RunExternalWaitLacksPermission,
+	ReasonNotFound:               faults.RunExternalWaitNotFound,
+	ReasonEgressRefused:          faults.RunExternalWaitEgressRefused,
+	ReasonCredentialUseRefused:   faults.RunExternalWaitCredentialUseRefused,
+	ReasonRateLimited:            faults.RunExternalWaitRateLimited,
+	ReasonGitHubUnavailable:      faults.RunExternalWaitGithubUnavailable,
+	EndStopped:                   faults.RunExternalWaitStopped,
+	EndSuperseded:                faults.RunExternalWaitSuperseded,
+	EndNotParked:                 faults.RunExternalWaitNotParked,
+	EndActorNotAllowed:           faults.RunExternalWaitActorNotAllowed,
+	EndAdmissionRefused:          faults.RunExternalWaitAdmissionRefused,
+}
 
-// FaultCode is the registered dotted code of a short reason.
-func FaultCode(reason string) string { return FaultCodePrefix + reason }
+// FaultCode is the registered dotted code of a short reason; an unknown
+// reason answers the admission refusal's code.
+func FaultCode(reason string) string {
+	if code, ok := faultCodes[reason]; ok {
+		return string(code)
+	}
+	return string(faults.RunExternalWaitAdmissionRefused)
+}
 
 // Spec bounds (A1.3).
 const (

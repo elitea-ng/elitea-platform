@@ -76,7 +76,8 @@ func (s *Service) Admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 	if err != nil {
 		return AdmitResult{}, err
 	}
-	if result.Outcome == OutcomeRefused {
+	switch result.Outcome {
+	case OutcomeRefused:
 		s.metrics.admission(ctx, "refused")
 		if auditErr := s.store.RecordRefusal(ctx, request.Run, request.ToolkitID, request.ConditionType, repository,
 			result.Reason); auditErr != nil {
@@ -84,9 +85,9 @@ func (s *Service) Admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 		}
 		s.logger.InfoContext(ctx, "external wait refused", "code", externalwait.FaultCode(result.Reason),
 			"project_id", request.Run.ProjectID)
-	} else if result.Outcome == OutcomeFinished {
+	case OutcomeFinished:
 		s.metrics.admission(ctx, "finished")
-	} else {
+	default:
 		s.metrics.admission(ctx, "admitted")
 	}
 	return result, nil

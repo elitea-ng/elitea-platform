@@ -264,6 +264,34 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.toolkit.failed` | The Toolkit node could not complete this tool call. | Check the toolkit configuration and inputs, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.toolkit.timeout` | The Toolkit node exceeded its execution timeout. | Increase the node's timeout or check the target service, then run the pipeline again. | user | yes | elitea-worker-rust |
 
+### run
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `run.external_wait.actor_not_allowed` | The person who started the run can no longer continue it, so the run did not continue after CI. | Ask a member of the project with access to the conversation to continue it. | user | no | elitea-main |
+| `run.external_wait.admission_refused` | The run could not continue after waiting for CI, so its wait was closed. | Start the run again; if it repeats, report the support reference to the platform team. | both | no | elitea-main |
+| `run.external_wait.chain_deadline` | The run's unattended deadline came before CI finished, so the wait ended and the run will not continue by itself. | Start the run again, with a longer deadline if CI needs more time. | user | no | elitea-main |
+| `run.external_wait.credential_unsupported` | The GitHub toolkit's credential cannot poll without a person present, so the run did not wait. | Give the GitHub toolkit a GitHub App or an access token credential. | both | no | elitea-main |
+| `run.external_wait.credential_use_refused` | A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait. | Check CI from the run itself, or run the agent outside the governed profile. | both | no | elitea-main |
+| `run.external_wait.egress_refused` | The GitHub host is not on the host allowlist the main service may call, so CI could not be checked. | Ask an operator to add the GitHub host to the Code workspace egress allowlist. | operator | no | elitea-main |
+| `run.external_wait.external_waits_disabled` | Waiting for CI is turned off for this platform, so the run did not wait. | Ask an administrator to turn on Waits for CI in the approvals settings, or check CI again later yourself. | user | no | elitea-main |
+| `run.external_wait.github_unavailable` | GitHub could not be reached to check CI, so the run did not wait. | Try again later. | user | yes | elitea-main |
+| `run.external_wait.invalid_spec` | The wait_for_ci call named no valid pull request or ref, or more check names than allowed, so the run did not wait. | Name one pull request number or one ref, at most 20 check names, and a timeout of at most 2880 minutes. | user | no | elitea-main |
+| `run.external_wait.lacks_permission` | The toolkit's credential cannot read checks, commit statuses or pull requests of this repository. | Give the GitHub App the Checks, Commit statuses and Pull requests read permissions, or use a token that can read them. | both | no | elitea-main |
+| `run.external_wait.no_required_checks` | No ruleset of the base branch requires a check, so there is nothing for required_only to wait for. | Name the checks to wait for in check_names instead of required_only. | user | no | elitea-main |
+| `run.external_wait.not_found` | GitHub could not find the repository, pull request or commit the wait names. | Check the repository, the pull request number or the ref. | user | no | elitea-main |
+| `run.external_wait.not_installed` | GitHub refused the toolkit's credential for this repository: the GitHub App is not installed on it or the token is not valid. | Install the GitHub App on the repository, or update the toolkit's token. | both | no | elitea-main |
+| `run.external_wait.not_parked` | The run ended before it paused on its wait for CI, so the wait was closed. | Start the run again to wait again. | user | no | elitea-main |
+| `run.external_wait.one_wait_per_response` | This answer is already waiting for CI, so a second wait was not started. | Wait for the first wait to end before starting another. | user | no | elitea-main |
+| `run.external_wait.rate_limited` | GitHub's rate limit for the toolkit's credential stopped the first check, so the run did not wait. | Try again after the rate limit resets, or give the toolkit its own GitHub App. | user | yes | elitea-main |
+| `run.external_wait.repository_not_allowed` | A governed run can wait only on its GitHub toolkit's saved repository, so this wait was refused. | Wait on the toolkit's saved repository, or use a toolkit saved for the other repository. | user | no | elitea-main |
+| `run.external_wait.stopped` | The wait for CI ended because the run was stopped, regenerated or a new message was sent. | Start the run again to wait again. | user | no | elitea-main |
+| `run.external_wait.superseded` | The wait for CI ended because a newer message replaced this answer. | Nothing to do; the newer answer continues. | user | no | elitea-main |
+| `run.external_wait.surface_unsupported` | Only a chat run in the cloud can wait for CI; a pipeline node or a desktop local turn cannot, so the run did not wait. | Check CI from the run instead, or run the agent in a cloud chat. | user | no | elitea-main |
+| `run.external_wait.suspended` | An emergency stop or a suspension covers this run, so its wait for CI ended and the run will not continue by itself. | Start the run again after the suspension is lifted. | both | no | elitea-main |
+| `run.external_wait.too_many_waits` | This project already has as many runs waiting for CI as the administrator allows, so this run did not wait. | Let a waiting run finish or stop one, or ask an administrator to raise Waits for CI: Open Waits per Project. | user | yes | elitea-main |
+| `run.external_wait.toolkit_unsupported` | The toolkit named by the wait is not a GitHub toolkit this run can use, so the run did not wait. | Call wait_for_ci from a GitHub toolkit of the project. | user | no | elitea-main |
+
 ### runner
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

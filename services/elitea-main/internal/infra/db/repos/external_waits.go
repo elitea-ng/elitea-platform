@@ -176,7 +176,7 @@ func (r *ExternalWaitRepository) InsertWait(ctx context.Context, wait conditionw
 	refusal := ""
 	err = pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
 		refusal = ""
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.external_waits:' || $1::text, 0))`,
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.external_waits:' || $1::bigint::text, 0))`,
 			wait.Run.ProjectID); err != nil {
 			return err
 		}
@@ -478,6 +478,9 @@ func externalConditionCard(pause externalConditionPause, toolkitID int64) ([]byt
 // execution: when it is a condition_resume continuation, its wake is DONE
 // and the condition card it answered is CONSUMED by this run's claim.
 func consumeConditionCards(ctx context.Context, tx sqlExecutor, executionID string, generation int64) error {
+	if !domain.ValidExecutionID(executionID) || generation < 1 {
+		return nil // not a durable execution (a projection without a job)
+	}
 	var responseID, key string
 	err := tx.QueryRow(ctx, `
 UPDATE elitea_runtime.execution_interrupt_wakes wake

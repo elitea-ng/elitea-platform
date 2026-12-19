@@ -851,6 +851,8 @@ func testClaimRequest(digest runtimedomain.Digest) executionapp.ClaimRequest {
 		WorkloadIdentity:     "spiffe://elitea.test/workload/worker-1",
 		WorkloadSessionID:    "workload-1",
 		ProducerID:           "worker-1",
+		// Past the condition_resume gate (TestAConditionResumeRunIsGrantedOnlyToAnOptedInWorker).
+		ConditionResume: true,
 	}
 }
 
@@ -1476,5 +1478,33 @@ func TestAnIdleCompactionRunIsGrantedOnlyToAnOptedInWorker(t *testing.T) {
 		if len(store.rowCalls) < 3 {
 			t.Fatalf("an opted-in worker was stopped at the gate: %+v rows=%d", decision, len(store.rowCalls))
 		}
+	}
+}
+
+// ADR-0045 Amendment 1: a condition_resume run is granted only to a worker
+// that opts in (runtime.condition_resume.v1). An older worker is answered
+// retry-later with no authority allocated, after one binding read.
+func TestAConditionResumeRunIsGrantedOnlyToAnOptedInWorker(t *testing.T) {
+	digest := runtimedomain.SHA256([]byte("published-signed-envelope"))
+	row := claimExecutionRow("RUNNING", "DISPATCHED", true, digest[:], digest[:], true)
+	store := &scriptedStore{scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{row, {values: []any{true}}}}}
+	generated := false
+	repository, err := newClaimsRepository(
+		store,
+		func() (string, error) { generated = true; return "claim", nil },
+		func() (runtimedomain.FenceToken, error) { generated = true; return runtimedomain.FenceToken{}, nil },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := testClaimRequest(digest)
+	request.CapabilityID = executiondomain.AgentApplicationCapability
+	request.FanoutInterruptDecisions = true
+	request.ConditionResume = false
+	decision, claimErr := repository.ClaimValidation(context.Background(), request, executionapp.MaxClaimLeaseTTLMillis)
+	if decision.Disposition != executionapp.ClaimRetryLaterNoACK || generated || len(store.rowCalls) != 2 ||
+		!strings.Contains(store.rowCalls[1].sql, "condition_resume") {
+		t.Fatalf("an older worker reached the condition resume: %v %+v generated=%t rows=%d", claimErr, decision,
+			generated, len(store.rowCalls))
 	}
 }

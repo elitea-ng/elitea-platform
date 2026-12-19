@@ -227,3 +227,18 @@ func TestBuildResultNeverCarriesOutputText(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryReasonIsARegisteredCode: each short reason a wait answers maps to
+// its own registered dotted code.
+func TestEveryReasonIsARegisteredCode(t *testing.T) {
+	for _, reason := range []string{RefusalDisabled, RefusalInvalidSpec, RefusalNoRequiredChecks,
+		RefusalCredentialUnsupported, RefusalTooManyWaits, RefusalOneWaitPerResponse, RefusalRepositoryNotAllowed,
+		RefusalSuspended, RefusalToolkitUnsupported, RefusalChainDeadline, RefusalSurfaceUnsupported, ReasonNotInstalled,
+		ReasonLacksPermission, ReasonNotFound, ReasonEgressRefused, ReasonCredentialUseRefused, ReasonRateLimited,
+		ReasonGitHubUnavailable, EndStopped, EndSuperseded, EndSuspended, EndChainDeadline, EndNotParked,
+		EndActorNotAllowed, EndAdmissionRefused} {
+		if FaultCode(reason) != "run.external_wait."+reason {
+			t.Errorf("%s -> %s", reason, FaultCode(reason))
+		}
+	}
+}

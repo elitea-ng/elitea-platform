@@ -14,7 +14,7 @@ The factory blueprints are written for the `elitea-ng/elitea-platform` repositor
 | **Factory Triage** ([file](/blueprints/agents/factory-triage.agent.md)) | Reads one issue and writes a triage report: the problem, the code, duplicates, labels, size and the next step. | Read tools only. | 60 tool calls, 2 USD |
 | **Factory Reviewer** ([file](/blueprints/agents/factory-reviewer.agent.md)) | Gives one pull request one review pass, with the CI result and the earlier reviews as input. | Read tools only. | 80 tool calls, 2 USD |
 | **Factory Docs Writer** ([file](/blueprints/agents/factory-docs-writer.agent.md)) | Writes the docs page, one What's new entry and, when operators must act, one upgrade note on a branch. | Read tools, **Create file**, **Update file**. | 80 tool calls, 2 USD |
-| **Factory team** ([file](/blueprints/teams/elitea-factory.team.zip)) | Factory Lead and the three agents above. The lead turns one issue into one draft pull request. | The lead: read tools, **Create branch**, **Create file**, **Update file**, **Apply git patch**, **Create pull request**, **Comment on issue**. | The lead: 400 tool calls (set after import), 10 USD |
+| **Factory team** ([file](/blueprints/teams/elitea-factory.team.zip)) | Factory Lead and the three agents above. The lead turns one issue into one draft pull request. | The lead: read tools, **Create branch**, **Create file**, **Update file**, **Apply git patch**, **Create pull request**, **Comment on issue**, **Wait for CI**. | The lead: 400 tool calls (set after import), 10 USD |
 
 Each agent selects its tools by name in its GitHub toolkit. An empty selection would give the agent every tool, so each file names its tools. No factory agent has a tool that deletes, merges, approves, marks a pull request ready, edits an issue or starts a workflow.
 
@@ -162,8 +162,9 @@ Know these rules when you tune the caps:
 - A nested agent uses the caps of the root run. When the lead calls Triage, Reviewer or Docs Writer, their calls and spend count against the lead's 400 calls and 10 USD. Their own caps apply only when you talk to them directly.
 - `max_spend` is checked every 30 seconds after the gateway records a call. A run can pass the cap by what it spends in those 30 seconds. A model call in progress is not stopped part way.
 - The step limit bounds one turn too: 40 for Triage, 60 for Reviewer and Docs Writer, 150 for the lead. A turn that reaches it stops, and **∞ To completion** continues it.
-- The lead does not wait for CI. When the checks are pending, it posts the state on the pull request and ends the turn. Send it a message, or [wake it when CI finishes](/how-tos/credentials-toolkits/webhooks-and-triggers#wake-an-agent-when-ci-finishes), to continue.
-- Each message starts a new run with its own counters. A run that continues after an approval is a new execution, and its counters start at zero.
+- The lead waits for CI with **Wait for CI** (`wait_for_ci`). After it opens or updates the pull request it calls the tool with the pull request's number, and the run pauses: no worker and no model call while CI runs. The main service checks GitHub with outbound calls only, so Elitea need not be reachable from the internet. When CI finishes, the run continues by itself in the same conversation, and the lead reads the first failed job or asks the Reviewer. A wait lasts at most 6 hours by default (the administrator's **Waits for CI** settings); the waiting card shows the wait, and **Stop** ends it. See [Waiting for CI](/integrations/toolkits/github_toolkit#waiting-for-ci).
+- A wait counts toward **∞ To completion**: each automatic resume after CI is one continuation, and the chain's deadline includes the wait. Three CI rounds with their fixes come to about 9 to 12 continuations, inside the default 20.
+- Each message starts a new run with its own counters. A run that continues after an approval is a new execution, and its counters start at zero. A run that continues after waiting for CI keeps its counters: its tool calls, model turns and spend count from where the paused run stopped.
 - With **∞ To completion** on, the platform continues a run that stops at its step limit. The chain has its own limits: 20 continuations, the run's spend cap × 10, and a 12-hour deadline by default. Set them in the chip's **Change limits**. See [Run a task to completion](/how-tos/chat-conversations/how-to-use-chat-functionality#run-a-task-to-completion).
 - The project budget is the last limit: the gateway refuses calls past it, whatever the caps say. Make it fail closed, so calls stop also when the gateway cannot read its budget counter.
 
@@ -173,5 +174,6 @@ Start with the table, then read the spend and the tool calls of real runs. Raise
 
 - [Start from a blueprint](/how-tos/agents-pipelines/blueprints)
 - [Limit an agent's tools](/how-tos/agents-pipelines/agent-tool-envelope)
+- [GitHub toolkit: waiting for CI](/integrations/toolkits/github_toolkit#waiting-for-ci)
 - [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#wake-an-agent-when-ci-finishes)
 - [Agent and team file format](/reference/agent-file-format)
