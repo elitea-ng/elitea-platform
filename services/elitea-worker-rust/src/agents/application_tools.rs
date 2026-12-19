@@ -141,6 +141,22 @@ struct ApplicationReplayBatch {
     event_id: String,
     interrupt_ids: BTreeSet<String>,
     call_ordinals: BTreeMap<String, usize>,
+    /// C0 (#4112): a mixed parent's held calls the replay re-emits after its
+    /// children, by their ordinal in the original turn. Absent when none, so an
+    /// agents-only batch is unchanged.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    held_ordinals: BTreeMap<String, usize>,
+}
+
+impl ApplicationReplayBatch {
+    /// The same batch, re-emitting `held` after the children.
+    fn with_held(mut self, held: &[super::turn_hold::HeldCall]) -> Self {
+        self.held_ordinals = held
+            .iter()
+            .map(|call| (call.call_id.clone(), call.ordinal))
+            .collect();
+        self
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -454,6 +470,8 @@ impl ApplicationEventReceiver {
 #[derive(Clone, Default)]
 pub(crate) struct ApplicationResumeCoordinator {
     inner: Arc<Mutex<ApplicationResumeState>>,
+    /// The run-wide hold of a mixed parent's paused turn (C0 #4112).
+    hold: super::turn_hold::TurnHold,
 }
 
 #[derive(Default)]
@@ -470,6 +488,9 @@ pub(super) struct ChildApplicationResume {
     ordinal: usize,
     history: Vec<Content>,
     action: ChildApplicationResumeAction,
+    /// C0 (#4112): for a nested parent (`Nested`), the calls of its own that
+    /// its paused turn held; re-emitted after its children.
+    held: Vec<super::turn_hold::HeldCall>,
 }
 
 impl ChildApplicationResume {
@@ -642,6 +663,11 @@ impl ChildApplicationResumeAction {
 }
 
 impl ApplicationResumeCoordinator {
+    /// The hold every mixed parent of this runtime shares (C0 #4112).
+    pub(crate) fn turn_hold(&self) -> &super::turn_hold::TurnHold {
+        &self.hold
+    }
+
     pub(super) async fn observe_call_lineage(
         &self,
         event: &Event,
@@ -811,11 +837,19 @@ pub(crate) struct PreparedNestedApplicationResume {
     model: Arc<dyn Llm>,
     user_content: Content,
     run_config: RunConfig,
+    /// Whether the replayed calls may run in parallel: never for a mixed
+    /// parent (C0 #4112), whose held calls run after the child.
+    parallel: bool,
 }
 
 impl PreparedNestedApplicationResume {
-    pub(crate) fn into_parts(self) -> (Arc<dyn Llm>, Content, RunConfig) {
-        (self.model, self.user_content, self.run_config)
+    pub(crate) fn into_parts(self) -> (Arc<dyn Llm>, Content, RunConfig, bool) {
+        (
+            self.model,
+            self.user_content,
+            self.run_config,
+            self.parallel,
+        )
     }
 }
 
@@ -860,12 +894,15 @@ pub(crate) async fn prepare_nested_application_resume(
     applications: &ApplicationToolPresentationCatalog,
     coordinator: &ApplicationResumeCoordinator,
     delegate: Arc<dyn Llm>,
-    owner: &super::dispatch_journal::DispatchOwner,
+    journal: &super::dispatch_journal::DispatchJournal,
 ) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
+    let owner = journal.owner();
     let submitted = decisions
         .iter()
         .map(|decision| decision.interrupt_id().to_owned())
         .collect::<HashSet<_>>();
+    // The journal records of a dead continuation live in its set-aside suffix.
+    let journal_events = events;
     // A dead continuation of this same answer by this execution is set aside;
     // its journal records stay in the resolved decisions.
     let events = live_nested_events(events, &submitted, owner)?;
@@ -879,10 +916,59 @@ pub(crate) async fn prepare_nested_application_resume(
         return Err(super::direct_hitl::recovery_refused_error());
     }
     let (child_resumes, submitted_interrupt_ids) =
-        build_nested_application_resume(events, decisions, applications)?;
-    let calls = application_replay_calls(&child_resumes)?;
+        build_nested_application_resume(events, journal_events, decisions, applications)?;
     let batch = application_replay_batch(&child_resumes, &submitted_interrupt_ids)?;
-    coordinator.install_root(child_resumes).await?;
+    // C0 (#4112): the root's own calls its paused turn held run once, after
+    // the child, in the model's order.
+    let held = held_parent_calls(
+        events,
+        journal_events,
+        &batch.event_id,
+        &child_resumes,
+        applications,
+        &submitted_interrupt_ids,
+    )?;
+    let calls = merged_replay_calls(&child_resumes, &held)?;
+    let batch = batch.with_held(&held);
+    let parallel = held.is_empty() && !coordinator.turn_hold().is_mixed_root();
+    let mut child_resumes = child_resumes;
+    if !held.is_empty() {
+        // A child an earlier attempt of this answer finished is served from
+        // its record; the others record their result before the held calls.
+        let original = events
+            .iter()
+            .find(|event| event.id == batch.event_id)
+            .ok_or_else(invalid_configuration)?;
+        let recorded = super::dispatch_journal::recorded_dispatches_answering(
+            journal_events,
+            &original.invocation_id,
+            |id| submitted_interrupt_ids.contains(id),
+        )
+        .map_err(|_| invalid_configuration())?;
+        let mut served = HashMap::new();
+        for (call_id, result) in recorded.completed {
+            if child_resumes.remove(&call_id).is_some() {
+                served.insert(call_id, result);
+            }
+        }
+        let interrupt_id = held[0].interrupt_id.clone();
+        coordinator.turn_hold().install_children(
+            served,
+            Some((
+                journal,
+                original.invocation_id.as_str(),
+                interrupt_id.as_str(),
+                child_resumes.keys().cloned().collect(),
+            )),
+        );
+    }
+    coordinator
+        .turn_hold()
+        .install(held, Some(journal))
+        .map_err(|_| invalid_configuration())?;
+    if !child_resumes.is_empty() {
+        coordinator.install_root(child_resumes).await?;
+    }
     let user_content = nested_resume_user_content(&submitted_interrupt_ids);
     Ok(PreparedNestedApplicationResume {
         model: Arc::new(ApplicationReplayModel {
@@ -896,7 +982,120 @@ pub(crate) async fn prepare_nested_application_resume(
         }),
         user_content,
         run_config: application_run_config(),
+        parallel,
     })
+}
+
+/// C0 (#4112): the calls a parent's paused model turn did not make.
+///
+/// `batch_event_id` is the parent's original turn (the event that holds its
+/// calls). A call there that has a result in the session ran before the child
+/// paused and is served from the session. An agent call with no result belongs
+/// to the children's own resume. Every other call was held:
+/// it is re-emitted after the child, and what it does then comes from this
+/// answer's journal records (`journal_events` keeps a dead attempt's suffix).
+fn held_parent_calls(
+    events: &[Event],
+    journal_events: &[Event],
+    batch_event_id: &str,
+    resumed: &HashMap<String, ChildApplicationResume>,
+    applications: &ApplicationToolPresentationCatalog,
+    submitted: &HashSet<String>,
+) -> Result<Vec<super::turn_hold::HeldCall>, NativeAgentAssemblyError> {
+    use super::turn_hold::{HeldCall, HeldCallOutcome, MAX_HELD_CALLS};
+    let original = events
+        .iter()
+        .find(|event| event.id == batch_event_id)
+        .ok_or_else(invalid_configuration)?;
+    let completed = completed_application_calls(events, batch_event_id)?;
+    let mut held = Vec::new();
+    let mut recorded = None;
+    // The journal records name one answered card: the first, in order.
+    let interrupt_id = submitted
+        .iter()
+        .min()
+        .cloned()
+        .ok_or_else(invalid_configuration)?;
+    for (index, call) in original.tool_calls().into_iter().enumerate() {
+        let call_id = call
+            .call_id
+            .filter(|id| !id.is_empty())
+            .ok_or_else(invalid_configuration)?;
+        // An agent or pipeline call is answered, resumed or retained by its
+        // own resume, never held: only the parent's other calls are.
+        if resumed.contains_key(call_id)
+            || completed.contains_key(call_id)
+            || applications.contains_runtime_tool(call.name)
+        {
+            continue;
+        }
+        if held.len() == MAX_HELD_CALLS {
+            return Err(resource_exhausted());
+        }
+        let recorded = match &mut recorded {
+            Some(recorded) => recorded,
+            None => recorded.insert(
+                super::dispatch_journal::recorded_dispatches_answering(
+                    journal_events,
+                    &original.invocation_id,
+                    |id| submitted.contains(id),
+                )
+                .map_err(|_| invalid_configuration())?,
+            ),
+        };
+        let outcome = if let Some(result) = recorded.completed.get(call_id) {
+            HeldCallOutcome::Recorded(result.clone())
+        } else if recorded.dispatched.contains(call_id) {
+            HeldCallOutcome::MayHaveStarted
+        } else {
+            HeldCallOutcome::Run
+        };
+        held.push(HeldCall {
+            call_id: call_id.to_owned(),
+            tool_name: call.name.to_owned(),
+            arguments: call.args.clone(),
+            ordinal: index + 1,
+            outcome,
+            decision_invocation_id: original.invocation_id.clone(),
+            interrupt_id: interrupt_id.clone(),
+        });
+    }
+    Ok(held)
+}
+
+/// The resumed agent calls and the held calls, in the original turn's order.
+fn merged_replay_calls(
+    resumes: &HashMap<String, ChildApplicationResume>,
+    held: &[super::turn_hold::HeldCall],
+) -> Result<Vec<ApplicationReplayCall>, NativeAgentAssemblyError> {
+    let mut calls = resumes
+        .iter()
+        .map(|(call_id, resume)| {
+            (
+                resume.ordinal,
+                ApplicationReplayCall {
+                    call_id: call_id.clone(),
+                    tool_name: resume.tool_name.clone(),
+                    arguments: resume.arguments.clone(),
+                },
+            )
+        })
+        .chain(held.iter().map(|call| {
+            (
+                call.ordinal,
+                ApplicationReplayCall {
+                    call_id: call.call_id.clone(),
+                    tool_name: call.tool_name.clone(),
+                    arguments: call.arguments.clone(),
+                },
+            )
+        }))
+        .collect::<Vec<_>>();
+    calls.sort_unstable_by_key(|(ordinal, _)| *ordinal);
+    if calls.windows(2).any(|window| window[0].0 == window[1].0) {
+        return Err(invalid_configuration());
+    }
+    Ok(calls.into_iter().map(|(_, call)| call).collect())
 }
 
 /// The root events a nested continuation resolves against.
@@ -964,7 +1163,13 @@ fn live_nested_events<'a>(
     let tail = &events[start..];
     super::dispatch_journal::records_bound_to(tail, owner, |id| submitted.contains(id))
         .map_err(|_| stale())?;
-    let mut suffix = ContinuationSuffix::default();
+    // C0 (#4112): a child this attempt finished and recorded before a mixed
+    // parent's held call is served on the next attempt; its events are part
+    // of the dead suffix.
+    let finished =
+        super::dispatch_journal::completed_record_call_ids(tail, |id| submitted.contains(id))
+            .map_err(|_| stale())?;
+    let mut suffix = ContinuationSuffix::with_finished_calls(finished);
     for event in tail {
         let set_aside = super::dispatch_journal::is_dispatch_record(event)
             || (replay_batch(event)?.is_some() && event.branch == branch)
@@ -982,7 +1187,8 @@ pub(crate) async fn install_nested_application_resume(
     applications: &ApplicationToolPresentationCatalog,
     coordinator: &ApplicationResumeCoordinator,
 ) -> Result<(), NativeAgentAssemblyError> {
-    let (child_resumes, _) = build_nested_application_resume(events, decisions, applications)?;
+    let (child_resumes, _) =
+        build_nested_application_resume(events, events, decisions, applications)?;
     coordinator.install_root(child_resumes).await
 }
 
@@ -994,12 +1200,14 @@ pub(crate) async fn install_nested_application_member_resume(
     applications: &ApplicationToolPresentationCatalog,
     coordinator: &ApplicationResumeCoordinator,
 ) -> Result<(), NativeAgentAssemblyError> {
-    let (child_resumes, _) = build_nested_application_resume(events, decisions, applications)?;
+    let (child_resumes, _) =
+        build_nested_application_resume(events, events, decisions, applications)?;
     coordinator.install_member(child_resumes).await
 }
 
 fn build_nested_application_resume(
     events: &[Event],
+    journal_events: &[Event],
     decisions: Vec<ResolvedDirectHitlDecision>,
     applications: &ApplicationToolPresentationCatalog,
 ) -> Result<(HashMap<String, ChildApplicationResume>, HashSet<String>), NativeAgentAssemblyError> {
@@ -1051,8 +1259,61 @@ fn build_nested_application_resume(
         &mut builders,
         applications,
     )?;
-    let child_resumes = finish_resume_builders(builders)?;
+    let mut child_resumes = finish_resume_builders(builders)?;
+    attach_held_parent_calls(
+        events,
+        journal_events,
+        &mut child_resumes,
+        applications,
+        &submitted_interrupt_ids,
+        0,
+    )?;
     Ok((child_resumes, submitted_interrupt_ids))
+}
+
+/// C0 (#4112): each resumed NESTED parent's held calls, at every tier.
+fn attach_held_parent_calls(
+    events: &[Event],
+    journal_events: &[Event],
+    resumes: &mut HashMap<String, ChildApplicationResume>,
+    applications: &ApplicationToolPresentationCatalog,
+    submitted: &HashSet<String>,
+    depth: usize,
+) -> Result<(), NativeAgentAssemblyError> {
+    if depth >= MAX_AGENT_TIERS {
+        return Err(resource_exhausted());
+    }
+    for resume in resumes.values_mut() {
+        let ChildApplicationResumeAction::Nested(children) = &mut resume.action else {
+            continue;
+        };
+        let child_catalog = applications
+            .child_tools(&resume.tool_name)
+            .ok_or_else(invalid_configuration)?;
+        let batch_event_id = children
+            .values()
+            .next()
+            .ok_or_else(invalid_configuration)?
+            .batch_event_id
+            .clone();
+        resume.held = held_parent_calls(
+            events,
+            journal_events,
+            &batch_event_id,
+            children,
+            child_catalog,
+            submitted,
+        )?;
+        attach_held_parent_calls(
+            events,
+            journal_events,
+            children,
+            child_catalog,
+            submitted,
+            depth + 1,
+        )?;
+    }
+    Ok(())
 }
 
 fn bind_application_resume_batch(
@@ -1487,18 +1748,15 @@ fn insert_resume_decision(
             return Err(invalid_configuration());
         }
         if index + 1 == chain_length {
-            let leaf_is_admitted = if decision.is_delegated_authorization() {
-                true
-            } else if decision.is_clarifying_question() {
+            // ADR-0045 A1.6 (C0): the one pause-kind match of the resume
+            // (`NestedPauseKind`); C1 adds the external condition there.
+            let leaf_is_admitted =
                 current_catalog
-                    .nested_internal_tools(&hop.tool_name)
-                    .is_some_and(InternalToolCatalog::ask_user_enabled)
-            } else {
-                current_catalog
-                    .nested_sensitive_tools(&hop.tool_name)
-                    .and_then(|tools| tools.policy_for(decision.tool_name()))
-                    .is_some()
-            };
+                    .nested_guards(&hop.tool_name)
+                    .is_some_and(|guards| {
+                        super::events::NestedPauseKind::of_decision(&decision)
+                            .admitted_by(guards, decision.tool_name())
+                    });
             if !leaf_is_admitted
                 || builder.pipeline.is_some()
                 || builder.pipeline_descendants.is_some()
@@ -1784,33 +2042,11 @@ fn finish_resume_builders(
                     ordinal: builder.ordinal,
                     history: builder.history,
                     action,
+                    held: Vec::new(),
                 },
             ))
         })
         .collect()
-}
-
-fn application_replay_calls(
-    resumes: &HashMap<String, ChildApplicationResume>,
-) -> Result<Vec<ApplicationReplayCall>, NativeAgentAssemblyError> {
-    let mut calls = resumes
-        .iter()
-        .map(|(call_id, resume)| {
-            (
-                resume.ordinal,
-                ApplicationReplayCall {
-                    call_id: call_id.clone(),
-                    tool_name: resume.tool_name.clone(),
-                    arguments: resume.arguments.clone(),
-                },
-            )
-        })
-        .collect::<Vec<_>>();
-    calls.sort_unstable_by_key(|(ordinal, _)| *ordinal);
-    if calls.windows(2).any(|window| window[0].0 == window[1].0) {
-        return Err(invalid_configuration());
-    }
-    Ok(calls.into_iter().map(|(_, call)| call).collect())
 }
 
 fn pipeline_descendant_interrupt_ids(
@@ -1983,6 +2219,21 @@ fn replay_batch(event: &Event) -> Result<Option<ApplicationReplayBatch>, NativeA
     {
         return Err(invalid_configuration());
     }
+    if batch.held_ordinals.len() > super::turn_hold::MAX_HELD_CALLS
+        || batch.held_ordinals.iter().any(|(call, ordinal)| {
+            *ordinal == 0 || *ordinal > 16 || batch.call_ordinals.contains_key(call)
+        })
+        || batch
+            .call_ordinals
+            .values()
+            .chain(batch.held_ordinals.values())
+            .copied()
+            .collect::<HashSet<_>>()
+            .len()
+            != batch.call_ordinals.len() + batch.held_ordinals.len()
+    {
+        return Err(invalid_configuration());
+    }
     Ok(Some(batch))
 }
 
@@ -2009,6 +2260,7 @@ pub(super) fn application_replay_ordinal(
     batch
         .call_ordinals
         .get(call_id)
+        .or_else(|| batch.held_ordinals.get(call_id))
         .copied()
         .map(Some)
         .ok_or_else(invalid_configuration)
@@ -2037,6 +2289,7 @@ fn application_replay_batch(
             .iter()
             .map(|(id, resume)| (id.clone(), resume.ordinal))
             .collect(),
+        held_ordinals: BTreeMap::new(),
     })
 }
 
@@ -2777,14 +3030,41 @@ pub(crate) struct ContinuationSuffix {
     /// Parent call ids that started a child (from its forwarded events): their
     /// results mean that child finished.
     child_calls: HashSet<String>,
+    /// C0 (#4112): parent calls whose child finished with a recorded result,
+    /// and the invocations below them. Their events belong to the suffix: the
+    /// next attempt serves the record and never runs the child again.
+    finished_calls: BTreeSet<String>,
+    finished_invocations: HashSet<String>,
 }
 
 impl ContinuationSuffix {
+    /// A suffix in which the children of `finished_calls` finished with a
+    /// recorded result.
+    pub(crate) fn with_finished_calls(finished_calls: BTreeSet<String>) -> Self {
+        Self {
+            finished_calls,
+            ..Self::default()
+        }
+    }
+
     /// Whether `event` is the dead continuation's own (dispatch records are
     /// checked by the caller). `is_marker` names the continuation's marker.
     pub(crate) fn owns(&mut self, event: &Event, is_marker: impl Fn(&Content) -> bool) -> bool {
         if event.actions.tool_confirmation.is_some() {
             return false;
+        }
+        let below_finished = event
+            .provider_metadata
+            .get(DESCENDANT_PARENT_CALL_KEY)
+            .is_some_and(|call| self.finished_calls.contains(call))
+            || event
+                .provider_metadata
+                .get(DESCENDANT_CONTAINER_INVOCATION_KEY)
+                .is_some_and(|container| self.finished_invocations.contains(container));
+        if below_finished {
+            self.finished_invocations
+                .insert(event.invocation_id.clone());
+            return true;
         }
         // A model-checkpoint record (`elitea-recovery`, always with its state
         // delta) of the dead invocation would stay live for model recovery while
@@ -3406,6 +3686,9 @@ pub(crate) struct RootApplicationToolset {
     pub(crate) left_out_toolkits: Vec<LeftOutToolkit>,
 }
 
+/// The name of the root direct agent's one agents toolset.
+pub(crate) const ROOT_APPLICATIONS_TOOLSET: &str = "elitea_nested_applications";
+
 /// Build the one nested-application toolset for the root direct agent.
 pub(crate) async fn materialize_application_toolset(
     snapshot: &AdmittedToolSnapshot<'_>,
@@ -3436,7 +3719,7 @@ pub(crate) async fn materialize_application_toolset(
              resume,
          }| MaterializedApplicationToolset {
             toolset: Arc::new(BasicToolset::new(
-                "elitea_nested_applications",
+                ROOT_APPLICATIONS_TOOLSET,
                 tools.into_iter().map(|entry| entry.tool).collect(),
             )),
             presentations,
@@ -4088,12 +4371,12 @@ impl ApplicationAssemblyState<'_> {
             super::attachment_tools::TOOLSET_NAME.to_owned(),
             super::agent_memory_tools::TOOLSET_NAME.to_owned(),
         ]);
+        let nested_toolset_name = nested_toolset
+            .as_ref()
+            .map(|toolset| toolset.name().to_owned());
         if let Some(nested_toolset) = nested_toolset {
             reserved_toolsets.insert(nested_toolset.name().to_owned());
             toolsets.push(nested_toolset);
-        }
-        if has_non_application_tools && child_tools.has_guarded_descendant() {
-            return Err(unsupported_capability());
         }
         let binding = bind_toolsets(toolsets, &reserved_toolsets, "elitea_nested_tool_binding")
             .await
@@ -4111,6 +4394,22 @@ impl ApplicationAssemblyState<'_> {
             .bind_provider_names(&binding)
             .map_err(|()| invalid_configuration())?;
         let toolsets = binding.into_toolsets();
+        // ADR-0045 A1.6 (C0 #4112): a nested parent with its own tools may
+        // call a child that can pause; its turn stops at the child's pause.
+        let toolsets = match (&self.resume, nested_toolset_name) {
+            (Some(coordinator), Some(applications))
+                if has_non_application_tools && child_tools.has_pausing_descendant() =>
+            {
+                coordinator.turn_hold().wrap_parent(toolsets, &applications)
+            }
+            // No runtime to hold the turn in: the old rule stands.
+            (None, Some(_))
+                if has_non_application_tools && child_tools.has_pausing_descendant() =>
+            {
+                return Err(unsupported_capability());
+            }
+            _ => toolsets,
+        };
         let description = application_description(&reference, &capabilities);
         let model_name = profile.model_name().to_owned();
         let sensitive_tool_names = sensitive_tools
@@ -4606,7 +4905,6 @@ fn refused_application_tool(
     agent_type: String,
 ) -> MaterializedApplicationTool {
     MaterializedApplicationTool {
-        alias,
         agent_type,
         saved_agent_fingerprint: None,
         model_name: REFUSED_DELEGATION_MODEL.to_owned(),
@@ -4619,12 +4917,16 @@ fn refused_application_tool(
         tool_pipeline_refusal: None,
         has_http_nodes: false,
         has_db_nodes: false,
-        tool: Arc::new(DelegationRefusedTool::new(
-            refused.name.clone(),
-            refused.description.clone(),
-            refused.variables.schema_properties(),
-            refused.refusal.clone(),
-        )),
+        tool: Arc::new(
+            DelegationRefusedTool::new(
+                refused.name.clone(),
+                refused.description.clone(),
+                refused.variables.schema_properties(),
+                refused.refusal.clone(),
+            )
+            .naming_agent(&alias),
+        ),
+        alias,
     }
 }
 
@@ -4654,12 +4956,15 @@ fn refused_pipeline_tool(
         tool_pipeline_refusal: None,
         has_http_nodes: false,
         has_db_nodes: false,
-        tool: Arc::new(DelegationRefusedTool::new(
-            application_tool_name(reference.identity),
-            pipeline_tool_description(&reference.alias, reference.description.as_deref()),
-            Map::new(),
-            refused.refusal,
-        )),
+        tool: Arc::new(
+            DelegationRefusedTool::new(
+                application_tool_name(reference.identity),
+                pipeline_tool_description(&reference.alias, reference.description.as_deref()),
+                Map::new(),
+                refused.refusal,
+            )
+            .naming_agent(&reference.alias),
+        ),
     }
 }
 
@@ -4686,6 +4991,26 @@ pub(crate) fn delegation_refusal_result(refusal: &DelegationRefusal) -> Value {
     })
 }
 
+/// [`delegation_refusal_result`] naming the delegated agent and the tool the
+/// parent called (C0 #4112), so a refused delegation, a fourth tier past the
+/// depth included, never reads as a bare code.
+pub(crate) fn named_delegation_refusal_result(
+    refusal: &DelegationRefusal,
+    agent: &str,
+    tool: &str,
+) -> Value {
+    let mut result = delegation_refusal_result(refusal);
+    let message = format!(
+        "{} The nested agent \"{agent}\" (tool {tool}) was not run.",
+        refusal.message()
+    );
+    result["error"] = json!(message);
+    result["failure"]["message"] = json!(message);
+    result["agent"] = json!(agent);
+    result["tool"] = json!(tool);
+    result
+}
+
 /// A delegated saved agent or pipeline the run may not call (ADR-0044
 /// decision 3). Calling it answers [`delegation_refusal_result`]: a tool
 /// result the model reads, recorded as the delegation step, never a run
@@ -4695,6 +5020,8 @@ pub(crate) struct DelegationRefusedTool {
     description: String,
     properties: Map<String, Value>,
     refusal: DelegationRefusal,
+    /// The name the person gave the delegated agent or pipeline, when known.
+    agent: Option<String>,
 }
 
 impl DelegationRefusedTool {
@@ -4709,7 +5036,16 @@ impl DelegationRefusedTool {
             description,
             properties,
             refusal,
+            agent: None,
         }
+    }
+
+    /// The refusal names the delegated agent (C0 #4112): the model and the
+    /// person read which agent, and which tool, was not run.
+    #[must_use]
+    pub(crate) fn naming_agent(mut self, agent: &str) -> Self {
+        self.agent = Some(crate::toolkits::bounded_label(agent));
+        self
     }
 }
 
@@ -4746,7 +5082,10 @@ impl Tool for DelegationRefusedTool {
             code = self.refusal.code(),
             "a refused delegation was called; the refusal is its result"
         );
-        Ok(delegation_refusal_result(&self.refusal))
+        Ok(match &self.agent {
+            Some(agent) => named_delegation_refusal_result(&self.refusal, agent, &self.name),
+            None => delegation_refusal_result(&self.refusal),
+        })
     }
 }
 
@@ -5208,6 +5547,7 @@ impl LazyNestedAgent {
     fn prepare_resume(
         &self,
         action: ChildApplicationResumeAction,
+        held: &[super::turn_hold::HeldCall],
         sensitive_tools: &SensitiveToolCatalog,
     ) -> adk_rust::Result<PreparedChildApplicationResume> {
         match action {
@@ -5266,12 +5606,13 @@ impl LazyNestedAgent {
             }
             ChildApplicationResumeAction::Nested(children) => {
                 let calls =
-                    application_replay_calls(&children).map_err(nested_resume_execution_error)?;
+                    merged_replay_calls(&children, held).map_err(nested_resume_execution_error)?;
                 let interrupt_ids =
                     resume_interrupt_ids(&children).map_err(nested_resume_execution_error)?;
                 let user_content = nested_resume_user_content(&interrupt_ids);
                 let batch = application_replay_batch(&children, &interrupt_ids)
-                    .map_err(nested_resume_execution_error)?;
+                    .map_err(nested_resume_execution_error)?
+                    .with_held(held);
                 let bound = self.bind_model()?;
                 let checkpoint = self.context_checkpoint(&bound, Some(user_content.clone()))?;
                 let model: Arc<dyn Llm> = Arc::new(ApplicationReplayModel {
@@ -5539,6 +5880,26 @@ impl ApplicationAgentTool {
         recovering_child_agent(local_agent, ctx)
     }
 
+    /// C0 (#4112): this child is itself a mixed parent whose paused turn held
+    /// calls; they run once after its own children, journaled.
+    fn install_held_calls(&self, held: &[super::turn_hold::HeldCall]) -> adk_rust::Result<()> {
+        if held.is_empty() {
+            return Ok(());
+        }
+        let journal = self
+            .application
+            .agent
+            .model_scopes
+            .as_ref()
+            .and_then(ModelScopeSessions::dispatch_journal);
+        self.resume
+            .as_ref()
+            .ok_or_else(application_event_channel_error)?
+            .turn_hold()
+            .install(held.to_vec(), journal.as_ref())
+            .map_err(|_| application_event_channel_error())
+    }
+
     async fn invoke_child(
         &self,
         ctx: Arc<dyn ToolContext>,
@@ -5574,8 +5935,13 @@ impl ApplicationAgentTool {
         }
         let (agent, content, run_config, history, children) = match resume {
             Some(resume) if resume.tool_name == self.name() && resume.arguments == arguments => {
+                self.install_held_calls(&resume.held)?;
                 let prepared = CHILD_TURN_STEERING.sync_scope(child_steering.clone(), || {
-                    local_agent.prepare_resume(resume.action, &self.application.sensitive_tools)
+                    local_agent.prepare_resume(
+                        resume.action,
+                        &resume.held,
+                        &self.application.sensitive_tools,
+                    )
                 })?;
                 // A call started before the model-prompt boundary saved its
                 // task as the earlier worker built it.
@@ -6018,7 +6384,28 @@ impl ApplicationCallBatch {
                 )
             });
         }
-        let suppress = !suppressed_ids.is_empty()
+        // C0 (#4112): a mixed parent's calls held by this pause never answer
+        // the model or reach the session; the resume re-emits them.
+        let held = self.interrupted
+            && event.llm_response.content.as_ref().is_some_and(|content| {
+                content.parts.iter().any(|part| {
+                    matches!(
+                        part,
+                        adk_rust::Part::FunctionResponse { function_response, .. }
+                            if super::turn_hold::is_held_call_result(&function_response.response)
+                    )
+                })
+            });
+        if held && let Some(content) = event.llm_response.content.as_mut() {
+            content.parts.retain(|part| {
+                !matches!(
+                    part,
+                    adk_rust::Part::FunctionResponse { function_response, .. }
+                        if super::turn_hold::is_held_call_result(&function_response.response)
+                )
+            });
+        }
+        let suppress = (!suppressed_ids.is_empty() || held)
             && event
                 .llm_response
                 .content
@@ -7296,6 +7683,7 @@ mod tests {
             ordinal: pause.ordinal,
             history: Vec::new(),
             action: ChildApplicationResumeAction::RetainedPipeline(Box::new(pause)),
+            held: Vec::new(),
         }
     }
 
@@ -7836,6 +8224,7 @@ mod live_nested_events_tests {
             event_id: "original-batch".to_owned(),
             interrupt_ids: BTreeSet::from(["hitl-1".to_owned()]),
             call_ordinals: BTreeMap::from([("call_child".to_owned(), 1)]),
+            held_ordinals: BTreeMap::new(),
         };
         let mut event = Event::new("inv-2");
         "elitea-agent".clone_into(&mut event.author);
@@ -8116,6 +8505,7 @@ mod pipeline_call_lineage_transport_tests {
             event_id: "original-batch".to_owned(),
             interrupt_ids: BTreeSet::from(["leaf-1".to_owned()]),
             call_ordinals: BTreeMap::from([("call-1".to_owned(), 2)]),
+            held_ordinals: BTreeMap::new(),
         };
         let mut event = Event::new("replay-runtime");
         event.llm_response.provider_metadata = Some(

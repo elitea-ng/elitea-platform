@@ -27,6 +27,13 @@
 //! execution's replacement may continue behind a dead continuation's records;
 //! a duplicate or late submission (another execution) is stale.
 //!
+//! The same records cover the held calls of a MIXED parent (ADR-0045 A1.6,
+//! C0 #4112): a parent with its own toolkits or internal tools whose nested
+//! agent paused stops the rest of that model turn (`turn_hold.rs`). The next
+//! continuation runs each held call once, after the child, through
+//! [`DispatchJournal::run_recorded`], and a later continuation of the same
+//! answer reads them back with [`recorded_dispatches_answering`].
+//!
 //! Records carry no content and no state delta, so ADK history, the replay
 //! proofs and the browser projection ignore them.
 
@@ -238,6 +245,65 @@ pub(crate) fn recorded_dispatches(
         }
     }
     Ok(recorded)
+}
+
+/// [`recorded_dispatches`] limited to the records written for one of the
+/// cards `answers` accepts: a mixed parent's held calls are journaled under the
+/// parent's paused invocation and the answered card, so a record of another
+/// answer never stands in for this one.
+pub(crate) fn recorded_dispatches_answering(
+    events: &[Event],
+    decision_invocation_id: &str,
+    answers: impl Fn(&str) -> bool,
+) -> Result<RecordedDispatches, InvalidDispatchRecord> {
+    let mut recorded = RecordedDispatches::default();
+    let mut count = 0_usize;
+    for event in events {
+        let Some(record) = dispatch_record(event)? else {
+            continue;
+        };
+        if record.decision_invocation_id != decision_invocation_id || !answers(&record.interrupt_id)
+        {
+            continue;
+        }
+        count += 1;
+        if count > MAX_DISPATCH_RECORDS * 2 {
+            return Err(InvalidDispatchRecord);
+        }
+        match (record.phase, record.result) {
+            (Phase::Continuing, None) => {}
+            (Phase::Dispatched, None) => {
+                if !recorded.completed.contains_key(&record.call_id) {
+                    recorded.dispatched.insert(record.call_id);
+                }
+            }
+            (Phase::Completed, Some(result)) => {
+                recorded.dispatched.remove(&record.call_id);
+                recorded.completed.insert(record.call_id, result);
+            }
+            _ => return Err(InvalidDispatchRecord),
+        }
+    }
+    Ok(recorded)
+}
+
+/// The calls `completed` records in `events` answer for one of the cards
+/// `answers` accepts (C0 #4112): a nested agent a mixed parent's continuation
+/// finished before it stopped, whose result is served, not run again.
+pub(crate) fn completed_record_call_ids(
+    events: &[Event],
+    answers: impl Fn(&str) -> bool,
+) -> Result<BTreeSet<String>, InvalidDispatchRecord> {
+    let mut completed = BTreeSet::new();
+    for event in events {
+        let Some(record) = dispatch_record(event)? else {
+            continue;
+        };
+        if record.phase == Phase::Completed && answers(&record.interrupt_id) {
+            completed.insert(record.call_id);
+        }
+    }
+    Ok(completed)
 }
 
 /// The pause a pipeline continuation answers.
@@ -581,6 +647,89 @@ impl DispatchJournal {
                 }) as Arc<dyn Toolset>
             })
             .collect()
+    }
+
+    /// Run one call exactly once under a `dispatched` and a `completed`
+    /// record (C0 #4112: a held call of a mixed parent's paused turn).
+    ///
+    /// The `dispatched` record is durable before `run` starts, or `run` never
+    /// starts and the invocation stops (`DispatchAbort`). The outcome, a
+    /// failure included, is recorded after it, so a later continuation of the
+    /// same answer serves it instead of calling again.
+    ///
+    /// # Errors
+    ///
+    /// The invocation already stopped, or the `dispatched` append failed; or
+    /// the error `run` returned.
+    pub(crate) async fn run_recorded<F>(
+        &self,
+        decision: &JournalDecision<'_>,
+        call_id: &str,
+        run: F,
+    ) -> adk_rust::Result<Value>
+    where
+        F: std::future::Future<Output = adk_rust::Result<Value>>,
+    {
+        let record = |phase, result| DispatchRecord {
+            version: RECORD_VERSION,
+            phase,
+            decision_invocation_id: decision.invocation_id.to_owned(),
+            interrupt_id: decision.interrupt_id.to_owned(),
+            owner: self.owner.clone(),
+            call_id: call_id.to_owned(),
+            result,
+        };
+        {
+            let _dispatch = self.abort.lock_dispatch().await;
+            if let Some(error) = self.abort.error() {
+                return Err(error);
+            }
+            if let Err(error) = self.append(&record(Phase::Dispatched, None)).await {
+                self.abort.record();
+                return Err(error);
+            }
+        }
+        let outcome = run.await;
+        let recorded = match &outcome {
+            Ok(result) => result.clone(),
+            Err(error) => serde_json::json!({ "error": error.to_string() }),
+        };
+        if let Err(error) = self.append(&record(Phase::Completed, Some(recorded))).await {
+            tracing::warn!(
+                event = "held_call_outcome_unrecorded",
+                error_code = error.code,
+                "a held call ran but its outcome was not recorded"
+            );
+        }
+        outcome
+    }
+
+    /// Record one call's outcome alone (C0 #4112): a nested agent of a mixed
+    /// parent that finished in this continuation, before the parent's held
+    /// calls run. A failed append is logged: the result still reaches the
+    /// parent, and a crash before the parent continues ends stale.
+    pub(crate) async fn record_completed(
+        &self,
+        decision: &JournalDecision<'_>,
+        call_id: &str,
+        result: &Value,
+    ) {
+        let record = DispatchRecord {
+            version: RECORD_VERSION,
+            phase: Phase::Completed,
+            decision_invocation_id: decision.invocation_id.to_owned(),
+            interrupt_id: decision.interrupt_id.to_owned(),
+            owner: self.owner.clone(),
+            call_id: call_id.to_owned(),
+            result: Some(result.clone()),
+        };
+        if let Err(error) = self.append(&record).await {
+            tracing::warn!(
+                event = "nested_call_outcome_unrecorded",
+                error_code = error.code,
+                "a nested agent of a mixed parent finished but its result was not recorded"
+            );
+        }
     }
 
     async fn append(&self, record: &DispatchRecord) -> adk_rust::Result<()> {
