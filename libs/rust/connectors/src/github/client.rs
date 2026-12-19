@@ -450,6 +450,45 @@ impl GitHubRest {
         }
     }
 
+    /// A GET whose body the caller streams: the status is checked (and an
+    /// App token GitHub refused is renewed once, as [`Self::get_json`] does),
+    /// nothing of the body is read. For an answer whose size follows the
+    /// repository, not the request, such as a recursive tree (#4116): the
+    /// caller bounds what it keeps rather than buffering the whole body.
+    /// `timeout` bounds the whole exchange, body included.
+    ///
+    /// # Errors
+    ///
+    /// The request failed or GitHub answered with an error status.
+    pub async fn get_response(
+        &self,
+        kind: GitHubRequestKind,
+        path: &[&str],
+        query: &[(&str, String)],
+        timeout: Duration,
+    ) -> Result<crate::transport::Response, GitHubClientError> {
+        let repository = self.token_repository(path);
+        let mut renewed = false;
+        loop {
+            self.prepare_for(&repository).await?;
+            let request =
+                self.build_request_for(&repository, kind, path, query, timeout, SystemTime::now())?;
+            let response = self
+                .transport
+                .execute(request)
+                .await
+                .map_err(map_transport_error)?;
+            match map_status(response.status(), response.headers()) {
+                Ok(()) => return Ok(response),
+                Err(failure) if !renewed && self.token_was_refused(&failure) => {
+                    self.forget_installation_token_for(&repository);
+                    renewed = true;
+                }
+                Err(failure) => return Err(failure),
+            }
+        }
+    }
+
     /// Send one write (or any JSON request) and return GitHub's answer
     /// whatever its status, so the caller can read the reason a 409 or 422
     /// carries. Only a request that could not complete is an error:
@@ -803,7 +842,10 @@ pub(super) fn github_rate_limited(headers: &HeaderMap) -> bool {
         || headers.contains_key(RETRY_AFTER)
 }
 
-pub(super) fn map_transport_error(source: TransportError) -> GitHubClientError {
+/// The client error of a transport failure, for a caller that streams a
+/// body itself ([`GitHubRest::get_response`]).
+#[must_use]
+pub fn map_transport_error(source: TransportError) -> GitHubClientError {
     if source.is_refused() {
         return error_code(GitHubClientErrorCode::EgressRefused);
     }

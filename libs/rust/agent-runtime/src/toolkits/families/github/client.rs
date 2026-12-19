@@ -45,6 +45,7 @@ use super::pull_requests::{
     append_pull_request_file_page, author_association, finish_pull_request_files,
     project_pull_request_detail, project_pull_request_list, pull_request_file_count,
 };
+use super::tree::TreeReader;
 use super::workflow_runs::{
     MAX_WORKFLOW_JOBS, MAX_WORKFLOW_JOBS_RESPONSE_BYTES, project_workflow_logs,
     project_workflow_runs, project_workflow_status,
@@ -54,10 +55,6 @@ use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
 const MAX_FILE_RESPONSE_BYTES: usize = 2 * 1_024 * 1_024;
 const MAX_FILE_BYTES: usize = 1_024 * 1_024;
-const MAX_TREE_RESPONSE_BYTES: usize = 8 * 1_024 * 1_024;
-const MAX_TREE_ENTRIES: usize = 100_000;
-const MAX_PROJECTED_FILES: usize = 10_000;
-const MAX_PROJECTED_FILE_CHARS: usize = 200_000;
 const MAX_ISSUES: usize = 100;
 /// `get_workflow_runs`' `limit`: the SDK's `ge=1, le=100`, default 10.
 pub(in crate::toolkits) const MAX_WORKFLOW_RUNS: usize = 100;
@@ -78,6 +75,9 @@ const MAX_BRANCHES: usize = 100;
 const MAX_BRANCH_BYTES: usize = 1_024;
 const MAX_FILE_PATH_BYTES: usize = 4 * 1_024;
 const MAX_FILE_PATH_SEGMENTS: usize = 128;
+
+/// The code of every GitHub answer or listing over its limits.
+pub(in crate::toolkits) const RESOURCE_EXHAUSTED_CODE: &str = "github.response.resource_exhausted";
 
 impl IntoAdk for GitHubClientError {
     fn into_adk(self) -> AdkError {
@@ -132,10 +132,13 @@ impl IntoAdk for GitHubClientError {
                 "github.response.invalid",
                 "GitHub returned an invalid response",
             ),
+            // Not the caller's arguments (#4116): adk-core has no
+            // resource-limit category, and `Unsupported` (this request, at
+            // this size) is the honest one: the same call fails again.
             GitHubClientErrorCode::ResourceExhausted => (
-                ErrorCategory::InvalidInput,
-                "github.response.resource_exhausted",
-                "the GitHub response exceeds the approved limit",
+                ErrorCategory::Unsupported,
+                RESOURCE_EXHAUSTED_CODE,
+                "The GitHub answer is larger than this tool handles. Repeating the call fails the same way; ask for less instead (one folder, fewer files, a shorter commit range or a single pull request file)",
             ),
             GitHubClientErrorCode::EgressRefused => (
                 ErrorCategory::Forbidden,
@@ -167,9 +170,13 @@ impl IntoAdk for GitHubClientError {
         // names, or lacks a permission (#3886): the model reads this fixed
         // sentence (nothing of GitHub's answer, no token), so it can tell
         // the person what to install rather than "not found".
+        // A limit is told the same way, so the model narrows the request
+        // rather than retrying it (#4116).
         if matches!(
             self.code(),
-            GitHubClientErrorCode::AppNotInstalled | GitHubClientErrorCode::AppLacksPermission
+            GitHubClientErrorCode::AppNotInstalled
+                | GitHubClientErrorCode::AppLacksPermission
+                | GitHubClientErrorCode::ResourceExhausted
         ) {
             return family_visible_error_coded(
                 category,
@@ -264,7 +271,7 @@ pub(crate) trait GitHubApi: Send + Sync {
         &self,
         scope: GitHubFileScope,
         directory_path: Option<&str>,
-    ) -> Result<Value, GitHubClientError>;
+    ) -> Result<Value, GitHubListingError>;
 
     async fn list_open_issues(&self) -> Result<Value, GitHubClientError>;
 
@@ -378,6 +385,51 @@ pub(in crate::toolkits) enum GitHubFileScope {
     ActiveBranch,
 }
 
+/// Why a repository file listing gave no list (issue #4116).
+#[derive(Debug)]
+pub(in crate::toolkits) enum GitHubListingError {
+    /// A GitHub request or the arguments failed.
+    Client(GitHubClientError),
+    /// The folder named is not a folder on the branch (missing, or a file).
+    DirectoryNotFound,
+    /// The folder named is a git submodule: its files are in another
+    /// repository.
+    Submodule,
+    /// The listing is over its limits: `files` files were counted, all of
+    /// them when `exact`, otherwise at least that many.
+    TooLarge { files: usize, exact: bool },
+    /// The tree cannot be read whole (GitHub cuts even one level, or it has
+    /// more folders than one listing reads, or it takes too long): nothing
+    /// says how many files it has.
+    TreeUnreadable,
+    /// A folder on the path has more entries than GitHub answers at once,
+    /// so the folder named could not be found.
+    PathUnreadable,
+}
+
+impl std::fmt::Display for GitHubListingError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Client(error) => error.fmt(formatter),
+            Self::DirectoryNotFound => formatter.write_str("the folder is not on the branch"),
+            Self::Submodule => formatter.write_str("the folder is a submodule"),
+            Self::TreeUnreadable => formatter.write_str("the tree cannot be read whole"),
+            Self::PathUnreadable => formatter.write_str("a folder on the path is too large"),
+            Self::TooLarge { files, exact } => write!(
+                formatter,
+                "the listing is over its limits ({}{files} files)",
+                if *exact { "" } else { "at least " }
+            ),
+        }
+    }
+}
+
+impl From<GitHubClientError> for GitHubListingError {
+    fn from(error: GitHubClientError) -> Self {
+        Self::Client(error)
+    }
+}
+
 /// Validated, bounded query for the current commit-list tool.
 pub(in crate::toolkits) struct GitHubCommitQuery {
     pub(in crate::toolkits) repository: Option<String>,
@@ -477,7 +529,7 @@ impl GitHubApi for GitHubClient {
         &self,
         scope: GitHubFileScope,
         directory_path: Option<&str>,
-    ) -> Result<Value, GitHubClientError> {
+    ) -> Result<Value, GitHubListingError> {
         let (owner, repository) = validate_repository(self.rest.config().repository())?;
         let active = self.active_branch();
         let reference = match scope {
@@ -485,20 +537,23 @@ impl GitHubApi for GitHubClient {
             GitHubFileScope::ActiveBranch => active.as_str(),
         };
         let directory = normalize_directory_path(directory_path.unwrap_or(""))?;
-        let tree_sha = self
+        let root = self
             .rest
             .resolve_tree_sha(owner, repository, reference)
             .await?;
-        let response = self
-            .rest
-            .get_json(
-                GitHubRequestKind::Repository,
-                &["repos", owner, repository, "git", "trees", &tree_sha],
-                &[("recursive", "1".to_owned())],
-                MAX_TREE_RESPONSE_BYTES,
+        // Issue #4116: a folder lists its own subtree, found one level at a
+        // time, not the whole repository's tree filtered afterwards; and a
+        // tree streams, so its size is not a limit, only what is listed.
+        let mut trees = TreeReader::new(&self.rest, owner, repository);
+        let (tree_sha, prefix) = if directory.is_empty() {
+            (root, String::new())
+        } else {
+            (
+                trees.folder_sha(root, directory).await?,
+                format!("{directory}/"),
             )
-            .await?;
-        project_tree_files(&response, directory)
+        };
+        Ok(trees.files(tree_sha, prefix).await?.into_value())
     }
 
     async fn list_open_issues(&self) -> Result<Value, GitHubClientError> {
@@ -1220,60 +1275,6 @@ fn project_text_file(value: &Value) -> Result<String, GitHubClientError> {
     String::from_utf8(decoded).map_err(|_| invalid_response())
 }
 
-fn project_tree_files(value: &Value, directory: &str) -> Result<Value, GitHubClientError> {
-    let object = value.as_object().ok_or_else(invalid_response)?;
-    match object.get("truncated").and_then(Value::as_bool) {
-        Some(false) => {}
-        Some(true) => return Err(resource_exhausted()),
-        None => return Err(invalid_response()),
-    }
-    let tree = object
-        .get("tree")
-        .and_then(Value::as_array)
-        .ok_or_else(invalid_response)?;
-    if tree.len() > MAX_TREE_ENTRIES {
-        return Err(resource_exhausted());
-    }
-    let prefix = if directory.is_empty() {
-        String::new()
-    } else {
-        format!("{directory}/")
-    };
-    let mut files = Vec::new();
-    let mut projected_chars = 2_usize;
-    for entry in tree {
-        let entry = entry.as_object().ok_or_else(invalid_response)?;
-        let entry_type = entry
-            .get("type")
-            .and_then(Value::as_str)
-            .filter(|entry_type| matches!(*entry_type, "blob" | "tree" | "commit"))
-            .ok_or_else(invalid_response)?;
-        let path = entry
-            .get("path")
-            .and_then(Value::as_str)
-            .ok_or_else(invalid_response)?;
-        validate_response_path(path)?;
-        if entry_type == "blob" && (prefix.is_empty() || path.starts_with(&prefix)) {
-            if files.len() >= MAX_PROJECTED_FILES {
-                return Err(resource_exhausted());
-            }
-            let encoded_chars = serde_json::to_string(path)
-                .map_err(|_| invalid_response())?
-                .chars()
-                .count();
-            projected_chars = projected_chars
-                .checked_add(encoded_chars)
-                .and_then(|value| value.checked_add(usize::from(!files.is_empty())))
-                .ok_or_else(resource_exhausted)?;
-            if projected_chars > MAX_PROJECTED_FILE_CHARS {
-                return Err(resource_exhausted());
-            }
-            files.push(Value::String(path.to_owned()));
-        }
-    }
-    Ok(Value::Array(files))
-}
-
 fn project_issue_detail(value: &Value) -> Result<Value, GitHubClientError> {
     let issue = value.as_object().ok_or_else(invalid_response)?;
     let mut projected = Map::new();
@@ -1552,7 +1553,7 @@ fn normalize_directory_path(value: &str) -> Result<&str, GitHubClientError> {
     Ok(normalized)
 }
 
-fn validate_response_path(value: &str) -> Result<(), GitHubClientError> {
+pub(super) fn validate_response_path(value: &str) -> Result<(), GitHubClientError> {
     validate_file_path(value).map(|_| ()).map_err(|error| {
         if error.code() == GitHubClientErrorCode::ResourceExhausted {
             error
@@ -1616,14 +1617,6 @@ pub(in crate::toolkits) fn test_project_text_file(
 #[cfg(test)]
 pub(in crate::toolkits) fn test_validate_file_path(value: &str) -> Result<(), GitHubClientError> {
     validate_file_path(value).map(|_| ())
-}
-
-#[cfg(test)]
-pub(in crate::toolkits) fn test_project_tree_files(
-    value: &Value,
-    directory: &str,
-) -> Result<Value, GitHubClientError> {
-    project_tree_files(value, directory)
 }
 
 #[cfg(test)]

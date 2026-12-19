@@ -20,12 +20,14 @@ use super::checks::{
 };
 use super::client::{
     DEFAULT_WORKFLOW_RUNS, GitHubApi, GitHubCheckRunsQuery, GitHubClient, GitHubClientError,
-    GitHubCodeSearchQuery, GitHubCommitQuery, GitHubFileScope, GitHubPage, GitHubWorkflowRunsQuery,
-    MAX_WORKFLOW_RUNS, validate_repository,
+    GitHubCodeSearchQuery, GitHubCommitQuery, GitHubFileScope, GitHubListingError, GitHubPage,
+    GitHubWorkflowRunsQuery, MAX_WORKFLOW_RUNS, RESOURCE_EXHAUSTED_CODE, validate_repository,
 };
 use super::config::{GitHubToolkitConfig, GitHubToolkitConfigError};
+use super::tree::{MAX_PROJECTED_FILE_CHARS, MAX_PROJECTED_FILES};
 use super::writes::{GitHubWriteTool, WriteKind};
 use crate::toolkits::families::connector_client::IntoAdk;
+use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
 const GET_ME: &str = "get_me";
 const LIST_BRANCHES: &str = "list_branches_in_repo";
@@ -1323,7 +1325,7 @@ impl GitHubReadTool {
         self.client
             .list_repository_files(scope, directory)
             .await
-            .map_err(GitHubClientError::into_adk)
+            .map_err(|error| listing_error(error, directory.unwrap_or("")))
     }
 
     async fn execute_get_issue(&self, arguments: &Map<String, Value>) -> adk_core::Result<Value> {
@@ -1869,12 +1871,89 @@ fn optional_bool(arguments: &Map<String, Value>, key: &str) -> adk_core::Result<
 }
 
 fn output_resource_exhausted() -> AdkError {
-    AdkError::new(
-        ErrorComponent::Tool,
-        ErrorCategory::InvalidInput,
+    // A limit, not the caller's arguments (#4116): see `into_adk`.
+    family_visible_error_coded(
+        ErrorCategory::Unsupported,
         "github.output.resource_exhausted",
-        "the GitHub tool output exceeds the approved limit",
+        "The GitHub tool output is larger than this tool returns. Repeating the call fails the same way; use a narrower pattern or fewer context lines",
+        &McpErrorRedaction::new(std::iter::empty(), ""),
     )
+}
+
+/// A file listing's failure, told so the model can act on it (#4116): a
+/// listing over its limits names the count and the tools that answer
+/// instead; a folder that is not there says so. Both keep a stable code.
+fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
+    let directory = directory.trim_matches('/');
+    let redaction = McpErrorRedaction::new(std::iter::empty(), "");
+    let alternatives = "find files with search_code, or read a file you know with read_file";
+    match error {
+        GitHubListingError::Client(error) => error.into_adk(),
+        GitHubListingError::DirectoryNotFound => family_visible_error_coded(
+            ErrorCategory::NotFound,
+            "github.resource.not_found",
+            &format!(
+                "There is no folder `{directory}` on this branch. Paths are relative to the repository root; list a parent folder with get_files_from_directory, or {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::Submodule => family_visible_error_coded(
+            ErrorCategory::NotFound,
+            "github.resource.not_found",
+            &format!(
+                "`{directory}` is a git submodule: its files are in another repository, and this toolkit lists only its own. List a folder of this repository with get_files_from_directory, or {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::PathUnreadable => family_visible_error_coded(
+            ErrorCategory::Unsupported,
+            RESOURCE_EXHAUSTED_CODE,
+            &format!(
+                "A folder on the path to `{directory}` holds more entries than GitHub returns in one answer, so `{directory}` could not be found. Do not repeat the call: {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::TreeUnreadable => {
+            let what = if directory.is_empty() {
+                "The repository's file tree on this branch".to_owned()
+            } else {
+                format!("The file tree of the folder `{directory}`")
+            };
+            family_visible_error_coded(
+                ErrorCategory::Unsupported,
+                RESOURCE_EXHAUSTED_CODE,
+                &format!(
+                    "{what} is too large to read in one listing: GitHub returns it only in parts, and it has more folders than one listing reads. Do not repeat the call: list a smaller folder with get_files_from_directory, or {alternatives}"
+                ),
+                &redaction,
+            )
+        }
+        GitHubListingError::TooLarge { files, exact } => {
+            let counted = if exact {
+                format!("{files} files")
+            } else {
+                format!("at least {files} files")
+            };
+            let limit = format!(
+                "more than one listing returns ({MAX_PROJECTED_FILES} files and {MAX_PROJECTED_FILE_CHARS} characters of paths at most)"
+            );
+            let sentence = if directory.is_empty() {
+                format!(
+                    "The repository has {counted} on this branch, {limit}. Do not repeat the call: list one folder with get_files_from_directory, or {alternatives}"
+                )
+            } else {
+                format!(
+                    "The folder `{directory}` has {counted}, {limit}. Do not repeat the call: list one of its sub-folders with get_files_from_directory, or {alternatives}"
+                )
+            };
+            family_visible_error_coded(
+                ErrorCategory::Unsupported,
+                RESOURCE_EXHAUSTED_CODE,
+                &sentence,
+                &redaction,
+            )
+        }
+    }
 }
 
 fn bounded_description(value: &str) -> Box<str> {
