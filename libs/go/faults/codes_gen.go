@@ -358,6 +358,8 @@ const (
 	RuntimeModelRequestTooLarge Code = "runtime.model_request_too_large"
 	// The model returned an incomplete or invalid response. Try again or select another model. Report repeated failures to an administrator.
 	RuntimeModelResponseInvalid Code = "runtime.model_response_invalid"
+	// The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model.
+	RuntimeModelResponseUnreadable Code = "runtime.model_response_unreadable"
 	// The model did not respond in time. Try again; if this continues, ask an administrator to check the model connection.
 	RuntimeModelTimeout Code = "runtime.model_timeout"
 	// The model service could not be reached or is temporarily unavailable. Try again; ask an administrator to check the connection if it persists.

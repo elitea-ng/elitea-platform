@@ -83,6 +83,13 @@ func (s *CurrentModelCatalogService) Get(
 		}
 	}
 
+	// Issue #4114: a model's protocol follows the provider its row links.
+	if reader, ok := s.candidates.(CurrentModelCredentialTypeReader); ok && query.Section == CurrentModelSectionLLM {
+		if err := resolveCatalogueCredentials(ctx, reader, query, projectItems, publicSharedItems); err != nil {
+			return CurrentModelCatalogResponse{}, currentModelCatalogDependencyError(ctx, "read model provider credentials", err)
+		}
+	}
+
 	defaults, err := s.defaults.Load(ctx, query.ProjectID, query.PublicProjectID, query.Section)
 	if err != nil {
 		return CurrentModelCatalogResponse{}, currentModelCatalogDependencyError(ctx, "load current model defaults", err)

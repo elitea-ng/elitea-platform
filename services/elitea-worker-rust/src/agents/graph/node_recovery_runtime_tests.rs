@@ -1242,7 +1242,7 @@ async fn code_preparation_cause_survives_the_application_child_event_drain() {
     let error = drain.try_recv().unwrap().unwrap_err();
     assert_eq!(error.code, "pipeline.code_preparation_unconfirmed");
     let report =
-        crate::agents::application_tools::child_failure_report(&error, None, false).unwrap();
+        crate::agents::application_tools::child_failure_report(&error, None, false, None).unwrap();
     assert!(
         report["failure"]["message"]
             .as_str()
@@ -1254,7 +1254,9 @@ async fn code_preparation_cause_survives_the_application_child_event_drain() {
         report["failure"]["recovery_action"],
         serde_json::json!("ask_administrator")
     );
-    assert!(crate::agents::application_tools::child_failure_report(&error, None, true).is_none());
+    assert!(
+        crate::agents::application_tools::child_failure_report(&error, None, true, None).is_none()
+    );
 }
 
 struct TypedCodeFailure {

@@ -65,6 +65,35 @@ const (
 	MaxCodeFailureDetailRunes  = 1500
 )
 
+// A model whose provider answered in a format the platform could not read
+// (issue #4114) fails under MODEL_RESPONSE_INVALID with its own registered
+// sentence, then the separator and the model's name: the person has to know
+// which model to replace, and a run can call several. The name is the run's
+// own configuration, never provider text; the worker bounds it to one line of
+// at most MaxModelNameDetailRunes characters and Main refuses anything else.
+const (
+	ModelResponseInvalidCode        = "MODEL_RESPONSE_INVALID"
+	ModelResponseUnreadableSentence = "The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model."
+	ModelNameDetailSeparator        = "\n\nModel: "
+	MaxModelNameDetailRunes         = 200
+)
+
+// ValidModelNameDetail reports whether name is a model name Main admits after
+// the unreadable-answer sentence: non-empty single-line text with no control
+// character and no surrounding space, within the character bound.
+func ValidModelNameDetail(name string) bool {
+	if name == "" || strings.TrimSpace(name) != name || !utf8.ValidString(name) ||
+		utf8.RuneCountInString(name) > MaxModelNameDetailRunes {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
 // ValidCodeFailureDetail reports whether detail is a program-output tail Main
 // admits: non-empty text, valid UTF-8, within the character bound, with no
 // control character other than a newline or a tab.
@@ -81,13 +110,20 @@ func ValidCodeFailureDetail(detail string) bool {
 }
 
 // SafeMessageAdmitted reports whether message is a safe message a failure of
-// this public code may carry: within the fixed-sentence bound, or the Code
-// failure's registered sentence followed by the program's bounded output.
+// this public code may carry: within the fixed-sentence bound, the Code
+// failure's registered sentence followed by the program's bounded output, or
+// the unreadable-answer sentence followed by the model's name.
 func SafeMessageAdmitted(code, message string) bool {
 	if code == CodeFailureCode {
 		// The Code failure's shape is judged whatever its length.
 		if detail, ok := strings.CutPrefix(message, CodeFailureSentence+CodeFailureDetailSeparator); ok {
 			return ValidCodeFailureDetail(detail)
+		}
+	}
+	if code == ModelResponseInvalidCode {
+		// So is the unreadable answer's, with its model's name (#4114).
+		if name, ok := strings.CutPrefix(message, ModelResponseUnreadableSentence+ModelNameDetailSeparator); ok {
+			return ValidModelNameDetail(name)
 		}
 	}
 	return len(message) <= MaxRuntimeFailureSafeMessageBytes

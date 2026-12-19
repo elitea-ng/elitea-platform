@@ -5654,9 +5654,12 @@ impl ApplicationAgentTool {
             let mut event = match result {
                 Ok(event) => event,
                 Err(error) => {
-                    if let Some(report) =
-                        child_failure_report(&error, last_text.take(), pipeline_node)
-                    {
+                    if let Some(report) = child_failure_report(
+                        &error,
+                        last_text.take(),
+                        pipeline_node,
+                        Some(&self.application.model_name),
+                    ) {
                         tracing::error!(
                             event = "nested_application_failed",
                             application_id = self.identity.0,
@@ -5841,6 +5844,7 @@ pub(super) fn child_failure_report(
     error: &AdkError,
     partial: Option<String>,
     pipeline_node: bool,
+    child_model: Option<&str>,
 ) -> Option<Value> {
     use crate::protocol::output::{RuntimeFailureKind, model_failure, runtime_error_policy};
     if pipeline_node {
@@ -5852,10 +5856,23 @@ pub(super) fn child_failure_report(
     }
     let (code, safe_message, retryable) = runtime_error_policy(kind);
     let continuation = kind == RuntimeFailureKind::OutputContinuationExhausted;
+    // #4114: an answer its provider sent in a format the platform could not
+    // read names the model, so the parent can tell the person which one.
+    // The failing facade's own name first; else the child's configured model.
+    let model = (kind == RuntimeFailureKind::ModelResponseUnreadable)
+        .then(|| {
+            crate::protocol::model_detail::model_in(error)
+                .or_else(|| child_model.and_then(crate::protocol::model_detail::bounded))
+        })
+        .flatten();
     let message = if continuation {
         super::model_checkpoint::output::failure_reason(error)
             .unwrap_or(super::model_checkpoint::output::ContinuationFailure::ChildFailure)
             .to_string()
+    } else if let Some(model) = &model {
+        format!(
+            "The provider of the model {model} answered in a format the platform could not read. Select another model for this agent, or ask an administrator to check which provider serves this model."
+        )
     } else {
         safe_message.to_owned()
     };
@@ -5878,6 +5895,7 @@ pub(super) fn child_failure_report(
             "guidance": "The child task failed. Use only verified partial output. Follow the failure message and recovery action. Do not repeat the identical call automatically. Prior tool side effects may exist; verify them before repeating any action.",
             "partial_output_available": partial.is_some(),
             "partial_output": partial,
+            "model": model,
         }
     }))
 }
@@ -7458,7 +7476,8 @@ mod tests {
         let error = crate::agents::model_checkpoint::output::failed(
             crate::agents::model_checkpoint::output::ContinuationFailure::CallLimit,
         );
-        let report = child_failure_report(&error, Some("accepted prefix".into()), false).unwrap();
+        let report =
+            child_failure_report(&error, Some("accepted prefix".into()), false, None).unwrap();
         assert!(report.get("response").is_none());
         assert!(report["error"].is_string());
         assert_eq!(report["failure"]["retryable"], false);
@@ -7473,7 +7492,7 @@ mod tests {
         let error = crate::agents::model_checkpoint::output::failed(
             crate::agents::model_checkpoint::output::ContinuationFailure::CallLimit,
         );
-        assert!(child_failure_report(&error, Some("incomplete".into()), true).is_none());
+        assert!(child_failure_report(&error, Some("incomplete".into()), true, None).is_none());
     }
 
     #[test]
@@ -7489,7 +7508,7 @@ mod tests {
                 code,
                 "PRIVATE_PROVIDER_BODY",
             );
-            assert!(child_failure_report(&error, None, false).is_none());
+            assert!(child_failure_report(&error, None, false, None).is_none());
         }
         let error = AdkError::new(
             ErrorComponent::Model,
@@ -7497,7 +7516,7 @@ mod tests {
             "model.output_continuation_failed",
             "PRIVATE_PROVIDER_BODY",
         );
-        let report = child_failure_report(&error, None, false).unwrap();
+        let report = child_failure_report(&error, None, false, None).unwrap();
         assert!(!report.to_string().contains("PRIVATE_PROVIDER_BODY"));
         assert_eq!(report["failure"]["partial_output_available"], false);
     }
@@ -7554,13 +7573,13 @@ mod tests {
                 code,
                 "SECRET_PROVIDER_BODY",
             );
-            let report = child_failure_report(&error, Some("partial".into()), false).unwrap();
+            let report = child_failure_report(&error, Some("partial".into()), false, None).unwrap();
             assert_eq!(report["failure"]["code"], public_code);
             assert_eq!(report["failure"]["retryable"], retryable);
             assert_eq!(report["failure"]["recovery_action"], recovery);
             assert!(report.get("response").is_none());
             assert!(!report.to_string().contains("SECRET_PROVIDER_BODY"));
-            assert!(child_failure_report(&error, None, true).is_none());
+            assert!(child_failure_report(&error, None, true, None).is_none());
             let terminal = application_signal_event(ApplicationEventSignal::Fatal(
                 ApplicationEventFailure::Model(code),
             ))
@@ -7568,6 +7587,62 @@ mod tests {
             assert_eq!(terminal.code, code);
             assert!(!terminal.to_string().contains("SECRET_PROVIDER_BODY"));
         }
+    }
+
+    /// #4114: a child whose model's provider answered in a format the
+    /// platform could not read tells the parent which model, never provider
+    /// text.
+    #[test]
+    fn an_unreadable_child_answer_names_the_model() {
+        let error = crate::protocol::model_detail::name_unreadable(
+            AdkError::new(
+                ErrorComponent::Model,
+                ErrorCategory::Unavailable,
+                "anthropic_gateway.invalid_stream",
+                "SECRET_PROVIDER_BODY",
+            ),
+            "run-4114-child",
+            "global.anthropic.claude-haiku-5-5",
+        );
+        let report = child_failure_report(&error, None, false, Some("configured-model")).unwrap();
+        assert_eq!(report["failure"]["code"], "MODEL_RESPONSE_INVALID");
+        assert_eq!(report["failure"]["retryable"], true);
+        assert_eq!(report["failure"]["recovery_action"], "verify_before_retry");
+        assert_eq!(
+            report["failure"]["model"],
+            "global.anthropic.claude-haiku-5-5"
+        );
+        let message = report["failure"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("global.anthropic.claude-haiku-5-5"),
+            "{message}"
+        );
+        assert!(
+            message.contains("format the platform could not read"),
+            "{message}"
+        );
+        assert!(!report.to_string().contains("SECRET_PROVIDER_BODY"));
+
+        // An error rebuilt on the way up (a graph node) lost the facade's name:
+        // the child's configured model stands in.
+        let rebuilt = AdkError::new(
+            ErrorComponent::Model,
+            ErrorCategory::Internal,
+            "model_gateway.invalid_sse",
+            "SECRET_PROVIDER_BODY",
+        );
+        let report = child_failure_report(&rebuilt, None, false, Some("gpt-6-luna")).unwrap();
+        assert_eq!(report["failure"]["model"], "gpt-6-luna");
+
+        // Any other failure names no model.
+        let other = AdkError::new(
+            ErrorComponent::Model,
+            ErrorCategory::Internal,
+            "model_gateway.incomplete_stream",
+            "SECRET_PROVIDER_BODY",
+        );
+        let report = child_failure_report(&other, None, false, Some("gpt-6-luna")).unwrap();
+        assert!(report["failure"]["model"].is_null());
     }
 
     fn application_call_event(
@@ -8002,7 +8077,7 @@ mod pipeline_call_lineage_transport_tests {
         );
         assert!(!retryable);
         // A nested Agent reports it to its parent model as a tool error.
-        let report = child_failure_report(&error, None, false).expect("a typed report");
+        let report = child_failure_report(&error, None, false, None).expect("a typed report");
         assert_eq!(report["failure"]["retryable"], false);
         // A changed lineage stays a broken channel, never the limit.
         let mut changed = batch(1);

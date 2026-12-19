@@ -398,7 +398,12 @@ impl Llm for EliteaAnthropicModel {
         .instrument(span.clone())
         .await;
         record_anthropic_request_outcome(&span, &result);
-        result
+        // Issue #4114: an answer that does not parse names its model.
+        crate::protocol::model_detail::named(
+            result,
+            &self.execution_id,
+            &self.invocation.model_name,
+        )
     }
 }
 

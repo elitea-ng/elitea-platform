@@ -752,6 +752,11 @@ async fn event_name_order_tool_and_citation_surfaces_fail_closed() {
         .await
         .expect_err("unsupported native stream");
         assert_eq!(error.code, expected_code);
+        // #4114: an answer that does not parse names the model, and only it.
+        assert_eq!(
+            crate::protocol::model_detail::model_in(&error).as_deref(),
+            (expected_code == "anthropic_gateway.invalid_stream").then_some(MODEL)
+        );
         assert!(!error.to_string().contains("SYNTHETIC_PROVIDER_BODY_MUST_NOT_REACH_UI"));
         assert!(!error.to_string().contains(TOKEN));
     }

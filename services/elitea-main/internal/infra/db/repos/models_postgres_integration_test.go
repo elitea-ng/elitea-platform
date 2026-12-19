@@ -140,3 +140,61 @@ INSERT INTO p_1.configuration (
 		t.Fatalf("seed current model configurations: %v", err)
 	}
 }
+
+// Issue #4114 against a real schema: the catalogue marks a Claude-named model
+// whose linked credential is a vLLM one OpenAI-compatible, and keeps a model
+// on a real Anthropic credential native.
+func TestCurrentModelCatalogProviderProtocolPostgres(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	prepareCurrentConfigurationsProjectTwo(t, pool)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `
+INSERT INTO p_1.configuration (
+    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    shared, status_ok, source, created_at) VALUES
+    (11, '00000000-0000-0000-0000-000000000111', 1, 'Demo proxy', 'demo-proxy', 'vllm', 'ai_credentials',
+     '{"api_base":"http://proxy.internal/v1"}'::jsonb, '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
+    (12, '00000000-0000-0000-0000-000000000112', 1, 'Anthropic', 'anthropic-key', 'anthropic', 'ai_credentials',
+     '{}'::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
+    (13, '00000000-0000-0000-0000-000000000113', 1, 'Claude Haiku 5.5', 'haiku', 'llm_model', 'llm',
+     '{"name":"global.anthropic.claude-haiku-5-5","ai_credentials":{"elitea_title":"demo-proxy","private":false}}'::jsonb,
+     '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC');
+INSERT INTO p_2.configuration (
+    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    shared, status_ok, source, created_at) VALUES
+    (21, '00000000-0000-0000-0000-000000000221', 2, 'Claude', 'claude', 'llm_model', 'llm',
+     '{"name":"claude-native","ai_credentials":{"elitea_title":"anthropic-key","private":false}}'::jsonb,
+     '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC');`); err != nil {
+		t.Fatalf("seed provider credentials and models: %v", err)
+	}
+	repository, err := NewCurrentModelsRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := configurationapp.NewCurrentModelCatalogService(repository, emptyModelDefaults{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := service.Get(ctx, configurationapp.CurrentModelCatalogQuery{
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 2, PublicProjectID: 1, IncludeShared: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, item := range response.Items {
+		got[item.Name] = item.OpenAICompatible != nil && *item.OpenAICompatible
+	}
+	if !got["global.anthropic.claude-haiku-5-5"] || got["claude-native"] || len(got) != 2 {
+		t.Fatalf("openai_compatible by model = %v", got)
+	}
+}
+
+type emptyModelDefaults struct{}
+
+func (emptyModelDefaults) Load(
+	context.Context, int32, int32, configurationapp.CurrentModelSection,
+) (configurationapp.CurrentModelCatalogDefaults, error) {
+	return configurationapp.CurrentModelCatalogDefaults{}, nil
+}

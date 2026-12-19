@@ -145,6 +145,11 @@ pub enum RuntimeFailureKind {
     ModelBudgetExhausted(ModelBudgetScope),
     ModelRequestRejected,
     ModelResponseInvalid,
+    /// The model's provider answered in a format the platform could not read
+    /// (issue #4114): `MODEL_RESPONSE_UNREADABLE_MESSAGE` under
+    /// `MODEL_RESPONSE_INVALID`, retryable like it, with the model's name
+    /// after it (`model_detail`).
+    ModelResponseUnreadable,
     ContextBudgetExceeded,
     ModelRequestTooLarge,
     ModelUnavailable,
@@ -721,6 +726,12 @@ pub fn build_agent_terminal_output_frame(
                 error.safe_message =
                     super::terminal_detail::with_detail(&error.safe_message, &detail);
             }
+            // #4114: the unreadable answer names the model it came from.
+            if kind == RuntimeFailureKind::ModelResponseUnreadable
+                && let Some(model) = super::model_detail::noted(&verified.command().execution_id)
+            {
+                error.safe_message = super::model_detail::with_model(&error.safe_message, &model);
+            }
             let bytes = error.encode_to_vec();
             (
                 ExecutionOutputEventTypeV1::RuntimeError,
@@ -1051,14 +1062,15 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         Some("model_gateway.provider_error" | "anthropic_gateway.provider_error") => {
             RuntimeFailureKind::ModelProviderFailure
         }
+        // Issue #4114: the answer arrived and did not parse at all.
+        Some(code) if crate::protocol::model_detail::UNREADABLE_CODES.contains(&code) => {
+            RuntimeFailureKind::ModelResponseUnreadable
+        }
         Some(
             "model_gateway.incomplete_stream"
-            | "model_gateway.invalid_sse"
-            | "model_gateway.response_type"
             | "model_gateway.done_before_completion"
             | "model_gateway.event_after_completion"
             | "model_gateway.too_many_events"
-            | "anthropic_gateway.invalid_stream"
             | "anthropic_gateway.incomplete_stream"
             // Issue 3050: the model asked for a tool the agent does not have
             // and the one repair did not correct it. Its answer was invalid
@@ -1092,6 +1104,7 @@ impl RuntimeFailureKind {
             Self::FanoutDeadlineInsufficient => Some(Self::PipelineToolFailed),
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
+            Self::ModelResponseUnreadable => Some(Self::ModelResponseInvalid),
             // ---- the FU-299 baseline. FanoutAgentCallsPipeline belongs here:
             // Main has admitted its text since FU-291; W3-1 (D5) only added it
             // to the Worker's table.
@@ -1233,6 +1246,11 @@ pub(crate) const fn cap_reached_message(cap: RunCap) -> &'static str {
         RunCap::BrowserMonthlyQuota => CAP_REACHED_BROWSER_MONTHLY_QUOTA_MESSAGE,
     }
 }
+
+/// Registered text of [`RuntimeFailureKind::ModelResponseUnreadable`] (#4114).
+/// Main holds the same text (`outputapp.ModelResponseUnreadableSentence`) and
+/// admits the model's name after it (`model_detail::SEPARATOR`).
+pub(crate) const MODEL_RESPONSE_UNREADABLE_MESSAGE: &str = "The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model.";
 
 /// Registered text of [`RuntimeFailureKind::OutputContractViolation`]. Main
 /// holds the same text (`internal/domain/outputcontract`
@@ -1480,6 +1498,11 @@ pub(crate) fn runtime_error_policy(
             "The model returned an incomplete or invalid response. Try again or select another model. Report repeated failures to an administrator.",
             true,
         ),
+        RuntimeFailureKind::ModelResponseUnreadable => (
+            RuntimeErrorCodeV1::ModelResponseInvalid,
+            MODEL_RESPONSE_UNREADABLE_MESSAGE,
+            true,
+        ),
         RuntimeFailureKind::ContextBudgetExceeded => (
             RuntimeErrorCodeV1::ContextBudgetExceeded,
             "The model input exceeds the available context budget. Enable compaction, reduce attached content, or select a model with a larger context window.",
@@ -1592,6 +1615,7 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Member),
     RuntimeFailureKind::ModelRequestRejected,
     RuntimeFailureKind::ModelResponseInvalid,
+    RuntimeFailureKind::ModelResponseUnreadable,
     RuntimeFailureKind::ContextBudgetExceeded,
     RuntimeFailureKind::ModelRequestTooLarge,
     RuntimeFailureKind::ModelUnavailable,
@@ -1618,11 +1642,23 @@ fn is_code_failure_with_output(error: &RuntimeErrorV1) -> bool {
             .is_some()
 }
 
+/// Whether `error` is the registered unreadable-answer failure followed by the
+/// model's name (#4114), as Main admits it.
+fn is_unreadable_with_model(error: &RuntimeErrorV1) -> bool {
+    let registered = runtime_error(RuntimeFailureKind::ModelResponseUnreadable);
+    error.code == registered.code
+        && error.retryable == registered.retryable
+        && super::model_detail::model_of(&error.safe_message, &registered.safe_message).is_some()
+}
+
 fn canonical_runtime_failure(error: &RuntimeErrorV1) -> Option<RuntimeFailureKind> {
     // #2227: the Code failure with its program's output is that kind's own
     // frame, so it validates, restores and replays exactly like a registered one.
     if is_code_failure_with_output(error) {
         return Some(RuntimeFailureKind::PipelineCodeFailed);
+    }
+    if is_unreadable_with_model(error) {
+        return Some(RuntimeFailureKind::ModelResponseUnreadable);
     }
     REGISTERED_RUNTIME_FAILURES
         .iter()
@@ -2939,6 +2975,10 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::CodePackageLockMismatch,
                 RuntimeFailureKind::PipelineCodeFailed,
             ),
+            (
+                RuntimeFailureKind::ModelResponseUnreadable,
+                RuntimeFailureKind::ModelResponseInvalid,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             assert_eq!(
@@ -2957,6 +2997,7 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::RecoveryFrontierAgentStep
                     | RuntimeFailureKind::CodePackageNotAllowed
                     | RuntimeFailureKind::CodePackageLockMismatch
+                    | RuntimeFailureKind::ModelResponseUnreadable
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),
@@ -3028,5 +3069,114 @@ mod deadline_admission_failure_tests {
             model_failure(Some("graph.recursion_limit")),
             RuntimeFailureKind::ResourceExhausted
         );
+    }
+}
+
+#[cfg(test)]
+mod model_response_unreadable_tests {
+    use super::*;
+
+    /// Issue #4114: an answer that does not parse is its own registered
+    /// failure, not the generic invalid response, under the same wire code
+    /// and retryability.
+    #[test]
+    fn an_unparseable_answer_is_the_unreadable_failure() {
+        for code in crate::protocol::model_detail::UNREADABLE_CODES {
+            assert_eq!(
+                model_failure(Some(code)),
+                RuntimeFailureKind::ModelResponseUnreadable,
+                "{code}"
+            );
+        }
+        for code in [
+            "model_gateway.incomplete_stream",
+            "anthropic_gateway.incomplete_stream",
+            "model_gateway.done_before_completion",
+        ] {
+            assert_eq!(
+                model_failure(Some(code)),
+                RuntimeFailureKind::ModelResponseInvalid,
+                "{code}"
+            );
+        }
+        let error = runtime_error(RuntimeFailureKind::ModelResponseUnreadable);
+        assert_eq!(error.code, RuntimeErrorCodeV1::ModelResponseInvalid as i32);
+        assert_eq!(error.safe_message, MODEL_RESPONSE_UNREADABLE_MESSAGE);
+        assert!(error.retryable);
+        assert!(error.safe_message.len() <= MAX_RUNTIME_FAILURE_SAFE_MESSAGE_BYTES);
+        assert_eq!(
+            canonical_runtime_failure(&error),
+            Some(RuntimeFailureKind::ModelResponseUnreadable)
+        );
+        assert_eq!(
+            RuntimeFailureKind::ModelResponseUnreadable.older_main_fallback(),
+            Some(RuntimeFailureKind::ModelResponseInvalid)
+        );
+    }
+
+    /// The sentence followed by the model's name is that kind's own frame;
+    /// any other text after it is not.
+    #[test]
+    fn only_the_sentence_and_a_clean_model_name_are_the_unreadable_failure() {
+        let registered = runtime_error(RuntimeFailureKind::ModelResponseUnreadable);
+        let with = |message: String| RuntimeErrorV1 {
+            safe_message: message,
+            ..registered.clone()
+        };
+        let named = crate::protocol::model_detail::with_model(
+            &registered.safe_message,
+            "global.anthropic.claude-haiku-5-5",
+        );
+        assert_eq!(
+            canonical_runtime_failure(&with(named.clone())),
+            Some(RuntimeFailureKind::ModelResponseUnreadable)
+        );
+        let frame = ExecutionOutputFrameV1 {
+            terminal: true,
+            payload: Some(execution_output_frame_v1::Payload::RuntimeError(with(
+                named,
+            ))),
+            ..Default::default()
+        };
+        // A Main without the sentence gets the generic invalid response.
+        assert_eq!(
+            refused_terminal_replacement(&frame),
+            Some(RuntimeFailureKind::ModelResponseInvalid)
+        );
+        for bad in [
+            format!("{} global.anthropic.claude", registered.safe_message),
+            crate::protocol::model_detail::with_model(&registered.safe_message, "a\nb"),
+            crate::protocol::model_detail::with_model(&registered.safe_message, " "),
+        ] {
+            assert_eq!(
+                canonical_runtime_failure(&with(bad.clone())),
+                None,
+                "{bad:?}"
+            );
+        }
+        let retryable = RuntimeErrorV1 {
+            retryable: false,
+            ..with(crate::protocol::model_detail::with_model(
+                &registered.safe_message,
+                "m",
+            ))
+        };
+        assert_eq!(canonical_runtime_failure(&retryable), None);
+    }
+
+    /// Main admits the same sentence, separator and name bound.
+    #[test]
+    fn the_unreadable_failure_matches_mains() {
+        let main =
+            include_str!("../../../elitea-main/internal/application/output/runtime_failure.go");
+        assert!(main.contains(&format!(
+            "ModelResponseUnreadableSentence = \"{MODEL_RESPONSE_UNREADABLE_MESSAGE}\"\n"
+        )));
+        assert!(main.contains("ModelNameDetailSeparator        = \"\\n\\nModel: \"\n"));
+        assert_eq!(crate::protocol::model_detail::SEPARATOR, "\n\nModel: ");
+        assert!(main.contains(&format!(
+            "MaxModelNameDetailRunes         = {}\n",
+            crate::protocol::model_detail::MAX_MODEL_CHARS
+        )));
     }
 }
