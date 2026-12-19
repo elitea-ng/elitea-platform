@@ -44,6 +44,15 @@ returns the same explanation with the model's name to its parent
 "incomplete or invalid response". An incomplete stream keeps the generic
 sentence.
 
+**A different model id in the answer is accepted.** On the native Anthropic
+path the worker used to refuse a stream whose `message_start.model` differed
+from the name it requested, as `anthropic_gateway.invalid_stream`. Behind the
+gateway that is normal: the catalogue name maps to the provider's own id, and
+providers answer with a date-suffixed or regional id. The worker now reads
+such a stream as usual, records the returned id as `response_model` on the
+`agent.model.request` span, and logs a `model_response_alias` line at debug
+level. Streams that are actually malformed are still refused.
+
 **Who is affected.** Projects with a Claude-named model on an OpenAI, vLLM or
 Ollama credential: such a model now works. API clients that read
 `openai_compatible` from the model catalogue see `true` for those models.
