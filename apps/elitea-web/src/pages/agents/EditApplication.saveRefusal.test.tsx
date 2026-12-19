@@ -103,7 +103,7 @@ describe('EditApplication — an agent with a drawn default still (issue 4110)',
     expect(within(reference).getByText(/Error code: avatar_pack_invalid/)).toBeInTheDocument();
   }, testTimeout(20_000));
 
-  it('shows a refused run cap in the banner and under its field (RUN_CAP_ABOVE_TIER)', async () => {
+  it('shows a refused run cap in the banner and under its field until the field changes (RUN_CAP_ABOVE_TIER)', async () => {
     const reason = 'meta.run_caps.max_tool_calls is 400, above the platform cap 200 for low tier agents';
     server.use(
       http.put(VERSION_PUT, () =>
@@ -112,13 +112,29 @@ describe('EditApplication — an agent with a drawn default still (issue 4110)',
           { status: 422 },
         ),
       ),
+      // The tier's caps are not readable to this person, so the editor has no
+      // local ceiling and the server is the one that refuses (as on the demo).
+      http.get('*/elitea_core/run_caps/prompt_lib/:projectId/:applicationId', () =>
+        HttpResponse.json({ error: 'forbidden' }, { status: 403 }),
+      ),
     );
-    await editAndSave();
+    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: 5_000 });
+    const field = screen.getByTestId('agent-meta-run-caps-max-tool-calls');
+    await user.type(field, '400');
+    const save = screen.getByTestId('agent-save-button');
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
-    const field = screen.getByTestId('agent-meta-run-caps-max-tool-calls');
-    const described = document.getElementById(field.getAttribute('aria-describedby') ?? '');
-    expect(described).toHaveTextContent(reason);
+    const helper = () => document.getElementById(field.getAttribute('aria-describedby') ?? '');
+    expect(helper()).toHaveTextContent(reason);
     expect(field).toHaveAttribute('aria-invalid', 'true');
+
+    await user.clear(field);
+    await user.type(field, '150');
+    expect(helper()).not.toHaveTextContent(reason);
+    expect(field).toHaveAttribute('aria-invalid', 'false');
   }, testTimeout(20_000));
 });

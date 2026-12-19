@@ -51,6 +51,12 @@ function capHelper(cap: number | undefined): string {
   return t('pages.agents.editApplication.meta.runCaps.tierCap', 'Empty keeps the tier cap of {{cap}}; a value may not exceed it.', { cap });
 }
 
+/** The refusal's text for this field while it still holds the refused value (issue 4110); an edit clears it. */
+function refusedAt(refusal: RunCapRefusalText | undefined, key: RunCapKey, value: unknown): string | undefined {
+  if (refusal?.cap !== key) return undefined;
+  return refusal.requested === undefined || refusal.requested === value ? refusal.message : undefined;
+}
+
 export function RunCapsSection({ versionFields, disabled, projectId, applicationId, refusal }: RunCapsSectionProps): ReactNode {
   const runCaps = useMetaBlock(versionFields, 'run_caps');
   const tier = useTierRunCaps(projectId, applicationId);
@@ -78,7 +84,7 @@ export function RunCapsSection({ versionFields, disabled, projectId, application
             helper={capHelper(caps?.[key])}
             placeholder={caps?.[key] !== undefined && caps[key] > 0 ? String(caps[key]) : undefined}
             disabled={disabled}
-            refused={refusal?.cap === key ? refusal.message : undefined}
+            refused={refusedAt(refusal, key, runCaps.get([key]))}
             testId={`agent-meta-run-caps-${key.replaceAll('_', '-')}`}
           />
         ))}

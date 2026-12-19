@@ -3,6 +3,7 @@ package applications_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
@@ -121,5 +122,13 @@ func TestUpdateVersion_EmptyPackKeepsTheStoredDefaultStill(t *testing.T) {
 	noStill := map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"idle": map[string]any{"url": packURL("1", "webp")}}}
 	if rec := putVersion(t, repo, map[string]any{"avatar_pack": noStill}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("a pack with slots but no still: %d", rec.Code)
+	}
+
+	// A create (Save As Version) has no stored pack to keep: storing none
+	// would drop the avatar without a word, so it is still refused.
+	create := sendAgentTypeBody(agentTypeRouter(repo), "POST", "/versions/prompt_lib/1/2",
+		map[string]any{"name": "v2", "avatar_pack": empty})
+	if create.Code != http.StatusBadRequest || !strings.Contains(create.Body.String(), agentmedia.PackCode) {
+		t.Fatalf("an empty pack on a create: %d %s; want 400 %s", create.Code, create.Body, agentmedia.PackCode)
 	}
 }

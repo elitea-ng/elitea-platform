@@ -27,16 +27,17 @@ describe('agentSaveErrorMessage', () => {
     );
   });
 
-  it('shows the error text of an avatar pack refusal and of any other 4xx (issue 4110)', () => {
+  it('shows the error text of an avatar pack refusal and of any other coded 400 (issue 4110)', () => {
     const refusal = { error: 'the avatar pack needs a still', code: 'avatar_pack_invalid' };
     expect(agentSaveErrorMessage(httpError(400, refusal), 'Failed.')).toBe('the avatar pack needs a still');
     expect(agentSaveErrorMessage(httpError(400, { error: 'other', code: 'bad' }), 'Failed.')).toBe('other');
-    expect(agentSaveErrorMessage(httpError(403, { error: 'not allowed here' }), 'Failed.')).toBe('not allowed here');
   });
 
-  it('keeps the fallback for a 4xx that says nothing readable', () => {
-    expect(agentSaveErrorMessage(httpError(400, {}), 'Failed.')).toBe('Failed.');
-    expect(agentSaveErrorMessage(httpError(404, '404 page not found'), 'Failed.')).toBe('Failed.');
+  it('keeps the fallback for an uncoded 400 and for a 401, 403 or 429', () => {
+    expect(agentSaveErrorMessage(httpError(400, { error: 'invalid character x' }), 'Failed.')).toBe('Failed.');
+    expect(agentSaveErrorMessage(httpError(401, { error: 'token expired', code: 'x' }), 'Failed.')).toBe('Failed.');
+    expect(agentSaveErrorMessage(httpError(403, { error: 'not allowed here' }), 'Failed.')).toBe('Failed.');
+    expect(agentSaveErrorMessage(httpError(429, { error: 'slow down' }), 'Failed.')).toBe('Failed.');
   });
 
   it('keeps the fallback for any other failure', () => {
@@ -46,8 +47,16 @@ describe('agentSaveErrorMessage', () => {
 
   it('names the refused run cap of a 422 (issue 4110)', () => {
     const body = { error: 'max_tool_calls is 400, above 200', code: 'RUN_CAP_ABOVE_TIER', cap: 'max_tool_calls' };
-    expect(runCapRefusal(httpError(422, body))).toEqual({ cap: 'max_tool_calls', message: 'max_tool_calls is 400, above 200' });
-    expect(runCapRefusal(httpError(422, { code: 'RUN_CAP_INVALID', cap: 'max_spend' }))).toEqual({ cap: 'max_spend', message: 'RUN_CAP_INVALID' });
+    expect(runCapRefusal(httpError(422, { ...body, requested: 400 }))).toEqual({
+      cap: 'max_tool_calls',
+      message: 'max_tool_calls is 400, above 200',
+      requested: 400,
+    });
+    expect(runCapRefusal(httpError(422, { code: 'RUN_CAP_INVALID', cap: 'max_spend' }))).toEqual({
+      cap: 'max_spend',
+      message: 'RUN_CAP_INVALID',
+      requested: undefined,
+    });
     expect(runCapRefusal(httpError(422, { error: 'x', code: 'OUTPUT_CONTRACT_INVALID' }))).toBeUndefined();
     expect(runCapRefusal(httpError(400, body))).toBeUndefined();
     expect(runCapRefusal(new Error('x'))).toBeUndefined();

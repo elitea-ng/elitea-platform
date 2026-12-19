@@ -42,19 +42,33 @@ func TestNormalizePack(t *testing.T) {
 	if out, err := NormalizePack(nil); err != nil || out != nil {
 		t.Fatalf("nil pack: %v %v", out, err)
 	}
-	// #4110: a pack with no slot names no avatar; it is not refused.
+	// #4110: a pack with no slot is still refused here (import, carry);
+	// only a version update reads it as "no avatar chosen" (IsEmptyPack).
 	for name, raw := range map[string]map[string]any{
 		"empty slots": {"schema": PackSchema, "slots": map[string]any{}},
 		"no slots":    {"schema": PackSchema},
 	} {
-		if out, err := NormalizePack(raw); err != nil || out != nil {
-			t.Fatalf("%s: %s %v, want no pack and no refusal", name, out, err)
+		if _, err := NormalizePack(raw); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+		if !IsEmptyPack(raw) {
+			t.Fatalf("%s: not an empty pack", name)
+		}
+	}
+	for name, raw := range map[string]any{
+		"nil":          nil,
+		"other schema": map[string]any{"schema": "x", "slots": map[string]any{}},
+		"null slots":   map[string]any{"schema": PackSchema, "slots": nil},
+		"a slot":       map[string]any{"schema": PackSchema, "slots": map[string]any{"idle": map[string]any{"url": mediaURL("png")}}},
+		"extra key":    map[string]any{"schema": PackSchema, "slots": map[string]any{}, "lottie": true},
+	} {
+		if IsEmptyPack(raw) {
+			t.Fatalf("%s: read as an empty pack", name)
 		}
 	}
 
 	bad := map[string]map[string]any{
 		"wrong schema":     {"schema": "x", "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}}},
-		"empty, no schema": {"schema": "x", "slots": map[string]any{}},
 		"no still":         {"schema": PackSchema, "slots": map[string]any{"idle": map[string]any{"url": mediaURL("webp")}}},
 		"video still":      {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("mp4"), "poster_url": mediaURL("png")}}},
 		"unknown slot":     {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}, "dancing": map[string]any{"url": mediaURL("png")}}},

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,38 +126,35 @@ func deref(value *string) string {
 	return *value
 }
 
-// An agent file with no avatar, and one whose pack has no slot, import and
-// then save (issue 4110). The empty pack is stored as no pack: before the
-// fix the import refused it and the save refused it.
+// An agent file with no avatar imports and then saves (issue 4110). A pack
+// with no slot is refused by the import, as the save path's create refuses
+// it, so an import never stores a pack the editor cannot save.
 func TestImportedAgentWithoutAvatarSaves(t *testing.T) {
 	pool := newImportLinkPool(t)
 	store := newMediaStore()
 	router := blueprintRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(store)), agentmediaapi.NewHandler(store, nil))
 	mountVersionSave(router, pool)
 
-	for label, pack := range map[string]any{
-		"no avatar":       nil,
-		"a pack, no slot": map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{}},
-	} {
-		t.Run(label, func(t *testing.T) {
-			entry := teamAgent("plain-"+strconv.Itoa(len(label)), "Plain "+label)
-			if pack != nil {
-				versions, _ := entry["versions"].([]map[string]any)
-				versions[0]["avatar_pack"] = pack
-			}
-			recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1", map[string]any{"applications": []any{entry}})
-			if recorder.Code != http.StatusCreated {
-				t.Fatalf("import: %d %s", recorder.Code, recorder.Body)
-			}
-			var answer blueprintImportAnswer
-			if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil || len(answer.Result.Agents) != 1 {
-				t.Fatalf("import answer %s: %v", recorder.Body, err)
-			}
-			appID := answer.Result.Agents[0].ID
-			if stored := readImportedVersion(t, pool, appID).pack; stored != nil {
-				t.Fatalf("the import stored the pack %s, want none", *stored)
-			}
-			saveImportedVersion(t, router, pool, appID, label)
-		})
+	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1",
+		map[string]any{"applications": []any{teamAgent("plain", "Plain")}})
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("import: %d %s", recorder.Code, recorder.Body)
+	}
+	var answer blueprintImportAnswer
+	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil || len(answer.Result.Agents) != 1 {
+		t.Fatalf("import answer %s: %v", recorder.Body, err)
+	}
+	appID := answer.Result.Agents[0].ID
+	if stored := readImportedVersion(t, pool, appID).pack; stored != nil {
+		t.Fatalf("the import stored the pack %s, want none", *stored)
+	}
+	saveImportedVersion(t, router, pool, appID, "no avatar")
+
+	entry := teamAgent("empty-pack", "Empty pack")
+	versions, _ := entry["versions"].([]map[string]any)
+	versions[0]["avatar_pack"] = map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{}}
+	refused := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1", map[string]any{"applications": []any{entry}})
+	if refused.Code != http.StatusUnprocessableEntity || !strings.Contains(refused.Body.String(), agentmedia.PackCode) {
+		t.Fatalf("an empty pack on import: %d %s; want 422 %s", refused.Code, refused.Body, agentmedia.PackCode)
 	}
 }
