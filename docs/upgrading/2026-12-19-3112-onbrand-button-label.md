@@ -24,12 +24,18 @@ These buttons show `role.onPrimary`: the `brand.onBrand` colour, or white. If
 a deployment states `role.onPrimary` with a different colour from
 `text.button.primary`, the buttons above now follow `role.onPrimary`. A pack
 that states only `brand.hue` and `brand.onBrand` sees the fix and loses
-nothing. This applies to a brand pack file (`BRAND_PACK_PATH`) and to
-`scheme_tokens`.
+nothing. If a deployment states `brand.onBrand` and tunes the fill of a
+button above (`background.button.primary.*`, `background.button.neutral.*` or
+`background.button.positive.*`) to a colour other than the brand colour, the
+label on that fill now follows `brand.onBrand`. This applies to a brand pack
+file (`BRAND_PACK_PATH`) and to `scheme_tokens`.
 
 **What to do.**
 
 - If you tune `text.button.primary` or `icon.fill.button`, also state
   `role.onPrimary` with the same colour in the same scheme.
+- If you tune the fill of a button above to a colour other than the brand
+  colour and state `brand.onBrand`, state `role.onPrimary` with a colour that
+  reads on that fill. All the buttons above then use it.
 - Keep the tuned id. The disabled labels, the alarm buttons, the sign-in page
   and the mobile app still read it.
