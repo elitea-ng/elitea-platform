@@ -76,6 +76,11 @@ const TOOL_OUTPUT_CHUNK_EVENT: &str = "agent_tool_output_chunk";
 const TOOL_PAUSED_EVENT: &str = "agent_tool_paused";
 const PAUSE_AWAITING_APPROVAL: &str = "awaiting_approval";
 const PAUSE_AWAITING_INPUT: &str = "awaiting_input";
+/// A call whose run waits for an external condition (ADR-0045 Amendment 1):
+/// not an approval and not a question. The client's pause vocabulary is closed
+/// (`libs/ts/client-core`: `awaiting_approval`, `awaiting_input`,
+/// `interrupted`), and an unknown value reads as an error.
+const PAUSE_AWAITING_CONDITION: &str = "interrupted";
 const MAX_TOOL_OUTPUT_CHUNK_BUDGET_BYTES: usize = MAX_CURRENT_NODE_EVENT_JSON_BYTES / 2;
 const MAX_TOOL_OUTPUT_CHUNKS: usize = 64;
 /// One ADK event may complete several tool calls at once, so the chunk budget
@@ -1624,6 +1629,11 @@ impl AgentEventProjector {
                 self.project_clarifying_question(event)?
             } else if event
                 .provider_metadata
+                .contains_key(super::external_wait::EXTERNAL_WAIT_METADATA_KEY)
+            {
+                self.project_external_condition(event)?
+            } else if event
+                .provider_metadata
                 .contains_key(DELEGATED_AUTHORIZATION_METADATA_KEY)
             {
                 self.project_delegated_authorization_confirmation(event)?
@@ -2564,6 +2574,101 @@ impl AgentEventProjector {
             event.timestamp,
         )?;
         batch.push(self.tool_interrupt_event(message, metadata, event.timestamp)?)?;
+        self.state = ProjectionState::Paused;
+        Ok(batch)
+    }
+
+    /// The pause of a run that waits for an external condition (ADR-0045
+    /// Amendment 1, A1.1): ONE card whose only action is `continue`, which
+    /// Main decides when the condition is met or the wait times out. The
+    /// event is the confirmation `ExternalWaitPauseAgent` wrote after the
+    /// turn's other calls finished.
+    fn project_external_condition(
+        &mut self,
+        event: &Event,
+    ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        use super::external_wait::{
+            EXTERNAL_CONDITION_ACTION, EXTERNAL_CONDITION_EVENT_TEXT,
+            EXTERNAL_CONDITION_GUARDRAIL_TYPE, EXTERNAL_CONDITION_MESSAGE,
+            EXTERNAL_CONDITION_NODE_NAME, EXTERNAL_WAIT_METADATA_KEY, ExternalWaitPause,
+        };
+        validate_confirmation_event(event, &self.context.root_agent_name)?;
+        if !matches!(self.state, ProjectionState::Complete(_)) {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let request = event
+            .actions
+            .tool_confirmation
+            .as_ref()
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let call_id = request
+            .function_call_id
+            .as_deref()
+            .filter(|value| valid_tool_identity(value))
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        if request.tool_name != elitea_agent_runtime::toolkits::WAIT_FOR_CI {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        validate_tool_event_value(&request.args)?;
+        let active = self
+            .active_tools
+            .get(call_id)
+            .filter(|active| active.name == request.tool_name && active.arguments == request.args)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?
+            .clone();
+        let wait = event
+            .provider_metadata
+            .get(EXTERNAL_WAIT_METADATA_KEY)
+            .and_then(|raw| ExternalWaitPause::decode(raw))
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let (interrupt_id, _) = sensitive_call_identity(
+            &event.invocation_id,
+            call_id,
+            &request.tool_name,
+            &request.args,
+        )
+        .map_err(|_| AgentEventProjectionError::invalid_state())?;
+        let pending = json!({
+            "interrupt_id": interrupt_id,
+            "tool_call_id": call_id,
+            "guardrail_type": EXTERNAL_CONDITION_GUARDRAIL_TYPE,
+            "node_name": EXTERNAL_CONDITION_NODE_NAME,
+            "tool_name": request.tool_name,
+            "toolkit_name": wait.toolkit_name,
+            "toolkit_id": wait.toolkit_id,
+            "available_actions": [EXTERNAL_CONDITION_ACTION],
+            "wait_id": wait.wait_id,
+            "resume_strategy": "root",
+            "message": EXTERNAL_CONDITION_MESSAGE,
+        });
+        let metadata = json!({
+            "thread_id": self.context.thread_id,
+            "chat_project_id": self.context.chat_project_id,
+            "message": EXTERNAL_CONDITION_MESSAGE,
+            "hitl_interrupt": pending,
+            "hitl_interrupts": [pending],
+            "node_name": EXTERNAL_CONDITION_NODE_NAME,
+            "available_actions": [EXTERNAL_CONDITION_ACTION],
+            "routes": {},
+            "edit_state_key": Value::Null,
+        });
+        let mut batch = ProjectedAgentEventBatch::new();
+        self.push_tool_paused(
+            &mut batch,
+            call_id,
+            &active,
+            PAUSE_AWAITING_CONDITION,
+            &interrupt_id,
+            EXTERNAL_CONDITION_GUARDRAIL_TYPE,
+            event.timestamp,
+        )?;
+        batch.push(self.event(
+            "agent_hitl_interrupt",
+            &Value::String(EXTERNAL_CONDITION_EVENT_TEXT.to_owned()),
+            None,
+            &metadata,
+            event.timestamp,
+        )?)?;
         self.state = ProjectionState::Paused;
         Ok(batch)
     }

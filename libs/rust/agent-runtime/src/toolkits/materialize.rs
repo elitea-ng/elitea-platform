@@ -995,6 +995,7 @@ fn memory_toolset_for(
 const REASON_NOT_PORTED: &str = "this tool is not available on this worker yet, so it was left out";
 const REASON_NEEDS_FILE_STORE: &str =
     "this tool needs the platform file store, which this run does not lend, so it was left out";
+const REASON_NEEDS_WAIT_AUTHORITY: &str = "this tool needs the platform to admit a wait for the run, which this run does not offer (a cloud chat run does), so it was left out";
 const REASON_INDEX_RUN: &str =
     "starting an index run is not a chat tool on this worker; use the toolkit's index action";
 const REASON_INDEX_TOOLS: &str = "the index tools are not available for this toolkit on this path";
@@ -1102,6 +1103,17 @@ fn family_tool_catalog(tool_type: &str) -> Option<Vec<(&'static str, bool)>> {
         "browser" => browser::browser_tool_catalog(),
         _ => return None,
     })
+}
+
+/// The tools of `tool_type` that are catalogued but built only for a run that
+/// lends the wait authority (ADR-0045 Amendment 1): not the file store, so
+/// they are not in the catalogue's flag. A path without it reports them.
+#[must_use]
+pub fn wait_bound_tools(tool_type: &str) -> &'static [&'static str] {
+    match tool_type {
+        "github" => &[super::families::github::external_wait::WAIT_FOR_CI],
+        _ => &[],
+    }
 }
 
 /// Whether `tool_name` of `tool_type` acts through the run's file store (the
@@ -1247,6 +1259,21 @@ fn report_unserved_selected_tools(
             omitted.push((name, LeftOutReason::ToolNotServed, REASON_NEEDS_FILE_STORE));
         } else {
             omitted.push((name, LeftOutReason::ToolNotServed, REASON_NOT_PORTED));
+        }
+    }
+    // Catalogued, but built only for a run that lends the wait authority.
+    if artifacts
+        .and_then(ArtifactToolAuthority::external_waits)
+        .is_none()
+    {
+        for name in &selected {
+            if wait_bound_tools(reference.tool_type()).contains(&name.as_ref()) {
+                omitted.push((
+                    name.to_string(),
+                    LeftOutReason::ToolNotServed,
+                    REASON_NEEDS_WAIT_AUTHORITY,
+                ));
+            }
         }
     }
     // Served but blocked by policy: its own cause, not "not ported".
@@ -1467,7 +1494,7 @@ async fn materialize(
         return Ok((toolset, DelegatedAuthorizationCatalog::default()));
     }
     if reference.tool_type() == "github" {
-        let toolset = materialize_github(name, settings, policy, artifacts)?;
+        let toolset = materialize_github(name, reference.tool_id(), settings, policy, artifacts)?;
         return Ok((toolset, DelegatedAuthorizationCatalog::default()));
     }
     if reference.tool_type() == "imagegen" {
@@ -2174,17 +2201,29 @@ fn materialize_artifact(
 /// that lends none still serves every other tool.
 fn materialize_github(
     name: &str,
+    toolkit_id: Option<u64>,
     settings: &serde_json::Map<String, serde_json::Value>,
     policy: &Arc<ToolAdmissionPolicy>,
     artifacts: Option<&ArtifactToolAuthority>,
 ) -> Result<Arc<dyn Toolset>, ToolsetMaterializationError> {
     let office = artifacts.and_then(|authority| authority.office().cloned());
+    // `wait_for_ci` (ADR-0045 Amendment 1) is offered only to a run that lends
+    // the wait authority (the cloud chat root): the desktop's direct toolkit
+    // runtime, pipeline nodes and nested agents lend none.
+    let waits = artifacts
+        .and_then(ArtifactToolAuthority::external_waits)
+        .zip(toolkit_id)
+        .map(|(authority, toolkit_id)| github::tools::WaitBinding {
+            toolkit_id,
+            authority: authority.clone(),
+        });
     let toolset = github::tools::build_github_toolset(
         name,
         github::config::GitHubToolkitConfig::parse(settings)
             .map_err(|error| github_config_materialization_error(error.fault()))?,
         policy,
         office,
+        waits.as_ref(),
     )
     .map_err(|error| github_toolset_materialization_error(error.code()))?;
     Ok(Arc::new(toolset))
@@ -2935,6 +2974,10 @@ mod materialize_matrix_tests {
                 failures.push(format!("{tool_type}: neither built nor reported {lost:?}"));
             }
             for (name, needs_file_store) in &catalog {
+                if super::wait_bound_tools(tool_type).contains(name) {
+                    // Reported on a path that lends no wait authority.
+                    continue;
+                }
                 if reported.contains(name) != *needs_file_store {
                     failures.push(format!(
                         "{tool_type}.{name}: needs_file_store={needs_file_store} but reported={}",
@@ -2952,7 +2995,11 @@ mod materialize_matrix_tests {
     /// file store but leaves it out even with one lent is caught here.
     #[tokio::test]
     async fn with_the_file_store_lent_every_catalogued_tool_is_built() {
-        let authority = dispatch_authority();
+        let authority = dispatch_authority().with_external_waits(
+            crate::toolkits::families::github::external_wait::ExternalWaitAuthority::new(Arc::new(
+                crate::toolkits::github_wait_tests::NoWaitHost,
+            )),
+        );
         let mut failures = Vec::new();
         for (tool_type, settings) in family_settings() {
             let catalog = family_tool_catalog(tool_type).expect(tool_type);

@@ -685,12 +685,18 @@ where
             Some(RuntimeFailureKind::UnsupportedCapability)
         }
         NativeStreamOutcome::Paused => {
-            let pause = match pauses.finish() {
+            let mut pause = match pauses.finish() {
                 Ok(pause) => pause,
                 Err(error) => {
                     return Box::pin(run.close_no_ack(error.code(), false)).await;
                 }
             };
+            // A run that waits for an external condition hands its counters
+            // to the `condition_resume` that continues it (ADR-0045
+            // Amendment 1, A1.2).
+            if let Err(error) = with_run_caps_used(&mut pause.event, &run_caps) {
+                return Box::pin(run.close_no_ack(error.code(), false)).await;
+            }
             let occurred_at_unix_millis = clock.now_unix_millis();
             if occurred_at_unix_millis <= 0 {
                 return Box::pin(run.close_no_ack("agent_lifecycle.invalid_clock", false)).await;
@@ -1614,6 +1620,39 @@ impl AgentPauseAccumulator {
     }
 }
 
+/// The counters of the run a wait parked, on the pause's own metadata, so
+/// Main stores them with the wait and the `condition_resume` continues them.
+/// Only a pause that carries an `external_condition` card has the key: every
+/// other pause stays byte-identical.
+fn with_run_caps_used(
+    event: &mut NodeEventV1,
+    run_caps: &RunCapsMeter,
+) -> Result<(), AgentPauseAggregationError> {
+    let mut metadata = pause_metadata(event)?;
+    let carries_wait = metadata
+        .get("hitl_interrupts")
+        .and_then(Value::as_array)
+        .is_some_and(|interrupts| {
+            interrupts.iter().any(|interrupt| {
+                interrupt.get("guardrail_type").and_then(Value::as_str)
+                    == Some("external_condition")
+            })
+        });
+    if !carries_wait {
+        return Ok(());
+    }
+    let used = run_caps.snapshot();
+    metadata.insert(
+        "run_caps_used".to_owned(),
+        serde_json::json!({
+            "tool_calls": used.tool_calls,
+            "model_turns": used.model_turns,
+            "records_read": used.records_read,
+        }),
+    );
+    bind_pause_metadata(event, metadata)
+}
+
 fn pause_metadata(event: &NodeEventV1) -> Result<Map<String, Value>, AgentPauseAggregationError> {
     serde_json::from_slice::<Value>(&event.response_metadata)
         .ok()
@@ -2287,6 +2326,42 @@ mod taxonomy_tests {
                 Some(RuntimeFailureKind::CapReached(RunCap::MaxToolCalls))
             );
         }
+    }
+
+    /// ADR-0045 Amendment 1, A1.2: a pause that carries an `external_condition`
+    /// card hands the run's counters to its `condition_resume`; every other
+    /// pause stays byte-identical.
+    #[test]
+    fn only_an_external_condition_pause_carries_the_run_counters() {
+        use crate::protocol::elitea::runtime::v1::NodeEventV1;
+        use elitea_agent_runtime::run_caps::{RunCapLimits, RunCapsMeter};
+
+        let meter = RunCapsMeter::new(RunCapLimits::unlimited());
+        meter.charge_tool_call().unwrap();
+        meter.charge_tool_call().unwrap();
+        meter.charge_model_turn().unwrap();
+        meter.charge_records(5).unwrap();
+        let pause = |guardrail: &str| NodeEventV1 {
+            r#type: "agent_hitl_interrupt".to_owned(),
+            response_metadata: serde_json::to_vec(&serde_json::json!({
+                "thread_id": "t",
+                "hitl_interrupt": {"guardrail_type": guardrail},
+                "hitl_interrupts": [{"guardrail_type": guardrail}],
+            }))
+            .unwrap(),
+            ..NodeEventV1::default()
+        };
+        let mut wait = pause("external_condition");
+        super::with_run_caps_used(&mut wait, &meter).expect("annotated");
+        let metadata: serde_json::Value = serde_json::from_slice(&wait.response_metadata).unwrap();
+        assert_eq!(
+            metadata["run_caps_used"],
+            serde_json::json!({"tool_calls": 2, "model_turns": 1, "records_read": 5})
+        );
+        let mut other = pause("sensitive_tool");
+        let before = other.response_metadata.clone();
+        super::with_run_caps_used(&mut other, &meter).expect("untouched");
+        assert_eq!(other.response_metadata, before);
     }
 
     /// #3598: a Toolkit node whose toolkit has no usable credential ends the

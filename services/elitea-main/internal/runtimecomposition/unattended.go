@@ -87,6 +87,7 @@ func (c chainSettleViews) SettleView(ctx context.Context, executionID string) (u
 		Chain: view.Chain, Latest: view.Latest, OutputLimitReached: view.OutputLimitReached,
 		OutputLimitSequence: view.OutputLimitSequence, StepLimitReached: view.StepLimitReached,
 		Paused: view.Paused, IsError: view.IsError, ParticipantID: view.ParticipantID,
+		ConditionWait: view.ConditionWait,
 	}, true, nil
 }
 

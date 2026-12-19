@@ -85,7 +85,12 @@ func briefStateAtStart(state string) string {
 }
 
 // continueRunChainSQL is the chain check: the spend, the three limits, the
-// increment and the link, in one statement.
+// increment and the link, in one statement. $9 is the link's count: false
+// only for a person's condition resume (ADR-0045 Amendment 1, A1.11), which
+// takes the next position but neither raises continuations nor meets the
+// max_continuations check; spend and the deadline apply to every link. A
+// link's position is the chain's next free index, which equals the count
+// while every link counts.
 const continueRunChainSQL = `
 WITH chain AS MATERIALIZED (
     SELECT root_execution_id, project_id
@@ -106,21 +111,24 @@ WITH chain AS MATERIALIZED (
       ON m.provider = l.provider AND m.model_name = l.model
 ), bumped AS (
     UPDATE elitea_runtime.run_chains AS r
-    SET continuations = r.continuations + 1,
+    SET continuations = r.continuations + CASE WHEN $9::boolean THEN 1 ELSE 0 END,
         spend_usd = spent.usd,
         last_execution_id = $5,
         updated_at = clock_timestamp()
     FROM chain, spent
     WHERE r.root_execution_id = chain.root_execution_id
       AND r.end_state IS NULL
-      AND r.continuations < r.max_continuations
+      AND (NOT $9::boolean OR r.continuations < r.max_continuations)
       AND (r.max_spend_usd = 0 OR spent.usd < r.max_spend_usd)
       AND clock_timestamp() < r.deadline
     RETURNING r.root_execution_id, r.continuations
 ), linked AS (
     INSERT INTO elitea_runtime.run_chain_links (
-        execution_id, root_execution_id, continuation_index, kind, response_message_id)
-    SELECT $5, bumped.root_execution_id, bumped.continuations, $6, NULLIF($7, '')
+        execution_id, root_execution_id, continuation_index, kind, response_message_id, counted)
+    SELECT $5, bumped.root_execution_id,
+           (SELECT COALESCE(max(link.continuation_index), 0) + 1 FROM elitea_runtime.run_chain_links AS link
+            WHERE link.root_execution_id = bumped.root_execution_id),
+           $6, NULLIF($7, ''), $9::boolean
     FROM bumped
     RETURNING continuation_index
 )
@@ -131,9 +139,12 @@ SELECT continuation_index FROM linked`
 // chain this caller does not own.
 func continueRunChain(ctx context.Context, tx pgx.Tx, request unattended.ChainContinue) (unattended.Chain, error) {
 	var index int
+	if request.Uncounted && request.Kind != unattended.LinkConditionResume {
+		return unattended.Chain{}, unattended.Refused("unattended", "", unattended.RefusedInvalid)
+	}
 	err := tx.QueryRow(ctx, continueRunChainSQL, request.RootExecutionID, request.OwnerUserID,
 		request.GrantID, request.ProjectID, request.ExecutionID, request.Kind, request.ResponseMessageID,
-		request.ConversationUUID).Scan(&index)
+		request.ConversationUUID, !request.Uncounted).Scan(&index)
 	if err == nil {
 		chain, found, err := readRunChainLink(ctx, tx, request.ExecutionID)
 		if err != nil {

@@ -184,6 +184,36 @@ Long text is shortened: a review or comment body to 16,384 characters, a check s
 
 With a GitHub App, these tools need only **Checks**, **Commit statuses** and **Pull requests** read access.
 
+## Waiting for CI
+
+**Wait for CI** (`wait_for_ci`) lets an agent wait until a pull request's or a commit's CI finishes, and then go on by itself in the same conversation. CI often takes hours. While the run waits it holds no worker and makes no model call: the run ends paused, and the main service checks GitHub on its own, with outbound calls only. Elitea does not need to be reachable from the internet, and no webhook is needed.
+
+Arguments:
+
+- **pr_number** or **ref**: one of the two. A ref is a branch, a tag or a commit SHA. The main service resolves it to one commit when the wait starts and watches that commit.
+- **repository** (optional): `owner/name`. By default, the toolkit's saved repository.
+- **check_names** (optional): at most 20 exact check names to wait for. By default, every check run (the latest per name) and every commit status of the commit.
+- **required_only** (optional): wait only for the checks that the base branch's **rulesets** require. Classic branch protection is not read (it needs the App's Administration permission). When no ruleset requires a check, the wait is refused with `no_required_checks`; name the checks in **check_names** instead.
+- **timeout_minutes** (optional): how long to wait. The administrator sets the default (3 hours) and the maximum (6 hours); a longer timeout is lowered to the maximum, and the result says so.
+
+When CI has already finished, the tool answers at once. When the wait cannot start, the tool answers with a reason (for example `too_many_waits`, `credential_unsupported` or `external_waits_disabled`) and the run goes on. Otherwise the run pauses, and it continues when:
+
+- every watched check run has completed and no commit status is pending (`status: completed`);
+- the wait times out (`timed_out`, with the last state seen);
+- the pull request gets a new commit (`superseded`, with `new_sha`; the agent decides whether to wait again);
+- no watched check appears for 10 minutes (`no_checks`);
+- GitHub refuses the credential three times in a row, or the host is not allowed (`unavailable`, with a `reason`).
+
+The agent then reads the result as the tool's answer: the status, an `outcome` (`success` only when every watched check succeeded or was skipped), counts by conclusion, the first failure, and up to 50 checks with failures first. It holds names, states and links to GitHub only, never a check's output text.
+
+**How the main service polls.** It checks 1, 2 and 5 minutes after the wait starts, then every 5 minutes, each time with a little random jitter. All waits on the same commit with the same toolkit share one check. Each check sends GitHub's last ETag, so an unchanged answer does not count against the rate limit. The poller uses at most 10% of the credential's hourly rate limit and pauses while less than 20% of it remains; a rate limit only delays a wait, never fails it. Network errors back off to at most 15 minutes.
+
+**Credentials.** The poller uses the toolkit's own credential, never a person's. With a GitHub App, each check mints a token narrowed to the one repository and to read access on **Checks**, **Commit statuses**, **Pull requests** and **Metadata**, and revokes it afterwards; the App needs those read permissions. An access token is used as it is. A toolkit with no credential, or a user name and password, cannot wait (`credential_unsupported`).
+
+**Where it works.** The tool is offered to an agent in a cloud chat run. It is not offered in a pipeline node or in a desktop local turn, which the main service cannot continue. The GitHub host must be on the operator's Code workspace egress allowlist (`unavailable`, reason `egress_refused` otherwise). A run under the governed credential profile can wait only on its toolkit's saved repository; until per-poll credential-use decisions are available for governed runs, such a wait is refused with `credential_use_refused`.
+
+**Stopping a wait.** Stop on the conversation, regenerate or a new message ends the wait, and nothing continues. An emergency stop or a suspension that covers the run ends it for good. See [Factory agents](/how-tos/agents-pipelines/factory-agents) for the Lead's CI loop.
+
 ## Common issues
 
 <Note>

@@ -340,6 +340,7 @@ type lockedInterrupt struct {
 	interruptID string
 	card        []byte
 	executionID string
+	kind        string
 }
 
 // Decide records one decision exactly once (contract §6 POST): one
@@ -394,12 +395,12 @@ func (r *ExecutionInterruptRepository) Decide(ctx context.Context, input domain.
 		}
 		var row lockedInterrupt
 		err = tx.QueryRow(ctx, `
-SELECT state, revision, request_id, decision_json, available_actions, interrupt_id, card_json, execution_id
+SELECT state, revision, request_id, decision_json, available_actions, interrupt_id, card_json, execution_id, kind
 FROM elitea_runtime.execution_interrupts
 WHERE root_response_id = $1::uuid AND interrupt_key = $2 AND project_id = $3
 FOR UPDATE`, selector.ResponseMessageID, input.InterruptKey, selector.ProjectID).
 			Scan(&row.state, &row.revision, &row.requestID, &row.decision, &row.actions, &row.interruptID,
-				&row.card, &row.executionID)
+				&row.card, &row.executionID, &row.kind)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrNotFound
 		}
@@ -420,6 +421,11 @@ FOR UPDATE`, selector.ResponseMessageID, input.InterruptKey, selector.ProjectID)
 		}
 		var parkedExecution *string
 		var parkedGeneration *int64
+		if row.kind == string(domain.KindExternalCondition) {
+			// Main decides a condition card (ADR-0045 Amendment 1, A1.1); a
+			// person reaches it only through Continue now.
+			return domain.ErrActionNotAllowed
+		}
 		if !slices.Contains(row.actions, string(decision.Action)) {
 			return domain.ErrInvalidDecision
 		}
@@ -796,6 +802,11 @@ WHERE root_response_id = $1::uuid AND state = 'QUEUED'`, rootResponseID, wakeClo
 	// approval and wake-failure paths drop it. The caller holds the response
 	// row lock, so this keeps the ledger lock order.
 	if err := dropResponsePark(ctx, tx, projectID, rootResponseID); err != nil {
+		return nil, resolvedNotice{}, err
+	}
+	// A wait for an external condition ends with its card (ADR-0045
+	// Amendment 1, A1.6): stop, regenerate and a new turn close both here.
+	if err := closeWaitsWithCards(ctx, tx, rootResponseID, pendingTo); err != nil {
 		return nil, resolvedNotice{}, err
 	}
 	notice, err := emitInterruptResolved(ctx, tx, projectID, rootResponseID, closed)
