@@ -1370,15 +1370,15 @@ impl AnthropicStreamState {
             if self.tool_calls.iter().any(
                 |part| matches!(part, Part::FunctionCall { id: Some(existing), .. } if existing == &id),
             ) {
-                return Err(invalid_anthropic_stream());
+                return Err(invalid_anthropic_tool_call());
             }
             let args = if arguments.trim().is_empty() {
                 serde_json::Value::Object(serde_json::Map::new())
             } else {
-                serde_json::from_str(&arguments).map_err(|_| invalid_anthropic_stream())?
+                serde_json::from_str(&arguments).map_err(|_| invalid_anthropic_tool_call())?
             };
             if !args.is_object() {
-                return Err(invalid_anthropic_stream());
+                return Err(invalid_anthropic_tool_call());
             }
             self.tool_calls.push(Part::FunctionCall {
                 name,
@@ -1730,6 +1730,17 @@ fn invalid_anthropic_stream() -> AdkError {
     )
 }
 
+/// The model's own tool use is malformed (input that is not a JSON object, a
+/// repeated id): the model's content failed, not the provider's format
+/// (#4114).
+fn invalid_anthropic_tool_call() -> AdkError {
+    anthropic_error(
+        ErrorCategory::Unavailable,
+        "invalid_tool_call",
+        "the native Anthropic tool use is malformed",
+    )
+}
+
 fn incomplete_anthropic_stream() -> AdkError {
     anthropic_error(
         ErrorCategory::Unavailable,
@@ -1778,6 +1789,7 @@ fn anthropic_error(
         "invalid_request" => "anthropic_gateway.invalid_request",
         "sampling_unsupported" => "anthropic_gateway.sampling_unsupported",
         "invalid_stream" => "anthropic_gateway.invalid_stream",
+        "invalid_tool_call" => "anthropic_gateway.invalid_tool_call",
         "incomplete_stream" => "anthropic_gateway.incomplete_stream",
         "unsupported_output" => "anthropic_gateway.unsupported_output",
         "citations_unmapped" => "anthropic_gateway.citations_unmapped",

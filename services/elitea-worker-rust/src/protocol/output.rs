@@ -728,7 +728,7 @@ pub fn build_agent_terminal_output_frame(
             }
             // #4114: the unreadable answer names the model it came from.
             if kind == RuntimeFailureKind::ModelResponseUnreadable
-                && let Some(model) = super::model_detail::noted(&verified.command().execution_id)
+                && let Some(model) = super::model_detail::take(&verified.command().execution_id)
             {
                 error.safe_message = super::model_detail::with_model(&error.safe_message, &model);
             }
@@ -1071,7 +1071,9 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
             | "model_gateway.done_before_completion"
             | "model_gateway.event_after_completion"
             | "model_gateway.too_many_events"
+            | "model_gateway.invalid_tool_call"
             | "anthropic_gateway.incomplete_stream"
+            | "anthropic_gateway.invalid_tool_call"
             // Issue 3050: the model asked for a tool the agent does not have
             // and the one repair did not correct it. Its answer was invalid
             // for this request, not an internal fault of the platform.
@@ -3088,10 +3090,13 @@ mod model_response_unreadable_tests {
                 "{code}"
             );
         }
+        // A model's own malformed tool call is not the provider's format.
         for code in [
             "model_gateway.incomplete_stream",
             "anthropic_gateway.incomplete_stream",
             "model_gateway.done_before_completion",
+            "model_gateway.invalid_tool_call",
+            "anthropic_gateway.invalid_tool_call",
         ] {
             assert_eq!(
                 model_failure(Some(code)),

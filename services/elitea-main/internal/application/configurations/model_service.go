@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 )
 
 var ErrInvalidCurrentModelCatalogRequest = errors.New("invalid current model catalog request")
@@ -84,9 +85,16 @@ func (s *CurrentModelCatalogService) Get(
 	}
 
 	// Issue #4114: a model's protocol follows the provider its row links.
+	// A failed credential read must not empty the picker or refuse every run
+	// start: the models keep their row flag (the earlier rule) for this read,
+	// and the failure is logged.
 	if reader, ok := s.candidates.(CurrentModelCredentialTypeReader); ok && query.Section == CurrentModelSectionLLM {
 		if err := resolveCatalogueCredentials(ctx, reader, query, projectItems, publicSharedItems); err != nil {
-			return CurrentModelCatalogResponse{}, currentModelCatalogDependencyError(ctx, "read model provider credentials", err)
+			if contextErr := ctx.Err(); contextErr != nil {
+				return CurrentModelCatalogResponse{}, contextErr
+			}
+			slog.WarnContext(ctx, "model provider credentials could not be read; models keep their stored protocol flag",
+				"project_id", query.ProjectID, "err", err)
 		}
 	}
 

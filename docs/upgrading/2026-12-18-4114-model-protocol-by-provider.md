@@ -27,8 +27,8 @@ can find keeps the earlier rule as well.
 
 The catalogue read now also reads the title and type of the project's
 `ai_credentials` rows (and the public project's), never a secret. If that read
-fails, the catalogue answers an error rather than guessing the protocol from
-the name.
+fails, the catalogue is still served: the models keep their row flag (the
+earlier rule) for that read, and elitea-main logs a warning.
 
 **The failure message.** A model answer that does not parse (a malformed
 Anthropic stream, a malformed OpenAI SSE stream, a response of the wrong type)
@@ -42,7 +42,11 @@ name: one line, at most 200 characters). A nested agent that fails this way
 returns the same explanation with the model's name to its parent
 (`failure.model` and `failure.message` of the tool result), instead of the generic
 "incomplete or invalid response". An incomplete stream keeps the generic
-sentence.
+sentence, and so does a model's own malformed tool call (arguments that are
+not a JSON object, a repeated call id): the worker now raises that as
+`model_gateway.invalid_tool_call` or `anthropic_gateway.invalid_tool_call`
+instead of a stream-format code, because the model's output failed, not the
+provider's format.
 
 **A different model id in the answer is accepted.** On the native Anthropic
 path the worker used to refuse a stream whose `message_start.model` differed

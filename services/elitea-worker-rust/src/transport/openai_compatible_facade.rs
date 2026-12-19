@@ -2175,7 +2175,7 @@ fn tool_call_error(error: &ToolCallError) -> AdkError {
             model_output_too_large()
         }
         ToolCallError::LegacyFunctionCall => legacy_function_call(),
-        _ => invalid_sse(),
+        _ => invalid_tool_call(),
     }
 }
 
@@ -2326,8 +2326,8 @@ impl OpenAiStreamState {
         );
         let mut calls = Vec::new();
         let mut rejected = None;
-        for call in assembler.finish().map_err(|_| invalid_sse())? {
-            let call = call.map_err(|_| invalid_sse())?;
+        for call in assembler.finish().map_err(|_| invalid_tool_call())? {
+            let call = call.map_err(|_| invalid_tool_call())?;
             if !self.allowed_tools.contains(&call.name) {
                 super::model_facade::signal_undeclared_call(&call.name);
                 if !self.emitted {
@@ -2351,9 +2351,9 @@ impl OpenAiStreamState {
                 continue;
             }
             let args: serde_json::Value =
-                serde_json::from_str(&call.arguments).map_err(|_| invalid_sse())?;
+                serde_json::from_str(&call.arguments).map_err(|_| invalid_tool_call())?;
             if !args.is_object() {
-                return Err(invalid_sse());
+                return Err(invalid_tool_call());
             }
             calls.push(Part::FunctionCall {
                 name: call.name,
@@ -3005,7 +3005,7 @@ impl ResponsesStreamState {
         let mut rejected = None;
         for (_, buf) in map {
             if !seen_ids.insert(buf.call_id.clone()) {
-                return Err(invalid_sse());
+                return Err(invalid_tool_call());
             }
             if !self.allowed_tools.contains(&buf.name) {
                 super::model_facade::signal_undeclared_call(&buf.name);
@@ -3035,9 +3035,9 @@ impl ResponsesStreamState {
                 buf.arguments.as_str()
             };
             let mut args: serde_json::Value =
-                serde_json::from_str(raw_args).map_err(|_| invalid_sse())?;
+                serde_json::from_str(raw_args).map_err(|_| invalid_tool_call())?;
             if !args.is_object() {
-                return Err(invalid_sse());
+                return Err(invalid_tool_call());
             }
             // #3927: a server that returns every parameter as text (vLLM's
             // XML tool parsers on the Responses API) sent `ask_user`'s
@@ -3151,6 +3151,18 @@ fn responses_response_stream(
         }
         yield terminal;
     })
+}
+
+/// The model's own tool call is malformed (arguments that are not a JSON
+/// object, a repeated call id): the stream was read, the model's content is
+/// what failed. Not the provider's format (#4114), so it stays the generic
+/// invalid response.
+fn invalid_tool_call() -> AdkError {
+    model_error(
+        ErrorCategory::Unavailable,
+        "model_gateway.invalid_tool_call",
+        "the model returned a malformed tool call",
+    )
 }
 
 fn invalid_sse() -> AdkError {

@@ -5658,7 +5658,10 @@ impl ApplicationAgentTool {
                         &error,
                         last_text.take(),
                         pipeline_node,
-                        Some(&self.application.model_name),
+                        // The model the failing facade noted for this run:
+                        // the call that failed, even a grandchild's (#4114).
+                        noted_unreadable_model(&error, &self.application.agent.elitea_context)
+                            .as_deref(),
                     ) {
                         tracing::error!(
                             event = "nested_application_failed",
@@ -5840,11 +5843,21 @@ impl ApplicationAgentTool {
 
 /// A known child model failure is data for the parent, not a root failure.
 /// Other errors keep their existing terminal/control handling.
+/// The model a nested unreadable-answer failure came from, taken from the
+/// run's slot (`model_detail`), which the failing facade filled. `None` for
+/// any other failure, which leaves the slot alone.
+fn noted_unreadable_model(error: &AdkError, context: &ClaimScopedEliteaContext) -> Option<String> {
+    (crate::protocol::output::model_failure(Some(error.code))
+        == crate::protocol::output::RuntimeFailureKind::ModelResponseUnreadable)
+        .then(|| crate::protocol::model_detail::take(context.execution_id()))
+        .flatten()
+}
+
 pub(super) fn child_failure_report(
     error: &AdkError,
     partial: Option<String>,
     pipeline_node: bool,
-    child_model: Option<&str>,
+    noted_model: Option<&str>,
 ) -> Option<Value> {
     use crate::protocol::output::{RuntimeFailureKind, model_failure, runtime_error_policy};
     if pipeline_node {
@@ -5858,11 +5871,11 @@ pub(super) fn child_failure_report(
     let continuation = kind == RuntimeFailureKind::OutputContinuationExhausted;
     // #4114: an answer its provider sent in a format the platform could not
     // read names the model, so the parent can tell the person which one.
-    // The failing facade's own name first; else the child's configured model.
+    // The failing facade's own name first; else the model the run noted.
     let model = (kind == RuntimeFailureKind::ModelResponseUnreadable)
         .then(|| {
             crate::protocol::model_detail::model_in(error)
-                .or_else(|| child_model.and_then(crate::protocol::model_detail::bounded))
+                .or_else(|| noted_model.and_then(crate::protocol::model_detail::bounded))
         })
         .flatten();
     let message = if continuation {
@@ -7624,7 +7637,7 @@ mod tests {
         assert!(!report.to_string().contains("SECRET_PROVIDER_BODY"));
 
         // An error rebuilt on the way up (a graph node) lost the facade's name:
-        // the child's configured model stands in.
+        // the model the run's slot noted stands in.
         let rebuilt = AdkError::new(
             ErrorComponent::Model,
             ErrorCategory::Internal,

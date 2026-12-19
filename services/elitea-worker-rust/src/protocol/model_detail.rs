@@ -56,8 +56,10 @@ fn registry() -> &'static Mutex<VecDeque<(String, String)>> {
 #[must_use]
 pub fn bounded(raw: &str) -> Option<String> {
     let clean: String = raw.chars().filter(|c| !c.is_control()).collect();
-    let clean = clean.trim();
-    (!clean.is_empty()).then(|| clean.chars().take(MAX_MODEL_CHARS).collect())
+    let kept: String = clean.trim().chars().take(MAX_MODEL_CHARS).collect();
+    // Cut at the bound, the name can end in a space Main refuses.
+    let kept = kept.trim_end();
+    (!kept.is_empty()).then(|| kept.to_owned())
 }
 
 /// Remember the model whose answer could not be read in this run, replacing
@@ -75,7 +77,9 @@ pub fn note(execution_id: &str, model: &str) {
     }
 }
 
-/// The model this run's unreadable answer came from, if one was noted.
+/// The model this run's unreadable answer came from, if one was noted, left
+/// in the slot. Production reads it once, with [`take`].
+#[cfg(test)]
 #[must_use]
 pub fn noted(execution_id: &str) -> Option<String> {
     let waiting = registry().lock().ok()?;
@@ -83,6 +87,15 @@ pub fn noted(execution_id: &str) -> Option<String> {
         .iter()
         .find(|(run, _)| run == execution_id)
         .map(|(_, model)| model.clone())
+}
+
+/// The model this run's unreadable answer came from, removed from the slot so
+/// a later failure of the same run is never labelled with it.
+#[must_use]
+pub fn take(execution_id: &str) -> Option<String> {
+    let mut waiting = registry().lock().ok()?;
+    let position = waiting.iter().position(|(run, _)| run == execution_id)?;
+    waiting.remove(position).map(|(_, model)| model)
 }
 
 /// The registered sentence with the model name after it.
@@ -161,6 +174,11 @@ mod tests {
             bounded(&"m".repeat(500)).unwrap().chars().count(),
             MAX_MODEL_CHARS
         );
+        // Cut at the bound right after a space: the name never ends in one.
+        let cut = bounded(&format!("{} tail", "m".repeat(MAX_MODEL_CHARS - 1))).unwrap();
+        assert_eq!(cut, "m".repeat(MAX_MODEL_CHARS - 1));
+        let message = with_model("S.", &cut);
+        assert_eq!(model_of(&message, "S."), Some(cut.as_str()));
     }
 
     #[test]
@@ -198,6 +216,11 @@ mod tests {
             noted("run-4114").as_deref(),
             Some("global.anthropic.claude-haiku-5-5")
         );
+        assert_eq!(
+            take("run-4114").as_deref(),
+            Some("global.anthropic.claude-haiku-5-5")
+        );
+        assert_eq!(noted("run-4114"), None, "taking clears the run's slot");
 
         let other = AdkError::new(
             ErrorComponent::Model,

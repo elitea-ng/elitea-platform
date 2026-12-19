@@ -132,7 +132,7 @@ func TestProviderDecidesOverAStaleRowFlagButNeverClearsIt(t *testing.T) {
 	}
 }
 
-func TestCatalogueFailsWhenTheProviderCredentialsCannotBeRead(t *testing.T) {
+func TestCatalogueKeepsTheRowFlagWhenTheProviderCredentialsCannotBeRead(t *testing.T) {
 	boom := errors.New("credential read failed")
 	repository := &credentialCandidateRepositoryStub{
 		currentModelCandidateRepositoryStub: currentModelCandidateRepositoryStub{list: func(
@@ -146,12 +146,25 @@ func TestCatalogueFailsWhenTheProviderCredentialsCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Reading the model as Anthropic because its provider is unknown is the
-	// defect itself, so a failed read fails the catalogue.
-	if _, err := service.Get(context.Background(), CurrentModelCatalogQuery{
+	// A failed read must not empty the picker or refuse run starts: the
+	// model is served with its row flag, as before #4114.
+	response, err := service.Get(context.Background(), CurrentModelCatalogQuery{
 		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
-	}); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want the credential read failure", err)
+	})
+	if err != nil {
+		t.Fatalf("err = %v, want the catalogue served", err)
+	}
+	if got := catalogueCompatible(t, response); !reflect.DeepEqual(got, map[string]bool{"claude": false}) {
+		t.Fatalf("openai_compatible = %v", got)
+	}
+	// A cancelled request still ends as cancelled.
+	ctx, cancel := context.WithCancel(context.Background())
+	repository.err = context.Canceled
+	cancel()
+	if _, err := service.Get(ctx, CurrentModelCatalogQuery{
+		Section: CurrentModelSectionLLM, ProjectID: 7, PublicProjectID: 1,
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
 
