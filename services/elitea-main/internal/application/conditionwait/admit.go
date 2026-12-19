@@ -174,6 +174,11 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 		return refused(externalwait.RefusalChainDeadline), spec.Repository, nil
 	}
 	session, err := s.github.Open(ctx, run.ProjectID, toolkit.Source, spec.Repository)
+	if errors.Is(err, githubci.ErrEgressRefused) {
+		// The host is not on the poller's allowlist: nothing could ever
+		// poll this wait.
+		return refused(externalwait.RefusalEgressNotAllowed), spec.Repository, nil
+	}
 	if err != nil {
 		return s.finishUnavailable(spec, toolkit, err, now)
 	}

@@ -800,6 +800,14 @@
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "run.external_wait.egress_not_allowed",
+      "sentence": "The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait.",
+      "action": "Ask an operator to add the GitHub host to ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST, or leave it empty to allow api.github.com and the toolkit's own GitHub Enterprise host.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

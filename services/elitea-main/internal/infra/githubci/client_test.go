@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
 // fakeGitHub is GitHub as recorded JSON, served in process: no socket is
@@ -302,5 +303,48 @@ func TestAppPollMintsANarrowedTokenAndRevokesIt(t *testing.T) {
 	}
 	if fake.headers[2].Get("Authorization") != "token minted" && fake.headers[2].Get("Authorization") != "Bearer minted" {
 		t.Fatalf("poll authorization = %q", fake.headers[2].Get("Authorization"))
+	}
+}
+
+// TestDefaultAllowlistPollsGitHubWithNoCodeWorkspace: a deployment that sets
+// no ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST (and has no Code workspace)
+// admits api.github.com and polls it.
+func TestDefaultAllowlistPollsGitHubWithNoCodeWorkspace(t *testing.T) {
+	allowed, err := egress.ParseExternalConditionAllowlist("")
+	if err != nil || allowed != nil {
+		t.Fatalf("default allowlist = %v %v", allowed, err)
+	}
+	fake := &fakeGitHub{reply: func(request *http.Request) (int, http.Header, any) {
+		if strings.HasSuffix(request.URL.Path, "/status") {
+			return 200, nil, map[string]any{"statuses": []any{}}
+		}
+		return 200, nil, map[string]any{"total_count": 1, "check_runs": []any{map[string]any{"id": 1, "name": "ci", "status": "queued"}}}
+	}}
+	client := newClient(allowed, nil, fake)
+	source, err := SourceFromSettings(map[string]any{"repository": "owner/name",
+		"github_configuration": map[string]any{"base_url": "https://api.github.com", "access_token": "t"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := client.Open(context.Background(), 1, source, "owner/name")
+	if err != nil {
+		t.Fatalf("api.github.com refused by default: %v", err)
+	}
+	if _, _, _, err := session.Snapshot(context.Background(), testSHA, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if seen := fake.seen(); len(seen) != 2 || !strings.Contains(seen[0], "/repos/owner/name/commits/"+testSHA+"/check-runs") {
+		t.Fatalf("calls = %v", seen)
+	}
+	// An operator's list replaces the default: a host it does not name is refused.
+	narrowed, err := egress.ParseExternalConditionAllowlist("ghe.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newClient(narrowed, nil, fake).Open(context.Background(), 1, source, "owner/name"); !errors.Is(err, ErrEgressRefused) {
+		t.Fatalf("api.github.com outside the operator's list = %v", err)
+	}
+	if _, err := egress.ParseExternalConditionAllowlist("not a host!"); err == nil {
+		t.Fatal("a malformed allowlist was accepted")
 	}
 }

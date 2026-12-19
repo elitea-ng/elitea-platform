@@ -196,20 +196,30 @@ func normalizeRepository(value string) (string, error) {
 	return repository, nil
 }
 
+// DefaultAPIHost is GitHub's API host, on the poller's default allowlist.
+const DefaultAPIHost = "api.github.com"
+
 // Client dials GitHub through the external_condition egress guard.
 type Client struct {
+	// allowed is the operator's list (ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST);
+	// nil keeps the default: api.github.com and the toolkit's own saved base
+	// URL host, public addresses only.
 	allowed *egresslib.Allowlist
 	guard   *egress.Guard
 	http    *http.Client
 }
 
-// NewClient builds the guarded client on the Code workspace's host
-// allowlist. A deployment without an allowlist admits no wait.
+// NewClient builds the guarded client. allowed nil is the default
+// allowlist; the guard then admits public addresses only.
 func NewClient(allowed *egresslib.Allowlist) (*Client, error) {
-	if allowed == nil || !allowed.Configured() {
-		return nil, ErrEgressRefused
+	dial := allowed
+	if dial == nil {
+		var err error
+		if dial, err = egress.ParseAllowlist(nil); err != nil {
+			return nil, err
+		}
 	}
-	guard := egress.NewForSurface(egress.SurfaceExternalCondition, allowed)
+	guard := egress.NewForSurface(egress.SurfaceExternalCondition, dial)
 	return newClient(allowed, guard, guard.Transport()), nil
 }
 
@@ -218,11 +228,19 @@ func newClient(allowed *egresslib.Allowlist, guard *egress.Guard, transport http
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrTransient }}}
 }
 
-// Allows reports whether the source's base is on the allowlist; a refusal
-// raises the guard's egress signal for project.
+// Allows reports whether the source's base is on the poller's allowlist:
+// the operator's list when set, else api.github.com or the toolkit's own
+// saved GitHub Enterprise Server base. A refusal raises the guard's egress
+// signal for project.
 func (c *Client) Allows(ctx context.Context, projectID int64, source Source) bool {
-	if c == nil || c.allowed == nil || source.Base == nil {
+	if c == nil || source.Base == nil || source.Base.Scheme != "https" {
 		return false
+	}
+	if c.allowed == nil {
+		// The default: GitHub's API host, or the GitHub Enterprise Server
+		// host the toolkit itself saved. Only the toolkit's own base is ever
+		// dialled, and the guard refuses private addresses.
+		return true
 	}
 	if c.allowed.Allows(source.Base.String()) {
 		return true

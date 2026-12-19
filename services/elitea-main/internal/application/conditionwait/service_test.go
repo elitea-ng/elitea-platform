@@ -516,3 +516,15 @@ func TestNoPollerRefusesEveryWait(t *testing.T) {
 		t.Fatalf("no poller: %+v %v", result, err)
 	}
 }
+
+// TestHostOutsideThePollersAllowlistIsRefusedAtAdmission: the run is told
+// at once and goes on; nothing is parked.
+func TestHostOutsideThePollersAllowlistIsRefusedAtAdmission(t *testing.T) {
+	h := newHarness(t)
+	h.github.openErr = githubci.ErrEgressRefused
+	result := admit(t, h, `{"pr_number":5}`)
+	if result.Outcome != OutcomeRefused || result.Reason != externalwait.RefusalEgressNotAllowed ||
+		len(h.store.inserted) != 0 || !strings.Contains(string(result.Result), "run.external_wait.egress_not_allowed") {
+		t.Fatalf("result = %+v %s", result, result.Result)
+	}
+}

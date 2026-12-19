@@ -284,6 +284,8 @@ const (
 	RunExternalWaitCredentialUnsupported Code = "run.external_wait.credential_unsupported"
 	// A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.
 	RunExternalWaitCredentialUseRefused Code = "run.external_wait.credential_use_refused"
+	// The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait.
+	RunExternalWaitEgressNotAllowed Code = "run.external_wait.egress_not_allowed"
 	// The GitHub host is not on the host allowlist the main service may call, so CI could not be checked.
 	RunExternalWaitEgressRefused Code = "run.external_wait.egress_refused"
 	// Waiting for CI is turned off for this platform, so the run did not wait.

@@ -4569,6 +4569,15 @@ main:
     # same grammar and split as ELITEA_MCP_EGRESS_ALLOWLIST above. A malformed
     # entry fails Main's startup.
     ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST: ""
+    # The CI poller (ADR-0045 Amendment 1, egress surface external_condition):
+    # the GitHub hosts a run that waits for CI may poll. Empty keeps the
+    # default: api.github.com and the GitHub Enterprise Server host of the
+    # toolkit's own saved base URL, public addresses only. A value replaces
+    # the default with only the hosts it names (comma separated, egresslib
+    # grammar, e.g. "api.github.com,ghe.corp.example:443"; an entry naming a
+    # private address or block permits it). Independent of the Code workspace
+    # allowlist. A malformed entry fails Main's startup.
+    ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST: ""
     # DB action rules (pipeline `type: db` nodes): the outer bound for the SQL
     # configuration host/port a project admin may reference in a DB rule,
     # matching the Worker's ELITEA_DB_EGRESS_ALLOWLIST. Unset permits public

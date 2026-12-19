@@ -105,6 +105,9 @@ const (
 	// operator switched runs.external_condition.poll.v1 off. A run is never
 	// parked on a wait nothing would resume.
 	RefusalPollerUnavailable = "poller_unavailable"
+	// RefusalEgressNotAllowed: the toolkit's GitHub host is not on the
+	// poller's allowlist (ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST).
+	RefusalEgressNotAllowed = "egress_not_allowed"
 )
 
 // End reasons of a wait that never resumes (external_waits.end_reason).
@@ -133,6 +136,7 @@ var faultCodes = map[string]faults.Code{
 	RefusalChainDeadline:         faults.RunExternalWaitChainDeadline,
 	RefusalSurfaceUnsupported:    faults.RunExternalWaitSurfaceUnsupported,
 	RefusalPollerUnavailable:     faults.RunExternalWaitPollerUnavailable,
+	RefusalEgressNotAllowed:      faults.RunExternalWaitEgressNotAllowed,
 	ReasonNotInstalled:           faults.RunExternalWaitNotInstalled,
 	ReasonLacksPermission:        faults.RunExternalWaitLacksPermission,
 	ReasonNotFound:               faults.RunExternalWaitNotFound,

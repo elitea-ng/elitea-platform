@@ -1438,11 +1438,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 				return nil, fmt.Errorf("compose idle compaction admitter: %w", err)
 			}
 		}
-		// ADR-0045 Amendment 1: the GitHub reads go through the egress guard
-		// on the host allowlist the Code workspace copy uses; a deployment
-		// without it admits no wait.
-		if agentStart != nil && executionInterrupts != nil && config.CodeWorkspace != nil {
-			externalWaits, err = composeExternalWaits(dependencies.AdmissionPool, config.CodeWorkspace, executionInterrupts,
+		// ADR-0045 Amendment 1: waits are composed wherever the agent runtime
+		// is; the GitHub reads go through the external_condition egress
+		// guard on the poller's own allowlist.
+		if agentStart != nil && executionInterrupts != nil {
+			externalWaits, err = composeExternalWaits(dependencies.AdmissionPool, config.ExternalConditionEgressAllowlist, executionInterrupts,
 				agentStart, codeToolkitReader, codeToolkitSettings, dependencies.ExecutionSuspensions, dependencies.Logger,
 				config.SchedulerInstanceID)
 			if err != nil {

@@ -22,6 +22,7 @@ import (
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubci"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -102,17 +103,18 @@ type externalWaitParts struct {
 	runner *schedulingapp.Runner
 }
 
-// composeExternalWaits builds the service and the resume admitter. Without
-// the Code workspace's host allowlist the deployment admits no wait: the
-// content route stays Unimplemented, and the tool says so.
-func composeExternalWaits(pool *pgxpool.Pool, workspace *CodeWorkspaceConfig, interrupts *repos.ExecutionInterruptRepository,
+// composeExternalWaits builds the service, the resume admitter and the
+// poller's runner. allowlist is ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST
+// (empty: the default, api.github.com and the toolkit's own GitHub
+// Enterprise host).
+func composeExternalWaits(pool *pgxpool.Pool, allowlist string, interrupts *repos.ExecutionInterruptRepository,
 	continuer agentexecutionapp.ConditionResumeContinuer, reader toolkitexecutionapp.CurrentMCPToolkitReader,
 	settings toolkitexecutionapp.CurrentToolkitSettingsResolver, gate *safety.Gate, logger *slog.Logger,
 	schedulerInstanceID string) (*externalWaitParts, error) {
-	if pool == nil || workspace == nil || interrupts == nil || continuer == nil || reader == nil || settings == nil {
+	if pool == nil || interrupts == nil || continuer == nil || reader == nil || settings == nil {
 		return nil, nil
 	}
-	allowed, err := workspace.egressPolicy()
+	allowed, err := egress.ParseExternalConditionAllowlist(allowlist)
 	if err != nil {
 		return nil, err
 	}
