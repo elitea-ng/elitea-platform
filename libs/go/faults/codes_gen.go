@@ -358,6 +358,8 @@ const (
 	RuntimeModelRequestTooLarge Code = "runtime.model_request_too_large"
 	// The model returned an incomplete or invalid response. Try again or select another model. Report repeated failures to an administrator.
 	RuntimeModelResponseInvalid Code = "runtime.model_response_invalid"
+	// The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model.
+	RuntimeModelResponseUnreadable Code = "runtime.model_response_unreadable"
 	// The model did not respond in time. Try again; if this continues, ask an administrator to check the model connection.
 	RuntimeModelTimeout Code = "runtime.model_timeout"
 	// The model service could not be reached or is temporarily unavailable. Try again; ask an administrator to check the connection if it persists.
@@ -416,6 +418,8 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
+	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
 	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.

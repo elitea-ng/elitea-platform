@@ -530,6 +530,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.always_draft_invalid",
+      "sentence": "The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.",
+      "action": "Turn the setting on or off in the toolkit form, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.operation_failed",
       "sentence": "The server failed to complete the toolkit request.",
       "action": "Try again; if it repeats, report the support reference to the platform team.",

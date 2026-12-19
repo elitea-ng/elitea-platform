@@ -391,9 +391,14 @@ var toolkitTypeSchemas = map[string]map[string]any{
 			"url": map[string]any{
 				"type": "string", "title": "URL", "description": "MCP server HTTP URL",
 			},
+			// A save moves each typed value into the project vault and keeps a
+			// reference (withMCPHeadersSealed, #4088); the form says so.
 			"headers": map[string]any{
 				"type": "object", "title": "Headers", "default": nil,
 				"additionalProperties": map[string]any{"type": "string"},
+				"description": "HTTP headers sent with every request to the server. Saving moves each value into " +
+					"the project secrets and shows it as a {{secret.NAME}} reference. A value can also name a " +
+					"project secret, for example Bearer {{secret.my_token}}.",
 			},
 			"client_id": map[string]any{
 				"type": "string", "title": "Client ID", "default": nil,

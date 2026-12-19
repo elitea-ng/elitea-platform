@@ -26,6 +26,7 @@ import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { AgentModelSettings } from '@/widgets/agent-model-settings';
 
+import { runCapRefusal } from '../lib/agentSaveErrorMessage';
 import type { EditApplicationEditorBridge } from '../lib/useEditApplicationEditorBridge';
 import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicationVersionFields';
 import { useSkillNav } from '../lib/useSkillNav';
@@ -262,6 +263,7 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
             disabled={definitionDisabled}
             projectId={projectId}
             applicationId={applicationId}
+            refusal={runCapRefusal(props.saveError)}
           />
         </MetaSectionSlot>
       )}

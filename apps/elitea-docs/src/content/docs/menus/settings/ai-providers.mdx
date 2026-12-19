@@ -35,6 +35,14 @@ The **Name** field must be the provider's own model identifier (or Azure deploym
 When an OpenAI or Anthropic model configuration uses AI Dial credentials, leave **Supports Reasoning** off — turning it on breaks connection validation for that combination.
 </Warning>
 
+## Which protocol a model is called with
+
+The runtime calls a language model over one of two protocols: OpenAI chat completions, or the native Anthropic Messages API. The credential the model uses decides which. A model on an **OpenAI**, **vLLM** or **Ollama** credential always uses OpenAI chat completions, whatever its name says. So `global.anthropic.claude-haiku-5-5`, served by an OpenAI-compatible server or proxy, works like any other model on that server. The model catalogue reports such a model with `openai_compatible: true`.
+
+A model on a credential that serves Claude natively (**Anthropic**, **Amazon Bedrock**, **Google Vertex AI**, **Azure OpenAI** or **EPAM AI Dial**) uses the Anthropic Messages API when its name contains `claude` or `anthropic`, and OpenAI chat completions otherwise. Set `openai_compatible: true` in the model's `data` to call it over OpenAI chat completions instead.
+
+If a provider answers in a format the platform cannot read, the run stops with a message that names the model: "The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model." The model's name follows on its own line. When a nested agent fails this way, its parent agent receives the same explanation with the model's name, and can pass it on to you.
+
 ## Reasoning control of a model
 
 A reasoning model has one of five control forms. The form tells the runtime how to switch thinking on or off and how to set its level. The runtime uses it for the [reasoning effort](/how-tos/chat-conversations/reasoning-effort) of each agent and chat.
@@ -80,6 +88,7 @@ If no ASR model is configured, voice input falls back to the browser's Web Speec
 
 <AccordionGroup>
   <Accordion title="No access to LLM / model not found">Confirm the model name matches the provider's identifier exactly and that your credential has access to it.</Accordion>
+  <Accordion title="The provider answered in a format the platform could not read">Check which credential the named model uses. A model served by an OpenAI-compatible server (vLLM, a proxy) must use an OpenAI, vLLM or Ollama credential; then the runtime calls it over OpenAI chat completions, whatever its name. If the model already uses such a credential, check that the server answers OpenAI chat completions for that model name, or select another model.</Accordion>
   <Accordion title="Authentication failed (401/403)">Recheck the API key or token for typos or expiry, and confirm the endpoint URL is correct for your provider.</Accordion>
   <Accordion title="Voice falls back to the browser voice unexpectedly">Confirm a default ASR or TTS model is actually selected in this page, not just configured.</Accordion>
 </AccordionGroup>

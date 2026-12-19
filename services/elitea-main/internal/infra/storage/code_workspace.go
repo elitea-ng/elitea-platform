@@ -44,9 +44,13 @@ func (p CodeWorkspacePolicy) Validate() error {
 }
 
 var (
-	ErrCodeWorkspaceInvalid             = errors.New("code workspace identity or content is invalid")
-	ErrCodeWorkspaceUnavailable         = errors.New("code workspace content is unavailable")
-	ErrCodeWorkspaceCapability          = errors.New("the saved toolkit has no supported repository read capability")
+	ErrCodeWorkspaceInvalid     = errors.New("code workspace identity or content is invalid")
+	ErrCodeWorkspaceUnavailable = errors.New("code workspace content is unavailable")
+	ErrCodeWorkspaceCapability  = errors.New("the saved toolkit has no supported repository read capability")
+	// ErrCodeWorkspaceGitHubApp: the toolkit's GitHub App is not installed
+	// on its repository, lacks a permission to read it, or GitHub refused
+	// the App's key (#3886).
+	ErrCodeWorkspaceGitHubApp           = errors.New("the toolkit's GitHub App could not read the repository: install the App on the repository with Contents read, and check its App ID and private key")
 	ErrCodeWorkspaceWritableUnavailable = errors.New("code repository readwrite requires durable quota-backed workspace storage; use read with bounded scratch")
 )
 

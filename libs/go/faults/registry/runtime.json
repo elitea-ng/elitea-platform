@@ -392,6 +392,16 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID"
     },
     {
+      "code": "runtime.model_response_unreadable",
+      "sentence": "The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model.",
+      "action": "Check which credential the named model links; a model an OpenAI-compatible server serves needs an OpenAI, vLLM or Ollama credential.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "ModelResponseUnreadable",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID"
+    },
+    {
       "code": "runtime.model_timeout",
       "sentence": "The model did not respond in time. Try again; if this continues, ask an administrator to check the model connection.",
       "action": "Check the model connection and the gateway's lines for this support reference.",

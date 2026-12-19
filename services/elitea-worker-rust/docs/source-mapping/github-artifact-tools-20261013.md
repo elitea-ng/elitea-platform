@@ -174,3 +174,5 @@ sent) and `toolkits/artifact_tests.rs`.
 ## Since this note
 
 S10 (#2265) added `get_workflow_runs` (post-pin, row above): the family now serves 38 of 45 GitHub tools and `supported_tools.github` has 38 names.
+
+#3871 added four read-only tools of the family's own, not SDK tools: `get_check_runs_for_ref`, `get_combined_status_for_ref`, `list_pull_request_reviews` and `list_pull_request_review_comments` (`families/github/checks.rs`). The SDK schema gate exempts them by name as `unknown-tool`; `supported_tools.github` has 42 names. #3870 added an optional `draft` to `create_pull_request` and the toolkit setting `always_draft_pull_requests`, which makes every pull request the toolkit opens a draft.

@@ -13,10 +13,10 @@ use super::client::{GitHubClientError, invalid_response, resource_exhausted};
 pub(super) const MAX_WORKFLOW_JOBS: usize = 100;
 pub(super) const MAX_WORKFLOW_JOBS_RESPONSE_BYTES: usize = 2 * 1_024 * 1_024;
 
-const MAX_OUTPUT_CHARS: usize = 200_000;
-const MAX_NAME_BYTES: usize = 16 * 1_024;
-const MAX_METADATA_BYTES: usize = 4 * 1_024;
-const MAX_URL_BYTES: usize = 4 * 1_024;
+pub(super) const MAX_OUTPUT_CHARS: usize = 200_000;
+pub(super) const MAX_NAME_BYTES: usize = 16 * 1_024;
+pub(super) const MAX_METADATA_BYTES: usize = 4 * 1_024;
+pub(super) const MAX_URL_BYTES: usize = 4 * 1_024;
 const MAX_STEPS: usize = 1_000;
 
 /// `get_workflow_runs`' answer: the repository, how many runs and, newest
@@ -72,7 +72,7 @@ fn project_workflow_run(run: &Value) -> Result<Value, GitHubClientError> {
 }
 
 /// `optional_text`, where a missing field is as null as a null one.
-fn lenient_text(
+pub(super) fn lenient_text(
     object: &Map<String, Value>,
     field: &str,
     max_bytes: usize,
@@ -84,7 +84,10 @@ fn lenient_text(
     }
 }
 
-fn lenient_timestamp(object: &Map<String, Value>, field: &str) -> Result<Value, GitHubClientError> {
+pub(super) fn lenient_timestamp(
+    object: &Map<String, Value>,
+    field: &str,
+) -> Result<Value, GitHubClientError> {
     if object.contains_key(field) {
         optional_timestamp(object, field)
     } else {
@@ -291,7 +294,10 @@ fn optional_timestamp(
         .map(|value| Value::String(value.to_rfc3339_opts(SecondsFormat::AutoSi, false)))
 }
 
-fn positive_number(object: &Map<String, Value>, field: &str) -> Result<u64, GitHubClientError> {
+pub(super) fn positive_number(
+    object: &Map<String, Value>,
+    field: &str,
+) -> Result<u64, GitHubClientError> {
     object
         .get(field)
         .and_then(Value::as_u64)

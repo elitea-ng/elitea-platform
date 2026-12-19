@@ -143,6 +143,12 @@ type Handler struct {
 	mcpDiscoveryBudget time.Duration
 	mcpExchangeBudget  time.Duration
 	prebuiltMCPVault   PrebuiltSecretReader
+	// mcpHeaderSecrets resolves the `{{secret.NAME}}` references in the
+	// headers Load Tools sends, from the project vault (mcp_header_secrets.go).
+	mcpHeaderSecrets MCPHeaderSecretReader
+	// importSecretSealer seals an imported or forked MCP toolkit's header
+	// values into the project vault (import_toolkit_secrets.go).
+	importSecretSealer ImportSecretSealer
 	delegatedAuth      DelegatedAuthToolkitSettingsResolver
 	dcrClients         MCPDCRClients
 	delegatedTokens    MCPDelegatedTokens
@@ -3930,9 +3936,9 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			failedToolkitImportUUIDs[tk.importUUID] = true
 			continue
 		}
-		var toolID int
-		err := q.QueryRow(ctx, importToolkitInsertSQL(s),
-			tkName, tkType, settingsJSON, toolkitOwnerID.Int64(), userID.Int64(), tkDesc).Scan(&toolID)
+		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
+		toolID, err := h.insertImportedToolkit(ctx, q, s, projectID, tkName, tkType, settings,
+			toolkitOwnerID.Int64(), userID.Int64(), tkDesc)
 		if err == nil {
 			if tk.importUUID != "" {
 				importUUIDToToolID[tk.importUUID] = toolID
@@ -4385,10 +4391,10 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		}
 		toolkitDesc, _ := toolkit["description"].(string)
 		toolkitName, toolkitDesc = entitylimits.Truncate(toolkitName, entitylimits.MaxNameLength), entitylimits.Truncate(toolkitDesc, entitylimits.MaxDescriptionLength)
-		var toolID int
-		if err := h.pool.QueryRow(ctx, importToolkitInsertSQL(s),
-			toolkitName, toolkitType, settingsJSON,
-			destinationOwnerID.Int64(), userID.Int64(), toolkitDesc).Scan(&toolID); err != nil {
+		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
+		toolID, err := h.insertImportedToolkit(ctx, h.pool, s, projectID, toolkitName, toolkitType, settings,
+			destinationOwnerID.Int64(), userID.Int64(), toolkitDesc)
+		if err != nil {
 			slog.ErrorContext(ctx, "fork: toolkit insert failed",
 				"schema", s, "name", toolkitName, "error", err)
 			errorToolkits = append(errorToolkits, map[string]any{
@@ -5497,6 +5503,14 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 	if !decodeMCPProxyRequest(w, r, &body) {
 		return
 	}
+	// The caller's own headers name project secrets as a saved toolkit does
+	// (`{{secret.NAME}}`, #4088): resolved here, before the pre-built
+	// catalogue fills what the caller left empty.
+	headers, ok := h.resolveMCPSyncHeaders(w, r, chi.URLParam(r, "projectID"), body.URL, body.Headers)
+	if !ok {
+		return
+	}
+	body.Headers = headers
 
 	// `ssl_verify` is read from the body by the legacy runtime and honoured. It is
 	// ignored here, and TLS verification always applies: AGENTS.md makes

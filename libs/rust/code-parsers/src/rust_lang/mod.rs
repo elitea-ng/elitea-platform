@@ -51,6 +51,7 @@ pub(super) const MAX_RUST_PATH_SEGMENTS: usize = 32;
 
 thread_local! {
     static LAST_RUST_LINK_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static LAST_RUST_EXT_VIS_ENTRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[doc(hidden)]
@@ -59,12 +60,23 @@ pub fn last_link_work_steps() -> usize {
     LAST_RUST_LINK_STEPS.with(std::cell::Cell::get)
 }
 
+#[doc(hidden)]
+#[must_use]
+pub fn last_ext_vis_entries() -> usize {
+    LAST_RUST_EXT_VIS_ENTRIES.with(std::cell::Cell::get)
+}
+
 fn reset_link_work_steps() {
     LAST_RUST_LINK_STEPS.with(|c| c.set(0));
+    LAST_RUST_EXT_VIS_ENTRIES.with(|c| c.set(0));
 }
 
 fn inc_link_work_steps(delta: usize) {
     LAST_RUST_LINK_STEPS.with(|c| c.set(c.get().saturating_add(delta)));
+}
+
+fn set_ext_vis_entries(total: usize) {
+    LAST_RUST_EXT_VIS_ENTRIES.with(|c| c.set(total));
 }
 
 pub(super) fn strip_raw_ident(s: &str) -> &str {
@@ -251,6 +263,23 @@ pub(super) enum ImplTargetKind {
     Other,
 }
 
+pub(super) const DERIVE_DEFAULT: u16 = 1 << 0;
+pub(super) const DERIVE_CLONE: u16 = 1 << 1;
+pub(super) const DERIVE_DEBUG: u16 = 1 << 2;
+pub(super) const DERIVE_PARTIAL_EQ: u16 = 1 << 3;
+pub(super) const DERIVE_PARTIAL_ORD: u16 = 1 << 4;
+pub(super) const DERIVE_ORD: u16 = 1 << 5;
+pub(super) const DERIVE_HASH: u16 = 1 << 6;
+pub(super) const DERIVE_SERIALIZE: u16 = 1 << 7;
+pub(super) const DERIVE_DESERIALIZE: u16 = 1 << 8;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum TraitImplTargetForm {
+    AnyArgs,
+    Concrete(Vec<RawTypeArg>),
+    Complex,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ImplTargetRefKind {
     Value,
@@ -272,12 +301,16 @@ pub(super) struct ImplMethodInfo {
     pub(super) name: String,
     pub(super) self_kind: SelfParamKind,
     pub(super) vis: ItemVis,
+    pub(super) range: crate::model::Range,
+    pub(super) raw_param_types: Option<Vec<RawTypeArg>>,
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct TraitMethodInfo {
     pub(super) name: String,
     pub(super) self_kind: SelfParamKind,
+    pub(super) has_default_body: bool,
+    pub(super) raw_param_types: Option<Vec<RawTypeArg>>,
 }
 
 #[derive(Debug, Clone)]
@@ -289,9 +322,13 @@ pub(super) struct ImplRecord {
     pub(super) trait_segs: Option<Vec<AstPathSeg>>,
     pub(super) methods: Vec<ImplMethodInfo>,
     pub(super) is_trait_impl: bool,
+    pub(super) has_macro_body: bool,
+    pub(super) is_unconstrained_blanket: bool,
     pub(super) target_kind: ImplTargetKind,
     pub(super) target_ref_kind: ImplTargetRefKind,
+    pub(super) target_wrapper: Option<SurfaceLayer>,
     pub(super) inherent_form: InherentImplForm,
+    pub(super) trait_target_form: TraitImplTargetForm,
 }
 
 #[derive(Debug, Clone)]
@@ -415,6 +452,16 @@ pub(super) enum MethodReceiverFact {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum CallArgTypeFact {
+    Expr(MethodReceiverFact),
+    Raw {
+        scope: LexicalScope,
+        raw: RawTypeArg,
+    },
+    Literal(&'static str),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum AstRelFact {
     ScopedPath {
         segs: Vec<AstPathSeg>,
@@ -422,6 +469,8 @@ pub(super) enum AstRelFact {
         via_self: bool,
         head_is_type_param: bool,
         guard_macros: Vec<String>,
+        call_args: Option<Box<[Option<CallArgTypeFact>]>>,
+        enclosing_impl_trait: Option<Vec<AstPathSeg>>,
     },
     TraitQualified {
         type_segs: Vec<AstPathSeg>,
@@ -438,6 +487,7 @@ pub(super) enum AstRelFact {
         raw_receiver: Option<String>,
         guard_macros: Vec<String>,
         surface_form: SurfaceRefForm,
+        call_args: Option<Box<[Option<CallArgTypeFact>]>>,
     },
 }
 
@@ -453,6 +503,25 @@ pub(super) struct AstUseFact {
     pub is_anon_trait: bool,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(super) struct MacroImplDefInfo {
+    pub name: String,
+    pub rhs_idents: Vec<String>,
+    pub may_synth_any_type: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct MacroInherentFileFacts {
+    pub macro_invoked_idents: HashMap<String, bool>,
+    pub invoked_item_macro_names: HashMap<String, bool>,
+    pub zero_arg_item_macros: Vec<String>,
+    pub has_opaque_impl_macro: bool,
+    pub has_file_opaque_impl_macro: bool,
+    pub macro_impl_defs: Vec<MacroImplDefInfo>,
+    pub attr_macro_poisoned_types: Vec<(Vec<String>, String)>,
+}
+
+#[derive(Default)]
 pub(super) struct RustFileSidecar {
     pub struct_typed_fields:
         CountedVec<(Vec<String>, String, String, ScopedTypeRef, SurfaceRefForm)>,
@@ -474,6 +543,7 @@ pub(super) struct RustFileSidecar {
     pub trait_records: CountedVec<TraitRecord>,
     pub extern_crate_facts: CountedVec<(String, String)>,
     pub derived_defaults: CountedMap<(Vec<String>, String), bool>,
+    pub derived_std_traits: CountedMap<(Vec<String>, String), u16>,
     pub copy_types: CountedMap<(Vec<String>, String), bool>,
     pub defs_by_inline_mod: CountedMap<Vec<String>, CountedVec<String>>,
     pub type_generic_arity: CountedMap<(Vec<String>, String), usize>,
@@ -483,6 +553,13 @@ pub(super) struct RustFileSidecar {
     pub non_trait_ident_uses: CountedMap<String, bool>,
     pub strict_type_non_trait_uses: CountedMap<String, bool>,
     pub trait_zone_ident_uses: CountedMap<String, bool>,
+    pub macro_invoked_idents: CountedMap<String, bool>,
+    pub invoked_item_macro_names: CountedMap<String, bool>,
+    pub zero_arg_item_macros: CountedVec<String>,
+    pub has_opaque_impl_macro: bool,
+    pub has_file_opaque_impl_macro: bool,
+    pub macro_impl_defs: CountedVec<MacroImplDefInfo>,
+    pub attr_macro_poisoned_types: CountedVec<(Vec<String>, String)>,
 }
 
 /// The Rust [`LanguageParser`].
@@ -556,6 +633,7 @@ impl LanguageParser for RustParser {
                 trait_records: CountedVec::from_vec(pf.trait_records),
                 extern_crate_facts: CountedVec::from_vec(pf.extern_crate_facts),
                 derived_defaults: CountedMap::from_map(pf.derived_defaults),
+                derived_std_traits: CountedMap::from_map(pf.derived_std_traits),
                 copy_types: CountedMap::from_map(pf.copy_types),
                 defs_by_inline_mod: CountedMap::from_map(defs_by_inline_mod),
                 type_generic_arity: CountedMap::from_map(pf.type_generic_arity),
@@ -565,6 +643,13 @@ impl LanguageParser for RustParser {
                 non_trait_ident_uses: CountedMap::from_map(pf.non_trait_ident_uses),
                 strict_type_non_trait_uses: CountedMap::from_map(pf.strict_type_non_trait_uses),
                 trait_zone_ident_uses: CountedMap::from_map(pf.trait_zone_ident_uses),
+                macro_invoked_idents: CountedMap::from_map(pf.macro_invoked_idents),
+                invoked_item_macro_names: CountedMap::from_map(pf.invoked_item_macro_names),
+                zero_arg_item_macros: CountedVec::from_vec(pf.zero_arg_item_macros),
+                has_opaque_impl_macro: pf.has_opaque_impl_macro,
+                has_file_opaque_impl_macro: pf.has_file_opaque_impl_macro,
+                macro_impl_defs: CountedVec::from_vec(pf.macro_impl_defs),
+                attr_macro_poisoned_types: CountedVec::from_vec(pf.attr_macro_poisoned_types),
             });
         }
         link(files, results, sources, options, &sidecars)
@@ -601,6 +686,7 @@ fn parse_path_facts(
         trait_records: Vec::new(),
         extern_crate_facts: Vec::new(),
         derived_defaults: HashMap::new(),
+        derived_std_traits: HashMap::new(),
         copy_types: HashMap::new(),
         defs_by_inline_mod: HashMap::new(),
         type_generic_arity: HashMap::new(),
@@ -610,6 +696,13 @@ fn parse_path_facts(
         non_trait_ident_uses: HashMap::new(),
         strict_type_non_trait_uses: HashMap::new(),
         trait_zone_ident_uses: HashMap::new(),
+        macro_invoked_idents: HashMap::new(),
+        invoked_item_macro_names: HashMap::new(),
+        zero_arg_item_macros: Vec::new(),
+        has_opaque_impl_macro: false,
+        has_file_opaque_impl_macro: false,
+        macro_impl_defs: Vec::new(),
+        attr_macro_poisoned_types: Vec::new(),
     };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
@@ -2937,9 +3030,378 @@ fn collect_ambiguous_mod_names(
     ambiguous_mod_names
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum PreludeTrait {
+    Default,
+    Clone,
+    Drop,
+    From,
+    TryFrom,
+    Into,
+    TryInto,
+    AsRef,
+    AsMut,
+    FromIterator,
+    Iterator,
+    IntoIterator,
+    Extend,
+    ExactSizeIterator,
+    DoubleEndedIterator,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    ToOwned,
+    ToString,
+    Fn,
+    FnMut,
+    FnOnce,
+    Future,
+    IntoFuture,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum TraitKey {
+    Workspace(TypeKey),
+    Prelude(PreludeTrait),
+    External {
+        norm_path: Vec<String>,
+        last_name: String,
+        is_std: bool,
+    },
+}
+
+fn normalize_std_ext_path(segs: &[String]) -> Vec<String> {
+    if segs.is_empty() {
+        return Vec::new();
+    }
+    let mut out = segs.to_vec();
+    if matches!(out[0].as_str(), "core" | "alloc") {
+        "std".clone_into(&mut out[0]);
+    }
+    out
+}
+
+fn prelude_trait_by_name(name: &str) -> Option<PreludeTrait> {
+    match name {
+        "Default" => Some(PreludeTrait::Default),
+        "Clone" => Some(PreludeTrait::Clone),
+        "Drop" => Some(PreludeTrait::Drop),
+        "From" => Some(PreludeTrait::From),
+        "TryFrom" => Some(PreludeTrait::TryFrom),
+        "Into" => Some(PreludeTrait::Into),
+        "TryInto" => Some(PreludeTrait::TryInto),
+        "AsRef" => Some(PreludeTrait::AsRef),
+        "AsMut" => Some(PreludeTrait::AsMut),
+        "FromIterator" => Some(PreludeTrait::FromIterator),
+        "Iterator" => Some(PreludeTrait::Iterator),
+        "IntoIterator" => Some(PreludeTrait::IntoIterator),
+        "Extend" => Some(PreludeTrait::Extend),
+        "ExactSizeIterator" => Some(PreludeTrait::ExactSizeIterator),
+        "DoubleEndedIterator" => Some(PreludeTrait::DoubleEndedIterator),
+        "PartialEq" => Some(PreludeTrait::PartialEq),
+        "Eq" => Some(PreludeTrait::Eq),
+        "PartialOrd" => Some(PreludeTrait::PartialOrd),
+        "Ord" => Some(PreludeTrait::Ord),
+        "ToOwned" => Some(PreludeTrait::ToOwned),
+        "ToString" => Some(PreludeTrait::ToString),
+        "Fn" => Some(PreludeTrait::Fn),
+        "FnMut" => Some(PreludeTrait::FnMut),
+        "FnOnce" => Some(PreludeTrait::FnOnce),
+        "Future" => Some(PreludeTrait::Future),
+        "IntoFuture" => Some(PreludeTrait::IntoFuture),
+        _ => None,
+    }
+}
+
+fn std_path_to_prelude_trait(norm: &[String]) -> Option<PreludeTrait> {
+    if norm.len() >= 3 && norm[0] == "std" && norm[1] == "prelude" {
+        return norm.last().and_then(|s| prelude_trait_by_name(s));
+    }
+    match norm.len() {
+        3 => match (norm[0].as_str(), norm[1].as_str(), norm[2].as_str()) {
+            ("std", "default", "Default") => Some(PreludeTrait::Default),
+            ("std", "clone", "Clone") => Some(PreludeTrait::Clone),
+            ("std", "ops", "Drop") => Some(PreludeTrait::Drop),
+            ("std", "convert", "From") => Some(PreludeTrait::From),
+            ("std", "convert", "TryFrom") => Some(PreludeTrait::TryFrom),
+            ("std", "convert", "Into") => Some(PreludeTrait::Into),
+            ("std", "convert", "TryInto") => Some(PreludeTrait::TryInto),
+            ("std", "convert", "AsRef") => Some(PreludeTrait::AsRef),
+            ("std", "convert", "AsMut") => Some(PreludeTrait::AsMut),
+            ("std", "iter", "FromIterator") => Some(PreludeTrait::FromIterator),
+            ("std", "iter", "Iterator") => Some(PreludeTrait::Iterator),
+            ("std", "iter", "IntoIterator") => Some(PreludeTrait::IntoIterator),
+            ("std", "iter", "Extend") => Some(PreludeTrait::Extend),
+            ("std", "iter", "ExactSizeIterator") => Some(PreludeTrait::ExactSizeIterator),
+            ("std", "iter", "DoubleEndedIterator") => Some(PreludeTrait::DoubleEndedIterator),
+            ("std", "cmp", "PartialEq") => Some(PreludeTrait::PartialEq),
+            ("std", "cmp", "Eq") => Some(PreludeTrait::Eq),
+            ("std", "cmp", "PartialOrd") => Some(PreludeTrait::PartialOrd),
+            ("std", "cmp", "Ord") => Some(PreludeTrait::Ord),
+            ("std", "borrow", "ToOwned") => Some(PreludeTrait::ToOwned),
+            ("std", "string", "ToString") => Some(PreludeTrait::ToString),
+            ("std", "ops", "Fn") => Some(PreludeTrait::Fn),
+            ("std", "ops", "FnMut") => Some(PreludeTrait::FnMut),
+            ("std", "ops", "FnOnce") => Some(PreludeTrait::FnOnce),
+            ("std", "future", "Future") => Some(PreludeTrait::Future),
+            ("std", "future", "IntoFuture") => Some(PreludeTrait::IntoFuture),
+            _ => None,
+        },
+        4 => match (
+            norm[0].as_str(),
+            norm[1].as_str(),
+            norm[2].as_str(),
+            norm[3].as_str(),
+        ) {
+            ("std", "ops", "function", "Fn") => Some(PreludeTrait::Fn),
+            ("std", "ops", "function", "FnMut") => Some(PreludeTrait::FnMut),
+            ("std", "ops", "function", "FnOnce") => Some(PreludeTrait::FnOnce),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn trait_key_from_norm_ext_path(norm: Vec<String>) -> Option<TraitKey> {
+    if norm.is_empty() {
+        return None;
+    }
+    if let Some(pt) = std_path_to_prelude_trait(&norm) {
+        return Some(TraitKey::Prelude(pt));
+    }
+    let is_std = norm[0] == "std";
+    let last_name = norm.last().cloned().unwrap_or_default();
+    Some(TraitKey::External {
+        norm_path: norm,
+        last_name,
+        is_std,
+    })
+}
+
+struct DerivedStdTraitSpec {
+    bit: u16,
+    self_kind: SelfParamKind,
+    prelude: Option<PreludeTrait>,
+    std_path: &'static [&'static str],
+    non_std_name: Option<&'static str>,
+}
+
+fn derived_std_trait_specs_for_method(method: &str) -> &'static [DerivedStdTraitSpec] {
+    match method {
+        "default" => &[DerivedStdTraitSpec {
+            bit: DERIVE_DEFAULT,
+            self_kind: SelfParamKind::None,
+            prelude: Some(PreludeTrait::Default),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "clone" => &[DerivedStdTraitSpec {
+            bit: DERIVE_CLONE,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: Some(PreludeTrait::Clone),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "clone_from" => &[DerivedStdTraitSpec {
+            bit: DERIVE_CLONE,
+            self_kind: SelfParamKind::MutRef,
+            prelude: Some(PreludeTrait::Clone),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "fmt" => &[DerivedStdTraitSpec {
+            bit: DERIVE_DEBUG,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: None,
+            std_path: &["std", "fmt", "Debug"],
+            non_std_name: None,
+        }],
+        "eq" | "ne" => &[DerivedStdTraitSpec {
+            bit: DERIVE_PARTIAL_EQ,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: Some(PreludeTrait::PartialEq),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "partial_cmp" | "lt" | "le" | "gt" | "ge" => &[DerivedStdTraitSpec {
+            bit: DERIVE_PARTIAL_ORD,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: Some(PreludeTrait::PartialOrd),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "cmp" => &[DerivedStdTraitSpec {
+            bit: DERIVE_ORD,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: Some(PreludeTrait::Ord),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "max" | "min" | "clamp" => &[DerivedStdTraitSpec {
+            bit: DERIVE_ORD,
+            self_kind: SelfParamKind::ByValue,
+            prelude: Some(PreludeTrait::Ord),
+            std_path: &[],
+            non_std_name: None,
+        }],
+        "hash" => &[DerivedStdTraitSpec {
+            bit: DERIVE_HASH,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: None,
+            std_path: &["std", "hash", "Hash"],
+            non_std_name: None,
+        }],
+        "hash_slice" => &[DerivedStdTraitSpec {
+            bit: DERIVE_HASH,
+            self_kind: SelfParamKind::None,
+            prelude: None,
+            std_path: &["std", "hash", "Hash"],
+            non_std_name: None,
+        }],
+        "serialize" => &[DerivedStdTraitSpec {
+            bit: DERIVE_SERIALIZE,
+            self_kind: SelfParamKind::SharedRef,
+            prelude: None,
+            std_path: &[],
+            non_std_name: Some("Serialize"),
+        }],
+        "deserialize" => &[DerivedStdTraitSpec {
+            bit: DERIVE_DESERIALIZE,
+            self_kind: SelfParamKind::None,
+            prelude: None,
+            std_path: &[],
+            non_std_name: Some("Deserialize"),
+        }],
+        _ => &[],
+    }
+}
+
+#[derive(Default)]
+struct ExtVisSet {
+    visible_paths: CountedMap<Vec<String>, bool>,
+    visible_non_std_names: CountedMap<String, bool>,
+    visible_glob_prefixes: CountedMap<Vec<String>, bool>,
+    non_std_glob_roots: CountedMap<String, bool>,
+    has_std_io_prelude_glob: bool,
+    has_serde_glob: bool,
+}
+
+impl ExtVisSet {
+    fn is_empty(&self) -> bool {
+        self.visible_paths.is_empty()
+            && self.visible_non_std_names.is_empty()
+            && self.visible_glob_prefixes.is_empty()
+    }
+
+    fn entry_count(&self) -> usize {
+        self.visible_paths.0.len()
+            + self.visible_non_std_names.0.len()
+            + self.visible_glob_prefixes.0.len()
+    }
+
+    fn add_visible_ext_path(&mut self, norm: Vec<String>) {
+        if norm.is_empty() {
+            return;
+        }
+        if let Some(last) = norm.last()
+            && norm[0] != "std"
+            && !last.is_empty()
+        {
+            self.visible_non_std_names.insert(last.clone(), true);
+        }
+        self.visible_paths.insert(norm, true);
+    }
+
+    fn add_visible_glob_prefix(&mut self, prefix: Vec<String>) {
+        if prefix.is_empty() {
+            return;
+        }
+        if prefix.len() == 3 && prefix[0] == "std" && prefix[1] == "io" && prefix[2] == "prelude" {
+            self.has_std_io_prelude_glob = true;
+        }
+        if prefix.len() == 1 && prefix[0] == "serde" {
+            self.has_serde_glob = true;
+        }
+        if prefix[0] != "std" && !prefix[0].is_empty() {
+            self.non_std_glob_roots.insert(prefix[0].clone(), true);
+        }
+        self.visible_glob_prefixes.insert(prefix, true);
+    }
+
+    fn extend_from(&mut self, other: &Self) {
+        for p in other.visible_paths.keys() {
+            self.visible_paths.insert(p.clone(), true);
+        }
+        for nm in other.visible_non_std_names.keys() {
+            self.visible_non_std_names.insert(nm.clone(), true);
+        }
+        for gp in other.visible_glob_prefixes.keys() {
+            self.visible_glob_prefixes.insert(gp.clone(), true);
+        }
+        for root in other.non_std_glob_roots.keys() {
+            self.non_std_glob_roots.insert(root.clone(), true);
+        }
+        self.has_std_io_prelude_glob |= other.has_std_io_prelude_glob;
+        self.has_serde_glob |= other.has_serde_glob;
+    }
+
+    fn matches_ext_trait(&self, norm_path: &[String], last_name: &str, is_std: bool) -> bool {
+        if self.visible_paths.contains_key(norm_path) {
+            return true;
+        }
+        if !is_std && !last_name.is_empty() && self.visible_non_std_names.contains_key(last_name) {
+            return true;
+        }
+        if is_std {
+            if self.has_std_io_prelude_glob && is_std_io_prelude_trait(norm_path) {
+                return true;
+            }
+            if !self.visible_glob_prefixes.is_empty() && norm_path.len() > 1 {
+                let mut pref = Vec::with_capacity(norm_path.len() - 1);
+                for seg in norm_path.iter().take(norm_path.len() - 1) {
+                    pref.push(seg.clone());
+                    if self.visible_glob_prefixes.contains_key(&pref) {
+                        return true;
+                    }
+                }
+            }
+        } else if let Some(first) = norm_path.first()
+            && self.non_std_glob_roots.contains_key(first)
+        {
+            return true;
+        }
+        false
+    }
+
+    fn matches_non_std_name(&self, name: &str) -> bool {
+        self.visible_non_std_names.contains_key(name) || self.has_serde_glob
+    }
+
+    fn collect_up_to_two_glob_prefixes(&self, found: &mut Vec<Vec<String>>) -> bool {
+        if self.visible_glob_prefixes.len() > 1 {
+            return false;
+        }
+        for p in self.visible_glob_prefixes.keys() {
+            if !slice_has(found, p) {
+                found.push(p.clone());
+                if found.len() > 1 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+const MAX_SHARED_EXT_VIS_IDS: usize = 16;
+
 struct ScopeExtTraits {
     known_methods: Vec<(&'static str, u8)>,
     has_unknown_ext_trait: bool,
+    direct_vis: ExtVisSet,
+    shared_vis_ids: Vec<usize>,
+    shared_vis_seen: HashMap<usize, bool>,
 }
 
 impl ScopeExtTraits {
@@ -2947,6 +3409,9 @@ impl ScopeExtTraits {
         Self {
             known_methods: Vec::new(),
             has_unknown_ext_trait: false,
+            direct_vis: ExtVisSet::default(),
+            shared_vis_ids: Vec::new(),
+            shared_vis_seen: HashMap::new(),
         }
     }
 
@@ -2959,6 +3424,137 @@ impl ScopeExtTraits {
             }
         }
     }
+
+    fn add_visible_ext_path(&mut self, norm: Vec<String>) {
+        self.direct_vis.add_visible_ext_path(norm);
+    }
+
+    fn add_visible_glob_prefix(&mut self, prefix: Vec<String>) {
+        self.direct_vis.add_visible_glob_prefix(prefix);
+    }
+
+    fn add_shared_vis(&mut self, id: usize) {
+        inc_link_work_steps(1);
+        if self.shared_vis_seen.is_empty() && self.shared_vis_ids.len() < MAX_SHARED_EXT_VIS_IDS {
+            if !slice_has(&self.shared_vis_ids, &id) {
+                self.shared_vis_ids.push(id);
+            }
+            return;
+        }
+        if self.shared_vis_seen.is_empty() {
+            for &prev in &self.shared_vis_ids {
+                self.shared_vis_seen.insert(prev, true);
+            }
+        }
+        if self.shared_vis_seen.insert(id, true).is_none() {
+            self.shared_vis_ids.push(id);
+        }
+    }
+}
+
+#[derive(Default)]
+struct ScopeExtTraitTables {
+    by_file: CountedVec<CountedMap<LexicalScope, ScopeExtTraits>>,
+    shared_vis_sets: CountedVec<ExtVisSet>,
+}
+
+impl ScopeExtTraitTables {
+    fn has_visible_ext_trait(
+        &self,
+        file_idx: usize,
+        scope: &LexicalScope,
+        norm_path: &[String],
+        last_name: &str,
+        is_std: bool,
+    ) -> bool {
+        let Some(ext_map) = self.by_file.get(file_idx) else {
+            return false;
+        };
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            let Some(st) = ext_map.get(&prefix) else {
+                continue;
+            };
+            if st
+                .direct_vis
+                .matches_ext_trait(norm_path, last_name, is_std)
+            {
+                return true;
+            }
+            for &vid in &st.shared_vis_ids {
+                if self.shared_vis_sets[vid].matches_ext_trait(norm_path, last_name, is_std) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn has_visible_non_std_name(&self, file_idx: usize, scope: &LexicalScope, name: &str) -> bool {
+        let Some(ext_map) = self.by_file.get(file_idx) else {
+            return false;
+        };
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            let Some(st) = ext_map.get(&prefix) else {
+                continue;
+            };
+            if st.direct_vis.matches_non_std_name(name) {
+                return true;
+            }
+            for &vid in &st.shared_vis_ids {
+                if self.shared_vis_sets[vid].matches_non_std_name(name) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn unique_visible_ext_glob_prefix(
+        &self,
+        file_idx: usize,
+        scope: &LexicalScope,
+    ) -> Option<Vec<String>> {
+        let map = self.by_file.get(file_idx)?;
+        let mut found: Vec<Vec<String>> = Vec::new();
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            if let Some(st) = map.get(&prefix) {
+                if !st.direct_vis.collect_up_to_two_glob_prefixes(&mut found) {
+                    return None;
+                }
+                for &vid in &st.shared_vis_ids {
+                    if !self.shared_vis_sets[vid].collect_up_to_two_glob_prefixes(&mut found) {
+                        return None;
+                    }
+                }
+            }
+        }
+        if found.len() == 1 {
+            found.into_iter().next()
+        } else {
+            None
+        }
+    }
+}
+
+pub(super) fn slice_has<T: PartialEq>(items: &[T], target: &T) -> bool {
+    for item in items {
+        if item == target {
+            return true;
+        }
+    }
+    false
 }
 
 const SELF_MASK_NONE: u8 = 1 << 0;
@@ -3011,11 +3607,25 @@ struct ScopeWsTraitMethods {
     direct: CountedMap<String, u8>,
     shared: Vec<usize>,
     merged_sets: HashMap<usize, bool>,
+    direct_traits: Vec<usize>,
+    trait_bit_sets: Vec<usize>,
 }
 
 const MAX_SHARED_WS_TRAIT_SETS: usize = 16;
 
 impl ScopeWsTraitMethods {
+    fn add_direct_trait(&mut self, tid: usize) {
+        if !slice_has(&self.direct_traits, &tid) {
+            self.direct_traits.push(tid);
+        }
+    }
+
+    fn add_trait_bit_set(&mut self, bs_id: usize) {
+        if !slice_has(&self.trait_bit_sets, &bs_id) {
+            self.trait_bit_sets.push(bs_id);
+        }
+    }
+
     fn add_set(&mut self, set_id: usize, shared_sets: &[CountedMap<String, u8>]) {
         if self.merged_sets.is_empty() {
             for &id in &self.shared {
@@ -3049,6 +3659,8 @@ impl ScopeWsTraitMethods {
 struct ScopeWsTraitTables {
     shared_sets: Vec<CountedMap<String, u8>>,
     by_file: CountedVec<CountedMap<LexicalScope, ScopeWsTraitMethods>>,
+    trait_id_by_key: HashMap<TypeKey, usize>,
+    shared_trait_bits: Vec<BitState>,
 }
 
 impl ScopeWsTraitTables {
@@ -3064,6 +3676,64 @@ impl ScopeWsTraitTables {
         }
         mask
     }
+
+    fn has_visible_ws_trait(
+        &self,
+        file_idx: usize,
+        scope: &LexicalScope,
+        tr_tkey: &TypeKey,
+    ) -> bool {
+        let Some(&tid) = self.trait_id_by_key.get(tr_tkey) else {
+            return false;
+        };
+        let Some(file_map) = self.by_file.get(file_idx) else {
+            return false;
+        };
+        for depth in (0..=scope.block_ids.len()).rev() {
+            let prefix = LexicalScope {
+                inline_mods: scope.inline_mods.clone(),
+                block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            let Some(entry) = file_map.get(&prefix) else {
+                continue;
+            };
+            if slice_has(&entry.direct_traits, &tid) {
+                return true;
+            }
+            if entry
+                .trait_bit_sets
+                .iter()
+                .any(|&bs_idx| self.shared_trait_bits[bs_idx].has_bit(tid))
+            {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[derive(Debug, Clone)]
+struct TraitImplMethodCandidate {
+    trait_key: TraitKey,
+    target_file: usize,
+    target_owner: String,
+    self_kind: SelfParamKind,
+    target_ref_kind: ImplTargetRefKind,
+    target_wrapper: Option<SurfaceLayer>,
+    is_unconstrained_blanket: bool,
+    trait_target_form: TraitImplTargetForm,
+    resolved_target_args: Option<Vec<ResolvedTypeArg>>,
+    param_types: Option<Vec<Option<ResolvedTypeArg>>>,
+}
+
+#[derive(Debug, Clone)]
+struct TraitImplOverrideRecord {
+    impl_file: usize,
+    symbol_owner: String,
+    method_name: String,
+    range: crate::model::Range,
+    trait_file: usize,
+    trait_name: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3079,12 +3749,18 @@ struct LinkTables<'a> {
     inherent_methods: &'a CountedMap<(TypeKey, String), InherentMethodEntry>,
     local_self_methods: &'a CountedMap<LocalSelfMethodKey, InherentMethodEntry>,
     types_with_unknown_inherent_impl: &'a CountedMap<TypeKey, bool>,
+    types_with_macro_inherent_impl: &'a CountedMap<TypeKey, bool>,
     trait_methods: &'a CountedMap<(TypeKey, String), usize>,
     concrete_trait_impls: &'a CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
     trait_has_unkeyed_override: &'a CountedMap<(TypeKey, String), bool>,
     workspace_trait_fn_names: &'a CountedMap<String, bool>,
     scope_ws_trait_methods: &'a ScopeWsTraitTables,
     scope_ws_macro_body_traits: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
+    concrete_trait_impl_methods: &'a CountedMap<(TypeKey, String), Vec<TraitImplMethodCandidate>>,
+    concrete_trait_macro_impls: &'a CountedMap<TypeKey, Vec<Option<TraitKey>>>,
+    concrete_trait_unknown_methods: &'a CountedMap<(TypeKey, String), bool>,
+    blanket_trait_impl_methods: &'a CountedMap<String, Vec<TraitImplMethodCandidate>>,
+    blanket_trait_macro_impls: &'a [TraitKey],
     type_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<TypeKey>>,
     func_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<ModLoc>>,
     crate_macro_defs: &'a CountedMap<(usize, String), bool>,
@@ -3095,7 +3771,9 @@ struct LinkTables<'a> {
     block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     local_enum_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc, String)>>,
     external_globs: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
-    scope_ext_traits: CountedSlice<'a, CountedMap<LexicalScope, ScopeExtTraits>>,
+    refused_poison_scopes: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
+    scope_ext_traits: &'a ScopeExtTraitTables,
+    ext_binding_paths: CountedSlice<'a, CountedMap<(LexicalScope, String), Vec<String>>>,
     resolved_type_aliases: &'a CountedMap<TypeKey, Option<ResolvedAliasEntry>>,
 }
 
@@ -3887,7 +4565,9 @@ struct UseTables {
     block_mod_globs: CountedVec<CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     local_enum_globs: CountedVec<CountedVec<(LexicalScope, ModLoc, String)>>,
     external_globs: CountedVec<CountedMap<LexicalScope, bool>>,
-    scope_ext_traits: CountedVec<CountedMap<LexicalScope, ScopeExtTraits>>,
+    refused_poison_scopes: CountedVec<CountedMap<LexicalScope, bool>>,
+    scope_ext_traits: ScopeExtTraitTables,
+    ext_binding_paths: CountedVec<CountedMap<(LexicalScope, String), Vec<String>>>,
     local_anon_uses: CountedVec<CountedVec<LocalAnonUseEntry>>,
 }
 
@@ -3895,6 +4575,7 @@ struct UseTables {
 enum ExtPathKey {
     External(Vec<String>),
     LocalUnresolved(usize, Vec<String>, Vec<String>),
+    Refused,
 }
 
 struct UsePassState {
@@ -3906,16 +4587,20 @@ struct UsePassState {
     local_glob_seen: Vec<HashMap<(LexicalScope, ModLoc), bool>>,
     pending_enum_globs: Vec<Vec<(LexicalScope, bool, ModLoc, String)>>,
     external_globs: CountedVec<CountedMap<LexicalScope, bool>>,
+    refused_poison_scopes: CountedVec<CountedMap<LexicalScope, bool>>,
     external_named_uses: Vec<ExtNamedUseMap>,
     external_anon_uses: Vec<Vec<ExtAnonUseEntry>>,
     local_anon_uses: Vec<Vec<LocalAnonUseEntry>>,
     pub_external_glob_mods: HashMap<ModId, bool>,
+    external_glob_prefixes: Vec<HashMap<LexicalScope, Vec<Vec<String>>>>,
+    pub_external_glob_prefixes: HashMap<ModId, Vec<Vec<String>>>,
     refused_pub_globs: HashMap<ModId, bool>,
     refused_priv_globs: HashMap<ModId, bool>,
 }
 
 fn mark_refused_glob(idx: usize, scope: &LexicalScope, is_pub: bool, state: &mut UsePassState) {
     state.external_globs[idx].insert(scope.clone(), true);
+    state.refused_poison_scopes[idx].insert(scope.clone(), true);
     if scope.block_ids.is_empty() {
         let mid = (idx, scope.inline_mods.clone());
         state.refused_priv_globs.insert(mid.clone(), true);
@@ -4039,6 +4724,57 @@ fn resolve_use_alias_prefix(
     }
 }
 
+fn record_non_refused_external_glob(idx: usize, uf: &AstUseFact, state: &mut UsePassState) {
+    state.external_globs[idx].insert(uf.scope.clone(), true);
+    if uf.is_pub && uf.scope.block_ids.is_empty() {
+        state
+            .pub_external_glob_mods
+            .insert((idx, uf.scope.inline_mods.clone()), true);
+    }
+    let mut raw_segs = None;
+    if let Some(AstPathSeg::Ident {
+        name: head,
+        has_generics: false,
+        ..
+    }) = uf.segs.first()
+    {
+        for depth in (0..=uf.scope.block_ids.len()).rev() {
+            let prefix_scope = LexicalScope {
+                inline_mods: uf.scope.inline_mods.clone(),
+                block_ids: uf.scope.block_ids.iter().take(depth).copied().collect(),
+            };
+            if let Some((_, _, ExtPathKey::External(base))) =
+                state.external_named_uses[idx].get(&(prefix_scope, head.clone()))
+            {
+                let mut expanded = base.clone();
+                expanded.extend(segs_to_strings(uf.segs.iter().skip(1)));
+                raw_segs = Some(expanded);
+                break;
+            }
+        }
+    }
+    let raw = raw_segs.unwrap_or_else(|| segs_to_strings(uf.segs.iter()));
+    let norm = normalize_std_ext_path(&raw);
+    if norm.is_empty() || matches!(norm[0].as_str(), "crate" | "self" | "super") {
+        return;
+    }
+    let list = state.external_glob_prefixes[idx]
+        .entry(uf.scope.clone())
+        .or_default();
+    if !slice_has(list, &norm) {
+        list.push(norm.clone());
+    }
+    if uf.is_pub && uf.scope.block_ids.is_empty() {
+        let pub_list = state
+            .pub_external_glob_prefixes
+            .entry((idx, uf.scope.inline_mods.clone()))
+            .or_default();
+        if !slice_has(pub_list, &norm) {
+            pub_list.push(norm);
+        }
+    }
+}
+
 fn register_glob_from_resolution(
     idx: usize,
     uf: &AstUseFact,
@@ -4116,22 +4852,12 @@ fn register_glob_from_resolution(
                 ));
             }
             _ => {
-                state.external_globs[idx].insert(uf.scope.clone(), true);
-                if uf.is_pub && uf.scope.block_ids.is_empty() {
-                    state
-                        .pub_external_glob_mods
-                        .insert((idx, uf.scope.inline_mods.clone()), true);
-                }
+                record_non_refused_external_glob(idx, uf, state);
             }
         }
         return;
     }
-    state.external_globs[idx].insert(uf.scope.clone(), true);
-    if uf.is_pub && uf.scope.block_ids.is_empty() {
-        state
-            .pub_external_glob_mods
-            .insert((idx, uf.scope.inline_mods.clone()), true);
-    }
+    record_non_refused_external_glob(idx, uf, state);
 }
 
 fn ident_has_ext_suffix(name: &str) -> bool {
@@ -5524,11 +6250,12 @@ fn register_one_use_fact(
                     if refused_files[loc.file_idx]
             );
         if anon_refused {
+            state.refused_poison_scopes[idx].insert(uf.scope.clone(), true);
             state.external_anon_uses[idx].push((
                 uf.scope.clone(),
                 uf.is_pub,
                 ExtImportKind::Unknown,
-                ExtPathKey::External(segs_to_strings(uf.segs.iter())),
+                ExtPathKey::Refused,
             ));
         } else if let Some(res) = resolved {
             state.local_anon_uses[idx].push((uf.scope.clone(), uf.is_pub, res.loc, res.tail));
@@ -5573,6 +6300,7 @@ fn register_one_use_fact(
     if matches!(&binding, UseBinding::Item { loc, .. } if refused_files[loc.file_idx]) {
         binding = UseBinding::External;
         refused_target = true;
+        state.refused_poison_scopes[idx].insert(uf.scope.clone(), true);
     }
     if matches!(binding, UseBinding::External) && !refused_target {
         let ek = classify_external_use_path(&uf.segs);
@@ -5938,6 +6666,13 @@ struct BitState {
 }
 
 impl BitState {
+    fn has_bit(&self, bit: usize) -> bool {
+        let word_idx = bit / 64;
+        self.words
+            .get(word_idx)
+            .is_some_and(|w| (*w & (1u64 << (bit % 64))) != 0)
+    }
+
     fn set_bit(&mut self, bit: usize) {
         let word_idx = bit / 64;
         if self.words.len() <= word_idx {
@@ -6146,11 +6881,12 @@ fn propagate_two_phase_glob_bits(
 struct ModOwnExtSet {
     known_slices: Vec<&'static [(&'static str, u8)]>,
     unknown_names: Vec<String>,
+    vis: ExtVisSet,
 }
 
 impl ModOwnExtSet {
     fn is_empty(&self) -> bool {
-        self.known_slices.is_empty() && self.unknown_names.is_empty()
+        self.known_slices.is_empty() && self.unknown_names.is_empty() && self.vis.is_empty()
     }
 
     fn push_known(&mut self, slice: &'static [(&'static str, u8)]) {
@@ -6161,6 +6897,14 @@ impl ModOwnExtSet {
         {
             self.known_slices.push(slice);
         }
+    }
+
+    fn push_visible_path(&mut self, path: Vec<String>) {
+        self.vis.add_visible_ext_path(path);
+    }
+
+    fn push_glob_prefix(&mut self, prefix: Vec<String>) {
+        self.vis.add_visible_glob_prefix(prefix);
     }
 }
 
@@ -6373,6 +7117,22 @@ impl ModOwnExtAccum {
         }
     }
 
+    fn record_visible_path(&mut self, mid_id: usize, is_pub: bool, norm: Vec<String>) {
+        if is_pub {
+            self.own_pub[mid_id].push_visible_path(norm);
+        } else {
+            self.own_priv[mid_id].push_visible_path(norm);
+        }
+    }
+
+    fn record_glob_prefix(&mut self, mid_id: usize, is_pub: bool, prefix: Vec<String>) {
+        if is_pub {
+            self.own_pub[mid_id].push_glob_prefix(prefix);
+        } else {
+            self.own_priv[mid_id].push_glob_prefix(prefix);
+        }
+    }
+
     fn into_sets_and_states(self) -> (Vec<ModOwnExtSet>, Vec<BitState>, Vec<BitState>) {
         let mut sets: Vec<ModOwnExtSet> = Vec::new();
         let mut pub_states: Vec<BitState> = self
@@ -6411,12 +7171,19 @@ struct TargetExtSummary {
     uncond_unknown: bool,
     known_slices: Vec<&'static [(&'static str, u8)]>,
     unknown_names: Vec<String>,
+    vis_set_id: Option<usize>,
 }
 
-fn build_target_ext_summary(sets: &[ModOwnExtSet], state_bits: &BitState) -> TargetExtSummary {
+fn build_target_ext_summary(
+    sets: &[ModOwnExtSet],
+    set_vis_ids: &[Option<usize>],
+    shared_vis_sets: &mut Vec<ExtVisSet>,
+    state_bits: &BitState,
+) -> TargetExtSummary {
     let mut known_slices: Vec<&'static [(&'static str, u8)]> = Vec::new();
     let mut unknown_names: Vec<String> = Vec::new();
     let mut seen_names: HashMap<&str, bool> = HashMap::new();
+    let mut vis_ids: Vec<usize> = Vec::new();
     iter_bit_ids(state_bits, |set_id| {
         inc_link_work_steps(1);
         let set = &sets[set_id];
@@ -6434,12 +7201,38 @@ fn build_target_ext_summary(sets: &[ModOwnExtSet], state_bits: &BitState) -> Tar
                 unknown_names.push(nm.clone());
             }
         }
+        if let Some(vid) = set_vis_ids[set_id] {
+            vis_ids.push(vid);
+        }
     });
+    let vis_set_id = if vis_ids.is_empty() {
+        None
+    } else if vis_ids.len() == 1 {
+        Some(vis_ids[0])
+    } else {
+        let mut merged = ExtVisSet::default();
+        for vid in vis_ids {
+            inc_link_work_steps(1);
+            let other = &shared_vis_sets[vid];
+            merged.extend_from(other);
+        }
+        let new_id = shared_vis_sets.len();
+        shared_vis_sets.push(merged);
+        Some(new_id)
+    };
     TargetExtSummary {
         uncond_unknown: state_bits.flag,
         known_slices,
         unknown_names,
+        vis_set_id,
     }
+}
+
+struct ExtGlobPropag<'a> {
+    sets: &'a [ModOwnExtSet],
+    pub_states: &'a [BitState],
+    all_states: &'a [BitState],
+    set_vis_ids: &'a [Option<usize>],
 }
 
 fn apply_ext_glob_traits(
@@ -6447,10 +7240,10 @@ fn apply_ext_glob_traits(
     sidecars: CountedSlice<'_, RustFileSidecar>,
     local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     graph: &GlobGraph,
-    propag: (&[ModOwnExtSet], &[BitState], &[BitState]),
+    propag: &ExtGlobPropag<'_>,
+    shared_vis_sets: &mut Vec<ExtVisSet>,
     scope_ext_traits: &mut [CountedMap<LexicalScope, ScopeExtTraits>],
 ) {
-    let (sets, pub_states, all_states) = propag;
     let mut summary_cache: HashMap<(usize, bool), TargetExtSummary> = HashMap::new();
     for (idx, entries) in local_mod_globs.iter().enumerate() {
         let sc_non_trait = &sidecars[idx].non_trait_ident_uses;
@@ -6465,9 +7258,9 @@ fn apply_ext_glob_traits(
             };
             let is_anc = ancestor_is_visible(layout, loc, idx, &gscope.inline_mods);
             let state_bits = if is_anc {
-                &all_states[t_id]
+                &propag.all_states[t_id]
             } else {
-                &pub_states[t_id]
+                &propag.pub_states[t_id]
             };
             if !state_bits.flag && state_bits.words.is_empty() {
                 continue;
@@ -6475,12 +7268,20 @@ fn apply_ext_glob_traits(
             let st = scope_ext_traits[idx]
                 .entry(gscope.clone())
                 .or_insert_with(ScopeExtTraits::new);
+            let summary = summary_cache.entry((t_id, is_anc)).or_insert_with(|| {
+                build_target_ext_summary(
+                    propag.sets,
+                    propag.set_vis_ids,
+                    shared_vis_sets,
+                    state_bits,
+                )
+            });
+            if let Some(vis_id) = summary.vis_set_id {
+                st.add_shared_vis(vis_id);
+            }
             if st.has_unknown_ext_trait {
                 continue;
             }
-            let summary = summary_cache
-                .entry((t_id, is_anc))
-                .or_insert_with(|| build_target_ext_summary(sets, state_bits));
             if summary.uncond_unknown {
                 st.has_unknown_ext_trait = true;
                 continue;
@@ -6504,25 +7305,129 @@ fn apply_ext_glob_traits(
     }
 }
 
-fn build_scope_ext_traits(
-    layout: &CargoLayout,
+fn seed_ext_anon_and_glob_prefixes(
+    state: &UsePassState,
+    graph: &GlobGraph,
+    scope_ext_traits: &mut [CountedMap<LexicalScope, ScopeExtTraits>],
+    accum: &mut ModOwnExtAccum,
+) {
+    for (idx, anon_list) in state.external_anon_uses.iter().enumerate() {
+        for (scope, is_pub, ek, pkey) in anon_list {
+            let st = scope_ext_traits[idx]
+                .entry(scope.clone())
+                .or_insert_with(ScopeExtTraits::new);
+            match *ek {
+                ExtImportKind::NonTrait => {}
+                ExtImportKind::KnownTrait(methods) => st.add_known_methods(methods),
+                ExtImportKind::Unknown => {
+                    st.has_unknown_ext_trait = true;
+                }
+            }
+            if let ExtPathKey::External(segs) = pkey
+                && *ek != ExtImportKind::NonTrait
+            {
+                let norm = normalize_std_ext_path(segs);
+                if !norm.is_empty() {
+                    st.add_visible_ext_path(norm.clone());
+                    if scope.block_ids.is_empty()
+                        && let Some(&mid_id) =
+                            graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+                    {
+                        accum.record_visible_path(mid_id, *is_pub, norm);
+                    }
+                }
+            }
+            if scope.block_ids.is_empty()
+                && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+            {
+                accum.record_kind(mid_id, *is_pub, *ek, None);
+            }
+        }
+    }
+    for (idx, pref_map) in state.external_glob_prefixes.iter().enumerate() {
+        for (scope, prefixes) in pref_map {
+            let st = scope_ext_traits[idx]
+                .entry(scope.clone())
+                .or_insert_with(ScopeExtTraits::new);
+            for p in prefixes {
+                st.add_visible_glob_prefix(p.clone());
+            }
+            if scope.block_ids.is_empty()
+                && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+            {
+                let mid = (idx, scope.inline_mods.clone());
+                let pub_set: HashMap<&[String], bool> = state
+                    .pub_external_glob_prefixes
+                    .get(&mid)
+                    .map(|v| v.iter().map(|x| (x.as_slice(), true)).collect())
+                    .unwrap_or_default();
+                for p in prefixes {
+                    let is_pub = pub_set.contains_key(p.as_slice());
+                    accum.record_glob_prefix(mid_id, is_pub, p.clone());
+                }
+            }
+        }
+    }
+    for (mid, prefixes) in &state.pub_external_glob_prefixes {
+        if let Some(&mid_id) = graph.target_mods.get(mid) {
+            for p in prefixes {
+                accum.record_glob_prefix(mid_id, true, p.clone());
+            }
+        }
+    }
+}
+
+fn extract_shared_vis_sets(sets: &mut [ModOwnExtSet]) -> (Vec<ExtVisSet>, Vec<Option<usize>>) {
+    let mut shared_vis_sets: Vec<ExtVisSet> = Vec::new();
+    let mut set_vis_ids: Vec<Option<usize>> = Vec::with_capacity(sets.len());
+    for set in sets {
+        if set.vis.is_empty() {
+            set_vis_ids.push(None);
+        } else {
+            let vid = shared_vis_sets.len();
+            shared_vis_sets.push(std::mem::take(&mut set.vis));
+            set_vis_ids.push(Some(vid));
+        }
+    }
+    (shared_vis_sets, set_vis_ids)
+}
+
+fn count_total_ext_vis_entries(
+    scope_ext_traits: &[CountedMap<LexicalScope, ScopeExtTraits>],
+    shared_vis_sets: &[ExtVisSet],
+) -> usize {
+    let direct: usize = scope_ext_traits
+        .iter()
+        .map(|file_map| {
+            file_map
+                .0
+                .values()
+                .map(|st| st.direct_vis.entry_count())
+                .sum::<usize>()
+        })
+        .sum();
+    let shared: usize = shared_vis_sets.iter().map(ExtVisSet::entry_count).sum();
+    direct + shared
+}
+
+type ExtBindingPathsPerFile = CountedVec<CountedMap<(LexicalScope, String), Vec<String>>>;
+
+struct DirectExtSeedOut {
+    accum: ModOwnExtAccum,
+    scope_ext_traits: Vec<CountedMap<LexicalScope, ScopeExtTraits>>,
+    ext_binding_paths: Vec<CountedMap<(LexicalScope, String), Vec<String>>>,
+}
+
+fn seed_direct_ext_bindings(
     sidecars: CountedSlice<'_, RustFileSidecar>,
     state: &UsePassState,
     resolved_reexports: &ReexportMap,
     finalized_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-) -> CountedVec<CountedMap<LexicalScope, ScopeExtTraits>> {
-    let n = sidecars.len();
-    let proofs = collect_ext_path_type_proofs(sidecars, state, finalized_bindings);
-    let graph = build_glob_graph(
-        layout,
-        &state.pub_glob_edges,
-        state.local_mod_globs.as_counted_slice(),
-    );
-    let mut accum = ModOwnExtAccum::new(graph.target_mods.len());
-    let mut scope_ext_traits: Vec<CountedMap<LexicalScope, ScopeExtTraits>> =
-        (0..n).map(|_| CountedMap::new()).collect();
-
-    for idx in 0..n {
+    proofs: &ExtPathProofs,
+    graph: &GlobGraph,
+    out: &mut DirectExtSeedOut,
+) {
+    for idx in 0..sidecars.len() {
         for ((scope, local), binding) in finalized_bindings[idx].iter() {
             if !matches!(binding, UseBinding::External) {
                 continue;
@@ -6538,7 +7443,7 @@ fn build_scope_ext_traits(
                             .and_then(|m| m.get(local)),
                         Some(UseBinding::External)
                     ));
-            let st = scope_ext_traits[idx]
+            let st = out.scope_ext_traits[idx]
                 .entry(scope.clone())
                 .or_insert_with(ScopeExtTraits::new);
             let effective_ek = classify_effective_ext_kind(
@@ -6546,36 +7451,71 @@ fn build_scope_ext_traits(
                 local,
                 ek,
                 pkey_opt.as_ref(),
-                &proofs,
+                proofs,
                 st,
             );
-            if scope.block_ids.is_empty()
-                && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
-            {
-                accum.record_kind(mid_id, is_pub, effective_ek, Some(local));
-            }
-        }
-        for (scope, is_pub, ek, _pkey) in &state.external_anon_uses[idx] {
-            let st = scope_ext_traits[idx]
-                .entry(scope.clone())
-                .or_insert_with(ScopeExtTraits::new);
-            match *ek {
-                ExtImportKind::NonTrait => {}
-                ExtImportKind::KnownTrait(methods) => st.add_known_methods(methods),
-                ExtImportKind::Unknown => {
-                    st.has_unknown_ext_trait = true;
+            if let Some(ExtPathKey::External(segs)) = pkey_opt.as_ref() {
+                let norm = normalize_std_ext_path(segs);
+                if !norm.is_empty() {
+                    out.ext_binding_paths[idx].insert((scope.clone(), local.clone()), norm.clone());
+                    if effective_ek != ExtImportKind::NonTrait {
+                        st.add_visible_ext_path(norm.clone());
+                        if scope.block_ids.is_empty()
+                            && let Some(&mid_id) =
+                                graph.target_mods.get(&(idx, scope.inline_mods.clone()))
+                        {
+                            out.accum.record_visible_path(mid_id, is_pub, norm);
+                        }
+                    }
                 }
             }
             if scope.block_ids.is_empty()
                 && let Some(&mid_id) = graph.target_mods.get(&(idx, scope.inline_mods.clone()))
             {
-                accum.record_kind(mid_id, *is_pub, *ek, None);
+                out.accum
+                    .record_kind(mid_id, is_pub, effective_ek, Some(local));
             }
         }
     }
+}
+
+fn build_scope_ext_traits(
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    state: &UsePassState,
+    resolved_reexports: &ReexportMap,
+    finalized_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+) -> (ScopeExtTraitTables, ExtBindingPathsPerFile) {
+    let n = sidecars.len();
+    let proofs = collect_ext_path_type_proofs(sidecars, state, finalized_bindings);
+    let graph = build_glob_graph(
+        layout,
+        &state.pub_glob_edges,
+        state.local_mod_globs.as_counted_slice(),
+    );
+    let mut seed_out = DirectExtSeedOut {
+        accum: ModOwnExtAccum::new(graph.target_mods.len()),
+        scope_ext_traits: (0..n).map(|_| CountedMap::new()).collect(),
+        ext_binding_paths: (0..n).map(|_| CountedMap::new()).collect(),
+    };
+    seed_direct_ext_bindings(
+        sidecars,
+        state,
+        resolved_reexports,
+        finalized_bindings,
+        &proofs,
+        &graph,
+        &mut seed_out,
+    );
+    seed_ext_anon_and_glob_prefixes(
+        state,
+        &graph,
+        &mut seed_out.scope_ext_traits,
+        &mut seed_out.accum,
+    );
     for mid in state.pub_external_glob_mods.keys() {
         if let Some(&mid_id) = graph.target_mods.get(mid) {
-            accum.pub_uncond[mid_id] = true;
+            seed_out.accum.pub_uncond[mid_id] = true;
         }
     }
     for (idx, ext_map) in state.external_globs.iter().enumerate() {
@@ -6583,22 +7523,40 @@ fn build_scope_ext_traits(
             if gscope.block_ids.is_empty()
                 && let Some(&mid_id) = graph.target_mods.get(&(idx, gscope.inline_mods.clone()))
             {
-                accum.priv_uncond[mid_id] = true;
+                seed_out.accum.priv_uncond[mid_id] = true;
             }
         }
     }
 
-    let (sets, mut pub_states, mut all_states) = accum.into_sets_and_states();
+    let (mut sets, mut pub_states, mut all_states) = seed_out.accum.into_sets_and_states();
     propagate_two_phase_glob_bits(&graph, &mut pub_states, &mut all_states);
+    let (mut shared_vis_sets, set_vis_ids) = extract_shared_vis_sets(&mut sets);
+    let propag = ExtGlobPropag {
+        sets: &sets,
+        pub_states: &pub_states,
+        all_states: &all_states,
+        set_vis_ids: &set_vis_ids,
+    };
     apply_ext_glob_traits(
         layout,
         sidecars,
         state.local_mod_globs.as_counted_slice(),
         &graph,
-        (&sets, &pub_states, &all_states),
-        &mut scope_ext_traits,
+        &propag,
+        &mut shared_vis_sets,
+        &mut seed_out.scope_ext_traits,
     );
-    CountedVec::from_vec(scope_ext_traits)
+    set_ext_vis_entries(count_total_ext_vis_entries(
+        &seed_out.scope_ext_traits,
+        &shared_vis_sets,
+    ));
+    (
+        ScopeExtTraitTables {
+            by_file: CountedVec::from_vec(seed_out.scope_ext_traits),
+            shared_vis_sets: CountedVec::from_vec(shared_vis_sets),
+        },
+        CountedVec::from_vec(seed_out.ext_binding_paths),
+    )
 }
 
 fn finalize_scoped_use_bindings(
@@ -6607,6 +7565,7 @@ fn finalize_scoped_use_bindings(
     block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
     refused_files: &[bool],
+    mut poison_scopes: Option<&mut [CountedMap<LexicalScope, bool>]>,
 ) -> CountedVec<CountedMap<(LexicalScope, String), UseBinding>> {
     let mut finalized = Vec::with_capacity(scoped_use_bindings.len());
     for (idx, bindings) in scoped_use_bindings.iter().enumerate() {
@@ -6624,6 +7583,12 @@ fn finalize_scoped_use_bindings(
             if matches!(&next, UseBinding::Item { loc, .. } if refused_files[loc.file_idx]) {
                 next = UseBinding::External;
             }
+            if let Some(poison) = poison_scopes.as_deref_mut()
+                && matches!(binding, UseBinding::Item { .. })
+                && matches!(next, UseBinding::External)
+            {
+                poison[idx].insert(scope.clone(), true);
+            }
             resolved_map.insert((scope.clone(), name.clone()), next);
         }
         finalized.push(resolved_map);
@@ -6638,35 +7603,30 @@ fn collect_refused_local_anon_uses(
     block_mod_globs: CountedSlice<'_, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     ctx: &ReexportCtx<'_>,
     refused_files: &[bool],
+    poison_scopes: &mut [CountedMap<LexicalScope, bool>],
 ) -> Vec<(usize, ExtAnonUseEntry)> {
     let mut demoted = Vec::new();
     for (idx, entries) in local_anon_uses.iter_mut().enumerate() {
         let orig = std::mem::take(entries);
         for (scope, is_pub, loc, item_segs) in orig {
             let refused = refused_files[loc.file_idx]
-                || matches!(
-                    follow_reexport_from_caller(
-                        layout,
-                        (idx, &scope.inline_mods),
-                        &loc,
-                        &item_segs,
-                        scoped_use_bindings,
-                        block_mod_globs,
-                        ctx,
-                    ),
-                    ReexportOutcome::Resolved(floc, _) if refused_files[floc.file_idx]
-                );
+                || match follow_reexport_from_caller(
+                    layout,
+                    (idx, &scope.inline_mods),
+                    &loc,
+                    &item_segs,
+                    scoped_use_bindings,
+                    block_mod_globs,
+                    ctx,
+                ) {
+                    ReexportOutcome::Resolved(floc, _) => refused_files[floc.file_idx],
+                    ReexportOutcome::Unresolved => true,
+                };
             if refused {
-                let mut full_segs = layout.loc_full_mod_path(&loc);
-                full_segs.extend(item_segs);
+                poison_scopes[idx].insert(scope.clone(), true);
                 demoted.push((
                     idx,
-                    (
-                        scope,
-                        is_pub,
-                        ExtImportKind::Unknown,
-                        ExtPathKey::External(full_segs),
-                    ),
+                    (scope, is_pub, ExtImportKind::Unknown, ExtPathKey::Refused),
                 ));
             } else {
                 entries.push((scope, is_pub, loc, item_segs));
@@ -6711,9 +7671,36 @@ fn propagate_refused_globs(layout: &CargoLayout, state: &mut UsePassState) {
             };
             if state_bits.flag {
                 state.external_globs[idx].insert(gscope.clone(), true);
+                state.refused_poison_scopes[idx].insert(gscope.clone(), true);
             }
         }
     }
+}
+
+fn scope_is_refused_poisoned(
+    poison_scopes: CountedSlice<'_, CountedMap<LexicalScope, bool>>,
+    file_idx: usize,
+    scope: &LexicalScope,
+) -> bool {
+    let Some(map) = poison_scopes.get(file_idx) else {
+        return false;
+    };
+    if map.is_empty() {
+        return false;
+    }
+    if scope.block_ids.is_empty() {
+        return map.contains_key(scope);
+    }
+    for depth in 0..=scope.block_ids.len() {
+        let prefix = LexicalScope {
+            inline_mods: scope.inline_mods.clone(),
+            block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+        };
+        if map.contains_key(&prefix) {
+            return true;
+        }
+    }
+    false
 }
 
 fn group_block_mod_globs(
@@ -6748,10 +7735,13 @@ fn collect_initial_use_state(
         local_glob_seen: vec![HashMap::new(); n],
         pending_enum_globs: vec![Vec::new(); n],
         external_globs: CountedVec::from_vec(vec![CountedMap::new(); n]),
+        refused_poison_scopes: CountedVec::from_vec(vec![CountedMap::new(); n]),
         external_named_uses: vec![HashMap::new(); n],
         external_anon_uses: vec![Vec::new(); n],
         local_anon_uses: vec![Vec::new(); n],
         pub_external_glob_mods: HashMap::new(),
+        external_glob_prefixes: vec![HashMap::new(); n],
+        pub_external_glob_prefixes: HashMap::new(),
         refused_pub_globs: HashMap::new(),
         refused_priv_globs: HashMap::new(),
     };
@@ -6829,6 +7819,7 @@ fn build_use_binding_tables(
             block_mod_globs.as_counted_slice(),
             &ctx,
             &refused_files,
+            has_refused_files.then_some(state.refused_poison_scopes.0.as_mut_slice()),
         );
         let pending_enum_globs = std::mem::take(&mut state.pending_enum_globs);
         let enum_globs = resolve_pending_enum_globs(
@@ -6847,6 +7838,7 @@ fn build_use_binding_tables(
                 block_mod_globs.as_counted_slice(),
                 &ctx,
                 &refused_files,
+                state.refused_poison_scopes.0.as_mut_slice(),
             )
         } else {
             Vec::new()
@@ -6862,7 +7854,7 @@ fn build_use_binding_tables(
     if has_refused_files {
         propagate_refused_globs(layout, &mut state);
     }
-    let scope_ext_traits = build_scope_ext_traits(
+    let (scope_ext_traits, ext_binding_paths) = build_scope_ext_traits(
         layout,
         sidecars,
         &state,
@@ -6879,7 +7871,9 @@ fn build_use_binding_tables(
         block_mod_globs,
         local_enum_globs: enum_globs.resolved,
         external_globs: state.external_globs,
+        refused_poison_scopes: state.refused_poison_scopes,
         scope_ext_traits,
+        ext_binding_paths,
         local_anon_uses: CountedVec::from_vec(
             state
                 .local_anon_uses
@@ -7299,6 +8293,7 @@ struct TypeAndMethodRegistries {
     inherent_methods: CountedMap<(TypeKey, String), InherentMethodEntry>,
     local_self_methods: CountedMap<LocalSelfMethodKey, InherentMethodEntry>,
     types_with_unknown_inherent_impl: CountedMap<TypeKey, bool>,
+    types_with_macro_inherent_impl: CountedMap<TypeKey, bool>,
     trait_methods: CountedMap<(TypeKey, String), usize>,
     trait_all_methods: CountedMap<TypeKey, Vec<TraitMethodInfo>>,
     concrete_trait_impls: CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
@@ -7306,6 +8301,13 @@ struct TypeAndMethodRegistries {
     workspace_trait_fn_names: CountedMap<String, bool>,
     scope_ws_trait_methods: ScopeWsTraitTables,
     scope_ws_macro_body_traits: CountedVec<CountedMap<LexicalScope, bool>>,
+    macro_body_traits: HashMap<TypeKey, bool>,
+    concrete_trait_impl_methods: CountedMap<(TypeKey, String), Vec<TraitImplMethodCandidate>>,
+    concrete_trait_macro_impls: CountedMap<TypeKey, Vec<Option<TraitKey>>>,
+    concrete_trait_unknown_methods: CountedMap<(TypeKey, String), bool>,
+    blanket_trait_impl_methods: CountedMap<String, Vec<TraitImplMethodCandidate>>,
+    blanket_trait_macro_impls: Vec<TraitKey>,
+    trait_impl_method_overrides: Vec<TraitImplOverrideRecord>,
     type_defs_unique_in_crate: CountedMap<(usize, String), Option<TypeKey>>,
     func_defs_unique_in_crate: CountedMap<(usize, String), Option<ModLoc>>,
     typed_struct_fields: CountedMap<(TypeKey, String), TypedStructFieldEntry>,
@@ -8345,6 +9347,13 @@ fn register_inherent_impl_record(
     } else {
         (None, None)
     };
+    if rec.has_macro_body
+        && let Some(tkey) = resolved_tkey.clone().or_else(|| {
+            resolve_trait_target_tkey_or_alias(gctx, impl_file, rec, reg).map(|(tk, _)| tk)
+        })
+    {
+        reg.types_with_macro_inherent_impl.insert(tkey, true);
+    }
     let resolved_form = resolved_tkey.as_ref().map(|tkey| {
         let decl_arity = gctx.ctx.sidecars[tkey.0]
             .type_generic_arity
@@ -8490,9 +9499,561 @@ fn register_inherent_impl_record(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+fn lookup_ext_binding_path(
+    ext_binding_paths: CountedSlice<'_, CountedMap<(LexicalScope, String), Vec<String>>>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    name: &str,
+) -> Option<Vec<String>> {
+    let map = ext_binding_paths.get(file_idx)?;
+    for depth in (0..=scope.block_ids.len()).rev() {
+        let prefix = LexicalScope {
+            inline_mods: scope.inline_mods.clone(),
+            block_ids: scope.block_ids.iter().take(depth).copied().collect(),
+        };
+        if let Some(norm) = map.get(&(prefix, name.to_owned())) {
+            return Some(norm.clone());
+        }
+    }
+    None
+}
+
+fn synthesize_glob_trait_key(prefix: Vec<String>, name: &str) -> Option<TraitKey> {
+    let mut raw = prefix;
+    raw.push(name.to_owned());
+    let norm = normalize_std_ext_path(&raw);
+    trait_key_from_norm_ext_path(norm)
+}
+
+struct TraitScopeTables<'a> {
+    ext_binding_paths: CountedSlice<'a, CountedMap<(LexicalScope, String), Vec<String>>>,
+    scope_ext_traits: &'a ScopeExtTraitTables,
+    refused_poison_scopes: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
+}
+
+fn resolve_single_seg_non_ws_trait_key(
+    gctx: &GlobLookupCtx<'_>,
+    stables: &TraitScopeTables<'_>,
+    impl_file: usize,
+    scope: &LexicalScope,
+    name: &str,
+) -> Option<TraitKey> {
+    if name.is_empty() {
+        return None;
+    }
+    match resolve_ident_in_scope_chain(gctx, impl_file, scope, name, IdentNs::TypeOrMod) {
+        ScopedIdentHit::Binding(UseBinding::External) => {
+            lookup_ext_binding_path(stables.ext_binding_paths, impl_file, scope, name)
+                .and_then(trait_key_from_norm_ext_path)
+        }
+        ScopedIdentHit::NotFound => {
+            if let Some(pt) = prelude_trait_by_name(name) {
+                Some(TraitKey::Prelude(pt))
+            } else if !scope_is_refused_poisoned(stables.refused_poison_scopes, impl_file, scope) {
+                stables
+                    .scope_ext_traits
+                    .unique_visible_ext_glob_prefix(impl_file, scope)
+                    .and_then(|p| synthesize_glob_trait_key(p, name))
+            } else {
+                None
+            }
+        }
+        ScopedIdentHit::Blocked => {
+            if scope_is_refused_poisoned(stables.refused_poison_scopes, impl_file, scope) {
+                return None;
+            }
+            let sc = &gctx.ctx.sidecars[impl_file];
+            let local_def = active_type_def_kind(sc, &scope.inline_mods, name).is_some()
+                || sc
+                    .duplicate_type_defs
+                    .contains_key(&(scope.inline_mods.clone(), name.to_owned()));
+            let has_non_ext_use =
+                lookup_use_binding(gctx.scoped_use_bindings, impl_file, scope, name)
+                    .is_some_and(|b| !matches!(b, UseBinding::External));
+            if local_def || has_non_ext_use {
+                return None;
+            }
+            if let Some(pt) = prelude_trait_by_name(name) {
+                Some(TraitKey::Prelude(pt))
+            } else {
+                stables
+                    .scope_ext_traits
+                    .unique_visible_ext_glob_prefix(impl_file, scope)
+                    .and_then(|p| synthesize_glob_trait_key(p, name))
+            }
+        }
+        ScopedIdentHit::LocalModDef | ScopedIdentHit::Binding(_) => None,
+    }
+}
+
+fn resolve_multi_seg_non_ws_trait_key(
+    gctx: &GlobLookupCtx<'_>,
+    stables: &TraitScopeTables<'_>,
+    impl_file: usize,
+    scope: &LexicalScope,
+    trait_segs: &[AstPathSeg],
+) -> Option<TraitKey> {
+    let clean: Vec<&AstPathSeg> = trait_segs
+        .iter()
+        .filter(|s| !matches!(s, AstPathSeg::ExternRoot))
+        .collect();
+    let first = *clean.first()?;
+    if matches!(
+        first,
+        AstPathSeg::Crate | AstPathSeg::SelfKw | AstPathSeg::SuperKw
+    ) {
+        return None;
+    }
+    let AstPathSeg::Ident {
+        name: head,
+        has_generics: false,
+        ..
+    } = first
+    else {
+        return None;
+    };
+    let rest: Vec<String> = clean
+        .iter()
+        .skip(1)
+        .map(|s| s.as_str().to_owned())
+        .collect();
+    if rest.is_empty() {
+        return None;
+    }
+    match resolve_ident_in_scope_chain(gctx, impl_file, scope, head, IdentNs::TypeOrMod) {
+        ScopedIdentHit::Binding(UseBinding::External) => {
+            let mut full =
+                lookup_ext_binding_path(stables.ext_binding_paths, impl_file, scope, head)?;
+            full.extend(rest);
+            let norm = normalize_std_ext_path(&full);
+            trait_key_from_norm_ext_path(norm)
+        }
+        ScopedIdentHit::LocalModDef | ScopedIdentHit::Binding(_) => None,
+        ScopedIdentHit::NotFound | ScopedIdentHit::Blocked => {
+            if !is_std_or_prelude_root(head)
+                && gctx.layout.file_unit_mods[impl_file]
+                    .iter()
+                    .any(|(cid, _)| gctx.layout.dep_crate_for_ident(*cid, head).is_some())
+            {
+                return None;
+            }
+            let mut raw = vec![head.clone()];
+            raw.extend(rest);
+            let norm = normalize_std_ext_path(&raw);
+            trait_key_from_norm_ext_path(norm)
+        }
+    }
+}
+
+fn resolve_non_ws_trait_segs_key(
+    gctx: &GlobLookupCtx<'_>,
+    stables: &TraitScopeTables<'_>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    trait_segs: &[AstPathSeg],
+) -> Option<TraitKey> {
+    if trait_segs.is_empty() {
+        return None;
+    }
+    if trait_segs.len() == 1 {
+        resolve_single_seg_non_ws_trait_key(gctx, stables, file_idx, scope, trait_segs[0].as_str())
+    } else {
+        resolve_multi_seg_non_ws_trait_key(gctx, stables, file_idx, scope, trait_segs)
+    }
+}
+
+fn resolve_impl_trait_key(
+    gctx: &GlobLookupCtx<'_>,
+    use_tables: &UseTables,
+    impl_file: usize,
+    rec: &ImplRecord,
+    resolved_trait_tkey: Option<&TypeKey>,
+) -> Option<TraitKey> {
+    if let Some(tr_tkey) = resolved_trait_tkey {
+        return Some(TraitKey::Workspace(tr_tkey.clone()));
+    }
+    let trait_segs = rec.trait_segs.as_deref()?;
+    let stables = TraitScopeTables {
+        ext_binding_paths: use_tables.ext_binding_paths.as_counted_slice(),
+        scope_ext_traits: &use_tables.scope_ext_traits,
+        refused_poison_scopes: use_tables.refused_poison_scopes.as_counted_slice(),
+    };
+    resolve_non_ws_trait_segs_key(gctx, &stables, impl_file, &rec.scope, trait_segs)
+}
+
+fn resolve_method_raw_param_types(
+    gctx: &GlobLookupCtx<'_>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    raw_params: Option<&[RawTypeArg]>,
+    reg: &TypeAndMethodRegistries,
+) -> Option<Vec<Option<ResolvedTypeArg>>> {
+    raw_params.map(|params| {
+        params
+            .iter()
+            .map(|raw| {
+                resolve_raw_type_arg_to_resolved(
+                    gctx,
+                    file_idx,
+                    scope,
+                    raw,
+                    &reg.type_defs_unique_in_crate,
+                    &reg.resolved_type_aliases,
+                )
+            })
+            .collect()
+    })
+}
+
+fn push_trait_impl_override_records(
+    impl_file: usize,
+    rec: &ImplRecord,
+    tr_tkey: &TypeKey,
+    reg: &mut TypeAndMethodRegistries,
+) {
+    for m in &rec.methods {
+        if reg
+            .trait_methods
+            .contains_key(&(tr_tkey.clone(), m.name.clone()))
+        {
+            reg.trait_impl_method_overrides
+                .push(TraitImplOverrideRecord {
+                    impl_file,
+                    symbol_owner: rec.symbol_owner.clone(),
+                    method_name: m.name.clone(),
+                    range: m.range,
+                    trait_file: tr_tkey.0,
+                    trait_name: tr_tkey.2.clone(),
+                });
+        }
+    }
+}
+
+fn record_blanket_trait_impl(
+    gctx: &GlobLookupCtx<'_>,
+    impl_file: usize,
+    rec: &ImplRecord,
+    trait_key: Option<&TraitKey>,
+    reg: &mut TypeAndMethodRegistries,
+) {
+    let Some(tk) = trait_key else {
+        return;
+    };
+    let tr_tkey_opt = match tk {
+        TraitKey::Workspace(tr_tk) => Some(tr_tk),
+        _ => None,
+    };
+    if rec.has_macro_body
+        || tr_tkey_opt.is_some_and(|tr_tk| reg.macro_body_traits.contains_key(tr_tk))
+    {
+        reg.blanket_trait_macro_impls.push(tk.clone());
+    }
+    let is_unconstrained =
+        rec.is_unconstrained_blanket && rec.target_ref_kind == ImplTargetRefKind::Value;
+    let mut overridden_names: HashMap<&str, bool> = HashMap::new();
+    for m in &rec.methods {
+        overridden_names.insert(m.name.as_str(), true);
+        let param_types = resolve_method_raw_param_types(
+            gctx,
+            impl_file,
+            &rec.scope,
+            m.raw_param_types.as_deref(),
+            reg,
+        );
+        reg.blanket_trait_impl_methods
+            .entry(m.name.clone())
+            .or_default()
+            .push(TraitImplMethodCandidate {
+                trait_key: tk.clone(),
+                target_file: impl_file,
+                target_owner: rec.symbol_owner.clone(),
+                self_kind: m.self_kind,
+                target_ref_kind: rec.target_ref_kind,
+                target_wrapper: None,
+                is_unconstrained_blanket: is_unconstrained,
+                trait_target_form: TraitImplTargetForm::AnyArgs,
+                resolved_target_args: None,
+                param_types,
+            });
+    }
+    if let Some(tr_tkey) = tr_tkey_opt
+        && !rec.has_macro_body
+        && let Some(all_tm) = reg.trait_all_methods.get(tr_tkey).cloned()
+    {
+        let tr_scope = LexicalScope {
+            inline_mods: tr_tkey.1.clone(),
+            block_ids: Vec::new(),
+        };
+        for tm in &all_tm {
+            if !tm.has_default_body || overridden_names.contains_key(tm.name.as_str()) {
+                continue;
+            }
+            let param_types = resolve_method_raw_param_types(
+                gctx,
+                tr_tkey.0,
+                &tr_scope,
+                tm.raw_param_types.as_deref(),
+                reg,
+            );
+            reg.blanket_trait_impl_methods
+                .entry(tm.name.clone())
+                .or_default()
+                .push(TraitImplMethodCandidate {
+                    trait_key: tk.clone(),
+                    target_file: tr_tkey.0,
+                    target_owner: tr_tkey.2.clone(),
+                    self_kind: tm.self_kind,
+                    target_ref_kind: rec.target_ref_kind,
+                    target_wrapper: None,
+                    is_unconstrained_blanket: is_unconstrained,
+                    trait_target_form: TraitImplTargetForm::AnyArgs,
+                    resolved_target_args: None,
+                    param_types,
+                });
+        }
+    }
+}
+
+struct ConcreteTargetShapeSpec {
+    ref_kind: ImplTargetRefKind,
+    wrapper: Option<SurfaceLayer>,
+    form: TraitImplTargetForm,
+    resolved_args: Option<Vec<ResolvedTypeArg>>,
+}
+
+fn resolve_alias_trait_target_spec(
+    gctx: &GlobLookupCtx<'_>,
+    impl_file: usize,
+    rec: &ImplRecord,
+    s_tkey: &TypeKey,
+    reg: &TypeAndMethodRegistries,
+) -> ConcreteTargetShapeSpec {
+    let complex = |ref_kind, wrapper| ConcreteTargetShapeSpec {
+        ref_kind,
+        wrapper,
+        form: TraitImplTargetForm::Complex,
+        resolved_args: None,
+    };
+    let Some(ak) = resolve_type_alias_key(gctx, impl_file, &rec.scope, &rec.target_segs) else {
+        return complex(rec.target_ref_kind, rec.target_wrapper);
+    };
+    let Some(Some(entry)) = reg.resolved_type_aliases.get(&ak) else {
+        return complex(rec.target_ref_kind, rec.target_wrapper);
+    };
+    if !entry.layers_proven {
+        return complex(rec.target_ref_kind, rec.target_wrapper);
+    }
+    let (eff_ref, eff_wrap) =
+        if rec.target_ref_kind == ImplTargetRefKind::Value && rec.target_wrapper.is_none() {
+            match entry.layers.as_slice() {
+                [] => (ImplTargetRefKind::Value, None),
+                [SurfaceLayer::SharedRef] => (ImplTargetRefKind::SharedRef, None),
+                [SurfaceLayer::MutRef] => (ImplTargetRefKind::MutRef, None),
+                [w @ (SurfaceLayer::Box | SurfaceLayer::Rc | SurfaceLayer::Arc)] => {
+                    (ImplTargetRefKind::Value, Some(*w))
+                }
+                _ => return complex(rec.target_ref_kind, rec.target_wrapper),
+            }
+        } else if entry.layers.is_empty() {
+            (rec.target_ref_kind, rec.target_wrapper)
+        } else {
+            return complex(rec.target_ref_kind, rec.target_wrapper);
+        };
+    let decl_arity = gctx.ctx.sidecars[s_tkey.0]
+        .type_generic_arity
+        .get(&(s_tkey.1.clone(), s_tkey.2.clone()))
+        .copied()
+        .unwrap_or(0);
+    if entry.raw_args_missing_explicit {
+        return complex(eff_ref, eff_wrap);
+    }
+    if decl_arity == 0 {
+        return ConcreteTargetShapeSpec {
+            ref_kind: eff_ref,
+            wrapper: eff_wrap,
+            form: TraitImplTargetForm::AnyArgs,
+            resolved_args: None,
+        };
+    }
+    if matches!(rec.trait_target_form, TraitImplTargetForm::AnyArgs)
+        && entry.type_params.is_empty()
+        && let Some(raw_args) = entry.raw_args.as_deref()
+        && let Some(padded) = fill_default_raw_args_for_tkey(gctx.ctx.sidecars, s_tkey, raw_args)
+        && let Some(resolved) = resolve_raw_type_args_list(
+            gctx,
+            ak.0,
+            &entry.target_scope,
+            &padded,
+            &reg.type_defs_unique_in_crate,
+            &reg.resolved_type_aliases,
+        )
+    {
+        return ConcreteTargetShapeSpec {
+            ref_kind: eff_ref,
+            wrapper: eff_wrap,
+            form: TraitImplTargetForm::Concrete(padded),
+            resolved_args: Some(resolved),
+        };
+    }
+    complex(eff_ref, eff_wrap)
+}
+
+fn resolve_concrete_trait_target_spec(
+    gctx: &GlobLookupCtx<'_>,
+    impl_file: usize,
+    rec: &ImplRecord,
+    s_tkey: &TypeKey,
+    via_alias: bool,
+    reg: &TypeAndMethodRegistries,
+) -> ConcreteTargetShapeSpec {
+    if via_alias {
+        return resolve_alias_trait_target_spec(gctx, impl_file, rec, s_tkey, reg);
+    }
+    match &rec.trait_target_form {
+        TraitImplTargetForm::AnyArgs => ConcreteTargetShapeSpec {
+            ref_kind: rec.target_ref_kind,
+            wrapper: rec.target_wrapper,
+            form: TraitImplTargetForm::AnyArgs,
+            resolved_args: None,
+        },
+        TraitImplTargetForm::Concrete(raw_args) => {
+            if let Some(padded) =
+                fill_default_raw_args_for_tkey(gctx.ctx.sidecars, s_tkey, raw_args)
+                && let Some(resolved) = resolve_raw_type_args_list(
+                    gctx,
+                    impl_file,
+                    &rec.scope,
+                    &padded,
+                    &reg.type_defs_unique_in_crate,
+                    &reg.resolved_type_aliases,
+                )
+            {
+                ConcreteTargetShapeSpec {
+                    ref_kind: rec.target_ref_kind,
+                    wrapper: rec.target_wrapper,
+                    form: TraitImplTargetForm::Concrete(raw_args.clone()),
+                    resolved_args: Some(resolved),
+                }
+            } else {
+                ConcreteTargetShapeSpec {
+                    ref_kind: rec.target_ref_kind,
+                    wrapper: rec.target_wrapper,
+                    form: TraitImplTargetForm::Complex,
+                    resolved_args: None,
+                }
+            }
+        }
+        TraitImplTargetForm::Complex => ConcreteTargetShapeSpec {
+            ref_kind: rec.target_ref_kind,
+            wrapper: rec.target_wrapper,
+            form: TraitImplTargetForm::Complex,
+            resolved_args: None,
+        },
+    }
+}
+
+fn record_concrete_trait_impl_methods(
+    gctx: &GlobLookupCtx<'_>,
+    impl_file: usize,
+    rec: &ImplRecord,
+    s_tkey: &TypeKey,
+    via_alias: bool,
+    trait_key: Option<&TraitKey>,
+    reg: &mut TypeAndMethodRegistries,
+) {
+    let Some(tk) = trait_key else {
+        for m in &rec.methods {
+            reg.concrete_trait_unknown_methods
+                .insert((s_tkey.clone(), m.name.clone()), true);
+        }
+        if rec.has_macro_body {
+            reg.concrete_trait_macro_impls
+                .entry(s_tkey.clone())
+                .or_default()
+                .push(None);
+        }
+        return;
+    };
+    let tr_tkey_opt = match tk {
+        TraitKey::Workspace(tr_tk) => Some(tr_tk),
+        _ => None,
+    };
+    if rec.has_macro_body
+        || tr_tkey_opt.is_some_and(|tr_tk| reg.macro_body_traits.contains_key(tr_tk))
+    {
+        reg.concrete_trait_macro_impls
+            .entry(s_tkey.clone())
+            .or_default()
+            .push(Some(tk.clone()));
+    }
+    let spec = resolve_concrete_trait_target_spec(gctx, impl_file, rec, s_tkey, via_alias, reg);
+    let mut overridden_names: HashMap<&str, bool> = HashMap::new();
+    for m in &rec.methods {
+        overridden_names.insert(m.name.as_str(), true);
+        let param_types = resolve_method_raw_param_types(
+            gctx,
+            impl_file,
+            &rec.scope,
+            m.raw_param_types.as_deref(),
+            reg,
+        );
+        reg.concrete_trait_impl_methods
+            .entry((s_tkey.clone(), m.name.clone()))
+            .or_default()
+            .push(TraitImplMethodCandidate {
+                trait_key: tk.clone(),
+                target_file: impl_file,
+                target_owner: rec.symbol_owner.clone(),
+                self_kind: m.self_kind,
+                target_ref_kind: spec.ref_kind,
+                target_wrapper: spec.wrapper,
+                is_unconstrained_blanket: false,
+                trait_target_form: spec.form.clone(),
+                resolved_target_args: spec.resolved_args.clone(),
+                param_types,
+            });
+    }
+    if let Some(tr_tkey) = tr_tkey_opt
+        && !rec.has_macro_body
+        && let Some(all_tm) = reg.trait_all_methods.get(tr_tkey).cloned()
+    {
+        let tr_scope = LexicalScope {
+            inline_mods: tr_tkey.1.clone(),
+            block_ids: Vec::new(),
+        };
+        for tm in &all_tm {
+            if !tm.has_default_body || overridden_names.contains_key(tm.name.as_str()) {
+                continue;
+            }
+            let param_types = resolve_method_raw_param_types(
+                gctx,
+                tr_tkey.0,
+                &tr_scope,
+                tm.raw_param_types.as_deref(),
+                reg,
+            );
+            reg.concrete_trait_impl_methods
+                .entry((s_tkey.clone(), tm.name.clone()))
+                .or_default()
+                .push(TraitImplMethodCandidate {
+                    trait_key: tk.clone(),
+                    target_file: tr_tkey.0,
+                    target_owner: tr_tkey.2.clone(),
+                    self_kind: tm.self_kind,
+                    target_ref_kind: spec.ref_kind,
+                    target_wrapper: spec.wrapper,
+                    is_unconstrained_blanket: false,
+                    trait_target_form: spec.form.clone(),
+                    resolved_target_args: spec.resolved_args.clone(),
+                    param_types,
+                });
+        }
+    }
+}
+
 fn register_trait_impl_record(
     gctx: &GlobLookupCtx<'_>,
+    use_tables: &UseTables,
     impl_file: usize,
     rec: &ImplRecord,
     reg: &mut TypeAndMethodRegistries,
@@ -8513,6 +10074,16 @@ fn register_trait_impl_record(
             active_type_def_kind(&gctx.ctx.sidecars[tk.0], &tk.1, &tk.2) == Some(TypeDefKind::Trait)
         })
     });
+    if let Some(tr_tkey) = resolved_trait_tkey.as_ref() {
+        push_trait_impl_override_records(impl_file, rec, tr_tkey, reg);
+    }
+    let trait_key = resolve_impl_trait_key(
+        gctx,
+        use_tables,
+        impl_file,
+        rec,
+        resolved_trait_tkey.as_ref(),
+    );
     if rec.target_kind == ImplTargetKind::BlanketTypeParam {
         if let Some(tr_tkey) = resolved_trait_tkey.as_ref() {
             for m in &rec.methods {
@@ -8520,6 +10091,7 @@ fn register_trait_impl_record(
                     .insert((tr_tkey.clone(), m.name.clone()), true);
             }
         }
+        record_blanket_trait_impl(gctx, impl_file, rec, trait_key.as_ref(), reg);
         return;
     }
 
@@ -8539,7 +10111,7 @@ fn register_trait_impl_record(
             if let Some(tr_tkey) = resolved_trait_tkey.as_ref() {
                 record_concrete_trait_impl(
                     &mut reg.concrete_trait_impls,
-                    (s_tkey, tr_tkey.clone()),
+                    (s_tkey.clone(), tr_tkey.clone()),
                     impl_file,
                     &rec.methods,
                 );
@@ -8550,6 +10122,15 @@ fn register_trait_impl_record(
                     .insert((tr_tkey.clone(), m.name.clone()), true);
             }
         }
+        record_concrete_trait_impl_methods(
+            gctx,
+            impl_file,
+            rec,
+            &s_tkey,
+            via_alias,
+            trait_key.as_ref(),
+            reg,
+        );
     } else if let Some(tr_tkey) = resolved_trait_tkey.as_ref() {
         for m in &rec.methods {
             reg.trait_has_unkeyed_override
@@ -8560,13 +10141,14 @@ fn register_trait_impl_record(
 
 fn register_file_impl_records(
     gctx: &GlobLookupCtx<'_>,
+    use_tables: &UseTables,
     impl_file: usize,
     sc: &RustFileSidecar,
     reg: &mut TypeAndMethodRegistries,
 ) {
     for rec in &sc.impl_records {
         if rec.is_trait_impl {
-            register_trait_impl_record(gctx, impl_file, rec, reg);
+            register_trait_impl_record(gctx, use_tables, impl_file, rec, reg);
         } else {
             register_inherent_impl_record(gctx, impl_file, rec, reg);
         }
@@ -8731,6 +10313,7 @@ fn build_type_and_method_registries(
         inherent_methods: CountedMap::new(),
         local_self_methods: CountedMap::new(),
         types_with_unknown_inherent_impl: CountedMap::new(),
+        types_with_macro_inherent_impl: CountedMap::new(),
         trait_methods: CountedMap::new(),
         trait_all_methods: CountedMap::new(),
         concrete_trait_impls: CountedMap::new(),
@@ -8738,6 +10321,13 @@ fn build_type_and_method_registries(
         workspace_trait_fn_names: CountedMap::new(),
         scope_ws_trait_methods: ScopeWsTraitTables::default(),
         scope_ws_macro_body_traits: CountedVec::new(),
+        macro_body_traits: HashMap::new(),
+        concrete_trait_impl_methods: CountedMap::new(),
+        concrete_trait_macro_impls: CountedMap::new(),
+        concrete_trait_unknown_methods: CountedMap::new(),
+        blanket_trait_impl_methods: CountedMap::new(),
+        blanket_trait_macro_impls: Vec::new(),
+        trait_impl_method_overrides: Vec::new(),
         type_defs_unique_in_crate: CountedMap::new(),
         func_defs_unique_in_crate: CountedMap::new(),
         typed_struct_fields: CountedMap::new(),
@@ -8787,13 +10377,14 @@ fn build_type_and_method_registries(
     reg.resolved_type_aliases =
         build_resolved_type_aliases(&gctx, sidecars, &reg.type_defs_unique_in_crate);
 
-    let (scope_ws_trait_methods, scope_ws_macro_body_traits) =
+    let (scope_ws_trait_methods, scope_ws_macro_body_traits, macro_body_traits) =
         build_scope_ws_trait_methods(layout, sidecars, use_tables, &rctx, &reg.trait_all_methods);
     reg.scope_ws_trait_methods = scope_ws_trait_methods;
     reg.scope_ws_macro_body_traits = scope_ws_macro_body_traits;
+    reg.macro_body_traits = macro_body_traits;
 
     for (impl_file, sc) in sidecars.iter().enumerate() {
-        register_file_impl_records(&gctx, impl_file, sc, &mut reg);
+        register_file_impl_records(&gctx, use_tables, impl_file, sc, &mut reg);
         for ret in &sc.typed_fn_returns {
             if let Some(owner_segs) = ret.owner_segs.as_deref() {
                 let target_tkey = resolve_owner_type_segs_to_tkey(
@@ -8833,7 +10424,115 @@ fn build_type_and_method_registries(
         }
     }
 
+    populate_macro_inherent_impl_poisons(layout, sidecars, &mut reg);
+
     reg
+}
+
+fn populate_macro_inherent_impl_poisons(
+    layout: &CargoLayout,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    reg: &mut TypeAndMethodRegistries,
+) {
+    let mut macro_impl_defs_by_name: HashMap<String, Vec<&MacroImplDefInfo>> = HashMap::new();
+    for sc in sidecars {
+        for def in &sc.macro_impl_defs {
+            macro_impl_defs_by_name
+                .entry(def.name.clone())
+                .or_default()
+                .push(def);
+        }
+    }
+
+    let mut crate_macro_idents: HashMap<usize, CountedMap<String, bool>> = HashMap::new();
+    let mut crate_opaque: HashMap<usize, bool> = HashMap::new();
+    for (idx, sc) in sidecars.iter().enumerate() {
+        let mut seen_cids: HashMap<usize, bool> = HashMap::new();
+        for &(cid, _) in &layout.file_unit_mods[idx] {
+            if seen_cids.insert(cid, true).is_some() {
+                continue;
+            }
+            if sc.has_opaque_impl_macro {
+                crate_opaque.insert(cid, true);
+            }
+            for zname in &sc.zero_arg_item_macros {
+                if !macro_impl_defs_by_name.contains_key(zname) {
+                    crate_opaque.insert(cid, true);
+                }
+            }
+            let ident_map = crate_macro_idents.entry(cid).or_default();
+            for id in sc.macro_invoked_idents.keys() {
+                ident_map.insert(id.clone(), true);
+            }
+            for mname in sc.invoked_item_macro_names.keys() {
+                if let Some(defs) = macro_impl_defs_by_name.get(mname) {
+                    for def in defs {
+                        if def.may_synth_any_type {
+                            crate_opaque.insert(cid, true);
+                        }
+                        for rhs_id in &def.rhs_idents {
+                            ident_map.insert(rhs_id.clone(), true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut alias_names_for_tkey: HashMap<TypeKey, Vec<(usize, String)>> = HashMap::new();
+    for (ak, entry_opt) in &reg.resolved_type_aliases {
+        if let Some(entry) = entry_opt
+            && let Some(ref tk) = entry.target
+        {
+            alias_names_for_tkey
+                .entry(tk.clone())
+                .or_default()
+                .push((ak.0, ak.2.clone()));
+        }
+    }
+
+    let mut file_cids: Vec<HashMap<usize, bool>> = Vec::with_capacity(sidecars.len());
+    for um in &layout.file_unit_mods {
+        let mut set = HashMap::new();
+        for &(cid, _) in um {
+            set.insert(cid, true);
+        }
+        file_cids.push(set);
+    }
+
+    for (idx, sc) in sidecars.iter().enumerate() {
+        for (inline_mod, name) in &sc.attr_macro_poisoned_types {
+            reg.types_with_macro_inherent_impl
+                .insert((idx, inline_mod.clone(), name.clone()), true);
+        }
+        for ((inline_mod, name), kind) in &sc.type_defs {
+            if !matches!(kind, TypeDefKind::Struct | TypeDefKind::Enum) {
+                continue;
+            }
+            let tkey = (idx, inline_mod.clone(), name.clone());
+            let mut poison = sc.has_file_opaque_impl_macro;
+            for &cid in file_cids[idx].keys() {
+                if crate_opaque.contains_key(&cid)
+                    || crate_macro_idents
+                        .get(&cid)
+                        .is_some_and(|m| m.contains_key(name))
+                    || alias_names_for_tkey.get(&tkey).is_some_and(|aliases| {
+                        crate_macro_idents.get(&cid).is_some_and(|m| {
+                            aliases.iter().any(|(a_file, a_name)| {
+                                file_cids[*a_file].contains_key(&cid) && m.contains_key(a_name)
+                            })
+                        })
+                    })
+                {
+                    poison = true;
+                    break;
+                }
+            }
+            if poison {
+                reg.types_with_macro_inherent_impl.insert(tkey, true);
+            }
+        }
+    }
 }
 
 fn emit_cross_file_impl_defines(
@@ -8894,6 +10593,78 @@ fn emit_cross_file_impl_defines(
         }
         rel.annotations = ann;
         results[*impl_file].relationships.push(rel);
+    }
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct OverrideEmitKey {
+    impl_file: usize,
+    symbol_owner: String,
+    method_name: String,
+    trait_file: usize,
+    trait_name: String,
+    start_line: u32,
+    start_col: u32,
+}
+
+fn emit_trait_impl_method_overrides(
+    files: &[String],
+    results: &mut [ParseResult],
+    reg: &TypeAndMethodRegistries,
+    file_cfgs: &[Option<String>],
+    file_is_test: &[bool],
+) {
+    let mut emitted: HashMap<OverrideEmitKey, bool> = HashMap::new();
+    for rec in &reg.trait_impl_method_overrides {
+        let key = OverrideEmitKey {
+            impl_file: rec.impl_file,
+            symbol_owner: rec.symbol_owner.clone(),
+            method_name: rec.method_name.clone(),
+            trait_file: rec.trait_file,
+            trait_name: rec.trait_name.clone(),
+            start_line: rec.range.start.line,
+            start_col: rec.range.start.column,
+        };
+        if emitted.insert(key, true).is_some() {
+            continue;
+        }
+        let has_method_symbol = results[rec.impl_file].symbols.iter().any(|s| {
+            s.symbol_type == SymbolType::Method
+                && s.parent_symbol.as_deref() == Some(rec.symbol_owner.as_str())
+                && s.name == rec.method_name
+        });
+        if !has_method_symbol {
+            continue;
+        }
+        let mut rel = Relationship::new(
+            format!("{}.{}", rec.symbol_owner, rec.method_name),
+            format!("{}.{}", rec.trait_name, rec.method_name),
+            RelationshipType::Overrides,
+            files[rec.impl_file].clone(),
+        );
+        rel.target_file = Some(files[rec.trait_file].clone());
+        rel.source_range = Some(rec.range);
+        let mut ann = Map::new();
+        ann.insert("impl_kind".to_owned(), Value::String("trait".to_owned()));
+        ann.insert(
+            "trait_name".to_owned(),
+            Value::String(rec.trait_name.clone()),
+        );
+        if rec.impl_file != rec.trait_file {
+            ann.insert("cross_file".to_owned(), Value::Bool(true));
+        }
+        if let Some(cfg) = combine_cfg_predicates(
+            file_cfgs[rec.impl_file].as_deref(),
+            file_cfgs[rec.trait_file].as_deref(),
+        ) {
+            ann.insert("cfg_gated".to_owned(), Value::Bool(true));
+            ann.insert("cfg".to_owned(), Value::String(cfg));
+        }
+        if file_is_test[rec.impl_file] || file_is_test[rec.trait_file] {
+            ann.insert("is_test".to_owned(), Value::Bool(true));
+        }
+        rel.annotations = ann;
+        results[rec.impl_file].relationships.push(rel);
     }
 }
 
@@ -9031,12 +10802,22 @@ fn build_scope_ws_trait_methods(
     use_tables: &UseTables,
     rctx: &ReexportCtx<'_>,
     trait_all_methods: &CountedMap<TypeKey, Vec<TraitMethodInfo>>,
-) -> (ScopeWsTraitTables, ScopeMacroBodyTraitFlags) {
+) -> (
+    ScopeWsTraitTables,
+    ScopeMacroBodyTraitFlags,
+    HashMap<TypeKey, bool>,
+) {
     let n = sidecars.len();
     let mut by_file: Vec<CountedMap<LexicalScope, ScopeWsTraitMethods>> =
         (0..n).map(|_| CountedMap::new()).collect();
     let mut macro_body_out: Vec<CountedMap<LexicalScope, bool>> =
         (0..n).map(|_| CountedMap::new()).collect();
+
+    let mut trait_id_by_key: HashMap<TypeKey, usize> = HashMap::new();
+    for tkey in trait_all_methods.keys() {
+        let next_id = trait_id_by_key.len();
+        trait_id_by_key.entry(tkey.clone()).or_insert(next_id);
+    }
 
     let graph = build_glob_graph(
         layout,
@@ -9049,6 +10830,8 @@ fn build_scope_ws_trait_methods(
     let mut trait_has_macro_body: HashMap<TypeKey, bool> = HashMap::new();
     let mut pub_macro_body = vec![false; k];
     let mut priv_macro_body = vec![false; k];
+    let mut pub_trait_bits = vec![BitState::default(); k];
+    let mut all_trait_bits = vec![BitState::default(); k];
 
     for (idx, sc) in sidecars.iter().enumerate() {
         for tr in &sc.trait_records {
@@ -9057,9 +10840,13 @@ fn build_scope_ws_trait_methods(
                 inline_mods: tr.inline_mod.clone(),
                 block_ids: Vec::new(),
             };
+            let tid_opt = trait_id_by_key.get(&tkey).copied();
             if let Some(methods) = trait_all_methods.get(&tkey) {
                 let entry = by_file[idx].entry(scope.clone()).or_default();
                 merge_ws_methods_into(&mut entry.direct, methods);
+                if let Some(tid) = tid_opt {
+                    entry.add_direct_trait(tid);
+                }
             }
             if tr.has_macro_body {
                 trait_has_macro_body.insert(tkey, true);
@@ -9068,11 +10855,17 @@ fn build_scope_ws_trait_methods(
             if let Some(&mid_id) = graph.target_mods.get(&(idx, tr.inline_mod.clone())) {
                 if tr.is_private {
                     merge_ws_methods_into(&mut own_priv_traits[mid_id], &tr.methods);
+                    if let Some(tid) = tid_opt {
+                        all_trait_bits[mid_id].set_bit(tid);
+                    }
                     if tr.has_macro_body {
                         priv_macro_body[mid_id] = true;
                     }
                 } else {
                     merge_ws_methods_into(&mut own_pub_traits[mid_id], &tr.methods);
+                    if let Some(tid) = tid_opt {
+                        pub_trait_bits[mid_id].set_bit(tid);
+                    }
                     if tr.has_macro_body {
                         pub_macro_body[mid_id] = true;
                     }
@@ -9101,6 +10894,9 @@ fn build_scope_ws_trait_methods(
                 if let Some(methods) = trait_all_methods.get(&tkey) {
                     merge_ws_methods_into(&mut own_pub_traits[mid_id], methods);
                 }
+                if let Some(&tid) = trait_id_by_key.get(&tkey) {
+                    pub_trait_bits[mid_id].set_bit(tid);
+                }
                 if trait_has_macro_body.contains_key(&tkey) {
                     pub_macro_body[mid_id] = true;
                 }
@@ -9122,14 +10918,21 @@ fn build_scope_ws_trait_methods(
                 && fsegs.len() == 1
             {
                 let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
+                let tid_opt = trait_id_by_key.get(&tkey).copied();
                 if let Some(methods) = trait_all_methods.get(&tkey) {
                     let entry = by_file[idx].entry(scope.clone()).or_default();
                     merge_ws_methods_into(&mut entry.direct, methods);
+                    if let Some(tid) = tid_opt {
+                        entry.add_direct_trait(tid);
+                    }
                     if scope.block_ids.is_empty()
                         && let Some(&mid_id) =
                             graph.target_mods.get(&(idx, scope.inline_mods.clone()))
                     {
                         merge_ws_methods_into(&mut own_priv_traits[mid_id], methods);
+                        if let Some(tid) = tid_opt {
+                            all_trait_bits[mid_id].set_bit(tid);
+                        }
                     }
                 }
                 if trait_has_macro_body.contains_key(&tkey) {
@@ -9155,14 +10958,21 @@ fn build_scope_ws_trait_methods(
             ) && fsegs.len() == 1
             {
                 let tkey = (floc.file_idx, floc.inline_mod, fsegs[0].clone());
+                let tid_opt = trait_id_by_key.get(&tkey).copied();
                 if let Some(methods) = trait_all_methods.get(&tkey) {
                     let entry = by_file[idx].entry(scope.clone()).or_default();
                     merge_ws_methods_into(&mut entry.direct, methods);
+                    if let Some(tid) = tid_opt {
+                        entry.add_direct_trait(tid);
+                    }
                     if scope.block_ids.is_empty()
                         && let Some(&mid_id) =
                             graph.target_mods.get(&(idx, scope.inline_mods.clone()))
                     {
                         merge_ws_methods_into(&mut own_priv_traits[mid_id], methods);
+                        if let Some(tid) = tid_opt {
+                            all_trait_bits[mid_id].set_bit(tid);
+                        }
                     }
                 }
                 if trait_has_macro_body.contains_key(&tkey) {
@@ -9207,8 +11017,11 @@ fn build_scope_ws_trait_methods(
         }
     }
     propagate_two_phase_glob_bits(&graph, &mut pub_states, &mut all_states);
+    propagate_two_phase_glob_bits(&graph, &mut pub_trait_bits, &mut all_trait_bits);
 
     let mut merged_target_sets: HashMap<(usize, bool), usize> = HashMap::new();
+    let mut shared_trait_bits: Vec<BitState> = Vec::new();
+    let mut cached_trait_bits: HashMap<(usize, bool), usize> = HashMap::new();
     for idx in 0..n {
         for (gscope, loc) in &use_tables.local_mod_globs[idx] {
             inc_link_work_steps(1);
@@ -9255,14 +11068,34 @@ fn build_scope_ws_trait_methods(
                     entry.add_set(merged_id, &shared_sets);
                 }
             }
+            let trait_bits = if is_anc {
+                &all_trait_bits[loc_id]
+            } else {
+                &pub_trait_bits[loc_id]
+            };
+            if !trait_bits.words.is_empty() {
+                let bs_id = if let Some(&cached) = cached_trait_bits.get(&(loc_id, is_anc)) {
+                    cached
+                } else {
+                    let new_id = shared_trait_bits.len();
+                    shared_trait_bits.push(trait_bits.clone());
+                    cached_trait_bits.insert((loc_id, is_anc), new_id);
+                    new_id
+                };
+                let entry = by_file[idx].entry(gscope.clone()).or_default();
+                entry.add_trait_bit_set(bs_id);
+            }
         }
     }
     (
         ScopeWsTraitTables {
             shared_sets,
             by_file: CountedVec::from_vec(by_file),
+            trait_id_by_key,
+            shared_trait_bits,
         },
         CountedVec::from_vec(macro_body_out),
+        trait_has_macro_body,
     )
 }
 
@@ -9410,7 +11243,7 @@ fn may_trait_method_be_visible(
     {
         return true;
     }
-    let ext_traits = &tables.scope_ext_traits[caller_file];
+    let ext_traits = &tables.scope_ext_traits.by_file[caller_file];
     let ext_globs = &tables.external_globs[caller_file];
     let opaque_scopes = &tables.sidecars[caller_file].opaque_scopes;
 
@@ -9802,6 +11635,886 @@ fn resolve_assoc_method_rule_c<'a>(
     Some(cand)
 }
 
+struct ScopedCallExtra<'a> {
+    reg: &'a TypeAndMethodRegistries,
+    call_args: Option<&'a [Option<CallArgTypeFact>]>,
+    enclosing_impl_trait: Option<&'a [AstPathSeg]>,
+}
+
+struct MethodTraitDispatchCtx<'a> {
+    recv_layers: &'a [SurfaceLayer],
+    recv_wrappers: &'a [WrapperKind],
+    layers_proven: bool,
+    eff_surface: SurfaceRefForm,
+    behind_deref: bool,
+    can_mut_borrow: bool,
+    resolved_type_args: Option<&'a [ResolvedTypeArg]>,
+    call_args: Option<&'a [Option<CallArgTypeFact>]>,
+}
+
+struct TraitImplQueryCtx<'a> {
+    caller_file: usize,
+    caller_scope: &'a LexicalScope,
+    tkey: &'a TypeKey,
+    method: &'a str,
+    resolved_type_args: Option<&'a [ResolvedTypeArg]>,
+    call_args: Option<&'a [Option<CallArgTypeFact>]>,
+    enclosing_trait: Option<TraitKey>,
+    method_ctx: Option<&'a MethodTraitDispatchCtx<'a>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TraitMethodMatch {
+    Tier0Wrapper,
+    Compatible,
+    OuterLayerStdBlocked,
+    Incompatible,
+}
+
+fn is_std_io_prelude_trait(norm: &[String]) -> bool {
+    norm.len() == 3
+        && norm[0] == "std"
+        && norm[1] == "io"
+        && matches!(norm[2].as_str(), "Read" | "Write" | "BufRead" | "Seek")
+}
+
+fn resolve_enclosing_impl_trait_key(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    caller_file: usize,
+    caller_scope: &LexicalScope,
+    segs_opt: Option<&[AstPathSeg]>,
+) -> Option<TraitKey> {
+    let segs = segs_opt?;
+    if segs.is_empty() {
+        return None;
+    }
+    let ctx = reexport_ctx_from_tables(tables);
+    let gctx = glob_ctx_from_tables(tables, &ctx);
+    if let Some(tr_tkey) = resolve_type_segs_to_tkey(
+        &gctx,
+        caller_file,
+        caller_scope,
+        segs,
+        &reg.type_defs_unique_in_crate,
+        true,
+    )
+    .filter(|tk| {
+        active_type_def_kind(&tables.sidecars[tk.0], &tk.1, &tk.2) == Some(TypeDefKind::Trait)
+    }) {
+        return Some(TraitKey::Workspace(tr_tkey));
+    }
+    let stables = TraitScopeTables {
+        ext_binding_paths: tables.ext_binding_paths,
+        scope_ext_traits: tables.scope_ext_traits,
+        refused_poison_scopes: tables.refused_poison_scopes,
+    };
+    resolve_non_ws_trait_segs_key(&gctx, &stables, caller_file, caller_scope, segs)
+}
+
+fn is_trait_key_visible_in_scope(
+    tables: &LinkTables<'_>,
+    caller_file: usize,
+    caller_scope: &LexicalScope,
+    trait_key: &TraitKey,
+    enclosing_trait: Option<&TraitKey>,
+) -> bool {
+    if enclosing_trait == Some(trait_key) {
+        return true;
+    }
+    match trait_key {
+        TraitKey::Prelude(_) => true,
+        TraitKey::Workspace(tr_tkey) => {
+            tables
+                .scope_ws_trait_methods
+                .has_visible_ws_trait(caller_file, caller_scope, tr_tkey)
+        }
+        TraitKey::External {
+            norm_path,
+            last_name,
+            is_std,
+        } => tables.scope_ext_traits.has_visible_ext_trait(
+            caller_file,
+            caller_scope,
+            norm_path,
+            last_name,
+            *is_std,
+        ),
+    }
+}
+
+fn is_non_std_name_visible_in_scope(
+    tables: &LinkTables<'_>,
+    caller_file: usize,
+    caller_scope: &LexicalScope,
+    name: &str,
+    enclosing_trait: Option<&TraitKey>,
+) -> bool {
+    if let Some(TraitKey::External {
+        is_std: false,
+        last_name,
+        ..
+    }) = enclosing_trait
+        && last_name == name
+    {
+        return true;
+    }
+    tables
+        .scope_ext_traits
+        .has_visible_non_std_name(caller_file, caller_scope, name)
+}
+
+fn has_visible_derived_std_trait_for_method(
+    tables: &LinkTables<'_>,
+    qctx: &TraitImplQueryCtx<'_>,
+    require_self: bool,
+) -> bool {
+    let Some(&mask) = tables.sidecars[qctx.tkey.0]
+        .derived_std_traits
+        .get(&(qctx.tkey.1.clone(), qctx.tkey.2.clone()))
+    else {
+        return false;
+    };
+    if mask == 0 {
+        return false;
+    }
+    for spec in derived_std_trait_specs_for_method(qctx.method) {
+        if (mask & spec.bit) == 0 || (require_self && spec.self_kind == SelfParamKind::None) {
+            continue;
+        }
+        if let Some(pt) = spec.prelude {
+            if is_trait_key_visible_in_scope(
+                tables,
+                qctx.caller_file,
+                qctx.caller_scope,
+                &TraitKey::Prelude(pt),
+                qctx.enclosing_trait.as_ref(),
+            ) {
+                return true;
+            }
+        } else if !spec.std_path.is_empty() {
+            let norm: Vec<String> = spec.std_path.iter().map(|s| (*s).to_owned()).collect();
+            let last_name = norm.last().cloned().unwrap_or_default();
+            let tk = TraitKey::External {
+                norm_path: norm,
+                last_name,
+                is_std: true,
+            };
+            if is_trait_key_visible_in_scope(
+                tables,
+                qctx.caller_file,
+                qctx.caller_scope,
+                &tk,
+                qctx.enclosing_trait.as_ref(),
+            ) {
+                return true;
+            }
+        } else if let Some(non_std) = spec.non_std_name
+            && is_non_std_name_visible_in_scope(
+                tables,
+                qctx.caller_file,
+                qctx.caller_scope,
+                non_std,
+                qctx.enclosing_trait.as_ref(),
+            )
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_blocking_macro_body_impl(tables: &LinkTables<'_>, qctx: &TraitImplQueryCtx<'_>) -> bool {
+    if let Some(entries) = tables.concrete_trait_macro_impls.get(qctx.tkey) {
+        for tk_opt in entries {
+            let Some(tk) = tk_opt else {
+                return true;
+            };
+            if is_trait_key_visible_in_scope(
+                tables,
+                qctx.caller_file,
+                qctx.caller_scope,
+                tk,
+                qctx.enclosing_trait.as_ref(),
+            ) {
+                return true;
+            }
+        }
+    }
+    tables.blanket_trait_macro_impls.iter().any(|tk| {
+        is_trait_key_visible_in_scope(
+            tables,
+            qctx.caller_file,
+            qctx.caller_scope,
+            tk,
+            qctx.enclosing_trait.as_ref(),
+        )
+    })
+}
+
+fn pad_resolved_args_for_tkey(
+    tables: &LinkTables<'_>,
+    tkey: &TypeKey,
+    args: &[ResolvedTypeArg],
+) -> Option<Vec<ResolvedTypeArg>> {
+    let decl_arity = tables.sidecars[tkey.0]
+        .type_generic_arity
+        .get(&(tkey.1.clone(), tkey.2.clone()))
+        .copied()
+        .unwrap_or(0);
+    if args.len() == decl_arity {
+        return Some(args.to_vec());
+    }
+    if args.len() > decl_arity {
+        return None;
+    }
+    let defaults = tables.sidecars[tkey.0]
+        .type_generic_defaults
+        .get(&(tkey.1.clone(), tkey.2.clone()))?;
+    let ctx = reexport_ctx_from_tables(tables);
+    let gctx = glob_ctx_from_tables(tables, &ctx);
+    let tkey_scope = LexicalScope {
+        inline_mods: tkey.1.clone(),
+        block_ids: Vec::new(),
+    };
+    let mut padded = args.to_vec();
+    for idx in args.len()..decl_arity {
+        let def_raw = defaults.get(idx)?.as_ref()?;
+        padded.push(resolve_raw_type_arg_to_resolved(
+            &gctx,
+            tkey.0,
+            &tkey_scope,
+            def_raw,
+            tables.type_defs_unique_in_crate,
+            tables.resolved_type_aliases,
+        )?);
+    }
+    Some(padded)
+}
+
+fn candidate_matches_generic_target(
+    tables: &LinkTables<'_>,
+    tkey: &TypeKey,
+    cand: &TraitImplMethodCandidate,
+    recv_args: Option<&[ResolvedTypeArg]>,
+) -> bool {
+    match &cand.trait_target_form {
+        TraitImplTargetForm::AnyArgs | TraitImplTargetForm::Complex => true,
+        TraitImplTargetForm::Concrete(_) => {
+            let Some(cand_args) = cand.resolved_target_args.as_deref() else {
+                return false;
+            };
+            let Some(raw_recv_args) = recv_args else {
+                return false;
+            };
+            let Some(padded) = pad_resolved_args_for_tkey(tables, tkey, raw_recv_args) else {
+                return false;
+            };
+            padded.as_slice() == cand_args
+        }
+    }
+}
+
+fn is_outer_layer_std_trait_method(
+    tables: &LinkTables<'_>,
+    recv_layers: &[SurfaceLayer],
+    recv_wrappers: &[WrapperKind],
+    trait_key: &TraitKey,
+    method: &str,
+) -> bool {
+    let ref_count = recv_layers
+        .iter()
+        .filter(|l| matches!(l, SurfaceLayer::SharedRef | SurfaceLayer::MutRef))
+        .count();
+    let has_deref_wrapper = recv_layers.iter().any(|l| {
+        matches!(
+            l,
+            SurfaceLayer::Box
+                | SurfaceLayer::Arc
+                | SurfaceLayer::Rc
+                | SurfaceLayer::Cow
+                | SurfaceLayer::Pin
+                | SurfaceLayer::SharedGuard
+                | SurfaceLayer::MutGuard
+        )
+    }) || slice_has(recv_wrappers, &WrapperKind::SmartPtr);
+    if ref_count < 2 && !has_deref_wrapper {
+        return false;
+    }
+    match trait_key {
+        TraitKey::Prelude(_) => true,
+        TraitKey::External { is_std, .. } => *is_std,
+        TraitKey::Workspace(tr_tkey) => tables
+            .trait_has_unkeyed_override
+            .contains_key(&(tr_tkey.clone(), method.to_owned())),
+    }
+}
+
+fn wrapper_impl_matches_receiver(
+    wrapper: SurfaceLayer,
+    self_kind: SelfParamKind,
+    mctx: &MethodTraitDispatchCtx<'_>,
+) -> bool {
+    if !mctx.layers_proven {
+        return false;
+    }
+    if mctx.recv_layers == [wrapper] && has_only_optional_smart_ptr(mctx.recv_wrappers) {
+        return match self_kind {
+            SelfParamKind::ByValue | SelfParamKind::SharedRef => true,
+            SelfParamKind::MutRef => mctx.can_mut_borrow,
+            _ => false,
+        };
+    }
+    if mctx.recv_layers.len() >= 2 && is_refs_then_smart_ptr(mctx.recv_layers, wrapper) {
+        return match self_kind {
+            SelfParamKind::SharedRef => true,
+            SelfParamKind::MutRef => mctx
+                .recv_layers
+                .iter()
+                .take(mctx.recv_layers.len() - 1)
+                .all(|l| *l == SurfaceLayer::MutRef),
+            _ => false,
+        };
+    }
+    false
+}
+
+fn ref_impl_matches_receiver(
+    target_ref: ImplTargetRefKind,
+    self_kind: SelfParamKind,
+    mctx: &MethodTraitDispatchCtx<'_>,
+) -> bool {
+    if !mctx.layers_proven {
+        return false;
+    }
+    match target_ref {
+        ImplTargetRefKind::SharedRef => {
+            matches!(self_kind, SelfParamKind::ByValue | SelfParamKind::SharedRef)
+                && (mctx.recv_layers == [SurfaceLayer::SharedRef] || mctx.recv_layers.is_empty())
+        }
+        ImplTargetRefKind::MutRef => {
+            matches!(
+                self_kind,
+                SelfParamKind::ByValue | SelfParamKind::SharedRef | SelfParamKind::MutRef
+            ) && (mctx.recv_layers == [SurfaceLayer::MutRef]
+                || (mctx.recv_layers.is_empty() && mctx.can_mut_borrow))
+        }
+        _ => false,
+    }
+}
+
+fn trait_impl_method_match(
+    tables: &LinkTables<'_>,
+    tkey: &TypeKey,
+    method: &str,
+    cand: &TraitImplMethodCandidate,
+    mctx: &MethodTraitDispatchCtx<'_>,
+) -> TraitMethodMatch {
+    if matches!(
+        cand.self_kind,
+        SelfParamKind::None | SelfParamKind::Arbitrary
+    ) {
+        return TraitMethodMatch::Incompatible;
+    }
+    if let Some(wrapper) = cand.target_wrapper {
+        return if wrapper_impl_matches_receiver(wrapper, cand.self_kind, mctx) {
+            TraitMethodMatch::Tier0Wrapper
+        } else {
+            TraitMethodMatch::Incompatible
+        };
+    }
+    if matches!(
+        cand.target_ref_kind,
+        ImplTargetRefKind::SharedRef | ImplTargetRefKind::MutRef
+    ) {
+        return if ref_impl_matches_receiver(cand.target_ref_kind, cand.self_kind, mctx) {
+            TraitMethodMatch::Compatible
+        } else {
+            TraitMethodMatch::Incompatible
+        };
+    }
+    if is_outer_layer_std_trait_method(
+        tables,
+        mctx.recv_layers,
+        mctx.recv_wrappers,
+        &cand.trait_key,
+        method,
+    ) {
+        return TraitMethodMatch::OuterLayerStdBlocked;
+    }
+    let is_copy = tables.sidecars[tkey.0]
+        .copy_types
+        .contains_key(&(tkey.1.clone(), tkey.2.clone()));
+    if layers_compatible_with_inherent_deref(
+        mctx.recv_layers,
+        mctx.recv_wrappers,
+        mctx.layers_proven,
+        mctx.eff_surface,
+        mctx.behind_deref,
+        mctx.can_mut_borrow,
+        is_copy,
+        cand.self_kind,
+    ) {
+        TraitMethodMatch::Compatible
+    } else {
+        TraitMethodMatch::Incompatible
+    }
+}
+
+fn resolve_call_arg_type(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    caller_file: usize,
+    caller_scope: &LexicalScope,
+    arg: &CallArgTypeFact,
+) -> Option<ResolvedTypeArg> {
+    match arg {
+        CallArgTypeFact::Literal("&str") => Some(ResolvedTypeArg::Ref {
+            is_mut: false,
+            inner: Box::new(ResolvedTypeArg::PrimitiveOrStd("str".to_owned())),
+        }),
+        CallArgTypeFact::Literal(prim) => Some(ResolvedTypeArg::PrimitiveOrStd((*prim).to_owned())),
+        CallArgTypeFact::Raw { scope, raw } => {
+            let ctx = reexport_ctx_from_tables(tables);
+            let gctx = glob_ctx_from_tables(tables, &ctx);
+            resolve_raw_type_arg_to_resolved(
+                &gctx,
+                caller_file,
+                scope,
+                raw,
+                tables.type_defs_unique_in_crate,
+                tables.resolved_type_aliases,
+            )
+        }
+        CallArgTypeFact::Expr(mrf) => {
+            let rr = resolve_method_receiver_fact(tables, reg, caller_file, caller_scope, mrf, 0);
+            if !rr.layers_proven
+                || !rr.wrappers.is_empty()
+                || !rr
+                    .layers
+                    .iter()
+                    .all(|l| matches!(l, SurfaceLayer::SharedRef | SurfaceLayer::MutRef))
+            {
+                return None;
+            }
+            let ReceiverResolution::Known(tk) = rr.res else {
+                return None;
+            };
+            let mut ty = ResolvedTypeArg::Nominal {
+                tk,
+                args: rr.resolved_type_args.unwrap_or_default(),
+            };
+            for layer in rr.layers.iter().rev() {
+                let is_mut = matches!(layer, SurfaceLayer::MutRef);
+                ty = ResolvedTypeArg::Ref {
+                    is_mut,
+                    inner: Box::new(ty),
+                };
+            }
+            Some(ty)
+        }
+    }
+}
+
+fn is_canonical_std_ext_key(key: &str) -> bool {
+    matches!(
+        key,
+        "std::string::String"
+            | "std::vec::Vec"
+            | "std::option::Option"
+            | "std::result::Result"
+            | "std::boxed::Box"
+    )
+}
+
+fn arg_definitely_incompatible_with_param(arg: &ResolvedTypeArg, param: &ResolvedTypeArg) -> bool {
+    match (arg, param) {
+        (
+            ResolvedTypeArg::Nominal { tk: ta, args: aa },
+            ResolvedTypeArg::Nominal { tk: tb, args: ab },
+        ) => {
+            ta != tb
+                || (!aa.is_empty()
+                    && aa.len() == ab.len()
+                    && aa
+                        .iter()
+                        .zip(ab.iter())
+                        .any(|(xa, xb)| arg_definitely_incompatible_with_param(xa, xb)))
+        }
+        (
+            ResolvedTypeArg::Nominal { .. },
+            ResolvedTypeArg::Ref { .. }
+            | ResolvedTypeArg::PrimitiveOrStd(_)
+            | ResolvedTypeArg::Tuple(_)
+            | ResolvedTypeArg::Array { .. }
+            | ResolvedTypeArg::ExtNominal { .. },
+        )
+        | (
+            ResolvedTypeArg::Ref { .. },
+            ResolvedTypeArg::Nominal { .. }
+            | ResolvedTypeArg::PrimitiveOrStd(_)
+            | ResolvedTypeArg::Tuple(_)
+            | ResolvedTypeArg::Array { .. }
+            | ResolvedTypeArg::ExtNominal { .. },
+        )
+        | (
+            ResolvedTypeArg::PrimitiveOrStd(_),
+            ResolvedTypeArg::Nominal { .. }
+            | ResolvedTypeArg::Ref { .. }
+            | ResolvedTypeArg::Tuple(_)
+            | ResolvedTypeArg::Array { .. }
+            | ResolvedTypeArg::ExtNominal { .. },
+        )
+        | (
+            ResolvedTypeArg::Tuple(_) | ResolvedTypeArg::Array { .. },
+            ResolvedTypeArg::Nominal { .. }
+            | ResolvedTypeArg::Ref { .. }
+            | ResolvedTypeArg::PrimitiveOrStd(_),
+        ) => true,
+        (
+            ResolvedTypeArg::Ref {
+                is_mut: arg_mut,
+                inner: arg_in,
+            },
+            ResolvedTypeArg::Ref {
+                is_mut: param_mut,
+                inner: param_in,
+            },
+        ) => {
+            (!*arg_mut && *param_mut)
+                || (matches!(arg_in.as_ref(), ResolvedTypeArg::PrimitiveOrStd(s) if s == "str")
+                    && matches!(param_in.as_ref(), ResolvedTypeArg::Nominal { .. }))
+        }
+        (ResolvedTypeArg::PrimitiveOrStd(a), ResolvedTypeArg::PrimitiveOrStd(b)) => a != b,
+        (
+            ResolvedTypeArg::ExtNominal { key: ka, .. },
+            ResolvedTypeArg::ExtNominal { key: kb, .. },
+        ) => is_canonical_std_ext_key(ka) && is_canonical_std_ext_key(kb) && ka != kb,
+        (
+            ResolvedTypeArg::ExtNominal { key, .. },
+            ResolvedTypeArg::Nominal { .. }
+            | ResolvedTypeArg::PrimitiveOrStd(_)
+            | ResolvedTypeArg::Tuple(_)
+            | ResolvedTypeArg::Array { .. }
+            | ResolvedTypeArg::Ref { .. },
+        )
+        | (
+            ResolvedTypeArg::Tuple(_) | ResolvedTypeArg::Array { .. },
+            ResolvedTypeArg::ExtNominal { key, .. },
+        ) => is_canonical_std_ext_key(key),
+        _ => false,
+    }
+}
+
+fn disambiguate_by_call_args<'a>(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    qctx: &TraitImplQueryCtx<'_>,
+    cands: Vec<&'a TraitImplMethodCandidate>,
+) -> Vec<&'a TraitImplMethodCandidate> {
+    let Some(call_args) = qctx.call_args else {
+        return cands;
+    };
+    let resolved_args: Vec<Option<ResolvedTypeArg>> = call_args
+        .iter()
+        .map(|opt| {
+            opt.as_ref().and_then(|a| {
+                resolve_call_arg_type(tables, reg, qctx.caller_file, qctx.caller_scope, a)
+            })
+        })
+        .collect();
+    cands
+        .into_iter()
+        .filter(|cand| {
+            let Some(params) = cand.param_types.as_deref() else {
+                return true;
+            };
+            let skip_self =
+                usize::from(qctx.method_ctx.is_none() && cand.self_kind != SelfParamKind::None);
+            if skip_self > resolved_args.len() {
+                return false;
+            }
+            if resolved_args.len() - skip_self != params.len() {
+                return false;
+            }
+            !resolved_args
+                .iter()
+                .skip(skip_self)
+                .zip(params.iter())
+                .any(|(a, p)| {
+                    a.as_ref()
+                        .zip(p.as_ref())
+                        .is_some_and(|(ra, rp)| arg_definitely_incompatible_with_param(ra, rp))
+                })
+        })
+        .collect()
+}
+
+fn conversion_arg_matches_param(
+    tables: &LinkTables<'_>,
+    arg: &ResolvedTypeArg,
+    param: &ResolvedTypeArg,
+) -> bool {
+    match (arg, param) {
+        (
+            ResolvedTypeArg::Nominal { tk: ta, args: aa },
+            ResolvedTypeArg::Nominal { tk: tb, args: ab },
+        ) => {
+            if ta != tb || aa.len() != ab.len() {
+                return false;
+            }
+            let decl_arity = tables.sidecars[ta.0]
+                .type_generic_arity
+                .get(&(ta.1.clone(), ta.2.clone()))
+                .copied()
+                .unwrap_or(0);
+            if decl_arity > 0 && aa.len() != decl_arity {
+                return false;
+            }
+            aa.iter()
+                .zip(ab.iter())
+                .all(|(xa, xb)| conversion_arg_matches_param(tables, xa, xb))
+        }
+        (ResolvedTypeArg::PrimitiveOrStd(a), ResolvedTypeArg::PrimitiveOrStd(b)) => {
+            a == b && a != "!"
+        }
+        (
+            ResolvedTypeArg::Ref {
+                is_mut: am,
+                inner: ai,
+            },
+            ResolvedTypeArg::Ref {
+                is_mut: pm,
+                inner: pi,
+            },
+        ) => am == pm && conversion_arg_matches_param(tables, ai, pi),
+        (ResolvedTypeArg::Tuple(aa), ResolvedTypeArg::Tuple(ab)) => {
+            aa.len() == ab.len()
+                && aa
+                    .iter()
+                    .zip(ab.iter())
+                    .all(|(xa, xb)| conversion_arg_matches_param(tables, xa, xb))
+        }
+        (
+            ResolvedTypeArg::Array { elem: ea, len: la },
+            ResolvedTypeArg::Array { elem: eb, len: lb },
+        ) => la == lb && conversion_arg_matches_param(tables, ea, eb),
+        (
+            ResolvedTypeArg::ExtNominal { key: ka, args: aa },
+            ResolvedTypeArg::ExtNominal { key: kb, args: ab },
+        ) => {
+            is_canonical_std_ext_key(ka)
+                && ka == kb
+                && aa.len() == ab.len()
+                && aa
+                    .iter()
+                    .zip(ab.iter())
+                    .all(|(xa, xb)| conversion_arg_matches_param(tables, xa, xb))
+        }
+        _ => false,
+    }
+}
+
+fn passes_conversion_trait_guard(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    qctx: &TraitImplQueryCtx<'_>,
+    cand: &TraitImplMethodCandidate,
+) -> bool {
+    match (&cand.trait_key, qctx.method) {
+        (TraitKey::Prelude(PreludeTrait::Into), "into")
+        | (TraitKey::Prelude(PreludeTrait::TryInto), "try_into") => false,
+        (TraitKey::Prelude(PreludeTrait::From), "from")
+        | (TraitKey::Prelude(PreludeTrait::TryFrom), "try_from") => {
+            let skip_self =
+                usize::from(qctx.method_ctx.is_none() && cand.self_kind != SelfParamKind::None);
+            if skip_self != 0 {
+                return false;
+            }
+            let Some(args) = qctx.call_args else {
+                return false;
+            };
+            if args.len() != 1 {
+                return false;
+            }
+            let Some(arg_fact) = args[0].as_ref() else {
+                return false;
+            };
+            let Some(arg_ty) =
+                resolve_call_arg_type(tables, reg, qctx.caller_file, qctx.caller_scope, arg_fact)
+            else {
+                return false;
+            };
+            let Some([Some(param_ty)]) = cand.param_types.as_deref() else {
+                return false;
+            };
+            conversion_arg_matches_param(tables, &arg_ty, param_ty)
+        }
+        _ => true,
+    }
+}
+
+fn trait_impl_preconditions_ok(tables: &LinkTables<'_>, qctx: &TraitImplQueryCtx<'_>) -> bool {
+    let mkey = (qctx.tkey.clone(), qctx.method.to_owned());
+    if tables
+        .types_with_unknown_inherent_impl
+        .contains_key(qctx.tkey)
+        || tables
+            .types_with_macro_inherent_impl
+            .contains_key(qctx.tkey)
+        || tables.inherent_methods.contains_key(&mkey)
+        || scope_is_refused_poisoned(
+            tables.refused_poison_scopes,
+            qctx.caller_file,
+            qctx.caller_scope,
+        )
+        || tables.concrete_trait_unknown_methods.contains_key(&mkey)
+        || has_blocking_macro_body_impl(tables, qctx)
+    {
+        return false;
+    }
+    !has_visible_derived_std_trait_for_method(tables, qctx, qctx.method_ctx.is_some())
+}
+
+fn collect_matching_trait_impl_cands<'a>(
+    tables: &'a LinkTables<'a>,
+    qctx: &TraitImplQueryCtx<'_>,
+) -> Option<Vec<&'a TraitImplMethodCandidate>> {
+    let mkey = (qctx.tkey.clone(), qctx.method.to_owned());
+    let mut tier0_wrappers: Vec<&'a TraitImplMethodCandidate> = Vec::new();
+    let mut compatible: Vec<&'a TraitImplMethodCandidate> = Vec::new();
+    let mut blocked_outer_std = false;
+
+    let mut visit_cand = |cand: &'a TraitImplMethodCandidate, is_blanket: bool| {
+        if !is_trait_key_visible_in_scope(
+            tables,
+            qctx.caller_file,
+            qctx.caller_scope,
+            &cand.trait_key,
+            qctx.enclosing_trait.as_ref(),
+        ) {
+            return;
+        }
+        if !is_blanket
+            && !candidate_matches_generic_target(tables, qctx.tkey, cand, qctx.resolved_type_args)
+        {
+            return;
+        }
+        if let Some(mctx) = qctx.method_ctx {
+            match trait_impl_method_match(tables, qctx.tkey, qctx.method, cand, mctx) {
+                TraitMethodMatch::Tier0Wrapper => tier0_wrappers.push(cand),
+                TraitMethodMatch::Compatible => compatible.push(cand),
+                TraitMethodMatch::OuterLayerStdBlocked => blocked_outer_std = true,
+                TraitMethodMatch::Incompatible => {}
+            }
+        } else if cand.target_ref_kind == ImplTargetRefKind::Value && cand.target_wrapper.is_none()
+        {
+            compatible.push(cand);
+        }
+    };
+
+    if let Some(list) = tables.concrete_trait_impl_methods.get(&mkey) {
+        for cand in list {
+            visit_cand(cand, false);
+        }
+    }
+    if let Some(list) = tables.blanket_trait_impl_methods.get(qctx.method) {
+        for cand in list {
+            visit_cand(cand, true);
+        }
+    }
+    if !tier0_wrappers.is_empty() {
+        Some(tier0_wrappers)
+    } else if blocked_outer_std {
+        None
+    } else {
+        Some(compatible)
+    }
+}
+
+fn select_trait_impl_candidate_core(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    qctx: &TraitImplQueryCtx<'_>,
+) -> Option<(usize, String)> {
+    if !trait_impl_preconditions_ok(tables, qctx) {
+        return None;
+    }
+    let mut cands = collect_matching_trait_impl_cands(tables, qctx)?;
+    if cands.is_empty() {
+        return None;
+    }
+    cands = disambiguate_by_call_args(tables, reg, qctx, cands);
+    if cands.len() != 1 {
+        return None;
+    }
+    let chosen = cands[0];
+    if matches!(chosen.trait_target_form, TraitImplTargetForm::Complex) {
+        return None;
+    }
+    let is_from_blanket = tables
+        .blanket_trait_impl_methods
+        .get(qctx.method)
+        .is_some_and(|list| list.iter().any(|c| std::ptr::eq(c, chosen)));
+    if is_from_blanket && !chosen.is_unconstrained_blanket {
+        return None;
+    }
+    if !passes_conversion_trait_guard(tables, reg, qctx, chosen) {
+        return None;
+    }
+    Some((chosen.target_file, chosen.target_owner.clone()))
+}
+
+fn select_trait_impl_path_candidate(
+    tables: &LinkTables<'_>,
+    extra: &ScopedCallExtra<'_>,
+    caller: (usize, &LexicalScope),
+    tkey: &TypeKey,
+    method: &str,
+    resolved_args: Option<&[ResolvedTypeArg]>,
+) -> Option<(usize, String)> {
+    let enclosing_trait = resolve_enclosing_impl_trait_key(
+        tables,
+        extra.reg,
+        caller.0,
+        caller.1,
+        extra.enclosing_impl_trait,
+    );
+    let qctx = TraitImplQueryCtx {
+        caller_file: caller.0,
+        caller_scope: caller.1,
+        tkey,
+        method,
+        resolved_type_args: resolved_args,
+        call_args: extra.call_args,
+        enclosing_trait,
+        method_ctx: None,
+    };
+    select_trait_impl_candidate_core(tables, extra.reg, &qctx)
+}
+
+fn select_trait_impl_method_candidate(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    caller_file: usize,
+    caller_scope: &LexicalScope,
+    tkey: &TypeKey,
+    method: &str,
+    mctx: &MethodTraitDispatchCtx<'_>,
+) -> Option<(usize, String)> {
+    let qctx = TraitImplQueryCtx {
+        caller_file,
+        caller_scope,
+        tkey,
+        method,
+        resolved_type_args: mctx.resolved_type_args,
+        call_args: mctx.call_args,
+        enclosing_trait: None,
+        method_ctx: Some(mctx),
+    };
+    select_trait_impl_candidate_core(tables, reg, &qctx)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn bind_two_seg_item(
     tables: &LinkTables<'_>,
@@ -9813,6 +12526,7 @@ fn bind_two_seg_item(
     owner_raw_args: Option<&[RawTypeArg]>,
     owner_has_generics: bool,
     module_path: Option<&str>,
+    extra: &ScopedCallExtra<'_>,
 ) -> Option<usize> {
     rel.target_symbol = format!("{owner}.{member}");
     let sc = &tables.sidecars[loc.file_idx];
@@ -9868,21 +12582,32 @@ fn bind_two_seg_item(
     match active_type_def_kind(target_sc, &tkey.1, &tkey.2) {
         Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
             if rel.relationship_type == RelationshipType::Calls {
-                let cand = resolve_assoc_method_rule_c(
+                let (target_file, target_owner) = if let Some(cand) = resolve_assoc_method_rule_c(
                     tables,
                     caller.0,
                     caller.1,
                     &tkey,
                     member,
                     resolved_args.as_deref(),
-                )?;
-                rel.target_symbol = format!("{}.{member}", cand.symbol_owner);
+                ) {
+                    (cand.impl_file, cand.symbol_owner.clone())
+                } else {
+                    select_trait_impl_path_candidate(
+                        tables,
+                        extra,
+                        caller,
+                        &tkey,
+                        member,
+                        resolved_args.as_deref(),
+                    )?
+                };
+                rel.target_symbol = format!("{target_owner}.{member}");
                 set_module_path_ann(rel, module_path);
                 if !is_builtin_type(&tkey.2) {
                     rel.annotations
                         .insert("receiver_type".to_owned(), Value::String(tkey.2));
                 }
-                Some(cand.impl_file)
+                Some(target_file)
             } else {
                 rel.target_symbol = format!("{}.{member}", tkey.2);
                 set_module_path_ann(rel, module_path);
@@ -9913,6 +12638,7 @@ fn bind_resolved_item(
     owner_raw_args: Option<&[RawTypeArg]>,
     owner_has_generics: bool,
     module_path: Option<&str>,
+    extra: &ScopedCallExtra<'_>,
 ) -> Option<usize> {
     if final_tail.is_empty() || final_tail.len() >= 3 {
         return None;
@@ -9928,6 +12654,7 @@ fn bind_resolved_item(
             owner_raw_args,
             owner_has_generics,
             module_path,
+            extra,
         );
     }
     let single = &final_tail[0];
@@ -10082,12 +12809,12 @@ fn resolve_qualified_item_segs(
 fn dispatch_use_binding_for_rel(
     tables: &LinkTables<'_>,
     caller: (usize, &LexicalScope),
-    binding: &UseBinding,
-    segs: &[AstPathSeg],
-    has_generics: bool,
+    target_info: (&UseBinding, &[AstPathSeg], bool),
     rel: &mut Relationship,
     ctx: &ReexportCtx<'_>,
+    extra: &ScopedCallExtra<'_>,
 ) -> Option<usize> {
+    let (binding, segs, has_generics) = target_info;
     let caller_inline = (caller.0, caller.1.inline_mods.as_slice());
     let (owner_args, owner_has_generics) = raw_owner_type_args_with_flag(segs);
     match binding {
@@ -10129,6 +12856,7 @@ fn dispatch_use_binding_for_rel(
                     owner_args,
                     owner_has_generics,
                     (!label.is_empty()).then_some(label.as_str()),
+                    extra,
                 ),
                 ReexportOutcome::Unresolved => {
                     if tail.len() == 2 {
@@ -10159,6 +12887,7 @@ fn dispatch_use_binding_for_rel(
                     owner_args,
                     owner_has_generics,
                     None,
+                    extra,
                 ),
                 ReexportOutcome::Unresolved => {
                     if combined.len() == 2 {
@@ -10183,6 +12912,7 @@ fn try_resolve_self_assoc_rel(
     scope: &LexicalScope,
     segs: &[AstPathSeg],
     rel: &mut Relationship,
+    extra: &ScopedCallExtra<'_>,
 ) -> DirectStep {
     if segs.len() < 2 {
         return DirectStep::FallThrough;
@@ -10268,6 +12998,22 @@ fn try_resolve_self_assoc_rel(
                         .insert("receiver_type".to_owned(), Value::String(tkey.2));
                 }
                 DirectStep::Handled(Some(cand.impl_file))
+            } else if rel.relationship_type == RelationshipType::Calls
+                && let Some((target_file, target_owner)) = select_trait_impl_path_candidate(
+                    tables,
+                    extra,
+                    (src_idx, scope),
+                    &tkey,
+                    right,
+                    resolved_args.as_deref(),
+                )
+            {
+                rel.target_symbol = format!("{target_owner}.{right}");
+                if !is_builtin_type(&tkey.2) {
+                    rel.annotations
+                        .insert("receiver_type".to_owned(), Value::String(tkey.2));
+                }
+                DirectStep::Handled(Some(target_file))
             } else {
                 rel.target_symbol = format!("{}.{right}", tkey.2);
                 DirectStep::Handled(None)
@@ -10372,11 +13118,12 @@ fn try_resolve_scoped_head_in_chain(
     tables: &LinkTables<'_>,
     gctx: &GlobLookupCtx<'_>,
     ctx: &ReexportCtx<'_>,
-    src_idx: usize,
-    scope: &LexicalScope,
+    caller: (usize, &LexicalScope),
     segs: &[AstPathSeg],
     rel: &mut Relationship,
+    extra: &ScopedCallExtra<'_>,
 ) -> DirectStep {
+    let (src_idx, scope) = caller;
     let Some(AstPathSeg::Ident {
         name: head_name,
         has_generics,
@@ -10398,11 +13145,10 @@ fn try_resolve_scoped_head_in_chain(
         ScopedIdentHit::Binding(binding) => DirectStep::Handled(dispatch_use_binding_for_rel(
             tables,
             (src_idx, scope),
-            &binding,
-            segs,
-            *has_generics,
+            (&binding, segs, *has_generics),
             rel,
             ctx,
+            extra,
         )),
         ScopedIdentHit::LocalModDef => {
             if segs.len() <= 2 {
@@ -10423,6 +13169,7 @@ fn try_resolve_scoped_head_in_chain(
                         owner_args,
                         owner_has_generics,
                         None,
+                        extra,
                     ));
                 }
             }
@@ -10451,6 +13198,7 @@ fn try_resolve_scoped_head_in_chain(
 
 fn resolve_scoped_rel_fact(
     tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
     src_idx: usize,
     fact: &AstRelFact,
     rel: &mut Relationship,
@@ -10462,6 +13210,8 @@ fn resolve_scoped_rel_fact(
         via_self,
         head_is_type_param,
         guard_macros,
+        call_args,
+        enclosing_impl_trait,
     } = fact
     else {
         return None;
@@ -10481,9 +13231,14 @@ fn resolve_scoped_rel_fact(
         return None;
     }
 
+    let extra = ScopedCallExtra {
+        reg,
+        call_args: call_args.as_deref(),
+        enclosing_impl_trait: enclosing_impl_trait.as_deref(),
+    };
     if *via_self
         && let DirectStep::Handled(hit) =
-            try_resolve_self_assoc_rel(tables, src_idx, scope, segs, rel)
+            try_resolve_self_assoc_rel(tables, src_idx, scope, segs, rel, &extra)
     {
         return hit;
     }
@@ -10491,7 +13246,7 @@ fn resolve_scoped_rel_fact(
     let ctx = reexport_ctx_from_tables(tables);
     let gctx = glob_ctx_from_tables(tables, &ctx);
     if let DirectStep::Handled(hit) =
-        try_resolve_scoped_head_in_chain(tables, &gctx, &ctx, src_idx, scope, segs, rel)
+        try_resolve_scoped_head_in_chain(tables, &gctx, &ctx, (src_idx, scope), segs, rel, &extra)
     {
         return hit;
     }
@@ -10519,6 +13274,7 @@ fn resolve_scoped_rel_fact(
                     owner_args,
                     owner_has_generics,
                     res.module_path.as_deref(),
+                    &extra,
                 )
             }
             ReexportOutcome::Unresolved => {
@@ -12629,6 +15385,84 @@ fn effective_method_surface_form(
     }
 }
 
+struct MethodTargetQuery<'a> {
+    src_idx: usize,
+    caller_scope: &'a LexicalScope,
+    tkey: &'a TypeKey,
+    target_type: &'a str,
+    method: &'a str,
+    eff_surface: SurfaceRefForm,
+    behind_deref: bool,
+    eff_can_mut_borrow: bool,
+    call_args: Option<&'a [Option<CallArgTypeFact>]>,
+}
+
+fn resolve_method_call_target(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    q: &MethodTargetQuery<'_>,
+    resolved_recv: &ResolvedRecv,
+) -> Option<(usize, String)> {
+    match active_type_def_kind(&tables.sidecars[q.tkey.0], &q.tkey.1, &q.tkey.2) {
+        Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
+            match tables
+                .inherent_methods
+                .get(&(q.tkey.clone(), q.method.to_owned()))
+                .and_then(|entry| {
+                    select_inherent_candidate(
+                        tables,
+                        q.tkey,
+                        entry,
+                        resolved_recv.resolved_type_args.as_deref(),
+                    )
+                }) {
+                Some(cand)
+                    if inherent_method_dispatch_allowed(
+                        tables,
+                        q.tkey,
+                        q.method,
+                        cand,
+                        q.src_idx,
+                        q.caller_scope,
+                        q.eff_surface,
+                        &resolved_recv.layers,
+                        &resolved_recv.wrappers,
+                        resolved_recv.layers_proven,
+                        q.behind_deref,
+                        q.eff_can_mut_borrow,
+                    ) =>
+                {
+                    Some((cand.impl_file, cand.symbol_owner.clone()))
+                }
+                _ => select_trait_impl_method_candidate(
+                    tables,
+                    reg,
+                    q.src_idx,
+                    q.caller_scope,
+                    q.tkey,
+                    q.method,
+                    &MethodTraitDispatchCtx {
+                        recv_layers: &resolved_recv.layers,
+                        recv_wrappers: &resolved_recv.wrappers,
+                        layers_proven: resolved_recv.layers_proven,
+                        eff_surface: q.eff_surface,
+                        behind_deref: q.behind_deref,
+                        can_mut_borrow: q.eff_can_mut_borrow,
+                        resolved_type_args: resolved_recv.resolved_type_args.as_deref(),
+                        call_args: q.call_args,
+                    },
+                ),
+            }
+        }
+        Some(TypeDefKind::Trait) => tables
+            .trait_methods
+            .get(&(q.tkey.clone(), q.method.to_owned()))
+            .copied()
+            .map(|f| (f, q.target_type.to_owned())),
+        Some(TypeDefKind::TypeAlias) | None => None,
+    }
+}
+
 fn resolve_method_call_rel_fact(
     tables: &LinkTables<'_>,
     reg: &TypeAndMethodRegistries,
@@ -12643,6 +15477,7 @@ fn resolve_method_call_rel_fact(
         receiver,
         guard_macros,
         surface_form,
+        call_args,
         ..
     } = fact
     else {
@@ -12662,7 +15497,7 @@ fn resolve_method_call_rel_fact(
     if !dispatch_ok {
         return None;
     }
-    let ReceiverResolution::Known(tkey) = resolved_recv.res else {
+    let ReceiverResolution::Known(tkey) = resolved_recv.res.clone() else {
         return None;
     };
     let target_type = tkey.2.clone();
@@ -12680,48 +15515,22 @@ fn resolve_method_call_rel_fact(
         } => m,
         SurfaceRefForm::Unknown { pat_is_mut: None } => resolved_recv.can_mut_borrow,
     };
-    let (target_file, target_owner) =
-        match active_type_def_kind(&tables.sidecars[tkey.0], &tkey.1, &tkey.2) {
-            Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
-                match tables
-                    .inherent_methods
-                    .get(&(tkey.clone(), method.clone()))
-                    .and_then(|entry| {
-                        select_inherent_candidate(
-                            tables,
-                            &tkey,
-                            entry,
-                            resolved_recv.resolved_type_args.as_deref(),
-                        )
-                    }) {
-                    Some(cand)
-                        if inherent_method_dispatch_allowed(
-                            tables,
-                            &tkey,
-                            method,
-                            cand,
-                            src_idx,
-                            caller_scope,
-                            eff_surface,
-                            &resolved_recv.layers,
-                            &resolved_recv.wrappers,
-                            resolved_recv.layers_proven,
-                            behind_deref,
-                            eff_can_mut_borrow,
-                        ) =>
-                    {
-                        Some((cand.impl_file, cand.symbol_owner.clone()))
-                    }
-                    _ => None,
-                }
-            }
-            Some(TypeDefKind::Trait) => tables
-                .trait_methods
-                .get(&(tkey, method.clone()))
-                .copied()
-                .map(|f| (f, target_type.clone())),
-            Some(TypeDefKind::TypeAlias) | None => None,
-        }?;
+    let (target_file, target_owner) = resolve_method_call_target(
+        tables,
+        reg,
+        &MethodTargetQuery {
+            src_idx,
+            caller_scope,
+            tkey: &tkey,
+            target_type: &target_type,
+            method,
+            eff_surface,
+            behind_deref,
+            eff_can_mut_borrow,
+            call_args: call_args.as_deref(),
+        },
+        &resolved_recv,
+    )?;
     rel.annotations
         .insert("receiver_type".to_owned(), Value::String(target_type));
     rel.target_symbol = format!("{target_owner}.{method}");
@@ -13067,7 +15876,7 @@ fn link_file_relationships(
         let resolved_file = match fact {
             Some(AstRelFact::ScopedPath { .. }) => {
                 let Some(f) = fact else { continue };
-                resolve_scoped_rel_fact(tables, idx, f, rel)
+                resolve_scoped_rel_fact(tables, reg, idx, f, rel)
             }
             Some(AstRelFact::TraitQualified { .. }) => {
                 let Some(f) = fact else { continue };
@@ -13143,6 +15952,7 @@ fn link_enhanced(
     let use_tables = build_use_binding_tables(files, results, &layout, sidecars);
     let reg = build_type_and_method_registries(&layout, sidecars, &use_tables);
     emit_cross_file_impl_defines(files, results, &reg, &file_cfgs, &file_is_test);
+    emit_trait_impl_method_overrides(files, results, &reg, &file_cfgs, &file_is_test);
 
     let tables = LinkTables {
         layout: &layout,
@@ -13150,12 +15960,18 @@ fn link_enhanced(
         inherent_methods: &reg.inherent_methods,
         local_self_methods: &reg.local_self_methods,
         types_with_unknown_inherent_impl: &reg.types_with_unknown_inherent_impl,
+        types_with_macro_inherent_impl: &reg.types_with_macro_inherent_impl,
         trait_methods: &reg.trait_methods,
         concrete_trait_impls: &reg.concrete_trait_impls,
         trait_has_unkeyed_override: &reg.trait_has_unkeyed_override,
         workspace_trait_fn_names: &reg.workspace_trait_fn_names,
         scope_ws_trait_methods: &reg.scope_ws_trait_methods,
         scope_ws_macro_body_traits: reg.scope_ws_macro_body_traits.as_counted_slice(),
+        concrete_trait_impl_methods: &reg.concrete_trait_impl_methods,
+        concrete_trait_macro_impls: &reg.concrete_trait_macro_impls,
+        concrete_trait_unknown_methods: &reg.concrete_trait_unknown_methods,
+        blanket_trait_impl_methods: &reg.blanket_trait_impl_methods,
+        blanket_trait_macro_impls: &reg.blanket_trait_macro_impls,
         type_defs_unique_in_crate: &reg.type_defs_unique_in_crate,
         func_defs_unique_in_crate: &reg.func_defs_unique_in_crate,
         crate_macro_defs: &reg.crate_macro_defs,
@@ -13166,7 +15982,9 @@ fn link_enhanced(
         block_mod_globs: use_tables.block_mod_globs.as_counted_slice(),
         local_enum_globs: use_tables.local_enum_globs.as_counted_slice(),
         external_globs: use_tables.external_globs.as_counted_slice(),
-        scope_ext_traits: use_tables.scope_ext_traits.as_counted_slice(),
+        refused_poison_scopes: use_tables.refused_poison_scopes.as_counted_slice(),
+        scope_ext_traits: &use_tables.scope_ext_traits,
+        ext_binding_paths: use_tables.ext_binding_paths.as_counted_slice(),
         resolved_type_aliases: &reg.resolved_type_aliases,
     };
 

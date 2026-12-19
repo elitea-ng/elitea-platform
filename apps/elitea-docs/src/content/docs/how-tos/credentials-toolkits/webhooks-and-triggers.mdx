@@ -116,6 +116,34 @@ A posted message and an occurrence never both start a turn: the check that the t
 No person is there when an occurrence starts. So the grant cannot name sensitive tools, hook asks or remote confirmations: the save refuses them with `422 unattended_grant_refused`. A step that needs an approval takes the schedule's or the trigger's **On approval required** action. The action is fixed when the turn starts, in the same transaction: a later change to the setting, or an occurrence that the thread refuses, does not change the action of a turn that runs. When an administrator turns **Unattended Grants** off, an occurrence runs with no grant and is not refused.
 </Note>
 
+### Wake an agent when CI finishes
+
+A GitHub trigger on an agent version starts a run of that agent for each delivery. The delivery's payload is the agent's message. Use it to wake a reviewer when a CI run ends, or a lead when someone reviews its pull request. The [factory agents](/how-tos/agents-pipelines/factory-agents) are written for this.
+
+1. Create the trigger on the agent's version with the GitHub type and an event filter. Through the API:
+
+   ```http
+   POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}
+   Content-Type: application/json
+
+   { "type": "github", "events": ["workflow_run", "pull_request_review"], "on_approval_required": "fail" }
+   ```
+
+   The answer has `secret_url` and `secret`. It shows them only once.
+2. In the GitHub repository, open **Settings**, then **Webhooks**, and select **Add webhook**. Set **Payload URL** to `secret_url` (it ends in `/github`), **Content type** to `application/json`, and **Secret** to `secret`.
+3. Select **Let me select individual events**. Select **Workflow runs** and, if the agent reads reviews, **Pull request reviews**. Clear **Pushes**.
+4. Tell the agent in its instructions which deliveries to act on. For example: "Act only when `action` is `completed` and the workflow `name` is `CI`. For any other delivery, end the turn at once."
+
+What each part does:
+
+- **The event filter.** Without `events`, a GitHub trigger on an agent admits only `push` and `pull_request`. The filter takes any GitHub event name, up to 32 names; `["*"]` admits every event. A delivery of another event is answered `204` and starts no run. GitHub sends the event name in `X-GitHub-Event`, which is not signed, so the filter controls cost. It is not an authentication step.
+- **The signing secret.** GitHub signs the body with the secret in `X-Hub-Signature-256`. A delivery with a wrong signature is refused with `401`. A GitHub trigger never accepts the secret alone.
+- **The payload.** The agent gets the payload inside the untrusted-data envelope, up to 64 KiB, with `<`, `>` and `&` escaped so that the payload cannot close the envelope. A `pull_request_review` payload holds the review text and the pull request's body, which anyone can write on a public repository. The agent must read them as data.
+- **Approvals.** No person is there when a delivery starts a run, so nothing can approve a sensitive tool for it. A step that needs an approval takes the trigger's `on_approval_required` action: `fail` (the default) ends the run, `skip` refuses the step and continues, and `notify_and_wait` pauses the run and notifies the trigger's creator. See [Approval evidence and unattended runs](/admin/enterprise-controls/runtime-safety#approval-evidence-and-unattended-runs).
+- **Cost.** GitHub sends a `workflow_run` delivery when a run is requested, when it starts and when it completes, for every workflow of the repository. Each delivery that the filter admits starts a run, even one that the agent ends at once. An agent trigger starts at most 30 runs in 10 minutes, and has at most 4 runs that still stream. A delivery past either limit is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
+
+The run writes its answer in its own conversation. The trigger's `last_run_conversation_uuid` names it.
+
 ## Webhooks
 
 Separately from pipeline triggers, each project also has a generic outbound webhook registry — you can register a URL, a list of events, and a secret, and Elitea calls that URL when those events occur. This is a different, newer capability than pipeline triggers, keyed on the project rather than a specific pipeline, and it has no equivalent in the legacy platform.

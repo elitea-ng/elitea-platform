@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -256,6 +257,12 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	// The step-record minimisation list (ADR-0042, #1499), any toolkit type:
 	// unconditional like the memory rules.
 	if h.refuseMalformedEvidenceFields(w, r, save, toolkitType, settings) {
+		return true
+	}
+	// The GitHub toolkit's always-draft switch (#3870), unconditional like
+	// the memory rules: a value that is not a boolean is refused here, so the
+	// worker only ever reads true, false or absent.
+	if h.refuseMalformedAlwaysDraft(w, r, save, toolkitType, settings) {
 		return true
 	}
 	// The bucket the file-store toolkits keep their files in and the server
@@ -635,6 +642,49 @@ func (h *Handler) refuseMalformedEvidenceFields(
 		"error":           "the toolkit's evidence_fields setting is not valid",
 		"valid":           false,
 		"settings_errors": problems,
+	})
+	return true
+}
+
+// githubAlwaysDraftSetting is the GitHub toolkit setting that makes every
+// pull request the toolkit opens a draft (#3870).
+const githubAlwaysDraftSetting = "always_draft_pull_requests"
+
+// refuseMalformedAlwaysDraft answers 400 for a GitHub toolkit whose
+// always_draft_pull_requests is present and neither a boolean nor null. It
+// reports whether it wrote a response.
+//
+// The worker reads a stored value that is not exactly `false` as on (a
+// draft, the safe side) and never refuses the toolkit for it, so indexing and
+// Inventory keep working; this keeps such a value from being saved at all.
+func (h *Handler) refuseMalformedAlwaysDraft(
+	w http.ResponseWriter,
+	r *http.Request,
+	save toolkitSave,
+	toolkitType string,
+	settings map[string]any,
+) bool {
+	if toolkitType != "github" {
+		return false
+	}
+	value, present := settings[githubAlwaysDraftSetting]
+	if !present || value == nil {
+		return false
+	}
+	if _, isBool := value.(bool); isBool {
+		return false
+	}
+	slog.WarnContext(r.Context(), "toolkit save refused: always_draft_pull_requests is not a boolean",
+		save.logAttrs(toolkitType, "invalid_setting", githubAlwaysDraftSetting)...)
+	writeJSON(w, http.StatusBadRequest, map[string]any{
+		"error": "the toolkit's always_draft_pull_requests setting is not valid",
+		"valid": false,
+		"settings_errors": []map[string]any{{
+			"loc":  []string{"settings", githubAlwaysDraftSetting},
+			"msg":  "Turn Always Draft Pull Requests on or off.",
+			"type": "value_error",
+			"code": string(faults.ToolkitAlwaysDraftInvalid),
+		}},
 	})
 	return true
 }

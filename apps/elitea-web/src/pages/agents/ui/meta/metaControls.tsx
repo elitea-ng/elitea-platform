@@ -63,8 +63,21 @@ function textOf(value: unknown): string {
  * While the field is focused it shows what was typed, so "0." stays "0." on the way to "0.5" (the stored value
  * is the parsed number, which has no trailing dot).
  */
-export function MetaNumberField({ handle, path, label, helper, disabled, testId, placeholder }: FieldProps & { readonly placeholder?: string | undefined }): ReactNode {
-  const problem = handle.problem(path);
+export function MetaNumberField({
+  handle,
+  path,
+  label,
+  helper,
+  disabled,
+  testId,
+  placeholder,
+  refused,
+}: FieldProps & {
+  readonly placeholder?: string | undefined;
+  /** The server's refusal of this value at the last save (issue 4110); a local problem wins. */
+  readonly refused?: string | undefined;
+}): ReactNode {
+  const problem = handle.problem(path) ?? refused;
   const [typed, setTyped] = useState<string | null>(null);
   return (
     <TextField

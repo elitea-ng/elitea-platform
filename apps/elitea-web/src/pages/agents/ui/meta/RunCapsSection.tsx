@@ -12,6 +12,7 @@ import { t } from '@/shared/i18n';
 import { FormFields, FormSection } from '@/shared/ui/form-section';
 
 import { RUN_CAP_KEYS, type RunCapKey, type TierRunCaps } from '../../lib/agentMetaBlocks';
+import type { RunCapRefusalText } from '../../lib/agentSaveErrorMessage';
 import type { EditApplicationVersionFieldsState } from '../../lib/useEditApplicationVersionFields';
 import { useTierRunCaps } from '../../lib/useTierRunCaps';
 import { MetaNumberField, useMetaBlock, type MetaSectionProps } from './metaControls';
@@ -23,6 +24,8 @@ interface RunCapsSectionProps extends MetaSectionProps {
   readonly versionFields: MetaSectionProps['versionFields'] & Pick<EditApplicationVersionFieldsState, 'setTierRunCaps'>;
   readonly projectId: string | undefined;
   readonly applicationId: number | undefined;
+  /** The cap the last save was refused for, shown under its field (issue 4110). */
+  readonly refusal?: RunCapRefusalText | undefined;
 }
 
 function capLabel(key: RunCapKey): string {
@@ -45,7 +48,13 @@ function capHelper(cap: number | undefined): string {
   return t('pages.agents.editApplication.meta.runCaps.tierCap', 'Empty keeps the tier cap of {{cap}}; a value may not exceed it.', { cap });
 }
 
-export function RunCapsSection({ versionFields, disabled, projectId, applicationId }: RunCapsSectionProps): ReactNode {
+/** The refusal's text for this field while it still holds the refused value (issue 4110); an edit clears it. */
+function refusedAt(refusal: RunCapRefusalText | undefined, key: RunCapKey, value: unknown): string | undefined {
+  if (refusal?.cap !== key) return undefined;
+  return refusal.requested === undefined || refusal.requested === value ? refusal.message : undefined;
+}
+
+export function RunCapsSection({ versionFields, disabled, projectId, applicationId, refusal }: RunCapsSectionProps): ReactNode {
   const runCaps = useMetaBlock(versionFields, 'run_caps');
   const tier = useTierRunCaps(projectId, applicationId);
   const caps: TierRunCaps | undefined = tier.data?.caps;
@@ -75,6 +84,7 @@ export function RunCapsSection({ versionFields, disabled, projectId, application
             helper={capHelper(caps?.[key])}
             placeholder={caps?.[key] !== undefined && caps[key] > 0 ? String(caps[key]) : undefined}
             disabled={disabled}
+            refused={refusedAt(refusal, key, runCaps.get([key]))}
             testId={`agent-meta-run-caps-${key.replaceAll('_', '-')}`}
           />
         ))}

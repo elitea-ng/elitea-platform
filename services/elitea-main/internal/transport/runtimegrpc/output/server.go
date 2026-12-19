@@ -1412,6 +1412,17 @@ func runtimeFailurePolicyForError(payload *runtimev1.RuntimeErrorV1) (runtimeFai
 	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID && payload.GetSafeMessage() == outputcontract.ViolationSafeMessage {
 		return runtimeFailurePolicy{Code: outputcontract.ViolationCode, SafeMessage: outputcontract.ViolationSafeMessage}, true
 	}
+	// The model's provider answered in a format the platform could not read
+	// (#4114): one fixed sentence under MODEL_RESPONSE_INVALID, retryable
+	// like it, alone or followed by the model's name.
+	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID {
+		message := payload.GetSafeMessage()
+		if message == outputapp.ModelResponseUnreadableSentence ||
+			(strings.HasPrefix(message, outputapp.ModelResponseUnreadableSentence+outputapp.ModelNameDetailSeparator) &&
+				outputapp.SafeMessageAdmitted(outputapp.ModelResponseInvalidCode, message)) {
+			return runtimeFailurePolicy{Code: outputapp.ModelResponseInvalidCode, SafeMessage: message, Retryable: true}, true
+		}
+	}
 	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_EXECUTION_INPUT_LIMIT {
 		switch payload.GetSafeMessage() {
 		case "The request cannot start because the user message exceeds a platform size limit. Shorten the message or attach the content as a file. This is not a model token limit.",

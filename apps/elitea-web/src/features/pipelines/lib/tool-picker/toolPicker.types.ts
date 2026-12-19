@@ -39,7 +39,8 @@ export interface PickerToolEntry {
   readonly author_id?: number | string | undefined;
   readonly variables?: readonly { readonly name: string; readonly value: string }[] | undefined;
   readonly version_details?: {
-    readonly id?: number | undefined;
+    /** The contract serves it as a numeric string; read it with `toPositiveInt`. */
+    readonly id?: number | string | undefined;
     readonly agent_type?: string | undefined;
     readonly icon_meta?: Readonly<Record<string, unknown>> | undefined;
     readonly author?: PickerToolAuthor | undefined;
