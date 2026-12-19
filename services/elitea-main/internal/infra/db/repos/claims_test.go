@@ -1487,7 +1487,7 @@ func TestAnIdleCompactionRunIsGrantedOnlyToAnOptedInWorker(t *testing.T) {
 func TestAConditionResumeRunIsGrantedOnlyToAnOptedInWorker(t *testing.T) {
 	digest := runtimedomain.SHA256([]byte("published-signed-envelope"))
 	row := claimExecutionRow("RUNNING", "DISPATCHED", true, digest[:], digest[:], true)
-	store := &scriptedStore{scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{row, {values: []any{true}}}}}
+	store := &scriptedStore{scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{row, {err: pgx.ErrNoRows}, {values: []any{true}}}}}
 	generated := false
 	repository, err := newClaimsRepository(
 		store,
@@ -1502,8 +1502,8 @@ func TestAConditionResumeRunIsGrantedOnlyToAnOptedInWorker(t *testing.T) {
 	request.FanoutInterruptDecisions = true
 	request.ConditionResume = false
 	decision, claimErr := repository.ClaimValidation(context.Background(), request, executionapp.MaxClaimLeaseTTLMillis)
-	if decision.Disposition != executionapp.ClaimRetryLaterNoACK || generated || len(store.rowCalls) != 2 ||
-		!strings.Contains(store.rowCalls[1].sql, "condition_resume") {
+	if decision.Disposition != executionapp.ClaimRetryLaterNoACK || generated || len(store.rowCalls) != 3 ||
+		!strings.Contains(store.rowCalls[2].sql, "condition_resume") {
 		t.Fatalf("an older worker reached the condition resume: %v %+v generated=%t rows=%d", claimErr, decision,
 			generated, len(store.rowCalls))
 	}
