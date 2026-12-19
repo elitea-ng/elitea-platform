@@ -87,7 +87,8 @@ function resolveVariantStyle(variant: string, color?: string): StyleObject {
 /** Index one level into a style object; `null` selector means the top level. */
 function at(styleObject: StyleObject, selector: string | null): StyleObject {
   if (selector === null) return styleObject;
-  const nested = styleObject[selector];
+  const key = selector === START_ICON ? Object.keys(styleObject).find((name) => name.endsWith('-startIcon')) : selector;
+  const nested = key === undefined ? undefined : styleObject[key];
   if (nested === null || typeof nested !== 'object') {
     throw new Error(`expected an object at pseudo-selector ${JSON.stringify(selector)}`);
   }
@@ -97,6 +98,8 @@ function at(styleObject: StyleObject, selector: string | null): StyleObject {
 const HOVER = '&:hover, &:focus-visible';
 const ACTIVE = '&:active';
 const DISABLED = '&:disabled';
+/** Stands for the variant's start-icon selector, which `at` looks up by its `-startIcon` suffix. */
+const START_ICON = 'startIcon';
 
 interface ButtonCase {
   variant: string;
@@ -125,9 +128,11 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'special', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.default' },
   { variant: 'special', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.default' },
 
-  // contained — BaseBtn.jsx:66-77
+  // contained — BaseBtn.jsx:66-77. A label on the brand-coloured fill reads
+  // role.onPrimary, which brand.onBrand reaches; the disabled fill is grey,
+  // so its label keeps text.button.primary. The alarm labels keep it too.
   { variant: 'contained', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.default' },
-  { variant: 'contained', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'contained', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'contained', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.hover' },
   { variant: 'contained', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.pressed' },
   { variant: 'contained', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.disabled' },
@@ -192,13 +197,14 @@ const BUTTON_CASES: ButtonCase[] = [
   // alarm — BaseBtn.jsx:491-519 (text was the literal 'white')
   { variant: 'alarm', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.default' },
   { variant: 'alarm', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'alarm', state: 'startIcon', selector: START_ICON, property: 'color', expectedTokenPath: 'icon.fill.button' },
   { variant: 'alarm', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.hover' },
   { variant: 'alarm', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.pressed' },
   { variant: 'alarm', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.disabled' },
   { variant: 'alarm', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
 
   // elitea / primary — BaseBtn.jsx:527-545
-  { variant: 'elitea', color: 'primary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'elitea', color: 'primary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'elitea', color: 'primary', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.default' },
   { variant: 'elitea', color: 'primary', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.hover' },
   { variant: 'elitea', color: 'primary', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.pressed' },
@@ -248,17 +254,23 @@ const BUTTON_CASES: ButtonCase[] = [
 
   // neutral — BaseBtn.jsx:735-763 (text was the literal 'white')
   { variant: 'neutral', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.neutral.default' },
-  { variant: 'neutral', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'neutral', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.onPrimary' },
+  { variant: 'neutral', state: 'startIcon', selector: START_ICON, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'neutral', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.neutral.hover' },
+  { variant: 'neutral', state: 'hover', selector: HOVER, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'neutral', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.neutral.pressed' },
+  { variant: 'neutral', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'neutral', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.neutral.disabled' },
   { variant: 'neutral', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
 
   // positive — BaseBtn.jsx:765-793 (text was the literal 'white')
   { variant: 'positive', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.positive.default' },
-  { variant: 'positive', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
+  { variant: 'positive', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.onPrimary' },
+  { variant: 'positive', state: 'startIcon', selector: START_ICON, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'positive', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.positive.hover' },
+  { variant: 'positive', state: 'hover', selector: HOVER, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'positive', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.positive.pressed' },
+  { variant: 'positive', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.onPrimary' },
   { variant: 'positive', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.positive.disabled' },
   { variant: 'positive', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
 ];
