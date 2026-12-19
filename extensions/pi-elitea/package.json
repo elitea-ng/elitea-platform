@@ -47,5 +47,11 @@
     "pi-extension",
     "elitea",
     "coding-agent"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elitea-ng/elitea-platform.git"
+  },
+  "homepage": "https://github.com/elitea-ng/elitea-platform/tree/main/extensions/pi-elitea",
+  "bugs": "https://github.com/elitea-ng/elitea-platform/issues"
 }
