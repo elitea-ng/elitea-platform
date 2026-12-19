@@ -163,6 +163,8 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.external_waits (
     chain_root_execution_id TEXT CHECK (chain_root_execution_id ~ '^[0-9a-f]{32}$'),
     -- The run's owner: the resume runs as this user.
     actor_user_id         BIGINT NOT NULL CHECK (actor_user_id > 0),
+    -- The run's agent (agent_execution_jobs.application_id); NULL for an ad hoc chat.
+    application_id        BIGINT CHECK (application_id > 0),
     toolkit_id            BIGINT NOT NULL CHECK (toolkit_id > 0),
     toolkit_type          TEXT NOT NULL CHECK (toolkit_type IN ('github')),
     tool_call_id          TEXT NOT NULL CHECK (octet_length(tool_call_id) BETWEEN 1 AND 512),
