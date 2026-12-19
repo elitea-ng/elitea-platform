@@ -155,7 +155,9 @@ func TestSnapshotPagesSendsETagsAndReusesNotModified(t *testing.T) {
 	}
 	before := calls
 	again, _, answer, err := session.Snapshot(context.Background(), testSHA, etags, &snapshot)
-	if err != nil || !answer.NotModified || len(again.CheckRuns) != 207 || calls-before != 2 {
+	// A multi-page list is read in full (no stale page mixes in); the
+	// status revalidates with its ETag.
+	if err != nil || !answer.NotModified || len(again.CheckRuns) != 207 || calls-before != 4 {
 		t.Fatalf("304 reuse: %d runs, %d calls, %+v, %v", len(again.CheckRuns), calls-before, answer, err)
 	}
 	if got := fake.headers[len(fake.headers)-1].Get("Authorization"); got != "token secret-token" {
@@ -346,5 +348,58 @@ func TestDefaultAllowlistPollsGitHubWithNoCodeWorkspace(t *testing.T) {
 	}
 	if _, err := egress.ParseExternalConditionAllowlist("not a host!"); err == nil {
 		t.Fatal("a malformed allowlist was accepted")
+	}
+}
+
+// TestSinglePageNotModifiedReusesTheLastState: a one-page list revalidates
+// with its ETag and a 304 reuses it.
+func TestSinglePageNotModifiedReusesTheLastState(t *testing.T) {
+	fake := &fakeGitHub{}
+	fake.reply = func(request *http.Request) (int, http.Header, any) {
+		if request.Header.Get("If-None-Match") != "" {
+			return http.StatusNotModified, http.Header{"Etag": {request.Header.Get("If-None-Match")}}, nil
+		}
+		if strings.HasSuffix(request.URL.Path, "/status") {
+			return 200, http.Header{"Etag": {`"s"`}}, map[string]any{"statuses": []any{}}
+		}
+		return 200, http.Header{"Etag": {`"c"`}}, map[string]any{"total_count": 1,
+			"check_runs": []any{map[string]any{"id": 1, "name": "ci", "status": "queued"}}}
+	}
+	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, etags, _, err := session.Snapshot(context.Background(), testSHA, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _, answer, err := session.Snapshot(context.Background(), testSHA, etags, &first)
+	if err != nil || !answer.NotModified || len(again.CheckRuns) != 1 || len(fake.seen()) != 4 {
+		t.Fatalf("again = %+v %v calls %d", again, err, len(fake.seen()))
+	}
+}
+
+// TestRefWithASlashIsEscapedOnce: feat/x is requested as feat%2Fx, never
+// feat%252Fx (code review on #4126).
+func TestRefWithASlashIsEscapedOnce(t *testing.T) {
+	fake := &fakeGitHub{reply: func(request *http.Request) (int, http.Header, any) {
+		if strings.Contains(request.URL.Path, "/rules/branches/") {
+			return 200, nil, []any{}
+		}
+		return 200, nil, map[string]any{"sha": testSHA}
+	}}
+	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sha, _, err := session.Commit(context.Background(), "feat/x"); err != nil || sha != testSHA {
+		t.Fatalf("commit = %s %v", sha, err)
+	}
+	if _, _, err := session.RequiredChecks(context.Background(), "release/1.0"); err != nil {
+		t.Fatal(err)
+	}
+	seen := fake.seen()
+	if seen[0] != "GET /api/v3/repos/owner/name/commits/feat%2Fx" || seen[1] != "GET /api/v3/repos/owner/name/rules/branches/release%2F1.0" {
+		t.Fatalf("paths = %v", seen)
 	}
 }

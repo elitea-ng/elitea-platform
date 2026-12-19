@@ -395,3 +395,31 @@ VALUES ($1, 'main', '* * * * *', false)`, conditionwait.JobID)
 		t.Fatalf("switched-off routine = %v %v", running, err)
 	}
 }
+
+// TestPostgresRateBudgetMergesAcrossTargets: two targets of one credential
+// write their polls relative to the stored row: the count adds up, and a
+// block one set is never cleared by the other's stale copy (code review on
+// #4126).
+func TestPostgresRateBudgetMergesAcrossTargets(t *testing.T) {
+	h := newWaitHarness(t)
+	ctx := t.Context()
+	key := "toolkit:1:5"
+	until := time.Now().Add(20 * time.Minute).UTC().Truncate(time.Second)
+	write := func(budget externalwait.Budget, charged int) {
+		if err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
+			return mergeRateBudget(ctx, tx, key, budget, charged)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(externalwait.Budget{}.Block(until), 1)
+	write(externalwait.Budget{}, 1) // a stale copy with no block
+	write(externalwait.Budget{}.Observe(5000, 4000, until), 1)
+	budget, err := h.waits.ReadBudget(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if budget.PollsUsed != 3 || !budget.BlockedUntil.Equal(until) || budget.Limit != 5000 || budget.Remaining != 4000 {
+		t.Fatalf("budget = %+v", budget)
+	}
+}

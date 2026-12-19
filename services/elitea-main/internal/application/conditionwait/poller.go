@@ -38,10 +38,20 @@ type PassResult struct {
 func (s *Service) Pass(ctx context.Context) (PassResult, error) {
 	var result PassResult
 	now := s.now()
+	// A sweep failure never stops the polls: each phase runs on its own.
 	timedOut, err := s.store.Sweep(ctx, now, TimeoutsPerPass)
 	if err != nil {
-		return result, err
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+		s.logger.WarnContext(ctx, "external wait sweep deferred", "reason", "unavailable")
 	}
+	// Decided waits are admitted even when the pass is cut short.
+	defer func() {
+		if result.Decided > 0 && s.resumes != nil {
+			s.resumes.Kick()
+		}
+	}()
 	for _, wait := range timedOut {
 		if ctx.Err() != nil {
 			return result, ctx.Err()
@@ -55,9 +65,17 @@ func (s *Service) Pass(ctx context.Context) (PassResult, error) {
 		return result, err
 	}
 	s.metrics.targets(ctx, len(targets))
-	for _, target := range targets {
-		if ctx.Err() != nil {
+	for index, target := range targets {
+		if ctx.Err() != nil || passOutOfTime(ctx) {
+			// Give the rest back now instead of holding their lease for
+			// minutes: they stay due for the next pass.
+			s.release(context.WithoutCancel(ctx), targets[index:], now)
 			return result, ctx.Err()
+		}
+		// Fresh per target: another target of the same credential may have
+		// polled or been rate limited earlier in this pass.
+		if budget, err := s.store.ReadBudget(ctx, target.CredentialKey); err == nil {
+			target.Budget = budget
 		}
 		decided, polled, delayed, err := s.pollTarget(ctx, target)
 		if err != nil {
@@ -72,10 +90,29 @@ func (s *Service) Pass(ctx context.Context) (PassResult, error) {
 			result.Delayed++
 		}
 	}
-	if result.Decided > 0 && s.resumes != nil {
-		s.resumes.Kick()
-	}
 	return result, nil
+}
+
+// passReserve is the time a pass keeps before its deadline: one target's
+// poll (a mint, a pull request, five pages and a status) fits in it.
+const passReserve = 20 * time.Second
+
+// passOutOfTime reports a pass too close to its job timeout to poll one
+// more target.
+func passOutOfTime(ctx context.Context) bool {
+	deadline, ok := ctx.Deadline()
+	return ok && time.Until(deadline) < passReserve
+}
+
+// release gives claimed targets back unpolled, due at once.
+func (s *Service) release(ctx context.Context, targets []Target, now time.Time) {
+	for _, target := range targets {
+		if err := s.store.RecordPoll(ctx, PollRecord{TargetID: target.ID, NextPollAt: now, ETags: target.ETags,
+			ErrorKind: target.ErrorKind, ErrorStreak: target.ErrorStreak,
+			TransientStreak: target.TransientStreak}); err != nil {
+			s.logger.WarnContext(ctx, "external condition target release deferred", "reason", "unavailable")
+		}
+	}
 }
 
 // timeOut decides a wait past its deadline with the last state seen, or
@@ -162,16 +199,15 @@ func (s *Service) pollTarget(ctx context.Context, target Target) (decided int, p
 		return decided, false, true, s.store.RecordPoll(ctx, record)
 	}
 	toolkit, err := s.toolkits.Toolkit(ctx, target.ProjectID, open[0].ActorUserID, target.ToolkitID)
-	if err != nil {
-		reason := externalwait.ReasonNotFound
-		if errors.Is(err, githubci.ErrCredentialUnsupported) {
-			reason = externalwait.ReasonLacksPermission
-		}
-		if !errors.Is(err, ErrToolkitNotFound) && !errors.Is(err, githubci.ErrCredentialUnsupported) &&
-			!errors.Is(err, githubci.ErrInvalid) {
-			return decided, false, false, err
-		}
-		return s.definite(ctx, target, open, record, reason, now)
+	switch {
+	case errors.Is(err, ErrToolkitNotFound), errors.Is(err, githubci.ErrInvalid):
+		// The toolkit is gone or no longer a GitHub toolkit.
+		return s.definite(ctx, target, open, record, externalwait.ReasonNotFound, now)
+	case errors.Is(err, githubci.ErrCredentialUnsupported):
+		return s.definite(ctx, target, open, record, externalwait.ReasonLacksPermission, now)
+	case err != nil:
+		// A settings or secret store blip: back off and keep waiting.
+		return s.failed(ctx, target, open, record, githubci.ErrTransient, now)
 	}
 	session, err := s.github.Open(ctx, target.ProjectID, toolkit.Source, target.Repository)
 	if err != nil {
@@ -179,7 +215,7 @@ func (s *Service) pollTarget(ctx context.Context, target Target) (decided int, p
 	}
 	defer session.Close()
 	record.Budget = record.Budget.Charge(now)
-	record.Polled = true
+	record.Polled, record.Charged = true, 1
 	// The pull request waits: a moved head resumes superseded (A1.3).
 	heads := map[int64]githubci.PullHead{}
 	for _, wait := range open {

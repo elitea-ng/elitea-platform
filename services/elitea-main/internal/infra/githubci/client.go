@@ -21,7 +21,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -333,8 +332,16 @@ const (
 // get reads one path under /repos/{repository}/ with If-None-Match etag.
 func (s *Session) get(ctx context.Context, path string, query url.Values, etag string, output any) (Answer, error) {
 	endpoint := *s.source.Base
-	endpoint.Path = s.source.APIPath() + "/repos/" + s.repository + "/" + path
-	endpoint.RawPath = ""
+	// path is already escaped (a ref segment is url.PathEscape'd): the
+	// decoded form goes to Path and the escaped one to RawPath, so a branch
+	// such as feat/x is sent once-escaped (feat%2Fx), never twice.
+	decoded, err := url.PathUnescape(path)
+	if err != nil {
+		return Answer{}, ErrInvalid
+	}
+	prefix := s.source.APIPath() + "/repos/" + s.repository + "/"
+	endpoint.Path = prefix + decoded
+	endpoint.RawPath = prefix + path
 	endpoint.RawQuery = query.Encode()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
@@ -525,6 +532,10 @@ func (s *Session) Snapshot(ctx context.Context, sha string, etags ETags, last *e
 	next := ETags{}
 	snapshot := externalwait.Snapshot{SHA: sha}
 	var lastAnswer Answer
+	// Only a one-page answer is revalidated with its ETag: a 304 on page 1
+	// then stands for the whole list. A longer list is read in full, so a
+	// stale page never mixes with fresh ones.
+	singlePage := last != nil && !last.Truncated && len(last.CheckRuns) < checkRunsPerPage
 	for page := 1; page <= MaxCheckRunPages; page++ {
 		var body struct {
 			TotalCount int `json:"total_count"`
@@ -536,21 +547,21 @@ func (s *Session) Snapshot(ctx context.Context, sha string, etags ETags, last *e
 				HTMLURL    string `json:"html_url"`
 			} `json:"check_runs"`
 		}
-		key := fmt.Sprintf("check_runs_%d", page)
+		etag := ""
+		if page == 1 && singlePage {
+			etag = etags["check_runs"]
+		}
 		query := url.Values{"filter": {"latest"}, "per_page": {strconv.Itoa(checkRunsPerPage)}, "page": {strconv.Itoa(page)}}
-		answer, err := s.get(ctx, "commits/"+sha+"/check-runs", query, etags[key], &body)
-		lastAnswer = answer
+		answer, err := s.get(ctx, "commits/"+sha+"/check-runs", query, etag, &body)
+		lastAnswer = mergeRate(lastAnswer, answer)
 		if err != nil {
 			return externalwait.Snapshot{}, etags, answer, err
 		}
-		next[key] = answer.ETag
+		if page == 1 {
+			next["check_runs"] = answer.ETag
+		}
 		if answer.NotModified {
-			if last == nil {
-				// An ETag without the state it belongs to: read again plainly.
-				return s.Snapshot(ctx, sha, nil, nil)
-			}
 			snapshot.CheckRuns = last.CheckRuns
-			snapshot.Truncated = last.Truncated
 			break
 		}
 		for _, run := range body.CheckRuns {

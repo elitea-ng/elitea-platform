@@ -45,7 +45,8 @@ pub const ONE_WAIT_PER_RESPONSE: &str = "one_wait_per_response";
 const MAX_SPEC_BYTES: usize = 4 * 1_024;
 const MAX_CHECK_NAMES: usize = 20;
 const MAX_CHECK_NAME_CHARS: usize = 200;
-const MAX_REF_BYTES: usize = 1_024;
+/// The longest ref Main accepts (externalwait.validRef).
+const MAX_REF_BYTES: usize = 255;
 const MAX_REPOSITORY_BYTES: usize = 512;
 const MAX_TIMEOUT_MINUTES: u64 = 2_880;
 

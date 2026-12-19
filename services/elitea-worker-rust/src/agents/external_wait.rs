@@ -60,6 +60,19 @@ pub(crate) struct ExternalWaitPause {
     pub(crate) toolkit_id: u64,
 }
 
+/// The event without the function response of `call_id`, or `None` when
+/// nothing else is left in it.
+fn without_tool_result(mut event: Event, call_id: &str) -> Option<Event> {
+    let content = event.llm_response.content.as_mut()?;
+    content.parts.retain(
+        |part| !matches!(part, Part::FunctionResponse { id, .. } if id.as_deref() == Some(call_id)),
+    );
+    if content.parts.is_empty() {
+        return None;
+    }
+    Some(event)
+}
+
 impl ExternalWaitPause {
     pub(crate) fn from_admitted(wait: &AdmittedWait) -> Self {
         Self {
@@ -176,7 +189,7 @@ impl Agent for ExternalWaitPauseAgent {
                     }
                 }
                 let admitted = state.admitted();
-                let mut holds_back = false;
+                let mut held_call: Option<String> = None;
                 for result in event.tool_results() {
                     let Some(call_id) = result.call_id else { continue };
                     pending.remove(call_id);
@@ -184,11 +197,19 @@ impl Agent for ExternalWaitPauseAgent {
                         && let Some(wait) = admitted.as_ref().filter(|wait| wait.tool_call_id == call_id)
                     {
                         held = Some(wait.clone());
-                        holds_back = true;
+                        held_call = Some(call_id.to_owned());
                     }
                 }
-                if !holds_back {
-                    yield Ok(event);
+                match held_call {
+                    None => yield Ok(event),
+                    // Only the wait's own result is held back: when the
+                    // runtime merged several results into one event, the
+                    // other calls' results still reach the session.
+                    Some(call_id) => {
+                        if let Some(rest) = without_tool_result(event, &call_id) {
+                            yield Ok(rest);
+                        }
+                    }
                 }
                 if held.is_some() && pending.is_empty() {
                     break;
@@ -204,5 +225,45 @@ impl Agent for ExternalWaitPauseAgent {
                 }
             }
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use adk_rust::{FunctionResponseData, LlmResponse};
+
+    fn result(call_id: &str, name: &str) -> Part {
+        Part::FunctionResponse {
+            function_response: FunctionResponseData::new(name, serde_json::json!({"ok": true})),
+            id: Some(call_id.to_owned()),
+            annotations: None,
+        }
+    }
+
+    // Code review on #4126: when the runtime merges several tool results
+    // into one event, only the wait's own result is held back.
+    #[test]
+    fn only_the_waits_result_is_held_back_from_a_merged_event() {
+        let mut event = Event::new("invocation");
+        event.llm_response = LlmResponse {
+            content: Some(Content {
+                role: "tool".to_owned(),
+                parts: vec![result("wait-1", WAIT_FOR_CI), result("read-1", "read_file")],
+            }),
+            ..LlmResponse::default()
+        };
+        let rest = without_tool_result(event, "wait-1").expect("the other result is kept");
+        let names: Vec<&str> = rest.tool_results().iter().map(|view| view.name).collect();
+        assert_eq!(names, vec!["read_file"]);
+        let mut alone = Event::new("invocation");
+        alone.llm_response = LlmResponse {
+            content: Some(Content {
+                role: "tool".to_owned(),
+                parts: vec![result("wait-1", WAIT_FOR_CI)],
+            }),
+            ..LlmResponse::default()
+        };
+        assert!(without_tool_result(alone, "wait-1").is_none());
     }
 }

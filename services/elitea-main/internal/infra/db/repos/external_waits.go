@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -169,7 +170,7 @@ func (r *ExternalWaitRepository) InsertWait(ctx context.Context, wait conditionw
 		if lastState, err = json.Marshal(wait.Target.LastState); err != nil {
 			return "", err
 		}
-		if len(lastState) > 65536 {
+		if len(lastState) > maxStoredStateBytes {
 			lastState = nil
 		}
 	}
@@ -215,10 +216,10 @@ RETURNING target_id::text, (xmax = 0)`,
 			nullableJSON(lastState), firstSeen).Scan(&targetID, &created); err != nil {
 			return err
 		}
-		if created {
-			if err := upsertRateBudget(ctx, tx, target.CredentialKey, target.Budget); err != nil {
-				return err
-			}
+		// The admission's poll counts against the credential's share, and
+		// never resets another target's count or block.
+		if err := mergeRateBudget(ctx, tx, target.CredentialKey, target.Budget, 1); err != nil {
+			return err
 		}
 		var application any
 		if wait.Run.ApplicationID > 0 {
@@ -263,6 +264,13 @@ VALUES ($1::uuid, $2, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13
 
 var errRollbackRefusal = errors.New("external wait refused")
 
+// The columns' CHECKs measure jsonb's spaced text form, longer than the
+// compact encoding measured here: keep a quarter of margin.
+const (
+	maxStoredStateBytes = 65536 * 3 / 4
+	maxStoredETagBytes  = 4096 * 3 / 4
+)
+
 func nonNilETags(etags githubci.ETags) githubci.ETags {
 	out := githubci.ETags{}
 	for key, value := range etags {
@@ -280,29 +288,40 @@ func nullableTime(t time.Time) any {
 	return t.UTC()
 }
 
-func upsertRateBudget(ctx context.Context, tx pgx.Tx, key string, budget externalwait.Budget) error {
-	windowStart := budget.WindowStartedAt
-	if windowStart.IsZero() {
-		windowStart = time.Now().UTC()
-	}
-	reset := budget.WindowResetAt
-	if reset.IsZero() {
-		reset = windowStart.Add(externalwait.BudgetWindow)
-	}
-	limit, remaining := 0, 0
+// mergeRateBudget adds one write to a credential's shared budget row,
+// relative to what is stored, so targets of one credential (and admissions)
+// never overwrite each other: polls_used grows by charged within the hour
+// window (a new window restarts it), the rate headers are taken only when
+// this write observed them, and blocked_until only moves later.
+func mergeRateBudget(ctx context.Context, tx pgx.Tx, key string, budget externalwait.Budget, charged int) error {
+	var limit, remaining any
+	var reset any
 	if budget.Known {
 		limit, remaining = budget.Limit, budget.Remaining
+		reset = nullableTime(budget.WindowResetAt)
 	}
 	_, err := tx.Exec(ctx, `
-INSERT INTO elitea_runtime.external_condition_rate_budgets (
+INSERT INTO elitea_runtime.external_condition_rate_budgets AS b (
     credential_key, window_started_at, window_reset_at, rate_limit, remaining, polls_used, blocked_until)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, clock_timestamp(), COALESCE($2::timestamptz, clock_timestamp() + interval '1 hour'),
+        COALESCE($3::integer, 0), COALESCE($4::integer, 0), $5, $6)
 ON CONFLICT (credential_key) DO UPDATE SET
-    window_started_at = EXCLUDED.window_started_at, window_reset_at = EXCLUDED.window_reset_at,
-    rate_limit = EXCLUDED.rate_limit, remaining = EXCLUDED.remaining, polls_used = EXCLUDED.polls_used,
-    blocked_until = EXCLUDED.blocked_until, updated_at = clock_timestamp()`,
-		key, windowStart.UTC(), reset.UTC(), limit, remaining, budget.PollsUsed, nullableTime(budget.BlockedUntil))
+    window_started_at = CASE WHEN b.window_started_at + interval '1 hour' <= clock_timestamp()
+                             THEN clock_timestamp() ELSE b.window_started_at END,
+    polls_used = CASE WHEN b.window_started_at + interval '1 hour' <= clock_timestamp()
+                      THEN $5 ELSE b.polls_used + $5 END,
+    rate_limit = COALESCE($3::integer, b.rate_limit),
+    remaining = COALESCE($4::integer, b.remaining),
+    window_reset_at = COALESCE($2::timestamptz, b.window_reset_at),
+    blocked_until = GREATEST(b.blocked_until, $6),
+    updated_at = clock_timestamp()`,
+		key, reset, limit, remaining, max(charged, 0), nullableTime(budget.BlockedUntil))
 	return err
+}
+
+// ReadBudget reads one credential's shared rate budget.
+func (r *ExternalWaitRepository) ReadBudget(ctx context.Context, credentialKey string) (externalwait.Budget, error) {
+	return readRateBudget(ctx, r.pool, credentialKey)
 }
 
 // PollerRunning reports whether an operator left the poller job switched on
@@ -741,15 +760,21 @@ WHERE wait_id = $1::uuid AND state IN ('WAITING', 'DECIDED')`, locked.WaitID, re
 		}
 		if locked.InterruptKey != "" {
 			var claimID string
-			if err := tx.QueryRow(ctx, `SELECT claim_id FROM elitea_runtime.execution_claims
+			err := tx.QueryRow(ctx, `SELECT claim_id FROM elitea_runtime.execution_claims
 WHERE execution_id = $1 AND generation = $2 ORDER BY claimed_at DESC, claim_id DESC LIMIT 1`,
-				locked.ParkedExecution, locked.ParkedGeneration).Scan(&claimID); err != nil {
+				locked.ParkedExecution, locked.ParkedGeneration).Scan(&claimID)
+			switch {
+			case errors.Is(err, pgx.ErrNoRows):
+				// No claim to close the card with (a card is raised under
+				// one, so this is a repaired or pruned row): the wait still
+				// ends, and the stranded-card sweep closes the card.
+			case err != nil:
 				return fmt.Errorf("close external wait: the run's claim: %w", err)
-			}
-			_, notice, err = closeOpenCards(ctx, tx, locked.ResponseID, domain.StateCancelled, domain.StateCancelled,
-				domain.Closer{ClaimID: claimID})
-			if err != nil {
-				return err
+			default:
+				if _, notice, err = closeOpenCards(ctx, tx, locked.ResponseID, domain.StateCancelled,
+					domain.StateCancelled, domain.Closer{ClaimID: claimID}); err != nil {
+					return err
+				}
 			}
 		}
 		if !closedNow && !alreadyClosed {
@@ -807,9 +832,14 @@ LIMIT $2`, now.UTC(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("sweep external waits: %w", err)
 	}
+	// One wait that cannot be closed never stops the others (nor the
+	// polls): it is logged and retried on the next pass.
 	for _, waitID := range stale {
 		if err := r.Cancel(ctx, waitID, externalwait.EndNotParked); err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			slog.WarnContext(ctx, "external wait close deferred", "reason", "unavailable", "stage", "not_parked")
 		}
 	}
 	rows, err = r.pool.Query(ctx, `
@@ -835,11 +865,15 @@ LIMIT $1`, limit)
 	for _, c := range closedWaits {
 		wait, found, err := r.readWait(ctx, c.id)
 		if err != nil {
-			return nil, err
+			slog.WarnContext(ctx, "external wait close deferred", "reason", "unavailable", "stage", "read")
+			continue
 		}
 		if found {
 			if err := r.close(ctx, wait, c.reason, true); err != nil {
-				return nil, err
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				slog.WarnContext(ctx, "external wait close deferred", "reason", "unavailable", "stage", "card")
 			}
 		}
 	}
@@ -855,7 +889,7 @@ LIMIT $2`, now.UTC(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("sweep external waits: %w", err)
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (conditionwait.TimedOut, error) {
+	collected, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*conditionwait.TimedOut, error) {
 		var out conditionwait.TimedOut
 		var repository, sha, host *string
 		var lastState []byte
@@ -864,10 +898,12 @@ LIMIT $2`, now.UTC(), limit)
 		dest := append(targetWaitDest(&out.Wait, &spec), &repository, &sha, &host, &lastState, &lastPolled,
 			&out.ChainDeadline, &out.ChainRoot)
 		if err := row.Scan(dest...); err != nil {
-			return out, err
+			return nil, err
 		}
 		if err := decodeTargetWaitSpec(&out.Wait, spec); err != nil {
-			return out, err
+			// An unreadable spec skips this wait, never the sweep.
+			slog.WarnContext(ctx, "external wait skipped", "reason", "invalid_spec")
+			return nil, nil
 		}
 		out.Repository, out.SHA, out.Host = derefString(repository), derefString(sha), derefString(host)
 		if lastPolled != nil {
@@ -879,8 +915,18 @@ LIMIT $2`, now.UTC(), limit)
 				out.LastState = &snapshot
 			}
 		}
-		return out, nil
+		return &out, nil
 	})
+	if err != nil {
+		return nil, fmt.Errorf("sweep external waits: %w", err)
+	}
+	timedOut := make([]conditionwait.TimedOut, 0, len(collected))
+	for _, out := range collected {
+		if out != nil {
+			timedOut = append(timedOut, *out)
+		}
+	}
+	return timedOut, nil
 }
 
 func derefString(value *string) string {
@@ -975,16 +1021,26 @@ ORDER BY w.created_at`, target.ID)
 		if err != nil {
 			return nil, fmt.Errorf("claim poll targets: waits: %w", err)
 		}
-		waits, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (conditionwait.TargetWait, error) {
+		collected, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*conditionwait.TargetWait, error) {
 			var wait conditionwait.TargetWait
 			var spec string
 			if err := row.Scan(targetWaitDest(&wait, &spec)...); err != nil {
-				return wait, err
+				return nil, err
 			}
-			return wait, decodeTargetWaitSpec(&wait, spec)
+			if decodeTargetWaitSpec(&wait, spec) != nil {
+				slog.WarnContext(ctx, "external wait skipped", "reason", "invalid_spec")
+				return nil, nil
+			}
+			return &wait, nil
 		})
 		if err != nil {
 			return nil, fmt.Errorf("claim poll targets: waits: %w", err)
+		}
+		waits := make([]conditionwait.TargetWait, 0, len(collected))
+		for _, wait := range collected {
+			if wait != nil {
+				waits = append(waits, *wait)
+			}
 		}
 		target.Waits = waits
 		if target.Budget, err = readRateBudget(ctx, r.pool, target.CredentialKey); err != nil {
@@ -1021,7 +1077,7 @@ func (r *ExternalWaitRepository) RecordPoll(ctx context.Context, record conditio
 	if err != nil {
 		return err
 	}
-	if len(etags) > 4096 {
+	if len(etags) > maxStoredETagBytes {
 		etags = []byte(`{}`)
 	}
 	var lastState []byte
@@ -1029,7 +1085,7 @@ func (r *ExternalWaitRepository) RecordPoll(ctx context.Context, record conditio
 		if lastState, err = json.Marshal(record.LastState); err != nil {
 			return err
 		}
-		if len(lastState) > 65536 {
+		if len(lastState) > maxStoredStateBytes {
 			lastState = nil
 		}
 	}
@@ -1069,7 +1125,7 @@ UPDATE elitea_runtime.external_waits SET summary = $2::jsonb WHERE wait_id = $1:
 			}
 		}
 		if record.CredentialKey != "" {
-			return upsertRateBudget(ctx, tx, record.CredentialKey, record.Budget)
+			return mergeRateBudget(ctx, tx, record.CredentialKey, record.Budget, record.Charged)
 		}
 		return nil
 	})

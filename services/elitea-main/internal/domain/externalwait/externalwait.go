@@ -300,10 +300,14 @@ func ValidRepository(repository string) bool {
 	return repositoryPattern.MatchString(repository) && !strings.Contains(repository, "..")
 }
 
-// Encode is the spec as stored (external_waits.spec), at most MaxSpecBytes.
+// maxEncodedSpecBytes keeps the compact form well inside the column's
+// 4 KiB bound, which PostgreSQL measures on jsonb's spaced text form.
+const maxEncodedSpecBytes = MaxSpecBytes * 3 / 4
+
+// Encode is the spec as stored (external_waits.spec).
 func (s Spec) Encode() ([]byte, error) {
 	encoded, err := json.Marshal(s)
-	if err != nil || len(encoded) > MaxSpecBytes {
+	if err != nil || len(encoded) > maxEncodedSpecBytes {
 		return nil, ErrInvalidSpec
 	}
 	return encoded, nil

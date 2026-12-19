@@ -146,7 +146,9 @@ type NewTarget struct {
 	LastState     *externalwait.Snapshot
 	// CheckSeen is true when the admission poll saw a watched check.
 	CheckSeen bool
-	Budget    externalwait.Budget
+	// Budget carries the rate-limit headers the admission saw; the store
+	// adds the admission's one poll to the credential's shared count.
+	Budget externalwait.Budget
 }
 
 // TargetWait is one armed, open wait of a claimed target.
@@ -198,7 +200,12 @@ type PollRecord struct {
 	ErrorStreak     int
 	TransientStreak int
 	CheckSeen       bool
-	Budget          externalwait.Budget
+	// Budget carries this poll's observations (rate headers, a block); the
+	// store merges them into the credential's shared row: polls_used grows
+	// by Charged, blocked_until only moves later, so targets of one
+	// credential never overwrite each other's counts.
+	Budget  externalwait.Budget
+	Charged int
 	// Summaries are the counts-only summaries per open wait.
 	Summaries map[string][]byte
 }
@@ -250,6 +257,8 @@ type Store interface {
 	// Cancel ends one open wait for good (CANCELLED, reason) and closes its
 	// card.
 	Cancel(ctx context.Context, waitID, reason string) error
+	// ReadBudget reads one credential's shared rate budget, fresh.
+	ReadBudget(ctx context.Context, credentialKey string) (externalwait.Budget, error)
 	// EndChainAtDeadline ends a chain whose deadline came before the wait
 	// (limit_reached, deadline).
 	EndChainAtDeadline(ctx context.Context, chainRoot string) error

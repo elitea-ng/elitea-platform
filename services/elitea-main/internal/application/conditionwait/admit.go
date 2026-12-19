@@ -210,6 +210,11 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 			return refused(externalwait.RefusalNoRequiredChecks), spec.Repository, nil
 		}
 		spec.RequiredChecks = names
+		if _, err := spec.Encode(); err != nil {
+			// More required checks than one wait can store: the agent names
+			// the ones to wait for instead.
+			return refused(externalwait.RefusalInvalidSpec), spec.Repository, nil
+		}
 	}
 	// Poll once before the park (A1.1): a finished CI answers at once.
 	snapshot, etags, answer, err := session.Snapshot(ctx, sha, nil, nil)

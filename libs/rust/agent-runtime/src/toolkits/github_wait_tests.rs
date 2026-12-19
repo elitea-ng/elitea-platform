@@ -152,12 +152,15 @@ async fn invalid_arguments_never_reach_the_platform() {
     let rig = rig(&host).await;
     let too_many: Vec<String> = (0..21).map(|index| format!("check {index}")).collect();
     let long_name = "x".repeat(201);
+    // Main accepts a ref of at most 255 bytes.
+    let long_ref = "r".repeat(256);
     let cases = [
         ("neither", json!({})),
         ("both", json!({"pr_number": 7, "ref": "main"})),
         ("zero pr", json!({"pr_number": 0})),
         ("text pr", json!({"pr_number": "7"})),
         ("empty ref", json!({"ref": " "})),
+        ("256-byte ref", json!({"ref": long_ref})),
         ("unknown key", json!({"pr_number": 7, "poll_seconds": 5})),
         (
             "bad repository",

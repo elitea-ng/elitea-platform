@@ -3,6 +3,7 @@ package conditionwait
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -91,6 +92,8 @@ type memoryStore struct {
 	timedOut  []TimedOut
 	refusals  []string
 	refuse    string
+	budget    externalwait.Budget
+	sweepErr  error
 }
 
 func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error) {
@@ -111,6 +114,9 @@ func (m *memoryStore) RecordRefusal(_ context.Context, _ RunContext, _ int64, _,
 }
 
 func (m *memoryStore) Sweep(context.Context, time.Time, int) ([]TimedOut, error) {
+	if m.sweepErr != nil {
+		return nil, m.sweepErr
+	}
 	out := m.timedOut
 	m.timedOut = nil
 	return out, nil
@@ -126,6 +132,7 @@ func (m *memoryStore) RecordPoll(_ context.Context, record PollRecord) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.records = append(m.records, record)
+	m.budget = record.Budget
 	return nil
 }
 
@@ -153,9 +160,21 @@ func (m *memoryStore) Cancel(_ context.Context, waitID, reason string) error {
 
 func (m *memoryStore) EndChainAtDeadline(context.Context, string) error { return nil }
 
+func (m *memoryStore) ReadBudget(context.Context, string) (externalwait.Budget, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.budget, nil
+}
+
 type fixedToolkits struct {
 	source githubci.Source
 	err    error
+}
+
+type failingToolkits struct{ err error }
+
+func (t failingToolkits) Toolkit(context.Context, int64, int64, int64) (Toolkit, error) {
+	return Toolkit{}, t.err
 }
 
 func (t fixedToolkits) Toolkit(context.Context, int64, int64, int64) (Toolkit, error) {
@@ -526,5 +545,64 @@ func TestHostOutsideThePollersAllowlistIsRefusedAtAdmission(t *testing.T) {
 	if result.Outcome != OutcomeRefused || result.Reason != externalwait.RefusalEgressNotAllowed ||
 		len(h.store.inserted) != 0 || !strings.Contains(string(result.Result), "run.external_wait.egress_not_allowed") {
 		t.Fatalf("result = %+v %s", result, result.Result)
+	}
+}
+
+// TestASweepFailureStillPolls: one bad wait row in the sweep never stops the
+// polls of every other wait (code review on #4126).
+func TestASweepFailureStillPolls(t *testing.T) {
+	h := newHarness(t)
+	h.store.sweepErr = errors.New("one bad row")
+	h.github.runs = []externalwait.CheckRun{{ID: 1, Name: "x", Status: "completed", Conclusion: "success"}}
+	h.store.targets = []Target{armedTarget(targetWait("w1", externalwait.Spec{Repository: "owner/name", Ref: "main"}, h.now))}
+	if result, err := h.service.Pass(context.Background()); err != nil || result.Decided != 1 || h.kicks.n != 1 {
+		t.Fatalf("pass = %+v %v", result, err)
+	}
+}
+
+// TestASettingsBlipOnlyBacksOff: a transient failure to resolve the
+// toolkit's settings backs off; it never ends the waits (code review on
+// #4126). A toolkit that is gone ends them not_found.
+func TestASettingsBlipOnlyBacksOff(t *testing.T) {
+	h := newHarness(t)
+	service, err := NewService(Config{Store: h.store, Poller: h.poller, Toolkits: failingToolkits{err: errors.New("vault down")},
+		GitHub: h.github, Settings: h.settings, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return h.now }, Draw: func() float64 { return 0.5 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.store.targets = []Target{armedTarget(targetWait("w1", externalwait.Spec{Repository: "owner/name", Ref: "main"}, h.now))}
+	if _, err := service.Pass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.store.decisions) != 0 || len(h.store.records) != 1 || h.store.records[0].TransientStreak != 1 {
+		t.Fatalf("decisions %d records %+v", len(h.store.decisions), h.store.records)
+	}
+	gone, _ := NewService(Config{Store: h.store, Poller: h.poller, Toolkits: failingToolkits{err: ErrToolkitNotFound},
+		GitHub: h.github, Settings: h.settings, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return h.now }, Draw: func() float64 { return 0.5 }})
+	h.store.targets = []Target{armedTarget(targetWait("w2", externalwait.Spec{Repository: "owner/name", Ref: "main"}, h.now))}
+	_, _ = gone.Pass(context.Background())
+	if len(h.store.decisions) != 1 || !strings.Contains(string(h.store.decisions[0].Result), `"reason":"not_found"`) {
+		t.Fatalf("decisions = %+v", h.store.decisions)
+	}
+}
+
+// TestAPassOutOfTimeReleasesItsTargets: a pass near its job timeout gives
+// the targets it has not polled back, due at once, instead of holding them.
+func TestAPassOutOfTimeReleasesItsTargets(t *testing.T) {
+	h := newHarness(t)
+	h.store.targets = []Target{
+		armedTarget(targetWait("w1", externalwait.Spec{Repository: "owner/name", Ref: "main"}, h.now)),
+		armedTarget(targetWait("w2", externalwait.Spec{Repository: "owner/name", Ref: "main"}, h.now)),
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := h.service.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if h.github.opens != 0 || len(h.store.records) != 2 || !h.store.records[0].NextPollAt.Equal(h.now) ||
+		h.store.records[0].Polled {
+		t.Fatalf("opens %d records %+v", h.github.opens, h.store.records)
 	}
 }
