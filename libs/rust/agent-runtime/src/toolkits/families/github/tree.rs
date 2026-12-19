@@ -15,6 +15,7 @@
 
 use std::fmt;
 use std::io::{self, Read};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -46,6 +47,17 @@ pub(super) const MAX_TREE_STREAM_BYTES: usize = 128 * 1_024 * 1_024;
 pub(super) const MAX_TREE_READS: usize = 256;
 /// The body chunks in flight between the network and the parser.
 const CHUNKS_IN_FLIGHT: usize = 8;
+/// The longest JSON string one tree answer may hold. The parser buffers a
+/// string whole before its value is checked, so a broken or hostile answer
+/// with a huge `path` is stopped here, as it streams. GitHub's longest
+/// strings (a path, an API URL) are far shorter.
+const MAX_TREE_STRING_BYTES: usize = 64 * 1_024;
+/// The time one tree read may take, body included.
+const TREE_READ_TIMEOUT: Duration = Duration::from_secs(120);
+/// The longest wait for the next body chunk of a tree read.
+const TREE_READ_IDLE: Duration = Duration::from_secs(30);
+/// The time one listing may take, every tree read included.
+pub(super) const MAX_LISTING_TIME: Duration = Duration::from_secs(300);
 
 /// What a recursive tree read keeps: the listing so far, shared by every
 /// read of one listing.
@@ -132,6 +144,7 @@ enum Projection {
 enum Lookup {
     Folder(String),
     NotFolder,
+    Submodule,
 }
 
 /// One entry of GitHub's `tree` array; every other field is skipped.
@@ -155,6 +168,9 @@ enum Stop {
 struct TreeRead {
     projection: Projection,
     truncated: Option<bool>,
+    /// Whether the answer held its `tree` array: one without it is not a
+    /// tree, not an empty one.
+    seen_tree: bool,
     entries: usize,
     stop: Option<Stop>,
 }
@@ -164,6 +180,7 @@ impl TreeRead {
         Self {
             projection,
             truncated: None,
+            seen_tree: false,
             entries: 0,
             stop: None,
         }
@@ -198,10 +215,12 @@ impl TreeRead {
             },
             Projection::Lookup { segment, found } => {
                 if found.is_none() && entry.path == *segment {
-                    *found = Some(if entry.kind == "tree" {
-                        Lookup::Folder(valid_sha(entry.sha.as_deref()).ok_or(Stop::Invalid)?)
-                    } else {
-                        Lookup::NotFolder
+                    *found = Some(match entry.kind.as_str() {
+                        "tree" => {
+                            Lookup::Folder(valid_sha(entry.sha.as_deref()).ok_or(Stop::Invalid)?)
+                        }
+                        "commit" => Lookup::Submodule,
+                        _ => Lookup::NotFolder,
                     });
                 }
                 Ok(())
@@ -238,7 +257,10 @@ impl<'de> Visitor<'de> for TreeSeed<'_> {
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "truncated" => self.0.truncated = Some(map.next_value::<bool>()?),
-                "tree" => map.next_value_seed(EntriesSeed(&mut *self.0))?,
+                "tree" => {
+                    map.next_value_seed(EntriesSeed(&mut *self.0))?;
+                    self.0.seen_tree = true;
+                }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -281,6 +303,55 @@ struct ChunkReader {
     chunks: mpsc::Receiver<Vec<u8>>,
     current: Vec<u8>,
     offset: usize,
+    strings: StringGuard,
+}
+
+/// Tracks the JSON string being read, so one over
+/// [`MAX_TREE_STRING_BYTES`] stops the read before the parser buffers it.
+#[derive(Default)]
+struct StringGuard {
+    in_string: bool,
+    escaped: bool,
+    length: usize,
+}
+
+impl StringGuard {
+    /// `false` once a string is over the limit.
+    fn scan(&mut self, bytes: &[u8]) -> bool {
+        for &byte in bytes {
+            if !self.in_string {
+                if byte == b'"' {
+                    self.in_string = true;
+                    self.length = 0;
+                }
+                continue;
+            }
+            if self.escaped {
+                self.escaped = false;
+            } else if byte == b'\\' {
+                self.escaped = true;
+            } else if byte == b'"' {
+                self.in_string = false;
+                continue;
+            }
+            self.length = self.length.saturating_add(1);
+            if self.length > MAX_TREE_STRING_BYTES {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl ChunkReader {
+    fn new(chunks: mpsc::Receiver<Vec<u8>>) -> Self {
+        Self {
+            chunks,
+            current: Vec::new(),
+            offset: 0,
+            strings: StringGuard::default(),
+        }
+    }
 }
 
 impl Read for ChunkReader {
@@ -296,6 +367,9 @@ impl Read for ChunkReader {
         }
         let available = &self.current[self.offset..];
         let count = available.len().min(buffer.len());
+        if !self.strings.scan(&available[..count]) {
+            return Err(io::Error::other("a tree answer string is over its limit"));
+        }
         buffer[..count].copy_from_slice(&available[..count]);
         self.offset += count;
         Ok(count)
@@ -323,11 +397,7 @@ async fn stream_tree(mut response: Response, projection: Projection) -> (Project
     let (sender, chunks) = mpsc::channel::<Vec<u8>>(CHUNKS_IN_FLIGHT);
     let parser = tokio::task::spawn_blocking(move || {
         let mut read = TreeRead::new(projection);
-        let mut deserializer = serde_json::Deserializer::from_reader(ChunkReader {
-            chunks,
-            current: Vec::new(),
-            offset: 0,
-        });
+        let mut deserializer = serde_json::Deserializer::from_reader(ChunkReader::new(chunks));
         let parsed = TreeSeed(&mut read)
             .deserialize(&mut deserializer)
             .and_then(|()| deserializer.end())
@@ -374,6 +444,7 @@ async fn stream_tree(mut response: Response, projection: Projection) -> (Project
         (None, Some(Stop::Invalid), _, _) | (None, None, false, _) | (None, None, true, None) => {
             ReadEnd::Failed(invalid_response())
         }
+        (None, None, true, Some(_)) if !read.seen_tree => ReadEnd::Failed(invalid_response()),
         (None, None, true, Some(truncated)) => ReadEnd::Complete { truncated },
     };
     (read.projection, end)
@@ -385,49 +456,66 @@ pub(super) struct TreeReader<'a> {
     owner: &'a str,
     repository: &'a str,
     reads: usize,
+    deadline: tokio::time::Instant,
 }
 
 impl<'a> TreeReader<'a> {
-    pub(super) const fn new(rest: &'a GitHubRest, owner: &'a str, repository: &'a str) -> Self {
+    pub(super) fn new(rest: &'a GitHubRest, owner: &'a str, repository: &'a str) -> Self {
         Self {
             rest,
             owner,
             repository,
             reads: 0,
+            deadline: Instant::now()
+                .checked_add(MAX_LISTING_TIME)
+                .unwrap_or_else(Instant::now)
+                .into(),
         }
     }
 
+    /// One tree read. Past [`MAX_TREE_READS`] or [`MAX_LISTING_TIME`] the
+    /// listing ends as unreadable.
     async fn read(
         &mut self,
         tree_sha: &str,
         recursive: bool,
         projection: Projection,
-    ) -> Result<(Projection, ReadEnd), GitHubClientError> {
+    ) -> Result<(Projection, ReadEnd), GitHubListingError> {
         self.reads = self.reads.saturating_add(1);
         if self.reads > MAX_TREE_READS {
-            return Ok((projection, ReadEnd::Limit));
+            return Err(GitHubListingError::TreeUnreadable);
         }
         let query = if recursive {
             vec![("recursive", "1".to_owned())]
         } else {
             Vec::new()
         };
-        let response = self
-            .rest
-            .get_response(
-                GitHubRequestKind::Repository,
-                &[
-                    "repos",
-                    self.owner,
-                    self.repository,
-                    "git",
-                    "trees",
-                    tree_sha,
-                ],
-                &query,
+        let path = [
+            "repos",
+            self.owner,
+            self.repository,
+            "git",
+            "trees",
+            tree_sha,
+        ];
+        let read = async {
+            let response = self
+                .rest
+                .get_response(
+                    GitHubRequestKind::Repository,
+                    &path,
+                    &query,
+                    TREE_READ_TIMEOUT,
+                )
+                .await?;
+            Ok::<_, GitHubClientError>(
+                stream_tree(response.with_idle_timeout(TREE_READ_IDLE), projection).await,
             )
-            .await?;
-        Ok(stream_tree(response, projection).await)
+        };
+        match tokio::time::timeout_at(self.deadline, read).await {
+            Ok(result) => Ok(result?),
+            Err(_) => Err(GitHubListingError::TreeUnreadable),
+        }
     }
 
     /// The tree sha of `directory` (`a/b/c`) under `root`, one level read at
@@ -452,14 +540,12 @@ impl<'a> TreeReader<'a> {
                 (Some(Lookup::NotFolder), _) | (None, ReadEnd::Complete { truncated: false }) => {
                     return Err(GitHubListingError::DirectoryNotFound);
                 }
+                (Some(Lookup::Submodule), _) => return Err(GitHubListingError::Submodule),
                 (None, ReadEnd::Failed(error)) => return Err(error.into()),
-                // A cut answer may hold the folder further on: a limit, not
-                // a missing folder.
+                // A cut answer may hold the folder further on: an ancestor
+                // too large to search, not a missing folder.
                 (None, ReadEnd::Complete { truncated: true } | ReadEnd::Limit) => {
-                    return Err(GitHubListingError::TooLarge {
-                        files: 0,
-                        exact: false,
-                    });
+                    return Err(GitHubListingError::PathUnreadable);
                 }
             };
         }
@@ -526,11 +612,9 @@ impl<'a> TreeReader<'a> {
             match end {
                 ReadEnd::Complete { truncated: false } => {}
                 ReadEnd::Failed(error) => return Err(error.into()),
+                // Even one level is cut: the tree cannot be read whole.
                 ReadEnd::Complete { truncated: true } | ReadEnd::Limit => {
-                    return Err(GitHubListingError::TooLarge {
-                        files: listing.blobs(),
-                        exact: false,
-                    });
+                    return Err(GitHubListingError::TreeUnreadable);
                 }
             }
             if listing.over() {
@@ -546,10 +630,9 @@ impl<'a> TreeReader<'a> {
                 .saturating_add(folders.len())
                 > MAX_TREE_READS
             {
-                return Err(GitHubListingError::TooLarge {
-                    files: listing.blobs(),
-                    exact: false,
-                });
+                // Too many folders to read one by one: what was counted so
+                // far says nothing of the size, so no count is told.
+                return Err(GitHubListingError::TreeUnreadable);
             }
             // Popped from the end: reversed, the folders list in order.
             pending.extend(folders.into_iter().rev());
@@ -581,7 +664,7 @@ pub(in crate::toolkits) fn test_project_tree_files(
             exact: false,
         });
     }
-    let (true, Some(truncated)) = (parsed, truncated) else {
+    let (true, Some(truncated), true) = (parsed, truncated, read.seen_tree) else {
         return Err(invalid_response().into());
     };
     if listing.over() {

@@ -19,7 +19,13 @@ a large repository.
   is the listed paths plus one entry and a few body chunks.
 - **GitHub truncation.** When GitHub marks a recursive tree `truncated`, the
   listing reads that tree one level and each sub-folder recursively, as deep
-  as needed, at most 256 tree reads per listing.
+  as needed, at most 256 tree reads and 5 minutes per listing (each read 120
+  seconds, 30 seconds without data). Past those it says the tree is too large
+  to read in one listing, without a file count. A folder on the path whose
+  own level GitHub cuts is told as such, not as the folder being too large.
+  A submodule path is told as a submodule. A tree answer without its `tree`
+  array, or with a string over 64 KiB, is an invalid response, never an
+  empty list.
 - **Over the limits.** **List files in main branch**, **List files in bot
   branch**, and a folder over the limits refuse with a sentence that names
   the file count and suggests **Get files from directory** or **Search code**,

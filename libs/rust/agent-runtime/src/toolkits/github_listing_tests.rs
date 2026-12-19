@@ -20,7 +20,7 @@ use elitea_connectors::transport::{
 };
 
 use super::families::github::client::{
-    GitHubApi, GitHubClient, GitHubFileScope, GitHubListingError,
+    GitHubApi, GitHubClient, GitHubClientErrorCode, GitHubFileScope, GitHubListingError,
 };
 use super::families::github::config::GitHubToolkitConfig;
 use super::families::github::tools::test_build_with_api;
@@ -464,4 +464,141 @@ fn memory_is_bounded_by_the_projection_not_the_answer() {
     let small = json!({"tree": [entry("a.rs", "blob", &blob, 50_000)], "truncated": false});
     assert_eq!(test_retained_paths(&small).0, 1);
     assert_eq!(test_retained_paths(&small).1, 1);
+}
+
+/// Review findings on #4119: edges a tree answer can take.
+fn edges() -> Route {
+    Box::new(|path, recursive| {
+        if let Some(reference) = path.strip_prefix(&format!("{REPO}/branches/")) {
+            let root = match reference {
+                "many-folders" => sha('1'),
+                "cut-ancestor" => sha('2'),
+                "no-tree" => sha('3'),
+                "huge-path" => sha('4'),
+                "submodule" => sha('5'),
+                _ => return None,
+            };
+            return Some(branch(&root));
+        }
+        let tree_sha = path.strip_prefix(&format!("{REPO}/git/trees/"))?;
+        let blob = sha('b');
+        match (tree_sha, recursive) {
+            // Cut by GitHub, with more folders than one listing reads.
+            (root, true) if root == sha('1') => {
+                Some(tree(&[entry("README.md", "blob", &blob, 0)], true))
+            }
+            (root, false) if root == sha('1') => {
+                let mut entries = vec![entry("README.md", "blob", &blob, 0)];
+                entries.extend(
+                    (0..300).map(|index| entry(&format!("pkg-{index:03}"), "tree", &sha('9'), 0)),
+                );
+                Some(tree(&entries, false))
+            }
+            // A level GitHub cut before the folder asked for.
+            (root, false) if root == sha('2') => {
+                Some(tree(&[entry("aaa", "tree", &sha('9'), 0)], true))
+            }
+            (root, true) if root == sha('3') => {
+                Some(serde_json::to_vec(&json!({"truncated": false})).expect("no tree"))
+            }
+            (root, true) if root == sha('4') => Some(tree(
+                &[entry(&"p".repeat(200_000), "blob", &blob, 0)],
+                false,
+            )),
+            (root, false) if root == sha('5') => {
+                Some(tree(&[entry("vendor", "commit", &sha('c'), 0)], false))
+            }
+            _ => None,
+        }
+    })
+}
+
+fn edge_client(reference: &str) -> Arc<dyn GitHubApi> {
+    let mut settings = json!({
+        "github_configuration": {
+            "base_url": "https://github.example.test/api/v3/",
+            "access_token": "fixture-token"
+        },
+        "repository": "https://github.example.test/EliteaAI/elitea-platform.git",
+        "active_branch": reference,
+        "base_branch": "main",
+        "selected_tools": LISTING_TOOLS,
+        "embedding_model": null
+    });
+    let settings = settings.as_object_mut().expect("settings");
+    let config = GitHubToolkitConfig::parse(settings).expect("config");
+    let transport = Arc::new(LargeRepository {
+        route: edges(),
+        seen: Mutex::new(Vec::new()),
+    });
+    Arc::new(GitHubClient::test_with_transport(config, transport).expect("client"))
+}
+
+#[tokio::test]
+async fn too_many_folders_to_read_is_told_without_a_misleading_count() {
+    let api = edge_client("many-folders");
+    let error = run_tool(&api, "list_files_in_bot_branch", json!({}))
+        .await
+        .expect_err("refused");
+    assert_eq!(error.category, ErrorCategory::Unsupported);
+    assert_eq!(error.code, "github.response.resource_exhausted");
+    assert!(
+        error.message.contains("too large to read"),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains("at least"), "{}", error.message);
+    assert!(error.message.contains("search_code"), "{}", error.message);
+}
+
+#[tokio::test]
+async fn a_cut_ancestor_is_not_told_as_the_folder_being_too_large() {
+    let api = edge_client("cut-ancestor");
+    let error = run_tool(
+        &api,
+        "get_files_from_directory",
+        json!({"directory_path": "zzz/inner"}),
+    )
+    .await
+    .expect_err("refused");
+    assert_eq!(error.category, ErrorCategory::Unsupported);
+    assert!(
+        error
+            .message
+            .contains("A folder on the path to `zzz/inner`"),
+        "{}",
+        error.message
+    );
+}
+
+#[tokio::test]
+async fn an_answer_without_a_tree_or_with_a_huge_string_is_invalid_not_empty() {
+    for reference in ["no-tree", "huge-path"] {
+        let error = edge_client(reference)
+            .list_repository_files(GitHubFileScope::ActiveBranch, None)
+            .await
+            .expect_err("not a tree");
+        assert!(
+            matches!(&error, GitHubListingError::Client(client) if client.code() == GitHubClientErrorCode::InvalidResponse),
+            "{reference}: {error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_submodule_is_told_as_a_submodule() {
+    let api = edge_client("submodule");
+    let error = run_tool(
+        &api,
+        "get_files_from_directory",
+        json!({"directory_path": "vendor"}),
+    )
+    .await
+    .expect_err("a submodule");
+    assert_eq!(error.category, ErrorCategory::NotFound);
+    assert!(
+        error.message.contains("`vendor` is a git submodule"),
+        "{}",
+        error.message
+    );
 }

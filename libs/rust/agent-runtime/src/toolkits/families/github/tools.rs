@@ -24,7 +24,7 @@ use super::client::{
     GitHubWorkflowRunsQuery, MAX_WORKFLOW_RUNS, RESOURCE_EXHAUSTED_CODE, validate_repository,
 };
 use super::config::{GitHubToolkitConfig, GitHubToolkitConfigError};
-use super::tree::MAX_PROJECTED_FILES;
+use super::tree::{MAX_PROJECTED_FILE_CHARS, MAX_PROJECTED_FILES};
 use super::writes::{GitHubWriteTool, WriteKind};
 use crate::toolkits::families::connector_client::IntoAdk;
 use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
@@ -1897,19 +1897,53 @@ fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
             ),
             &redaction,
         ),
-        GitHubListingError::TooLarge { files, exact } => {
-            let counted = match (files, exact) {
-                (0, false) => "more files than a listing returns".to_owned(),
-                (files, true) => format!("{files} files"),
-                (files, false) => format!("at least {files} files"),
+        GitHubListingError::Submodule => family_visible_error_coded(
+            ErrorCategory::NotFound,
+            "github.resource.not_found",
+            &format!(
+                "`{directory}` is a git submodule: its files are in another repository, and this toolkit lists only its own. List a folder of this repository with get_files_from_directory, or {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::PathUnreadable => family_visible_error_coded(
+            ErrorCategory::Unsupported,
+            RESOURCE_EXHAUSTED_CODE,
+            &format!(
+                "A folder on the path to `{directory}` holds more entries than GitHub returns in one answer, so `{directory}` could not be found. Do not repeat the call: {alternatives}"
+            ),
+            &redaction,
+        ),
+        GitHubListingError::TreeUnreadable => {
+            let what = if directory.is_empty() {
+                "The repository's file tree on this branch".to_owned()
+            } else {
+                format!("The file tree of the folder `{directory}`")
             };
+            family_visible_error_coded(
+                ErrorCategory::Unsupported,
+                RESOURCE_EXHAUSTED_CODE,
+                &format!(
+                    "{what} is too large to read in one listing: GitHub returns it only in parts, and it has more folders than one listing reads. Do not repeat the call: list a smaller folder with get_files_from_directory, or {alternatives}"
+                ),
+                &redaction,
+            )
+        }
+        GitHubListingError::TooLarge { files, exact } => {
+            let counted = if exact {
+                format!("{files} files")
+            } else {
+                format!("at least {files} files")
+            };
+            let limit = format!(
+                "more than one listing returns ({MAX_PROJECTED_FILES} files and {MAX_PROJECTED_FILE_CHARS} characters of paths at most)"
+            );
             let sentence = if directory.is_empty() {
                 format!(
-                    "The repository has {counted} on this branch, more than one listing returns ({MAX_PROJECTED_FILES} files at most). Do not repeat the call: list one folder with get_files_from_directory, or {alternatives}"
+                    "The repository has {counted} on this branch, {limit}. Do not repeat the call: list one folder with get_files_from_directory, or {alternatives}"
                 )
             } else {
                 format!(
-                    "The folder `{directory}` has {counted}, more than one listing returns ({MAX_PROJECTED_FILES} files at most). Do not repeat the call: list one of its sub-folders with get_files_from_directory, or {alternatives}"
+                    "The folder `{directory}` has {counted}, {limit}. Do not repeat the call: list one of its sub-folders with get_files_from_directory, or {alternatives}"
                 )
             };
             family_visible_error_coded(

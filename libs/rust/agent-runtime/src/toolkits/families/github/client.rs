@@ -390,12 +390,21 @@ pub(in crate::toolkits) enum GitHubFileScope {
 pub(in crate::toolkits) enum GitHubListingError {
     /// A GitHub request or the arguments failed.
     Client(GitHubClientError),
-    /// The folder named is not a folder on the branch (missing, a file or a
-    /// submodule).
+    /// The folder named is not a folder on the branch (missing, or a file).
     DirectoryNotFound,
+    /// The folder named is a git submodule: its files are in another
+    /// repository.
+    Submodule,
     /// The listing is over its limits: `files` files were counted, all of
     /// them when `exact`, otherwise at least that many.
     TooLarge { files: usize, exact: bool },
+    /// The tree cannot be read whole (GitHub cuts even one level, or it has
+    /// more folders than one listing reads, or it takes too long): nothing
+    /// says how many files it has.
+    TreeUnreadable,
+    /// A folder on the path has more entries than GitHub answers at once,
+    /// so the folder named could not be found.
+    PathUnreadable,
 }
 
 impl std::fmt::Display for GitHubListingError {
@@ -403,6 +412,9 @@ impl std::fmt::Display for GitHubListingError {
         match self {
             Self::Client(error) => error.fmt(formatter),
             Self::DirectoryNotFound => formatter.write_str("the folder is not on the branch"),
+            Self::Submodule => formatter.write_str("the folder is a submodule"),
+            Self::TreeUnreadable => formatter.write_str("the tree cannot be read whole"),
+            Self::PathUnreadable => formatter.write_str("a folder on the path is too large"),
             Self::TooLarge { files, exact } => write!(
                 formatter,
                 "the listing is over its limits ({}{files} files)",

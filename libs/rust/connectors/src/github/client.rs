@@ -455,6 +455,7 @@ impl GitHubRest {
     /// nothing of the body is read. For an answer whose size follows the
     /// repository, not the request, such as a recursive tree (#4116): the
     /// caller bounds what it keeps rather than buffering the whole body.
+    /// `timeout` bounds the whole exchange, body included.
     ///
     /// # Errors
     ///
@@ -464,19 +465,14 @@ impl GitHubRest {
         kind: GitHubRequestKind,
         path: &[&str],
         query: &[(&str, String)],
+        timeout: Duration,
     ) -> Result<crate::transport::Response, GitHubClientError> {
         let repository = self.token_repository(path);
         let mut renewed = false;
         loop {
             self.prepare_for(&repository).await?;
-            let request = self.build_request_for(
-                &repository,
-                kind,
-                path,
-                query,
-                REQUEST_TIMEOUT,
-                SystemTime::now(),
-            )?;
+            let request =
+                self.build_request_for(&repository, kind, path, query, timeout, SystemTime::now())?;
             let response = self
                 .transport
                 .execute(request)
