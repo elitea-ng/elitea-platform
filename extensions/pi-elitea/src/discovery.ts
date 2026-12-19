@@ -6,6 +6,8 @@
  * registered native client serves `native_auth: null` — the caller falls
  * back to PAT mode and makes no further requests.
  */
+import { requestHeaders } from "./headers.ts";
+
 export interface NativeAuthEndpoints {
   issuer: string;
   authorizationEndpoint: string;
@@ -52,7 +54,7 @@ export async function fetchDiscovery(
   let response: Response;
   try {
     response = await fetch(url, {
-      headers: { accept: "application/json" },
+      headers: requestHeaders({ accept: "application/json" }),
       signal,
     });
   } catch (cause) {

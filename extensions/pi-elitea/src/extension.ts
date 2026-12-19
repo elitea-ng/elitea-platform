@@ -9,14 +9,18 @@
 import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { RefreshModelsContext } from "@earendil-works/pi-ai";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-ai/oauth";
-import { join } from "node:path";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { requestHeaders } from "./headers.ts";
 import { fetchDiscovery, type Discovery } from "./discovery.ts";
 import { CALLBACK_PATH, CLIENT_ID, credentialsFromToken, exchangeCode, refreshToken } from "./auth.ts";
 import { generatePkce, generateState } from "./pkce.ts";
 import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
 
-export interface EliteaConfig {
+/** The extension's own version, sent as X-Client-Version on every request. */
+export const CLIENT_VERSION = requestHeaders()["x-client-version"] ?? "0.0.0";
+
+interface EliteaConfig {
   /** models.json `elitea` entry (canonical). */
   entry?: {
     baseUrl?: string;
@@ -71,7 +75,7 @@ export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> 
 }
 
 /** Parse a pasted callback URL or bare code; validates state when present. */
-export function parsePastedCallback(input: string): { code?: string; state?: string } {
+export function parsePastedCallback(input: string): { code?: string; state?: string; iss?: string } {
   const value = input.trim();
   if (!value) return {};
   try {
@@ -81,6 +85,7 @@ export function parsePastedCallback(input: string): { code?: string; state?: str
     return {
       code: url.searchParams.get("code") ?? undefined,
       state: url.searchParams.get("state") ?? undefined,
+      iss: url.searchParams.get("iss") ?? undefined,
     };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("Elitea authorization failed:")) throw error;
@@ -160,6 +165,7 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     loopback = await startLoopbackCallback({
       path: CALLBACK_PATH,
       state: stateValue,
+      issuer: nativeAuth.issuer,
       signal,
       complete: async (code) => {
         const credential = await exchangeCode(
@@ -225,6 +231,9 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     }
 
     const parsed = parsePastedCallback(winner.input);
+    if (parsed.iss !== undefined && parsed.iss !== nativeAuth.issuer) {
+      throw new Error("Sign-in issuer mismatch");
+    }
     if (parsed.state !== undefined && parsed.state !== stateValue) {
       throw new Error("Sign-in state mismatch");
     }
@@ -276,7 +285,7 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     }
 
     const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
-      headers: { ...headers, accept: "application/json" },
+      headers: requestHeaders({ ...headers, accept: "application/json" }),
       signal: context.signal,
     });
     if (!response.ok) {

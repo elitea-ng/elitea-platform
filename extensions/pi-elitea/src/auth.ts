@@ -7,7 +7,7 @@
  * logged.
  */
 import type { OAuthCredentials } from "@earendil-works/pi-ai/oauth";
-import type { Discovery } from "./discovery.ts";
+import { requestHeaders } from "./headers.ts";
 
 /** Path the loopback callback server serves, registered without a port. */
 export const CALLBACK_PATH = "/oauth/callback";
@@ -58,7 +58,7 @@ async function postTokenForm(
   try {
     response = await fetch(endpoint, {
       method: "POST",
-      headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+      headers: requestHeaders({ accept: "application/json", "content-type": "application/x-www-form-urlencoded" }),
       body,
       signal,
     });

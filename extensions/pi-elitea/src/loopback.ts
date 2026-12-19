@@ -13,6 +13,8 @@ export interface LoopbackCallbackOptions {
   path: string;
   /** Expected state; mismatch answers 400 without completing. */
   state?: string;
+  /** Expected `iss` (RFC 9207); a mismatch answers 400 without completing. */
+  issuer?: string;
   /** Abort the wait (the login dialog is cancelled). */
   signal?: AbortSignal;
   /** Complete the code with the exchanged result (e.g. exchange the token). */
@@ -40,7 +42,7 @@ function page(response: ServerResponse, status: number, body: string): void {
 }
 
 export async function startLoopbackCallback(options: LoopbackCallbackOptions): Promise<LoopbackCallback> {
-  const { signal, path, state, complete } = options;
+  const { signal, path, state, issuer, complete } = options;
   if (signal?.aborted) throw new Error("Login cancelled");
 
   let resolveWait: (value: unknown) => void = () => {};
@@ -71,6 +73,11 @@ export async function startLoopbackCallback(options: LoopbackCallbackOptions): P
       }
       if (state !== undefined && url.searchParams.get("state") !== state) {
         page(response, 400, "<h1>State mismatch</h1>");
+        return;
+      }
+      const iss = url.searchParams.get("iss");
+      if (issuer !== undefined && iss !== null && iss !== issuer) {
+        page(response, 400, "<h1>Issuer mismatch</h1>");
         return;
       }
       if (claimed || settled) {
