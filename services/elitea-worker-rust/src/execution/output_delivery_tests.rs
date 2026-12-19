@@ -9270,3 +9270,34 @@ async fn governed_node_recovery_suspended_parks_in_process_and_settles_cancelled
     );
     assert_eq!(available_capacity, 1);
 }
+
+/// Issue #4114: the run's terminal names the model whose provider answered in
+/// a format the platform could not read.
+#[test]
+fn an_unreadable_answer_terminal_names_its_model() {
+    let raw = bytes("signed_command");
+    let verified =
+        parse_and_verify_agent_command(&raw, Some(&TestOnlyConformanceHmacAuthenticator))
+            .expect("command");
+    crate::protocol::model_detail::note(
+        &verified.command().execution_id,
+        "global.anthropic.claude-haiku-5-5",
+    );
+    let frame = superseded_failure_terminal(RuntimeFailureKind::ModelResponseUnreadable);
+    let Some(execution_output_frame_v1::Payload::RuntimeError(error)) = frame.payload.as_ref()
+    else {
+        panic!("a runtime error terminal")
+    };
+    assert_eq!(
+        error.safe_message,
+        format!(
+            "{}\n\nModel: global.anthropic.claude-haiku-5-5",
+            crate::protocol::output::MODEL_RESPONSE_UNREADABLE_MESSAGE
+        )
+    );
+    assert!(error.retryable);
+    assert_eq!(
+        crate::protocol::output::restored_terminal_failure_kind(&frame),
+        Some(RuntimeFailureKind::ModelResponseUnreadable)
+    );
+}
