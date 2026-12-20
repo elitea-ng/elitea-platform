@@ -45,6 +45,21 @@ function stripJsonComments(text: string): string {
     .replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (m, tail) => (tail ? tail : m[0] === '"' ? m : ""));
 }
 
+function platform(): string {
+  switch (process.platform) {
+    case "darwin": return "macos";
+    case "win32": return "windows";
+    case "linux": return "linux";
+    default: return "other";
+  }
+}
+
+function deviceName(): string {
+  const os = platform();
+  const label = os === "macos" ? "macOS" : os === "windows" ? "Windows" : os === "linux" ? "Linux" : "Other";
+  return `Pi on ${label}`.slice(0, 64);
+}
+
 function originOf(baseUrl: string | undefined): string | undefined {
   if (!baseUrl) return undefined;
   try {
@@ -185,6 +200,9 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
       code_challenge: challenge,
       code_challenge_method: "S256",
       state: stateValue,
+      device_name: deviceName(),
+      platform: platform(),
+      client_version: requestHeaders()["x-client-version"] ?? "0.0.0",
     }).toString();
 
     callbacks.onAuth({
@@ -231,7 +249,7 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     }
 
     const parsed = parsePastedCallback(winner.input);
-    if (parsed.iss !== undefined && parsed.iss !== nativeAuth.issuer) {
+    if (parsed.iss === undefined || parsed.iss !== nativeAuth.issuer) {
       throw new Error("Sign-in issuer mismatch");
     }
     if (parsed.state !== undefined && parsed.state !== stateValue) {
