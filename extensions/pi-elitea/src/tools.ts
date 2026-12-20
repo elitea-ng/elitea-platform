@@ -8,14 +8,17 @@
  * errors, no raw error dumps in text, no credentials in output.
  */
 import { Type } from "typebox";
+import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
 import { readEliteaConfig } from "./extension.ts";
+import { ask, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
 import { join } from "node:path";
 
 interface Context {
   origin: string;
+  getToken: () => Promise<string | null>;
   client: () => ApiClient;
 }
 
@@ -34,7 +37,7 @@ async function build(pi: ExtensionAPI, getAgentDir: () => string, ctx?: Extensio
     }
   };
   const client = () => new ApiClient(origin, getToken);
-  return { origin, client };
+  return { origin, getToken, client };
 }
 
 function jsonOutput(value: unknown) {
@@ -112,7 +115,15 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
 
   const projectsAreUnavailable = "No usable Elitea project is available (none is registered or all are suspended).";
 
-  const listTools = [
+  type ListTool = {
+    name: string;
+    label: string;
+    description: string;
+    // pi/pi-schema validates the object at call time.
+    parameters: import("typebox").TObject<any>;
+    run: (ctx: ExtensionContext, params: any) => Promise<any>;
+  };
+  const listTools: ListTool[] = [
     {
       name: "elitea_discovery",
       label: "Elitea discovery",
@@ -246,6 +257,99 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
       },
     },
   ];
+
+  listTools.push({
+    name: ASK_TOOL_NAME,
+    label: "Ask Elitea agent",
+    description: "Ask an agent or pipeline a question in a new conversation and return the settled answer (or the partial answer with a resume hint on timeout).",
+    parameters: Type.Object({
+      agentId: Type.Integer({ description: "Numeric agent or pipeline id to ask" }),
+      question: Type.String({ description: "The question, one string" }),
+      timeoutMs: Type.Optional(Type.Integer({ description: "Max time to wait for the settled answer (default 60s, max 10min)" })),
+    }),
+    run: async (ctx: ExtensionContext, params: Record<string, unknown>) => {
+      const agentId = params.agentId as number;
+      const question = params.question as string;
+      if (!Number.isSafeInteger(agentId) || agentId <= 0) throw new ApiError("bad-input", "agentId must be a positive integer");
+      if (typeof question !== "string" || question.trim().length === 0) throw new ApiError("bad-input", "question must be a non-empty string");
+      const resolver = await resolverFor(ctx);
+      const { project } = await resolver.current();
+      if (!project) throw new ApiError("unauthenticated", projectsAreUnavailable);
+      const { client, getToken } = await build(pi, getAgentDir, ctx);
+      return jsonOutput(formatAskResult(await ask(client(), (await readEliteaConfig(getAgentDir())).origin ?? "", getToken, {
+        agentId,
+        projectId: project.id,
+        question,
+        timeoutMs: params.timeoutMs as number | undefined,
+        signal: ctx.signal,
+      })));
+    },
+  });
+
+  pi.registerCommand("elitea-ask", {
+    description: "Ask an agent or pipeline: /elitea-ask <agent-id> <question...>",
+    handler: async (args, ctx) => {
+      const trimmed = args.trim();
+      const spaceIdx = trimmed.indexOf(" ");
+      const idPart = spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx);
+      const question = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1).trim();
+      const agentId = Number(idPart);
+      if (!Number.isSafeInteger(agentId) || agentId <= 0 || !question) {
+        ctx.ui.notify("Usage: /elitea-ask <agent-id> <question...>", "warning");
+        return;
+      }
+      const resolver = await resolverFor(ctx as never);
+      const { project } = await resolver.current();
+      if (!project) {
+        ctx.ui.notify("No usable Elitea project is available", "warning");
+        return;
+      }
+      const { client, getToken } = await build(pi, getAgentDir, ctx as never);
+      try {
+        const result = await ask(client(), (await readEliteaConfig(getAgentDir())).origin ?? "", getToken, {
+          agentId,
+          projectId: project.id,
+          question,
+          signal: ctx.signal,
+        });
+        ctx.ui.notify(formatAskResult(result), "info");
+      } catch (error) {
+        ctx.ui.notify(errorText(error), "warning");
+      }
+    },
+  });
+
+  pi.registerCommand("elitea-status", {
+    description: "Show Elitea auth state, discovery and current project",
+    handler: async (_args, ctx) => {
+      try {
+        const config = await readEliteaConfig(getAgentDir());
+        if (!config.origin) {
+          ctx.ui.notify("No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.", "warning");
+          return;
+        }
+        const { client, getToken } = await build(pi, getAgentDir, ctx as never);
+        const { fetchDiscovery } = await import("./discovery.ts");
+        const discovery = await fetchDiscovery(config.origin);
+        const token = await getToken();
+        const lines: string[] = [];
+        lines.push(`Origin: ${config.origin}`);
+        lines.push(`Signed in: ${token ? "yes" : "no — run /login elitea"}`);
+        if (discovery.nativeAuth) {
+          lines.push(`Native auth: ${discovery.nativeAuth.issuer} (${discovery.nativeAuth.authorizationEndpoint})`);
+          lines.push(`Client contract: ${discovery.clientContract ?? "?"} · server ${discovery.serverVersion ?? "?"}`);
+        } else {
+          lines.push("Native auth: not registered (PAT mode)");
+        }
+        const resolver = await resolverFor(ctx as never);
+        const { project, projects } = await resolver.current();
+        lines.push(project ? `Project: ${project.name} (#${project.id}) of ${projects.length}` : "Project: none available");
+        ctx.ui.notify(lines.join("\n"), "info");
+      } catch (error) {
+        ctx.ui.notify(errorText(error), "warning");
+      }
+    },
+  });
 
   for (const tool of listTools) {
     pi.registerTool({
