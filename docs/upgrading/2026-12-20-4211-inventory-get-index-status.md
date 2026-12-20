@@ -18,3 +18,11 @@ may call it. The allowlist grew from five to six `inventory_search` tools.
 **Operators.** Deploy the engine, the sub-application host, elitea-main and
 the worker together. A host that serves `legacy-v4` with an older engine
 refuses the tool as not served.
+
+**Approval categories.** The tool categories contract
+(`libs/proto/contracts/tool-categories-v1.json`) now lists the
+`inventory_search` tools. All of them are `read`, except `investigate`, which
+keeps the default category `write` because it runs a model loop. Before, every
+`inventory_search` tool was `write` for the approval policy. A deployment that
+sets an approval rule for the `write` category sees these reads no longer
+asked about.

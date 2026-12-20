@@ -303,6 +303,17 @@
       "find_near": "read",
       "places": "read"
     },
+    "inventory_search": {
+      "get_entity_content": "read",
+      "get_entity_details": "read",
+      "get_index_status": "read",
+      "get_related_entities": "read",
+      "list_entity_types": "read",
+      "query_graph": "read",
+      "read_file": "read",
+      "search_code": "read",
+      "search_knowledge_graph": "read"
+    },
     "jira": {
       "add_comments": "external_send",
       "get_attachments_content": "read",
