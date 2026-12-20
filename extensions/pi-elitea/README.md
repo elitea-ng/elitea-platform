@@ -2,7 +2,7 @@
 
 Elitea support for [Pi](https://pi.dev) (the agent harness): native RFC 8252 browser sign-in for development (not only a personal access token), automatic model discovery from the gateway, and the first full Elitea resource surface (toolkits, agents, pipelines, usage and budgets) — beyond local coding.
 
-> **Status (M2).** Native sign-in and model discovery are implemented and tested (PKCE, loopback, PAT fallback, gateway discovery). The resource tools, `elitea_ask` and the session greeting land in M5–M7. Tracked in the [pi-elitea milestone](https://github.com/elitea-ng/elitea-platform/milestone/13) and the [ADR-0065](https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx). Still needs a live deployment proving the browser flow and the gateway bearer.
+> **Status (M5).** Native sign-in, model discovery and the read tool surface are implemented and tested (PKCE, loopback, PAT fallback, gateway discovery, 8 tools, `/elitea-project`). `elitea_ask` and the session greeting land in M6–M7. Tracked in the [pi-elitea milestone](https://github.com/elitea-ng/elitea-platform/milestone/13) and the [ADR-0065](https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx). The gateway bearer and browser flow are proven live (see #4172).
 
 ## Install
 
