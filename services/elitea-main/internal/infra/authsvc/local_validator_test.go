@@ -46,6 +46,7 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 	)
 	lookups := 0
 	validator := &LocalValidator{
+		legacy:    LegacyFormatAccept,
 		secretKey: []byte(secret),
 		queries: activePATQueriesFunc(func(_ context.Context, gotUUID string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 			lookups++
@@ -112,6 +113,7 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lookups := 0
 			validator := &LocalValidator{
+				legacy:    LegacyFormatAccept,
 				secretKey: []byte(secret),
 				queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 					lookups++
@@ -157,6 +159,7 @@ func TestLocalValidatorIgnoresTokenAndPrincipalNamesForBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	validator := &LocalValidator{
+		legacy:    LegacyFormatAccept,
 		secretKey: []byte(secret),
 		queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 			return sqlcgen.GetActivePATPrincipalByUUIDRow{
@@ -219,6 +222,7 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lookups := 0
 			validator := &LocalValidator{
+				legacy:    LegacyFormatAccept,
 				secretKey: []byte(secret),
 				queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 					lookups++

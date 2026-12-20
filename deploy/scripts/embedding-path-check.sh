@@ -51,6 +51,8 @@ COMPOSE_F="-p ${PROJECT} -f ${REPO_ROOT}/deploy/docker-compose.standalone-full.y
 . "${REPO_ROOT}/apps/elitea-web/scripts/lib/compose-detect.sh"
 # shellcheck source=lib/seeded-driver.sh
 . "${REPO_ROOT}/deploy/scripts/lib/seeded-driver.sh"
+# shellcheck source=lib/seed-pat.sh
+. "${REPO_ROOT}/deploy/scripts/lib/seed-pat.sh"
 # shellcheck source=../../scripts/lib/assertion-floor.sh
 . "${REPO_ROOT}/scripts/lib/assertion-floor.sh"
 # E2E_STACK=native: the pool's native stack, as standalone-stack.sh runs it
@@ -115,15 +117,7 @@ UNKNOWN_MODEL="E2E-NO-SUCH-EMBEDDING-MODEL"
 echo "→ embedding path (issue #470), driver project ${DRIVER_PROJECT}:"
 echo "   catalogue title '${SEEDED_TITLE}' -> model '${SEEDED_MODEL}' -> wire name '${WIRE_MODEL}'"
 
-DRIVER_JWT="$(python3 - "$DRIVER_PAT" "${RUNTIME_CERTS}/auth-pat-signing-key" <<'PY'
-import base64, hashlib, hmac, json, pathlib, sys
-key = pathlib.Path(sys.argv[2]).read_bytes()
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-header = b64(json.dumps({"alg": "HS512", "typ": "JWT"}, separators=(",", ":")).encode())
-payload = b64(json.dumps({"uuid": sys.argv[1], "expires": None}, separators=(",", ":")).encode())
-print(f"{header}.{payload}." + b64(hmac.new(key, f"{header}.{payload}".encode(), hashlib.sha512).digest()))
-PY
-)"
+DRIVER_JWT="$(seed_pat_bearer psql_read "${RUNTIME_CERTS}/auth-pat-signing-key" "$DRIVER_PAT")"
 
 # One container on the stack's network with the runtime CA mounted. The mock
 # image is the only one in the stack with a python runtime; --user 0:0 so it can
