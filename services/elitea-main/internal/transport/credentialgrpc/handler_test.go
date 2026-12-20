@@ -158,10 +158,13 @@ func (g fixedGrants) Verify(encoded string) (gatewaygrant.Claims, error) {
 	return g.claims, nil
 }
 
-// ApplyScope keeps the fixture's scope for no token, and refuses any token
-// but "good-scope".
+// ApplyScope refuses no token (as the real verifier does since issue #3558)
+// and any token but "good-scope".
 func (g fixedGrants) ApplyScope(claims gatewaygrant.Claims, _, scope string) (gatewaygrant.Claims, error) {
-	if scope != "" && scope != "good-scope" {
+	if scope == "" {
+		return gatewaygrant.Claims{}, gatewaygrant.ErrScopeMissing
+	}
+	if scope != "good-scope" {
 		return gatewaygrant.Claims{}, gatewaygrant.ErrScope
 	}
 	return claims, nil
@@ -257,7 +260,7 @@ func ref(owner int64, id string) *gatewayv1.ProviderCredentialRef {
 
 func (f fixture) resolve(t *testing.T, refs ...*gatewayv1.ProviderCredentialRef) []*gatewayv1.ResolvedProviderCredential {
 	t.Helper()
-	response, err := f.server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", Credentials: refs})
+	response, err := f.server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", GrantScope: "good-scope", Credentials: refs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +350,7 @@ func TestTheHandlerResolvesWhatTheStoredRowNames(t *testing.T) {
 	f := newFixture(t)
 	// The stored row changes under the gateway's feet: Main reads it again.
 	f.rows.rows[rowKey{callerProject, rowOwn}] = CredentialRow{ConfigurationID: rowOwn, Title: "own", Data: []byte(`{"api_key":"{{secret.own_aws}}"}`)}
-	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}}
+	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}}
 	response, err := f.server.ResolveProviderCredentials(gatewayContext(t), request)
 	if err != nil {
 		t.Fatal(err)
@@ -402,17 +405,17 @@ func TestARefusedGrantResolvesNothingAndIsLoggedByCallID(t *testing.T) {
 func TestMalformedCallsAndUnlistedPeersAreStatuses(t *testing.T) {
 	f := newFixture(t)
 	for name, request := range map[string]*gatewayv1.ResolveProviderCredentialsRequest{
-		"empty":     {Grant: "good-grant"},
-		"bad id":    {Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, "x'; drop")}},
-		"bad owner": {Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(0, rowOwn)}},
-		"twice":     {Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn), ref(callerProject, rowOwn)}},
+		"empty":     {Grant: "good-grant", GrantScope: "good-scope"},
+		"bad id":    {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, "x'; drop")}},
+		"bad owner": {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(0, rowOwn)}},
+		"twice":     {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn), ref(callerProject, rowOwn)}},
 	} {
 		if _, err := f.server.ResolveProviderCredentials(gatewayContext(t), request); status.Code(err) != codes.InvalidArgument {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	worker := peerContext("elitea-worker")
-	if _, err := f.server.ResolveProviderCredentials(worker, &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}}); status.Code(err) != codes.PermissionDenied {
+	if _, err := f.server.ResolveProviderCredentials(worker, &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("worker = %v, want PermissionDenied", err)
 	}
 	if _, err := f.server.ResolveProviderCredentials(context.Background(), &gatewayv1.ResolveProviderCredentialsRequest{}); status.Code(err) != codes.Unauthenticated {
@@ -423,7 +426,7 @@ func TestMalformedCallsAndUnlistedPeersAreStatuses(t *testing.T) {
 func TestAnOutageIsUnavailableWithNoMaterial(t *testing.T) {
 	f := newFixture(t)
 	f.rows.err = errors.New("connection refused to 10.0.0.5")
-	_, err := f.server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}})
+	_, err := f.server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}})
 	if status.Code(err) != codes.Unavailable || strings.Contains(err.Error(), "10.0.0.5") || strings.Contains(f.logs.String(), "10.0.0.5") {
 		t.Fatalf("outage = %v; log %q", err, f.logs.String())
 	}
@@ -431,7 +434,7 @@ func TestAnOutageIsUnavailableWithNoMaterial(t *testing.T) {
 
 func TestGuardrailSecretResolvesFromThePublicProject(t *testing.T) {
 	f := newFixture(t)
-	request := &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret"}
+	request := &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret"}
 	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), request)
 	if err != nil || response.GetRefusal() != refusalNone || response.GetSecret() != "guard-plain" {
 		t.Fatalf("response = %v, %v", response, err)
@@ -444,14 +447,14 @@ func TestGuardrailSecretResolvesFromThePublicProject(t *testing.T) {
 		"unknown row":      func(r *gatewayv1.ResolveGuardrailSecretRequest) { r.GuardrailId = rowOwn },
 		"absent field":     func(r *gatewayv1.ResolveGuardrailSecretRequest) { r.Field = "api_key_secret" },
 	} {
-		r := &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret"}
+		r := &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret"}
 		mutate(r)
 		response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), r)
 		if err != nil || response.GetRefusal() != refusalNotFound || response.GetSecret() != "" {
 			t.Errorf("%s: %v, %v", name, response, err)
 		}
 	}
-	if _, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GuardrailId: guardrailID, Detector: "moderator", Field: "api_key"}); status.Code(err) != codes.InvalidArgument {
+	if _, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "moderator", Field: "api_key"}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("a field that is not a guardrail secret field = %v", err)
 	}
 }
@@ -461,7 +464,7 @@ func TestGuardrailSecretResolvesFromThePublicProject(t *testing.T) {
 func TestAGuardrailScopedToOtherProjectsIsNotPermitted(t *testing.T) {
 	f := newFixture(t)
 	f.rows.guardrails[guardrailID] = []byte(`{"scope":{"project_ids":["9"]},"guardrail":{"stage":"input","detectors":[{"type":"http","auth_secret":"{{secret.guard_token}}"}]}}`)
-	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GuardrailId: guardrailID, Detector: "http", Field: "auth_secret"})
+	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "http", Field: "auth_secret"})
 	if err != nil || response.GetRefusal() != refusalNotPermitted || len(f.vaults.loads) != 0 {
 		t.Fatalf("response = %v, %v, loads %v", response, err, f.vaults.loads)
 	}

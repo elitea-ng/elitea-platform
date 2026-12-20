@@ -22,9 +22,9 @@
 **Who is affected.** Every deployment that still has a caller using a legacy-format
 token (an API client or a CI job that uses a token created before the
 `elitea_pat_` format). Those calls fail with `401` after the
-upgrade. A replica that is still on the release before this one signs `sso_session`
-cookies with the raw secret and verifies only that; a new replica verifies both, so
-nobody is signed out by a rolling update.
+upgrade. The release before this one signs `sso_session` cookies with the raw secret
+but already verifies both keys, and a new replica verifies both too, so nobody is
+signed out by a rolling update.
 
 **Check first.** The Access posture item `legacy_format_tokens` and the metric
 `elitea_auth_pat_authentications_total{format="legacy"}`: both should be zero. Each
@@ -32,8 +32,8 @@ caller you find needs a new token (Settings, Personal tokens); delete the old on
 
 **Rollback.** Set `ELITEA_PAT_LEGACY_FORMAT=accept` (or `warn` to also record the use
 in the audit log and the metric) and restart elitea-main. That setting is an opt-out
-for one more release. There is no rollback setting for the `sso_session` key: it
-verifies both keys until 2027-03-01, so a rollback to the previous release keeps
-working only for cookies signed before the upgrade.
+for one more release. There is no rollback setting for the `sso_session` key and none is needed: the
+previous release verifies both keys, so a rollback keeps every cookie valid until
+2027-03-01.
 
 No migration.

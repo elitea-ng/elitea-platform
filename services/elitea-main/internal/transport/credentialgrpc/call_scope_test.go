@@ -96,7 +96,7 @@ func TestScopeNone_ResolvesNothing(t *testing.T) {
 		t.Fatalf("a no-credential grant read rows %v, vaults %v, call sets %d", f.rows.reads, f.vaults.loads, f.rows.callReads)
 	}
 	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{
-		Grant: "good-grant", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret",
+		Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestScopeModel_ResolvesTheGuardrailSecret(t *testing.T) {
 	// A model call runs its guardrails: the guardrail secret stays reachable.
 	f := scopedFixture(t, gatewaygrant.ScopeModel, "m")
 	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{
-		Grant: "good-grant", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret",
+		Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestScopeModel_AnUnreadableSetIsAnOutage(t *testing.T) {
 	f.rows.callRows = nil
 	f.rows.err = errors.New("db down")
 	_, err := f.server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
-		Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)},
+		Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)},
 	})
 	if err == nil {
 		t.Fatal("a failed read of the model's row set resolved anyway")

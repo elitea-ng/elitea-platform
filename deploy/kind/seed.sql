@@ -108,3 +108,8 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public.auth_core__token
     WHERE uuid = '4b1d0000-0000-4000-8000-00000000d0c5'
 );
+-- A cluster seeded by an earlier script holds this row in the legacy format;
+-- give it the secret hash.
+UPDATE public.auth_core__token
+SET secret_hash = sha256('kind-verify-fixture-secret-00001'::bytea)
+WHERE uuid = '4b1d0000-0000-4000-8000-00000000d0c5' AND secret_hash IS NULL;

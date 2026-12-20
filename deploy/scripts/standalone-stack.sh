@@ -1305,7 +1305,7 @@ SQL
                 AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC')))
         ORDER BY u.id" </dev/null | tr -d '\r')"
     for seed_pat_user in $SEED_PAT_USERS; do
-      seed_pat_uuid="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+      seed_pat_uuid="$(stack_service_psql -U elitea -d elitea -tAc 'SELECT gen_random_uuid()' </dev/null | tr -d '[:space:]')"
       seed_pat_hash="$(seed_pat_hash_hex "$SEED_PAT_KEY" "$seed_pat_uuid")"
       stack_service_psql -v ON_ERROR_STOP=1 -U elitea -d elitea -tAc \
         "INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)

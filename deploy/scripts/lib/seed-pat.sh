@@ -18,9 +18,10 @@
 
 # seed_pat_secret_raw <key-file> <uuid>: the 32 secret bytes on stdout.
 seed_pat_secret_raw() {
-  local key
-  key="$(cat "$1")"
-  printf '%s' "elitea/seed-pat/v1:$2" | openssl dgst -sha256 -hmac "$key" -binary
+  # The key's raw bytes, trailing newline included, as the Go harness reads them.
+  local hexkey
+  hexkey="$(od -An -v -tx1 "$1" | tr -d ' \n')"
+  printf '%s' "elitea/seed-pat/v1:$2" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${hexkey}" -binary
 }
 
 # seed_pat_secret_b64 <key-file> <uuid>: the secret as unpadded base64url
@@ -43,7 +44,10 @@ seed_pat_bearer() {
   local reader="$1" keyfile="$2" uuid="$3" id
   id="$("$reader" "SELECT id FROM public.auth_core__token
                     WHERE uuid = '${uuid}' AND secret_hash IS NOT NULL" </dev/null | tr -d '[:space:]')"
-  [ -n "$id" ] || return 0
+  if [ -z "$id" ]; then
+    echo "seed-pat: no seeded v2 token row for uuid '${uuid}' (run the stack's seed-runtime step)" >&2
+    return 0
+  fi
   seed_pat_bearer_for "$id" "$keyfile" "$uuid"
 }
 

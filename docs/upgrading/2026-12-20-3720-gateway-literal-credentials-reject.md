@@ -11,8 +11,7 @@
 - The chart's `llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS` is `reject`.
 - The end-to-end and standalone stacks hold no plain-text provider credential: the
   seed writes credentials through the API, which stores the key in the project
-  vault, and the one SQL-seeded credential row of the end-to-end stack holds a vault
-  reference.
+  vault, and the one SQL-seeded credential row of the end-to-end stack holds an empty key.
 
 **Who is affected.** Every deployment with an AI provider configuration that still
 holds its key in plain text. Since the release that added the seal at start-up,
