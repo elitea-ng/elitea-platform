@@ -12,8 +12,10 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { registerElitea } from "./src/extension.ts";
 import { registerTools } from "./src/tools.ts";
+import { registerGreeting } from "./src/greeting.ts";
 
 export default function (pi: ExtensionAPI): void {
   registerElitea(pi, getAgentDir);
   registerTools(pi, getAgentDir);
+  registerGreeting(pi);
 }

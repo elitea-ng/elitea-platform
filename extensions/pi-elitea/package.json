@@ -1,7 +1,7 @@
 {
   "name": "pi-elitea-ng",
   "version": "0.1.0",
-  "description": "Pi extension for Elitea: native RFC 8252 browser sign-in (not only a PAT), automatic model discovery from the gateway, and full Elitea resource tools (toolkits, agents, pipelines, usage, budgets) — beyond local coding.",
+  "description": "Pi extension for Elitea: native RFC 8252 browser sign-in (not only a PAT), automatic model discovery from the gateway, and full Elitea resource tools (toolkits, agents, pipelines, usage, budgets) \u2014 beyond local coding.",
   "type": "module",
   "main": "./index.ts",
   "exports": {
@@ -10,6 +10,7 @@
   "files": [
     "index.ts",
     "src",
+    "whats-new.json",
     "README.md",
     "LICENSE"
   ],
