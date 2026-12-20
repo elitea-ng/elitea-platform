@@ -14,6 +14,7 @@ import {
   decide,
   inspect,
   LEGACY_ITEMS,
+  MIN_STABLE_MINORS,
   minorsAfter,
   parseConstants,
   REGISTRY,
@@ -256,7 +257,10 @@ test('inspect reads the commit, not the working tree, and the tags reachable fro
 });
 
 test('the real tree at HEAD finds every landed row and passes', () => {
-  const head = inspect(REPO, 'HEAD');
+  // The release floor reads the tags of the clone, which the repository gates
+  // job does not fetch (shallow, no tags): state it here. The tag walk has its
+  // own fixture-repository test above.
+  const head = inspect(REPO, 'HEAD', { minorsAfterReplacement: MIN_STABLE_MINORS });
   assert.ok(head, `${REGISTRY} is in the tree`);
   assert.deepEqual(decide(head), []);
   // A replacement never leaves: a landed row that finds nothing is a pattern

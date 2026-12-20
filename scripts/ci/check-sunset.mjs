@@ -293,7 +293,7 @@ export function found(root, rev, { dir, pattern }) {
 }
 
 /** Everything decide() needs, read from `rev`; null when the rule predates it. */
-export function inspect(root, rev = 'HEAD') {
+export function inspect(root, rev = 'HEAD', { minorsAfterReplacement: injectedMinors } = {}) {
   const sha = git(root, ['rev-parse', '--verify', `${rev}^{commit}`]).trim();
   const source = git(root, ['show', `${sha}:${REGISTRY}`], { allowFail: true });
   if (source === null) return null;
@@ -303,8 +303,11 @@ export function inspect(root, rev = 'HEAD') {
   const legacyRemoved = LEGACY_ITEMS.filter((item) => item.landed && !legacyFound.has(item.id)).map((item) => item.id);
   const replacementsPresent = REPLACEMENTS.filter((item) => found(root, sha, item)).map((item) => item.id);
   const commitDay = utcDay(git(root, ['log', '-1', '--format=%cI', sha]).trim());
-  let minorsAfterReplacement = null;
-  if (legacyRemoved.length > 0) {
+  // `injectedMinors` lets a test state the release floor itself: the walk
+  // below reads the tags of the clone, which a shallow or tagless checkout
+  // (the repository gates job) does not have.
+  let minorsAfterReplacement = injectedMinors ?? null;
+  if (legacyRemoved.length > 0 && injectedMinors === undefined) {
     // Only the release floor reads history; refuse a short walk rather
     // than count the tags of a shallow clone.
     if (git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true') {
