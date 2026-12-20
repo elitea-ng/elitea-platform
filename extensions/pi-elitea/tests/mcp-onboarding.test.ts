@@ -72,6 +72,8 @@ test("session_start registers the project-scoped elitea MCP server", async () =>
     const { pi, servers, fire, ctx } = makePi();
     registerTools(pi, () => dir);
     await fire("session_start", {}, ctx);
+    // The registration is fire-and-forget; wait for the background resolution.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     assert.equal(servers.length, 1);
     assert.equal(servers[0].name, "elitea");
     assert.equal(servers[0].config.url, "https://elitea.example.com/app/7/mcp");

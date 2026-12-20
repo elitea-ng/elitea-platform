@@ -80,7 +80,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
   const registerMcp = async (ctx?: ExtensionContext): Promise<void> => {
     try {
       const resolver = await resolverFor(ctx);
-      const { project, projects } = await resolver.current();
+      const { project } = await resolver.current();
       if (!project) {
         // No project — the endpoint name would be stale; skip the registration.
         state.mcpUrl = null;
@@ -102,9 +102,12 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
     }
   };
 
-  pi.on("session_start", async (_event, ctx) => {
+  pi.on("session_start", (_event, ctx) => {
     resetResolver();
-    await registerMcp(ctx as never);
+    // Best-effort: register the MCP server in the background. A slow
+    // project resolution (provisioning poll) must not block session start;
+    // the resolver is cached for the first tool call either way.
+    void registerMcp(ctx as never);
   });
 
   pi.registerCommand("elitea-project", {
