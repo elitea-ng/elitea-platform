@@ -279,7 +279,7 @@ records the capacity it was written in (ADR-0059 decision 8, story R1.4a,
 shared migration 0268): `acting_roles` (the caller's standing administration
 roles, from the resolution the request already made), `elevation_id`,
 `credential_kind` (`session`, `form`, `sealed`, `token`, `native`, `run`,
-`system`, `scim`; NULL when unknown, never a guess), `central_override`,
+`system`, `scim`, `mcp`; NULL when unknown, never a guess), `central_override`,
 `reason_code`, `reason` and `reason_missing`, and (story R2.8a, shared migration
 0275) `elevation_flagged`, the review mark of an action the action table flags
 under an elevation.
@@ -289,9 +289,9 @@ canonical form is versioned. `elitea_runtime.audit_events_chain_forms` records,
 per partition, the first chain position hashed in each form version; a
 position below every recorded one is form v1 (shared 0206, unchanged).
 `centry.audit_event_canonical` dispatches on the chain position (never the row
-id) to `centry.audit_event_canonical_v1` or `_v2`, and both the chain trigger
+id) to `centry.audit_event_canonical_v1`, `_v2`, `_v3` or `_v4`, and both the chain trigger
 and the verifier call it, so old links verify under the form they were hashed
-in. Form v2 appends `acting_roles`, `elevation_id`, `credential_kind`,
+in. Form v3 (shared 0336) drops the email and adds `actor_label`; form v4 (shared 0398, ADR-0064) appends the eight columns of an agent's step (`via`, `mcp_client`, `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id`, `turn_id`). Form v2 appends `acting_roles`, `elevation_id`, `credential_kind`,
 `central_override`, `reason_code`, `reason_missing` and `elevation_flagged`
 to v1's columns: on a row chained from the cut-over they are covered by the
 hash and guarded by the append-only trigger (which now compares the form the

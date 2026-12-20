@@ -66,15 +66,18 @@ ALTER TABLE centry.audit_events
     ADD COLUMN IF NOT EXISTS conversation_id varchar(128),
     ADD COLUMN IF NOT EXISTS turn_id         varchar(128);
 
+-- NOT VALID: no existing row holds a value in the new columns, so the
+-- full-table scan that validating a CHECK needs (under the lock above) is
+-- skipped; every new row is still checked.
 IF NOT EXISTS (SELECT 1 FROM pg_constraint
                 WHERE conrelid = 'centry.audit_events'::regclass AND conname = 'audit_events_via_check') THEN
     ALTER TABLE centry.audit_events
-        ADD CONSTRAINT audit_events_via_check CHECK (via IS NULL OR via IN ('mcp', 'assistant'));
+        ADD CONSTRAINT audit_events_via_check CHECK (via IS NULL OR via IN ('mcp', 'assistant')) NOT VALID;
 END IF;
 IF NOT EXISTS (SELECT 1 FROM pg_constraint
                 WHERE conrelid = 'centry.audit_events'::regclass AND conname = 'audit_events_critical_apply_check') THEN
     ALTER TABLE centry.audit_events
-        ADD CONSTRAINT audit_events_critical_apply_check CHECK (critical_apply IS NULL OR critical_apply IN ('client', 'console'));
+        ADD CONSTRAINT audit_events_critical_apply_check CHECK (critical_apply IS NULL OR critical_apply IN ('client', 'console')) NOT VALID;
 END IF;
 
 COMMENT ON COLUMN centry.audit_events.via IS

@@ -33,7 +33,7 @@ func AgentAdminRefusalBurst() Rule {
 	return Rule{
 		ID:            securitysignal.TypeAgentAdminRefusalBurst,
 		GroupBy:       GroupByUser,
-		Title:         "Many refused administration MCP calls from one person and client",
+		Title:         "Many refused administration MCP calls from one person and client (the group key is the person and the client together)",
 		Types:         []string{securitysignal.TypeAgentAdminRefused},
 		Groups:        agentAdminRefusalBurstGroups,
 		Member:        MemberSignal,

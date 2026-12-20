@@ -20,7 +20,8 @@
   treats personal fields specially sees one new field to handle.
 
 **Downtime.** None to speak of. Adding nullable columns does not rewrite the
-table; the migration takes a short `ACCESS EXCLUSIVE` lock on
+table, and the two CHECK constraints are added `NOT VALID` (every existing
+row is empty in those columns), so no full-table scan runs under the lock; the migration takes a short `ACCESS EXCLUSIVE` lock on
 `centry.audit_events` and the chain head, so an audit insert waits for it.
 Unlike 0336 it widens no column.
 
@@ -31,6 +32,10 @@ table, so open connections do not keep stale plans; a migration that cannot
 refresh a function it does not own logs a WARNING naming it, and the sessions
 that use it should reconnect. Replace the old replicas promptly after the
 migration, as for any migration that changes a table.
+
+**Order of rollout.** Apply the migration before any release that records an
+agent's step: a replica that names the new columns before 0398 is applied
+fails the audit batch it is in. This release writes none.
 
 **What does not change.** No setting, chart value or permission changes, and
 nothing writes the new fields yet. A receiver of the export does not need to

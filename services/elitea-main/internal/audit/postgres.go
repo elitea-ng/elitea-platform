@@ -59,7 +59,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 // shared 0398 (ADR-0064 F.3, issue 3806), for the rows an agent made. Every
 // other row keeps a statement that names no 0398 column, so a replica that
 // runs before the migration is applied (a rolling upgrade) still writes
-// every row it writes today. credential_format is bound too (NULL when the
+// every row it writes today. An agentic row itself needs 0398 applied: it
+// fails its batch otherwise, so no producer may record one before the
+// migration is applied (nothing does yet). credential_format is bound too (NULL when the
 // row carries none), so there is one statement for a row of both kinds.
 const insertAgenticSQL = `
 INSERT INTO centry.audit_events
