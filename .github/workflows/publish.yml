@@ -1556,8 +1556,8 @@ jobs:
   # ── Job 6b: npm — publish the Pi extension to npmjs via trusted publishing ──
   #
   # npm trusted publishing (OIDC) requires a GitHub-hosted runner and
-  # `id-token: write` — this job is not on eng-runner, so a composer's
-  # `runs-on` is always `ubuntu-latest`. The publish runs only on the stable
+  # `id-token: write` — this job always runs on `ubuntu-latest` (never
+  # eng-runner). The publish runs only on the stable
   # release channel, on the release tag. A re-run of the same version is a
   # no-op (npm refuses to overwrite a published version), so a re-cut release
   # never fails the gate on the bump.
