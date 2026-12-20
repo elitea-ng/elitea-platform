@@ -40,14 +40,11 @@
  *     `publish_validation_rules`, carries its own reason: publish validation in
  *     this service is deterministic and has no evaluator for a custom prompt to
  *     reach.
- *   - **Help Center** — live, and MOVED here from Configuration. #217 built the
- *     `resources` section over `centry.platform_config` and wired `/help-center`
- *     to read it back, closing #26, and recorded in its own report that the
- *     section belonged on this page. The reference agrees:
- *     `ConfigurationPage.jsx` subtracts `resources` via `MOVED_TO_FEATURES`.
- *     The Help Center's own read is unaffected — it calls a separate public
- *     route that has no notion of which admin page authored the row — and a Go
- *     test proves that rather than asserting it.
+ *   - **Help Center** — NOT on this page. It was here for a while and went back
+ *     to Configuration (A2, ELITEA-0032): `resourcesSection` in
+ *     `config_schemas.go` carries no `page`, and its doc comment has the
+ *     history. The Help Center's own read is unaffected — it calls a separate
+ *     public route that has no notion of which admin page authored the row.
  *   - **Skill Publishing** — live, and the last of the three to become so. It was
  *     unavailable because the subsystem was absent: no publish endpoint, no
  *     catalog, no categories route. `internal/api/v2/skillpublish` built all

@@ -84,30 +84,20 @@ adminTest('J34: the sidebar marks what this deployment cannot configure', async 
   // set on the server side, and the same reason: a section changing status has
   // to be written down next to what justifies it.
   //
-  // These two are marked because this platform genuinely cannot serve them
-  // HERE: both are authored on their own surfaces (LLM Governance at
-  // /admin/app/governance, Service Descriptors on its own page). Observability,
-  // Runtime and Admin Panel used to bring the count to five; they were REMOVED
-  // from the schema entirely rather than ported — see config_schemas.go's
-  // "Observability, Runtime and Admin Panel are GONE too" note — so there is no
-  // row left for them to mark.
-  // SCOPED to the section list, not the page. The admin NAV RAIL carries its
-  // own "Service Descriptors" and "LLM Governance" entries, so an unscoped
-  // `getByRole('button', {name: /LLM Governance/})` matches two elements and
-  // Playwright's strict mode refuses it. The list declares
-  // `aria-label="Configuration sections"` precisely so it can be addressed.
+  // LLM Governance and Service Descriptors are authored on pages of their own
+  // (/admin/app/governance, /admin/app/service-descriptors). Their rows declare a
+  // `managed_surface`, so each is a link to that page and is NOT marked: a row
+  // that read "Not available here" while its page worked sent operators away
+  // from the only place that edits it. SCOPED to the section list, because the
+  // admin NAV RAIL carries the same two names.
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-  const marks = sections.getByText('Not available here');
-  await expect(marks.first()).toBeVisible();
-  // `Native clients` (ADR-0025 WP2) used to be the third: it pointed at its
-  // managed surface and this build had no editor for it. It has one now
-  // (`AdminNativeClientsEditor`), so it moved to the live set below.
-  await expect(marks).toHaveCount(2);
-  for (const section of ['LLM Governance', 'Service Descriptors']) {
-    await expect(
-      sections.getByRole('button', { name: new RegExp(section) }).getByText('Not available here'),
-      `${section} is still not configurable here`,
-    ).toBeVisible();
+  for (const [section, path] of [
+    ['LLM Governance', '/admin/app/governance'],
+    ['Service Descriptors', '/admin/app/service-descriptors'],
+  ] as const) {
+    const row = sections.getByRole('link', { name: new RegExp(section) });
+    await expect(row, `${section} links to its page`).toHaveAttribute('href', path);
+    await expect(row.getByText('Not available here')).toHaveCount(0);
   }
 
   // And the sections that LEFT that group are not marked. Asserting only the

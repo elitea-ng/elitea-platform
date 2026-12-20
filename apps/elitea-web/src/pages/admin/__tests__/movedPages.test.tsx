@@ -182,6 +182,8 @@ describe('the Configuration sections whose editors moved', () => {
     ['identity_providers', 'Identity providers'],
     ['native_clients', 'Client applications'],
     ['microsoft_apps', 'Client applications'],
+    ['llm_governance', 'LLM Governance'],
+    ['service_descriptors', 'Service Descriptors'],
   ] as const) {
     it(`mounts no editor for ${surface}, only the card to ${page}`, async () => {
       server.use(
