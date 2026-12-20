@@ -5479,6 +5479,7 @@ async fn prepare_direct_resume(
                 coordinator,
                 model,
                 journal,
+                ROOT_AGENT_NAME,
             )
             .await?;
             let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
@@ -5498,6 +5499,7 @@ async fn prepare_direct_resume(
                 coordinator,
                 model,
                 journal,
+                ROOT_AGENT_NAME,
             )
             .await?;
             // C0 (#4112): a mixed root resumes one call at a time, as its

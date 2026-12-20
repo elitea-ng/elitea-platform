@@ -895,6 +895,7 @@ pub(crate) async fn prepare_nested_application_resume(
     coordinator: &ApplicationResumeCoordinator,
     delegate: Arc<dyn Llm>,
     journal: &super::dispatch_journal::DispatchJournal,
+    parent_agent: &str,
 ) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
     let owner = journal.owner();
     let submitted = decisions
@@ -975,6 +976,7 @@ pub(crate) async fn prepare_nested_application_resume(
             .cloned()
             .ok_or_else(invalid_configuration)?;
         coordinator.turn_hold().install_children(
+            parent_agent,
             served,
             Some((
                 journal,
@@ -984,9 +986,10 @@ pub(crate) async fn prepare_nested_application_resume(
             )),
         );
     }
+    let run_config = super::turn_hold::confirm_held(application_run_config(), &held);
     coordinator
         .turn_hold()
-        .install(held, Some(journal))
+        .install(parent_agent, held, Some(journal))
         .map_err(|_| invalid_configuration())?;
     if !child_resumes.is_empty() {
         coordinator.install_root(child_resumes).await?;
@@ -1010,7 +1013,7 @@ pub(crate) async fn prepare_nested_application_resume(
             owner: Some(owner.clone()),
         }),
         user_content,
-        run_config: application_run_config(),
+        run_config,
         parallel,
     })
 }
@@ -1057,17 +1060,26 @@ fn held_parent_calls(
         .cloned()
         .ok_or_else(invalid_configuration)?;
     for (index, call) in original.tool_calls().into_iter().enumerate() {
-        let call_id = call
-            .call_id
-            .filter(|id| !id.is_empty())
-            .ok_or_else(invalid_configuration)?;
         // An agent or pipeline call is answered, resumed or retained by its
         // own resume, never held: only the parent's other calls are.
-        if resumed.contains_key(call_id)
-            || completed.contains_key(call_id)
-            || applications.contains_runtime_tool(call.name)
-        {
+        if applications.contains_runtime_tool(call.name) {
             continue;
+        }
+        let Some(call_id) = call.call_id.filter(|id| !id.is_empty()) else {
+            // No identity to answer or re-emit it by: it is not held.
+            tracing::warn!(
+                event = "mixed_parent_call_without_id",
+                "a parent call without a call id is not re-emitted after the child"
+            );
+            continue;
+        };
+        if resumed.contains_key(call_id) || completed.contains_key(call_id) {
+            continue;
+        }
+        // A held call keeps its original ordinal, which the replay batch and
+        // the call lineage bound (1..=16).
+        if index >= 16 {
+            return Err(resource_exhausted());
         }
         if held.len() == MAX_HELD_CALLS {
             return Err(resource_exhausted());
@@ -5695,7 +5707,7 @@ impl LazyNestedAgent {
                         checkpoint,
                     )?,
                     user_content,
-                    run_config: application_run_config(),
+                    run_config: super::turn_hold::confirm_held(application_run_config(), held),
                     children: Some(children),
                 })
             }
@@ -5959,7 +5971,11 @@ impl ApplicationAgentTool {
             .as_ref()
             .ok_or_else(application_event_channel_error)?
             .turn_hold()
-            .install(held.to_vec(), journal.as_ref())
+            .install(
+                &self.application.agent.name,
+                held.to_vec(),
+                journal.as_ref(),
+            )
             .map_err(|_| application_event_channel_error())
     }
 

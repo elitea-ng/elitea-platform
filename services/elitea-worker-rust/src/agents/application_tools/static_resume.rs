@@ -18,6 +18,7 @@ pub(crate) async fn prepare_static_application_resume(
     coordinator: &ApplicationResumeCoordinator,
     delegate: Arc<dyn Llm>,
     journal: &super::super::dispatch_journal::DispatchJournal,
+    parent_agent: &str,
 ) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
     let (resumes, ids) = build_static_application_resumes(events, decisions, applications)?;
     let batch = application_replay_batch(&resumes, &ids)?;
@@ -34,9 +35,10 @@ pub(crate) async fn prepare_static_application_resume(
     let calls = merged_replay_calls(&resumes, &held)?;
     let batch = batch.with_held(&held);
     let parallel = held.is_empty() && !coordinator.turn_hold().is_mixed_root();
+    let run_config = super::super::turn_hold::confirm_held(application_run_config(), &held);
     coordinator
         .turn_hold()
-        .install(held, Some(journal))
+        .install(parent_agent, held, Some(journal))
         .map_err(|_| invalid_configuration())?;
     coordinator.install_root(resumes).await?;
     let user_content = nested_resume_user_content(&ids);
@@ -52,7 +54,7 @@ pub(crate) async fn prepare_static_application_resume(
             owner: None,
         }),
         user_content,
-        run_config: application_run_config(),
+        run_config,
         parallel,
     })
 }

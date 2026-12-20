@@ -178,18 +178,43 @@ fn answer_request(
     card: &serde_json::Value,
     digest: u8,
 ) -> super::super::request::AgentExecutionRequest {
-    let pending = &card["response_metadata"]["hitl_interrupts"][0];
     let answer = serde_json::json!({"q1": "Olivia Lovelace"}).to_string();
+    decision_request(card, "answer", &answer, digest)
+}
+
+fn decision_request(
+    card: &serde_json::Value,
+    action: &str,
+    value: &str,
+    digest: u8,
+) -> super::super::request::AgentExecutionRequest {
+    let pending = &card["response_metadata"]["hitl_interrupts"][0];
     let mut request = lead_request(digest);
     request.payload.should_continue = true;
     request.payload.hitl_resume = true;
-    request.payload.hitl_action = Some("answer".to_owned());
-    request.payload.hitl_value = Some(answer.clone());
+    request.payload.hitl_action = Some(action.to_owned());
+    request.payload.hitl_value = Some(value.to_owned());
     request.payload.hitl_decisions = vec![serde_json::json!({
         "interrupt_id": pending["interrupt_id"], "tool_call_id": pending["tool_call_id"],
-        "guardrail_type": pending["guardrail_type"], "action": "answer", "value": answer,
+        "guardrail_type": pending["guardrail_type"], "action": action, "value": value,
     })];
     request
+}
+
+/// The GitHub write tool on the sensitive action tools list.
+fn sensitive_write_policy() -> Arc<crate::toolkits::ToolAdmissionPolicy> {
+    let runtime = serde_json::json!({
+        "toolkit_security": {
+            "sensitive_tools": {"mcp": ["create_pull_request"]},
+            "sensitive_action_company_name": "Example Org"
+        }
+    });
+    Arc::new(
+        crate::toolkits::ToolAdmissionPolicy::from_runtime_config(
+            runtime.as_object().expect("runtime policy object"),
+        )
+        .expect("sensitive write policy"),
+    )
 }
 
 /// One Lead model turn that calls several tools, in this order.
@@ -422,10 +447,19 @@ impl Harness {
 
     /// A fresh assembler over the same session store, as a new worker builds.
     fn assembler(&self, write: Write) -> OrdinaryNativeAgentAssembler {
+        self.assembler_with(write, empty_tool_policy())
+    }
+
+    /// [`Self::assembler`] under a toolkit policy.
+    fn assembler_with(
+        &self,
+        write: Write,
+        policy: Arc<crate::toolkits::ToolAdmissionPolicy>,
+    ) -> OrdinaryNativeAgentAssembler {
         OrdinaryNativeAgentAssembler::new(
             Arc::clone(&self.platform),
             Arc::clone(&self.facade),
-            empty_tool_policy(),
+            policy,
         )
         .with_mcp_connector(Arc::new(GithubFixture {
             reads: Arc::clone(&self.reads),
@@ -729,6 +763,52 @@ async fn a_stop_inside_a_held_write_before_the_child_result_is_stored_continues(
 #[tokio::test(flavor = "current_thread")]
 async fn a_stop_inside_a_held_write_after_the_child_result_is_stored_continues() {
     a_held_write_that_may_have_started_is_never_repeated(ReviewResult::Stored).await;
+}
+
+/// The Lead's own write is a sensitive action tool. Its turn asks for the
+/// write's approval first (no call runs before every guarded call of the turn
+/// is decided). After the approval the Reviewer pauses and holds the approved
+/// write; after the answer the write runs once and is not asked for again.
+#[tokio::test(flavor = "current_thread")]
+async fn an_approved_write_held_by_a_nested_question_is_not_asked_again() {
+    let harness = Harness::new(vec![
+        model_response_for("fixture-model", lead_turn()),
+        model_response_for("reviewer-model", ask_user_tool_call_response()),
+        model_response_for(
+            "reviewer-model",
+            text_response("approved for Olivia Lovelace"),
+        ),
+        model_response_for("fixture-model", text_response("lead done")),
+    ]);
+    let policy = sensitive_write_policy;
+    let approval = drain_nested_pause(
+        &harness.assembler_with(Write::Completes, policy()),
+        lead_request(1),
+    )
+    .await;
+    assert_eq!(approval.len(), 1, "the write asks first: {approval:#?}");
+    assert_eq!(harness.writes(), 0);
+
+    let question = drain_nested_pause(
+        &harness.assembler_with(Write::Completes, policy()),
+        decision_request(&approval[0], "approve", "", 2),
+    )
+    .await;
+    assert_eq!(question.len(), 1, "the Reviewer asks: {question:#?}");
+    assert_eq!(
+        harness.writes(),
+        0,
+        "the approved write is held by the question"
+    );
+
+    let output = run_to_end(
+        &harness.assembler_with(Write::Completes, policy()),
+        &answer_request(&question[0], 3),
+    )
+    .await;
+    assert_eq!(output, "lead done", "no second approval card");
+    assert_eq!(harness.writes(), 1, "the held write runs exactly once");
+    assert_eq!(harness.reads(), 1);
 }
 
 /// A delegation past the depth limit is still refused (the same rule refuses

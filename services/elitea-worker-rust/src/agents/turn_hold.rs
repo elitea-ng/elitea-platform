@@ -83,18 +83,26 @@ struct ChildRecordScope {
     journal: DispatchJournal,
     decision_invocation_id: String,
     interrupt_id: String,
-    call_ids: HashSet<String>,
+    calls: HashSet<CallKey>,
+}
+
+/// One call of one agent: the agent that makes it (its name) and the provider
+/// call id. Agents of one run can reuse a call id, so neither alone is unique.
+type CallKey = (String, String);
+
+fn call_key(agent: &str, call_id: &str) -> CallKey {
+    (agent.to_owned(), call_id.to_owned())
 }
 
 #[derive(Default)]
 struct TurnHoldState {
     /// Invocations whose current model turn reached a nested pause.
     held: HashSet<String>,
-    /// The held calls this continuation re-emits, by provider call id.
-    plans: HashMap<String, InstalledHeldCall>,
+    /// The held calls this continuation re-emits, by agent and call id.
+    plans: HashMap<CallKey, InstalledHeldCall>,
     /// Resumed nested agents an earlier attempt of this answer finished: their
     /// recorded result is served, the child does not run again.
-    served: HashMap<String, Value>,
+    served: HashMap<CallKey, Value>,
     records: Option<ChildRecordScope>,
 }
 
@@ -137,26 +145,36 @@ impl TurnHold {
         self.mixed_root.load(std::sync::atomic::Ordering::Acquire)
     }
 
-    /// Install the held calls one continuation re-emits.
+    /// Install the held calls one continuation of `agent` (the parent that
+    /// makes them) re-emits.
     ///
     /// # Errors
     ///
-    /// A call id is installed twice, or the bound is passed.
+    /// A call is installed twice for the agent, the bound is passed, or a call
+    /// that must run has no journal to run under (it would not be exactly once).
     pub(crate) fn install(
         &self,
+        agent: &str,
         calls: Vec<HeldCall>,
         journal: Option<&DispatchJournal>,
     ) -> Result<(), HeldCallError> {
+        if journal.is_none()
+            && calls
+                .iter()
+                .any(|call| call.outcome == HeldCallOutcome::Run)
+        {
+            return Err(HeldCallError);
+        }
         let mut state = self.lock();
         if state.plans.len() + calls.len() > MAX_HELD_CALLS {
             return Err(HeldCallError);
         }
         for call in calls {
-            let id = call.call_id.clone();
+            let key = call_key(agent, &call.call_id);
             if state
                 .plans
                 .insert(
-                    id,
+                    key,
                     InstalledHeldCall {
                         call,
                         journal: journal.cloned(),
@@ -170,8 +188,8 @@ impl TurnHold {
         Ok(())
     }
 
-    fn take(&self, call_id: &str) -> Option<InstalledHeldCall> {
-        self.lock().plans.remove(call_id)
+    fn take(&self, agent: &str, call_id: &str) -> Option<InstalledHeldCall> {
+        self.lock().plans.remove(&call_key(agent, call_id))
     }
 
     /// Serve these resumed nested agents' recorded results (an earlier attempt
@@ -179,31 +197,43 @@ impl TurnHold {
     /// under `decision` before the held calls run.
     pub(crate) fn install_children(
         &self,
+        agent: &str,
         served: HashMap<String, Value>,
         record: Option<(&DispatchJournal, &str, &str, HashSet<String>)>,
     ) {
         let mut state = self.lock();
-        state.served = served;
+        state.served = served
+            .into_iter()
+            .map(|(call_id, result)| (call_key(agent, &call_id), result))
+            .collect();
         state.records = record.map(
             |(journal, decision_invocation_id, interrupt_id, call_ids)| ChildRecordScope {
                 journal: journal.clone(),
                 decision_invocation_id: decision_invocation_id.to_owned(),
                 interrupt_id: interrupt_id.to_owned(),
-                call_ids,
+                calls: call_ids
+                    .iter()
+                    .map(|call_id| call_key(agent, call_id))
+                    .collect(),
             },
         );
     }
 
-    fn take_served(&self, call_id: &str) -> Option<Value> {
-        self.lock().served.remove(call_id)
+    fn take_served(&self, agent: &str, call_id: &str) -> Option<Value> {
+        self.lock().served.remove(&call_key(agent, call_id))
     }
 
-    fn record_scope(&self, call_id: &str) -> Option<(DispatchJournal, String, String)> {
+    fn record_scope(
+        &self,
+        agent: &str,
+        call_id: &str,
+    ) -> Option<(DispatchJournal, String, String)> {
         let state = self.lock();
+        let key = call_key(agent, call_id);
         state
             .records
             .as_ref()
-            .filter(|scope| scope.call_ids.contains(call_id))
+            .filter(|scope| scope.calls.contains(&key))
             .map(|scope| {
                 (
                     scope.journal.clone(),
@@ -254,6 +284,31 @@ impl TurnHold {
             })
             .collect()
     }
+}
+
+/// The run config of a continuation that re-emits `held`: each held call is
+/// confirmed, so the runner does not ask for it a second time.
+///
+/// A call is held only after its model turn passed the runner's confirmation
+/// pre-check, which decides every guarded call of the turn before any of them
+/// runs: an approved call was then held by the child's pause, and a refused
+/// one answered its block and was never held. Re-emitting it must not raise a
+/// second card for the same call.
+pub(crate) fn confirm_held(
+    mut run_config: adk_rust::RunConfig,
+    held: &[HeldCall],
+) -> adk_rust::RunConfig {
+    for call in held {
+        run_config.tool_confirmation_decisions.insert(
+            call.call_id.clone(),
+            adk_rust::ToolConfirmationDecision::Approve,
+        );
+        run_config.tool_confirmation_fingerprints.insert(
+            call.call_id.clone(),
+            adk_rust::tool_call_fingerprint(&call.tool_name, &call.arguments),
+        );
+    }
+    run_config
 }
 
 /// A held call could not be installed or did not match its re-emitted call.
@@ -389,15 +444,16 @@ impl Tool for HoldTool {
         let invocation_id = context.invocation_id().to_owned();
         if self.role == HoldRole::Applications {
             let call_id = context.function_call_id().to_owned();
+            let agent = context.agent_name().to_owned();
             // An earlier attempt of this answer finished this child: serve it.
-            if let Some(result) = self.hold.take_served(&call_id) {
+            if let Some(result) = self.hold.take_served(&agent, &call_id) {
                 return Ok(result);
             }
             let result = self.inner.execute(context, arguments).await?;
             if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
                 self.hold.hold(&invocation_id);
             } else if let Some((journal, decision_invocation_id, interrupt_id)) =
-                self.hold.record_scope(&call_id)
+                self.hold.record_scope(&agent, &call_id)
             {
                 let decision = JournalDecision {
                     invocation_id: &decision_invocation_id,
@@ -417,7 +473,7 @@ impl Tool for HoldTool {
             return Ok(held_call_result());
         }
         let call_id = context.function_call_id().to_owned();
-        let Some(installed) = self.hold.take(&call_id) else {
+        let Some(installed) = self.hold.take(context.agent_name(), &call_id) else {
             return self.inner.execute(context, arguments).await;
         };
         if installed.call.tool_name != self.inner.name() || installed.call.arguments != arguments {
@@ -436,7 +492,8 @@ impl Tool for HoldTool {
                         .run_recorded(&decision, &call_id, self.inner.execute(context, arguments))
                         .await
                 }
-                None => self.inner.execute(context, arguments).await,
+                // `install` refuses a call to run with no journal.
+                None => Err(held_call_mismatch()),
             },
         }
     }
@@ -472,19 +529,30 @@ mod tests {
             tool_name: "create_pull_request".to_owned(),
             arguments: json!({}),
             ordinal: 1,
-            outcome: HeldCallOutcome::Run,
+            outcome: HeldCallOutcome::MayHaveStarted,
             decision_invocation_id: "inv".to_owned(),
             interrupt_id: "card".to_owned(),
         };
-        hold.install(vec![call("a")], None).expect("first install");
+        let must_run = HeldCall {
+            outcome: HeldCallOutcome::Run,
+            ..call("run")
+        };
         assert!(
-            hold.install(vec![call("a")], None).is_err(),
-            "a call id is installed once"
+            hold.install("lead", vec![must_run], None).is_err(),
+            "a call that must run is never installed without its journal"
         );
+        hold.install("lead", vec![call("a")], None)
+            .expect("first install");
+        assert!(
+            hold.install("lead", vec![call("a")], None).is_err(),
+            "a call is installed once per agent"
+        );
+        hold.install("reviewer", vec![call("a")], None)
+            .expect("another agent may reuse the call id");
         let many = (0..MAX_HELD_CALLS)
             .map(|i| call(&format!("c{i}")))
             .collect();
-        assert!(hold.install(many, None).is_err(), "the bound holds");
+        assert!(hold.install("lead", many, None).is_err(), "the bound holds");
     }
 
     #[test]
