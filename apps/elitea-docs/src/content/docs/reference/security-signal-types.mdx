@@ -108,7 +108,7 @@ Four types make break-glass access visible in the signal ledger (ADR-0059 decisi
 | `access.break_glass_activated` | Break-glass elevation started | `observed` | `critical` (rating `default`) | yes |
 | `access.break_glass_refused` | Break-glass sign-in refused or elevation request denied | `observed` | `high` (rating `default`) | yes |
 | `access.break_glass_review_overdue` | Review of an ended break-glass elevation is overdue | `observed` | `high` (rating `default`); `critical` (rating `terminal`) | yes |
-| `access.agent_admin_client_authorized` | A person authorized a new administration MCP client (the scopes are the labels `scope:`) | `observed` | `medium` (scope_class `read`); `high` (scope_class `write` or `personal_data`) | no, never coalesces |
+| `access.agent_admin_client_authorized` | A person authorized a new administration MCP client (the scopes are the labels `scope:`); never coalesces | `observed` | `medium` (scope_class `read`); `high` (scope_class `write` or `personal_data`) | no |
 | `access.agent_admin_refused` | One administration MCP call was refused: a missing scope, a refused critical entry, a typed name that did not match, an active elevation, a stale sign-in. The attribute is the reason; the client is the target of type `mcp_client` | `blocked` | `info` | no |
 | `access.agent_admin_critical_applied` | A critical plan was applied from a client after a fresh sign-in; never coalesces | `observed` | `high` | yes |
 | `access.agent_admin_confirmation_declined` | A person declined or cancelled a confirmation | `blocked` | `info` | no |
