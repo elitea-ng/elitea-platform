@@ -381,9 +381,6 @@ type Manager struct {
 	// process (StopMatching), by id. A new invocation that a fence matches
 	// is refused when it registers. Guarded by mu.
 	fences map[string]StopFence
-	// releasing counts the fences of finished StopMatching calls whose
-	// release has not run yet (WaitFencesReleased).
-	releasing sync.WaitGroup
 
 	// refusals counts the slot holders this process refused, by reason
 	// (RefusalReasons, in that order). The fleet_full count is the demand
@@ -1039,24 +1036,45 @@ func (m *Manager) StopMatching(ctx context.Context, fence StopFence, wait time.D
 		release()
 		return remaining
 	}
-	// context.AfterFunc runs release on its own goroutine, after ctx ends:
-	// the deletion's caller can have returned before it ran, so a run started
-	// at once is still fenced. releasing lets a caller wait for it.
-	m.releasing.Add(1)
+	// context.AfterFunc runs release on its own goroutine once ctx ends, which
+	// is after the deletion's caller may have returned. A caller that must not
+	// answer "deletion done" while the fence stands gives StopMatching a
+	// context from WithFenceScope and ends the scope before it returns: the
+	// release is then done before the answer.
+	scope, _ := ctx.Value(fenceScopeKey{}).(*fenceScope)
+	if scope != nil {
+		scope.pending.Add(1)
+	}
 	context.AfterFunc(ctx, func() {
-		defer m.releasing.Done()
+		if scope != nil {
+			defer scope.pending.Done()
+		}
 		release()
 	})
 	return 0
 }
 
-// WaitFencesReleased blocks until every stop fence of a StopMatching call that
-// returned 0 has been removed. A fence is removed on its own goroutine after
-// the deletion's context ends, so it can outlive the deletion's return by a
-// moment; a caller that must start a matching run right after the deletion
-// (a test, a drain) waits here. It blocks for as long as a deletion's context
-// is still open.
-func (m *Manager) WaitFencesReleased() { m.releasing.Wait() }
+type fenceScopeKey struct{}
+
+// fenceScope counts the fence releases of the StopMatching calls made under
+// one deletion's context.
+type fenceScope struct{ pending sync.WaitGroup }
+
+// WithFenceScope is the context of one deletion: the stop fences that
+// StopMatching records under it live until end is called. end cancels the
+// context and returns only after every such fence has been removed, so a
+// deletion that returns after end has no fence left, and a run started at
+// once, on any replica, is admitted. Call it when the deletion ends, before
+// the answer goes out (`defer end()` in the deletion's function).
+func WithFenceScope(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	scope := &fenceScope{}
+	ctx = context.WithValue(ctx, fenceScopeKey{}, scope)
+	return ctx, func() {
+		cancel()
+		scope.pending.Wait()
+	}
+}
 
 // matching selects the runs the fence matches.
 func matching(runs map[string]RunningInvocation, fence StopFence) []RunningInvocation {
