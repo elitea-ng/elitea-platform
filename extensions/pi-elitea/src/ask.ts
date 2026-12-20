@@ -7,8 +7,6 @@
  * question_id — a replay returns the original execution, never a duplicate run.
  */
 import { randomUUID } from "node:crypto";
-import { Type } from "typebox";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { consumeEventsStream, type StreamResult } from "./events.ts";
 import { readEliteaConfig } from "./extension.ts";
@@ -80,11 +78,17 @@ export async function ask(
 ): Promise<AskResult> {
   const timeoutMs = input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS;
   const uuid = requestId();
-  // 1. Create a conversation for the ask (a single-turn conversation).
+  // Bound every stage of the ask by the same budget; a slow POST must not hang forever.
+  const budget = AbortSignal.any([
+    input.signal ?? new AbortController().signal,
+    AbortSignal.timeout(timeoutMs),
+  ]);
+  // 1. Create a conversation for the ask (a single-turn conversation). The
+  //    conversation's client_request_id is the same UUID as the question_id.
   const conversation = await client.post<{ uuid?: string }>(
     `/elitea_core/conversations/prompt_lib/${input.projectId}`,
     createConversationBody(input.agentId, input.projectId, uuid),
-    { signal: input.signal },
+    { signal: budget },
   );
   const conversationUuid = conversation?.uuid;
   if (!conversationUuid) {
@@ -99,9 +103,9 @@ export async function ask(
       project_id: input.projectId,
       participant_id: input.agentId,
       conversation_uuid: conversationUuid,
-      question_id: requestId(),
+      question_id: uuid,
     },
-    { params: { execution_contract: "agent.execute.application.v1" }, signal: input.signal },
+    { params: { execution_contract: "agent.execute.application.v1" }, signal: budget },
   );
   if (!started?.events_url || !started?.execution_id) {
     throw new ApiError("server", "Chat send returned no execution");
@@ -114,7 +118,7 @@ export async function ask(
   const token = await getToken();
   const stream = await consumeEventsStream(eventsUrl, {
     token,
-    signal: input.signal,
+    signal: budget,
     timeoutMs,
     maxChars: MAX_ANSWER_CHARS,
   }).catch((error: unknown) => ({
