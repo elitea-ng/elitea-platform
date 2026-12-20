@@ -103,12 +103,16 @@ try:
     )
     created = True
     # Bounded by a deadline and polled; a probe that itself times out on a
-    # busy runner counts as "not ready yet", not as a failure.
+    # busy runner counts as "not ready yet", not as a failure. The probe goes
+    # over TCP: the image's entrypoint first runs a temporary init server on
+    # the Unix socket only, then restarts. A socket probe can pass against that
+    # temporary server, and the test's first TCP connection is then reset by
+    # the restart (ci-rust job 156376073024).
     deadline = time.monotonic() + DATABASE_READY_TIMEOUT
     while True:
         try:
             ready = subprocess.run(
-                ["docker", "exec", name, "pg_isready", "-U", "postgres"],
+                ["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
             )
             if ready.returncode == 0:
