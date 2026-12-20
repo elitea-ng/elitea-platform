@@ -912,14 +912,13 @@ func llmProxySection() map[string]any {
 // config_schemas_claims_internal_test.go. Keep all three true at once.
 func governanceSection() map[string]any {
 	return map[string]any{
-		"id":                  "governance",
-		"access":              llmPolicySectionAccess,
-		"unavailable_reason":  governanceElsewhereUnavailable,
-		"title":               "LLM Governance",
-		"description":         "Author LLM-gateway governance: budgets, rate limits, credential billing policy, per-model/provider scopes, MCP allowlists, egress allowlists, and CEL routing rules. Definitions are enforced by the LLM gateway on every request.",
-		"order":               5,
-		"icon":                "policy",
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"id":                 "governance",
+		"access":             llmPolicySectionAccess,
+		"unavailable_reason": governanceElsewhereUnavailable,
+		"title":              "LLM Governance",
+		"description":        "Author LLM-gateway governance: budgets, rate limits, credential billing policy, per-model/provider scopes, MCP allowlists, egress allowlists, and CEL routing rules. Definitions are enforced by the LLM gateway on every request.",
+		"order":              5,
+		"icon":               "policy",
 		"fields": []map[string]any{
 			// --- Budget (project/team/customer/global) ---
 			{
@@ -1203,16 +1202,15 @@ func nativeClientsSection() map[string]any {
 // and send nothing, because the relay would refuse the session at AUTH.
 func emailSection() map[string]any {
 	return map[string]any{
-		"id":                  "email",
-		"access":              singleAccess(adminaccess.AreaPlatform, adminaccess.PlatformEmailManage),
-		"managed_surface":     "email",
-		"unavailable_reason":  emailElsewhereUnavailable,
-		"title":               "E-mail",
-		"description":         "Configure the SMTP relay this deployment sends invitations and notices through.",
-		"order":               9,
-		"icon":                "mail_outline",
-		"required_permission": adminaccess.RuntimePlugins,
-		"fields":              []map[string]any{},
+		"id":                 "email",
+		"access":             singleAccess(adminaccess.AreaPlatform, adminaccess.PlatformEmailManage),
+		"managed_surface":    "email",
+		"unavailable_reason": emailElsewhereUnavailable,
+		"title":              "E-mail",
+		"description":        "Configure the SMTP relay this deployment sends invitations and notices through.",
+		"order":              9,
+		"icon":               "mail_outline",
+		"fields":             []map[string]any{},
 	}
 }
 
@@ -1746,7 +1744,6 @@ func maintenanceSection() map[string]any {
 		// The same permission the middleware bypasses on. A caller who cannot
 		// be admitted during a maintenance window must not be able to start one
 		// either.
-		"required_permission": adminaccess.RuntimePlugins,
 		"fields": []map[string]any{
 			{
 				"key":   "maintenance_enabled",

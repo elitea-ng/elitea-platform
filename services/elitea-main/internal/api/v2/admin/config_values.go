@@ -516,32 +516,6 @@ func (h *Handler) resolveWritableSection(w http.ResponseWriter, r *http.Request,
 	return section, true
 }
 
-// hasAdministrationPermission fails CLOSED when no resolver is wired: a section
-// that declares a permission is a section whose contents are privileged, and
-// answering it unchecked because a dependency is missing is how implicit-admin
-// bugs get shipped.
-func (h *Handler) hasAdministrationPermission(r *http.Request, permission string) bool {
-	if h.resolver == nil {
-		return false
-	}
-	principal, ok := auth.UserFromContext(r.Context())
-	if !ok {
-		return false
-	}
-	resolution, err := h.resolver.ResolvePermissions(
-		r.Context(), principal, auth.PermissionModeAdministration, "",
-	)
-	if err != nil {
-		return false
-	}
-	for _, granted := range resolution.Permissions {
-		if granted == permission {
-			return true
-		}
-	}
-	return false
-}
-
 // ---------------------------------------------------------------------------
 // values
 // ---------------------------------------------------------------------------

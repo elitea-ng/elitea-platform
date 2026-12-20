@@ -50,10 +50,10 @@ func TestConsoleActionsHeld(t *testing.T) {
 	if !slices.Equal(held, []string{"project_create"}) {
 		t.Errorf("project.create alone holds %v, want [project_create]", held)
 	}
-	// The legacy name a gate still accepts opens the action it narrows.
-	held = adminaccess.ConsoleActionsHeld(adminaccess.Set{adminaccess.ConfigurationGovernance: true})
-	if !slices.Equal(held, []string{"guardrails_manage"}) {
-		t.Errorf("configuration.governance holds %v, want [guardrails_manage]", held)
+	// A retired legacy name opens nothing.
+	held = adminaccess.ConsoleActionsHeld(adminaccess.Set{"configuration.governance": true})
+	if len(held) != 0 {
+		t.Errorf("configuration.governance holds %v, want none", held)
 	}
 	// No console item carries security.export.manage: the action is the
 	// Export tab's only gate in the console (ADR-0058 E5.10).

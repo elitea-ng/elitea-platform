@@ -89,8 +89,9 @@ type AdminToken struct {
 	AdminAccess    string     `json:"admin_access"`
 	AdminScopes    []string   `json:"admin_scopes"`
 	Expires        *time.Time `json:"expires"`
-	// InheritEndsOn is the end date of an `inherit` token once the sunset
-	// date is set, "" otherwise.
+	// InheritEndsOn is the column of the export that stated the end date of
+	// an `inherit` token. `inherit` ended with shared 0396 and the value is
+	// no longer filled: the column stays, empty, so an export keeps its shape.
 	InheritEndsOn string `json:"inherit_ends_on"`
 }
 

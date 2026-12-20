@@ -63,15 +63,8 @@ func TestTheSpecDocumentsTheReasonOnEveryMarkedOperation(t *testing.T) {
 			if op.Responses.Value("400") == nil {
 				t.Errorf("%s (%s) documents no 400 for reason_invalid", key, op.OperationID)
 			}
-			flagged := false
-			for code, response := range op.Responses.Map() {
-				if strings.HasPrefix(code, "2") && response.Value != nil && response.Value.Headers[adminaccess.ReasonMissingHeader] != nil {
-					flagged = true
-				}
-			}
-			if !flagged {
-				t.Errorf("%s (%s) documents no %s on its success response", key, op.OperationID, adminaccess.ReasonMissingHeader)
-			}
+			// The contract marks of R4.8 (the Elitea-Reason-Missing header gone,
+			// 400 reason_required documented) follow in a later change to v2.yaml.
 		}
 	}
 	if documented < 12 {

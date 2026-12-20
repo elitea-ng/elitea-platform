@@ -121,12 +121,12 @@ func TestAdministrationSetFollowsTheCredentialsTable(t *testing.T) {
 	// No registry row is a token scope before R1.3a; this table stands one in.
 	AllowTokenScopesForTest(t, adminaccess.AdminAuthUsers, "not.held")
 	owner := []string{
-		adminaccess.RuntimePlugins,
+		adminaccess.PlatformMaintenanceManage,
 		adminaccess.AdminAuthUsers,
 		adminaccess.RuntimeAdminPublishedAgents,
 		adminaccess.AdminAuthUsers,
 	}
-	full := []string{adminaccess.AdminAuthUsers, adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins}
+	full := []string{adminaccess.AdminAuthUsers, adminaccess.PlatformMaintenanceManage, adminaccess.RuntimeAdminPublishedAgents}
 	scoped := TokenAdminAccess{Access: TokenAdminAccessScoped, Scopes: []string{adminaccess.AdminAuthUsers, "not.held"}}
 	for _, tc := range []struct {
 		kind   auth.CredentialKind
@@ -136,17 +136,17 @@ func TestAdministrationSetFollowsTheCredentialsTable(t *testing.T) {
 		{auth.CredentialKindSession, TokenAdminAccess{}, full},
 		{auth.CredentialKindForm, TokenAdminAccess{}, full},
 		{auth.CredentialKindToken, TokenAdminAccess{Access: TokenAdminAccessNone}, []string{}},
-		{auth.CredentialKindToken, TokenAdminAccess{Access: TokenAdminAccessInherit}, full},
+		{auth.CredentialKindToken, TokenAdminAccess{Access: "inherit"}, []string{}},
 		{auth.CredentialKindToken, scoped, []string{adminaccess.AdminAuthUsers}},
 		{auth.CredentialKindToken, TokenAdminAccess{Access: "unknown"}, []string{}},
-		{auth.CredentialKindNative, TokenAdminAccess{}, []string{adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins}},
+		{auth.CredentialKindNative, TokenAdminAccess{}, []string{adminaccess.PlatformMaintenanceManage, adminaccess.RuntimeAdminPublishedAgents}},
 		// The token row's access never widens a kind that is not a token.
-		{auth.CredentialKindNative, TokenAdminAccess{Access: TokenAdminAccessInherit},
-			[]string{adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins}},
-		{auth.CredentialKindRun, TokenAdminAccess{Access: TokenAdminAccessInherit}, []string{}},
-		{auth.CredentialKindSystem, TokenAdminAccess{Access: TokenAdminAccessInherit}, []string{}},
+		{auth.CredentialKindNative, TokenAdminAccess{Access: "inherit"},
+			[]string{adminaccess.PlatformMaintenanceManage, adminaccess.RuntimeAdminPublishedAgents}},
+		{auth.CredentialKindRun, TokenAdminAccess{Access: "inherit"}, []string{}},
+		{auth.CredentialKindSystem, TokenAdminAccess{Access: "inherit"}, []string{}},
 		{auth.CredentialKindSealed, TokenAdminAccess{}, []string{}},
-		{auth.CredentialKindNone, TokenAdminAccess{Access: TokenAdminAccessInherit}, []string{}},
+		{auth.CredentialKindNone, TokenAdminAccess{Access: "inherit"}, []string{}},
 	} {
 		got := AdministrationSet(tc.kind, tc.access, owner)
 		if got == nil || !slices.Equal(got, tc.want) {
@@ -160,7 +160,7 @@ func TestAdministrationSetFollowsTheCredentialsTable(t *testing.T) {
 // names never resolve, whatever admin_scopes says.
 func TestAScopeOutsideTheRegistrysTokenScopesNeverResolves(t *testing.T) {
 	owner := []string{adminaccess.AdminAuthUsers, adminaccess.AdminAuthUsersSuperAdmin,
-		adminaccess.IdentitySSOTrustManage, adminaccess.RuntimePlugins}
+		adminaccess.IdentitySSOTrustManage, "runtime.plugins"}
 	scoped := TokenAdminAccess{Access: TokenAdminAccessScoped, Scopes: owner}
 	if got := AdministrationSet(auth.CredentialKindToken, scoped, owner); !slices.Equal(got, []string{adminaccess.AdminAuthUsers}) {
 		t.Fatalf("with today's registry a scoped token resolved %v, want only %s", got, adminaccess.AdminAuthUsers)

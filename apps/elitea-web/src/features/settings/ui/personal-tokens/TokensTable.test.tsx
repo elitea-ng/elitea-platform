@@ -1,12 +1,10 @@
 /**
- * TokensTable.test.tsx — the end date of an `inherit` token (ADR-0059
- * R3.15b, issue 2619).
+ * TokensTable.test.tsx — the administration column of the token list
+ * (ADR-0059 R4.2, issue 2548).
  *
- * An `inherit` token ends at the later of the sunset date and 30 days after
- * its owner's notice was delivered. The server computes that date and sends
- * it as `inherit_ends_on`; the list shows it as sent and does no date
- * arithmetic of its own: two tokens with two different dates (one still at
- * the sunset date, one moved later by its delivery) show their own dates.
+ * `inherit` ended with the sunset: the list never shows it. A stale server
+ * that still sends the value, and an `inherit_ends_on` date with it, is
+ * rendered as "None", which is what such a token holds.
  */
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -61,27 +59,25 @@ afterEach(() => {
   delete globals['elitea_ui_config'];
 });
 
-describe('the end date of an inherit token', () => {
+describe('a value the server no longer sends', () => {
   const token = { token: '...abc1234', expires: null, project_id: null, admin_scopes: [] };
 
-  it('shows the date the server sends for each token', async () => {
+  it('renders a stale inherit token as None, with no end date', async () => {
     server.use(
       http.get(TOKEN_PATH, () =>
         HttpResponse.json([
-          { ...token, uuid: 'u-1', name: 'at-sunset', admin_access: 'inherit', inherit_ends_on: '2027-01-31' },
-          { ...token, uuid: 'u-2', name: 'after-notice', admin_access: 'inherit', inherit_ends_on: '2027-02-09' },
-          { ...token, uuid: 'u-3', name: 'plain', admin_access: 'none' },
+          { ...token, uuid: 'u-1', name: 'stale', admin_access: 'inherit', inherit_ends_on: '2027-01-31' },
+          { ...token, uuid: 'u-2', name: 'scoped', admin_access: 'scoped', admin_scopes: ['access.roles.view'] },
         ]),
       ),
     );
     mountTable();
 
     expect(await screen.findByRole('columnheader', { name: 'Administration' })).toBeInTheDocument();
-    const marks = screen.getAllByTestId('token-admin-inherit').map((mark) => mark.textContent);
-    expect(marks).toEqual([
-      'All your administration permissions, until Feb 9, 2027',
-      'All your administration permissions, until Jan 31, 2027',
-    ]);
+    expect(screen.queryByTestId('token-admin-inherit')).not.toBeInTheDocument();
+    expect(screen.queryByText(/until/)).not.toBeInTheDocument();
+    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.getByText('access.roles.view')).toBeInTheDocument();
   });
 });
 

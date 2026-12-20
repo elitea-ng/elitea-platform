@@ -27,10 +27,6 @@ const (
 	// Proxy and ingress access logs must not record it: the text can hold
 	// personal data.
 	ReasonHeader = "Elitea-Reason"
-	// ReasonMissingHeader answers `1` on a marked action served without a
-	// reason during the warning period. It is the replacement marker the
-	// sunset check reads (scripts/ci/check-sunset.mjs).
-	ReasonMissingHeader = "Elitea-Reason-Missing"
 )
 
 // The JSON body fields of the reason.
@@ -39,16 +35,7 @@ const (
 	ReasonField     = "reason"
 )
 
-// ReasonOptionalUntilSunset is the warning period of ADR-0059 decision 6: until
-// the sunset date of decision 2 (SunsetAfter) a marked action without a reason
-// is served, answers ReasonMissingHeader and is audited as reason_missing.
-// The reason check branches on it: false answers 400 CodeReasonRequired.
-// Story R4.8 removes it in the removal pull request. It is the legacy marker
-// the sunset check reads (scripts/ci/check-sunset.mjs).
-const ReasonOptionalUntilSunset = true
-
-// CodeReasonRequired is the refusal of a marked action without a reason code
-// once the warning period is over.
+// CodeReasonRequired is the refusal of a marked action without a reason code.
 const CodeReasonRequired = "reason_required"
 
 // MaxReasonHeaderBytes bounds a reason header after percent-decoding. A

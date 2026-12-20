@@ -24,19 +24,13 @@ package middleware
 //     header that does not decode or is too long, a text with a control
 //     character other than tab and line breaks (a NUL would fail the audit
 //     row's insert and lose the row), and a body field that is not a string
-//     answer 400 `reason_invalid`. A malformed reason is refused even in the
-//     warning period: it is a new field, so nothing sends one by accident;
-//   - a request with no code is served during the warning period
-//     (adminaccess.ReasonOptionalUntilSunset) and, when the route answers
-//     below 400, answers Elitea-Reason-Missing: 1 and is audited as
-//     reason_missing. A request the gate or the handler refuses is not an
-//     action without a reason, so it carries neither. A text without a code
-//     is recorded and still counts as missing: the code is what a review
-//     groups by. After the warning period it answers 400 `reason_required`.
+//     answer 400 `reason_invalid`;
+//   - a request with no code answers 400 `reason_required`: a text without a
+//     code is refused too, the code is what a review groups by.
 //
-// What it records: the admin audit row gets the code, the text and
-// reason_missing (audit.Annotate); the request context gets the code alone
-// (audit.ContextWithReasonCode), which the chained security events built from
+// What it records: the admin audit row gets the code and the text
+// (audit.Annotate; reason_missing is no longer set, old rows carry it); the
+// request context gets the code alone (audit.ContextWithReasonCode), which the chained security events built from
 // the request carry. A token caller is treated like any other credential.
 //
 // The check runs above the route gates, like the token and elevation rules,
@@ -110,56 +104,14 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
-		missing := reason.Code == ""
-		if missing && !adminaccess.ReasonOptionalUntilSunset {
+		if reason.Code == "" {
 			writeReasonRefusal(w, adminaccess.CodeReasonRequired, "this administration action needs a reason_code")
 			return
 		}
-		if reason.Code != "" || reason.Text != "" {
-			audit.Annotate(r.Context(), audit.Annotation{ReasonCode: reason.Code, Reason: reason.Text})
-		}
-		if !missing {
-			served := false
-			audit.Annotate(r.Context(), audit.Annotation{ReasonMissing: &served})
-			next.ServeHTTP(w, r.WithContext(audit.ContextWithReasonCode(r.Context(), reason.Code)))
-			return
-		}
-		// The warning period: flag the action once the route has served it.
-		flagged := &reasonMissingWriter{ResponseWriter: w}
-		next.ServeHTTP(flagged, r)
-		if flagged.flagged {
-			yes := true
-			audit.Annotate(r.Context(), audit.Annotation{ReasonMissing: &yes})
-		}
+		audit.Annotate(r.Context(), audit.Annotation{ReasonCode: reason.Code, Reason: reason.Text})
+		next.ServeHTTP(w, r.WithContext(audit.ContextWithReasonCode(r.Context(), reason.Code)))
 	})
 }
-
-// reasonMissingWriter sets Elitea-Reason-Missing on a response below 400.
-type reasonMissingWriter struct {
-	http.ResponseWriter
-	wrote, flagged bool
-}
-
-func (w *reasonMissingWriter) WriteHeader(status int) {
-	if !w.wrote {
-		w.wrote = true
-		if status < http.StatusBadRequest {
-			w.flagged = true
-			w.Header().Set(adminaccess.ReasonMissingHeader, "1")
-		}
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w *reasonMissingWriter) Write(b []byte) (int, error) {
-	if !w.wrote {
-		w.WriteHeader(http.StatusOK)
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer.
-func (w *reasonMissingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // resolveBodyOutcome narrows entries to the classifier outcome the body
 // states, for the classifiers a body decides on its own. A body that does not

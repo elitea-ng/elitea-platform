@@ -107,8 +107,7 @@ func anyMayRefuse(entries []adminaccess.Action) bool {
 	return false
 }
 
-// tokenCaller reads the token's admin_access and whether its owner is a
-// standing global administrator, through the administration-mode resolution
+// tokenCaller reads the token's admin_access through the administration-mode resolution
 // the route gate makes too.
 func (g *tokenCriticalActions) tokenCaller(r *http.Request, principal auth.User) (adminaccess.TokenCaller, bool) {
 	if g.resolver == nil {
@@ -119,10 +118,7 @@ func (g *tokenCriticalActions) tokenCaller(r *http.Request, principal auth.User)
 	if err != nil {
 		return adminaccess.TokenCaller{}, false
 	}
-	return adminaccess.TokenCaller{
-		Access:              resolution.TokenAdminAccess,
-		StandingGlobalAdmin: adminaccess.StandingGlobalAdmin(r.Context(), resolution.StandingPermissions()),
-	}, true
+	return adminaccess.TokenCaller{Access: resolution.TokenAdminAccess}, true
 }
 
 // refuseToken answers 403 with the stable code and annotates the admin audit

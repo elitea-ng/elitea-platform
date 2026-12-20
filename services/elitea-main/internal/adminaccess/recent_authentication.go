@@ -16,8 +16,8 @@ package adminaccess
 // Its other critical actions are not exempt, and it cannot satisfy them.
 //
 // Tokens are not this rule's: the token rule (R1.2b) already refuses them on
-// critical actions, and the written `token: allowed` exception of the trust
-// repair path stays as it is. Only a browser session (session, form, sealed)
+// critical actions, the trust repair path included (it ended with `inherit`,
+// story R4.2). Only a browser session (session, form, sealed)
 // is asked.
 //
 // Classifier outcomes the request alone cannot tell apart (a retention write

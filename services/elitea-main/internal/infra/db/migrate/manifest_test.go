@@ -1883,7 +1883,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 394, Head(shared))
+	//
+	// 396: shared/0396_end_of_inherit_tokens.sql, every personal access token
+	// with admin_access `inherit` becomes `none` (ADR-0059 R4.2, issue 2548).
+	// The CHECK constraint keeps admitting `inherit` so a replica of the
+	// previous release can still write during a rolling upgrade. No permission.
+	// (395 is claimed by another open change.)
+	require.EqualValues(t, 396, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

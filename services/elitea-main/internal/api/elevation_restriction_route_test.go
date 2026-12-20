@@ -225,6 +225,7 @@ func (e elevationRouter) send(t *testing.T, scenario elevationScenario, method, 
 		method, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
+	request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonMaintenance)
 	if scenario.sealed {
 		request.AddCookie(&http.Cookie{Name: browsersession.SealedCookieName, Value: "s1.sealed-elevation-test-0123456789abcdefghij"})
 	} else {

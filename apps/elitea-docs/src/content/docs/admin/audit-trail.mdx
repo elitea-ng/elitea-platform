@@ -178,7 +178,7 @@ A non-empty body field wins over its header. The permission matrix save reads th
 
 The admin audit row records `reason_code`, `reason` and `reason_missing`. The reason code is also recorded on the security event of an access change (`admin.access.changed`); the text is not, so it stays erasable.
 
-During the warning period, until the sunset date of the old permission names, an action without a reason code is still served. Its response carries the header `Elitea-Reason-Missing: 1` and its audit row has `reason_missing` set. A request that is refused, for example for a missing permission, is not flagged. After the sunset date such a request will be refused. Personal access tokens are treated like any other caller. Proxy and ingress access logs must not record the `Elitea-Reason` header: see the [hardening checklist](/deployment/hardening-checklist#identity-and-credentials).
+Since 2026-12-20 an action without a reason code is refused with `400 reason_required`. The warning period of earlier releases, when such a request was served with the header `Elitea-Reason-Missing: 1` and its audit row had `reason_missing` set, is over: the header is gone and new rows no longer set the flag, but rows written before keep it. Personal access tokens are treated like any other caller. Proxy and ingress access logs must not record the `Elitea-Reason` header: see the [hardening checklist](/deployment/hardening-checklist#identity-and-credentials).
 
 ## Export to your SIEM
 

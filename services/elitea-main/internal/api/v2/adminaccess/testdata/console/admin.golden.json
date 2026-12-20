@@ -64,12 +64,12 @@
         {
           "id": "usage",
           "label_key": "pages.admin.console.item.usage",
-          "level": "write"
+          "level": "read"
         },
         {
           "id": "logs",
           "label_key": "pages.admin.console.item.logs",
-          "level": "write"
+          "level": "read"
         },
         {
           "id": "llm-governance",

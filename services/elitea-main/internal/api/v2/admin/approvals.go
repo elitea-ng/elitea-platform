@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -30,10 +29,9 @@ func approvalsSection() map[string]any {
 			"the audit trail as agent.approval.*. A run that a person starts can carry an unattended " +
 			"grant: the person answers the step limit, the output limit and named sensitive tools in " +
 			"advance, inside a chain limit. A schedule or trigger run never carries one.",
-		"order":               7,
-		"icon":                "approval",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          7,
+		"icon":           "approval",
+		"always_visible": true,
 		"fields": append([]map[string]any{
 			{
 				"key":   platformconfig.KeyApprovalsUnattendedDefault,

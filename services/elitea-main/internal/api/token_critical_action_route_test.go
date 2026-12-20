@@ -9,9 +9,9 @@ package api
 // refused it, by its code.
 //
 // The identity provider save is decided in its handler after classifying;
-// internal/api/v2/admin/token_critical_action_test.go proves the 200 of an
-// inherit token of a standing global administrator changing the metadata
-// address, and the 403 of an admin's.
+// internal/api/v2/admin/token_critical_action_test.go proves the 403 of every
+// token changing the metadata address (token-based repair of an identity
+// provider ended with `inherit`, R4.2).
 
 import (
 	"context"
@@ -53,7 +53,7 @@ func (p tokenRuleResolver) ResolveMembershipPermissions(
 
 var (
 	tokenRuleAdmin = []string{
-		adminaccess.AdminAuthUsers, adminaccess.RuntimePlugins,
+		adminaccess.AdminAuthUsers, adminaccess.PlatformConfigManage,
 		adminaccess.IdentitySSOView, adminaccess.IdentitySSOSettingsManage,
 	}
 	tokenRuleSuperAdmin = append([]string{adminaccess.SuperAdminPermission, adminaccess.IdentitySSOTrustManage},
@@ -96,12 +96,12 @@ func tokenRuleAnswer(t *testing.T, router http.Handler, method, path, body strin
 
 const tokenRuleUsersPath = "/api/v2/admin/auth_users/administration"
 
-// An inherit token is refused set_admin_role, and reaches the same route's
+// A scoped token is refused set_admin_role, and reaches the same route's
 // non-critical action (delete: the route carries no other; a user suspend is
 // PUT /admin/user_suspend, not on this route); the body the rule read still
 // reaches the handler.
-func TestAnInheritTokenIsRefusedSetAdminRoleOnly(t *testing.T) {
-	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit, tokenRuleSuperAdmin)
+func TestAScopedTokenIsRefusedSetAdminRoleOnly(t *testing.T) {
+	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
 	if status, code := tokenRuleAnswer(t, router, http.MethodPost, tokenRuleUsersPath,
 		`{"action":"set_admin_role","user_ids":[2],"role":"admin"}`); status != http.StatusForbidden ||
 		code != adminaccess.CodeTokenCriticalAction {
@@ -119,40 +119,34 @@ func TestAnInheritTokenIsRefusedSetAdminRoleOnly(t *testing.T) {
 	}
 }
 
-// A scoped token is refused every critical action, and an inherit token every
-// critical action outside the identity trust exception.
+// A scoped token is refused every critical action, the identity trust actions
+// included: token-based repair of an identity provider ended with `inherit`
+// (ADR-0059 R4.2).
 func TestAScopedTokenIsRefusedCriticalActions(t *testing.T) {
 	scoped := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
-	inherit := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit, tokenRuleSuperAdmin)
 	for _, tc := range []struct {
 		method, path, body string
-		inheritRefused     bool
 	}{
-		{http.MethodPost, tokenRuleUsersPath, `{"action":"set_admin_role","user_ids":[2],"role":"admin"}`, true},
-		{http.MethodPost, "/api/v2/admin/modes/administration", `{"user_ids":[2]}`, true},
-		{http.MethodDelete, "/api/v2/admin/identity_providers/administration/corporate", "", false},
-		{http.MethodPost, "/api/v2/admin/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`, false},
+		{http.MethodPost, tokenRuleUsersPath, `{"action":"set_admin_role","user_ids":[2],"role":"admin"}`},
+		{http.MethodPost, "/api/v2/admin/modes/administration", `{"user_ids":[2]}`},
+		{http.MethodDelete, "/api/v2/admin/identity_providers/administration/corporate", ""},
+		{http.MethodPost, "/api/v2/admin/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
 	} {
 		if status, code := tokenRuleAnswer(t, scoped, tc.method, tc.path, tc.body); code != adminaccess.CodeTokenCriticalAction {
 			t.Errorf("scoped %s %s = %d %q, want the token refusal", tc.method, tc.path, status, code)
-		}
-		status, code := tokenRuleAnswer(t, inherit, tc.method, tc.path, tc.body)
-		if refused := code == adminaccess.CodeTokenCriticalAction; refused != tc.inheritRefused {
-			t.Errorf("inherit super_admin %s %s = %d %q, refused %v, want %v",
-				tc.method, tc.path, status, code, refused, tc.inheritRefused)
 		}
 	}
 }
 
 // The sealed credential list (ADR-0059 R2.17) says `token: never`: a scoped
-// or inherit token is refused by the token rule, whatever it holds. The
+// token is refused by the token rule, whatever it holds. The
 // access posture (R2.14a) is an ordinary read: a scoped token that holds
 // access.roles.view passes the rule. Without a database the handlers answer
 // what they answer; what is held here is the rule's refusal.
 func TestNoTokenReadsTheSealedCredentialListAndAScopedTokenReadsThePosture(t *testing.T) {
 	const sealed = "/api/v2/admin/access/sealed_credentials"
 	granted := append([]string{adminaccess.AccessBreakglassManage, adminaccess.AccessRolesView}, tokenRuleSuperAdmin...)
-	for _, access := range []string{adminaccess.TokenAccessScoped, adminaccess.TokenAccessInherit} {
+	for _, access := range []string{adminaccess.TokenAccessScoped} {
 		router := newTokenRuleRouter(t, auth.CredentialKindToken, access, granted)
 		if status, code := tokenRuleAnswer(t, router, http.MethodGet, sealed, ""); status != http.StatusForbidden ||
 			code != adminaccess.CodeTokenCriticalAction {
@@ -170,13 +164,13 @@ func TestNoTokenReadsTheSealedCredentialListAndAScopedTokenReadsThePosture(t *te
 	}
 }
 
-// The identity trust exception is for a standing global administrator only.
-func TestTheTrustExceptionNeedsAStandingGlobalAdministrator(t *testing.T) {
-	admin := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit,
+// No token reaches an identity trust action.
+func TestNoTokenReachesAnIdentityTrustAction(t *testing.T) {
+	admin := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped,
 		append([]string{adminaccess.IdentitySSOTrustManage}, tokenRuleAdmin...))
 	if status, code := tokenRuleAnswer(t, admin, http.MethodDelete,
 		"/api/v2/admin/identity_providers/administration/corporate", ""); code != adminaccess.CodeTokenCriticalAction {
-		t.Errorf("inherit admin delete = %d %q, want the token refusal", status, code)
+		t.Errorf("scoped admin delete = %d %q, want the token refusal", status, code)
 	}
 	// The save is classified in the handler: the rule lets it through to it.
 	if _, code := tokenRuleAnswer(t, admin, http.MethodPut,
@@ -189,7 +183,7 @@ func TestTheTrustExceptionNeedsAStandingGlobalAdministrator(t *testing.T) {
 // not personal access tokens: the rule never refuses them.
 func TestOtherCredentialsAreNotTokens(t *testing.T) {
 	for _, kind := range []auth.CredentialKind{auth.CredentialKindNone, auth.CredentialKindSystem} {
-		router := newTokenRuleRouter(t, kind, adminaccess.TokenAccessInherit, tokenRuleSuperAdmin)
+		router := newTokenRuleRouter(t, kind, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
 		if status, code := tokenRuleAnswer(t, router, http.MethodPost, tokenRuleUsersPath,
 			`{"action":"set_admin_role","user_ids":[2],"role":"admin"}`); code == adminaccess.CodeTokenCriticalAction {
 			t.Errorf("%q set_admin_role = %d, refused by the token rule", kind, status)
@@ -198,8 +192,8 @@ func TestOtherCredentialsAreNotTokens(t *testing.T) {
 	// The kinds the bearer path cannot carry in this harness, on the
 	// middleware itself.
 	gate := &tokenCriticalActions{resolver: tokenRuleResolver{granted: tokenRuleSuperAdmin,
-		access: adminaccess.TokenAccessInherit}}
-	gate.mark(newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit, nil))
+		access: adminaccess.TokenAccessScoped}}
+	gate.mark(newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, nil))
 	reached := 0
 	handler := gate.middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
 	for _, kind := range []auth.CredentialKind{auth.CredentialKindSession, auth.CredentialKindForm,
@@ -225,18 +219,18 @@ func TestOtherCredentialsAreNotTokens(t *testing.T) {
 
 // The gateway governance rows, the global provider update and the retention
 // writes are decided in their handlers (issue 2993): the middleware lets an
-// inherit token through with the token caller on the context, so the handler
+// scoped token through with the token caller on the context, so the handler
 // refuses the critical outcome and nothing else.
 func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 	gate := &tokenCriticalActions{resolver: tokenRuleResolver{granted: tokenRuleSuperAdmin,
-		access: adminaccess.TokenAccessInherit}}
+		access: adminaccess.TokenAccessScoped}}
 	user := authenticatedTestUser()
 	user.CredentialKind, user.TokenID = auth.CredentialKindToken, "5"
 	gate.mark(NewRouter(RouterConfig{
 		SkillsRepo:         struct{ v2skills.Repository }{},
 		AuthValidator:      testTokenValidator{user: user},
 		PrincipalValidator: testPrincipalValidator{},
-		PermissionResolver: tokenRuleResolver{access: adminaccess.TokenAccessInherit},
+		PermissionResolver: tokenRuleResolver{access: adminaccess.TokenAccessScoped},
 		RetentionAdmin:     v2retention.NewHandler(nil),
 	}))
 	for _, tc := range []struct {
@@ -272,7 +266,7 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 // A token whose access cannot be read is refused: the closed failure.
 func TestATokenWhoseAccessCannotBeReadIsRefused(t *testing.T) {
 	gate := &tokenCriticalActions{}
-	gate.mark(newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit, nil))
+	gate.mark(newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, nil))
 	handler := gate.middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("reached the handler")
 	}))
@@ -291,7 +285,7 @@ func TestATokenWhoseAccessCannotBeReadIsRefused(t *testing.T) {
 // another case, two spellings, a padded body, a body that is not one object,
 // an unknown action.
 func TestATokenCannotHideTheActionFromTheRule(t *testing.T) {
-	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit, tokenRuleSuperAdmin)
+	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
 	padded := `{"action":"set_admin_role","user_ids":[2],"role":"admin"}` + strings.Repeat(" ", apimw.MaxAdminActionBody+1)
 	for name, body := range map[string]string{
 		"another case":   `{"Action":"set_admin_role","user_ids":[2],"role":"admin"}`,

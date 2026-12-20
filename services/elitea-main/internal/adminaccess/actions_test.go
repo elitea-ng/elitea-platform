@@ -21,7 +21,7 @@ import (
 const goldenActions = "testdata/actions.golden"
 
 func fixtureAction(method, pattern string) adminaccess.Action {
-	return adminaccess.Action{Method: method, Pattern: pattern, Permission: adminaccess.RuntimePlugins}
+	return adminaccess.Action{Method: method, Pattern: pattern, Permission: adminaccess.PlatformConfigManage}
 }
 
 func TestActionTableBuilds(t *testing.T) {

@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "Цей вхід не дає змоги надати токену адміністративні дозволи. Приберіть їх або увійдіть знову й повторіть спробу.",
   "entities.token.form.scopeRefused": "Цей токен не може мати ці адміністративні дозволи: {{scopes}}. Приберіть їх і створіть токен знову.",
   "entities.token.table.adminAccess": "Адміністрування",
-  "entities.token.table.adminInherit": "Усі ваші адміністративні дозволи",
-  "entities.token.table.adminInheritEnds": "Усі ваші адміністративні дозволи, до {{date}}",
   "entities.token.table.adminNone": "Немає",
   "agents.deleteApplicationButton.failed": "Не вдалося видалити агента.",
   "features.agentLifecycle.bulk.deleteFailedCount": "Не вдалося видалити: {{count}} {{noun}}.",

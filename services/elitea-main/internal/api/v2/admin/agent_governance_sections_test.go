@@ -30,19 +30,19 @@ var agentGovernanceSections = []string{
 // the platform, identity and break-glass.
 var notAgentGovernanceSections = []string{"guardrails", "circuit_breaker", "governance", "maintenance", "auth", "break_glass"}
 
-// A holder of only agents.governance.manage gets the legacy administrator's
+// A holder of only agents.governance.manage gets the full administrator's
 // answer on every agent governance section, read and write, and 403 on the
 // sections of other areas, the guardrails among them. The router has no
-// store, so a passed request answers what the legacy administrator gets; the
+// store, so a passed request answers what the full administrator gets; the
 // save itself is TestAnAgentGovernanceManagerSavesItsSection.
 func TestAnAgentGovernanceManagerReachesItsSectionsAndNotGuardrails(t *testing.T) {
-	legacy := newConfigRouter(legacyAdministratorNames...)
+	full := newConfigRouter(fullAdministratorNames()...)
 	router := newConfigRouter(adminaccess.AgentsGovernanceManage)
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		for _, id := range agentGovernanceSections {
-			got, want := sectionAnswer(t, router, method, id), sectionAnswer(t, legacy, method, id)
+			got, want := sectionAnswer(t, router, method, id), sectionAnswer(t, full, method, id)
 			if got == http.StatusForbidden || got != want {
-				t.Errorf("%s %s = %d, want the legacy administrator's %d", method, id, got, want)
+				t.Errorf("%s %s = %d, want the full administrator's %d", method, id, got, want)
 			}
 		}
 		for _, id := range notAgentGovernanceSections {
@@ -56,12 +56,12 @@ func TestAnAgentGovernanceManagerReachesItsSectionsAndNotGuardrails(t *testing.T
 // A holder of only agents.governance.view reads every agent governance
 // section and saves none.
 func TestAnAgentGovernanceViewerReadsItsSectionsAndSavesNone(t *testing.T) {
-	legacy := newConfigRouter(legacyAdministratorNames...)
+	full := newConfigRouter(fullAdministratorNames()...)
 	router := newConfigRouter(adminaccess.AgentsGovernanceView)
 	for _, id := range agentGovernanceSections {
-		got, want := sectionAnswer(t, router, http.MethodGet, id), sectionAnswer(t, legacy, http.MethodGet, id)
+		got, want := sectionAnswer(t, router, http.MethodGet, id), sectionAnswer(t, full, http.MethodGet, id)
 		if got == http.StatusForbidden || got != want {
-			t.Errorf("GET %s = %d, want the legacy administrator's %d", id, got, want)
+			t.Errorf("GET %s = %d, want the full administrator's %d", id, got, want)
 		}
 		if got := sectionAnswer(t, router, http.MethodPut, id); got != http.StatusForbidden {
 			t.Errorf("PUT %s = %d, want 403", id, got)

@@ -269,7 +269,7 @@ func (r *PostgresResolver) administrationResolution(
 			return auth.PermissionResolution{}, err
 		}
 		resolution.TokenAdminAccess = access.Access
-		if access.Access != TokenAdminAccessScoped && access.Access != TokenAdminAccessInherit {
+		if access.Access != TokenAdminAccessScoped {
 			return resolution, nil
 		}
 	default:
@@ -540,11 +540,14 @@ func credentialShapeCoherent(credential auth.Credential) bool {
 	return false
 }
 
-// The values of auth_core__token.admin_access (shared 0265).
+// The values of auth_core__token.admin_access a token can hold (shared 0265).
+// A third value, written by releases before the end of the owner-set grant
+// (shared 0396), is not named here: any value but scoped holds no
+// administration permission, so a row that still carries it (a replica of an
+// older release, a rollback) resolves nothing, never its owner's set.
 const (
-	TokenAdminAccessNone    = "none"
-	TokenAdminAccessScoped  = "scoped"
-	TokenAdminAccessInherit = "inherit"
+	TokenAdminAccessNone   = "none"
+	TokenAdminAccessScoped = "scoped"
 )
 
 // TokenAdminAccess is the administration access a personal access token row
@@ -578,10 +581,9 @@ func AdministrationSet(kind auth.CredentialKind, access TokenAdminAccess, owner 
 	case auth.CredentialKindSession, auth.CredentialKindForm:
 		keep = func(string) bool { return true }
 	case auth.CredentialKindToken:
-		switch access.Access {
-		case TokenAdminAccessInherit:
-			keep = func(string) bool { return true }
-		case TokenAdminAccessScoped:
+		// Only scoped holds anything: none and every unknown value hold
+		// nothing (fail closed).
+		if access.Access == TokenAdminAccessScoped {
 			keep = func(name string) bool {
 				return slices.Contains(access.Scopes, name) && tokenScopeAllowed(name)
 			}
