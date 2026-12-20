@@ -25,8 +25,6 @@ package adminaccess
 // identity provider or global provider save) ask for a recent sign-in when
 // any outcome is critical: the closed failure, as the reason check does.
 
-import "net/http"
-
 // RecentAuthenticationRequired answers whether entry asks a browser session
 // for a recent sign-in. sealedSession is true for a sealed break-glass
 // session.
@@ -89,6 +87,12 @@ func sealedRepairRoute(entries []Action) bool {
 // reacts to.
 const CodeReauthenticationRequired = "reauthentication_required"
 
+// statusReauthenticationRequired is the HTTP status the refusal carries. The
+// gate writes nothing: the router's wrapper (critical_action_reauth.go) writes
+// the 401 through apimw.RecentAuthentication.Refuse, which logs the refusal
+// and raises its security signal.
+const statusReauthenticationRequired = 401
+
 // RecentSignInGate answers the refusal of a browser session on the entries a
 // request may be: nil when no entry asks for a recent sign-in, or the session
 // signed in recently (recent). The refusal is 401; the middleware adds the
@@ -100,6 +104,6 @@ func RecentSignInGate(entries []Action, sealedSession, recent bool) *Refusal {
 	return &Refusal{
 		Code:    CodeReauthenticationRequired,
 		Message: "this administration action needs a recent sign-in",
-		Status:  http.StatusUnauthorized,
+		Status:  statusReauthenticationRequired,
 	}
 }
