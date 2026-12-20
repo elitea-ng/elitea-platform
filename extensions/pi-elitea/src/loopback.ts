@@ -49,7 +49,7 @@ const SUCCESS_PAGE = `<!DOCTYPE html>
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
     background: #0B0B18; color: #F2F4FA;
-    font-family: Sora, "Segoe UI", system-ui, sans-serif;
+    font-family: Manrope, "Segoe UI", system-ui, sans-serif;
   }
   main {
     max-width: 420px; width: 100%; padding: 40px 32px; text-align: center;
@@ -57,7 +57,8 @@ const SUCCESS_PAGE = `<!DOCTYPE html>
   }
   .mark { width: 96px; height: 96px; }
   h1 {
-    margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25;
+    margin: 0; font-family: Sora, "Segoe UI", system-ui, sans-serif;
+    font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25;
   }
   p { margin: 0; font-size: 15px; line-height: 1.6; color: #9AA3B8; }
   .eyebrow {
