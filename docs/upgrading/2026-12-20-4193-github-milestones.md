@@ -3,7 +3,7 @@
 **What changed.**
 
 - Three new GitHub tools of the toolkit's own (not SDK tools): `list_milestones` (category `read`), and `create_milestone` and `update_milestone` (category `write`, like `create_issue`). A milestone description gets the AI disclosure marker, as an issue body does.
-- `create_issue` and `update_issue` take an optional `milestone`, a milestone number. On `update_issue`, `null` removes the issue from its milestone, and leaving the argument out keeps it. A request without it is the same request as before.
+- `create_issue` and `update_issue` take an optional `milestone`, a milestone number. On `update_issue`, `0` removes the issue from its milestone, and leaving the argument out keeps it. (The platform drops an explicit `null` of an optional argument before a tool runs, so `null` cannot be the signal.) A request without it is the same request as before.
 - The Factory Lead blueprint now selects `create_issue`, `update_issue`, `list_milestones`, `create_milestone` and `update_milestone`, with per-turn caps in its tool envelope. The Factory Triage blueprint selects `create_issue`.
 - The toolkit editor lists the new tools and the `milestone` argument in the tool picker and the test pane.
 

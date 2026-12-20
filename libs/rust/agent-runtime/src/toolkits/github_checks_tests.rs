@@ -1104,7 +1104,7 @@ async fn a_bad_milestone_call_is_told_what_is_wrong_and_sends_nothing() {
 }
 
 #[tokio::test]
-async fn update_milestone_sends_only_what_it_is_given_and_null_clears_the_due_date() {
+async fn update_milestone_sends_only_what_it_is_given_and_a_blank_due_date_clears_it() {
     let script = Arc::new(Script::default());
     script.json(
         "PATCH",
@@ -1133,19 +1133,13 @@ async fn update_milestone_sends_only_what_it_is_given_and_null_clears_the_due_da
         body_of(&script.writes()[1]),
         &json!({"title": "T", "description": "", "due_on": "2027-02-01T12:00:00Z"})
     );
-    rig.says(
-        "update_milestone",
-        json!({"milestone_number": 3, "due_on": null}),
-    )
-    .await;
-    assert_eq!(body_of(&script.writes()[2]), &json!({"due_on": null}));
     // A blank string clears it too, instead of being dropped.
     rig.says(
         "update_milestone",
         json!({"milestone_number": 3, "due_on": ""}),
     )
     .await;
-    assert_eq!(body_of(&script.writes()[3]), &json!({"due_on": null}));
+    assert_eq!(body_of(&script.writes()[2]), &json!({"due_on": null}));
 
     let missing = Arc::new(Script::default());
     missing.json(
@@ -1225,9 +1219,9 @@ async fn update_issue_sets_keeps_or_clears_the_milestone() {
     rig.says("update_issue", json!({"issue_id": 5, "milestone": 3}))
         .await;
     assert_eq!(body_of(&script.writes()[1]), &json!({"milestone": 3}));
-    // An explicit null clears it, and the answer says so.
+    // 0 clears it, and the answer says so.
     let says = rig
-        .says("update_issue", json!({"issue_id": 5, "milestone": null}))
+        .says("update_issue", json!({"issue_id": 5, "milestone": 0}))
         .await;
     assert_eq!(body_of(&script.writes()[2]), &json!({"milestone": null}));
     assert!(
@@ -1235,7 +1229,7 @@ async fn update_issue_sets_keeps_or_clears_the_milestone() {
         "{says}"
     );
     let says = rig
-        .says("update_issue", json!({"issue_id": 5, "milestone": 0}))
+        .says("update_issue", json!({"issue_id": 5, "milestone": -1}))
         .await;
     assert_eq!(says, "`milestone` must be a milestone number (1 or more)");
     let says = rig.says("update_issue", json!({"issue_id": 5})).await;
