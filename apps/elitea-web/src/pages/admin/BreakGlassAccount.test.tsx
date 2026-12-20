@@ -101,3 +101,13 @@ describe('Break-glass › account, sealed credentials and policy', () => {
     expect(reads).toBe(0);
   }, T);
 });
+
+describe('Access › item labels of merged pages', () => {
+  it('names the tab a role opens, never the raw id', async () => {
+    const { consoleItemLabel } = await import('./accessCopy');
+    expect(consoleItemLabel('permission-trimming')).toBe('Permission trimming');
+    expect(consoleItemLabel('access-history')).toBe('Access history');
+    expect(consoleItemLabel('credential-inventory')).toBe('Credential inventory');
+    expect(consoleItemLabel('audit-trail')).toBe('Audit Trail');
+  });
+});

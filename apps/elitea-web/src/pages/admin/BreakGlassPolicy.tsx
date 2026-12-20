@@ -43,6 +43,7 @@ export function BreakGlassPolicy(): ReactNode {
   const section = state.activeSection;
   // The section is not published to this caller (or the list is still loading): no form.
   if (section === undefined) return null;
+  const failure = state.valuesError ?? state.unavailableReason;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid="break-glass-policy">
       <Typography variant="headingSmall" component="h3">
@@ -54,7 +55,17 @@ export function BreakGlassPolicy(): ReactNode {
         </Typography>
       )}
       <Banners state={state} />
-      {state.isLoadingValues ? (
+      {state.sectionReadOnly ? (
+        <Alert severity="info" data-testid="break-glass-policy-view-only">
+          {t('pages.admin.configuration.sectionViewOnly', 'View only. Your roles can see this section but not change it.')}
+        </Alert>
+      ) : null}
+      {failure === undefined ? null : (
+        <Alert severity="warning" data-testid="break-glass-policy-unavailable">
+          {failure === 'load' ? t('pages.admin.configuration.error.load', 'Failed to load this section.') : failure}
+        </Alert>
+      )}
+      {failure !== undefined ? null : state.isLoadingValues ? (
         <Typography variant="bodyMedium" color="role.text">
           {t('pages.admin.configuration.loading', 'Loading configuration…')}
         </Typography>

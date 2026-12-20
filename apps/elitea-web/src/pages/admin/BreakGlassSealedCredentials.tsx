@@ -80,7 +80,7 @@ function ReservedAccount({ account }: { readonly account: SealedCredentialBoundU
   }
   return (
     <Paper variant="outlined" sx={{ padding: 2 }} data-testid="admin-access-break-glass-account">
-      <Typography variant="headingSmall" component="h2">
+      <Typography variant="headingSmall" component="h3">
         {account.name === '' ? account.email : account.name}
       </Typography>
       <Typography variant="bodySmall" component="div" color="role.text">
@@ -169,7 +169,7 @@ export function BreakGlassSealedCredentials(): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <ReservedAccount account={reservedAccountOf(query.data)} />
-      <Typography variant="headingSmall" component="h2">
+      <Typography variant="headingSmall" component="h3">
         {t('pages.admin.access.breakGlass.credentials', 'Sealed credentials')}
       </Typography>
       <Typography variant="bodySmall" color="role.text">
