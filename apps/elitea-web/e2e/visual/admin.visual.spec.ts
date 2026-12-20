@@ -165,9 +165,9 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  */
 async function adminShellSettled(page: Page, navLabel = 'Schedules and tasks'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('navigation', { name: 'Admin navigation' }).getByText(navLabel)).toBeVisible({
-    timeout: 20_000,
-  });
+  // The link by its exact name, then its visible label: "Audit" is also a part of other labels.
+  const link = page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('link', { name: navLabel, exact: true });
+  await expect(link.getByText(navLabel, { exact: true })).toBeVisible({ timeout: 20_000 });
 }
 
 /**
