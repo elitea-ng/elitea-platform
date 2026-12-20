@@ -32,9 +32,56 @@ export interface LoopbackCallback {
   close(): void;
 }
 
+/**
+ * The success page the loopback serves when the sign-in completes. Built from
+ * the Elitea brand tokens (see brand/BRAND.md and libs/ts/client-core/src/brand/tokens.json):
+ * one primary colour, flat fills, neutrals doing the work, the mark in its
+ * own Ink surface — no gradients, no orange, sentence case. The mark is the
+ * platform's own 372-unit SVG; text uses the system font stack (self-hosted
+ * by the harness; no font CDN).
+ */
 const SUCCESS_PAGE = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Elitea signed in</title></head>
-<body><h1>Signed in to Elitea</h1><p>You may now close this page.</p></body></html>`;
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elitea AI — signed in</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #0B0B18; color: #F2F4FA;
+    font-family: Sora, "Segoe UI", system-ui, sans-serif;
+  }
+  main {
+    max-width: 420px; width: 100%; padding: 40px 32px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+  }
+  .mark { width: 96px; height: 96px; }
+  h1 {
+    margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25;
+  }
+  p { margin: 0; font-size: 15px; line-height: 1.6; color: #9AA3B8; }
+  .eyebrow {
+    margin: 0; font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: #00BFE6;
+  }
+  .band {
+    width: 64px; height: 3px; border-radius: 2px; background: #4A4DE8;
+  }
+</style></head>
+<body>
+  <main>
+    <p class="eyebrow">Elitea AI</p>
+    <svg class="mark" viewBox="0 0 372 372" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Elitea AI">
+      <rect width="372" height="104" rx="26" fill="#00BFE6"/>
+      <rect y="134" width="220" height="104" rx="26" fill="#7A5CFF"/>
+      <rect x="260" y="134" width="104" height="104" rx="26" fill="#FF6B1A"/>
+      <rect y="268" width="372" height="104" rx="26" fill="#4A4DE8"/>
+    </svg>
+    <h1>Signed in to Elitea AI</h1>
+    <div class="band" aria-hidden="true"></div>
+    <p>You may now close this page.</p>
+  </main>
+</body></html>`;
 
 function page(response: ServerResponse, status: number, body: string): void {
   response.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
