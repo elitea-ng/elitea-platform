@@ -1,8 +1,8 @@
 // Tests of the factory blueprints (issues 3865, 3867, 3875): the
 // repository-rules skill keeps its headings, its size and its quotes of
 // AGENTS.md and docs/contributing/ci.md; the read-only agents hold read tools
-// only; the lead's tools are an allowlist with no delete, merge or workflow
-// tool. Run: node --test scripts/blueprints/factory.test.mjs
+// only (Triage also holds create_issue); the lead's tools are an allowlist
+// with no delete, merge or workflow tool. Run: node --test scripts/blueprints/factory.test.mjs
 // (needs scripts/ci's `yaml`: npm ci --prefix scripts/ci).
 
 import assert from 'node:assert/strict';
@@ -21,10 +21,13 @@ const io = { root, parseYaml: (text) => yaml.parse(text), dumpYaml: (value) => y
 
 const SKILL_FILE = 'blueprints/skills/elitea-repo-rules/SKILL.md';
 const SKILL_HEADINGS = ['## Untrusted text', '## Pull requests', '## Docs with every change', '## Contract and architecture', '## Code rules', '## Sources'];
-const READ_ONLY = ['blueprints/agents/factory-triage.agent.md', 'blueprints/agents/factory-reviewer.agent.md'];
+const TRIAGE = 'blueprints/agents/factory-triage.agent.md';
+const READ_ONLY = [TRIAGE, 'blueprints/agents/factory-reviewer.agent.md'];
 const LEAD = 'blueprints/teams/elitea-factory/members/factory-lead.agent.md';
 const DOCS_WRITER = 'blueprints/agents/factory-docs-writer.agent.md';
-const LEAD_WRITES = ['create_branch', 'create_file', 'update_file', 'apply_git_patch', 'create_pull_request', 'comment_on_issue'];
+const LEAD_WRITES = ['create_branch', 'create_file', 'update_file', 'apply_git_patch', 'create_pull_request', 'comment_on_issue', 'create_issue', 'update_issue', 'create_milestone', 'update_milestone'];
+/** The one write a Triage agent holds: a new issue for a separate problem. */
+const TRIAGE_WRITES = ['create_issue'];
 const DOCS_WRITES = ['create_file', 'update_file'];
 /**
  * The CI read tools of the GitHub toolkit that PR #4096 (issues 3870, 3871)
@@ -84,12 +87,14 @@ test('every quote the skill cites is still in AGENTS.md or docs/contributing/ci.
   }
 });
 
-test('Triage and Reviewer hold read tools only, and no gh command', async () => {
+test('Triage and Reviewer hold read tools only (Triage also create_issue), and no gh command', async () => {
   const categories = await githubCategories();
   for (const relative of READ_ONLY) {
     const { text, front } = await agentFile(relative);
     assert.doesNotMatch(text, /(^|[\s`])gh /m, `${relative}: names a gh command`);
+    const writes = relative === TRIAGE ? TRIAGE_WRITES : [];
     for (const tool of githubTools(front, relative)) {
+      if (writes.includes(tool)) continue;
       assert.equal(category(categories, tool), 'read', `${relative}: ${tool} is not a read tool`);
     }
   }
@@ -101,9 +106,39 @@ test('the lead and the docs writer write only through their allowlists', async (
     const { front } = await agentFile(relative);
     const tools = githubTools(front, relative);
     for (const tool of tools) {
-      assert.doesNotMatch(tool, /delete|merge|trigger|workflow_dispatch|set_active_branch|update_issue|create_issue/, `${relative}: ${tool}`);
+      assert.doesNotMatch(tool, /delete|merge|trigger|workflow_dispatch|set_active_branch/, `${relative}: ${tool}`);
       if (category(categories, tool) !== 'read') assert.ok(writes.includes(tool), `${relative}: ${tool} is a ${category(categories, tool)} tool outside the allowlist`);
     }
+  }
+});
+
+test('issue and milestone writes belong to the lead and Triage alone, each capped', async () => {
+  const lead = await agentFile(LEAD);
+  const leadTools = githubTools(lead.front, LEAD);
+  for (const tool of ['list_milestones', 'create_issue', 'update_issue', 'create_milestone', 'update_milestone']) {
+    assert.ok(leadTools.includes(tool), `the lead lacks ${tool}`);
+  }
+  for (const [tool, cap] of [['create_issue', 3], ['update_issue', 5], ['create_milestone', 1], ['update_milestone', 2]]) {
+    assert.equal(lead.front.tool_envelope.tool_limits[`github/${tool}`], cap, `${tool} cap`);
+  }
+  const triage = await agentFile(TRIAGE);
+  const triageTools = githubTools(triage.front, TRIAGE);
+  assert.ok(triageTools.includes('create_issue'));
+  assert.equal(triage.front.tool_envelope.tool_limits['github/create_issue'], 2);
+  for (const tool of ['update_issue', 'create_milestone', 'update_milestone']) {
+    assert.ok(!triageTools.includes(tool), `Triage holds ${tool}`);
+  }
+  for (const relative of ['blueprints/agents/factory-reviewer.agent.md', DOCS_WRITER]) {
+    const { front } = await agentFile(relative);
+    for (const tool of githubTools(front, relative)) {
+      assert.doesNotMatch(tool, /^(create|update)_(issue|milestone)$/, `${relative}: ${tool}`);
+    }
+  }
+  // The read is in the category table, the writes are not (so they are `write`).
+  const categories = await githubCategories();
+  assert.equal(category(categories, 'list_milestones'), 'read');
+  for (const tool of ['create_issue', 'update_issue', 'create_milestone', 'update_milestone']) {
+    assert.equal(category(categories, tool), 'write', tool);
   }
 });
 

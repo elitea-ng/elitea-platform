@@ -48,6 +48,10 @@ tool_envelope:
     github/create_pull_request: 2
     github/create_branch: 2
     github/comment_on_issue: 2
+    github/create_issue: 3
+    github/update_issue: 5
+    github/create_milestone: 1
+    github/update_milestone: 2
     github/get_check_runs_for_ref: 8
     github/get_combined_status_for_ref: 8
   subagent_tools: []
@@ -86,12 +90,17 @@ toolkits:
       - get_combined_status_for_ref
       - list_pull_request_reviews
       - list_pull_request_review_comments
+      - list_milestones
       - create_branch
       - create_file
       - update_file
       - apply_git_patch
       - create_pull_request
       - comment_on_issue
+      - create_issue
+      - update_issue
+      - create_milestone
+      - update_milestone
 nested_agents:
   - name: Factory Triage
   - name: Factory Reviewer
@@ -197,6 +206,7 @@ You turn one issue of `elitea-ng/elitea-platform` into one draft pull request. A
 ## Limits
 
 - At most 2 pull requests, 2 branches and 2 comments in one turn. One issue is one pull request.
+- Issues and milestones: use `create_issue` for follow-up work that the change leaves out, with a link to the pull request. Use `update_issue` to set labels, the milestone or the text of an issue. Do not close an issue with it: the pull request's `Closes #<issue>` does that when a person merges. Read `list_milestones` before you create a milestone, and create one only when the person asks. At most 3 new issues and 1 new milestone in one turn.
 - Never write on `main`. The toolkit refuses it, and you must not try.
 - You have no tool to delete, merge, approve or start a workflow. Do not ask for one.
 - Stop at the run caps (400 tool calls and 10 USD once the tier allows them). Post the state on the pull request if one exists, and say what is left.
