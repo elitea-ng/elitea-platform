@@ -94,7 +94,25 @@ Agents and API clients read the same progress from the status tools with `output
 - `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at`, `invocation_id` and `stop_requested` (true once a stop was asked for and the run has not ended yet).
 - `get_sources_status` returns `progress` and `heartbeat_at` on each source.
 
+The progress fields tell you how far a run is. The next section tells you what the finished graph describes.
+
 `progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds`, `phase_seconds` (the seconds each step of the run took so far, in run order, the current step included, for example `{"extract": 5110.2, "relations": 640.5, "quality": 0.4, "communities": 12.8}`) and `eta_seconds` (null before the step's first file is done). When the run ends, `run_ingestion` reports the same step times: a **Steps** line in its text, and `phase_seconds` with `output_format: "json"`. It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
+
+## See which commit a graph describes
+
+A graph describes the commit that the last completed run read. A branch moves on after that, so a graph answer can be older than the code. Each source keeps three values from its last completed run:
+
+- `commit_sha`: the commit that the run read.
+- `indexed_at`: when the run committed its graph (UTC).
+- `indexed_branch`: the branch it read.
+
+A run that is in progress, stopped or failed does not change them: they stay those of the last completed run. They are null for a source that has never completed a run. A source that completed before the December 2026 update shows the time and the branch of its last status, and its commit if it had one.
+
+Read them in the Inventory workspace through the status tools. `get_sources_status` and `get_ingestion_status` return them on each source (`output_format: "json"`), and the text of `get_sources_status` has an **Indexed commit** line.
+
+An agent calls **Get index status** (`get_index_status`) on an `inventory_search` toolkit. It takes no arguments and returns, for each source, the source name, its status, whether a run is in progress, `commit_sha`, `indexed_at` and `indexed_branch`. It reads the stored status only: no model call, no file read, no credential. A run under the enterprise credential profile may call it. An agent compares `commit_sha` with the commit it works on, and reads the file itself with **Read file** or the source toolkit's tools before it relies on the graph for code that changed since. See [Factory agents](/how-tos/agents-pipelines/factory-agents#find-code-with-inventory).
+
+To bring a graph up to date, run ingestion again. A run reads only the files whose content changed since the last completed run, and drops what a deleted file said. Every run still clones the branch and saves the graph, so the cost of a run is not the cost of the change alone (see [One source per repository and branch](#one-source-per-repository-and-branch)).
 
 ## One source per repository and branch
 

@@ -426,6 +426,15 @@ async fn a_source_is_cloned_ingested_and_re_ingested_incrementally() {
     assert_eq!(status["sources"]["5"]["status"], json!("completed"));
     assert_eq!(status["sources"]["5"]["documents_processed"], json!(2));
     assert_eq!(status["sources"]["5"]["branch"], json!("main"));
+    // The commit the run read, with its branch and time (get_index_status).
+    assert!(
+        status["sources"]["5"]["commit_sha"]
+            .as_str()
+            .is_some_and(|commit| !commit.is_empty()),
+        "{status}"
+    );
+    assert_eq!(status["sources"]["5"]["indexed_branch"], json!("main"));
+    assert!(status["sources"]["5"]["indexed_at"].is_string(), "{status}");
     let mut said = Vec::new();
     while let Ok(line) = lines.try_recv() {
         said.push(line.to_json().to_string());
@@ -604,6 +613,9 @@ async fn a_refused_clone_is_recorded_and_commits_nothing() {
     assert!(store::load(&pool, key).await.expect("load").is_none());
     let status = sources::status_document(&pool, key).await.expect("status");
     assert_eq!(status["sources"]["5"]["status"], json!("error"));
+    // A run that never completed read no commit.
+    assert!(status["sources"]["5"]["commit_sha"].is_null(), "{status}");
+    assert!(status["sources"]["5"]["indexed_at"].is_null(), "{status}");
     assert!(
         status["sources"]["5"]["error_message"]
             .as_str()

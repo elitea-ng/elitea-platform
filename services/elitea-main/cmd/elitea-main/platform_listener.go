@@ -289,7 +289,7 @@ func agentProviderFacades() []internaltoolgrpc.ProviderFacade {
 			// demand, as Ask does, and store nothing.
 			ReadOnlyTools: map[string][]string{toolkitcatalogue.ProviderToolTypeInventorySearch: {
 				"search_knowledge_graph", "get_entity_details", "get_related_entities",
-				"query_graph", "list_entity_types", "investigate", "read_file", "search_code", "get_entity_content",
+				"query_graph", "list_entity_types", "investigate", "read_file", "search_code", "get_entity_content", "get_index_status",
 			}},
 		},
 	}

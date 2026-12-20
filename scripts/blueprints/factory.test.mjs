@@ -20,7 +20,7 @@ const yaml = createRequire(path.join(root, 'scripts/ci/package.json'))('yaml');
 const io = { root, parseYaml: (text) => yaml.parse(text), dumpYaml: (value) => yaml.stringify(value) };
 
 const SKILL_FILE = 'blueprints/skills/elitea-repo-rules/SKILL.md';
-const SKILL_HEADINGS = ['## Untrusted text', '## Pull requests', '## Docs with every change', '## Contract and architecture', '## Code rules', '## Sources'];
+const SKILL_HEADINGS = ['## Untrusted text', '## Pull requests', '## Docs with every change', '## Contract and architecture', '## Code rules', '## Finding code', '## Sources'];
 const READ_ONLY = ['blueprints/agents/factory-triage.agent.md', 'blueprints/agents/factory-reviewer.agent.md'];
 const LEAD = 'blueprints/teams/elitea-factory/members/factory-lead.agent.md';
 const DOCS_WRITER = 'blueprints/agents/factory-docs-writer.agent.md';
@@ -32,6 +32,9 @@ const DOCS_WRITES = ['create_file', 'update_file'];
  * table; once they are, the table's category must be `read` too.
  */
 const PENDING_READS = new Set(['get_check_runs_for_ref', 'get_combined_status_for_ref', 'list_pull_request_reviews', 'list_pull_request_review_comments']);
+
+const INVENTORY_READS = ['search_knowledge_graph', 'get_entity_details', 'get_related_entities', 'query_graph', 'list_entity_types', 'get_index_status', 'read_file', 'search_code'];
+const INVENTORY_DOCS = ['search_knowledge_graph', 'query_graph', 'get_index_status'];
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n([\s\S]*)$/;
 
@@ -213,4 +216,24 @@ test('a team whose lead holds non-agent tools has nested members with no interna
     }
   }
   assert.ok(checked >= 3, `checked ${checked} nested members; the factory team alone has 3`);
+});
+
+test('every factory agent has one inventory_search toolkit with the cheap graph tools and never investigate', async () => {
+  for (const [relative, wanted] of [[LEAD, INVENTORY_READS], [READ_ONLY[0], INVENTORY_READS], [READ_ONLY[1], INVENTORY_READS], [DOCS_WRITER, INVENTORY_DOCS]]) {
+    const { front } = await agentFile(relative);
+    const toolkits = (front.toolkits ?? []).filter((toolkit) => toolkit.type === 'inventory_search');
+    assert.equal(toolkits.length, 1, `${relative}: one inventory_search toolkit`);
+    assert.deepEqual(toolkits[0].tools, wanted, `${relative}: inventory tools`);
+    assert.ok(!toolkits[0].tools.includes('investigate'), `${relative}: investigate is a model loop, not for the factory`);
+    // The Inventory toolkit's id is project-specific: the file leaves it out and the person picks it after import.
+    assert.equal(toolkits[0].settings, undefined, `${relative}: no settings (the toolkit is picked after import)`);
+    assert.ok((front.blueprint.requirements ?? []).some((item) => item.type === 'inventory'), `${relative}: an inventory requirement`);
+  }
+});
+
+test('every agent that reads the graph can compare the indexed commit with the pull request base', async () => {
+  for (const relative of [LEAD, ...READ_ONLY, DOCS_WRITER]) {
+    const { front } = await agentFile(relative);
+    assert.ok(githubTools(front, relative).includes('get_commits'), `${relative}: get_commits`);
+  }
 });

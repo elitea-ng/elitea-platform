@@ -59,9 +59,16 @@ toolkits:
       - list_files_in_main_branch
       - list_files_in_bot_branch
       - search_code
+      - get_commits
       - get_commits_diff
       - create_file
       - update_file
+  - toolkit: factory-docs-inventory
+    type: inventory_search
+    tools:
+      - search_knowledge_graph
+      - query_graph
+      - get_index_status
 skills:
   - name: elitea-repo-rules
     description: "The working rules for an agent that triages issues, reviews pull requests or opens pull requests in the elitea-ng/elitea-platform repository: drafts, docs, contracts, transport, fault codes, web gates and untrusted text."
@@ -119,6 +126,13 @@ skills:
         - colours from `theme.vars.palette.role.*`, spacing from `theme.spacing(n)`.
       - A change to a screen that `apps/elitea-mobile` also has needs the same change there.
 
+      ## Finding code
+
+      - The graph from an `inventory_search` toolkit describes the commit it was indexed at, not your branch. Call `get_index_status` first and note the commit.
+      - Compare that commit with the base of the pull request, or with `main`, through `get_commits`. If the graph is behind, files in your area may have changed. Trust a GitHub read of your ref over any graph answer.
+      - A graph hit is a lead, not a fact. Read the file on your ref with the GitHub tools before you edit it, cite it or call a symbol unused. Call sites found by name can be wrong.
+      - If the toolkit is not connected or a call fails, use the GitHub read tools. Say in your report that you did not use the graph.
+
       ## Sources
 
       - `AGENTS.md`: Architecture boundaries, Working agreements, Language, Delivery.
@@ -135,6 +149,8 @@ blueprint:
   requirements:
     - type: github
       label: A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit
+    - type: inventory
+      label: An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in the agent's Inventory search toolkit after import
   surface: cloud
 ---
 # Factory Docs Writer

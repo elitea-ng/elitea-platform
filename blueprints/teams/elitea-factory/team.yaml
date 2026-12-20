@@ -15,7 +15,7 @@ lead: members/factory-lead.agent.md
 blueprint:
   brief: >-
     A four-agent software team for the elitea-platform GitHub repository that runs in a web
-    conversation, with the GitHub toolkit as its only way to the code and CI as its test runner.
+    conversation, with the GitHub toolkit as its only way to read and change the code, an Inventory search toolkit for finding it, and CI as its test runner.
     Factory Lead takes one issue, gets a triage report from Factory Triage, writes the change on a
     new branch, has Factory Docs Writer add the docs, What's new entry and upgrade note, opens a
     draft pull request, fixes the first failed CI job, and gets one review pass from Factory
