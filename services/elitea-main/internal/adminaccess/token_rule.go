@@ -88,6 +88,88 @@ func TokenRefusal(entry Action, caller TokenCaller) *Refusal {
 	return nil
 }
 
+// AnyTokenMayRefuse reports whether an entry can refuse a personal access
+// token at all: a critical one, or one that says never.
+func AnyTokenMayRefuse(entries []Action) bool {
+	for _, entry := range entries {
+		if entry.Danger == DangerCritical || entry.Token == TokenNever {
+			return true
+		}
+	}
+	return false
+}
+
+// TokenVerdict is the token rule's answer on the entries a request may be.
+type TokenVerdict struct {
+	// Refusal is set when the request is refused.
+	Refusal *Refusal
+	// InHandler: the entries disagree and the classifier is one whose handler
+	// applies the rule itself after classifying (TokenRuleInHandler); the
+	// caller puts the token caller on the context for it.
+	InHandler bool
+}
+
+// TokenGate applies the rule to the entries a request may be, for one
+// personal access token caller: the answer all of them give; when they
+// disagree, the handler's, where the classifier says so; and otherwise a
+// refusal, the closed failure. It is the one statement of the middleware's
+// decision, which Admit calls too.
+func TokenGate(entries []Action, caller TokenCaller) TokenVerdict {
+	refusals := make([]*Refusal, len(entries))
+	agree := true
+	for i, entry := range entries {
+		refusals[i] = TokenRefusal(entry, caller)
+		if (refusals[i] == nil) != (refusals[0] == nil) {
+			agree = false
+		}
+	}
+	switch {
+	case agree:
+		return TokenVerdict{Refusal: refusals[0]}
+	case TokenRuleInHandler[entries[0].Classifier]:
+		return TokenVerdict{InHandler: true}
+	}
+	return TokenVerdict{Refusal: &Refusal{
+		Code: CodeTokenCriticalAction,
+		Message: "a personal access token cannot call this administration route, whose danger depends " +
+			"on what the request changes: sign in to the console to do it",
+	}}
+}
+
+// MCPRefusal answers the refusal of an admin MCP session (credential kind
+// `mcp`, ADR-0064 decision 4) on entry, nil when the session may call it.
+//
+// An `mcp` session is refused on every critical entry whatever the entry's
+// token value, the identity trust repair entries that say `token: allowed`
+// included: that exception exists for `inherit` personal access tokens of
+// standing global administrators and never applies here. It is refused on an
+// entry that says `token: never` too. The one way in to a critical entry is
+// applying a plan with a valid approval: approvalConsumed is the single
+// exception point, and nothing sets it yet (M3.3 adds the approval path).
+func MCPRefusal(entry Action, approvalConsumed bool) *Refusal {
+	switch {
+	case entry.Danger == DangerCritical && approvalConsumed:
+		return nil
+	case entry.Danger != DangerCritical && entry.Token != TokenNever:
+		return nil
+	}
+	return &Refusal{
+		Code:    CodeTokenCriticalAction,
+		Message: "an admin MCP session cannot call this administration action: do it in the console",
+	}
+}
+
+// MCPGate applies MCPRefusal to every entry a request may be: one refusal
+// refuses the request, since no handler hands the decision on for this kind.
+func MCPGate(entries []Action, approvalConsumed bool) *Refusal {
+	for _, entry := range entries {
+		if refusal := MCPRefusal(entry, approvalConsumed); refusal != nil {
+			return refusal
+		}
+	}
+	return nil
+}
+
 // StandingGlobalAdmin answers whether a STANDING administration set makes its
 // owner a global administrator. The caller passes the standing set: the
 // resolution's StandingPermissions, which leaves out what an elevation adds

@@ -25,6 +25,8 @@ package adminaccess
 // identity provider or global provider save) ask for a recent sign-in when
 // any outcome is critical: the closed failure, as the reason check does.
 
+import "net/http"
+
 // RecentAuthenticationRequired answers whether entry asks a browser session
 // for a recent sign-in. sealedSession is true for a sealed break-glass
 // session.
@@ -79,4 +81,25 @@ func sealedRepairRoute(entries []Action) bool {
 		}
 	}
 	return true
+}
+
+// CodeReauthenticationRequired is the code of the refusal of a critical
+// action to a browser session whose sign-in is older than the limit. It is
+// the same string as apimw.CodeReauthenticationRequired, which the web client
+// reacts to.
+const CodeReauthenticationRequired = "reauthentication_required"
+
+// RecentSignInGate answers the refusal of a browser session on the entries a
+// request may be: nil when no entry asks for a recent sign-in, or the session
+// signed in recently (recent). The refusal is 401; the middleware adds the
+// limit and the sign-in that renews the session to its answer.
+func RecentSignInGate(entries []Action, sealedSession, recent bool) *Refusal {
+	if recent || !AnyRecentAuthenticationRequired(entries, sealedSession) {
+		return nil
+	}
+	return &Refusal{
+		Code:    CodeReauthenticationRequired,
+		Message: "this administration action needs a recent sign-in",
+		Status:  http.StatusUnauthorized,
+	}
 }

@@ -17,7 +17,10 @@ package adminaccess
 // never hashed into the chain, so it stays erasable); the code also goes into
 // the chained security events (admin.access.changed).
 
-import "slices"
+import (
+	"net/http"
+	"slices"
+)
 
 // The headers of the reason.
 const (
@@ -126,4 +129,49 @@ func KnownActionReasonCode(code string) bool { return slices.Contains(actionReas
 // shorten or lengthen), any outcome that asks for a reason asks for one.
 func ReasonRequired(entries []Action) bool {
 	return slices.ContainsFunc(entries, func(a Action) bool { return a.Reason })
+}
+
+// ReasonInput is what a request says about why it is made, already read: the
+// middleware parses the body fields and the headers, a tool step passes the
+// fields of its plan.
+type ReasonInput struct {
+	// Code is one of ActionReasonCodes, "" for none.
+	Code string
+	// Text is the free text, "" for none.
+	Text string
+	// Problem is what made the reason unacceptable ("" when it is
+	// acceptable, which includes no reason at all): an unknown code, a
+	// header that does not decode, `other` with no text.
+	Problem string
+}
+
+// ReasonVerdict is the reason check's answer on the entries a request may be.
+type ReasonVerdict struct {
+	// Refusal is set when the request is refused (HTTP 400).
+	Refusal *Refusal
+	// Missing: the action asks for a reason and has none, in the warning
+	// period (ReasonOptionalUntilSunset); the action is served and flagged
+	// reason_missing.
+	Missing bool
+}
+
+// ReasonGate applies the reason check to the entries a request may be. It is
+// the one statement of the middleware's decision, which Admit calls too.
+func ReasonGate(entries []Action, reason ReasonInput) ReasonVerdict {
+	if !ReasonRequired(entries) {
+		return ReasonVerdict{}
+	}
+	if reason.Problem != "" {
+		return ReasonVerdict{Refusal: &Refusal{Code: CodeReasonInvalid, Message: reason.Problem, Status: http.StatusBadRequest}}
+	}
+	if reason.Code == "" {
+		if !ReasonOptionalUntilSunset {
+			return ReasonVerdict{Refusal: &Refusal{
+				Code: CodeReasonRequired, Message: "this administration action needs a reason_code",
+				Status: http.StatusBadRequest,
+			}}
+		}
+		return ReasonVerdict{Missing: true}
+	}
+	return ReasonVerdict{}
 }

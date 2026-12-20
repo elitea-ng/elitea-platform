@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -227,6 +228,17 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 				user, err := validateToken(r.Context(), cfg, apiKey)
 				if err != nil {
 					writeTokenRefusal(w, r, sourceAPIKey, cfg, err)
+					return
+				}
+				// An admin MCP token is not an API key (ADR-0064 decision 4):
+				// it opens the admin MCP endpoint only. The legacy header
+				// carries no audience, so it is refused here before any
+				// route reads the principal.
+				if user.CredentialKind == auth.CredentialKindMCP {
+					slog.WarnContext(r.Context(), "an admin MCP token was sent as an API key",
+						"code", string(faults.AuthMcpTokenNotAccepted), "method", r.Method, "path", r.URL.Path)
+					writeJSONError(w, http.StatusForbidden, "forbidden", string(faults.AuthMcpTokenNotAccepted),
+						faults.AuthMcpTokenNotAccepted.Sentence())
 					return
 				}
 				kind := bearerCredentialKind(user)

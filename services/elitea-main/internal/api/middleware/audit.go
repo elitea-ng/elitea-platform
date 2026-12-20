@@ -451,6 +451,8 @@ func credentialKindColumn(kind auth.CredentialKind) string {
 		return audit.CredentialKindNative
 	case auth.CredentialKindRun:
 		return audit.CredentialKindRun
+	case auth.CredentialKindMCP:
+		return audit.CredentialKindMCP
 	case auth.CredentialKindSystem:
 		return audit.CredentialKindSystem
 	}

@@ -174,3 +174,68 @@ func TestAScopeOutsideTheRegistrysTokenScopesNeverResolves(t *testing.T) {
 		t.Fatalf("a scoped token resolved %v, want only the admitted %s", got, adminaccess.AdminAuthUsers)
 	}
 }
+
+// The administration set of an admin MCP session is the owner's standing set
+// cut to the area scopes granted at consent (ADR-0064 decision 4, V4): a name
+// is a member of a scope exactly when a token may hold it, so a seeded-only
+// or legacy name is never in the set, whatever the owner holds and whatever
+// scopes were granted.
+func TestAnMCPSetHoldsOnlyWhatAScopeCanAdmit(t *testing.T) {
+	owner := adminaccess.Names()
+	set := AdministrationSet(auth.CredentialKindMCP, TokenAdminAccess{Scopes: adminaccess.AgentScopes()}, owner)
+	for _, name := range owner {
+		row, _ := adminaccess.Lookup(name)
+		if got := slices.Contains(set, name); got != row.Token {
+			t.Errorf("%s: in the mcp set = %v, but a token may hold it = %v", name, got, row.Token)
+		}
+		if slices.Contains(set, name) && (row.Grantable == adminaccess.GrantableSeededOnly || row.Legacy) {
+			t.Errorf("%s is seeded-only or legacy and is in an mcp set", name)
+		}
+	}
+	if len(set) == 0 {
+		t.Fatal("the mcp set is empty with every scope granted")
+	}
+}
+
+func TestAnMCPSetWithoutScopesIsEmpty(t *testing.T) {
+	for _, scopes := range [][]string{nil, {}, {adminaccess.AgentScopePersonalData}, {"admin:unknown:read", "x"}} {
+		set := AdministrationSet(auth.CredentialKindMCP, TokenAdminAccess{Scopes: scopes}, adminaccess.Names())
+		if len(set) != 0 {
+			t.Errorf("scopes %v: the mcp set is %v, want none", scopes, set)
+		}
+	}
+}
+
+func TestAnMCPSetIsCutToTheAreasGranted(t *testing.T) {
+	scopes := []string{adminaccess.AgentScopeName(adminaccess.AreaSecurity, adminaccess.ScopeRead)}
+	set := AdministrationSet(auth.CredentialKindMCP, TokenAdminAccess{Scopes: scopes}, adminaccess.Names())
+	if len(set) == 0 {
+		t.Fatal("a read scope of the security area admits nothing")
+	}
+	for _, name := range set {
+		row, _ := adminaccess.Lookup(name)
+		if row.Area != adminaccess.AreaSecurity {
+			t.Errorf("%s (%s) is in a set cut to the security area", name, row.Area)
+		}
+	}
+	// Only what the owner holds: a scope never adds a permission.
+	narrow := AdministrationSet(auth.CredentialKindMCP, TokenAdminAccess{Scopes: scopes}, []string{adminaccess.SecuritySignalsReview})
+	if !slices.Equal(narrow, []string{adminaccess.SecuritySignalsReview}) {
+		t.Errorf("the set is %v, want the one permission the owner holds", narrow)
+	}
+}
+
+// An mcp principal names its session row, like a native one, and resolves
+// no elevation: its kind is not a browser session.
+func TestAnMCPCredentialNeverCarriesAnElevationReference(t *testing.T) {
+	credential := auth.User{CredentialKind: auth.CredentialKindMCP, TokenID: "9", BrowserSessionRef: 4}.Credential()
+	if credential.ElevationSessionRef() != 0 {
+		t.Error("an mcp credential can hold an elevation")
+	}
+	if !credentialShapeCoherent(credential) {
+		t.Error("an mcp credential that names its session row is incoherent")
+	}
+	if credentialShapeCoherent(auth.Credential{Kind: auth.CredentialKindMCP}) {
+		t.Error("an mcp credential that names no session row is coherent")
+	}
+}
