@@ -240,6 +240,9 @@ A role that held only one of the names now holds the whole set of that name, whi
 
 A save that names either name is refused with `400` and the code `permission_deprecated`, for every caller, in the Roles matrix and in the personal and team project matrix (`/admin/user_project_permissions`). Grant the narrow permission instead.
 
+{/* Keeps the anchor that earlier release notes link to. */}
+<span id="replace-them-early-in-a-custom-role"></span>
+
 #### A role that still holds a legacy name
 
 After the migration no role holds either name. A role that does (a backup restored from before the upgrade) is listed on the **Roles** tab of Access and under the posture check `custom_role_legacy_permission`. **Replace now** removes the names and adds the narrow set as one edit of the role matrix; it is a critical action and the dangerous-action dialog asks for the role name and a reason.
