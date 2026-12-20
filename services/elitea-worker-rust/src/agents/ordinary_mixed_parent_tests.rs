@@ -7,7 +7,7 @@
 //! Docs Writer that hold `planner`, and a Reviewer that holds `ask_user`.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use adk_rust::session::{InMemorySessionService, SessionService};
@@ -315,10 +315,86 @@ impl Tool for GithubTool {
     }
 }
 
+/// The session store, with one test switch: while `hold_review_result` is set,
+/// the Lead's own (root) result of the Reviewer call is not written, as when
+/// the worker stops before that append lands. `review_result_stored` tells
+/// when it was written.
+struct GatedSessions {
+    inner: Arc<dyn SessionService>,
+    hold_review_result: AtomicBool,
+    review_result_stored: AtomicBool,
+}
+
+impl GatedSessions {
+    /// Whether `event` is the Lead's root result of the Reviewer call; `true`
+    /// when it must not be written now.
+    fn holds(&self, event: &adk_rust::Event) -> bool {
+        let review_result = event.branch == super::super::events::APPLICATION_BRANCH_ROOT
+            && event
+                .tool_results()
+                .iter()
+                .any(|result| result.call_id == Some("call_review"));
+        if !review_result {
+            return false;
+        }
+        if self.hold_review_result.load(Ordering::Acquire) {
+            return true;
+        }
+        self.review_result_stored.store(true, Ordering::Release);
+        false
+    }
+}
+
+#[async_trait]
+impl SessionService for GatedSessions {
+    async fn create(
+        &self,
+        req: adk_rust::session::CreateRequest,
+    ) -> adk_rust::Result<Box<dyn adk_rust::session::Session>> {
+        self.inner.create(req).await
+    }
+
+    async fn get(
+        &self,
+        req: adk_rust::session::GetRequest,
+    ) -> adk_rust::Result<Box<dyn adk_rust::session::Session>> {
+        self.inner.get(req).await
+    }
+
+    async fn list(
+        &self,
+        req: adk_rust::session::ListRequest,
+    ) -> adk_rust::Result<Vec<Box<dyn adk_rust::session::Session>>> {
+        self.inner.list(req).await
+    }
+
+    async fn delete(&self, req: adk_rust::session::DeleteRequest) -> adk_rust::Result<()> {
+        self.inner.delete(req).await
+    }
+
+    async fn append_event(&self, session_id: &str, event: adk_rust::Event) -> adk_rust::Result<()> {
+        if self.holds(&event) {
+            // The stop lands before this append: it never completes.
+            return std::future::pending().await;
+        }
+        self.inner.append_event(session_id, event).await
+    }
+
+    async fn append_event_for_identity(
+        &self,
+        req: adk_rust::session::AppendEventRequest,
+    ) -> adk_rust::Result<()> {
+        if self.holds(&req.event) {
+            return std::future::pending().await;
+        }
+        self.inner.append_event_for_identity(req).await
+    }
+}
+
 struct Harness {
     platform: Arc<crate::transport::platform_client::PlatformClient>,
     facade: Arc<ModelFacade>,
-    sessions: Arc<dyn SessionService>,
+    sessions: Arc<GatedSessions>,
     reads: Arc<AtomicUsize>,
     writes: Arc<AtomicUsize>,
     write_started: Arc<tokio::sync::Notify>,
@@ -332,7 +408,11 @@ impl Harness {
         Self {
             platform: platform_client(factory_runtime_context()),
             facade: Arc::new(ModelFacade::from_gateway(gateway)),
-            sessions: Arc::new(InMemorySessionService::new()),
+            sessions: Arc::new(GatedSessions {
+                inner: Arc::new(InMemorySessionService::new()),
+                hold_review_result: AtomicBool::new(false),
+                review_result_stored: AtomicBool::new(false),
+            }),
             reads: Arc::new(AtomicUsize::new(0)),
             writes: Arc::new(AtomicUsize::new(0)),
             write_started: Arc::new(tokio::sync::Notify::new()),
@@ -353,7 +433,7 @@ impl Harness {
             write,
             write_started: Arc::clone(&self.write_started),
         }))
-        .with_sessions(Arc::clone(&self.sessions))
+        .with_sessions(Arc::clone(&self.sessions) as Arc<dyn SessionService>)
     }
 
     fn reads(&self) -> usize {
@@ -536,22 +616,38 @@ async fn a_nested_question_under_the_mixed_lead_parks_resumes_and_runs_each_call
     );
 }
 
-/// The worker stops inside the held write after its `dispatched` record; the
-/// replacement continues the same answer: the write is answered "may have
-/// started" and never called a second time.
-#[tokio::test(flavor = "current_thread")]
-async fn a_held_write_that_may_have_started_is_never_repeated() {
+/// When the Reviewer's result reaches the session in the stopped attempt.
+#[derive(Clone, Copy)]
+enum ReviewResult {
+    /// The stop lands before the Lead's result of the Reviewer call is written.
+    NotStored,
+    /// It is written before the stop.
+    Stored,
+}
+
+/// The worker stops inside the held write, after its `dispatched` record. The
+/// replacement continues the same answer: the Reviewer is not run again (its
+/// result is served from the journal, or read from the session when it got
+/// there), the write is answered "may have started" and never called a second
+/// time, and the Lead finishes its turn.
+async fn a_held_write_that_may_have_started_is_never_repeated(review: ReviewResult) {
     let harness = Harness::new(vec![
         model_response_for("fixture-model", lead_turn()),
         model_response_for("reviewer-model", ask_user_tool_call_response()),
-        model_response_for("reviewer-model", text_response("approved")),
-        model_response_for("reviewer-model", text_response("approved")),
+        model_response_for(
+            "reviewer-model",
+            text_response("approved for Olivia Lovelace"),
+        ),
         model_response_for("fixture-model", text_response("lead after recovery")),
     ]);
     let cards = drain_nested_pause(&harness.assembler(Write::Stalls), lead_request(1)).await;
     assert_eq!(harness.writes(), 0);
 
     // The first continuation stops inside the held write.
+    harness
+        .sessions
+        .hold_review_result
+        .store(matches!(review, ReviewResult::NotStored), Ordering::Release);
     {
         let request = answer_request(&cards[0], 2);
         let assembler = harness.assembler(Write::Stalls);
@@ -565,57 +661,74 @@ async fn a_held_write_that_may_have_started_is_never_repeated() {
             .expect("the first continuation assembles");
         invocation.project_start(chrono::Utc::now()).expect("start");
         let (mut native, _projector, _completion) = invocation.start().expect("native start");
-        tokio::select! {
-            () = harness.write_started.notified() => {}
-            () = async {
-                while native.next_event().await.expect("event").is_some() {}
-            } => panic!("the held write never started"),
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        // Drive the run until the write started and, for `Stored`, the
+        // Reviewer's result is in the session; then the worker stops.
+        while harness.writes() == 0
+            || (matches!(review, ReviewResult::Stored)
+                && !harness
+                    .sessions
+                    .review_result_stored
+                    .load(Ordering::Acquire))
+        {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the held write never started"
+            );
+            match tokio::time::timeout(std::time::Duration::from_millis(20), native.next_event())
+                .await
+            {
+                Ok(Ok(Some(_)) | Err(_)) | Err(_) => {}
+                Ok(Ok(None)) => panic!("the first continuation ended before its write"),
+            }
         }
     }
+    harness
+        .sessions
+        .hold_review_result
+        .store(false, Ordering::Release);
     assert_eq!(harness.writes(), 1, "the held write was dispatched once");
 
-    // The replacement continues the same answer. When the stopped attempt's
-    // Reviewer result had not reached the session yet, the replacement serves
-    // it from the journal and answers the write "may have started". When it
-    // had, the stopped attempt advanced the turn and the answer is stale: the
-    // run ends without running anything. Either way the write never runs twice.
-    let request = answer_request(&cards[0], 3);
-    let assembler = harness.assembler(Write::Completes);
-    match assembler
-        .assemble(AuthorizedNativeAssembly::new(
-            &request,
-            test_runtime_context_authority(),
-            AuthorizedNativeCommandBinding::fixture(),
-        ))
-        .await
-    {
-        Ok(invocation) => {
-            let output = drive_to_end(invocation).await;
-            assert_eq!(output, "lead after recovery");
-            let lead = harness.last_lead_request();
-            let write = tool_results(&lead, "call_write");
-            assert_eq!(write.len(), 1, "{lead}");
-            assert!(
-                write[0]["content"]
-                    .as_str()
-                    .is_some_and(|text| text.contains("may have started")),
-                "the Lead reads that the write may have started: {lead}"
-            );
-        }
-        Err(error) => assert_eq!(
-            error
-                .cause()
-                .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code),
-            Some("direct_hitl.stale_decision"),
-            "{error}"
-        ),
-    }
+    // The replacement continues the same answer, and the run goes on.
+    let output = run_to_end(
+        &harness.assembler(Write::Completes),
+        &answer_request(&cards[0], 3),
+    )
+    .await;
+    assert_eq!(output, "lead after recovery");
     assert_eq!(
         harness.writes(),
         1,
         "a write that may have started is never repeated"
     );
-    assert_eq!(harness.reads(), 1);
+    assert_eq!(harness.reads(), 1, "the read is never repeated");
+    let lead = harness.last_lead_request();
+    let review_results = tool_results(&lead, "call_review");
+    assert_eq!(review_results.len(), 1, "{lead}");
+    assert!(
+        review_results[0]["content"]
+            .as_str()
+            .is_some_and(|text| text.contains("approved for Olivia Lovelace")),
+        "the Lead reads the Reviewer's answer once: {lead}"
+    );
+    let write = tool_results(&lead, "call_write");
+    assert_eq!(write.len(), 1, "{lead}");
+    assert!(
+        write[0]["content"]
+            .as_str()
+            .is_some_and(|text| text.contains("may have started")),
+        "the Lead reads that the write may have started: {lead}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_stop_inside_a_held_write_before_the_child_result_is_stored_continues() {
+    a_held_write_that_may_have_started_is_never_repeated(ReviewResult::NotStored).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_stop_inside_a_held_write_after_the_child_result_is_stored_continues() {
+    a_held_write_that_may_have_started_is_never_repeated(ReviewResult::Stored).await;
 }
 
 /// A delegation past the depth limit is still refused (the same rule refuses

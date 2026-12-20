@@ -287,23 +287,30 @@ pub(crate) fn recorded_dispatches_answering(
     Ok(recorded)
 }
 
-/// The calls `completed` records in `events` answer for one of the cards
-/// `answers` accepts (C0 #4112): a nested agent a mixed parent's continuation
-/// finished before it stopped, whose result is served, not run again.
-pub(crate) fn completed_record_call_ids(
+/// The calls records in `events` journal for one of the cards `answers`
+/// accepts (C0 #4112), as `(completed, journaled)`: `completed` holds the calls
+/// whose outcome is recorded (a nested agent a mixed parent's continuation
+/// finished is served, not run again); `journaled` adds those recorded only as
+/// dispatched.
+pub(crate) fn journaled_call_ids(
     events: &[Event],
     answers: impl Fn(&str) -> bool,
-) -> Result<BTreeSet<String>, InvalidDispatchRecord> {
+) -> Result<(BTreeSet<String>, BTreeSet<String>), InvalidDispatchRecord> {
     let mut completed = BTreeSet::new();
+    let mut journaled = BTreeSet::new();
     for event in events {
         let Some(record) = dispatch_record(event)? else {
             continue;
         };
-        if record.phase == Phase::Completed && answers(&record.interrupt_id) {
-            completed.insert(record.call_id);
+        if record.phase == Phase::Continuing || !answers(&record.interrupt_id) {
+            continue;
         }
+        if record.phase == Phase::Completed {
+            completed.insert(record.call_id.clone());
+        }
+        journaled.insert(record.call_id);
     }
-    Ok(completed)
+    Ok((completed, journaled))
 }
 
 /// The pause a pipeline continuation answers.

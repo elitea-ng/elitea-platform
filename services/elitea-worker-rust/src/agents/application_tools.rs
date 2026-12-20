@@ -915,12 +915,12 @@ pub(crate) async fn prepare_nested_application_resume(
         // parent or child call, not as a tool error the parent model could read past.
         return Err(super::direct_hitl::recovery_refused_error());
     }
-    let (child_resumes, submitted_interrupt_ids) =
+    let (mut child_resumes, submitted_interrupt_ids) =
         build_nested_application_resume(events, journal_events, decisions, applications)?;
     let batch = application_replay_batch(&child_resumes, &submitted_interrupt_ids)?;
     // C0 (#4112): the root's own calls its paused turn held run once, after
     // the child, in the model's order.
-    let held = held_parent_calls(
+    let mut held = held_parent_calls(
         events,
         journal_events,
         &batch.event_id,
@@ -928,35 +928,57 @@ pub(crate) async fn prepare_nested_application_resume(
         applications,
         &submitted_interrupt_ids,
     )?;
-    let calls = merged_replay_calls(&child_resumes, &held)?;
-    let batch = batch.with_held(&held);
-    let parallel = held.is_empty() && !coordinator.turn_hold().is_mixed_root();
-    let mut child_resumes = child_resumes;
+    let mut served = HashMap::new();
+    let mut record_scope = None;
     if !held.is_empty() {
-        // A child an earlier attempt of this answer finished is served from
-        // its record; the others record their result before the held calls.
         let original = events
             .iter()
             .find(|event| event.id == batch.event_id)
             .ok_or_else(invalid_configuration)?;
+        // An earlier attempt of this answer that stopped: a call whose result
+        // already reached the session (in its set-aside suffix) is answered
+        // there and is not re-emitted; a child it finished whose result did not
+        // reach the session is served from its record.
+        let persisted = dead_attempt_results(&journal_events[events.len()..]);
+        child_resumes.retain(|call_id, _| !persisted.contains(call_id));
+        held.retain(|call| !persisted.contains(&call.call_id));
         let recorded = super::dispatch_journal::recorded_dispatches_answering(
             journal_events,
             &original.invocation_id,
             |id| submitted_interrupt_ids.contains(id),
         )
         .map_err(|_| invalid_configuration())?;
-        let mut served = HashMap::new();
         for (call_id, result) in recorded.completed {
-            if child_resumes.remove(&call_id).is_some() {
+            if child_resumes.contains_key(&call_id) {
                 served.insert(call_id, result);
             }
         }
-        let interrupt_id = held[0].interrupt_id.clone();
+        record_scope = Some(original.invocation_id.clone());
+    }
+    let batch = ApplicationReplayBatch {
+        call_ordinals: child_resumes
+            .iter()
+            .map(|(id, resume)| (id.clone(), resume.ordinal))
+            .collect(),
+        ..batch
+    }
+    .with_held(&held);
+    let calls = merged_replay_calls(&child_resumes, &held)?;
+    let parallel = held.is_empty() && !coordinator.turn_hold().is_mixed_root();
+    if let Some(decision_invocation_id) = record_scope {
+        // The children this continuation runs record their result before the
+        // held calls, so a stop inside a held call never runs them again.
+        child_resumes.retain(|call_id, _| !served.contains_key(call_id));
+        let interrupt_id = submitted_interrupt_ids
+            .iter()
+            .min()
+            .cloned()
+            .ok_or_else(invalid_configuration)?;
         coordinator.turn_hold().install_children(
             served,
             Some((
                 journal,
-                original.invocation_id.as_str(),
+                decision_invocation_id.as_str(),
                 interrupt_id.as_str(),
                 child_resumes.keys().cloned().collect(),
             )),
@@ -970,10 +992,17 @@ pub(crate) async fn prepare_nested_application_resume(
         coordinator.install_root(child_resumes).await?;
     }
     let user_content = nested_resume_user_content(&submitted_interrupt_ids);
+    // Every call of the turn already answered in the session: nothing is
+    // re-emitted, and the parent's model continues at once.
+    let state = if calls.is_empty() {
+        REPLAY_APPLICATIONS_DELEGATING
+    } else {
+        REPLAY_APPLICATIONS_PENDING
+    };
     Ok(PreparedNestedApplicationResume {
         model: Arc::new(ApplicationReplayModel {
             delegate,
-            state: AtomicU8::new(REPLAY_APPLICATIONS_PENDING),
+            state: AtomicU8::new(state),
             calls,
             batch,
             previous_markers: nested_resume_markers(events)?,
@@ -984,6 +1013,17 @@ pub(crate) async fn prepare_nested_application_resume(
         run_config: application_run_config(),
         parallel,
     })
+}
+
+/// C0 (#4112): the root calls whose result a stopped attempt already wrote to
+/// the session (`suffix` is its set-aside suffix, `live_nested_events`).
+fn dead_attempt_results(suffix: &[Event]) -> HashSet<String> {
+    suffix
+        .iter()
+        .filter(|event| event.branch == super::events::APPLICATION_BRANCH_ROOT)
+        .flat_map(Event::tool_results)
+        .filter_map(|result| result.call_id.map(str::to_owned))
+        .collect()
 }
 
 /// C0 (#4112): the calls a parent's paused model turn did not make.
@@ -1166,10 +1206,10 @@ fn live_nested_events<'a>(
     // C0 (#4112): a child this attempt finished and recorded before a mixed
     // parent's held call is served on the next attempt; its events are part
     // of the dead suffix.
-    let finished =
-        super::dispatch_journal::completed_record_call_ids(tail, |id| submitted.contains(id))
+    let (finished, journaled) =
+        super::dispatch_journal::journaled_call_ids(tail, |id| submitted.contains(id))
             .map_err(|_| stale())?;
-    let mut suffix = ContinuationSuffix::with_finished_calls(finished);
+    let mut suffix = ContinuationSuffix::with_finished_calls(finished, journaled);
     for event in tail {
         let set_aside = super::dispatch_journal::is_dispatch_record(event)
             || (replay_batch(event)?.is_some() && event.branch == branch)
@@ -2203,7 +2243,7 @@ fn replay_batch(event: &Event) -> Result<Option<ApplicationReplayBatch>, NativeA
     {
         return Err(invalid_configuration());
     }
-    if batch.call_ordinals.is_empty()
+    if (batch.call_ordinals.is_empty() && batch.held_ordinals.is_empty())
         || batch.call_ordinals.len() > MAX_PARALLEL_APPLICATION_CALLS
         || batch
             .call_ordinals
@@ -3035,14 +3075,22 @@ pub(crate) struct ContinuationSuffix {
     /// next attempt serves the record and never runs the child again.
     finished_calls: BTreeSet<String>,
     finished_invocations: HashSet<String>,
+    /// Parent calls the stopped attempt journaled (finished children and held
+    /// calls): a root result of only these is that attempt's own; the next
+    /// attempt reads it from the session and does not re-emit the call.
+    journaled_calls: BTreeSet<String>,
 }
 
 impl ContinuationSuffix {
     /// A suffix in which the children of `finished_calls` finished with a
     /// recorded result.
-    pub(crate) fn with_finished_calls(finished_calls: BTreeSet<String>) -> Self {
+    pub(crate) fn with_finished_calls(
+        finished_calls: BTreeSet<String>,
+        journaled_calls: BTreeSet<String>,
+    ) -> Self {
         Self {
             finished_calls,
+            journaled_calls,
             ..Self::default()
         }
     }
@@ -3064,6 +3112,21 @@ impl ContinuationSuffix {
         if below_finished {
             self.finished_invocations
                 .insert(event.invocation_id.clone());
+            return true;
+        }
+        if event.branch == super::events::APPLICATION_BRANCH_ROOT
+            && event.actions.state_delta.is_empty()
+            && event.llm_response.content.as_ref().is_some_and(|content| {
+                !content.parts.is_empty()
+                    && content.parts.iter().all(|part| {
+                        matches!(
+                            part,
+                            Part::FunctionResponse { id: Some(call_id), .. }
+                                if self.journaled_calls.contains(call_id)
+                        )
+                    })
+            })
+        {
             return true;
         }
         // A model-checkpoint record (`elitea-recovery`, always with its state
