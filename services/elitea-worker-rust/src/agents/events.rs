@@ -601,6 +601,9 @@ pub(crate) struct ApplicationToolGuardCatalogs {
     /// FU-291: why a fan-out member cannot run this saved pipeline tool
     /// durably, read from its definition when it was materialized.
     tool_pipeline_refusal: Option<super::graph::compiler::ToolPipelineCause>,
+    /// ADR-0045 Amendment 1: this agent's toolkits offer `wait_for_ci`, so
+    /// it can pause the run on an external condition.
+    waits_for_ci: bool,
 }
 
 impl ApplicationToolGuardCatalogs {
@@ -615,7 +618,16 @@ impl ApplicationToolGuardCatalogs {
             internal_tools,
             delegation: None,
             tool_pipeline_refusal: None,
+            waits_for_ci: false,
         }
+    }
+
+    /// The same guards, with whether the agent's toolkits offer
+    /// `wait_for_ci` (ADR-0045 Amendment 1).
+    #[must_use]
+    pub(crate) const fn with_external_wait(mut self, waits_for_ci: bool) -> Self {
+        self.waits_for_ci = waits_for_ci;
+        self
     }
 
     /// FU-291: the cause a member cannot run this pipeline tool durably.
@@ -651,6 +663,8 @@ impl ApplicationToolGuardCatalogs {
             Some(NestedPauseKind::DelegatedAuthorization)
         } else if self.internal_tools.ask_user_enabled() {
             Some(NestedPauseKind::Question)
+        } else if self.waits_for_ci {
+            Some(NestedPauseKind::ExternalCondition)
         } else {
             None
         }
@@ -661,10 +675,10 @@ impl ApplicationToolGuardCatalogs {
 ///
 /// This is the one place a pause kind is named for the nested-pause path:
 /// [`ApplicationToolGuardCatalogs::pause_kind`] reads it at assembly, and
-/// [`Self::admitted_by`] admits a resumed card against the child's tools. C1
-/// (#4120) adds `ExternalCondition` (`wait_for_ci`) here and in those two
-/// matches; the mixed-parent hold (`turn_hold.rs`) needs no change, because it
-/// stops the parent's turn on any nested pause.
+/// [`Self::admitted_by`] admits a resumed card against the child's tools.
+/// `ExternalCondition` (`wait_for_ci`, C1 #4120) parks the whole run; the
+/// mixed-parent hold (`turn_hold.rs`) stops the parent's turn on it as on
+/// any nested pause.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum NestedPauseKind {
     /// A sensitive tool that needs an approval.
@@ -673,6 +687,9 @@ pub(crate) enum NestedPauseKind {
     DelegatedAuthorization,
     /// `ask_user`: a question for the person.
     Question,
+    /// `wait_for_ci`: a wait for an external condition, decided by Main
+    /// (ADR-0045 Amendment 1).
+    ExternalCondition,
 }
 
 impl NestedPauseKind {
@@ -683,6 +700,8 @@ impl NestedPauseKind {
             Self::DelegatedAuthorization
         } else if decision.is_clarifying_question() {
             Self::Question
+        } else if decision.is_external_condition() {
+            Self::ExternalCondition
         } else {
             Self::Approval
         }
@@ -701,6 +720,9 @@ impl NestedPauseKind {
             // the authorization is replayed.
             Self::DelegatedAuthorization => true,
             Self::Question => guards.internal_tools.ask_user_enabled(),
+            Self::ExternalCondition => {
+                guards.waits_for_ci && tool_name == elitea_agent_runtime::toolkits::WAIT_FOR_CI
+            }
             Self::Approval => guards.sensitive_tools.policy_for(tool_name).is_some(),
         }
     }

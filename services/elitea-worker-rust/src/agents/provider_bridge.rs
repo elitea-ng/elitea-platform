@@ -63,21 +63,16 @@ pub(super) fn nested_artifact_authority(
     }
 }
 
-/// The wait authority a nested agent of this claim gets: none today.
+/// The wait authority a nested agent of this claim gets: the root's.
 ///
-/// A nested agent's authority is the pinned copy of `nested_artifact_authority`,
-/// which lends no wait host, so a GitHub toolkit of a nested agent does not
-/// offer `wait_for_ci`. A child's wait would have to park the ROOT run: the
-/// child's pause is forwarded through its parent, which today refuses a parent
-/// that holds tools of its own beside a guarded child.
-///
-/// NEEDS C0 (#4112, ADR-0045 Amendment 1, A1.6): once a mixed parent may have a
-/// guarded child and the nested resume rejoins through the parent's dispatch
-/// journal, this returns the root's authority (a wait of a child is the same
-/// per-run state) and the child's `external_condition` pause is forwarded like
-/// its other pauses.
+/// A wait of a nested agent is the run's one wait (A1.1: one open wait per
+/// response), so the child shares the root's per-run wait state. Since C0
+/// (#4112, ADR-0045 Amendment 1, A1.6) a mixed parent may hold a guarded
+/// child: the child's `external_condition` pause is forwarded through its
+/// parent like its other pauses, parks the whole run, and the nested resume
+/// rejoins through the parent's dispatch journal.
 pub(super) fn nested_external_wait_authority(
-    _root: Option<&elitea_agent_runtime::toolkits::ExternalWaitAuthority>,
+    root: Option<&elitea_agent_runtime::toolkits::ExternalWaitAuthority>,
 ) -> Option<elitea_agent_runtime::toolkits::ExternalWaitAuthority> {
-    None
+    root.cloned()
 }

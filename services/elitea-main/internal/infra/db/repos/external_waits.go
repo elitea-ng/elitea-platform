@@ -365,6 +365,44 @@ type externalConditionPause struct {
 	ToolkitName string `json:"toolkit_name"`
 	ToolkitID   int64  `json:"toolkit_id"`
 	Guardrail   string `json:"guardrail_type"`
+	// The hierarchy of a nested agent's wait (C0 #4112): the agent that
+	// called the waiting child, its call and the path from the root. A root
+	// wait has none.
+	ParentAgentName   *string           `json:"parent_agent_name"`
+	ParentAgentCallID *string           `json:"parent_agent_call_id"`
+	ParentAgentPath   []json.RawMessage `json:"parent_agent_path"`
+}
+
+// hierarchy is the card's parent_agent_* members: null/null/[] for a root
+// wait, the nested agent's path otherwise (at most six tiers of name and
+// call_id).
+func (p externalConditionPause) hierarchy() (any, any, []map[string]any, bool) {
+	if len(p.ParentAgentPath) == 0 {
+		return nil, nil, []map[string]any{}, p.ParentAgentName == nil && p.ParentAgentCallID == nil
+	}
+	if p.ParentAgentName == nil || p.ParentAgentCallID == nil || len(p.ParentAgentPath) > 6 {
+		return nil, nil, nil, false
+	}
+	path := make([]map[string]any, 0, len(p.ParentAgentPath))
+	for _, raw := range p.ParentAgentPath {
+		var tier struct {
+			Name           string `json:"name"`
+			CallID         string `json:"call_id"`
+			SiblingOrdinal *int64 `json:"sibling_ordinal"`
+		}
+		if json.Unmarshal(raw, &tier) != nil || tier.Name == "" || tier.CallID == "" {
+			return nil, nil, nil, false
+		}
+		entry := map[string]any{"name": tier.Name, "call_id": tier.CallID}
+		if tier.SiblingOrdinal != nil {
+			entry["sibling_ordinal"] = *tier.SiblingOrdinal
+		}
+		path = append(path, entry)
+	}
+	if path[len(path)-1]["call_id"] != *p.ParentAgentCallID {
+		return nil, nil, nil, false
+	}
+	return *p.ParentAgentName, *p.ParentAgentCallID, path, true
 }
 
 // decodeExternalConditionPause reports whether the pause's interrupts are
@@ -375,6 +413,9 @@ func decodeExternalConditionPause(interrupts json.RawMessage) (externalCondition
 		return externalConditionPause{}, false
 	}
 	pause := list[0]
+	if _, _, _, ok := pause.hierarchy(); !ok {
+		return externalConditionPause{}, false
+	}
 	if !canonicalUUIDText(pause.WaitID) || pause.InterruptID == "" || len(pause.InterruptID) > 512 || pause.ToolCallID == "" ||
 		len(pause.ToolCallID) > 512 {
 		return externalConditionPause{}, false
@@ -497,11 +538,17 @@ func externalConditionCard(pause externalConditionPause, toolkitID int64) ([]byt
 		return nil, "", err
 	}
 	payloadSum := sha256.Sum256(payload)
+	// A nested agent's wait (C0 #4112) parks the whole run; its card names
+	// the agent hierarchy, as the transcript shows it inside the child.
+	parentName, parentCall, path, ok := pause.hierarchy()
+	if !ok {
+		return nil, "", domain.ErrInvalidCard
+	}
 	card, err := json.Marshal(map[string]any{
 		"schema": "elitea.pipeline.fanout-interrupt-card.v1", "interrupt_key": key, "interrupt_id": pause.InterruptID,
 		"kind": string(domain.KindExternalCondition), "available_actions": []string{string(domain.ActionContinue)},
 		"payload_sha256": hex.EncodeToString(payloadSum[:]), "display": display,
-		"parent_agent_name": nil, "parent_agent_call_id": nil, "parent_agent_path": []any{}, "fanout_v1": nil,
+		"parent_agent_name": parentName, "parent_agent_call_id": parentCall, "parent_agent_path": path, "fanout_v1": nil,
 	})
 	if err != nil {
 		return nil, "", err

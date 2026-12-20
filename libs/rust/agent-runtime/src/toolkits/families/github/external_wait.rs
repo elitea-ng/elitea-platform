@@ -191,7 +191,7 @@ pub(super) fn schema() -> Value {
             },
             "required_only": {
                 "type": ["boolean", "null"],
-                "description": "Await only the checks the branch protection requires."
+                "description": "Await only the checks the repository rulesets of the base branch require; classic branch protection is not read."
             },
             "timeout_minutes": {
                 "type": ["integer", "null"],

@@ -4968,18 +4968,21 @@ async fn resume_wait(
     );
 }
 
-/// A wait of a nested agent parks the ROOT run once C0 (#4112) lets a mixed
-/// parent hold a guarded child. Today a nested agent's authority lends no wait
-/// host, so the tool is not offered there and this cannot pass.
+/// A wait of a nested agent parks the ROOT run (C0 #4112, ADR-0045 Amendment
+/// 1, A1.6): the child is lent the root's wait authority, so its admitted wait
+/// is the run's one wait, which the root's and the child's pause agents both
+/// read.
 #[test]
-#[ignore = "needs C0 #4112"]
 fn a_nested_childs_wait_parks_the_root_and_resumes_through_the_parent() {
     let root =
         elitea_agent_runtime::toolkits::ExternalWaitAuthority::new(Arc::new(AdmittingWaitHost {
             asked: Mutex::default(),
         }));
+    let child = super::provider_bridge::nested_external_wait_authority(Some(&root))
+        .expect("a nested agent must be lent the root's wait authority");
     assert!(
-        super::provider_bridge::nested_external_wait_authority(Some(&root)).is_some(),
-        "a nested agent must be lent the root's wait authority"
+        Arc::ptr_eq(&child.state(), &root.state()),
+        "the child's wait is the run's one wait"
     );
+    assert!(super::provider_bridge::nested_external_wait_authority(None).is_none());
 }

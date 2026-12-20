@@ -871,14 +871,6 @@ impl DirectHitlDecision {
         }
         let (decision, delegated_authorization, clarifying_question, external_condition) =
             resolved_guardrail_decision(confirmation_event, self.guardrail_type, self.action)?;
-        // A nested agent's wait parks the root only once C0 (#4112) lands: a
-        // child's pause is forwarded through its parent's dispatch journal,
-        // which the wait's resume does not rejoin yet.
-        if nested && external_condition.is_some() {
-            return Err(DirectHitlError::new(
-                DirectHitlErrorCode::UnsupportedCapability,
-            ));
-        }
         let is_delegated_authorization = delegated_authorization.is_some();
         let denial_comment = (decision == ToolConfirmationDecision::Deny)
             .then_some(self.value.as_deref())
