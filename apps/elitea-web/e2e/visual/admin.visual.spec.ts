@@ -1311,7 +1311,7 @@ const PERSONA_HOMES = [
   { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
   { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App Requests' },
-  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit Trail' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit' },
 ] as const;
 
 for (const persona of PERSONA_HOMES) {

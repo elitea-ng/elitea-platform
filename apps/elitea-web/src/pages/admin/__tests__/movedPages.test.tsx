@@ -199,6 +199,31 @@ describe('the Configuration sections whose editors moved', () => {
     }, testTimeout(30_000));
   }
 
+  // Issue 4200: the break-glass policy has one editor, on Security > Break-glass.
+  it('keeps the break-glass row, as a card and a link to the Break-glass page, and mounts no form', async () => {
+    server.use(
+      http.get('*/admin/plugin_config_schemas/administration', () =>
+        HttpResponse.json({
+          sections: [
+            {
+              id: 'break_glass',
+              title: 'Break-glass',
+              fields: [{ key: 'break_glass_approval_required', type: 'boolean', title: 'Approval Required', section: 'break_glass' }],
+            },
+          ],
+        }),
+      ),
+    );
+    await mountAdmin('/configuration');
+
+    expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent('Break-glass');
+    expect(screen.queryByRole('switch', { name: /Approval Required/ })).toBeNull();
+    const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
+    await vi.waitFor(() =>
+      expect(within(sections).getByRole('link', { name: /Break-glass/ })).toHaveAttribute('href', '/admin/app/security/break-glass'),
+    );
+  }, testTimeout(30_000));
+
   // A caller whose document opens Configuration but not Identity providers:
   // the row stays a plain row, and the card says why.
   it('does not link a caller to a page its roles do not open', async () => {

@@ -11,7 +11,8 @@
  *
  * The LLM gateway editor (`llm_proxy`) moved the same way (R3.5a, issue
  * 2535): its tabs are the pages of Models and spend, and its row opens the
- * first of them.
+ * first of them. The `break_glass` section moved the same way (issue 4200): its
+ * form is on Security > Break-glass, and its row opens that page.
  */
 import { Link } from '@tanstack/react-router';
 
@@ -27,8 +28,9 @@ import { MICROSOFT_APPS_MANAGED_SURFACE } from './api/adminMicrosoftAppsApi';
 import { NATIVE_CLIENTS_MANAGED_SURFACE } from './api/adminNativeClientsApi';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminItemAccess } from './adminWriteAccess';
+import { BREAK_GLASS_SECTION } from './useAdminConfigurationPage';
 
-type MovedPath = '/identity-providers' | '/client-applications' | '/models/providers';
+type MovedPath = '/identity-providers' | '/client-applications' | '/models/providers' | '/security/break-glass';
 
 const MOVED_SURFACES: Readonly<Record<string, MovedPath>> = {
   [LLM_PROXY_MANAGED_SURFACE]: '/models/providers',
@@ -37,10 +39,21 @@ const MOVED_SURFACES: Readonly<Record<string, MovedPath>> = {
   [MICROSOFT_APPS_MANAGED_SURFACE]: '/client-applications',
 };
 
-type Section = { readonly managed_surface?: string } | undefined;
+type Section = { readonly id?: string; readonly managed_surface?: string } | undefined;
+
+/**
+ * The sections that moved by id: the break-glass policy declares no managed
+ * surface, its rows are the generic form's, and the form now lives on the
+ * Break-glass page (issue 4200), the one home of break-glass.
+ */
+const MOVED_SECTION_IDS: Readonly<Record<string, MovedPath>> = {
+  [BREAK_GLASS_SECTION]: '/security/break-glass',
+};
 
 /** The page a section moved to, when it moved. */
 export function movedSectionPath(section: Section): MovedPath | undefined {
+  const byId = section?.id === undefined ? undefined : MOVED_SECTION_IDS[section.id];
+  if (byId !== undefined) return byId;
   const surface = section?.managed_surface;
   return surface === undefined ? undefined : MOVED_SURFACES[surface];
 }
@@ -49,6 +62,7 @@ const MOVED_ITEMS: Readonly<Record<MovedPath, string>> = {
   '/identity-providers': ADMIN_ITEM.identityProviders,
   '/client-applications': ADMIN_ITEM.clientApplications,
   '/models/providers': ADMIN_ITEM.providersModels,
+  '/security/break-glass': ADMIN_ITEM.breakGlass,
 };
 
 /**
@@ -60,7 +74,9 @@ export function useMovedSectionReach(): (path: MovedPath | undefined) => boolean
   const identity = useAdminItemAccess(MOVED_ITEMS['/identity-providers']);
   const clients = useAdminItemAccess(MOVED_ITEMS['/client-applications']);
   const providers = useAdminItemAccess(MOVED_ITEMS['/models/providers']);
+  const breakGlass = useAdminItemAccess(MOVED_ITEMS['/security/break-glass']);
   return (path) => {
+    if (path === '/security/break-glass') return breakGlass !== 'none';
     if (path === '/identity-providers') return identity !== 'none';
     if (path === '/models/providers') return providers !== 'none';
     return clients !== 'none';
@@ -70,6 +86,7 @@ export function useMovedSectionReach(): (path: MovedPath | undefined) => boolean
 function pageName(path: MovedPath): string {
   if (path === '/identity-providers') return t('pages.admin.nav.identityProviders', 'Identity providers');
   if (path === '/models/providers') return t('pages.admin.console.item.providers-models', 'Providers and models');
+  if (path === '/security/break-glass') return t('pages.admin.console.item.break-glass', 'Break-glass');
   return t('pages.admin.nav.clientApplications', 'Client applications');
 }
 

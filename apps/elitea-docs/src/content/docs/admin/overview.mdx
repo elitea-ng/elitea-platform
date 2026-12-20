@@ -20,13 +20,13 @@ The sidebar lists the console's pages in six labelled areas, in this order. Each
 | **People and access** | Users, Access, Identity providers, SCIM |
 | **Projects** | Projects, App Requests |
 | **Models and spend** | Providers and models, Models and pricing, Tool prices, Usage, Logs, LLM Governance, Budgets and alerts |
-| **Agents and governance** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Credential inventory, Permission trimming, Kill switch |
-| **Security** | Audit Trail, Access history, Break-glass, Data retention |
+| **Agents and governance** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Credentials, Kill switch |
+| **Security** | Security signals, Audit, Break-glass, Data retention |
 | **Platform** | Configuration, Features, Branding, E-mail, Schedules and tasks, Service Descriptors, Secrets, Client applications |
 
 **Schedules and tasks** is one item for two pages: the recurring schedules and the background tasks. A strip of two tabs at the top of either page links the other, and the item is marked on both. The old addresses `/admin/app/schedules` and `/admin/app/tasks` keep working.
 
-**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access, the break-glass account and the permission matrix, each as a tab (see [Users and roles](/admin/users-and-roles#the-access-page)). The old matrix address, `/admin/app/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; their Configuration sections now link to these pages. The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/admin/llm-proxy#where-the-pages-were)).
+**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access and the permission matrix, each as a tab; a holder of `access.breakglass.manage` also sees a card that links to **Security › Break-glass**, the one home of break-glass (see [Users and roles](/admin/users-and-roles#the-access-page)). The old matrix address, `/admin/app/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; their Configuration sections now link to these pages. The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/admin/llm-proxy#where-the-pages-were)).
 
 ## What a narrow role sees
 
@@ -37,22 +37,21 @@ The areas and items in the sidebar come from the [capability document](#what-the
 | [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All six areas and all their items |
 | [LLM manager](/admin/roles/llm-manager) | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
 | [Project administrator (all projects)](/admin/roles/project-administrator) | People and access (SCIM, view only), Projects (Projects, App Requests), Models and spend (Budgets and alerts, view only) |
-| [Security auditor](/admin/roles/security-auditor) | People and access (Access, view only), Security (Security signals, Audit Trail and Access history, all view only; Break-glass, to review elevations) |
+| [Security auditor](/admin/roles/security-auditor) | People and access (Access, view only), Security (Security signals and Audit, both tabs of Audit view only; Break-glass, to review elevations) |
 | [Emergency access](/admin/roles/emergency-access) | Security (Break-glass, to request an elevation) |
 
 ## The Security area
 
-**Security** is the home of the Security auditor. It holds up to five items:
+**Security** is the home of the Security auditor. It holds up to four items:
 
 | Item | What it is | Who sees it |
 | --- | --- | --- |
 | **Security signals** | [One item whose pages are tabs](/admin/enterprise-controls/security-signals#in-the-admin-console), at `/admin/app/security/signals`: the Overview and the Signals list with its detail drawer today; the detection rules and the export in later releases. | A holder of `security.signals.view`. |
-| **Audit Trail** | The [record of what happened](/admin/audit-trail), at `/admin/app/audit`. | A role that reads the audit trail. |
-| **Access history** | [Role changes, elevations, central overrides and access review exports](/admin/audit-trail#access-history), at `/admin/app/security/access-history`. | A role that reads administration roles. |
-| **Break-glass** | The [elevation requests, approvals and reviews](/admin/break-glass), at `/admin/app/security/break-glass`. | A holder of any `access.breakglass.*` permission. |
+| **Audit** | One item with two tabs. **Audit Trail** is the [record of what happened](/admin/audit-trail), at `/admin/app/audit`. **Access history** lists [role changes, elevations, central overrides and access review exports](/admin/audit-trail#access-history), at `/admin/app/security/access-history`. Each tab keeps its own permission: you see a tab only when your roles open it, and the item opens at the first one you can read. | A role that reads the audit trail, or one that reads administration roles. |
+| **Break-glass** | The one home of break-glass: the [elevation requests, approvals and reviews](/admin/break-glass), the reserved account with its sealed credentials, and the policy, at `/admin/app/security/break-glass`. Access and Configuration link here. | A holder of any `access.breakglass.*` permission. The account, the credentials and the policy need `access.breakglass.manage`. |
 | **Data retention** | Retention policies and legal holds, at `/admin/app/retention`. It has no view-only form. | A holder of `retention.manage` or `legal_hold.manage`. |
 
-The Security auditor does not see **Data retention**. **Credential inventory** is not in this area. It is in **Agents and governance**.
+The Security auditor does not see **Data retention**. **Credentials** is not in this area. It is in **Agents and governance**, one item with two tabs: **Credential inventory** and **Permission trimming**. Each tab keeps its own permission. The old addresses, `/admin/app/credential-inventory` and `/admin/app/permission-trimming`, open the tabs.
 
 A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two areas.
 
@@ -140,8 +139,7 @@ The console has no theme switch of its own. It uses the theme that you choose in
   <Card title="LLM Governance" icon="scale">Budgets, rate limits, allowlists, credential policy, and routing rules the LLM gateway enforces.</Card>
   <Card title="Budgets" icon="wallet">Per-project and per-member spend limits.</Card>
   <Card title="Toolkits" icon="wrench">Which toolkit types this deployment offers, and to which projects.</Card>
-  <Card title="Audit Trail" icon="history">The deployment-wide record of what happened.</Card>
-  <Card title="Access history" icon="shield-check">Role changes, break-glass elevations and writes by a central permission.</Card>
+  <Card title="Audit" icon="history">The deployment-wide record of what happened, and, as a second tab, the access history: role changes, break-glass elevations and writes by a central permission.</Card>
 </CardGroup>
 
 <CardGroup cols={2}>

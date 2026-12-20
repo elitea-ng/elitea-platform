@@ -1,19 +1,20 @@
 /**
- * Access › Break-glass account (ADR-0059 decision 5, "The reserved
- * break-glass account"; R2.17 and R3.9c, issues 2610 and 2616).
+ * Security > Break-glass > the reserved account and its sealed credentials
+ * (ADR-0059 decision 5, "The reserved break-glass account"; R2.17 and R3.9c,
+ * issues 2610 and 2616; moved here from a tab of Access by issue 4200).
  *
  * The one place the console shows the reserved account
  * `break-glass@centry.user`, which the Users page hides. Its only source is
  * the sealed credential list, `GET /admin/access/sealed_credentials`: the
  * account is the bound user of an unbound credential, and the first unbound
  * credential creates it. That route is for a holder of
- * `access.breakglass.manage`, so the page offers this tab to that holder
- * only (owner decision on issue 2616); the other tabs say who sees it.
+ * `access.breakglass.manage`, so the page mounts this section for that
+ * holder only (owner decision on issue 2616).
  *
  * Metadata only: the route carries no selector, verifier or digest, and
- * this tab shows none. Every read is recorded as a security audit event, so
- * the list is read once each time the tab opens (no refetch on focus or
- * reconnect, no cached copy on a later opening) and never polled.
+ * this section shows none. Every read is recorded as a security audit event,
+ * so the list is read once each time the section mounts (no refetch on focus
+ * or reconnect, no cached copy on a later opening) and never polled.
  */
 import type { ReactNode } from 'react';
 
@@ -148,7 +149,7 @@ function Credentials({ rows }: { readonly rows: readonly SealedCredential[] }): 
   );
 }
 
-export function AccessBreakGlass(): ReactNode {
+export function BreakGlassSealedCredentials(): ReactNode {
   const query = useListSealedCredentials({
     query: {
       // Each read is an audit event: one read per opening of the tab, never a
