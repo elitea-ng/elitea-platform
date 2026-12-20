@@ -14,6 +14,7 @@ import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
 import { readEliteaConfig } from "./extension.ts";
 import { ask, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
+import { loadWhatsNew, latestEntries, formatGreeting } from "./whatsnew.ts";
 import { join } from "node:path";
 
 interface Context {
@@ -344,7 +345,9 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         const resolver = await resolverFor(ctx as never);
         const { project, projects } = await resolver.current();
         lines.push(project ? `Project: ${project.name} (#${project.id}) of ${projects.length}` : "Project: none available");
-        ctx.ui.notify(lines.join("\n"), "info");
+        const entries = await loadWhatsNew().catch(() => []);
+        const greeting = formatGreeting(latestEntries(entries, 3));
+        ctx.ui.notify(`${lines.join("\n")}\n\n${greeting}`, "info");
       } catch (error) {
         ctx.ui.notify(errorText(error), "warning");
       }

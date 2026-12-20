@@ -1333,8 +1333,14 @@ impl OrdinaryNativeAgentAssembler {
                 left_out_toolkits.push(toolkit);
             }
         }
+        // ADR-0045 A1.6 (C0 #4112): a parent with its own toolkits or internal
+        // tools may call a nested agent that can pause. Its turn stops at the
+        // child's pause (`turn_hold.rs`), so it is no longer refused here.
+        let mut parent_hold = None;
         if let Some(materialized) = materialized {
-            validate_nested_application_hitl_scope(application_only, &materialized.presentations)?;
+            if materialized.presentations.has_pausing_descendant() {
+                parent_hold = Some(materialized.resume.turn_hold().clone());
+            }
             toolsets.push(materialized.toolset);
             application_runtime = ApplicationRuntimeProjection::streaming(
                 materialized.presentations,
@@ -1349,7 +1355,7 @@ impl OrdinaryNativeAgentAssembler {
             super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::planner::TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::lazy_tools::TOOLSET_NAME.to_owned(),
-            "elitea_nested_applications".to_owned(),
+            ROOT_APPLICATIONS_TOOLSET.to_owned(),
             elitea_agent_runtime::subagents::TOOLSET_NAME.to_owned(),
             super::hand_floor_tool::TOOLSET_NAME.to_owned(),
             super::propose_agent_tool::TOOLSET_NAME.to_owned(),
@@ -1585,6 +1591,19 @@ impl OrdinaryNativeAgentAssembler {
             ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings())
                 .with_lazy_tools(lazy_directory, attributable());
         let toolsets = binding.into_toolsets();
+        // C0 (#4112): beside a child that can pause, every other tool of this
+        // turn waits for the child's resume once the child paused.
+        let toolsets = match parent_hold {
+            Some(hold)
+                if toolsets
+                    .iter()
+                    .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
+            {
+                hold.mark_mixed_root();
+                hold.wrap_parent(toolsets, ROOT_APPLICATIONS_TOOLSET)
+            }
+            _ => toolsets,
+        };
         if !skipped_applications.is_empty() {
             tracing::warn!(
                 skipped = skipped_applications.len(),
@@ -2031,22 +2050,7 @@ fn unsupported_session_resume() -> NativeAgentAssemblyError {
     )
 }
 
-fn unsupported_mixed_nested_hitl() -> NativeAgentAssemblyError {
-    NativeAgentAssemblyError::new(
-        NativeAgentAssemblyErrorCode::UnsupportedCapability,
-        "nested HITL pauses require an application-only delegation set",
-    )
-}
-
-fn validate_nested_application_hitl_scope(
-    application_only: bool,
-    applications: &super::events::ApplicationToolPresentationCatalog,
-) -> Result<(), NativeAgentAssemblyError> {
-    if !application_only && applications.has_guarded_descendant() {
-        return Err(unsupported_mixed_nested_hitl());
-    }
-    Ok(())
-}
+use super::application_tools::ROOT_APPLICATIONS_TOOLSET;
 
 fn assembly_span(assembly: &AuthorizedNativeAssembly<'_>, session_backend: &str) -> tracing::Span {
     tracing::info_span!(

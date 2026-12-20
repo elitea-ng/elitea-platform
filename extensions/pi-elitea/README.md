@@ -1,8 +1,8 @@
 # pi-elitea-ng
 
-Elitea support for [Pi](https://pi.dev) (the agent harness): native RFC 8252 browser sign-in for development (not only a personal access token), automatic model discovery from the gateway, and the first full Elitea resource surface (toolkits, agents, pipelines, usage and budgets) — beyond local coding.
+Elitea support for [Pi](https://pi.dev) (the agent harness): native RFC 8252 browser sign-in for development (not only a personal access token), automatic model discovery from the gateway, and the full Elitea resource surface (toolkits, agents, pipelines, usage and budgets, an ask command and a session greeting) — beyond local coding.
 
-> **Status (M5).** Native sign-in, model discovery and the read tool surface are implemented and tested (PKCE, loopback, PAT fallback, gateway discovery, 8 tools, `/elitea-project`). `elitea_ask` and the session greeting land in M6–M7. Tracked in the [pi-elitea milestone](https://github.com/elitea-ng/elitea-platform/milestone/13) and the [ADR-0065](https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx). The gateway bearer and browser flow are proven live (see #4172).
+> **Status (v0.1.0).** All features marked shipped are implemented and tested (54 tests, typecheck clean, gateway bearer verified live). The one open operator step is the npm publish (tracked in the [pi-elitea milestone](https://github.com/elitea-ng/elitea-platform/milestone/13)). See [ADR-0065](https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx) for the design.
 
 ## Install
 
@@ -10,17 +10,55 @@ Elitea support for [Pi](https://pi.dev) (the agent harness): native RFC 8252 bro
 pi install npm:pi-elitea-ng
 ```
 
-Or load the extension from a local checkout (used in development):
+Or load from a local checkout (development):
 
 ```bash
 pi -e extensions/pi-elitea/index.ts
 ```
 
-## Scope
+## Sign in
 
-- **Native sign-in** — `/login elitea` runs the deployment's RFC 8252 browser flow (`authorization code + PKCE, loopback redirect, rotating refresh tokens`). PAT fallback for headless/CI (`apiKey` in `~/.pi/agent/models.json` or `ELITEA_API_KEY`).
-- **Automatic model discovery** — the gateway's `/llm/v1/models` is fetched on start, cached offline on failure.
-- **Resource tools** — toolkits, agents and pipelines, usage and budgets, and the discovery document, all from the client-tagged subset of `api/openapi/v2.yaml`.
+Run `/login elitea` and complete the browser sign-in. The extension discovers the deployment from the configured origin (`models.json` or `ELITEA_ORIGIN`), builds the authorize URL with PKCE S256 and a mandatory state, serves the loopback callback on an OS-chosen port, and exchanges the code for a native access token and rotating refresh token.
+
+PAT fallback for headless/CI — `apiKey` in `~/.pi/agent/models.json` (canonical) or `ELITEA_API_KEY`. A stored native credential always wins over the PAT; a failed refresh stops startup with an actionable error.
+
+## Configuration
+
+| Key | Where | Purpose |
+| --- | --- | --- |
+| `ELITEA_ORIGIN` | env | Deployment origin (the extension reads `models.json` for the canonical value) |
+| `ELITEA_API_KEY` | env | PAT fallback (canonical: `models.json` `apiKey`) |
+| `ELITEA_ASK_TIMEOUT_MS` | env | Ask timeout floor (default 60 s, max 10 min) |
+| `models.json` `providers.elitea.baseUrl` | file | Gateway base URL (default `${origin}/llm/v1`) |
+
+Every request carries `X-Client-Version`. The deployment registers the **`pi-extension`** native client (the extension signs in with it).
+
+## Tools
+
+- `elitea_discovery` — the deployment's discovery document (public, no credential).
+- `elitea_list_toolkits` · `elitea_list_agents` · `elitea_list_pipelines` — the project's instances.
+- `elitea_get_agent` · `elitea_get_pipeline` — one agent's or pipeline's detail.
+- `elitea_get_usage` — the current-period usage report (spend, monthly limit, models[], daily[], tokens).
+- `elitea_get_budget` — the project's monthly budget (limit source, spend, availability).
+- `elitea_ask` — send a question to an agent or pipeline, stream the answer back (partial answer + cursor resume hint on timeout).
+
+All tools are read-only, bounded (truncated past 6000 chars) and typed (401/403/426/429/400/5xx/transport) — never a raw stack.
+
+## Commands
+
+- `/elitea-project` · `/elitea-project show` — list projects with names, suspended flags and the personal default.
+- `/elitea-project switch <id>` — persist the selection (scoped by deployment and identity).
+- `/elitea-status` — origin, sign-in state, native auth block and current project, with the same greeting section as session start.
+- `/elitea-ask <agent-id> <question...>` — the shortcut over the `elitea_ask` tool.
+- `/elitea-whats-new` — the full bundled whats-new list with dates.
+
+## Project binding
+
+Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file; every tool revalidates it (re-lists, checks suspended) and tools never send a project-scoped request without one.
+
+## Execution resume
+
+`elitea_ask` returns the settled answer (or the partial answer on timeout) with `execution_id`, the events URL and the frame cursor. Resume later with `GET {events_url}` (the durable SSE stream) — a `Last-Event-ID` header or `?cursor=` resumes from that point.
 
 ## Development
 
