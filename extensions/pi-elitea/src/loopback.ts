@@ -40,6 +40,15 @@ export interface LoopbackCallback {
  * platform's own 372-unit SVG; text uses the system font stack (self-hosted
  * by the harness; no font CDN).
  */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 const SUCCESS_PAGE = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Elitea AI — signed in</title>
@@ -135,7 +144,7 @@ export async function startLoopbackCallback(options: LoopbackCallbackOptions): P
       const error = url.searchParams.get("error");
       if (error) {
         const description = url.searchParams.get("error_description") ?? error;
-        page(response, 400, `<h1>Elitea authorization failed</h1><p>${description}</p>`);
+        page(response, 400, `<h1>Elitea authorization failed</h1><p>${escapeHtml(description)}</p>`);
         finish({ error: new Error(`Elitea authorization failed: ${description}`) });
         return;
       }
@@ -151,7 +160,7 @@ export async function startLoopbackCallback(options: LoopbackCallbackOptions): P
         finish({ value });
       } catch (failure) {
         const err = failure instanceof Error ? failure : new Error(String(failure));
-        page(response, 502, `<h1>Elitea sign-in failed</h1><p>${err.message}</p>`);
+        page(response, 502, `<h1>Elitea sign-in failed</h1><p>${escapeHtml(err.message)}</p>`);
         finish({ error: err });
       }
     })();
