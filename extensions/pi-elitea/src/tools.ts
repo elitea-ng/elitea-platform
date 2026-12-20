@@ -60,8 +60,8 @@ function stateDir(getAgentDir: () => string): string {
 }
 
 export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void {
-  const state: { resolver: ProjectResolver | null } = { resolver: null };
-  const resetResolver = () => { state.resolver = null; };
+  const state: { resolver: ProjectResolver | null; mcpUrl: string | null } = { resolver: null, mcpUrl: null };
+  const resetResolver = () => { state.resolver = null; state.mcpUrl = null; };
 
   const resolverFor = async (ctx?: ExtensionContext): Promise<ProjectResolver> => {
     if (state.resolver) return state.resolver;
@@ -70,7 +70,42 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
     return state.resolver;
   };
 
-  pi.on("session_start", () => { resetResolver(); });
+  /**
+   * Register the project's Elitea MCP endpoint for the current session.
+   * The URL is project-scoped ({origin}/app/{projectId}/mcp), so the
+   * registration happens per session and is refreshed on a project switch.
+   * A mcp.json entry with the same name wins (the documented precedence);
+   * the registration is only a fallback that never duplicates a config file.
+   */
+  const registerMcp = async (ctx?: ExtensionContext): Promise<void> => {
+    try {
+      const resolver = await resolverFor(ctx);
+      const { project, projects } = await resolver.current();
+      if (!project) {
+        // No project — the endpoint name would be stale; skip the registration.
+        state.mcpUrl = null;
+        return;
+      }
+      const { origin } = await build(pi, getAgentDir, ctx);
+      const url = `${origin}/app/${project.id}/mcp`;
+      if (state.mcpUrl === url) return;
+      state.mcpUrl = url;
+      pi.registerMcpServer("elitea", {
+        url,
+        auth: { provider: "elitea" },
+        description: `Elitea MCP — the project's agents, toolkits, configurations and secrets (project ${project.id})`,
+      });
+    } catch {
+      // A broken MCP registration must never block the session — the tools
+      // keep working on REST regardless.
+      state.mcpUrl = null;
+    }
+  };
+
+  pi.on("session_start", async (_event, ctx) => {
+    resetResolver();
+    await registerMcp(ctx as never);
+  });
 
   pi.registerCommand("elitea-project", {
     description: "List or switch Elitea projects: /elitea-project [show|switch <id>]",
@@ -99,6 +134,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
             return;
           }
           ctx.ui.notify(`Switched to ${match.name} (#${match.id})`, "info");
+          void registerMcp(ctx as never);
           return;
         }
         const resolution = await resolver.current();

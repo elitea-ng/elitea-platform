@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { registerTools } from "../src/tools.ts";
+
+function makePi() {
+  const servers: Array<{ name: string; config: Record<string, unknown> }> = [];
+  const events: Array<{ event: string; handler: (...args: unknown[]) => unknown }> = [];
+  const pi = {
+    on(event: string, handler: (...args: unknown[]) => unknown) {
+      events.push({ event, handler });
+      return () => {};
+    },
+    registerCommand() {},
+    registerTool() {},
+    registerMcpServer(name: string, config: Record<string, unknown>) { servers.push({ name, config }); },
+    unregisterMcpServer() {},
+    appendEntry() {},
+    sendUserMessage() {},
+    sendMessage() {},
+    getFlag() { return undefined; },
+    getMcpServers() { return []; },
+  } as never;
+  const fire = async (event: string, ...args: unknown[]) => {
+    for (const e of events.filter((ev) => ev.event === event)) {
+      await e.handler(...args);
+    }
+  };
+  const ctx = {
+    modelRegistry: {
+      getApiKeyForProvider: async () => "tok-test",
+    },
+    ui: { notify() {} },
+    cwd: "/tmp",
+    signal: new AbortController().signal,
+    hasUI: true,
+    mode: "tui",
+    isIdle: () => true,
+    isProjectTrusted: () => true,
+    abort() {},
+    hasPendingMessages: () => false,
+    shutdown() {},
+    getContextUsage: () => undefined,
+    compact() {},
+    getSystemPrompt: () => "",
+  };
+  return { pi, servers, fire, ctx };
+}
+
+test("session_start registers the project-scoped elitea MCP server", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-mcp-test-"));
+  await writeFile(join(dir, "models.json"), JSON.stringify({
+    providers: { elitea: { baseUrl: "https://elitea.example.com/llm/v1/" } },
+  }));
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url: unknown) => {
+    const u = String(url);
+    if (u.endsWith("/social/author")) {
+      return new Response(JSON.stringify({ id: "42", personal_project_id: "7" }), { status: 200 });
+    }
+    if (u.endsWith("/projects/project/default/1")) {
+      return new Response(JSON.stringify([
+        { id: 1, name: "Home", suspended: false },
+        { id: 7, name: "Personal", suspended: false },
+      ]), { status: 200 });
+    }
+    throw new Error(`unexpected url: ${u}`);
+  };
+  try {
+    const { pi, servers, fire, ctx } = makePi();
+    registerTools(pi, () => dir);
+    await fire("session_start", {}, ctx);
+    assert.equal(servers.length, 1);
+    assert.equal(servers[0].name, "elitea");
+    assert.equal(servers[0].config.url, "https://elitea.example.com/app/7/mcp");
+    assert.deepEqual(servers[0].config.auth, { provider: "elitea" });
+  } finally {
+    globalThis.fetch = original;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("session_start keeps working when the resolver fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-mcp-test-"));
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 500 });
+  try {
+    const { pi, servers, fire, ctx } = makePi();
+    registerTools(pi, () => dir);
+    await fire("session_start", {}, ctx); // must not throw
+    assert.equal(servers.length, 0);
+  } finally {
+    globalThis.fetch = original;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -103,12 +103,12 @@ test("refreshModels: fetches the gateway list and attaches the oauth bearer", as
   };
   try {
     const extension = createExtension({ getAgentDir: () => dir });
-    const models = await extension.refreshModels({
+    const models = (await extension.refreshModels({
       allowNetwork: true,
       signal: new AbortController().signal,
       publish: async () => true,
       credential: { type: "oauth", access: "native-token-1", refresh: "r", expires: 1 },
-    } as never);
+    } as never)) as Array<{ id: string; reasoning?: boolean }>;
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, "https://gateway.example.com/llm/v1/models");
     assert.equal(models.length, 2);
