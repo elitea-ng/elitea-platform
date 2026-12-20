@@ -87,16 +87,13 @@ func sealedRepairRoute(entries []Action) bool {
 // reacts to.
 const CodeReauthenticationRequired = "reauthentication_required"
 
-// statusReauthenticationRequired is the HTTP status the refusal carries. The
-// gate writes nothing: the router's wrapper (critical_action_reauth.go) writes
-// the 401 through apimw.RecentAuthentication.Refuse, which logs the refusal
-// and raises its security signal.
-const statusReauthenticationRequired = 401
-
 // RecentSignInGate answers the refusal of a browser session on the entries a
 // request may be: nil when no entry asks for a recent sign-in, or the session
-// signed in recently (recent). The refusal is 401; the middleware adds the
-// limit and the sign-in that renews the session to its answer.
+// signed in recently (recent). The refusal carries no HTTP status: the router's
+// wrapper (critical_action_reauth.go) answers 401 through
+// RecentAuthentication.Refuse, which adds the limit and the sign-in that renews
+// the session and raises the refusal's security signal; the step runner maps
+// the refusal its own way.
 func RecentSignInGate(entries []Action, sealedSession, recent bool) *Refusal {
 	if recent || !AnyRecentAuthenticationRequired(entries, sealedSession) {
 		return nil
@@ -104,6 +101,5 @@ func RecentSignInGate(entries []Action, sealedSession, recent bool) *Refusal {
 	return &Refusal{
 		Code:    CodeReauthenticationRequired,
 		Message: "this administration action needs a recent sign-in",
-		Status:  statusReauthenticationRequired,
 	}
 }

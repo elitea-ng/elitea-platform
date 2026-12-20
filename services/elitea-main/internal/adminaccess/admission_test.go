@@ -93,6 +93,8 @@ func TestAdmitRefusesWhenOneGateFailsWithTheCodeTheMiddlewareAnswers(t *testing.
 		want string
 		// status is the HTTP status of the refusal, 0 for 403.
 		status int
+		// noStatus: the gate carries no status; the router wrapper maps it.
+		noStatus bool
 	}{
 		{
 			gate: adminaccess.GateAdministrationSet,
@@ -164,8 +166,8 @@ func TestAdmitRefusesWhenOneGateFailsWithTheCodeTheMiddlewareAnswers(t *testing.
 				req.SignedInRecently = func() bool { return false }
 				return req
 			},
-			want:   adminaccess.CodeReauthenticationRequired,
-			status: http.StatusUnauthorized,
+			want:     adminaccess.CodeReauthenticationRequired,
+			noStatus: true,
 		},
 		{
 			gate: adminaccess.GatePermission,
@@ -197,7 +199,7 @@ func TestAdmitRefusesWhenOneGateFailsWithTheCodeTheMiddlewareAnswers(t *testing.
 			if refusal.Code != tt.want {
 				t.Fatalf("refused with %s (%s), want %s", refusal.Code, refusal.Message, tt.want)
 			}
-			if got := refusal.HTTPStatus(); tt.status == 0 && got != http.StatusForbidden || tt.status != 0 && got != tt.status {
+			if got := refusal.HTTPStatus(); !tt.noStatus && (tt.status == 0 && got != http.StatusForbidden || tt.status != 0 && got != tt.status) {
 				t.Fatalf("status %d, want %d", got, tt.status)
 			}
 		})
