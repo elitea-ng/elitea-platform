@@ -92,6 +92,13 @@ const (
 	// export sinks was switched off (ADR-0058 section 6, E4.13a): every
 	// project sink stops receiving until it is switched on again.
 	ChangeProjectSinksDisabled = "project_sinks_disabled"
+	// ChangeAgenticAdminWidened: an access-widening change of ADR-0064
+	// (ADR-0058 Amendment 2, decision 8): an agentic administration setting
+	// turned on, a client added to allowed_clients, or a rate limit raised;
+	// at high when writes_enabled or critical_in_client is turned on. With
+	// it platform.control_disabled covers detection-weakening or
+	// access-widening changes.
+	ChangeAgenticAdminWidened = "agentic_admin_widened"
 )
 
 // WeakeningKind is one entry of the catalog.
@@ -145,6 +152,10 @@ var weakeningCatalog = []WeakeningKind{
 	// Raised by a save of the security_signals section
 	// (signalconfig.ProjectSinkSettingChanges).
 	{Kind: ChangeProjectSinksDisabled, Owner: "E4.13a (#2400)"},
+	// Raised by the save of the agentic administration settings, which
+	// ADR-0064 F.5 (#3809) builds; registered first so that story touches no
+	// registry.
+	{Kind: ChangeAgenticAdminWidened, Owner: "ADR-0064 F.4 (#3807)", WiredBy: "ADR-0064 F.5 (#3809)"},
 }
 
 var weakeningMu sync.RWMutex

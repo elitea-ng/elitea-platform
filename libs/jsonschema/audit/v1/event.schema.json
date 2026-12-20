@@ -1400,9 +1400,10 @@
             "native",
             "run",
             "system",
-            "scim"
+            "scim",
+            "mcp"
           ],
-          "description": "The kind of credential the request came with (ADR-0059 decision 7). Absent when unknown, never a guess."
+          "description": "The kind of credential the request came with (ADR-0059 decision 7; mcp is an external client of the administration MCP endpoint, ADR-0064). Absent when unknown, never a guess."
         },
         "central_override": {
           "type": "boolean",
@@ -1420,6 +1421,53 @@
         "elevation_flagged": {
           "type": "boolean",
           "description": "The action was done under an elevation and the action table flags it for the elevation review."
+        },
+        "via": {
+          "type": "string",
+          "enum": [
+            "mcp",
+            "assistant"
+          ],
+          "description": "ADR-0064 F.3: the step was made by an agent, through an external MCP client or the in-product assistant; also on a console apply of an agent plan. Absent when not an agent's step. In the row hash of a row chained in canonical form elitea.audit_events.v4."
+        },
+        "mcp_client": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The registered name of the MCP client of the step. Absent when none."
+        },
+        "tool": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The administration tool of the step. Absent when none."
+        },
+        "plan_id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The plan the step belongs to. Absent when none."
+        },
+        "approval_id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The approval an apply consumed. Absent when none."
+        },
+        "critical_apply": {
+          "type": "string",
+          "enum": [
+            "client",
+            "console"
+          ],
+          "description": "Where a critical plan was applied: from the client, or from the console plan page. Absent when not a critical apply."
+        },
+        "conversation_id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The assistant conversation of the step. Absent when none.",
+          "x-personal": true
+        },
+        "turn_id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The assistant turn of the step. Absent when none."
         }
       }
     },

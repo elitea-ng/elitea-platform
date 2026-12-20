@@ -9794,5 +9794,10 @@
   "deepwiki.regenerate.stopped": "Page regeneration stopped",
   "deepwiki.questions.title": "Suggested for this page",
   "deepwiki.regenerate.folder": "A wiki generated from an artifact folder cannot regenerate one page.",
-  "deepwiki.regenerate.noPlan": "This version was generated before pages could be regenerated. Generate the wiki again to regenerate its pages."
+  "deepwiki.regenerate.noPlan": "This version was generated before pages could be regenerated. Generate the wiki again to regenerate its pages.",
+  "pages.admin.securitySignals.type.agentAdminClientAuthorized": "A person authorized an administration client",
+  "pages.admin.securitySignals.type.agentAdminConfirmationDeclined": "A confirmation was declined",
+  "pages.admin.securitySignals.type.agentAdminCriticalApplied": "A critical plan was applied from a client",
+  "pages.admin.securitySignals.type.agentAdminRefusalBurst": "Many refused calls from one person and client",
+  "pages.admin.securitySignals.type.agentAdminRefused": "An administration client call was refused"
 }

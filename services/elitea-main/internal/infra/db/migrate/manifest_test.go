@@ -1883,7 +1883,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 394, Head(shared))
+	//
+	// 398: shared/0398_audit_events_chain_form_v4.sql, chain form v4 of
+	// centry.audit_events recorded after the head and every earlier cut-over:
+	// eight nullable columns (via, mcp_client, tool, plan_id, approval_id,
+	// critical_apply, conversation_id, turn_id) hashed by v4, two CHECKs, a
+	// refresh of the cached plans of the routines that read the table (issue
+	// 3806, ADR-0064 F.3). 0395 to 0397 are claimed by open pull requests; a
+	// gap costs nothing. No permission.
+	require.EqualValues(t, 398, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

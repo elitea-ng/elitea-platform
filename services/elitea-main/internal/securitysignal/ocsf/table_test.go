@@ -8,8 +8,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-// adminTypes are the seven administration types of ADR-0059 and the class
-// the ADR-0058 table gives each. They are listed by name, so the test holds
+// adminTypes are the seven administration types of ADR-0059 and the five of
+// agentic administration (ADR-0064, F.4), twelve in all, and the class the
+// ADR-0058 table gives each. They are listed by name, so the test holds
 // whether or not a type is registered yet.
 var adminTypes = map[string]int{
 	"access.admin_local_signin":         ClassAuthentication,
@@ -19,6 +20,18 @@ var adminTypes = map[string]int{
 	"access.break_glass_refused":        ClassDetectionFinding,
 	"access.break_glass_review_overdue": ClassDetectionFinding,
 	"platform.llm_route_changed":        ClassDetectionFinding,
+
+	"access.agent_admin_client_authorized":     ClassAuthorizeSession,
+	"access.agent_admin_refused":               ClassAPIActivity,
+	"access.agent_admin_critical_applied":      ClassAPIActivity,
+	"access.agent_admin_confirmation_declined": ClassAPIActivity,
+	"derived.agent_admin_refusal_burst":        ClassDetectionFinding,
+}
+
+func TestThereAreTwelveAdministrationTypes(t *testing.T) {
+	if len(adminTypes) != 12 {
+		t.Fatalf("%d administration types, want twelve", len(adminTypes))
+	}
 }
 
 // commonRequired are the required attributes every OCSF event has.

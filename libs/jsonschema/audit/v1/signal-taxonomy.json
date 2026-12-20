@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.21.0",
+  "taxonomy_version": "1.22.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -91,6 +91,92 @@
       "floor": false,
       "window_seconds": 0,
       "no_coalesce": true
+    },
+    {
+      "type": "access.agent_admin_client_authorized",
+      "category": "access",
+      "title": "A person authorized a new administration MCP client",
+      "dispositions": [
+        "observed"
+      ],
+      "severity_attribute": "scope_class",
+      "severity_attribute_values": [
+        "read",
+        "write",
+        "personal_data"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "value": "read",
+          "severity": "medium"
+        },
+        {
+          "disposition": "observed",
+          "value": "write",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "personal_data",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "access.agent_admin_confirmation_declined",
+      "category": "access",
+      "title": "A person declined or cancelled an administration confirmation",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "info"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.agent_admin_critical_applied",
+      "category": "access",
+      "title": "A critical administration plan was applied from a client",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "access.agent_admin_refused",
+      "category": "access",
+      "title": "An administration MCP call was refused",
+      "dispositions": [
+        "blocked"
+      ],
+      "severity_attribute": "reason",
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "info"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
     },
     {
       "type": "access.authn_failed",
@@ -578,6 +664,23 @@
         {
           "disposition": "observed",
           "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.agent_admin_refusal_burst",
+      "category": "derived",
+      "title": "Many refused administration MCP calls from one person and client",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "medium"
         }
       ],
       "floor": false,

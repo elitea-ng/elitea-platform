@@ -78,6 +78,25 @@ func TestSectionValidatorRefusesEveryFloorTypeBelowItsDefault(t *testing.T) {
 	}
 }
 
+// ADR-0064 F.4: the critical apply of agentic administration is a floor
+// type of the access category, and a platform override cannot lower it.
+func TestACriticalAgentAdministrationApplyCannotBeLowered(t *testing.T) {
+	reg := securitysignal.Builtin()
+	if !slices.Contains(securitysignal.FloorTypes(reg), securitysignal.TypeAgentAdminCriticalApplied) {
+		t.Fatal("access.agent_admin_critical_applied is not a floor type")
+	}
+	for _, sev := range []securitysignal.Severity{securitysignal.SeverityMedium, securitysignal.SeverityInfo} {
+		entry := SeverityOverride{Type: securitysignal.TypeAgentAdminCriticalApplied, Severity: sev}.String()
+		if reason := ValidateSecuritySignalsValues(reg, map[string]any{KeySecuritySignalsSeverityOverrides: anyList(entry)}); reason == "" {
+			t.Errorf("%s was accepted: a platform override lowered a floor type", entry)
+		}
+	}
+	raise := SeverityOverride{Type: securitysignal.TypeAgentAdminCriticalApplied, Severity: securitysignal.SeverityCritical}.String()
+	if reason := ValidateSecuritySignalsValues(reg, map[string]any{KeySecuritySignalsSeverityOverrides: anyList(raise)}); reason != "" {
+		t.Errorf("raising it was refused: %s", reason)
+	}
+}
+
 // The switchable categories are the taxonomy's categories (the published
 // listing), whether or not a type of each is registered in code yet.
 func TestSwitchableCategoriesAreTheTaxonomyCategories(t *testing.T) {

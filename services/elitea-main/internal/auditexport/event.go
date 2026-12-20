@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -334,6 +335,17 @@ type AdminAuditDetails struct {
 	ReasonCode       string    `json:"reason_code,omitempty"`
 	ReasonMissing    *bool     `json:"reason_missing,omitempty"`
 	ElevationFlagged *bool     `json:"elevation_flagged,omitempty"`
+	// The fields of a step an agent made (ADR-0064 F.3, shared 0398),
+	// appended after elevation_flagged; each is omitted when its column is
+	// NULL. A secret value is never one of them.
+	Via            string `json:"via,omitempty"`
+	MCPClient      string `json:"mcp_client,omitempty"`
+	Tool           string `json:"tool,omitempty"`
+	PlanID         string `json:"plan_id,omitempty"`
+	ApprovalID     string `json:"approval_id,omitempty"`
+	CriticalApply  string `json:"critical_apply,omitempty"`
+	ConversationID string `json:"conversation_id,omitempty"`
+	TurnID         string `json:"turn_id,omitempty"`
 }
 
 // storedSecurityEvent is the stored CloudEvents form, decoded leniently: the
@@ -505,6 +517,8 @@ type AuditRow struct {
 	ReasonCode       string
 	ReasonMissing    *bool
 	ElevationFlagged *bool
+	// The columns of shared 0398 ("" when NULL).
+	Via, MCPClient, Tool, PlanID, ApprovalID, CriticalApply, ConversationID, TurnID string
 }
 
 // auditNamespace derives event ids of audit_events rows. The id is a pure
@@ -597,6 +611,10 @@ func FromAuditRow(row AuditRow) Event {
 			ActingRoles: row.ActingRoles, ElevationID: row.ElevationID, CredentialKind: credentialKind,
 			CentralOverride: row.CentralOverride, ReasonCode: row.ReasonCode, ReasonMissing: row.ReasonMissing,
 			ElevationFlagged: row.ElevationFlagged,
+			Via:              closedValue(row.Via, audit.ViaMCP, audit.ViaAssistant),
+			MCPClient:        row.MCPClient, Tool: row.Tool, PlanID: row.PlanID, ApprovalID: row.ApprovalID,
+			CriticalApply:  closedValue(row.CriticalApply, audit.CriticalApplyClient, audit.CriticalApplyConsole),
+			ConversationID: row.ConversationID, TurnID: row.TurnID,
 		},
 		ref: string(SourceAdminAudit) + ":" + strconv.FormatInt(row.ID, 10),
 	}
@@ -616,4 +634,14 @@ func accessDetails(access *AccessChangeDetails) *AccessChangeDetails {
 		out.After = []string{}
 	}
 	return &out
+}
+
+// closedValue is value when it is one of the schema's enum values, else "":
+// the column is free text and a value outside the enum is not exported
+// rather than failing a receiver that validates the envelope.
+func closedValue(value string, allowed ...string) string {
+	if slices.Contains(allowed, value) {
+		return value
+	}
+	return ""
 }

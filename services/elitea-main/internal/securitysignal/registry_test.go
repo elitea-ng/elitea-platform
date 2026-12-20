@@ -23,6 +23,9 @@ var recordedTypes = []string{
 	"access.admin_role_changed", "access.admin_membership_granted",
 	"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
 	"access.admin_local_signin",
+	"access.agent_admin_client_authorized", "access.agent_admin_refused",
+	"access.agent_admin_critical_applied", "access.agent_admin_confirmation_declined",
+	"derived.agent_admin_refusal_burst",
 	"derived.admin_membership_spread",
 	"derived.repeated_prompt_attack", "derived.injection_source", "derived.injection_author",
 	"derived.local_injection",
@@ -134,6 +137,14 @@ var wantSeverity = map[string][]sev{
 	"access.break_glass_refused":        {{observed, "default", SeverityHigh}},
 	"access.break_glass_review_overdue": {{observed, "default", SeverityHigh}, {observed, "terminal", SeverityCritical}},
 	"access.admin_local_signin":         {{observed, "default", SeverityHigh}},
+	// ADR-0064 F.4, taxonomy 1.22.0.
+	"access.agent_admin_client_authorized": {
+		{observed, "read", SeverityMedium}, {observed, "write", SeverityHigh}, {observed, "personal_data", SeverityHigh},
+	},
+	"access.agent_admin_refused":               {{blocked, otherValue, SeverityInfo}},
+	"access.agent_admin_critical_applied":      {{observed, "", SeverityHigh}},
+	"access.agent_admin_confirmation_declined": {{blocked, "", SeverityInfo}},
+	"derived.agent_admin_refusal_burst":        {{observed, "", SeverityMedium}},
 	// ADR-0059 R1.11 (#2578): the derived rule type.
 	"derived.admin_membership_spread": {{observed, "", SeverityHigh}},
 	"derived.repeated_prompt_attack":  {{observed, "", SeverityHigh}},
@@ -314,9 +325,11 @@ func TestFloorTypes(t *testing.T) {
 		}
 	}
 	// The list of ADR-0058 decision 2: every platform.* type except
-	// platform.sink_test, and the three access.break_glass_* types of
-	// ADR-0059 R2.4 (#2518).
+	// platform.sink_test, the three access.break_glass_* types of
+	// ADR-0059 R2.4 (#2518) and access.agent_admin_critical_applied of
+	// ADR-0064 (F.4).
 	want := []string{
+		"access.agent_admin_critical_applied",
 		"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
 		"platform.chain_broken", "platform.control_disabled", "platform.export_degraded",
 		"platform.inspection_disabled", "platform.kill_switch_selftest_failed", "platform.llm_route_changed", "platform.signal_dropped",

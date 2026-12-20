@@ -12,6 +12,7 @@ import {
   confidenceLabel,
   severityLabel,
   signalAboutLabels,
+  signalTypeText,
   triageLabel,
   type SignalAboutInput,
 } from './securitySignalLabels';
@@ -85,5 +86,26 @@ describe('the Audit Trail link', () => {
     });
     // A window that ends before it starts is no window.
     expect(auditLinkFilters('?date_from=2026-12-08T00:00:00Z&date_to=2026-12-07T00:00:00Z').dateFrom).toBeNull();
+  });
+});
+
+describe('the signal types of agentic administration', () => {
+  const TYPES = [
+    'access.agent_admin_client_authorized',
+    'access.agent_admin_refused',
+    'access.agent_admin_critical_applied',
+    'access.agent_admin_confirmation_declined',
+    'derived.agent_admin_refusal_burst',
+  ] as const;
+
+  it.each(TYPES)('%s has a label that keeps its name', (type) => {
+    const text = signalTypeText(type);
+    expect(text).toMatch(/^.+ \(.+\)$/);
+    expect(text.endsWith(`(${type})`)).toBe(true);
+    expect(text.startsWith(type)).toBe(false);
+  });
+
+  it('shows another type by its name alone', () => {
+    expect(signalTypeText('access.authz_denied')).toBe('access.authz_denied');
   });
 });

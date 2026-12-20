@@ -55,21 +55,47 @@ INSERT INTO centry.audit_events
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
         $18, $19::text::uuid, $20, $21, $22, $23, $24, $25, $26)`
 
+// insertAgenticSQL is insertWithCredentialFormatSQL plus the eight columns of
+// shared 0398 (ADR-0064 F.3, issue 3806), for the rows an agent made. Every
+// other row keeps a statement that names no 0398 column, so a replica that
+// runs before the migration is applied (a rolling upgrade) still writes
+// every row it writes today. credential_format is bound too (NULL when the
+// row carries none), so there is one statement for a row of both kinds.
+const insertAgenticSQL = `
+INSERT INTO centry.audit_events
+    (timestamp, user_id, actor_label, project_id, event_type, action,
+     http_method, http_route, status_code, duration_ms, is_error,
+     entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
+     acting_roles, elevation_id, credential_kind, central_override,
+     reason_code, reason, reason_missing, elevation_flagged, credential_format,
+     via, mcp_client, tool, plan_id, approval_id, critical_apply,
+     conversation_id, turn_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+        $18, $19::text::uuid, $20, $21, $22, $23, $24, $25, $26,
+        $27, $28, $29, $30, $31, $32, $33, $34)`
+
 // Column widths from the same migration. A value longer than its column makes
 // PostgreSQL refuse the INSERT with 22001, which would lose the row — and,
 // batched, every row batched with it. Legacy truncated for the same reason
 // (`str(action)[:512]` in audit_processor.py `_build_event`).
 const (
-	maxEventType    = 32
-	maxAction       = 512
-	maxHTTPMethod   = 10
-	maxHTTPRoute    = 512
-	maxActorLabel   = 256
-	maxEntityType   = 32
-	maxEntityName   = 256
-	maxTraceID      = 32
-	maxSpanID       = 16
-	maxParentSpanID = 16
+	maxEventType  = 32
+	maxAction     = 512
+	maxHTTPMethod = 10
+	maxHTTPRoute  = 512
+	maxActorLabel = 256
+	// The widths of shared 0398.
+	maxMCPClient      = 128
+	maxTool           = 128
+	maxPlanID         = 64
+	maxApprovalID     = 64
+	maxConversationID = 128
+	maxTurnID         = 128
+	maxEntityType     = 32
+	maxEntityName     = 256
+	maxTraceID        = 32
+	maxSpanID         = 16
+	maxParentSpanID   = 16
 	// reason_code and reason are text columns; the bounds keep one caller's
 	// reason from growing a row without limit (R3.8 validates its own).
 	maxReasonCode = 128
@@ -491,6 +517,11 @@ func insertStatement(e Event) (string, []any) {
 		nullableRoles(e.ActingRoles), nullable(e.ElevationID), nullable(e.CredentialKind),
 		e.CentralOverride, nullable(e.ReasonCode), nullable(e.Reason), e.ReasonMissing, e.ElevationFlagged,
 	}
+	if e.agentic() {
+		return insertAgenticSQL, append(arguments, nullable(e.CredentialFormat),
+			nullable(e.Via), nullable(e.MCPClient), nullable(e.Tool), nullable(e.PlanID),
+			nullable(e.ApprovalID), nullable(e.CriticalApply), nullable(e.ConversationID), nullable(e.TurnID))
+	}
 	if e.CredentialFormat == "" {
 		return insertSQL, arguments
 	}
@@ -588,6 +619,21 @@ func normalize(ctx context.Context, e Event) Event {
 	if e.CredentialFormat != CredentialFormatLegacy {
 		e.CredentialFormat = ""
 	}
+	// The fields of an agent's step (shared 0398). A value outside a closed
+	// vocabulary is not written: NULL, never a guess; the CHECKs of the
+	// columns would otherwise lose the row and its batch.
+	if e.Via != ViaMCP && e.Via != ViaAssistant {
+		e.Via = ""
+	}
+	if e.CriticalApply != CriticalApplyClient && e.CriticalApply != CriticalApplyConsole {
+		e.CriticalApply = ""
+	}
+	e.MCPClient = clamp(e.MCPClient, maxMCPClient)
+	e.Tool = clamp(e.Tool, maxTool)
+	e.PlanID = clamp(e.PlanID, maxPlanID)
+	e.ApprovalID = clamp(e.ApprovalID, maxApprovalID)
+	e.ConversationID = clamp(e.ConversationID, maxConversationID)
+	e.TurnID = clamp(e.TurnID, maxTurnID)
 	// An elevation id that is not a UUID would fail the ::uuid cast and lose
 	// the row and its batch; it is not recorded instead.
 	if !uuidPattern.MatchString(e.ElevationID) {
