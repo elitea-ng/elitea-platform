@@ -31,7 +31,7 @@ PAT fallback for headless/CI — `apiKey` in `~/.pi/agent/models.json` (canonica
 | `ELITEA_ASK_TIMEOUT_MS` | env | Ask timeout floor (default 60 s, max 10 min) |
 | `models.json` `providers.elitea.baseUrl` | file | Gateway base URL (default `${origin}/llm/v1`) |
 
-Every request carries `X-Client-Version`. The `pi` client id registered in the deployment is **`pi-extension`**.
+Every request carries `X-Client-Version`. The deployment registers the **`pi-extension`** native client (the extension signs in with it).
 
 ## Tools
 
@@ -54,7 +54,7 @@ All tools are read-only, bounded (truncated past 6000 chars) and typed (401/403/
 
 ## Project binding
 
-Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/1`, then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file; every tool revalidates it (re-lists, checks suspended) and tools never send a project-scoped request without one.
+Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file; every tool revalidates it (re-lists, checks suspended) and tools never send a project-scoped request without one.
 
 ## Execution resume
 
