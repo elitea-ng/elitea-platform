@@ -66,6 +66,7 @@ func admitted(t *testing.T, r routeKey, principal auth.User) adminaccess.Admissi
 		Resolution:       &auth.PermissionResolution{UserID: 1, Permissions: []string{entry.Permission}},
 		Reason:           adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
 		SignedInRecently: func() bool { return true },
+		ElevationActive:  func(context.Context) (bool, error) { return false, nil },
 	}
 }
 
@@ -144,7 +145,7 @@ func TestAdmitRefusesWhenOneGateFailsWithTheCodeTheMiddlewareAnswers(t *testing.
 			gate: adminaccess.GateElevation + " (person under an elevation, mcp)",
 			make: func(t *testing.T) adminaccess.AdmissionRequest {
 				req := admitted(t, plainRoute, mcpFor(t, plainRoute, adminaccess.ScopeWrite))
-				req.ActiveElevation = true
+				req.ElevationActive = func(context.Context) (bool, error) { return true, nil }
 				return req
 			},
 			want: adminaccess.CodeElevationRestricted,
@@ -348,7 +349,7 @@ func TestAnMCPSessionIsRefusedOnEveryCriticalEntry(t *testing.T) {
 		if adminaccess.MCPRefusal(entry, false) == nil {
 			t.Errorf("%s is critical and the mcp rule admits it", entry.Key())
 		}
-		if adminaccess.MCPRefusal(entry, true) != nil {
+		if adminaccess.MCPRefusal(entry, true) != nil && !entry.ConsoleOnly {
 			t.Errorf("%s: a consumed approval does not open the exception point", entry.Key())
 		}
 		// Through Admit with every scope, every permission and a clean
@@ -357,8 +358,9 @@ func TestAnMCPSessionIsRefusedOnEveryCriticalEntry(t *testing.T) {
 			Method: entry.Method, Pattern: entry.Pattern, Action: entry.Name,
 			Principal: auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
 				CredentialScopes: adminaccess.AgentScopes()},
-			Resolution: &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
-			Reason:     adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
+			Resolution:      &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
+			Reason:          adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
+			ElevationActive: func(context.Context) (bool, error) { return false, nil },
 		}
 		if refusal := adminaccess.Admit(context.Background(), req); refusal == nil {
 			t.Errorf("%s: an mcp session was admitted on a critical entry", entry.Key())
@@ -415,5 +417,69 @@ func mcpPrincipal(area adminaccess.Area, access adminaccess.ScopeAccess) auth.Us
 	return auth.User{
 		ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
 		CredentialScopes: []string{adminaccess.AgentScopeName(area, access)},
+	}
+}
+
+// The break-glass rule does not depend on the caller remembering it: an
+// unset lookup, a failed one and a true answer all refuse.
+func TestAnMCPSessionIsRefusedWhenTheElevationCannotBeRead(t *testing.T) {
+	ctx := context.Background()
+	for name, lookup := range map[string]func(context.Context) (bool, error){
+		"unset":  nil,
+		"failed": func(context.Context) (bool, error) { return false, context.DeadlineExceeded },
+		"active": func(context.Context) (bool, error) { return true, nil },
+	} {
+		req := admitted(t, plainRoute, mcpFor(t, plainRoute, adminaccess.ScopeWrite))
+		req.ElevationActive = lookup
+		if got := refusalCode(adminaccess.Admit(ctx, req)); got != adminaccess.CodeElevationRestricted {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}
+
+// A console-only entry is refused to an mcp session in every phase, a
+// consumed approval included (ADR-0064 decision 3).
+func TestAConsoleOnlyEntryIsNeverOpenToAnMCPSession(t *testing.T) {
+	marked := 0
+	for _, entry := range adminaccess.ActionTable().Entries() {
+		if !entry.ConsoleOnly {
+			continue
+		}
+		marked++
+		if adminaccess.MCPRefusal(entry, true) == nil || adminaccess.MCPRefusal(entry, false) == nil {
+			t.Errorf("%s: the mcp rule admits a console-only entry", entry.Key())
+		}
+		for _, plan := range []bool{false, true} {
+			req := adminaccess.AdmissionRequest{
+				Method: entry.Method, Pattern: entry.Pattern, Action: entry.Name,
+				Principal: auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP,
+					CredentialScopes: adminaccess.AgentScopes()},
+				Resolution:       &auth.PermissionResolution{UserID: 1, Permissions: adminaccess.Names()},
+				Reason:           adminaccess.ReasonInput{Code: adminaccess.ReasonRequest},
+				ElevationActive:  func(context.Context) (bool, error) { return false, nil },
+				ApprovalConsumed: true, Plan: plan,
+			}
+			if refusal := adminaccess.Admit(context.Background(), req); refusal == nil {
+				t.Errorf("%s (plan=%v): Admit admitted a console-only entry for an mcp session", entry.Key(), plan)
+			}
+		}
+	}
+	if marked == 0 {
+		t.Fatal("no entry is console only")
+	}
+}
+
+// Planning a critical step is allowed (its apply needs the console), and a
+// plan does not need the reason the apply does.
+func TestAPlanOfACriticalStepIsAdmittedWithTheReadScope(t *testing.T) {
+	req := admitted(t, criticalProj, mcpFor(t, criticalProj, adminaccess.ScopeRead))
+	req.Plan = true
+	req.Reason = adminaccess.ReasonInput{}
+	if refusal := adminaccess.Admit(context.Background(), req); refusal != nil {
+		t.Errorf("a plan of a critical step: %v", refusal)
+	}
+	req.Plan = false
+	if refusal := adminaccess.Admit(context.Background(), req); refusal == nil {
+		t.Error("an apply with the read scope was admitted")
 	}
 }

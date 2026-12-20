@@ -19,7 +19,7 @@ test('only the critical entries are listed, with their token rule', () => {
   const entries = criticalEntries(golden(SET_ROLE, DELETE, TRUST));
   assert.deepEqual(entries.map((e) => e.action), ['set_admin_role', '-']);
   const block = renderBlock(entries);
-  assert.match(block, /`set_admin_role` \| refused \|/);
+  assert.match(block, /`set_admin_role` \| refused \| yes \|/);
   assert.match(block, /\/identity_providers\/administration\/\{key\}` \|  \| inherit token of a standing global administrator only \|/);
   assert.doesNotMatch(block, /delete/);
 });

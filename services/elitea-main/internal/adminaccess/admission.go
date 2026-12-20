@@ -128,19 +128,20 @@ type AdmissionRequest struct {
 	// SignedInRecently answers whether the person behind a browser session
 	// signed in within the limit; nil is "not recent".
 	SignedInRecently func() bool
-	// ActiveElevation: the person holds an active elevation in any session
-	// (ActiveElevation). A caller that admits an `mcp` session or a run token
-	// reads it; an error from that read refuses the request instead of
-	// setting this field.
-	ActiveElevation bool
+	// ElevationActive answers whether the person holds an active elevation in
+	// any session (build it from ActiveElevation). Admit calls it for an `mcp`
+	// session and a run token, and refuses when it is nil, answers true or
+	// fails: the unset value is not the permissive one.
+	ElevationActive func(ctx context.Context) (bool, error)
 	// ApprovalConsumed is the single exception point of the `mcp` rule: the
 	// step applies a plan whose approval was consumed in this call (ADR-0064
 	// decision 5, "Confirmation"). Nothing sets it yet; the approval path
 	// (M3.3) does.
 	ApprovalConsumed bool
 	// Plan: the step is only being planned, so the read scope of its area is
-	// enough for a write entry. Without it a write entry needs the write
-	// scope.
+	// enough for a write entry, a critical entry may be planned (only an
+	// entry marked console only may not), and a missing reason is not yet
+	// refused. Without it the step is an apply.
 	Plan bool
 	// Notes receives what an admitted request must carry on (may be nil).
 	Notes *AdmissionNotes
@@ -203,10 +204,10 @@ func Admit(ctx context.Context, req AdmissionRequest) *Refusal {
 	if refusal := req.tokenRule(ctx, entries); refusal != nil {
 		return refusal
 	}
-	if refusal := req.elevationRule(entries); refusal != nil {
+	if refusal := req.elevationRule(ctx, entries); refusal != nil {
 		return refusal
 	}
-	if mutating(entries[0].Method) {
+	if mutating(entries[0].Method) && !req.Plan {
 		verdict := ReasonGate(entries, req.Reason)
 		if verdict.Refusal != nil {
 			return verdict.Refusal
@@ -303,6 +304,9 @@ func (req AdmissionRequest) administrationSet(entries []Action) *Refusal {
 func (req AdmissionRequest) tokenRule(ctx context.Context, entries []Action) *Refusal {
 	switch req.Principal.CredentialKind {
 	case auth.CredentialKindMCP:
+		if req.Plan {
+			return MCPPlanGate(entries)
+		}
 		return MCPGate(entries, req.ApprovalConsumed)
 	case auth.CredentialKindToken:
 		if !AnyTokenMayRefuse(entries) {
@@ -321,11 +325,20 @@ func (req AdmissionRequest) tokenRule(ctx context.Context, entries []Action) *Re
 }
 
 // elevationRule is the third gate.
-func (req AdmissionRequest) elevationRule(entries []Action) *Refusal {
+func (req AdmissionRequest) elevationRule(ctx context.Context, entries []Action) *Refusal {
 	credential := req.Principal.Credential()
 	switch credential.Kind {
 	case auth.CredentialKindMCP, auth.CredentialKindRun:
-		if req.ActiveElevation {
+		active := req.ElevationActive != nil
+		if active {
+			var err error
+			if active, err = req.ElevationActive(ctx); err != nil {
+				active = true
+			}
+		} else {
+			active = true
+		}
+		if active {
 			return elevationRefusal("a person under an active elevation cannot use the administration tools: " +
 				"end the elevation first")
 		}

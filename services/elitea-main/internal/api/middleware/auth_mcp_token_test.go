@@ -23,7 +23,7 @@ func (acceptEveryPrincipal) ValidatePrincipal(_ context.Context, principal auth.
 	return principal, nil
 }
 
-func apiKeyAs(t *testing.T, user auth.User) (*httptest.ResponseRecorder, bool) {
+func tokenAs(t *testing.T, header string, user auth.User) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 	reached := false
 	handler := apimw.Auth(apimw.AuthConfig{
@@ -31,18 +31,28 @@ func apiKeyAs(t *testing.T, user auth.User) (*httptest.ResponseRecorder, bool) {
 		PrincipalValidator: acceptEveryPrincipal{},
 	})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/anything", nil)
-	request.Header.Set("X-API-Key", "a-key")
+	if header == "Authorization" {
+		request.Header.Set(header, "Bearer a-key")
+	} else {
+		request.Header.Set(header, "a-key")
+	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response, reached
 }
 
-func TestAnMCPTokenIsRefusedOnTheAPIKeyHeader(t *testing.T) {
-	response, reached := apiKeyAs(t, auth.User{
+func TestAnMCPTokenIsRefusedOnTheAPIKeyAndBearerHeaders(t *testing.T) {
+	for _, header := range []string{"X-API-Key", "Authorization"} {
+		t.Run(header, func(t *testing.T) { mcpTokenRefused(t, header) })
+	}
+}
+
+func mcpTokenRefused(t *testing.T, header string) {
+	response, reached := tokenAs(t, header, auth.User{
 		ID: "7", UserID: "7", TokenID: "9", AuthType: "token", CredentialKind: auth.CredentialKindMCP,
 	})
 	if reached {
-		t.Fatal("an admin MCP token authenticated a request on X-API-Key")
+		t.Fatal("an admin MCP token authenticated a request on " + header)
 	}
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", response.Code)
@@ -61,7 +71,7 @@ func TestAnMCPTokenIsRefusedOnTheAPIKeyHeader(t *testing.T) {
 }
 
 func TestAPersonalAccessTokenStillWorksOnTheAPIKeyHeader(t *testing.T) {
-	response, reached := apiKeyAs(t, auth.User{
+	response, reached := tokenAs(t, "X-API-Key", auth.User{
 		ID: "7", UserID: "7", TokenID: "9", AuthType: "token", CredentialKind: auth.CredentialKindToken,
 	})
 	if !reached || response.Code != http.StatusOK {

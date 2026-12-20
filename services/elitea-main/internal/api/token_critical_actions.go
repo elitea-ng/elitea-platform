@@ -49,24 +49,20 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if principal.CredentialKind == auth.CredentialKindMCP {
+			// An admin MCP session reaches no route of this router: the
+			// endpoint of its own admits it and runs the gates through
+			// adminaccess.Admit, with the scope, elevation and console-only
+			// rules the router's gates do not know (ADR-0064 decision 4).
+			refuseMCPSession(w, r)
+			return
+		}
 		candidates, rctx := g.candidates(r)
 		if len(candidates) == 0 {
 			next.ServeHTTP(w, r)
 			return
 		}
 		candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
-		if principal.CredentialKind == auth.CredentialKindMCP {
-			// An admin MCP session reaches no administration route here: the
-			// endpoint of its own admits it and runs the same rule through
-			// adminaccess.Admit. A critical entry is refused whatever its
-			// token value (ADR-0064 decision 4).
-			if refusal := adminaccess.MCPGate(candidates, false); refusal != nil {
-				refuseToken(w, r, candidates, refusal)
-				return
-			}
-			next.ServeHTTP(w, r)
-			return
-		}
 		if !adminaccess.AnyTokenMayRefuse(candidates) {
 			next.ServeHTTP(w, r)
 			return
@@ -89,6 +85,21 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+// refuseMCPSession answers 403 to an admin MCP session on a route of this
+// router.
+func refuseMCPSession(w http.ResponseWriter, r *http.Request) {
+	refusal := &adminaccess.Refusal{
+		Code:    adminaccess.CodeTokenCriticalAction,
+		Message: "an admin MCP session cannot call this route: it opens the admin MCP endpoint only",
+	}
+	slog.WarnContext(r.Context(), "an admin MCP session was refused on a route of the REST router",
+		"code", refusal.Code, "method", r.Method, "path", r.URL.Path)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(refusal.Body())
 }
 
 // candidates answers the entries of the (method, pattern) the request routes

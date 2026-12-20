@@ -344,8 +344,8 @@ allowed allowed refused refused refused refused allowed    allowed    refused  w
 allowed allowed refused allowed refused refused allowed    allowed    allowed  read    GET /api/v2/admin/roles/administration/{projectID} -
 allowed allowed refused allowed refused refused allowed    allowed    allowed  read    GET /api/v2/admin/roles/{mode}/{projectID} -
 allowed allowed refused refused refused refused restricted restricted refused  write   DELETE /api/v2/admin/roles/{scope}/{mode} -
-allowed allowed refused refused refused refused restricted restricted allowed  write   POST /api/v2/admin/roles/{scope}/{mode} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/roles/{scope}/{mode} -
+allowed allowed refused refused refused refused restricted restricted refused  write   POST /api/v2/admin/roles/{scope}/{mode} -
+allowed allowed refused refused refused refused allowed    allowed    refused  write   PUT /api/v2/admin/roles/{scope}/{mode} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/scim_clients/administration -
 allowed refused refused refused refused refused restricted restricted refused  write   POST /api/v2/admin/scim_clients/administration -
 allowed refused refused refused refused refused refused    refused    refused  write   DELETE /api/v2/admin/scim_clients/administration/{id} -

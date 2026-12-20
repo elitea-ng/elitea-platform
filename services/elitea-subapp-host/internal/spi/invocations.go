@@ -1042,8 +1042,11 @@ func (m *Manager) StopMatching(ctx context.Context, fence StopFence, wait time.D
 	// context from WithFenceScope and ends the scope before it returns: the
 	// release is then done before the answer.
 	scope, _ := ctx.Value(fenceScopeKey{}).(*fenceScope)
-	if scope != nil {
-		scope.pending.Add(1)
+	if scope != nil && !scope.register() {
+		// The deletion's scope has ended already: nothing waits for a late
+		// release, so it is done here, before the answer.
+		release()
+		return 0
 	}
 	context.AfterFunc(ctx, func() {
 		if scope != nil {
@@ -1058,7 +1061,24 @@ type fenceScopeKey struct{}
 
 // fenceScope counts the fence releases of the StopMatching calls made under
 // one deletion's context.
-type fenceScope struct{ pending sync.WaitGroup }
+type fenceScope struct {
+	mu      sync.Mutex
+	ended   bool
+	pending sync.WaitGroup
+}
+
+// register counts one pending release, and answers false once the scope has
+// ended. It never runs against Wait on a zero counter: end marks the scope
+// ended under the same lock before it waits.
+func (f *fenceScope) register() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ended {
+		return false
+	}
+	f.pending.Add(1)
+	return true
+}
 
 // WithFenceScope is the context of one deletion: the stop fences that
 // StopMatching records under it live until end is called. end cancels the
@@ -1071,6 +1091,9 @@ func WithFenceScope(ctx context.Context) (context.Context, func()) {
 	scope := &fenceScope{}
 	ctx = context.WithValue(ctx, fenceScopeKey{}, scope)
 	return ctx, func() {
+		scope.mu.Lock()
+		scope.ended = true
+		scope.mu.Unlock()
 		cancel()
 		scope.pending.Wait()
 	}

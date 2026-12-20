@@ -36,24 +36,24 @@ export function criticalEntries(golden) {
     if (line === '' || line.startsWith('#')) continue;
     const fields = line.split('\t');
     if (fields.length !== 8) throw new Error(`${GOLDEN}: malformed line ${JSON.stringify(line)}`);
-    const [method, route, action, danger, , , token] = fields;
-    if (danger === 'critical') entries.push({ method, route, action, token });
+    const [method, route, action, danger, , , token, consoleOnly] = fields;
+    if (danger === 'critical') entries.push({ method, route, action, token, consoleOnly: consoleOnly === 'true' });
   }
   return entries;
 }
 
 // renderBlock is the generated table of the note.
 export function renderBlock(entries) {
-  const rows = entries.map(({ method, route, action, token }) => {
+  const rows = entries.map(({ method, route, action, token, consoleOnly }) => {
     const rule = token === 'never'
       ? 'refused'
       : 'inherit token of a standing global administrator only';
-    return `| \`${method}\` | \`${route}\` | ${action === '-' ? '' : `\`${action}\``} | ${rule} |`;
+    return `| \`${method}\` | \`${route}\` | ${action === '-' ? '' : `\`${action}\``} | ${rule} | ${consoleOnly ? 'yes' : ''} |`;
   });
   return [
     BEGIN,
-    '| Method | Route | Action | A `scoped` or `inherit` token |',
-    '|---|---|---|---|',
+    '| Method | Route | Action | A `scoped` or `inherit` token | Console only (never an agent) |',
+    '|---|---|---|---|---|',
     ...rows,
     END,
   ].join('\n');
