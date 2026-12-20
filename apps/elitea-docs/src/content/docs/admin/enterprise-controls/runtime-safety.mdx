@@ -104,7 +104,7 @@ The web chat and the mobile app read the notice from each of these places with t
 
 The body of a create is `{"scope", "project_id", "application_id", "toolkit_type", "reason", "resume_requires", "confirm"}`. Only the fields of the scope are necessary. `project_id` and `application_id` must be between 1 and 2147483647; any other value is refused with 400. A second suspension of the same target is refused with 409 `already_suspended`, and the answer includes the active suspension.
 
-**Self-test.** The routine `main.kill_switch_selftest` runs once a day by default. It suspends a synthetic agent, checks that admission refuses it within the stop target of 10 seconds, resumes it, and checks that admission accepts it again. It does not stage a real run. It does not run while maintenance mode is on. Change its schedule, or turn it off, in **Admin › Platform › Schedules and tasks**. Each pass writes an audit event. A successful pass sets the Prometheus gauge `elitea_kill_switch_selftest_last_success_timestamp` (Unix seconds). Alert when the gauge is older than two schedule periods.
+**Self-test.** The routine `main.kill_switch_selftest` runs once a day by default. It suspends a synthetic agent, checks that admission refuses it within the stop target of 10 seconds, resumes it, and checks that admission accepts it again. It does not stage a real run. It does not run while maintenance mode is on. Change its schedule, or turn it off, in **Admin › Platform › Schedules & Tasks**. Each pass writes an audit event. A successful pass sets the Prometheus gauge `elitea_kill_switch_selftest_last_success_timestamp` (Unix seconds). Alert when the gauge is older than two schedule periods.
 
 ### Roles
 
@@ -221,7 +221,7 @@ Open **Configuration › Circuit Breaker** (permission `configuration.governance
 - **Storm Limit (agents per pass)**: default 5. 0 turns the storm limit off.
 - For each risk tier: **Error Rate (%)**, **Spend per Hour (USD)**, **Same Tool Failing in a Row**, **Runs per Hour**, **Blocked by Guardrails (%)** (0 or 1 to 99, default 0) and **Who Can Resume**. 0 turns a rule off.
 
-The routine reads the section at each pass, so a change applies within one minute. Change the routine's schedule, or turn it off, in **Admin › Platform › Schedules and tasks**. It does not run while maintenance mode is on.
+The routine reads the section at each pass, so a change applies within one minute. Change the routine's schedule, or turn it off, in **Admin › Platform › Schedules & Tasks**. It does not run while maintenance mode is on.
 
 **One agent.** The agent's registry record can set tighter limits than its tier. It cannot set looser limits. `guardrail_block_rate` is set per tier only: the registry record has no field for it. Use the registry API with the field `circuit_breaker`:
 
