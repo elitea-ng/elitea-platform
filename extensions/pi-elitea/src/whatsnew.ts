@@ -40,7 +40,8 @@ export async function loadWhatsNew(): Promise<LatestEntry[]> {
     const order = typeof record.order === "number" && Number.isFinite(record.order) ? record.order : 0;
     entries.push({ date: record.date, order, text: record.text.trim() });
   }
-  // Newest first by date, then by order (higher first), then alphabetically for stability.
+  // Newest first by date, then by order (higher first). Ties keep file order
+  // (Array.prototype.sort is stable).
   entries.sort((a, b) => (a.date === b.date ? b.order - a.order : a.date < b.date ? 1 : -1));
   return entries;
 }
