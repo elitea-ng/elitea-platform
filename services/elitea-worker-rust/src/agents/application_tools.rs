@@ -929,33 +929,14 @@ pub(crate) async fn prepare_nested_application_resume(
         applications,
         &submitted_interrupt_ids,
     )?;
-    let mut served = HashMap::new();
-    let mut record_scope = None;
-    if !held.is_empty() {
-        let original = events
-            .iter()
-            .find(|event| event.id == batch.event_id)
-            .ok_or_else(invalid_configuration)?;
-        // An earlier attempt of this answer that stopped: a call whose result
-        // already reached the session (in its set-aside suffix) is answered
-        // there and is not re-emitted; a child it finished whose result did not
-        // reach the session is served from its record.
-        let persisted = dead_attempt_results(&journal_events[events.len()..]);
-        child_resumes.retain(|call_id, _| !persisted.contains(call_id));
-        held.retain(|call| !persisted.contains(&call.call_id));
-        let recorded = super::dispatch_journal::recorded_dispatches_answering(
-            journal_events,
-            &original.invocation_id,
-            |id| submitted_interrupt_ids.contains(id),
-        )
-        .map_err(|_| invalid_configuration())?;
-        for (call_id, result) in recorded.completed {
-            if child_resumes.contains_key(&call_id) {
-                served.insert(call_id, result);
-            }
-        }
-        record_scope = Some(original.invocation_id.clone());
-    }
+    let (served, record_scope) = settle_stopped_attempt(
+        events,
+        journal_events,
+        &batch.event_id,
+        &submitted_interrupt_ids,
+        &mut child_resumes,
+        &mut held,
+    )?;
     let batch = ApplicationReplayBatch {
         call_ordinals: child_resumes
             .iter()
@@ -1016,6 +997,48 @@ pub(crate) async fn prepare_nested_application_resume(
         run_config,
         parallel,
     })
+}
+
+/// C0 (#4112): what an earlier, stopped attempt of this answer already did,
+/// for a mixed root that re-emits held calls (`held` not empty).
+///
+/// A call whose result already reached the session (in the attempt's
+/// set-aside suffix) is answered there and is not re-emitted: it leaves
+/// `child_resumes` or `held`. A child the attempt finished whose result did not
+/// reach the session is served from its record (the returned map). The
+/// returned invocation is the decision the children of this continuation
+/// record their results under; `None` when nothing is held.
+fn settle_stopped_attempt(
+    events: &[Event],
+    journal_events: &[Event],
+    batch_event_id: &str,
+    submitted: &HashSet<String>,
+    child_resumes: &mut HashMap<String, ChildApplicationResume>,
+    held: &mut Vec<super::turn_hold::HeldCall>,
+) -> Result<(HashMap<String, Value>, Option<String>), NativeAgentAssemblyError> {
+    let mut served = HashMap::new();
+    if held.is_empty() {
+        return Ok((served, None));
+    }
+    let original = events
+        .iter()
+        .find(|event| event.id == batch_event_id)
+        .ok_or_else(invalid_configuration)?;
+    let persisted = dead_attempt_results(&journal_events[events.len()..]);
+    child_resumes.retain(|call_id, _| !persisted.contains(call_id));
+    held.retain(|call| !persisted.contains(&call.call_id));
+    let recorded = super::dispatch_journal::recorded_dispatches_answering(
+        journal_events,
+        &original.invocation_id,
+        |id| submitted.contains(id),
+    )
+    .map_err(|_| invalid_configuration())?;
+    for (call_id, result) in recorded.completed {
+        if child_resumes.contains_key(&call_id) {
+            served.insert(call_id, result);
+        }
+    }
+    Ok((served, Some(original.invocation_id.clone())))
 }
 
 /// C0 (#4112): the root calls whose result a stopped attempt already wrote to
