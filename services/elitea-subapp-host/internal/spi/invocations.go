@@ -381,6 +381,9 @@ type Manager struct {
 	// process (StopMatching), by id. A new invocation that a fence matches
 	// is refused when it registers. Guarded by mu.
 	fences map[string]StopFence
+	// releasing counts the fences of finished StopMatching calls whose
+	// release has not run yet (WaitFencesReleased).
+	releasing sync.WaitGroup
 
 	// refusals counts the slot holders this process refused, by reason
 	// (RefusalReasons, in that order). The fleet_full count is the demand
@@ -1036,9 +1039,24 @@ func (m *Manager) StopMatching(ctx context.Context, fence StopFence, wait time.D
 		release()
 		return remaining
 	}
-	context.AfterFunc(ctx, release)
+	// context.AfterFunc runs release on its own goroutine, after ctx ends:
+	// the deletion's caller can have returned before it ran, so a run started
+	// at once is still fenced. releasing lets a caller wait for it.
+	m.releasing.Add(1)
+	context.AfterFunc(ctx, func() {
+		defer m.releasing.Done()
+		release()
+	})
 	return 0
 }
+
+// WaitFencesReleased blocks until every stop fence of a StopMatching call that
+// returned 0 has been removed. A fence is removed on its own goroutine after
+// the deletion's context ends, so it can outlive the deletion's return by a
+// moment; a caller that must start a matching run right after the deletion
+// (a test, a drain) waits here. It blocks for as long as a deletion's context
+// is still open.
+func (m *Manager) WaitFencesReleased() { m.releasing.Wait() }
 
 // matching selects the runs the fence matches.
 func matching(runs map[string]RunningInvocation, fence StopFence) []RunningInvocation {

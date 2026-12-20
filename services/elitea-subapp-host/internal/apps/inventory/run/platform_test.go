@@ -188,6 +188,10 @@ func (r *platformRig) deleteProject(c subappv1.PlatformOperationsClient, project
 // until it is stopped; obeys decides whether it honours the stop.
 func (r *platformRig) startIngest(t *testing.T, project string, toolkit any, obeys bool) *spi.Invocation {
 	t.Helper()
+	// The stop fence of an earlier deletion is removed on its own goroutine
+	// once the deletion's context ends, which can be after the RPC returned;
+	// a run submitted before that is refused as fenced.
+	r.manager.WaitFencesReleased()
 	started := make(chan struct{})
 	r.runner.Tools["run_ingestion"] = func(ctx context.Context, _ map[string]any, tc *spi.Context) (map[string]any, error) {
 		close(started)
