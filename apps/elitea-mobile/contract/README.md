@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.135
+
+| Area | What |
+|---|---|
+| Wait for CI card (ADR-0045 Amendment 1, issues 4120 and 4121) | Web and the decision API only: an interrupt card's `kind` and `display.guardrail_type` gain `external_condition` (a run waiting for CI, decided by Main), and the decision error gains `interrupt_action_not_allowed`. The app shows an unknown card kind as a plain waiting card and decides no such card, so no operation it uses changes; the generated header moves. |
+
 ## Client contract 1.134
 
 | Area | What |
