@@ -620,7 +620,7 @@ WHERE token.uuid IS NOT NULL AND token.secret_hash IS NULL
 	}
 	finding.Text = counted(count, "personal access token uses", "personal access tokens use") +
 		" the legacy signed format. A new token uses the elitea_pat_ format, which stores only a hash " +
-		"of its secret. Replace the old ones: ELITEA_PAT_LEGACY_FORMAT refuses them by default, and only an explicit accept or warn lets them authenticate."
+		"of its secret. Replace the old ones: reject is now the default."
 	if platform > 0 {
 		finding.Text += " " + counted(platform, "of them was", "of them were") +
 			" written by an earlier release for the platform's own use. The platform no longer uses them: delete them."
