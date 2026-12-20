@@ -1049,7 +1049,7 @@ async fn create_milestone_sends_a_normalised_due_date_and_answers_number_and_url
     .await;
     assert_eq!(
         body_of(&script.writes()[1]),
-        &json!({"title": "Release 1.3", "description": "## Goal\n\nGenerated with Elitea AI", "due_on": "2027-01-31T00:00:00Z"})
+        &json!({"title": "Release 1.3", "description": "## Goal\n\nGenerated with Elitea AI", "due_on": "2027-01-31T12:00:00Z"})
     );
     rig.says(
         "create_milestone",
@@ -1131,7 +1131,7 @@ async fn update_milestone_sends_only_what_it_is_given_and_null_clears_the_due_da
     .await;
     assert_eq!(
         body_of(&script.writes()[1]),
-        &json!({"title": "T", "description": "", "due_on": "2027-02-01T00:00:00Z"})
+        &json!({"title": "T", "description": "", "due_on": "2027-02-01T12:00:00Z"})
     );
     rig.says(
         "update_milestone",
@@ -1139,6 +1139,13 @@ async fn update_milestone_sends_only_what_it_is_given_and_null_clears_the_due_da
     )
     .await;
     assert_eq!(body_of(&script.writes()[2]), &json!({"due_on": null}));
+    // A blank string clears it too, instead of being dropped.
+    rig.says(
+        "update_milestone",
+        json!({"milestone_number": 3, "due_on": ""}),
+    )
+    .await;
+    assert_eq!(body_of(&script.writes()[3]), &json!({"due_on": null}));
 
     let missing = Arc::new(Script::default());
     missing.json(

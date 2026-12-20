@@ -137,6 +137,7 @@ test('issue and milestone writes belong to the lead and Triage alone, each cappe
   // The read is in the category table, the writes are not (so they are `write`).
   const categories = await githubCategories();
   assert.equal(category(categories, 'list_milestones'), 'read');
+  assert.match(JSON.stringify(lead.front.soul.boundaries), /Never closes an issue or a milestone/);
   for (const tool of ['create_issue', 'update_issue', 'create_milestone', 'update_milestone']) {
     assert.equal(category(categories, tool), 'write', tool);
   }

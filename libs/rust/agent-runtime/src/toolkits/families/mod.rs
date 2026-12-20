@@ -364,8 +364,7 @@ fn rust_only_overrides() -> serde_json::Value {
             "milestone",
             serde_json::json!({
                 "anyOf": [{"type": "integer"}, {"type": "null"}],
-                "default": null,
-                "description": "Number of the milestone to put the issue in (see list_milestones). Pass null to remove the issue from its milestone; leave it out to keep it.",
+                "description": "Number of the milestone to put the issue in (see list_milestones). Pass null explicitly to remove the issue from its milestone; leave it out to keep it.",
                 "title": "Milestone"
             }),
         ),

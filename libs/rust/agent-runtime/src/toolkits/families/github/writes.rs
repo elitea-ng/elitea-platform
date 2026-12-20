@@ -222,7 +222,7 @@ impl WriteKind {
                 "Create an open milestone with title and an optional Markdown description and due_on (a date such as 2027-01-31, or an RFC 3339 date-time). Returns the milestone number and URL; give the number as milestone to create_issue or update_issue. This is a remote write."
             }
             Self::UpdateMilestone => {
-                "Update milestone milestone_number: title, description (an empty string clears it), due_on (a date or RFC 3339 date-time; null clears it) and state (open or closed). Fields left out are kept. This is a remote write."
+                "Update milestone milestone_number: title, description (an empty string clears it), due_on (a date or RFC 3339 date-time; null or an empty string clears it) and state (open or closed). Fields left out are kept. This is a remote write."
             }
         }
     }
@@ -336,7 +336,7 @@ impl WriteKind {
                     "labels": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 100, "description": "Replace all labels with this list. Example: ['bug', 'wontfix']. Pass empty list [] to remove all labels."},
                     "assignees": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 10, "description": "Replace all assignees with this list. Example: ['octocat']. Pass empty list [] to unassign everyone."},
                     "state": {"type": ["string", "null"], "description": "Set issue state. Must be 'open' or 'closed'. Example: 'closed' to close the issue."},
-                    "milestone": {"type": ["integer", "null"], "minimum": 1, "description": "Number of the milestone to put the issue in (see list_milestones). Pass null to remove the issue from its milestone; leave it out to keep it."},
+                    "milestone": {"type": ["integer", "null"], "minimum": 1, "description": "Number of the milestone to put the issue in (see list_milestones). Pass null (explicitly) to remove the issue from its milestone; leave it out to keep it."},
                     "repo_name": repo
                 },
                 "required": ["issue_id"],
@@ -409,7 +409,7 @@ impl WriteKind {
                     "milestone_number": {"type": "integer", "minimum": 1, "description": "Number of the milestone to update. Example: 3. This is the number shown in the milestone's URL (see list_milestones)."},
                     "title": {"type": ["string", "null"], "maxLength": 256, "description": "New title for the milestone."},
                     "description": {"type": ["string", "null"], "maxLength": MAX_WRITE_BYTES, "description": "New description in Markdown format. An empty string clears it."},
-                    "due_on": {"type": ["string", "null"], "maxLength": 64, "description": "New due date: a date such as 2027-01-31, or an RFC 3339 date-time. Pass null to clear it."},
+                    "due_on": {"type": ["string", "null"], "maxLength": 64, "description": "New due date: a date such as 2027-01-31, or an RFC 3339 date-time. Pass null or an empty string to clear it."},
                     "state": {"type": ["string", "null"], "description": "Set milestone state. Must be 'open' or 'closed'."},
                     "repo_name": repo
                 },
@@ -1737,7 +1737,7 @@ fn milestone_argument(arguments: &Map<String, Value>) -> Result<Milestone, Fail>
 }
 
 /// A due date as GitHub takes it: an RFC 3339 date-time, or a date (taken as
-/// midnight UTC). Anything else is refused before a request is sent.
+/// noon UTC, so it shows as the same day in every time zone from -12 to +11). Anything else is refused before a request is sent.
 fn due_date(value: &str) -> Result<String, Fail> {
     let value = value.trim();
     let moment = chrono::DateTime::parse_from_rfc3339(value)
@@ -1745,7 +1745,7 @@ fn due_date(value: &str) -> Result<String, Fail> {
         .or_else(|_| {
             chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
                 .ok()
-                .and_then(|date| date.and_hms_opt(0, 0, 0))
+                .and_then(|date| date.and_hms_opt(12, 0, 0))
                 .map(|moment| moment.and_utc())
                 .ok_or(())
         })
@@ -1801,7 +1801,9 @@ async fn update_milestone(client: &GitHubClient, arguments: &Map<String, Value>)
     }
     let due_on = match arguments.get("due_on") {
         None => None,
+        // `null` and a blank string both clear the date.
         Some(Value::Null) => Some(Value::Null),
+        Some(Value::String(value)) if value.trim().is_empty() => Some(Value::Null),
         Some(_) => optional_str(arguments, "due_on")?
             .filter(|value| !value.trim().is_empty())
             .map(|value| due_date(value).map(Value::String))
