@@ -76,7 +76,7 @@ export async function startLoopbackCallback(options: LoopbackCallbackOptions): P
         return;
       }
       const iss = url.searchParams.get("iss");
-      if (issuer !== undefined && iss !== null && iss !== issuer) {
+      if (issuer !== undefined && (iss === null || iss !== issuer)) {
         page(response, 400, "<h1>Issuer mismatch</h1>");
         return;
       }
