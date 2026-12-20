@@ -47,10 +47,10 @@ does not match the registry.
 | `PUT` | `/api/v2/admin/gateway/governance/{id}` | `guardrail` | refused |
 | `POST` | `/api/v2/admin/gateway/providers` |  | refused |
 | `PUT` | `/api/v2/admin/gateway/providers/{configID}` | `route` | refused |
-| `DELETE` | `/api/v2/admin/identity_providers/administration/{key}` |  | inherit token of a standing global administrator only |
-| `PUT` | `/api/v2/admin/identity_providers/administration/{key}` | `disable` | inherit token of a standing global administrator only |
-| `PUT` | `/api/v2/admin/identity_providers/administration/{key}` | `trust` | inherit token of a standing global administrator only |
-| `POST` | `/api/v2/admin/identity_providers/administration/{key}/rebind` |  | inherit token of a standing global administrator only |
+| `DELETE` | `/api/v2/admin/identity_providers/administration/{key}` |  | refused |
+| `PUT` | `/api/v2/admin/identity_providers/administration/{key}` | `disable` | refused |
+| `PUT` | `/api/v2/admin/identity_providers/administration/{key}` | `trust` | refused |
+| `POST` | `/api/v2/admin/identity_providers/administration/{key}/rebind` |  | refused |
 | `POST` | `/api/v2/admin/legal_holds/{id}/release` |  | refused |
 | `DELETE` | `/api/v2/admin/modes/administration` |  | refused |
 | `POST` | `/api/v2/admin/modes/administration` |  | refused |
@@ -61,8 +61,8 @@ does not match the registry.
 | `DELETE` | `/api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | refused |
 | `PUT` | `/api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | refused |
 | `DELETE` | `/api/v2/admin/roles/{scope}/{mode}` |  | refused |
-| `POST` | `/api/v2/admin/scim_clients/administration` |  | inherit token of a standing global administrator only |
-| `POST` | `/api/v2/admin/scim_clients/administration/{id}/rotate` |  | inherit token of a standing global administrator only |
+| `POST` | `/api/v2/admin/scim_clients/administration` |  | refused |
+| `POST` | `/api/v2/admin/scim_clients/administration/{id}/rotate` |  | refused |
 | `POST` | `/api/v2/admin/scim_group_bindings/administration` |  | refused |
 | `DELETE` | `/api/v2/admin/scim_group_bindings/administration/{id}` |  | refused |
 | `PUT` | `/api/v2/admin/scim_group_bindings/administration/{id}` |  | refused |

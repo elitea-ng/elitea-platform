@@ -1889,7 +1889,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// The CHECK constraint keeps admitting `inherit` so a replica of the
 	// previous release can still write during a rolling upgrade. No permission.
 	// (395 is claimed by another open change.)
-	require.EqualValues(t, 396, Head(shared))
+	// 397: shared/0397_legacy_permission_names_removal.sql, replaces every grant
+	// of runtime.plugins and configuration.governance with the narrow set and
+	// deletes the two names (ADR-0059 R4.7).
+	require.EqualValues(t, 397, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
