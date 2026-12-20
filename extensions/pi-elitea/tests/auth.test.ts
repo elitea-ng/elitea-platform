@@ -187,7 +187,7 @@ test("exchangeCode: sends grant_type and returns credentials", async () => {
     assert.equal(credential.access, "a-new");
     assert.equal(seen[0].url, "https://elitea.example.com/token");
     assert.equal(seen[0].body.grant_type, "authorization_code");
-    assert.equal(seen[0].body.client_id, "pi");
+    assert.equal(seen[0].body.client_id, "pi-extension");
     assert.equal(seen[0].body.code, "code-1");
     assert.equal(seen[0].body.code_verifier, "v-1");
     assert.equal(seen[0].body.redirect_uri, "http://127.0.0.1:1234/oauth/callback");
