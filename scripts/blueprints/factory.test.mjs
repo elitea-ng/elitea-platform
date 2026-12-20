@@ -118,6 +118,15 @@ test('the lead opens drafts only, caps its writes and carries the skill', async 
   assert.deepEqual(front.nested_agents.map((agent) => agent.name), ['Factory Triage', 'Factory Reviewer', 'Factory Docs Writer']);
 });
 
+test('a SKILL.md checked out with CRLF line ends reads the same as with LF ones', async () => {
+  const text = await readFile(path.join(root, SKILL_FILE), 'utf8');
+  const lf = readSkill(text.replace(/\r\n?/g, '\n'), SKILL_FILE, io.parseYaml);
+  const crlf = readSkill(text.replace(/\r?\n/g, '\r\n'), SKILL_FILE, io.parseYaml);
+  assert.equal(crlf.instructions, lf.instructions);
+  assert.equal(crlf.description, lf.description);
+  assert.ok(!crlf.instructions.includes('\r'));
+});
+
 test('every factory agent carries the skill as its SKILL.md says, and treats outsider text as data', async () => {
   const skill = readSkill(await readFile(path.join(root, SKILL_FILE), 'utf8'), SKILL_FILE, io.parseYaml);
   for (const relative of [...READ_ONLY, DOCS_WRITER, LEAD]) {
