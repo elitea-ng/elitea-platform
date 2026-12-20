@@ -172,6 +172,7 @@ export class ProjectResolver {
 
   private async personalProjectId(client: ApiClient, signal?: AbortSignal): Promise<number | null> {
     for (let attempt = 0; attempt < MAX_PROVISIONING_TRIES; attempt++) {
+      if (signal?.aborted) return null;
       let raw: SelfAuthorProfile | undefined;
       try {
         raw = await client.get<SelfAuthorProfile>("/social/author", { auth: true, signal });

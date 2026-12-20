@@ -16,7 +16,6 @@ import { join } from "node:path";
 
 interface Context {
   origin: string;
-  getToken: () => Promise<string | null>;
   client: () => ApiClient;
 }
 
@@ -35,7 +34,7 @@ async function build(pi: ExtensionAPI, getAgentDir: () => string, ctx?: Extensio
     }
   };
   const client = () => new ApiClient(origin, getToken);
-  return { origin, getToken, client };
+  return { origin, client };
 }
 
 function jsonOutput(value: unknown) {
@@ -84,7 +83,6 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         return;
       }
       try {
-        const resolution = await resolver.current();
         if (verb === "switch") {
           const id = Number(rest);
           if (!Number.isSafeInteger(id) || id <= 0) {
@@ -99,6 +97,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
           ctx.ui.notify(`Switched to ${match.name} (#${match.id})`, "info");
           return;
         }
+        const resolution = await resolver.current();
         const personal = resolution.personalProjectId;
         const lines = resolution.projects.map((p) => {
           const marker = p.id === personal ? " (default)" : "";

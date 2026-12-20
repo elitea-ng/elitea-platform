@@ -14,7 +14,6 @@ import { registerElitea } from "./src/extension.ts";
 import { registerTools } from "./src/tools.ts";
 
 export default function (pi: ExtensionAPI): void {
-  const agentDir = getAgentDir();
   registerElitea(pi, getAgentDir);
   registerTools(pi, getAgentDir);
 }
