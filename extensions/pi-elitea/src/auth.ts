@@ -14,7 +14,7 @@ export const CALLBACK_PATH = "/oauth/callback";
 /** Expiry margin: keep tokens just short of expiry to avoid races. */
 export const TOKEN_EXPIRY_SKEW_MS = 60_000;
 /** Client id registered in the deployment (admin native_clients). */
-export const CLIENT_ID = "pi";
+export const CLIENT_ID = "pi-extension";
 
 export interface TokenResponse {
   access_token?: string;
