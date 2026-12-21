@@ -19,6 +19,8 @@ export interface LoopbackCallbackOptions {
   signal?: AbortSignal;
   /** Complete the code with the exchanged result (e.g. exchange the token). */
   complete: (code: string) => Promise<unknown>;
+  /** Called once, when a valid callback arrives and the code exchange starts. */
+  onClaim?: () => void;
 }
 
 export interface LoopbackCallback {
@@ -99,7 +101,7 @@ function page(response: ServerResponse, status: number, body: string): void {
 }
 
 export async function startLoopbackCallback(options: LoopbackCallbackOptions): Promise<LoopbackCallback> {
-  const { signal, path, state, issuer, complete } = options;
+  const { signal, path, state, issuer, complete, onClaim } = options;
   if (signal?.aborted) throw new Error("Login cancelled");
 
   let resolveWait: (value: unknown) => void = () => {};
@@ -154,6 +156,7 @@ export async function startLoopbackCallback(options: LoopbackCallbackOptions): P
         return;
       }
       claimed = true;
+      onClaim?.();
       try {
         const value = await complete(code);
         page(response, 200, SUCCESS_PAGE);

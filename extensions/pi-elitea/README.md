@@ -33,7 +33,9 @@ pi -e extensions/pi-elitea/index.ts
 
 Run `/login elitea` and complete the browser sign-in. The extension discovers the deployment from the configured origin (`models.json` or `ELITEA_ORIGIN`), builds the authorize URL with PKCE S256 and a mandatory state, serves the loopback callback on an OS-chosen port, and exchanges the code for a native access token and rotating refresh token.
 
-PAT fallback for headless/CI — `apiKey` in `~/.pi/agent/models.json` (canonical) or `ELITEA_API_KEY`. A stored native credential always wins over the PAT; a failed refresh stops startup with an actionable error.
+PAT fallback for headless/CI — `apiKey` in `~/.pi/agent/models.json` (canonical) or `ELITEA_API_KEY`. A stored native credential always wins over the PAT. The `models.json` value may be a literal, `$NAME` / `${NAME}` (read from the environment, as Pi does; write `$$` for a literal `$` and `$!` for a literal `!`) or `!command` (Pi runs it itself whenever you are not signed in; the extension never copies its output into the credential store). A configured PAT also works while the deployment's discovery document is unreachable.
+
+The browser sign-in gives up after 5 minutes. If the browser showed "This app is not registered", an admin must register the native client `pi-extension` (redirect URI `http://127.0.0.1/oauth/callback`, enabled) on the deployment; the extension prints this when it gives up. Token problems are reported by kind: an expired or revoked sign-in says to run `/login elitea`, a too-old extension says which version is needed (`pi update`), and a network, 5xx or rate-limit problem says to retry later and keeps the stored sign-in. Every request has a 15 s timeout; idempotent reads are retried twice with backoff (never POSTs, never token requests).
 
 ## Configuration
 
@@ -53,7 +55,8 @@ Every request carries `X-Client-Version`. The deployment registers the **`pi-ext
 - `elitea_get_agent` · `elitea_get_pipeline` — one agent's or pipeline's detail.
 - `elitea_get_usage` — the current-period usage report (spend, monthly limit, models[], daily[], tokens).
 - `elitea_get_budget` — the project's monthly budget (limit source, spend, availability).
-- `elitea_ask` — send a question to an agent or pipeline, stream the answer back (partial answer + cursor resume hint on timeout).
+- `elitea_ask` — send a question to an agent or pipeline, stream the answer back (partial answer + cursor resume hint on timeout). The conversation is private and named after the question.
+- `elitea_ask_resume` — continue a timed-out or cut-off answer from its cursor.
 
 All tools are read-only, bounded (truncated past 6000 chars) and typed (401/403/426/429/400/5xx/transport) — never a raw stack.
 
@@ -71,7 +74,7 @@ Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, 
 
 ## Execution resume
 
-`elitea_ask` returns the settled answer (or the partial answer on timeout) with `execution_id`, the events URL and the frame cursor. Resume later with `GET {events_url}` (the durable SSE stream) — a `Last-Event-ID` header or `?cursor=` resumes from that point.
+`elitea_ask` returns the settled answer (or the partial answer on timeout or a broken connection) with `execution_id`, the events URL and the frame cursor. Call `elitea_ask_resume` with the events URL and cursor to read the rest: it sends `Last-Event-ID` and returns only what came after the cursor. The events URL must be on the configured deployment origin; the bearer token is never sent anywhere else.
 
 ## Development
 
