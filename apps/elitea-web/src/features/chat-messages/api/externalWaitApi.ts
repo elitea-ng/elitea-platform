@@ -1,14 +1,13 @@
 /**
  * api/externalWaitApi.ts — the "wait for CI" routes of ADR-0045 Amendment 1
- * (story C3, issue 4122), through the same mutator the generated client uses.
+ * (story C3, issue 4122), through the generated client.
  *
  *   GET  /elitea_core/task/prompt_lib/{projectId}/{responseMessageId}/external-waits
  *   POST …/external-waits/{waitId}/check      ("Check now")
  *   POST …/external-waits/{waitId}/continue   ("Continue now")
  *
- * TODO(contract): hand-written until the v2.yaml PR for these three operations
- * lands. Then this module switches to the generated operations and the
- * `externalWaits.*` entries of `endpoints.manifest.json` become `generated`.
+ * The three generated operations (client contract 1.138): `listExternalWaits`,
+ * `checkExternalWait` and `continueExternalWait`.
  *
  * Every answer becomes a value: nothing here throws or retries on its own. A
  * 409 `external_wait_not_open` is quiet (the wait ended elsewhere; the caller
@@ -16,7 +15,8 @@
  * server minted and are checked before use, so no value can address another
  * route.
  */
-import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
+import { checkExternalWait as checkOperation, continueExternalWait as continueOperation, listExternalWaits as listOperation } from '@/shared/api/generated/chat/chat';
+import { EliteaApiError } from '@/shared/api/generated/mutator';
 
 import {
   EXTERNAL_WAIT_UUID as UUID,
@@ -44,14 +44,9 @@ export type ExternalWaitContinueOutcome =
   | { readonly kind: 'closed' }
   | { readonly kind: 'refused'; readonly reason: ExternalWaitRefusal };
 
-interface Envelope {
-  readonly data: unknown;
-}
-
-function prefix(projectId: string | number | undefined, responseMessageId: string): string | undefined {
+function projectOf(projectId: string | number | undefined, responseMessageId: string): string | undefined {
   const project = String(projectId ?? '');
-  if (!PROJECT_ID.test(project) || !UUID.test(responseMessageId)) return undefined;
-  return `/elitea_core/task/prompt_lib/${project}/${responseMessageId}/external-waits`;
+  return PROJECT_ID.test(project) && UUID.test(responseMessageId) ? project : undefined;
 }
 
 function errorCodeOf(body: unknown): string {
@@ -94,21 +89,15 @@ function classify(error: unknown): Classified {
   }
 }
 
-/** `eliteaFetch` answers the `{data, status, headers}` envelope cast to its type parameter: unwrap it in this one place. */
-async function send(url: string, method: 'GET' | 'POST'): Promise<unknown> {
-  const envelope = await eliteaFetch<Envelope>(url, { method });
-  return envelope.data;
-}
-
 /** The open waits of one response, or `undefined` when they could not be read. */
 export async function listExternalWaits(
   projectId: string | number | undefined,
   responseMessageId: string,
 ): Promise<readonly ExternalWait[] | undefined> {
-  const base = prefix(projectId, responseMessageId);
-  if (base === undefined) return undefined;
+  const project = projectOf(projectId, responseMessageId);
+  if (project === undefined) return undefined;
   try {
-    const parsed = WaitListSchema.safeParse(await send(base, 'GET'));
+    const parsed = WaitListSchema.safeParse((await listOperation(project, responseMessageId)).data);
     return parsed.success ? parsed.data.waits : undefined;
   } catch {
     return undefined;
@@ -121,10 +110,10 @@ export async function checkExternalWait(
   responseMessageId: string,
   waitId: string,
 ): Promise<ExternalWaitCheckOutcome> {
-  const base = prefix(projectId, responseMessageId);
-  if (base === undefined || !UUID.test(waitId)) return { kind: 'refused', reason: 'invalid' };
+  const project = projectOf(projectId, responseMessageId);
+  if (project === undefined || !UUID.test(waitId)) return { kind: 'refused', reason: 'invalid' };
   try {
-    const parsed = CheckAnswerSchema.safeParse(await send(`${base}/${waitId}/check`, 'POST'));
+    const parsed = CheckAnswerSchema.safeParse((await checkOperation(project, responseMessageId, waitId)).data);
     return parsed.success ? { kind: 'checked', answer: parsed.data } : { kind: 'refused', reason: 'unavailable' };
   } catch (error) {
     return classify(error);
@@ -137,10 +126,10 @@ export async function continueExternalWait(
   responseMessageId: string,
   waitId: string,
 ): Promise<ExternalWaitContinueOutcome> {
-  const base = prefix(projectId, responseMessageId);
-  if (base === undefined || !UUID.test(waitId)) return { kind: 'refused', reason: 'invalid' };
+  const project = projectOf(projectId, responseMessageId);
+  if (project === undefined || !UUID.test(waitId)) return { kind: 'refused', reason: 'invalid' };
   try {
-    const parsed = ContinueAnswerSchema.safeParse(await send(`${base}/${waitId}/continue`, 'POST'));
+    const parsed = ContinueAnswerSchema.safeParse((await continueOperation(project, responseMessageId, waitId)).data);
     return parsed.success ? { kind: 'continued', replay: parsed.data.replay } : { kind: 'refused', reason: 'unavailable' };
   } catch (error) {
     const classified = classify(error);

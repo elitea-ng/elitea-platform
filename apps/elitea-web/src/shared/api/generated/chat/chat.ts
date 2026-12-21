@@ -94,6 +94,10 @@ import type {
   ExecutionInterruptError,
   ExecutionInterruptList,
   ExportConversationParams,
+  ExternalWaitCheckResult,
+  ExternalWaitContinueResult,
+  ExternalWaitError,
+  ExternalWaitList,
   ForkConversationRequest,
   GenerateConversationNameRequest,
   GeneratedConversationName,
@@ -18634,6 +18638,833 @@ export function useDecideExecutionInterrupt<
     responseMessageId,
     interruptKey,
     executionInterruptDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listExternalWaitsResponse200 = {
+  data: ExternalWaitList;
+  status: 200;
+};
+
+export type listExternalWaitsResponse400 = {
+  data: ExternalWaitError;
+  status: 400;
+};
+
+export type listExternalWaitsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listExternalWaitsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listExternalWaitsResponse404 = {
+  data: ExternalWaitError;
+  status: 404;
+};
+
+export type listExternalWaitsResponseSuccess = listExternalWaitsResponse200 & {
+  headers: Headers;
+};
+export type listExternalWaitsResponseError = (
+  | listExternalWaitsResponse400
+  | listExternalWaitsResponse401
+  | listExternalWaitsResponse403
+  | listExternalWaitsResponse404
+) & {
+  headers: Headers;
+};
+
+export type listExternalWaitsResponse =
+  listExternalWaitsResponseSuccess | listExternalWaitsResponseError;
+
+export const getListExternalWaitsUrl = (
+  projectId: string,
+  responseMessageId: string,
+) => {
+  return `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/external-waits`;
+};
+
+/**
+ * Client contract 1.138 (ADR-0045 Amendment 1, A1.8). The facts the
+ * waiting card shows: the pull request or ref, the commit, when Elitea
+ * last checked GitHub, the checks counted by that check, and whether the
+ * caller may continue the run. Only waits in state `waiting` whose card
+ * is raised are listed, at most 16. `checks` is null before the first
+ * check.
+ *
+ * The card is on the interrupt ledger (kind `external_condition`); a
+ * person cannot answer it there. `interrupt_key` and `tool_call_id` name
+ * that card, and `agent_path` the agents above a nested wait, root
+ * first (empty for a root wait).
+ *
+ * LIVE UPDATES. After each check of the wait's target the project event
+ * stream (conversations family, audience: the conversation's readers)
+ * carries `agent_external_wait_updated`, at most once per check, with
+ * `conversation_id`, `root_response_id`, `wait_id`, `last_checked_at` and
+ * `checks` (the four counts), never a check name.
+ *
+ * RESUME LINES. When the run continues, the response message's `meta`
+ * holds `external_wait_resumes`: one entry per wait, in order, with
+ * `wait_id`, `status` (`completed`, `timed_out`, `superseded`,
+ * `no_checks`, `unavailable` or `resumed_early`), `outcome`,
+ * `resumed_by` (`condition`, `timeout` or `person`), `person_id`,
+ * `person_name`, `counts`, `waited_minutes`, `continued_automatically`,
+ * `pr_number` and `new_sha`.
+ *
+ * Permission `models.applications.task.get`. The caller must be a user
+ * participant of the conversation, rechecked inside the read
+ * transaction.
+ * @summary List the open waits for CI of a running answer
+ */
+export const listExternalWaits = async (
+  projectId: string,
+  responseMessageId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listExternalWaitsResponse> => {
+  return eliteaFetch<listExternalWaitsResponse>(
+    getListExternalWaitsUrl(projectId, responseMessageId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListExternalWaitsQueryKey = (
+  projectId: string,
+  responseMessageId: string,
+) => {
+  return [
+    `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/external-waits`,
+  ] as const;
+};
+
+export const getListExternalWaitsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listExternalWaits>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listExternalWaits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListExternalWaitsQueryKey(projectId, responseMessageId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listExternalWaits>>
+  > = ({ signal }) =>
+    listExternalWaits(projectId, responseMessageId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      responseMessageId !== null &&
+      responseMessageId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listExternalWaits>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListExternalWaitsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listExternalWaits>>
+>;
+export type ListExternalWaitsQueryError =
+  ExternalWaitError | N401Response | N403Response;
+
+export function useListExternalWaits<
+  TData = Awaited<ReturnType<typeof listExternalWaits>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listExternalWaits>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listExternalWaits>>,
+          TError,
+          Awaited<ReturnType<typeof listExternalWaits>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListExternalWaits<
+  TData = Awaited<ReturnType<typeof listExternalWaits>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listExternalWaits>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listExternalWaits>>,
+          TError,
+          Awaited<ReturnType<typeof listExternalWaits>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListExternalWaits<
+  TData = Awaited<ReturnType<typeof listExternalWaits>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listExternalWaits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the open waits for CI of a running answer
+ */
+
+export function useListExternalWaits<
+  TData = Awaited<ReturnType<typeof listExternalWaits>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listExternalWaits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListExternalWaitsQueryOptions(
+    projectId,
+    responseMessageId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type checkExternalWaitResponse200 = {
+  data: ExternalWaitCheckResult;
+  status: 200;
+};
+
+export type checkExternalWaitResponse400 = {
+  data: ExternalWaitError;
+  status: 400;
+};
+
+export type checkExternalWaitResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type checkExternalWaitResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type checkExternalWaitResponse404 = {
+  data: ExternalWaitError;
+  status: 404;
+};
+
+export type checkExternalWaitResponse409 = {
+  data: ExternalWaitError;
+  status: 409;
+};
+
+export type checkExternalWaitResponse429 = {
+  data: ExternalWaitError;
+  status: 429;
+};
+
+export type checkExternalWaitResponseSuccess = checkExternalWaitResponse200 & {
+  headers: Headers;
+};
+export type checkExternalWaitResponseError = (
+  | checkExternalWaitResponse400
+  | checkExternalWaitResponse401
+  | checkExternalWaitResponse403
+  | checkExternalWaitResponse404
+  | checkExternalWaitResponse409
+  | checkExternalWaitResponse429
+) & {
+  headers: Headers;
+};
+
+export type checkExternalWaitResponse =
+  checkExternalWaitResponseSuccess | checkExternalWaitResponseError;
+
+export const getCheckExternalWaitUrl = (
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+) => {
+  return `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/external-waits/${waitId}/check`;
+};
+
+/**
+ * Client contract 1.138 (ADR-0045 Amendment 1, A1.8). One outbound poll
+ * for the wait's target now. When CI is done the run continues as it
+ * would at the next scheduled check (`state: decided`); when it is not,
+ * the run keeps waiting and the next scheduled check counts from now.
+ * The poll is not charged to the poller's share of the credential's
+ * rate limit, but a rate limit that GitHub announced still holds it:
+ * the wait then keeps waiting. A governed run is polled through its own
+ * credential decision.
+ *
+ * WHO. A user participant of the conversation with
+ * `models.applications.task.get`. A project member outside the
+ * conversation gets 403.
+ *
+ * LIMIT. Once a minute for each wait, across replicas: a second call
+ * inside the minute is 429 `external_wait_check_too_soon` with
+ * `Retry-After` in seconds. The call takes no body and no query.
+ * AUDIT: `run.external_wait.check_requested` with the person.
+ * @summary Check now - poll GitHub at once for a waiting run
+ */
+export const checkExternalWait = async (
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<checkExternalWaitResponse> => {
+  return eliteaFetch<checkExternalWaitResponse>(
+    getCheckExternalWaitUrl(projectId, responseMessageId, waitId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getCheckExternalWaitQueryKey = (
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+) => {
+  return [
+    "POST",
+    `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/external-waits/${waitId}/check`,
+  ] as const;
+};
+
+export const getCheckExternalWaitQueryOptions = <
+  TData = Awaited<ReturnType<typeof checkExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkExternalWait>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCheckExternalWaitQueryKey(projectId, responseMessageId, waitId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof checkExternalWait>>
+  > = ({ signal }) =>
+    checkExternalWait(projectId, responseMessageId, waitId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      responseMessageId !== null &&
+      responseMessageId !== undefined &&
+      waitId !== null &&
+      waitId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof checkExternalWait>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CheckExternalWaitQueryResult = NonNullable<
+  Awaited<ReturnType<typeof checkExternalWait>>
+>;
+export type CheckExternalWaitQueryError =
+  ExternalWaitError | N401Response | N403Response;
+
+export function useCheckExternalWait<
+  TData = Awaited<ReturnType<typeof checkExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkExternalWait>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof checkExternalWait>>,
+          TError,
+          Awaited<ReturnType<typeof checkExternalWait>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCheckExternalWait<
+  TData = Awaited<ReturnType<typeof checkExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkExternalWait>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof checkExternalWait>>,
+          TError,
+          Awaited<ReturnType<typeof checkExternalWait>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCheckExternalWait<
+  TData = Awaited<ReturnType<typeof checkExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkExternalWait>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Check now - poll GitHub at once for a waiting run
+ */
+
+export function useCheckExternalWait<
+  TData = Awaited<ReturnType<typeof checkExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof checkExternalWait>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCheckExternalWaitQueryOptions(
+    projectId,
+    responseMessageId,
+    waitId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type continueExternalWaitResponse200 = {
+  data: ExternalWaitContinueResult;
+  status: 200;
+};
+
+export type continueExternalWaitResponse400 = {
+  data: ExternalWaitError;
+  status: 400;
+};
+
+export type continueExternalWaitResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type continueExternalWaitResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type continueExternalWaitResponse404 = {
+  data: ExternalWaitError;
+  status: 404;
+};
+
+export type continueExternalWaitResponse409 = {
+  data: ExternalWaitError;
+  status: 409;
+};
+
+export type continueExternalWaitResponseSuccess =
+  continueExternalWaitResponse200 & {
+    headers: Headers;
+  };
+export type continueExternalWaitResponseError = (
+  | continueExternalWaitResponse400
+  | continueExternalWaitResponse401
+  | continueExternalWaitResponse403
+  | continueExternalWaitResponse404
+  | continueExternalWaitResponse409
+) & {
+  headers: Headers;
+};
+
+export type continueExternalWaitResponse =
+  continueExternalWaitResponseSuccess | continueExternalWaitResponseError;
+
+export const getContinueExternalWaitUrl = (
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+) => {
+  return `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/external-waits/${waitId}/continue`;
+};
+
+/**
+ * Client contract 1.138 (ADR-0045 Amendment 1, A1.8). Resumes the run at
+ * once. The tool result the model reads carries the checks as last seen,
+ * the unfinished ones marked `pending`, with `status: resumed_early` and
+ * `resumed_by: person`. A second call by the same person is a replay
+ * (`replay: true`): one decision, one job.
+ *
+ * WHO. The people who may answer the run's cards: the conversation's
+ * author or the question's author, still a user participant, with
+ * `models.chat.messages.create`. A participant who is neither, and a
+ * project administrator outside the conversation, get 403.
+ *
+ * EFFECT. The ledger card is decided with the person as actor and
+ * `run.external_wait.resumed` is audited with `resumed_by: person`. The
+ * resume goes through the same admission as an automatic one (the
+ * suspension gate, the actor recheck, the governed profile); a
+ * suspension ends the wait instead (409). The run's per-run caps, spend
+ * and deadline carry over, and the resume does NOT count against the
+ * task's `max_continuations`. The call takes no body and no query.
+ * @summary Continue now - resume a waiting run before CI finishes
+ */
+export const continueExternalWait = async (
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<continueExternalWaitResponse> => {
+  return eliteaFetch<continueExternalWaitResponse>(
+    getContinueExternalWaitUrl(projectId, responseMessageId, waitId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getContinueExternalWaitQueryKey = (
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+) => {
+  return [
+    "POST",
+    `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/external-waits/${waitId}/continue`,
+  ] as const;
+};
+
+export const getContinueExternalWaitQueryOptions = <
+  TData = Awaited<ReturnType<typeof continueExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof continueExternalWait>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getContinueExternalWaitQueryKey(projectId, responseMessageId, waitId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof continueExternalWait>>
+  > = ({ signal }) =>
+    continueExternalWait(projectId, responseMessageId, waitId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      responseMessageId !== null &&
+      responseMessageId !== undefined &&
+      waitId !== null &&
+      waitId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof continueExternalWait>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ContinueExternalWaitQueryResult = NonNullable<
+  Awaited<ReturnType<typeof continueExternalWait>>
+>;
+export type ContinueExternalWaitQueryError =
+  ExternalWaitError | N401Response | N403Response;
+
+export function useContinueExternalWait<
+  TData = Awaited<ReturnType<typeof continueExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof continueExternalWait>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof continueExternalWait>>,
+          TError,
+          Awaited<ReturnType<typeof continueExternalWait>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useContinueExternalWait<
+  TData = Awaited<ReturnType<typeof continueExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof continueExternalWait>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof continueExternalWait>>,
+          TError,
+          Awaited<ReturnType<typeof continueExternalWait>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useContinueExternalWait<
+  TData = Awaited<ReturnType<typeof continueExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof continueExternalWait>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Continue now - resume a waiting run before CI finishes
+ */
+
+export function useContinueExternalWait<
+  TData = Awaited<ReturnType<typeof continueExternalWait>>,
+  TError = ExternalWaitError | N401Response | N403Response,
+>(
+  projectId: string,
+  responseMessageId: string,
+  waitId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof continueExternalWait>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getContinueExternalWaitQueryOptions(
+    projectId,
+    responseMessageId,
+    waitId,
     options,
   );
 
