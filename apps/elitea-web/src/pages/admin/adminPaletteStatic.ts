@@ -1,0 +1,135 @@
+/**
+ * The palette's entries that need no request of their own (issue 4202): the
+ * pages and tabs the capability document opens, and the Configuration and
+ * Agent policies sections and fields the (permission-filtered) section list
+ * holds.
+ *
+ * Nothing here names a permission. A page is listed because the document opens
+ * its item; a tab because the document opens the item that gates its route; a
+ * section because the server listed it for this caller AND the document opens
+ * the page that shows it.
+ */
+import { t } from '@/shared/i18n';
+
+import { accessTabLabel, visibleAccessTabs } from './accessTabs';
+import { itemTabStrips } from './AdminItemTabs';
+import {
+  adminConsoleNavItems,
+  consoleRouteOpen,
+  type AdminConsoleNavArea,
+  type ConsoleItemLevel,
+} from './adminConsoleAreas';
+import { ADMIN_ITEM } from './adminItemIds';
+import type { PaletteEntry } from './adminPaletteTypes';
+import { ADMIN_CONFIG_PAGE_AGENT_POLICIES, type AdminConfigSection } from './api/adminConfigurationApi';
+import type { HoldsAction } from './breakGlassPermissions';
+
+const TAB_PATH_ACCESS = '/access';
+
+/** One page per item of the areas the document opens. */
+export function pageEntries(areas: readonly AdminConsoleNavArea[]): PaletteEntry[] {
+  return areas.flatMap((area) =>
+    area.items.map((item) => ({
+      key: `page:${item.id}`,
+      group: 'pages' as const,
+      label: item.label,
+      detail: area.label,
+      gate: item.id,
+      target: { to: item.path },
+    })),
+  );
+}
+
+/** Whether the document opens an item. */
+export function itemIsOpen(itemLevel: ConsoleItemLevel, itemId: string): boolean {
+  const level = itemLevel(itemId);
+  return level === 'read' || level === 'write';
+}
+
+/** The tabs of the item strips, each only when the document opens the route it shows. */
+function stripTabEntries(areas: readonly AdminConsoleNavArea[], itemLevel: ConsoleItemLevel): PaletteEntry[] {
+  const shownPaths = new Set(areas.flatMap((area) => area.items.map((item) => item.path)));
+  const items = adminConsoleNavItems();
+  return itemTabStrips().flatMap((strip) =>
+    strip.tabs.flatMap((tab) => {
+      const owner = items.find((item) => item.path === tab.path || (item.alsoOn ?? []).includes(tab.path));
+      // The tab that IS the page's own address is the page entry already.
+      if (owner === undefined || shownPaths.has(tab.path)) return [];
+      if (consoleRouteOpen(owner, tab.path, itemLevel) !== true) return [];
+      return [
+        {
+          key: `tab:${tab.path}`,
+          group: 'tabs' as const,
+          label: tab.label(),
+          detail: strip.label(),
+          gate: tab.itemId ?? owner.id,
+          target: { to: tab.path },
+        },
+      ];
+    }),
+  );
+}
+
+/** The tabs of Access, when the document opens it. */
+function accessTabEntries(itemLevel: ConsoleItemLevel, holds: HoldsAction): PaletteEntry[] {
+  if (!itemIsOpen(itemLevel, ADMIN_ITEM.access)) return [];
+  return visibleAccessTabs(holds).map((tab) => ({
+    key: `tab:${TAB_PATH_ACCESS}:${tab}`,
+    group: 'tabs' as const,
+    label: accessTabLabel(tab),
+    detail: t('pages.admin.nav.access', 'Access'),
+    gate: ADMIN_ITEM.access,
+    target: { to: TAB_PATH_ACCESS, search: { tab } },
+  }));
+}
+
+export function tabEntries(
+  areas: readonly AdminConsoleNavArea[],
+  itemLevel: ConsoleItemLevel,
+  holds: HoldsAction,
+): PaletteEntry[] {
+  return [...stripTabEntries(areas, itemLevel), ...accessTabEntries(itemLevel, holds)];
+}
+
+/** The page a section is drawn on, and the item that opens it. */
+function homeOf(section: AdminConfigSection): { readonly to: string; readonly gate: string; readonly label: string } {
+  if (section.page === ADMIN_CONFIG_PAGE_AGENT_POLICIES) {
+    return { to: '/agent-policies', gate: ADMIN_ITEM.agentPolicies, label: t('pages.admin.nav.agentPolicies', 'Agent policies') };
+  }
+  return { to: '/configuration', gate: ADMIN_ITEM.configuration, label: t('pages.admin.nav.configuration', 'Configuration') };
+}
+
+/** A section, and each of its fields, as entries that open the section. */
+export function settingEntries(
+  sections: readonly AdminConfigSection[] | undefined,
+  itemLevel: ConsoleItemLevel,
+): PaletteEntry[] {
+  return (sections ?? []).flatMap((section) => {
+    const home = homeOf(section);
+    // A section this deployment cannot serve opens a refusal: not worth a hit.
+    const withheld = section.unavailable_reason !== undefined && (section.managed_surface ?? '') === '';
+    if (withheld || !itemIsOpen(itemLevel, home.gate)) return [];
+    const target = { to: home.to, hash: section.id };
+    const own: PaletteEntry = {
+      key: `setting:${section.id}`,
+      group: 'settings',
+      label: section.title,
+      detail: home.label,
+      extras: [section.id, section.description ?? ''],
+      gate: home.gate,
+      target,
+    };
+    const fields = (section.fields ?? []).map(
+      (field): PaletteEntry => ({
+        key: `setting:${section.id}:${field.key}`,
+        group: 'settings',
+        label: field.title,
+        detail: `${home.label} › ${section.title}`,
+        extras: [field.key],
+        gate: home.gate,
+        target,
+      }),
+    );
+    return [own, ...fields];
+  });
+}

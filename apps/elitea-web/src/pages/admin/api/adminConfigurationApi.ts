@@ -242,9 +242,12 @@ export function configFailureStatus(error: unknown): number | undefined {
 }
 
 /** `GET /admin/plugin_config_schemas/administration`. */
-export function useAdminConfigSections(): UseQueryResult<readonly AdminConfigSection[], Error> {
+export function useAdminConfigSections(
+  options: { enabled?: boolean } = {},
+): UseQueryResult<readonly AdminConfigSection[], Error> {
   return useQuery({
     queryKey: adminConfigKeys.schemas(),
+    enabled: options.enabled ?? true,
     queryFn: async (): Promise<readonly AdminConfigSection[]> => {
       // `eliteaFetch` resolves the transport envelope, not the body; peeling it
       // by hand at a call site is what R-A6 exists to prevent, and forgetting to

@@ -15,6 +15,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { t } from '@/shared/i18n';
 
+import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
@@ -178,6 +179,11 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     },
     [clearSelection],
   );
+
+  // A hit of the command palette opens the list already searched (issue 4202).
+  useAdminDeepLink(({ q }) => {
+    if (q !== '') onSearchChange(q);
+  });
 
   const onSort = useCallback(
     (field: string, direction: 'asc' | 'desc') => {

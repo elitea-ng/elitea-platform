@@ -182,9 +182,11 @@ export async function fetchAdminProjectsPage(
 /** `GET /admin/projects/administration` — one page of the project list. */
 export function useAdminProjects(
   params: AdminProjectsQueryParams,
+  options: { enabled?: boolean } = {},
 ): UseQueryResult<AdminProjectsPage, Error> {
   return useQuery({
     queryKey: adminProjectsKeys.list(params),
+    enabled: options.enabled ?? true,
     queryFn: () => fetchAdminProjectsPage(params),
   });
 }

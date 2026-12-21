@@ -235,6 +235,10 @@ type RegressedCase struct {
 	Name string `json:"name"`
 	// DimensionIDs are the dimensions on which the case regressed.
 	DimensionIDs []string `json:"dimension_ids"`
+	// DimensionNames are those dimensions' names, in the same order, from the
+	// run's snapshot (issue 4164). A client shows these and keeps the ids for
+	// links.
+	DimensionNames []string `json:"dimension_names,omitempty"`
 }
 
 // GateFailure is one reason a gate failed.

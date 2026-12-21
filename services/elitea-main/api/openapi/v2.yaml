@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.136"
+  x-elitea-client-contract: "1.137"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -11574,6 +11574,13 @@ components:
         dimension_ids:
           type: array
           items: { type: string }
+        dimension_names:
+          type: array
+          items: { type: string }
+          description: >
+            The names of those dimensions, in the same order as `dimension_ids`,
+            from the run's own snapshot (issue 4164). A client shows these and
+            keeps the ids for links. Absent on a gate stored before it.
       description: >
         NOTE(W2): internal/releasegate/types.go, RegressedCase.
 
@@ -29866,6 +29873,13 @@ components:
             Why the run did not get the execution mode its saved limits asked
             for (a release gate run measures a frozen agent definition and ran
             as `predict_blocking`). Absent when the mode is as asked.
+        headline_rule:
+          type: string
+          description: >
+            The rule that computes the run's headline, frozen at start:
+            `weighted_per_case` (the weighted mean per case, then the mean of
+            the cases). Absent on a run started before the rule (issue 4146),
+            whose headline is the plain mean it was stored with.
 
     EvalRunLimits:
       type: object
@@ -29949,14 +29963,28 @@ components:
           type: number
           nullable: true
           description: >
-            The mean of the run's `ok` normalised scores, or `null` when
+            The run's headline over its `ok` normalised scores, or `null` when
             nothing was scored. NOT zero — zero is a real and very bad score.
+            The rule is the run's own, named by `snapshot.headline_rule`: for
+            `weighted_per_case` it is the weighted mean of each case's scores
+            (the bindings' weights) and then the mean of the cases; for a run
+            with no rule, started before issue 4146, it is the plain mean of
+            every score, as it was stored. A stored headline is never
+            recomputed under another rule, so two runs are comparable only when
+            their rules are the same.
         error: { type: string }
         limit_reached:
           type: string
           description: >
             `tokens` or `cost` once the run reached its run limit, whether it
             stopped or only reported it. Absent when it did not.
+        limit_unchecked:
+          type: string
+          description: >
+            `cost` when the run has a cost limit that could not be checked,
+            because a model call of the run has no catalogue price: its cost is
+            unknown, not zero, so the limit is neither within nor reached
+            (issue 4143). Absent when every limit could be checked.
         created_at: { type: string }
         started_at: { type: string }
         finished_at: { type: string }
@@ -30034,7 +30062,14 @@ components:
             `{score, reason}` on success; `{error, raw}` when the judge did not
             answer in schema. The RAW model text is kept because a judge failure
             is a prompt problem, and a prompt problem cannot be diagnosed from
-            the word "error".
+            the word "error". A result that ended without an answer also
+            carries `limit`: `time`, `steps` or `usage` for a case that ended at
+            its time, step or token and cost limit (nothing failed, and only
+            that case was cut off); `budget` for a model call the gateway
+            refused because the project's or the member's budget is used up (the
+            run stops there); `budget_estimate` for one call refused because its
+            estimated cost did not fit the remaining budget (the run goes on);
+            `case` for a judge call a per-case limit kept from running.
         evidence:
           type: object
           additionalProperties: true
@@ -41770,6 +41805,17 @@ paths:
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '402':
+          description: >
+            The project has an enforced monthly budget that is used up (its
+            recorded spend has reached the limit), so every model call of the
+            run would be refused. No run is created. The `error` text names the
+            budget and ends "the run was not started". A release gate whose run
+            cannot start for this reason fails with the same text.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: >
             Every case in the dataset is excluded. The run executes the active

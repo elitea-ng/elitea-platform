@@ -30,6 +30,8 @@ Open **Budgets**. Each row is a project or a project member with a spend ceiling
 A budget stored here is only enforced if the LLM gateway is configured with `GATEWAY_NATS_URL`. Without it, every number on this page round-trips and saves, but no call is ever refused for exceeding it. The page shows a warning only when the gateway itself reports enforcement is off — never from silence.
 </Warning>
 
+An agent evaluation run is refused when it starts if the project's enforced budget is used up, with HTTP 402 and the reason (see [When the budget is used up](/menus/agents#when-the-budget-is-used-up)). A run that is already going stops at the first call the gateway refuses.
+
 <Note>
 The spend ceiling on this page is set per project and per member only — there is no per-agent or per-tool spend cap, and setting one is not planned. To see WHICH agent or tool a project's cost came from, open Settings › Analytics on the project and use the Costs tab's **Cost by Agent** and **Cost by Tool** tables ([#875](https://github.com/elitea-ng/elitea-platform/issues/875)).
 </Note>

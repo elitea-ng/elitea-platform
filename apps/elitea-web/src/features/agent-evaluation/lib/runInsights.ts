@@ -10,6 +10,8 @@
  */
 import type { AnalyticsEvaluationRun, EvalRun, EvalRunResult } from '@/shared/api/generated/model';
 
+import { headlineRuleOf } from './scorecardSummary';
+
 /** One case's agent turn, as the orchestrator recorded it in the result evidence. */
 interface CaseTurn {
   readonly caseId: string;
@@ -131,7 +133,14 @@ export function compareRuns(current: Side, previous: Side): RunComparison {
     previousMode: previous.run.execution_mode,
     previousVersionId: previous.run.application_version_id ?? undefined,
     previousStartedAt: previous.run.started_at ?? previous.run.created_at,
-    headline: delta(current.run.headline_score, previous.run.headline_score),
+    // Two headlines made by different rules (weighted for a run started after
+    // issue 4146, the plain mean before) are not a like-for-like change: the
+    // difference would be the rule, not the agent. No delta is better than
+    // a wrong one; the dimension averages below stay comparable.
+    headline:
+      headlineRuleOf(current.run) === headlineRuleOf(previous.run)
+        ? delta(current.run.headline_score, previous.run.headline_score)
+        : undefined,
     dimensions,
     p50Ms: delta(current.efficiency.p50Ms, previous.efficiency.p50Ms),
     costPerCase: delta(current.efficiency.costPerCase, previous.efficiency.costPerCase),

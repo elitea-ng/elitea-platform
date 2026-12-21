@@ -117,6 +117,8 @@ One suite can also be marked as the **regression suite**. An agent can have at m
 | `gate_suite_not_runnable` | The suite was deleted, has no active case, or its run could not start |
 | `gate_start_failed` | A run of the gate could not be started (the evaluation store or queue failed), or the process starting the runs stopped. The runs already started are cancelled and kept on the gate. Submit again, or ask for an override |
 
+Every failure text and every regressed case names its dimension by the name it has in the Library (for example `"correct" scored 0.00, more than 10.00 points below the current release's 100.00`), not by its number. A dimension that no run of the gate carries a name for is shown by its number.
+
 A run that errors or is cancelled fails the gate. It never passes it. An agent with no gate suites passes at once. Once recorded, a gate's outcome cannot change.
 
 **Override.** A holder of the governance role who is not the request's author can accept a failed gate, with a reason of 1 to 200 characters. The gate stays `failed`, and the override is recorded with the person, the time and the reason.
