@@ -9,14 +9,11 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 
 import Alert from '@mui/material/Alert';
-import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
+import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 
 import { t } from '@/shared/i18n';
+import { BaseModal } from '@/shared/ui/BaseModal';
 
 import type { WebProvider } from './api/adminWebProvidersApi';
 
@@ -28,57 +25,58 @@ export interface WebProviderKeyDialogProps {
   readonly onSubmit: (apiKey: string) => void;
 }
 
+function KeyField({ serverError, value, onChange }: { readonly serverError: string | undefined; readonly value: string; readonly onChange: (next: string) => void }): ReactNode {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%', paddingTop: 1 }}>
+      {serverError === undefined ? null : (
+        <Alert severity="error" data-testid="web-provider-key-error">
+          {serverError}
+        </Alert>
+      )}
+      <TextField
+        label={t('pages.admin.webProviders.key.field', 'API key')}
+        type="password"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        size="small"
+        autoComplete="off"
+        slotProps={{ htmlInput: { 'data-testid': 'web-provider-key-input' } }}
+        helperText={t(
+          'pages.admin.webProviders.key.help',
+          'It is sealed in the platform vault and cannot be read back. Leave the dialog to keep the current key.',
+        )}
+      />
+    </Box>
+  );
+}
+
 function KeyForm({ provider, serverError, onClose, onSubmit }: WebProviderKeyDialogProps & { readonly provider: WebProvider }): ReactNode {
   const [key, setKey] = useState('');
   const trimmed = key.trim();
   return (
-    <>
-      <DialogTitle>
-        {provider.key_set
+    <BaseModal
+      open
+      variant="simple"
+      data-testid="web-provider-key-dialog"
+      title={
+        provider.key_set
           ? t('pages.admin.webProviders.key.replaceTitle', 'Replace the {{name}} key', { name: provider.label })
-          : t('pages.admin.webProviders.key.setTitle', 'Set the {{name}} key', { name: provider.label })}
-      </DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 1 }}>
-        {serverError === undefined ? null : (
-          <Alert severity="error" data-testid="web-provider-key-error">
-            {serverError}
-          </Alert>
-        )}
-        <TextField
-          label={t('pages.admin.webProviders.key.field', 'API key')}
-          type="password"
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          size="small"
-          autoComplete="off"
-          slotProps={{ htmlInput: { 'data-testid': 'web-provider-key-input' } }}
-          helperText={t(
-            'pages.admin.webProviders.key.help',
-            'It is sealed in the platform vault and cannot be read back. Leave the dialog to keep the current key.',
-          )}
-        />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('pages.admin.webProviders.key.cancel', 'Cancel')}</Button>
-        <Button
-          variant="contained"
-          disabled={trimmed === ''}
-          data-testid="web-provider-key-save"
-          onClick={() => onSubmit(trimmed)}
-        >
-          {t('pages.admin.webProviders.key.continue', 'Continue')}
-        </Button>
-      </DialogActions>
-    </>
+          : t('pages.admin.webProviders.key.setTitle', 'Set the {{name}} key', { name: provider.label })
+      }
+      onClose={onClose}
+      onConfirm={() => onSubmit(trimmed)}
+      content={<KeyField serverError={serverError} value={key} onChange={setKey} />}
+      actions={{
+        confirmText: t('pages.admin.webProviders.key.continue', 'Continue'),
+        cancelText: t('pages.admin.webProviders.key.cancel', 'Cancel'),
+        confirmDisabled: trimmed === '',
+      }}
+    />
   );
 }
 
 export function WebProviderKeyDialog(props: WebProviderKeyDialogProps): ReactNode {
-  const { provider, onClose } = props;
-  return (
-    <Dialog open={provider !== undefined} onClose={onClose} fullWidth maxWidth="xs">
-      {/* Mounted per open, so a key typed for one provider is gone when the next opens. */}
-      {provider === undefined ? null : <KeyForm {...props} provider={provider} />}
-    </Dialog>
-  );
+  const { provider } = props;
+  // Mounted per open, so a key typed for one provider is gone when the next opens.
+  return provider === undefined ? null : <KeyForm {...props} provider={provider} />;
 }

@@ -176,7 +176,7 @@ describe('WebProvidersPanel', () => {
 
     await user.click(await screen.findByTestId('web-provider-set-tavily'));
     await user.type(screen.getByTestId('web-provider-key-input'), KEY);
-    await user.click(screen.getByTestId('web-provider-key-save'));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
     await confirmDangerousAction(user, 'Tavily');
 
     await waitFor(() => expect(stack.keyWrites).toHaveLength(1));

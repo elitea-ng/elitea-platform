@@ -1,8 +1,8 @@
 /**
- * One provider of the "Search and web providers" table (#4199): its enable
- * switch, its key status and the actions on the key.
+ * The columns of the "Search and web providers" table (#4199): a provider's
+ * enable switch, its key status and the actions on the key.
  *
- * Pure in its props: the panel owns what is pending and what failed.
+ * Pure in its inputs: the panel owns what is pending and what failed.
  */
 import type { ReactNode } from 'react';
 
@@ -11,12 +11,12 @@ import { Link } from '@tanstack/react-router';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
-import TableCell from '@mui/material/TableCell';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BaseSwitch } from '@/shared/ui/BaseSwitch';
+import type { GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
 import type { WebProvider, WebProviderTestResult } from './api/adminWebProvidersApi';
 
@@ -54,18 +54,18 @@ function KeyStatus({ provider, enabled }: { readonly provider: WebProvider; read
   }
   if (!provider.key_set) {
     return (
-      <Chip
-        size="small"
-        color={enabled ? 'warning' : 'default'}
+      <StatusChip
+        variant="chip"
+        tone={enabled ? 'warning' : 'neutral'}
         label={t('pages.admin.webProviders.status.noKey', 'No key')}
         data-testid={`web-provider-status-${provider.type}`}
       />
     );
   }
   return (
-    <Chip
-      size="small"
-      color={provider.sealed && provider.status_ok ? 'success' : 'warning'}
+    <StatusChip
+      variant="chip"
+      tone={provider.sealed && provider.status_ok ? 'success' : 'warning'}
       label={
         provider.sealed
           ? t('pages.admin.webProviders.status.set', 'Key set')
@@ -117,51 +117,98 @@ function KeyActions({ provider, canWriteKeys, testing, actions }: Pick<WebProvid
   );
 }
 
-export function WebProviderRow({ provider, enabled, canToggle, canWriteKeys, testing, testResult, actions }: WebProviderRowProps): ReactNode {
+function ProviderCell({ provider }: { readonly provider: WebProvider }): ReactNode {
   return (
-    <TableRow data-testid={`web-provider-row-${provider.type}`}>
-      <TableCell>
-        <Typography variant="bodyMedium">{provider.label}</Typography>
-        {provider.per_project_only ? (
-          <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
-            {t(
-              'pages.admin.webProviders.perProjectHelp',
-              'Its terms allow one account per project, so each project sets its own key in its credentials. The project must also be granted the host intelligence toolkit type.',
-            )}
-          </Typography>
-        ) : null}
-      </TableCell>
-      <TableCell>
+    <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <Typography variant="bodyMedium">{provider.label}</Typography>
+      {provider.per_project_only ? (
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+          {t(
+            'pages.admin.webProviders.perProjectHelp',
+            'Its terms allow one account per project, so each project sets its own key in its credentials. The project must also be granted the host intelligence toolkit type.',
+          )}
+        </Typography>
+      ) : null}
+    </Box>
+  );
+}
+
+function StatusCell({ provider, enabled, testResult }: Pick<WebProviderRowProps, 'provider' | 'enabled' | 'testResult'>): ReactNode {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 0.5 }}>
+      <KeyStatus provider={provider} enabled={enabled} />
+      {testResult === undefined ? null : (
+        <Typography
+          variant="bodySmall"
+          aria-live="polite"
+          sx={{ display: 'block', color: testResult.success ? 'role.textMuted' : 'role.danger' }}
+          data-testid={`web-provider-test-result-${provider.type}`}
+        >
+          {testResult.message}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+/** What the columns need besides the row itself; the panel builds it per render. */
+export interface WebProviderColumnsContext {
+  readonly isEnabled: (provider: WebProvider) => boolean;
+  /** Whether the Enabled switch can be used (the Web Search section is writable). */
+  readonly canToggle: boolean;
+  /** Whether the key actions can be used (the console item is writable). */
+  readonly canWriteKeys: boolean;
+  readonly isTesting: (provider: WebProvider) => boolean;
+  readonly testResultOf: (provider: WebProvider) => WebProviderTestResult | undefined;
+  readonly actions: WebProviderRowActions;
+}
+
+export function webProviderColumns(context: WebProviderColumnsContext): readonly GridTableColumn<WebProvider>[] {
+  const { isEnabled, canToggle, canWriteKeys, isTesting, testResultOf, actions } = context;
+  return [
+    {
+      field: 'provider',
+      label: t('pages.admin.webProviders.col.provider', 'Provider'),
+      width: '2fr',
+      render: (provider) => <ProviderCell provider={provider} />,
+    },
+    {
+      field: 'enabled',
+      label: t('pages.admin.webProviders.col.enabled', 'Enabled'),
+      width: '6rem',
+      render: (provider) => (
         <BaseSwitch
-          checked={enabled}
+          checked={isEnabled(provider)}
           disabled={!canToggle}
           aria-label={t('pages.admin.webProviders.enabledLabel', 'Enable {{name}}', { name: provider.label })}
           onChange={(event) => actions.onToggle(provider, event.target.checked)}
         />
-      </TableCell>
-      <TableCell>
-        <KeyStatus provider={provider} enabled={enabled} />
-        {testResult === undefined ? null : (
-          <Typography
-            variant="bodySmall"
-            aria-live="polite"
-            sx={{ display: 'block', color: testResult.success ? 'role.textMuted' : 'error.main' }}
-            data-testid={`web-provider-test-result-${provider.type}`}
-          >
-            {testResult.message}
-          </Typography>
-        )}
-      </TableCell>
-      <TableCell>
-        <KeyActions provider={provider} canWriteKeys={canWriteKeys} testing={testing} actions={actions} />
-      </TableCell>
-      <TableCell>
-        {provider.per_project_only ? null : (
+      ),
+    },
+    {
+      field: 'key',
+      label: t('pages.admin.webProviders.col.key', 'Platform key'),
+      width: '1.5fr',
+      render: (provider) => <StatusCell provider={provider} enabled={isEnabled(provider)} testResult={testResultOf(provider)} />,
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.webProviders.col.actions', 'Key actions'),
+      width: '2.5fr',
+      render: (provider) => (
+        <KeyActions provider={provider} canWriteKeys={canWriteKeys} testing={isTesting(provider)} actions={actions} />
+      ),
+    },
+    {
+      field: 'price',
+      label: t('pages.admin.webProviders.col.price', 'Price'),
+      width: '8rem',
+      render: (provider) =>
+        provider.per_project_only ? null : (
           <Button size="small" component={Link} to="/models/tool-prices" data-testid={`web-provider-prices-${provider.type}`}>
             {t('pages.admin.webProviders.prices', 'Tool prices')}
           </Button>
-        )}
-      </TableCell>
-    </TableRow>
-  );
+        ),
+    },
+  ];
 }

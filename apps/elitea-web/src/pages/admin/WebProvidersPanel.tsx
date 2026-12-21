@@ -17,20 +17,14 @@ import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
-import Paper from '@mui/material/Paper';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { GridTable, GridTableBody, GridTableHeader, GridTableRow } from '@/shared/ui/grid-table';
 
 import { WebProviderKeyDialog } from './WebProviderKeyDialog';
-import { WebProviderRow, type WebProviderRowActions } from './WebProviderRow';
+import { webProviderColumns, type WebProviderRowActions } from './WebProviderRow';
 import { configFailureReason } from './api/adminConfigurationApi';
 import { useAdminWebProviders, type WebProvider } from './api/adminWebProvidersApi';
 import { useWebProviderKeyActions } from './useWebProviderKeyActions';
@@ -98,6 +92,16 @@ export function WebProvidersPanel(): ReactNode {
     onTest: keys.runTest,
   };
 
+  const columns = webProviderColumns({
+    isEnabled: (provider) => policy.enabled.includes(provider.provider_id),
+    canToggle: policy.writable && !policy.saving,
+    canWriteKeys: keys.canWriteKeys,
+    isTesting: (provider) => keys.testingType === provider.type,
+    testResultOf: (provider) => keys.results[provider.type],
+    actions,
+  });
+  const template = columns.map((column) => column.width ?? '1fr').join(' ');
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="web-providers-panel">
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
@@ -111,33 +115,22 @@ export function WebProvidersPanel(): ReactNode {
 
       {isPending ? <LinearProgress /> : null}
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('pages.admin.webProviders.col.provider', 'Provider')}</TableCell>
-              <TableCell>{t('pages.admin.webProviders.col.enabled', 'Enabled')}</TableCell>
-              <TableCell>{t('pages.admin.webProviders.col.key', 'Platform key')}</TableCell>
-              <TableCell>{t('pages.admin.webProviders.col.actions', 'Key actions')}</TableCell>
-              <TableCell>{t('pages.admin.webProviders.col.price', 'Price')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
+      <Box component="section" tabIndex={0} sx={{ overflowX: 'auto', flexShrink: 0 }} aria-label={t('pages.admin.webProviders.tableLabel', 'Web search providers')}>
+        <GridTable data-testid="web-providers-table">
+          <GridTableHeader columns={columns} gridTemplateColumns={template} />
+          <GridTableBody>
             {items.map((provider) => (
-              <WebProviderRow
+              <GridTableRow
                 key={provider.type}
-                provider={provider}
-                enabled={policy.enabled.includes(provider.provider_id)}
-                canToggle={policy.writable && !policy.saving}
-                canWriteKeys={keys.canWriteKeys}
-                testing={keys.testingType === provider.type}
-                testResult={keys.results[provider.type]}
-                actions={actions}
+                row={provider}
+                columns={columns}
+                gridTemplateColumns={template}
+                data-testid={`web-provider-row-${provider.type}`}
               />
             ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+          </GridTableBody>
+        </GridTable>
+      </Box>
 
       <DefaultProviderSelect
         candidates={defaultCandidates(items, policy.enabled)}

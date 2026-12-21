@@ -7662,6 +7662,7 @@
   "pages.admin.webProviders.status.perProject": "Per-project key only",
   "pages.admin.webProviders.status.set": "Key set",
   "pages.admin.webProviders.status.unsealed": "Key set, not sealed",
+  "pages.admin.webProviders.tableLabel": "Web search providers",
   "pages.admin.webProviders.testFailed": "The test could not be run.",
   "pages.admin.webProviders.writeError": "Failed to change the key.",
   "pages.admin.home.queue.appRequests": "App requests awaiting a decision",
