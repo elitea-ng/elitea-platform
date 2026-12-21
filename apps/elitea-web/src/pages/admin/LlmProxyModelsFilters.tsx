@@ -77,7 +77,12 @@ export function ModelListFilterBar({
         value={filters.provider}
         onChange={(event) => onChange('provider', event.target.value)}
         sx={{ minWidth: '12rem' }}
-        slotProps={{ htmlInput: { 'data-testid': 'llm-proxy-provider' }, select: { displayEmpty: true } }}
+        slotProps={{
+          htmlInput: { 'data-testid': 'llm-proxy-provider' },
+          // "All providers" is the empty value, so the label must not wait for one: it would lie over the text.
+          inputLabel: { shrink: true },
+          select: { displayEmpty: true },
+        }}
       >
         <MenuItem value="">{t('pages.admin.llmProxy.models.filter.allProviders', 'All providers')}</MenuItem>
         {options.map((name) => (

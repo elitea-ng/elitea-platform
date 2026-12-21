@@ -118,7 +118,7 @@ export function UsageBreakdown({
   useClampOffset(error === undefined, { offset, pageSize: LLM_USAGE_PAGE_SIZE, shown: rows.length, total }, onOffset);
   const columns = breakdownColumns(title, detailHeading);
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: '1 1 34rem', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: `1 1 ${rows.length > 0 ? TABLE_MIN_WIDTH : '22rem'}`, minWidth: 0 }}>
       <Typography variant="headingSmall">
         {title}
       </Typography>

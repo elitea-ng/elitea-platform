@@ -158,6 +158,15 @@ describe('Admin › Models and pricing › paging', () => {
     expect(await screen.findByTestId('llm-proxy-models-pager')).toHaveTextContent('1–100 of 130');
   });
 
+  it('keeps the provider label above "All providers", not over it', async () => {
+    renderTab();
+    await screen.findByTestId('llm-proxy-models-pager');
+    const [labelId = ''] = (screen.getByRole('combobox', { name: /Provider/ }).getAttribute('aria-labelledby') ?? '').split(' ');
+    const label = document.getElementById(labelId);
+    expect(label).toHaveTextContent('Provider');
+    expect(label).toHaveAttribute('data-shrink', 'true');
+  });
+
   it('keeps the usage window in the address, and never shows the figures of another window', async () => {
     window.history.replaceState(null, '', '/?window=30d&used=true');
     renderTab();
