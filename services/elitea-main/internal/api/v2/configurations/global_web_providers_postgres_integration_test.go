@@ -103,6 +103,7 @@ type webProviderItem struct {
 	Type           string `json:"type"`
 	ProviderID     string `json:"provider_id"`
 	PerProjectOnly bool   `json:"per_project_only"`
+	Keyless        bool   `json:"keyless"`
 	KeySet         bool   `json:"key_set"`
 	Sealed         bool   `json:"sealed"`
 	StatusOK       bool   `json:"status_ok"`
@@ -156,6 +157,9 @@ func TestAWebProviderKeyIsPublishedSharedInThePublicProjectAndNeverReturned(t *t
 	}
 	if got := before["shodan"]; !got.PerProjectOnly || got.KeySet {
 		t.Fatalf("shodan = %+v, want the per-project-only row", got)
+	}
+	if got := before["duckduckgo_instant"]; !got.Keyless || got.KeySet || got.ProviderID != "ddg_instant" {
+		t.Fatalf("duckduckgo_instant = %+v, want the keyless row", got)
 	}
 
 	created := webProviderDo(t, router, http.MethodPut, "/tavily", `{"api_key":"`+key+`"}`)

@@ -143,6 +143,9 @@ type WebProvider struct {
 	// (Shodan): the surface lists it so the console can say so, and refuses
 	// every write to it.
 	PerProjectOnly bool `json:"per_project_only"`
+	// Keyless is true for a provider that needs no key (DuckDuckGo instant
+	// answers): it is only an enable switch, so it has no write route either.
+	Keyless bool `json:"keyless"`
 	// KeySet reports a stored platform key. Sealed is whether that key is in
 	// the vault rather than in the row; an unsealed key is a finding.
 	KeySet bool `json:"key_set"`
@@ -154,9 +157,17 @@ type WebProvider struct {
 	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
-// shodanWebProvider is the listing's row for the one provider that cannot hold
-// a platform key. It never reads the table: nothing it could find there would
-// be used.
+// The listing's rows for the two providers that hold no platform key. They
+// never read the table: nothing it could find there would be used.
+func keylessWebProvider() WebProvider {
+	return WebProvider{
+		Type:       configurationapp.DuckDuckGoInstantConfigurationType,
+		ProviderID: "ddg_instant",
+		Label:      "DuckDuckGo instant answers",
+		Keyless:    true,
+	}
+}
+
 func shodanWebProvider() WebProvider {
 	return WebProvider{
 		Type:           configurationapp.ShodanConfigurationType,
@@ -227,7 +238,7 @@ func (h *Handler) readWebProviders(ctx context.Context) ([]WebProvider, error) {
 		return nil, err
 	}
 
-	items := make([]WebProvider, 0, len(webProviderSurfaces)+1)
+	items := make([]WebProvider, 0, len(webProviderSurfaces)+2)
 	for _, surface := range webProviderSurfaces {
 		if item, ok := found[surface.Type]; ok {
 			items = append(items, item)
@@ -235,7 +246,7 @@ func (h *Handler) readWebProviders(ctx context.Context) ([]WebProvider, error) {
 		}
 		items = append(items, WebProvider{Type: surface.Type, ProviderID: surface.ProviderID, Label: surface.Label})
 	}
-	return append(items, shodanWebProvider()), nil
+	return append(items, keylessWebProvider(), shodanWebProvider()), nil
 }
 
 // webProviderReport reports a row's key as booleans. Only `api_key` is looked
