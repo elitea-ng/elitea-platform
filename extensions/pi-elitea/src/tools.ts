@@ -12,7 +12,9 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
-import { readEliteaConfig } from "./extension.ts";
+import { CLIENT_VERSION, readEliteaConfig } from "./extension.ts";
+import { CLIENT_ID } from "./auth.ts";
+import { versionProblem } from "./discovery.ts";
 import { ask, resumeAsk, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
 import { loadWhatsNew, latestEntries, formatGreeting } from "./whatsnew.ts";
 import { join } from "node:path";
@@ -81,6 +83,8 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
     try {
       const resolver = await resolverFor(ctx);
       const { project } = await resolver.current();
+      // The footer shows which project the tools act on.
+      ctx?.ui.setStatus?.("elitea", project ? `Elitea: ${project.name}` : undefined);
       if (!project) {
         // No project — the endpoint name would be stale; skip the registration.
         state.mcpUrl = null;
@@ -95,10 +99,14 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         auth: { provider: "elitea" },
         description: `Elitea MCP — the project's agents, toolkits, configurations and secrets (project ${project.id})`,
       });
-    } catch {
+    } catch (error) {
       // A broken MCP registration must never block the session — the tools
-      // keep working on REST regardless.
+      // keep working on REST regardless. A 401 is worth a footer hint.
       state.mcpUrl = null;
+      // A transient failure leaves the footer as it was; only an auth failure changes it.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        ctx?.ui.setStatus?.("elitea", error.status === 401 ? "Elitea: signed out — /login elitea" : "Elitea: no access — check your project role");
+      }
     }
   };
 
@@ -402,6 +410,8 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         if (discovery.nativeAuth) {
           lines.push(`Native auth: ${discovery.nativeAuth.issuer} (${discovery.nativeAuth.authorizationEndpoint})`);
           lines.push(`Client contract: ${discovery.clientContract ?? "?"} · server ${discovery.serverVersion ?? "?"}`);
+          const outdated = versionProblem(discovery, CLIENT_ID, CLIENT_VERSION);
+          lines.push(outdated ? `Version: ${outdated}` : `Version: pi-elitea-ng ${CLIENT_VERSION} (accepted)`);
         } else {
           lines.push("Native auth: not registered (PAT mode)");
         }

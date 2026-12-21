@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { requestHeaders } from "./headers.ts";
 import { withTimeout } from "./api.ts";
-import { DiscoveryError, fetchDiscovery, type Discovery } from "./discovery.ts";
+import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
 import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
 import { resolveConfigValue } from "./config-value.ts";
 import { generatePkce, generateState } from "./pkce.ts";
@@ -225,6 +225,10 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       );
     }
 
+    // Say "update" before opening a browser the token endpoint would answer 426.
+    const outdated = versionProblem(discovery, CLIENT_ID, CLIENT_VERSION);
+    if (outdated) throw new Error(outdated);
+
     const nativeAuth = discovery.nativeAuth;
     const stateValue = generateState();
     const { verifier, challenge } = generatePkce();
@@ -325,12 +329,11 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     }
 
     const parsed = parsePastedCallback(winner.input);
-    if (parsed.iss === undefined || parsed.iss !== nativeAuth.issuer) {
-      throw new Error("Sign-in issuer mismatch");
+    if (parsed.iss === undefined || parsed.state === undefined) {
+      throw new Error("Paste the full redirect URL from the browser's address bar (it carries the state and issuer the sign-in checks).");
     }
-    if (parsed.state !== undefined && parsed.state !== stateValue) {
-      throw new Error("Sign-in state mismatch");
-    }
+    if (parsed.iss !== nativeAuth.issuer) throw new Error("Sign-in issuer mismatch");
+    if (parsed.state !== stateValue) throw new Error("Sign-in state mismatch");
     if (!parsed.code) throw new Error("Missing authorization code");
 
     return exchangeCode(
@@ -448,6 +451,8 @@ export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): voi
   const extension = createExtension({ getAgentDir });
   pi.registerProvider("elitea", {
     name: "Elitea",
+    // The gateway's version gate judges the client on these calls too.
+    headers: { "X-Client-Version": CLIENT_VERSION },
     oauth: {
       name: "Elitea",
       login: (callbacks) => extension.login(callbacks),

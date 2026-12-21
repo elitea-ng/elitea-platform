@@ -233,8 +233,34 @@ export async function refreshToken(
       grant_type: "refresh_token",
       client_id: CLIENT_ID,
       refresh_token: refresh,
+      // Keeps the device's recorded version current across extension updates.
+      client_version: requestHeaders()["x-client-version"] ?? "",
     }),
     signal,
   );
   return credentialsFromToken(token);
+}
+
+/**
+ * RFC 7009 revoke of the device's refresh token (public client: no
+ * Authorization header). Best effort and never throws: the caller decides what
+ * to tell the user. Returns true when the server answered 200.
+ */
+export async function revokeToken(
+  endpoint: string,
+  refresh: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: requestHeaders({ accept: "application/json", "content-type": "application/x-www-form-urlencoded" }),
+      body: new URLSearchParams({ token: refresh, token_type_hint: "refresh_token", client_id: CLIENT_ID }),
+      signal: withTimeout(signal, TOKEN_REQUEST_TIMEOUT_MS),
+    });
+    await response.body?.cancel().catch(() => undefined);
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
