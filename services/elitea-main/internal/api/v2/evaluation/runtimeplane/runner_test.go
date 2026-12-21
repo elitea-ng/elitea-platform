@@ -138,7 +138,7 @@ func newRunner(store *fakeStore, starter *fakeStarter, canceller *fakeCanceller,
 		ev = evidence
 	}
 	runner := New(store, starter, canceller, ev, content, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	runner.pollInitial, runner.pollMax, runner.settleWait = time.Millisecond, 2*time.Millisecond, time.Millisecond
+	runner.pollInitial, runner.pollMax, runner.settleWait, runner.verdictWait = time.Millisecond, 2*time.Millisecond, time.Millisecond, time.Millisecond
 	return runner
 }
 
@@ -520,5 +520,65 @@ func TestRunCaseCollectsGuardrailOutcomesAndGateSteps(t *testing.T) {
 	unset, _ := copyRunner(evidence, nil, false).RunCase(context.Background(), caseRequest())
 	if unset.GuardrailOutcomes != nil {
 		t.Errorf("no guardrail source composed, outcomes = %v", unset.GuardrailOutcomes)
+	}
+}
+
+// laggingGuardrails is a verdict source whose refusal is not yet written on the
+// first reads, as the gateway's once-a-second batch write leaves it.
+type laggingGuardrails struct {
+	reads, visibleAt int
+	stages           []string
+}
+
+func (l *laggingGuardrails) GuardrailOutcomes(context.Context, int64, string) (map[string]int, bool, error) {
+	l.reads++
+	if l.reads < l.visibleAt {
+		return nil, false, nil
+	}
+	return map[string]int{"blocked": 1}, false, nil
+}
+
+func (l *laggingGuardrails) GuardrailRefusalStages(context.Context, int64, string) ([]string, error) {
+	return l.stages, nil
+}
+
+// Issue 4232: the refused request fails the case at once, and the gateway writes
+// its verdict up to a flush interval later. A failed case reads the verdicts
+// again until a refusal appears, and only then names its stage.
+func TestRunCaseReadsAgainForARefusalTheGatewayWritesLate(t *testing.T) {
+	t.Parallel()
+
+	failedStore := func() *fakeStore {
+		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "The model service rejected this request."}}}
+	}
+	late := &laggingGuardrails{visibleAt: 3, stages: []string{"input"}}
+	runner := newRunner(failedStore(), &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(late)
+
+	result, err := runner.RunCase(context.Background(), caseRequest())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.GuardrailOutcomes["blocked"] != 1 || len(result.GuardrailRefusalStages) != 1 || result.GuardrailRefusalStages[0] != "input" {
+		t.Fatalf("a refusal written after the case settled was not counted: %v / %v", result.GuardrailOutcomes, result.GuardrailRefusalStages)
+	}
+
+	// The wait is bounded: a failure that no guardrail caused stops reading.
+	none := &laggingGuardrails{visibleAt: 1 << 20}
+	if _, err := newRunner(failedStore(), &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(none).RunCase(context.Background(), caseRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if none.reads != maxVerdictWaits+1 {
+		t.Errorf("a failed case with no refusal read the verdicts %d times, want %d", none.reads, maxVerdictWaits+1)
+	}
+
+	// A completed case reads once: it never waits for a verdict.
+	done := &laggingGuardrails{visibleAt: 1 << 20}
+	completed := newRunner(&fakeStore{turns: []Turn{{Settled: true, Text: "answer"}}}, &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(done)
+	if _, err := completed.RunCase(context.Background(), caseRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if done.reads != 1 {
+		t.Errorf("a completed case read the verdicts %d times, want 1", done.reads)
 	}
 }

@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -86,6 +89,24 @@ func (g guardrailCounts) GuardrailOutcomes(ctx context.Context, projectID int64,
 		counts[verdict.Outcome]++
 	}
 	return counts, truncated, nil
+}
+
+// GuardrailRefusalStages names the stages of the verdicts that refused a
+// request of the run: a stage only, never the rule or what matched.
+func (g guardrailCounts) GuardrailRefusalStages(ctx context.Context, projectID int64, runID string) ([]string, error) {
+	verdicts, err := g.steps.GuardrailVerdicts(ctx, projectID, runID, maxGuardrailVerdictsPerCase)
+	if err != nil {
+		return nil, err
+	}
+	refusing := guardrailoutcome.RefusalOutcomes()
+	var stages []string
+	for _, verdict := range verdicts {
+		if slices.Contains(refusing, verdict.Outcome) && !slices.Contains(stages, verdict.Stage) {
+			stages = append(stages, verdict.Stage)
+		}
+	}
+	slices.Sort(stages)
+	return stages, nil
 }
 
 // evidencePermission answers whether the author of an evaluation run holds

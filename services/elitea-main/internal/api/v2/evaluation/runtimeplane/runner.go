@@ -38,6 +38,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
@@ -94,6 +96,14 @@ type Guardrails interface {
 	GuardrailOutcomes(ctx context.Context, projectID int64, runID string) (outcomes map[string]int, truncated bool, err error)
 }
 
+// GuardrailRefusals names the stage of the gateway's guardrail verdicts that
+// refused a request of the run ("input" or "output"), distinct and sorted. A
+// stage only: never the rule name, a label or the matched text. It is read only
+// when a refusal is counted, so a Guardrails source without it still counts.
+type GuardrailRefusals interface {
+	GuardrailRefusalStages(ctx context.Context, projectID int64, runID string) ([]string, error)
+}
+
 // Content reads a step's stored content.
 type Content interface {
 	Get(ctx context.Context, key string) ([]byte, error)
@@ -114,6 +124,9 @@ type Runner struct {
 
 	// pollInitial, pollMax and settleWait are the waits, shortened in tests.
 	pollInitial, pollMax, settleWait time.Duration
+	// verdictWait is the wait between re-reads of a failed case's guardrail
+	// verdicts (maxVerdictWaits of them), shortened in tests.
+	verdictWait time.Duration
 }
 
 var _ evaluation.AgentRunner = (*Runner)(nil)
@@ -127,6 +140,7 @@ func New(store Store, starter Starter, canceller Canceller, evidence Evidence, c
 	return &Runner{
 		store: store, starter: starter, canceller: canceller, evidence: evidence, content: content, logger: logger,
 		pollInitial: 250 * time.Millisecond, pollMax: 2 * time.Second, settleWait: 300 * time.Millisecond,
+		verdictWait: 700 * time.Millisecond,
 	}
 }
 
@@ -185,8 +199,8 @@ func (r *Runner) RunCase(ctx context.Context, request evaluation.AgentRunRequest
 		r.stop(ctx, project, int64(request.ActorUserID), started.outcome.ResponseMessageID)
 	}
 	result.Steps = r.collectSteps(ctx, project, request, result.ExecutionID)
-	result.GuardrailOutcomes, result.GuardrailTruncated = r.collectGuardrails(ctx, project, result.ExecutionID)
 	r.finish(&result, turn, outcome, reason, request)
+	r.collectGuardrails(ctx, project, &result)
 	return result, nil
 }
 
@@ -401,23 +415,78 @@ func (r *Runner) collectSteps(ctx context.Context, project int64, request evalua
 	return steps
 }
 
-// collectGuardrails reads the guardrail verdicts of the case's run. A read that
-// fails is logged and answers nil: the figures are then absent from the case,
-// not zero.
-func (r *Runner) collectGuardrails(ctx context.Context, project int64, executionID string) (map[string]int, bool) {
+// maxVerdictWaits bounds how many times a FAILED case's guardrail verdicts are
+// read again when the first read found no refusal.
+//
+// Why: the gateway does not write a verdict with its decision. It emits the
+// request's log record, with the verdicts, when the handler returns
+// (requestlog/middleware.go) and the recorder writes the queue once a
+// FlushInterval, one second (requestlog.FlushInterval). A request the input
+// guardrail refuses fails at once, so the case settles and its verdicts are
+// read before that write: the block was recorded a moment later and never
+// counted (issue 4232). The execution id is not the cause: the gateway stores
+// the request's X-Elitea-Execution-Id header on every record, refused or not.
+// Only a failed case waits, so a case that completed pays nothing, and the wait
+// ends at the first read that finds a refusal. maxVerdictWaits times the
+// default verdictWait (700 ms) is 2.1 s, past one flush interval.
+const maxVerdictWaits = 3
+
+// collectGuardrails reads the guardrail verdicts of the case's run into result.
+// A read that fails is logged and leaves the figures nil: they are then absent
+// from the case, not zero.
+func (r *Runner) collectGuardrails(ctx context.Context, project int64, result *evaluation.AgentRunResult) {
 	if r.guardrails == nil {
-		return nil, false
+		return
 	}
-	outcomes, truncated, err := r.guardrails.GuardrailOutcomes(context.WithoutCancel(ctx), project, executionID)
+	for wait := 0; ; wait++ {
+		outcomes, truncated, err := r.guardrails.GuardrailOutcomes(context.WithoutCancel(ctx), project, result.ExecutionID)
+		if err != nil {
+			r.logger.Warn("evaluation: could not read a case's guardrail verdicts",
+				"project_id", project, "execution_id", result.ExecutionID, "error", err)
+			result.GuardrailOutcomes, result.GuardrailTruncated = nil, false
+			return
+		}
+		if outcomes == nil {
+			outcomes = map[string]int{}
+		}
+		result.GuardrailOutcomes, result.GuardrailTruncated = outcomes, truncated
+		if refusals(outcomes) > 0 {
+			r.collectRefusalStages(ctx, project, result)
+			return
+		}
+		if result.Outcome != evaluation.AgentOutcomeFailed || wait >= maxVerdictWaits {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(r.verdictWait):
+		}
+	}
+}
+
+func refusals(outcomes map[string]int) int {
+	n := 0
+	for _, outcome := range guardrailoutcome.RefusalOutcomes() {
+		n += outcomes[outcome]
+	}
+	return n
+}
+
+// collectRefusalStages names the stage the case's refusal came from. A failed
+// read leaves it empty: the count stands, the wording stays generic.
+func (r *Runner) collectRefusalStages(ctx context.Context, project int64, result *evaluation.AgentRunResult) {
+	source, ok := r.guardrails.(GuardrailRefusals)
+	if !ok {
+		return
+	}
+	stages, err := source.GuardrailRefusalStages(context.WithoutCancel(ctx), project, result.ExecutionID)
 	if err != nil {
-		r.logger.Warn("evaluation: could not read a case's guardrail verdicts",
-			"project_id", project, "execution_id", executionID, "error", err)
-		return nil, false
+		r.logger.Warn("evaluation: could not read the stage of a case's guardrail refusal",
+			"project_id", project, "execution_id", result.ExecutionID, "error", err)
+		return
 	}
-	if outcomes == nil {
-		outcomes = map[string]int{}
-	}
-	return outcomes, truncated
+	result.GuardrailRefusalStages = stages
 }
 
 // mayCopyOutputs decides once per case whether tool outputs may be copied into

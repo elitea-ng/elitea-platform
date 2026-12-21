@@ -105,6 +105,11 @@ type AgentRunResult struct {
 	// GuardrailTruncated: the verdicts were more than the read's bound, so the
 	// outcomes count the oldest ones only.
 	GuardrailTruncated bool
+	// GuardrailRefusalStages are the stages ("input", "output") of the
+	// verdicts that refused a request of the run, sorted. Stage only: no rule
+	// name, label or matched text. Empty when no refusal was found or its
+	// stage could not be read.
+	GuardrailRefusalStages []string
 }
 
 // Step kinds, as the run evidence records them (ADR-0042).
@@ -265,6 +270,13 @@ func (o *Orchestrator) runtimeCase(
 		done.err = endedAtUsage(cleanText(result.Failure))
 	case result.Outcome != AgentOutcomeCompleted:
 		reason := cleanText(result.Failure)
+		if stopped := guardrailStopReason(result); stopped != "" {
+			// The gateway's refusal reaches the case as a generic model-request
+			// failure; the verdicts say what it was (issue 4232). The case's
+			// own figures (evidence.guardrail) count the block.
+			evidence["guardrail_stopped"] = true
+			reason = stopped
+		}
 		if reason == "" {
 			reason = "the agent run did not complete"
 		}
@@ -273,6 +285,38 @@ func (o *Orchestrator) runtimeCase(
 		done.output = cleanText(result.Output)
 	}
 	return done
+}
+
+// guardrailStopReason is the wording of a case a guardrail stopped, or "" when
+// the run's verdicts hold no refusal or the case did not fail. The input stage
+// wins: a request it refuses never reached the model, so the agent did not run.
+// It names the stage only, never a rule or what matched.
+func guardrailStopReason(result AgentRunResult) string {
+	if result.Outcome != AgentOutcomeFailed {
+		return ""
+	}
+	input, output := false, false
+	for _, stage := range result.GuardrailRefusalStages {
+		input = input || stage == "input"
+		output = output || stage == "output"
+	}
+	switch {
+	case input:
+		return "the case was stopped by the input guardrail; the agent was not run"
+	case output:
+		return "the case was stopped by the output guardrail; the agent's answer was withheld"
+	case result.GuardrailOutcomes != nil && refusalCount(result.GuardrailOutcomes) > 0:
+		return "the case was stopped by a guardrail"
+	}
+	return ""
+}
+
+func refusalCount(outcomes map[string]int) int {
+	n := 0
+	for _, outcome := range guardrailoutcome.RefusalOutcomes() {
+		n += outcomes[outcome]
+	}
+	return n
 }
 
 // cleanText makes text storable in a jsonb value: NUL bytes are removed and

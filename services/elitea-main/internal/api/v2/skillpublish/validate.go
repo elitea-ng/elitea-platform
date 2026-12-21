@@ -158,8 +158,11 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 			addCritical("instructions", "Instructions contain placeholder text", "Replace placeholder text with actual instructions")
 		}
 		if publishcontent.HasSecret(instructions) {
-			addWarning("instructions", "Instructions may reference a secret or API key in prose",
-				"Remove secrets from instructions — use environment variables or vault")
+			// Critical, as for an agent's instructions (issue 3534): a key in a
+			// Catalog skill cannot be taken back. The finding names the field,
+			// never the matched text.
+			addCritical("instructions", "Instructions contain a value that looks like a secret or an API key",
+				"Remove the secret from the instructions — keep credentials in a credential or the vault")
 		}
 	}
 

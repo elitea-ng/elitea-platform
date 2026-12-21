@@ -671,3 +671,42 @@ func TestGuardrailEventsAreTheScorecardHits(t *testing.T) {
 		}
 	}
 }
+
+// Issue 4232: a case the input guardrail refused reaches the runner as a generic
+// failed run. The case says what stopped it (stage only) and counts the block.
+func TestRuntimePlaneNamesTheGuardrailThatStoppedACase(t *testing.T) {
+	t.Parallel()
+
+	repo, ref := runtimeRun(nil)
+	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
+		"11": {
+			Outcome: AgentOutcomeFailed, Failure: "the agent run failed: The model service rejected this request.",
+			GuardrailOutcomes: map[string]int{"blocked": 1}, GuardrailRefusalStages: []string{"input"},
+		},
+		// A failure with no refusal verdict keeps the runtime's own message.
+		"12": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: boom", GuardrailOutcomes: map[string]int{"pass": 2}},
+	}}
+
+	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
+
+	for _, result := range repo.storedResults() {
+		message, _ := result.Evidence["error"].(string)
+		switch result.DatasetCaseID {
+		case "11":
+			if message != "the case was stopped by the input guardrail; the agent was not run" {
+				t.Errorf("blocked case reads %q", message)
+			}
+			guardrail, _ := result.Evidence["guardrail"].(map[string]any)
+			if guardrail["blocked"] != 1 || guardrail["events"] != 1 {
+				t.Errorf("the block is not counted: %v", result.Evidence["guardrail"])
+			}
+			if result.Evidence["guardrail_stopped"] != true {
+				t.Errorf("the case is not marked as stopped by a guardrail: %v", result.Evidence)
+			}
+		case "12":
+			if !strings.Contains(message, "boom") || result.Evidence["guardrail_stopped"] != nil {
+				t.Errorf("an unrelated failure was renamed: %q / %v", message, result.Evidence)
+			}
+		}
+	}
+}
