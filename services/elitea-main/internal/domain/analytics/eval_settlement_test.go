@@ -158,3 +158,39 @@ func TestAStepOfAnOlderWorkerNamesNoAgent(t *testing.T) {
 		t.Errorf("agents were invented: %+v", rows)
 	}
 }
+
+// The request log is best effort. A step that used tokens in a call the log does
+// not hold means the cost is unknown, whatever the ledger says.
+func TestARunWithUnloggedCallsIsUnknownAndNeverSettled(t *testing.T) {
+	t.Parallel()
+
+	step := EvaluationStep{ExecutionID: "exec-a", Model: true, PromptTokens: 100, CompletionTokens: 50}
+	named := step
+	level := 0
+	named.AgentDepth = &level
+	idle := EvaluationStep{ExecutionID: "exec-a", Model: true}
+	for name, test := range map[string]struct {
+		calls  []EvaluationCall
+		bills  []EvaluationBill
+		steps  []EvaluationStep
+		state  faults.Code
+		reason faults.Code
+	}{
+		"no call is logged":                 {nil, nil, []EvaluationStep{named}, faults.EvaluationCostUnknown, faults.EvaluationCostCallsMissing},
+		"no call is logged, older worker":   {nil, nil, []EvaluationStep{step}, faults.EvaluationCostUnknown, faults.EvaluationCostCallsMissing},
+		"one of two calls is logged":        {[]EvaluationCall{settleCall("exec-a", 100, 50)}, []EvaluationBill{settleBill("exec-a", 100, 50, 9)}, []EvaluationStep{step, step}, faults.EvaluationCostUnknown, faults.EvaluationCostCallsMissing},
+		"billed, but not logged":            {nil, []EvaluationBill{settleBill("exec-a", 100, 50, 9)}, []EvaluationStep{step}, faults.EvaluationCostUnknown, faults.EvaluationCostCallsMissing},
+		"every step has its call":           {[]EvaluationCall{settleCall("exec-a", 100, 50)}, []EvaluationBill{settleBill("exec-a", 100, 50, 9)}, []EvaluationStep{step}, faults.EvaluationCostSettled, ""},
+		"a step that used no tokens at all": {nil, nil, []EvaluationStep{idle}, faults.EvaluationCostSettled, ""},
+	} {
+		detail := SettleEvaluation(EvaluationRows{
+			Calls: test.calls, Bills: test.bills, Steps: test.steps, Cases: map[string]string{"exec-a": "21"},
+			FinishedAt: endedAgo(time.Minute), Now: settleNow,
+		})
+		for scope, got := range map[string]EvaluationSettlement{"run": detail.Total, "agent": detail.Agent} {
+			if got.State != test.state || got.Reason != test.reason || (got.State != faults.EvaluationCostSettled && got.BilledNanoUSD != nil) {
+				t.Errorf("%s, %s: %+v", name, scope, got)
+			}
+		}
+	}
+}

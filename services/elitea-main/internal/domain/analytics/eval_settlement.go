@@ -24,7 +24,9 @@ import (
 //   - Settling: the run has not ended, or rows are missing and the run ended
 //     less than SettlementDeadline ago.
 //   - Unknown: rows are still missing after SettlementDeadline, a call has no
-//     price or no reported tokens, or there is no ledger.
+//     price or no reported tokens, there is no ledger, or a recorded step used
+//     tokens in a call the request log does not hold. The log is best effort: a
+//     run that used tokens and has no logged call did not cost zero.
 //
 // Only a settled scope carries a cost. Missing rows are counted and never read
 // as a cost of zero.
@@ -146,7 +148,7 @@ type agentKey struct {
 
 type bill struct {
 	expected, billed, nano int64
-	unpriced               bool
+	unpriced, unlogged     bool
 }
 
 func (b *bill) add(other bill) {
@@ -154,6 +156,7 @@ func (b *bill) add(other bill) {
 	b.billed += other.billed
 	b.nano += other.nano
 	b.unpriced = b.unpriced || other.unpriced
+	b.unlogged = b.unlogged || other.unlogged
 }
 
 type agentTally struct {
@@ -214,17 +217,21 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 		return tally
 	}
 
+	// The agent of each model step that used tokens, by what its call is matched
+	// on. A step that names no agent is matched too: its call must be logged.
 	steps := map[stepKey][]agentKey{}
 	for _, step := range rows.Steps {
-		if step.AgentDepth == nil {
-			continue
+		var key agentKey
+		if step.AgentDepth != nil {
+			key = agentKey{named: true, depth: *step.AgentDepth, name: step.AgentName}
+			tally, _ := at(step.ExecutionID)
+			tally.named = true
+			figures := tally.of(key)
+			if !step.Model {
+				figures.figures.ToolCalls++
+			}
 		}
-		key := agentKey{named: true, depth: *step.AgentDepth, name: step.AgentName}
-		tally, _ := at(step.ExecutionID)
-		tally.named = true
-		figures := tally.of(key)
 		if !step.Model {
-			figures.figures.ToolCalls++
 			continue
 		}
 		if step.PromptTokens+step.CompletionTokens > 0 {
@@ -274,6 +281,11 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 			row.models[call.Model] = true
 		}
 	}
+	for key, waiting := range steps {
+		if len(waiting) > 0 {
+			charge(key.execution, bill{unlogged: true})
+		}
+	}
 	for key, waiting := range bills {
 		for _, nano := range waiting {
 			if tally := charge(key.execution, bill{nano: nano}); tally != nil {
@@ -309,6 +321,8 @@ func (rows EvaluationRows) settle(sums bill) EvaluationSettlement {
 		return unknown(faults.EvaluationCostLedgerUnavailable)
 	case rows.FinishedAt == nil || rows.Now.Before(rows.FinishedAt.Add(SettlementGrace)):
 		out.State = faults.EvaluationCostSettling
+	case sums.unlogged:
+		return unknown(faults.EvaluationCostCallsMissing)
 	case sums.unpriced:
 		return unknown(faults.EvaluationCostUnpriced)
 	case missing && rows.Now.Before(rows.FinishedAt.Add(SettlementDeadline)):

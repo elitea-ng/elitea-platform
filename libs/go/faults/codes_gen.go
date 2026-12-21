@@ -98,6 +98,8 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.
+	EvaluationCostCallsMissing Code = "evaluation.cost_calls_missing"
 	// This database has no usage ledger, so the evaluation run's billed cost cannot be read.
 	EvaluationCostLedgerUnavailable Code = "evaluation.cost_ledger_unavailable"
 	// At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown.

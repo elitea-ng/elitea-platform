@@ -2262,7 +2262,9 @@ components:
             Present with `evaluation.cost_unknown`:
             `evaluation.cost_unpriced` (a model call has no catalogue price or
             no token count), `evaluation.cost_rows_missing` (a call was still
-            not in the ledger 15 minutes after the run ended) or
+            not in the ledger 15 minutes after the run ended),
+            `evaluation.cost_calls_missing` (the run's steps used tokens in a
+            call the request log does not hold) or
             `evaluation.cost_ledger_unavailable`.
         billed_nano_usd:
           type: integer

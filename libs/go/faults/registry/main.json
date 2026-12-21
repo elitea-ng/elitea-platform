@@ -888,6 +888,14 @@
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_calls_missing",
+      "sentence": "The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.",
+      "action": "Check the request log of the LLM gateway: it dropped calls while the run was going.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

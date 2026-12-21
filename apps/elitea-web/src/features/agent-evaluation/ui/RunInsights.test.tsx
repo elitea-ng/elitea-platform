@@ -186,4 +186,67 @@ describe('RunInsights', () => {
     expect(screen.getByTestId('run-limit-costPerRun')).toHaveTextContent('reported only');
     expect(screen.getByTestId('run-limits-over')).toHaveTextContent('Over budget: Per case · tokens, Per run · cost');
   });
+
+  const settling = { state: 'evaluation.cost_settling', expected_calls: 4, billed_calls: 1 };
+  const settled = (nano: number) => ({ state: 'evaluation.cost_settled', expected_calls: 4, billed_calls: 4, billed_nano_usd: nano });
+
+  it('shows the billed cost beside the estimate, and per case and agent', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () =>
+        HttpResponse.json(analytics({
+          settlement: settled(300_000_000), agent_settlement: settled(200_000_000), judge_settlement: settled(100_000_000),
+          by_case: [{
+            case_id: 'b', agent: figures(800, 0.4), judge: figures(200, 0.1), agent_settlement: settled(200_000_000), judge_settlement: settled(100_000_000),
+            by_agent: [
+              { agent_depth: 0, models: ['model-a'], llm_calls: 1, tool_calls: 1, prompt_tokens: 300, completion_tokens: 200, total_tokens: 500, billed_nano_usd: 150_000_000 },
+              { agent_depth: 1, agent_name: 'researcher', models: ['model-b'], llm_calls: 1, tool_calls: 0, prompt_tokens: 200, completion_tokens: 100, total_tokens: 300, billed_nano_usd: 50_000_000 },
+            ],
+          }],
+        }))),
+    );
+    mockHistory({ previous: false });
+    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'b', 70, 5000, true)])} />);
+
+    expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent('Settled: $0.30 billed');
+    expect(screen.getByTestId('run-consumption-total')).toHaveTextContent('$0.50 estimated');
+    expect(screen.getByTestId('run-efficiency-cost')).toHaveTextContent('$0.30');
+    // The timed-out case has its own usage, split by agent.
+    expect(screen.getByTestId('case-usage-b')).toHaveTextContent('ended at the time limit');
+    expect(screen.getByTestId('case-usage-total-b')).toHaveTextContent('1,000 tokens');
+    expect(screen.getByTestId('case-usage-agent-b')).toHaveTextContent('400 input, 400 output tokens');
+    expect(screen.getByTestId('case-usage-judge-b')).toHaveTextContent('Settled: $0.10 billed');
+    const agents = screen.getByTestId('case-usage-agents-b');
+    expect(agents).toHaveTextContent('The agent itself');
+    expect(agents).toHaveTextContent('Sub-agent researcher');
+    expect(agents).toHaveTextContent('$0.05');
+  });
+
+  it('says Settling, with no amount, while calls are not billed yet', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () =>
+        HttpResponse.json(analytics({ settlement: settling, agent_settlement: settling, judge_settlement: settled(0) }))),
+    );
+    mockHistory({ previous: false });
+    const limited = run('2', { limit_reached: 'cost', snapshot: { limits: { cost_limit_per_run: 0.002, on_run_limit: 'stop' } } });
+    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(limited, [row('2', 'a', 80, 100)])} />);
+
+    expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent('Settling: 1 of 4 calls billed');
+    expect(screen.getByTestId('run-efficiency-cost')).toHaveTextContent('Settling');
+    expect(screen.getByTestId('run-limit-verdict-costPerRun')).toHaveTextContent('Unknown');
+    expect(screen.getByTestId('run-limit-costPerRun')).toHaveTextContent('still settling');
+    expect(screen.queryByTestId('run-limits-over')).toBeNull();
+  });
+
+  it('says why a billed cost is unknown', async () => {
+    const unknown = { state: 'evaluation.cost_unknown', reason: 'evaluation.cost_calls_missing', expected_calls: 0, billed_calls: 0 };
+    server.use(
+      http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () =>
+        HttpResponse.json(analytics({ settlement: unknown, agent_settlement: unknown, judge_settlement: settled(0) }))),
+    );
+    mockHistory({ previous: false });
+    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 100)])} />);
+
+    expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent('Unknown: the request log does not have every model call');
+    expect(screen.getByTestId('run-consumption-total-billed')).not.toHaveTextContent('$');
+  });
 });

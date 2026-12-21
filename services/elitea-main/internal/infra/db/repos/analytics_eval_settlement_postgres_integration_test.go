@@ -85,3 +85,23 @@ func TestEvaluationRunSettlesFromTheLedger(t *testing.T) {
 	require.Equal(t, row.Agent.TotalTokens, row.ByAgent[0].TotalTokens+row.ByAgent[1].TotalTokens)
 	require.Equal(t, *row.AgentSettlement.BilledNanoUSD, *row.ByAgent[0].BilledNanoUSD+*row.ByAgent[1].BilledNanoUSD)
 }
+
+// An agent run whose model calls never reached the request log used tokens, so
+// its cost is unknown and not a settled zero.
+func TestEvaluationRunWithUnloggedCallsReadsUnknown(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-3 * time.Minute)
+	seedEvalRun(t, pool, 1, 4001, at.Add(-time.Minute))
+	_, err := pool.Exec(ctx, `UPDATE p_1.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
+	require.NoError(t, err)
+	require.NoError(t, (&EvalRunsRepo{pool: pool}).RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""))
+	plantRunStep(t, pool, "exec-a", 1, "model_call", `{"input_tokens":100,"output_tokens":50}`, at)
+
+	result, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "1", "1")
+	require.NoError(t, err)
+	require.True(t, result.Available)
+	require.Equal(t, faults.EvaluationCostUnknown, result.Settlement.State)
+	require.Equal(t, faults.EvaluationCostCallsMissing, result.Settlement.Reason)
+	require.Nil(t, result.Settlement.BilledNanoUSD)
+}

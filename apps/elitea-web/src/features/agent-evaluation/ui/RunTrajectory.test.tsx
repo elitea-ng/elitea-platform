@@ -116,4 +116,46 @@ describe('the Trajectory card (issue 2011, step B)', () => {
 
     expect(await screen.findByTestId('run-execution-note')).toHaveTextContent('release gate');
   });
+
+  // Issues 4154, 4147 and 4149.
+  it('nests the sub-agent steps under the step that started them, with arguments and the final-answer time', async () => {
+    const items = [
+      { seq: 1, kind: 'model_call', name: '', agent_depth: 0 },
+      { seq: 2, kind: 'tool_call', name: 'delegate', agent_depth: 0, input: '{"task":"find"}', output: 'done' },
+      { seq: 3, kind: 'model_call', name: '', agent_depth: 1, agent: 'researcher', parent_seq: 2 },
+      { seq: 4, kind: 'tool_call', name: 'search', agent_depth: 1, agent: 'researcher', parent_seq: 2, input: '{"key":"[secret]"}' },
+      { seq: 5, kind: 'model_call', name: '', agent_depth: 1, agent: 'writer' },
+      { seq: 6, kind: 'model_call', name: '', agent_depth: 0 },
+    ];
+    const results = [row('a', { trajectory: trajectory(6, 2, 0, 0, items), final_answer_ms: 1500 }), row('b', { trajectory: trajectory(1, 0, 0, 0) })];
+    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
+
+    const nested = await screen.findByTestId('trajectory-children-2');
+    expect(nested).toHaveTextContent('Sub-agent researcher');
+    expect(within(nested).getByText('tool_call search')).toBeInTheDocument();
+    expect(nested).not.toHaveTextContent('writer');
+    expect(screen.getByTestId('trajectory-steps-a')).toHaveTextContent('Sub-agent writer (the step that started it is not recorded)');
+    expect(screen.getByTestId('trajectory-arguments-2')).toHaveTextContent('{"task":"find"}');
+    expect(screen.getByTestId('trajectory-arguments-4')).toHaveTextContent('[secret]');
+    expect(screen.getByTestId('trajectory-final-answer-a')).toHaveTextContent('final answer: 1.5 s');
+    expect(screen.getByTestId('trajectory-final-answer-b')).toHaveTextContent('final answer: Unknown');
+    expect(screen.getByTestId('run-efficiency-final-answer')).toHaveTextContent('1.5 s');
+    expect(screen.getByTestId('run-efficiency-final-answer-partial')).toHaveTextContent('1 of 2');
+  });
+
+  it('keeps the flat list of a run stored before its steps named an agent', async () => {
+    const items = [
+      { seq: 1, kind: 'model_call', name: '', duration_ms: 40 },
+      { seq: 2, kind: 'tool_call', name: 'delegate' },
+      { seq: 3, kind: 'model_call', name: '' },
+    ];
+    renderWithEvaluationProviders(
+      <RunInsights projectId="1" dimensionNames={names} scorecard={scorecard('runtime_plane', [row('a', { trajectory: trajectory(3, 1, 0, 0, items) })])} />,
+    );
+    const steps = await screen.findByTestId('trajectory-steps-a');
+    expect(within(steps).getAllByRole('list', { hidden: true })).toHaveLength(1);
+    expect(within(steps).getAllByRole('listitem', { hidden: true })).toHaveLength(3);
+    expect(steps).not.toHaveTextContent('Sub-agent');
+    expect(steps).not.toHaveTextContent('Arguments');
+  });
 });

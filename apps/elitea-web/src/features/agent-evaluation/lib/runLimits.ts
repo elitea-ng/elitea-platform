@@ -16,8 +16,15 @@
  * missing, were pruned or were cut) or a model call has no price, the verdict
  * is Unknown, never Within. A limit already known to be reached stays Over: a
  * token count and a priced cost only grow.
+ *
+ * A COST LIMIT IS JUDGED ON THE BILLED COST (issue 4142). While the agent's cost
+ * is settling, every cost verdict is Unknown, also for a limit the run stopped
+ * at: that stop was decided on the estimate. When the billed cost cannot be
+ * determined, only the stop itself still says Over.
  */
 import type { AnalyticsEvaluationRun, EvalRun } from '@/shared/api/generated/model';
+
+import { costOf, isSettling } from './settledCost';
 
 export type LimitKey = 'tokensPerCase' | 'costPerCase' | 'tokensPerRun' | 'costPerRun';
 export type LimitVerdict = 'over' | 'within' | 'unknown';
@@ -35,6 +42,8 @@ export interface LimitRow {
   readonly casesUnknown: number | undefined;
   /** A per-run limit the run went over and did not stop at (`on_run_limit` is `report`). */
   readonly reportedOnly: boolean;
+  /** A cost limit whose billed cost is not complete yet. */
+  readonly settling: boolean;
 }
 
 function present(value: number | null | undefined): value is number {
@@ -42,6 +51,7 @@ function present(value: number | null | undefined): value is number {
 }
 
 type Figures = NonNullable<AnalyticsEvaluationRun['agent']>;
+type Settlement = AnalyticsEvaluationRun['agent_settlement'];
 type Kind = 'tokens' | 'cost';
 
 /** The agent's figures when the analytics could be read; `undefined` when they could not. */
@@ -49,34 +59,40 @@ function agentFigures(analytics: AnalyticsEvaluationRun | undefined): Figures | 
   return analytics?.available === true ? analytics.agent : undefined;
 }
 
-function usedOf(figures: Figures | undefined, kind: Kind): number | undefined {
-  return kind === 'tokens' ? figures?.total_tokens : figures?.total_cost;
+function usedOf(figures: Figures | undefined, settlement: Settlement, kind: Kind): number | undefined {
+  if (kind === 'tokens') return figures?.total_tokens;
+  // Without a settlement (an older server) the estimate is all there is.
+  return settlement === undefined ? figures?.total_cost : costOf(settlement, figures).usd;
 }
 
-/** A cost with an unpriced call is a lower bound: it cannot be told within. */
-function costUnpriced(figures: Figures | undefined, run: EvalRun): boolean {
-  return (figures?.unpriced_calls ?? 0) > 0 || run.limit_unchecked === 'cost';
+/** A cost that is not billed in full, or an estimate with an unpriced call, cannot be told within. */
+function costUncertain(figures: Figures, settlement: Settlement, run: EvalRun): boolean {
+  if (settlement !== undefined) return costOf(settlement, figures).state !== 'settled';
+  return figures.unpriced_calls > 0 || run.limit_unchecked === 'cost';
 }
 
-function runVerdict(run: EvalRun, kind: Kind, limit: number, figures: Figures | undefined): LimitVerdict {
-  const used = usedOf(figures, kind);
+function runVerdict(run: EvalRun, kind: Kind, limit: number, figures: Figures | undefined, settlement: Settlement): LimitVerdict {
+  if (kind === 'cost' && isSettling(settlement)) return 'unknown';
+  const used = usedOf(figures, settlement, kind);
   if (run.limit_reached === kind || (present(used) && used >= limit)) return 'over';
-  if (figures === undefined || (kind === 'cost' && costUnpriced(figures, run))) return 'unknown';
+  if (figures === undefined || (kind === 'cost' && costUncertain(figures, settlement, run))) return 'unknown';
   return 'within';
 }
 
 function perRunRow(run: EvalRun, analytics: AnalyticsEvaluationRun | undefined, kind: Kind, limit: number): LimitRow {
   const figures = agentFigures(analytics);
-  const verdict = runVerdict(run, kind, limit, figures);
+  const settlement = analytics?.agent_settlement;
+  const verdict = runVerdict(run, kind, limit, figures, settlement);
   return {
     key: kind === 'tokens' ? 'tokensPerRun' : 'costPerRun',
     limit,
     verdict,
-    used: usedOf(figures, kind),
+    used: usedOf(figures, settlement, kind),
     casesOver: undefined,
     cases: undefined,
     casesUnknown: undefined,
     reportedOnly: verdict === 'over' && run.snapshot?.limits?.on_run_limit === 'report',
+    settling: kind === 'cost' && isSettling(settlement),
   };
 }
 
@@ -91,10 +107,10 @@ function tallyCases(rows: readonly CaseFigures[], kind: Kind, limit: number): Ca
   let unknown = 0;
   let highest: number | undefined;
   for (const entry of rows) {
-    const used = usedOf(entry.agent, kind);
+    const used = usedOf(entry.agent, entry.agent_settlement, kind);
     if (present(used) && (highest === undefined || used > highest)) highest = used;
     if (present(used) && used >= limit) over += 1;
-    else if (kind === 'cost' && entry.agent.unpriced_calls > 0) unknown += 1;
+    else if (kind === 'cost' && (entry.agent.unpriced_calls > 0 || used === undefined)) unknown += 1;
   }
   return { over, unknown, highest };
 }
@@ -104,15 +120,16 @@ type CaseFigures = NonNullable<AnalyticsEvaluationRun['by_case']>[number];
 function perCaseRow(analytics: AnalyticsEvaluationRun | undefined, kind: Kind, limit: number, cases: number): LimitRow {
   const key = kind === 'tokens' ? 'tokensPerCase' : 'costPerCase';
   const readable = analytics?.available === true && analytics.by_case_truncated !== true;
-  const rows = readable ? analytics.by_case : undefined;
+  const settling = kind === 'cost' && isSettling(analytics?.agent_settlement);
+  const rows = readable && !settling ? analytics.by_case : undefined;
   if (rows === undefined) {
-    return { key, limit, reportedOnly: false, verdict: 'unknown', used: undefined, casesOver: undefined, cases, casesUnknown: undefined };
+    return { key, limit, reportedOnly: false, settling, verdict: 'unknown', used: undefined, casesOver: undefined, cases, casesUnknown: undefined };
   }
   const tally = tallyCases(rows, kind, limit);
   let verdict: LimitVerdict = 'within';
   if (tally.over > 0) verdict = 'over';
   else if (tally.unknown > 0) verdict = 'unknown';
-  return { key, limit, reportedOnly: false, verdict, used: tally.highest, casesOver: tally.over, cases, casesUnknown: tally.unknown };
+  return { key, limit, reportedOnly: false, settling, verdict, used: tally.highest, casesOver: tally.over, cases, casesUnknown: tally.unknown };
 }
 
 /** The limits the run was started with, one row each, in the order the form shows them. */
