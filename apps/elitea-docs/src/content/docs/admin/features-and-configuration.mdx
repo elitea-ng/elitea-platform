@@ -1,11 +1,15 @@
 ---
 title: "Features and configuration"
-description: "Feature toggles and the platform configuration sections not covered by their own dedicated admin page."
+description: "The platform configuration sections, the feature switches that live among them, and the Agent policies page."
 ---
 
-**Features** and **Configuration** are two admin pages that share one mechanism: a list of sections, each either editable here or pointing you to where it actually lives. A section that this deployment cannot serve says so, with a reason, instead of rendering a form that saves into nothing.
+**Configuration** is one admin page: a list of sections, each either editable here or pointing you to where it actually lives. A section that this deployment cannot serve says so, with a reason, instead of rendering a form that saves into nothing. The small agent controls are on their own page, [Agent policies](#agent-policies).
 
-## Features
+<a id="features"></a>
+
+## Features sections
+
+The feature switches that used to be a separate **Features** page are sections of Configuration now, in the same list and under the console area each belongs to. The old `/admin/app/features` address opens Configuration, so a bookmark still works.
 
 <CardGroup cols={2}>
   <Card title="MCP Configuration" icon="server">Whether Elitea exposes an MCP server at all, and whether MCP servers show in the main navigation.</Card>
@@ -16,8 +20,6 @@ description: "Feature toggles and the platform configuration sections not covere
   <Card title="Support Assistant" icon="message-circle">Enable the assistant, and set which project and agent answer it.</Card>
   <Card title="Voice Features" icon="mic">Turn voice input and text-to-speech on, or keep the controls visible but disabled.</Card>
 </CardGroup>
-
-<Screenshot id="admin-features-sections" alt="Features page with a section selected" />
 
 <Steps>
   <Step title="Select a section">
@@ -30,11 +32,11 @@ description: "Feature toggles and the platform configuration sections not covere
 
 ## Configuration
 
-Configuration holds the sections Features does not: some editable directly here, some pointing to a dedicated page.
+Configuration holds the platform sections, some editable directly here, some pointing to a dedicated page. The feature switches above are among them.
 
-**Help Center** is one of the sections editable here, not on Features: it sets the cards and links shown on the in-app Help Center page, and is listed under **Platform** before **Banner**.
+**Help Center** is one of the sections editable here: it sets the cards and links shown on the in-app Help Center page, and is listed under **Platform** before **Banner**.
 
-A section whose editor lives on a page of its own shows that page as its row: **LLM Governance** (Models and spend), **Service Descriptors** (Platform), **Authentication** (Identity providers), **LLM Proxy** (Models and spend), **Native clients** and **Microsoft apps** (Client applications). Opening the row takes you to that page.
+A section whose editor lives on a page of its own shows that page as its row: **LLM Governance** (Models and spend), **Service Descriptors** (Platform), **Authentication** (Identity providers), **LLM Proxy** (Models and spend), **Native clients** and **Microsoft apps** (Client applications), **E-mail** (E-mail) and **Branding** (Branding). Opening the row takes you to that page. Configuration holds no second editor for any of them: a caller whose roles do not open the page sees a card that says so.
 
 The section list shows only the sections your roles can open, grouped under the console area each one belongs to (**People and access**, **Models and spend**, **Agents and governance**, **Platform**, and so on, in the order of the sidebar). A section you cannot open is not listed at all. A section that is listed but cannot be served on this deployment is marked **Not available here** and explains why when you open it.
 
@@ -48,7 +50,7 @@ Blocked toolkit types (a blocked type cannot be listed or created, and is stripp
 These settings travel with every run, governed or not, and replace the worker's own `--toolkit-security-config` file for that run, even when they are empty. The file applies only to a run that carries no guardrails, so set sensitive tools here, not in the worker's file.
 </Accordion>
 
-<Accordion title="Cloud Browser (editable here)">
+<Accordion title="Cloud Browser (on Agent policies)">
 The cloud browser's egress (`open` lets the browser reach any public host; `allowlist` limits it to the run's egress allowlist and the project's browser domains, and a governed run always gets the allowlist), the most browser engine seconds one run may use (default 1800), and the most one project may use in a calendar month (default 0, no quota). See [Cloud Browser](/integrations/toolkits/cloud_browser_toolkit).
 </Accordion>
 
@@ -154,6 +156,19 @@ A registry for external provider integrations. This deployment publishes none, s
 
 <Screenshot id="admin-configuration-banner" alt="Configuration page with the Banner section open" />
 
+## Agent policies
+
+**Agents and governance › Agent policies** holds the small agent controls that used to be rows of the Configuration list, most of them one to three fields each. The page has four headings, and each heading has one **Save** and one **Discard** for the sections under it.
+
+| Heading | Sections |
+| --- | --- |
+| **Limits and delegation** | Run Caps, Delegation, Agent tools, Proactive agents |
+| **Approvals and notices** | Approvals, Approval Policy, Notifications, AI Disclosure |
+| **Instructions and lifecycle** | Platform Preamble, Agent Lifecycle, Credential Review |
+| **Runtime and connectors** | Code Packages, Cloud Browser, Remote Agents, Connector Catalogue, Worker Egress |
+
+Nothing about a section changed except where you find it. It keeps its fields, its stored values, its permissions and its audit entries, and a save of a group sends one request per section you changed, with only the fields you changed. If one section is refused, the page names it and stops: the sections saved before it stay saved. A section your roles can read but not change shows a **View only** notice and is left out of the save. A section your roles cannot read is not listed, and a heading with no section for you is not drawn. **Web Search** and **Circuit Breaker** stay on Configuration: the circuit breaker is opened by the LLM policy permissions, which this page does not use. A section added by a later release appears under **Other policies** until it gets a heading.
+
 ### Who can open a section
 
 A request for a section passes on one of two paths:
@@ -161,7 +176,7 @@ A request for a section passes on one of two paths:
 - **Narrow path.** The section's read permission opens it; its write permission opens and saves it.
 - **Legacy path.** `runtime.plugins` together with the section's legacy permission (the last column) opens and saves it, as in earlier releases.
 
-The Configuration and Features pages list only the sections the caller can open, and the field suggestions answer only for those sections. Each listed section carries its `level` for the caller: `write` when a save would pass, `read` otherwise. A caller who holds neither path for any section gets 403. A holder of only `configuration.governance` is refused, as before.
+The Configuration and Agent policies pages list only the sections the caller can open, and the field suggestions answer only for those sections. Each listed section carries its `level` for the caller: `write` when a save would pass, `read` otherwise. A caller who holds neither path for any section gets 403. A holder of only `configuration.governance` is refused, as before.
 
 | Section | Area | Read permission | Write permission | Legacy permission |
 | --- | --- | --- | --- | --- |
@@ -176,7 +191,7 @@ The Configuration and Features pages list only the sections the caller can open,
 | Agent Publishing (`agent_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
 | Skill Publishing (`skill_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
 | Web Search (`web_search`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
-| Worker Egress, Cloud Browser, Remote Agents, Connector Catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review | Agents and governance | legacy path only | legacy path only | `configuration.governance` |
+| Worker Egress, Cloud Browser, Remote Agents, Connector Catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review (the Agent policies page, with Code Packages) | Agents and governance | legacy path only | legacy path only | `configuration.governance` |
 | Code Packages (`code_packages`) | Agents and governance | `agents.governance.view` | `agents.governance.manage` | none |
 | Entitlement Export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` | `entitlements.export` |
 | Default Secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` | none |

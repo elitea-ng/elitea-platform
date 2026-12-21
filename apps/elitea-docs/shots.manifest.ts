@@ -977,13 +977,6 @@ export const shots: readonly Shot[] = [
     notes: "One governance rule seeded.",
   },
   {
-    id: "admin-features-sections",
-    route: "/admin/app/features",
-    viewport: DEFAULT_VIEWPORT,
-    persona: "admin",
-    notes: "A features section (e.g. Support Assistant) selected.",
-  },
-  {
     id: "admin-configuration-banner",
     route: "/admin/app/configuration",
     viewport: DEFAULT_VIEWPORT,

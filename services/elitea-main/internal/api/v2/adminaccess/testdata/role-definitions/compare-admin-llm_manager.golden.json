@@ -155,6 +155,13 @@
       "level_b": ""
     },
     {
+      "id": "agent-policies",
+      "area": "agents_governance",
+      "label_key": "pages.admin.console.item.agent-policies",
+      "level_a": "write",
+      "level_b": ""
+    },
+    {
       "id": "security-signals",
       "area": "security",
       "label_key": "pages.admin.console.item.security-signals",
@@ -193,13 +200,6 @@
       "id": "configuration",
       "area": "platform",
       "label_key": "pages.admin.console.item.configuration",
-      "level_a": "write",
-      "level_b": ""
-    },
-    {
-      "id": "features",
-      "area": "platform",
-      "label_key": "pages.admin.console.item.features",
       "level_a": "write",
       "level_b": ""
     },

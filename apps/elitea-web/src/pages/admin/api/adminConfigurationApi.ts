@@ -135,27 +135,28 @@ export interface AdminConfigSection {
    */
   readonly managed_surface?: string;
   /**
-   * Which admin page renders this section — `'features'`, or absent for
-   * Configuration.
+   * Which admin page renders this section — `'agent_policies'`, or absent for
+   * Configuration (the Features page is gone, #4201).
    *
    * Server-declared, and that is the point. The reference keeps this in TWO
-   * client-side lists that must stay each other's exact complement:
-   * `FeaturesPage.jsx` hardcodes six sections and three config-path prefixes,
-   * and `ConfigurationPage.jsx` hardcodes `MOVED_TO_FEATURES` plus the same
-   * three prefixes to subtract. A section added on the server would appear on
-   * Configuration, or on both, depending on which list was updated. Declaring it
-   * once, next to the fields, is the same correction #217 made when it moved
-   * `service_descriptors` out of the client's section list.
+   * client-side lists that must stay each other's exact complement. A section
+   * added on the server would appear on Configuration, or on both, depending on
+   * which list was updated. Declaring it once, next to the fields, is the same
+   * correction #217 made when it moved `service_descriptors` out of the
+   * client's section list. Placement only: who may read the section is its
+   * `access`, whatever page shows it.
    */
   readonly page?: string;
+  /** The heading of the Agent policies page the section is listed under. */
+  readonly group?: string;
   /** The console area of the section (R0.5), which Configuration groups by (R3.7, issue 2538). */
   readonly access?: { readonly area?: string };
   /** `read` when the server would refuse the caller's save (R3.7); the PUT refuses either way. */
   readonly level?: 'read' | 'write';
 }
 
-/** The value of `page` for the sections the Features page owns. */
-export const ADMIN_CONFIG_PAGE_FEATURES = 'features';
+/** The value of `page` for the sections the Agent policies page owns. */
+export const ADMIN_CONFIG_PAGE_AGENT_POLICIES = 'agent_policies';
 
 /**
  * What a section shows next to its values (the server's `status`): the
@@ -269,15 +270,26 @@ export function useAdminConfigValues(
   enabled: boolean,
 ): UseQueryResult<AdminConfigSectionData, Error> {
   return useQuery({
-    queryKey: adminConfigKeys.values(sectionId ?? ''),
+    ...adminConfigValuesQuery(sectionId ?? ''),
     enabled: enabled && sectionId !== undefined && sectionId !== '',
+  });
+}
+
+/**
+ * The values query of one section, as options: `useAdminConfigValues` for a
+ * page that shows one section, `useQueries` for the Agent policies page that
+ * shows a group of them. One query key either way, so a save refreshes both.
+ */
+export function adminConfigValuesQuery(sectionId: string) {
+  return {
+    queryKey: adminConfigKeys.values(sectionId),
     queryFn: async (): Promise<AdminConfigSectionData> => {
-      const body = unwrapBody(await eliteaFetch<unknown>(sectionValuesUrl(sectionId ?? ''))) as
+      const body = unwrapBody(await eliteaFetch<unknown>(sectionValuesUrl(sectionId))) as
         | AdminConfigValues
         | undefined;
       return { values: body?.values ?? {}, status: body?.status };
     },
-  });
+  };
 }
 
 export interface AdminConfigSave {
@@ -302,88 +314,39 @@ export const MAINTENANCE_ON_ACTION: DangerousActionKey =
 export function useSaveAdminConfigValues(): UseMutationResult<void, Error, AdminConfigSave> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ sectionId, values, reason }: AdminConfigSave) => {
-      await eliteaFetch<unknown>(sectionValuesUrl(sectionId), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          values,
-          ...(reason === undefined ? {} : reasonFields(MAINTENANCE_ON_ACTION, reason)),
-        }),
-      });
-    },
+    mutationFn: ({ sectionId, values, reason }: AdminConfigSave) =>
+      putSectionValues(sectionId, values, reason === undefined ? {} : reasonFields(MAINTENANCE_ON_ACTION, reason)),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: adminConfigKeys.all });
     },
   });
 }
 
-/* ── suggestions ─────────────────────────────────────────────────────────── */
-
 /**
- * `GET /admin/plugin_config_suggestions/administration/{source}`.
- *
- * The pickers behind the Guardrails fields. The endpoint answers
- * `{values, labels}`; only `values` is read here, because for both toolkit
- * sources the identifier IS the display text and the server sends `labels`
- * empty rather than inventing prettified names.
- *
- * ## Why a failure is not surfaced as an error
- *
- * Every control that uses these is FREE-SOLO: the operator can type a toolkit or
- * tool name the registry does not know, and must be able to — `blocked_tools`
- * legitimately names types the pinned snapshot does not declare, and
- * `sensitive_tools` uses the `*` wildcard, which is not a toolkit name at all.
- * So a 501 or a network fault degrades to "no suggestions", never to a blocked
- * field. `retry: false` keeps a deployment whose registry is unwired from
- * re-asking on every keystroke-driven remount.
+ * The same save, for a section that never asks a reason: every section of the
+ * Agent policies page (#4201). A separate hook, because the one above is the
+ * one that CAN send a reason and a caller of it must show the dialog
+ * (`__tests__/dangerousAction.guard.test.ts`); this one cannot, so the group
+ * save needs none.
  */
-function suggestionsUrl(source: string, toolkit?: string): string {
-  const base = `/admin/plugin_config_suggestions/${ADMIN_MODE}/${encodeURIComponent(source)}`;
-  return toolkit === undefined ? base : `${base}?toolkit=${encodeURIComponent(toolkit)}`;
-}
-
-async function fetchSuggestions(source: string, toolkit?: string): Promise<readonly string[]> {
-  const body = unwrapBody(await eliteaFetch<unknown>(suggestionsUrl(source, toolkit))) as
-    | { values?: unknown }
-    | undefined;
-  const values = body?.values;
-  if (!Array.isArray(values)) return [];
-  return values.filter((entry): entry is string => typeof entry === 'string');
-}
-
-/** Suggestions for a source that takes no parameter (`toolkit_names`, `projects`). */
-export function useConfigSuggestions(source: string | undefined): readonly string[] {
-  const query = useQuery({
-    queryKey: ['admin', 'configuration', 'suggestions', source ?? ''],
-    enabled: source !== undefined && source !== '',
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => fetchSuggestions(source ?? ''),
+export function useSaveAdminPolicyValues(): UseMutationResult<void, Error, Omit<AdminConfigSave, 'reason'>> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sectionId, values }: Omit<AdminConfigSave, 'reason'>) => putSectionValues(sectionId, values, {}),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminConfigKeys.all });
+    },
   });
-  return query.data ?? [];
 }
 
-/**
- * Suggestions for `toolkit_tools`, which is scoped to one toolkit.
- *
- * Disabled while the toolkit is blank or is the `*` wildcard: there is no such
- * toolkit to enumerate tools for, and asking would spend a request to be told an
- * empty list. The wildcard row therefore offers no tool suggestions, which is
- * honest — a wildcard entry applies to every toolkit, so no single toolkit's
- * tool list is the right one to offer.
- */
-export function useToolkitToolSuggestions(
-  source: string | undefined,
-  toolkit: string,
-): readonly string[] {
-  const trimmed = toolkit.trim();
-  const query = useQuery({
-    queryKey: ['admin', 'configuration', 'suggestions', source ?? '', trimmed],
-    enabled: source !== undefined && source !== '' && trimmed !== '' && trimmed !== '*',
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => fetchSuggestions(source ?? '', trimmed),
+async function putSectionValues(
+  sectionId: string,
+  values: Readonly<Record<string, unknown>>,
+  extra: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await eliteaFetch<unknown>(sectionValuesUrl(sectionId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values, ...extra }),
   });
-  return query.data ?? [];
 }

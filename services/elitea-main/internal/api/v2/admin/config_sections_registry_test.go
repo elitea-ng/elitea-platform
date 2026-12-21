@@ -257,3 +257,38 @@ func TestTheSchemaListServesTheAccessDeclaration(t *testing.T) {
 		}
 	}
 }
+
+// TestEverySectionIsOnExactlyOnePage: a section is on Configuration (no `page`)
+// or on the Agent policies page, never both and never a page the client does
+// not know, and an Agent policies section names a group the page has a heading
+// for (#4201). Placement never changes who may read a section: that stays the
+// section's own `access`, which the test above holds to the registry.
+func TestEverySectionIsOnExactlyOnePage(t *testing.T) {
+	t.Parallel()
+	groups := []string{policyGroupLimits, policyGroupApprovals, policyGroupContent, policyGroupRuntime}
+	seen := map[string]bool{}
+	for _, raw := range configSections() {
+		id, _ := raw["id"].(string)
+		if seen[id] {
+			t.Errorf("section %q is declared twice", id)
+		}
+		seen[id] = true
+		page, hasPage := raw["page"].(string)
+		group, hasGroup := raw["group"].(string)
+		switch {
+		case !hasPage && hasGroup:
+			t.Errorf("section %q declares group %q but no page", id, group)
+		case !hasPage:
+			// Configuration, by omission.
+		case page != configPageAgentPolicies:
+			t.Errorf("section %q declares unknown page %q", id, page)
+		case !slices.Contains(groups, group):
+			t.Errorf("agent policy section %q declares unknown group %q", id, group)
+		}
+	}
+	for id := range agentPolicyGroups {
+		if !seen[id] {
+			t.Errorf("agentPolicyGroups places %q, which is not a section", id)
+		}
+	}
+}
