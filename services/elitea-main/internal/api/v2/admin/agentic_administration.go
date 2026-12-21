@@ -2,12 +2,14 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
@@ -138,4 +140,25 @@ func recordAgenticAdministrationTx(ctx context.Context, tx pgx.Tx, section strin
 		return nil
 	}
 	return signalconfig.RecordAgenticAdministrationConfigChangeTx(ctx, tx, prior, values, markdownImagesPrincipal(ctx, author))
+}
+
+// errAgenticReasonRequired refuses a save that widens the section and carries
+// no reason code.
+var errAgenticReasonRequired = errors.New("a save that widens agentic administration needs a reason_code")
+
+// requireAgenticReason is the handler half of the reason check of this
+// section (adminaccess.ReasonInHandler): the outcome is the classifier's, from
+// the stored row and the save, and the dangerous and critical outcomes ask
+// for the reason code the middleware read. A save that only narrows or keeps
+// the settings asks for none.
+func requireAgenticReason(ctx context.Context, section string, prior platformconfig.Values, values map[string]any) error {
+	if section != agenticadmin.Section {
+		return nil
+	}
+	widening := agenticadmin.WideningOfSave(prior, values)
+	outcome := adminaccess.AgenticAdministrationAction(widening.Widened(), widening.Critical)
+	if outcome != adminaccess.OutcomeNarrow && audit.ReasonCodeFromContext(ctx) == "" {
+		return errAgenticReasonRequired
+	}
+	return nil
 }

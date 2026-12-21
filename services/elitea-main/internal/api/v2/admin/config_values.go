@@ -114,6 +114,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -416,6 +417,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	}
 
 	if err := h.storeSectionValues(r, section.id, body.Values, author, beforeWrite); err != nil {
+		if errors.Is(err, errAgenticReasonRequired) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
+			})
+			return
+		}
 		if errors.Is(err, errBreakGlassApprovalOffForbidden) || errors.Is(err, errBreakGlassDelayShortenForbidden) ||
 			errors.Is(err, errBreakGlassFormAdminOffForbidden) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
@@ -690,6 +697,11 @@ func (h *Handler) storeSectionValues(
 	// subscribers once the save has committed.
 	agenticPrior, err := readAgenticAdministrationPriorTx(ctx, tx, section)
 	if err != nil {
+		return err
+	}
+	// A save that widens needs a reason code (ADR-0059 decision 6): the
+	// middleware cannot tell without the stored row, so it is asked here.
+	if err := requireAgenticReason(ctx, section, agenticPrior, values); err != nil {
 		return err
 	}
 

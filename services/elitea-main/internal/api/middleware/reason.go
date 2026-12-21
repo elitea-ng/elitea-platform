@@ -111,6 +111,15 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 		}
 		r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
 		missing := reason.Code == ""
+		if missing && adminaccess.ReasonInHandler[entries[0].Classifier] {
+			// The handler classifies from the stored row and asks for the
+			// reason of a save that widens (adminaccess.ReasonInHandler).
+			if reason.Text != "" {
+				audit.Annotate(r.Context(), audit.Annotation{Reason: reason.Text})
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if missing && !adminaccess.ReasonOptionalUntilSunset {
 			writeReasonRefusal(w, adminaccess.CodeReasonRequired, "this administration action needs a reason_code")
 			return

@@ -8,9 +8,12 @@ package admin_test
 // with nothing stored. Runs when ELITEA_TEST_DATABASE_URL is set.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -19,8 +22,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -36,7 +41,16 @@ func agenticEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	env := func(string) (string, bool) { return "", false }
 	agenticadmin.WirePool(pool, env, slog.New(slog.DiscardHandler))
 	t.Cleanup(func() { agenticadmin.Wire(nil, false, nil); agenticadmin.ResetHooks() })
-	return pool, router
+	// The reason middleware reads the reason code and puts it on the context;
+	// a request that sends the test header carries one.
+	withReason := chi.NewRouter()
+	withReason.Mount("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Test-Reason") != "" {
+			r = r.WithContext(audit.ContextWithReasonCode(r.Context(), adminaccess.ReasonRequest))
+		}
+		router.ServeHTTP(w, r)
+	}))
+	return pool, withReason
 }
 
 func agenticEvents(t *testing.T, pool *pgxpool.Pool) []string {
@@ -57,9 +71,27 @@ ORDER BY seq`)
 	return out
 }
 
+// putAgentic saves values with a reason code on the request, as the console
+// sends one for a save that widens.
 func putAgentic(t *testing.T, router chi.Router, values map[string]any) int {
 	t.Helper()
-	return configDo(t, router, http.MethodPut, agenticPath, map[string]any{"values": values}).Code
+	return putAgenticWith(t, router, values, true).Code
+}
+
+func putAgenticWith(t *testing.T, router chi.Router, values map[string]any, reason bool) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(map[string]any{"values": values})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, agenticPath, bytes.NewReader(encoded))
+	req.Header.Set("Content-Type", "application/json")
+	if reason {
+		req.Header.Set("X-Test-Reason", "1")
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
 }
 
 func TestAgenticAdministrationSaveFlow(t *testing.T) {
@@ -190,5 +222,47 @@ func TestAgenticAdministrationUnreadableSectionIsOff(t *testing.T) {
 	pool.Close()
 	if got := agenticadmin.Settings(t.Context()); got.Enabled {
 		t.Fatalf("the surface is on with the store closed: %+v", got)
+	}
+}
+
+// Once the warning period of ADR-0059 is over a widening save without a
+// reason code answers 400 reason_required and stores nothing; a save that only
+// narrows or keeps the settings needs none. The handler asks, because the
+// middleware cannot tell the two apart without the stored row.
+func TestAgenticAdministrationWideningNeedsAReasonCode(t *testing.T) {
+	pool, router := agenticEnvironment(t)
+	for name, values := range map[string]map[string]any{
+		"a switch on":      {"enabled": true},
+		"writes on":        {"writes_enabled": true},
+		"a limit raised":   {"rate_limit_reads_per_hour": 900},
+		"on with a lower":  {"assistant_enabled": true, "rate_limit_plans_per_hour": 5},
+		"personal data on": {"personal_data_external": true},
+	} {
+		rec := putAgenticWith(t, router, values, false)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), adminaccess.CodeReasonRequired) {
+			t.Errorf("%s without a reason: %d %s, want 400 reason_required", name, rec.Code, rec.Body)
+		}
+	}
+	if _, ok := storedValueSQL(t, pool, agenticadmin.Section, "enabled"); ok {
+		t.Fatal("a refused save stored a value")
+	}
+	if events := agenticEvents(t, pool); len(events) != 0 {
+		t.Fatalf("a refused save wrote events: %q", events)
+	}
+
+	if code := putAgentic(t, router, map[string]any{"enabled": true, "rate_limit_reads_per_hour": 900}); code != http.StatusOK {
+		t.Fatalf("with a reason: %d", code)
+	}
+	// Narrowing, and saving what is stored, ask for nothing.
+	for name, values := range map[string]map[string]any{
+		"a limit lowered": {"rate_limit_reads_per_hour": 100},
+		"the same again":  {"rate_limit_reads_per_hour": 100},
+		"a model name":    {"assistant_model": "m"},
+		"a switch off":    {"enabled": false},
+		"off again":       {"enabled": false},
+	} {
+		if rec := putAgenticWith(t, router, values, false); rec.Code != http.StatusOK {
+			t.Errorf("%s without a reason: %d %s, want 200", name, rec.Code, rec.Body)
+		}
 	}
 }

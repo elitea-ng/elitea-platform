@@ -283,13 +283,19 @@ export function useAdminConfigValues(
 export interface AdminConfigSave {
   readonly sectionId: string;
   readonly values: Readonly<Record<string, unknown>>;
-  /** The dialog's reason of a save of the Maintenance section (R3.8b, issue 2614). */
+  /** The dialog's reason of a save of the Maintenance section (R3.8b, issue 2614) or of one that widens Agentic Administration. */
   readonly reason?: AdminReason;
 }
 
 /** The action table key of a Maintenance save: its marked outcome, turning the mode on. */
 export const MAINTENANCE_ON_ACTION: DangerousActionKey =
   'PUT /api/v2/admin/plugin_config_values/administration/{plugin} maintenance:on';
+
+/** The action table keys of a save of the Agentic Administration section that widens it. */
+export const AGENTIC_WIDEN_ACTION: DangerousActionKey =
+  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen';
+export const AGENTIC_WIDEN_CRITICAL_ACTION: DangerousActionKey =
+  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical';
 
 /**
  * `PUT /admin/plugin_config_values/administration/{section}`.
@@ -308,7 +314,10 @@ export function useSaveAdminConfigValues(): UseMutationResult<void, Error, Admin
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           values,
-          ...(reason === undefined ? {} : reasonFields(MAINTENANCE_ON_ACTION, reason)),
+          ...(reason === undefined ? {} : reasonFields(
+                  sectionId === 'agentic_administration' ? AGENTIC_WIDEN_ACTION : MAINTENANCE_ON_ACTION,
+                  reason,
+                )),
         }),
       });
     },

@@ -127,3 +127,16 @@ func KnownActionReasonCode(code string) bool { return slices.Contains(actionReas
 func ReasonRequired(entries []Action) bool {
 	return slices.ContainsFunc(entries, func(a Action) bool { return a.Reason })
 }
+
+// ReasonInHandler lists the classifiers whose handler asks for the reason
+// itself, after it has read the stored row: the request alone cannot say
+// whether a save of the agentic_administration section widens anything (a
+// raised limit needs the stored value), and a reason on every save would ask
+// one of a person who only narrows. For these the middleware reads and
+// records a reason that is sent, and serves a request that sends none; the
+// handler answers 400 CodeReasonRequired when the save widens (dangerous or
+// critical outcome) and no reason code came with it. It asks from the first
+// release of the section: there is no warning period for a new action.
+var ReasonInHandler = map[Classifier]bool{
+	ClassifyAgenticAdministration: true,
+}

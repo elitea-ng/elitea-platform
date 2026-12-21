@@ -72,6 +72,14 @@ export interface AdminConfigurationPageState {
    * the stored switch), so it asks a reason of every save of the section.
    */
   readonly maintenanceSave: 'on' | 'other' | undefined;
+  /**
+   * A save of the Agentic Administration section that widens it (ADR-0064
+   * section 9): `widen_critical` when it turns writes or the client apply of
+   * critical plans on, `widen` for any other switch turned on or a limit
+   * raised. The form knows the stored and the edited value, so it asks for the
+   * reason of exactly these saves; one that only narrows has none.
+   */
+  readonly agenticSave: 'widen' | 'widen_critical' | undefined;
   readonly onDiscard: () => void;
   readonly saveError: string | undefined;
   readonly savedAt: number | undefined;
@@ -93,6 +101,34 @@ function maintenanceSave(
   const turnsOn = stored?.[MAINTENANCE_ENABLED_KEY] !== true && draft[MAINTENANCE_ENABLED_KEY] === true;
   return turnsOn ? 'on' : 'other';
 }
+
+/**
+ * What a draft of the Agentic Administration section widens, as the server's
+ * `AgenticAdministrationAction` names it. A switch is widened when it was not
+ * on and is on; a limit when the edited value is above the stored one (or the
+ * stored one cannot be read, which errs toward asking).
+ */
+function agenticSave(
+  section: AdminConfigSection | undefined,
+  stored: Readonly<Record<string, unknown>> | undefined,
+  draft: Readonly<Record<string, unknown>>,
+): 'widen' | 'widen_critical' | undefined {
+  if (section?.id !== AGENTIC_SECTION) return undefined;
+  const widened = Object.entries(draft).filter(([key, value]) => agenticWidens(key, value, stored?.[key]));
+  if (widened.length === 0) return undefined;
+  return widened.some(([key]) => AGENTIC_CRITICAL_KEYS.includes(key)) ? 'widen_critical' : 'widen';
+}
+
+/** Whether one edited key allows more than its stored value did. */
+function agenticWidens(key: string, value: unknown, before: unknown): boolean {
+  if (typeof value === 'boolean') return value && before !== true;
+  if (typeof value !== 'number' || !AGENTIC_LIMIT_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
+  return typeof before !== 'number' || value > before;
+}
+
+const AGENTIC_SECTION = 'agentic_administration';
+const AGENTIC_CRITICAL_KEYS: readonly string[] = ['writes_enabled', 'critical_in_client'];
+const AGENTIC_LIMIT_PREFIXES: readonly string[] = ['rate_limit_', 'pending_plans_'];
 
 const MAINTENANCE_SECTION = 'maintenance';
 const MAINTENANCE_ENABLED_KEY = 'maintenance_enabled';
@@ -283,6 +319,7 @@ function useAdminConfigSectionsPage(page: string | undefined, itemId: string): A
     ...writeFlags(access.writable, activeSection),
     onSave,
     maintenanceSave: maintenanceSave(activeSection, serverValues, draft),
+    agenticSave: agenticSave(activeSection, serverValues, draft),
     onDiscard,
     saveError,
     savedAt,

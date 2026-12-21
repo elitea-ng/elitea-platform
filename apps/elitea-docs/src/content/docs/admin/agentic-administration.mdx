@@ -40,7 +40,7 @@ You can lower a limit at any time. You can raise one up to its ceiling, which is
 
 ## Every widening is recorded
 
-Turning a setting on, or raising a limit, is a **dangerous** change and needs a reason code; turning on *Allow plans* or *Apply critical plans from a client* is **critical**. Turning a setting off or lowering a limit needs nothing extra. Each save is one `config.changed` audit event (action `config.agentic_administration.changed`) that names the changed keys, never a value. A save that widens anything also raises the [security signal](/admin/enterprise-controls/security-signals) `platform.control_disabled` with the change `agentic_admin_widened`, in the same transaction.
+Turning a setting on, or raising a limit, is a **dangerous** change and needs a reason code; turning on *Allow plans* or *Apply critical plans from a client* is **critical**. The console asks for the reason in a dialog on exactly those saves, and the server refuses such a save without a reason code (400 `reason_required`); it decides from the stored section, so a save that only turns settings off, lowers a limit or changes the model name is never asked for one. Each save is one `config.changed` audit event (action `config.agentic_administration.changed`) that names the changed keys, never a value. A save that widens anything also raises the [security signal](/admin/enterprise-controls/security-signals) `platform.control_disabled` with the change `agentic_admin_widened`, in the same transaction.
 
 ## Force it off for a whole deployment
 
