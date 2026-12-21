@@ -40,24 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AuditExportSinkRedrive = zod
-  .object({
-    from: zod.iso
-      .datetime({ offset: true })
-      .optional()
-      .describe("The inclusive start; open when absent."),
-    to: zod.iso
-      .datetime({ offset: true })
-      .optional()
-      .describe("The exclusive end; open when absent."),
-  })
-  .describe(
-    "The range of the re-drive, on the time each dead letter was written. No body, or no from and no to: every dead letter of the sink.\n",
-  );
+export const AuditExportSinkRedrive = zod.object({
+  "from": zod.iso.datetime({"offset":true}).optional().describe('The inclusive start; open when absent.'),
+  "to": zod.iso.datetime({"offset":true}).optional().describe('The exclusive end; open when absent.')
+}).describe('The range of the re-drive, on the time each dead letter was written. No body, or no from and no to: every dead letter of the sink.\n');
 
 export type AuditExportSinkRedrive = zod.input<typeof AuditExportSinkRedrive>;
-export type AuditExportSinkRedriveOutput = zod.output<
-  typeof AuditExportSinkRedrive
->;
+export type AuditExportSinkRedriveOutput = zod.output<typeof AuditExportSinkRedrive>;

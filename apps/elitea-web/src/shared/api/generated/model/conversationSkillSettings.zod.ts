@@ -40,23 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ConversationSkillSettings = zod
-  .object({
-    model_skills: zod
-      .boolean()
-      .describe(
-        '"Let the model use project skills". Off means the conversation\'s turns get their pins and picks only.\n',
-      ),
-  })
-  .describe(
-    "Client contract 1.121 (ADR-0050 amendment 3, decision 3). A conversation's skill setting.\n",
-  );
+export const ConversationSkillSettings = zod.object({
+  "model_skills": zod.boolean().describe('"Let the model use project skills". Off means the conversation\'s turns get their pins and picks only.\n')
+}).describe('Client contract 1.121 (ADR-0050 amendment 3, decision 3). A conversation\'s skill setting.\n');
 
-export type ConversationSkillSettings = zod.input<
-  typeof ConversationSkillSettings
->;
-export type ConversationSkillSettingsOutput = zod.output<
-  typeof ConversationSkillSettings
->;
+export type ConversationSkillSettings = zod.input<typeof ConversationSkillSettings>;
+export type ConversationSkillSettingsOutput = zod.output<typeof ConversationSkillSettings>;

@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AccessRoleDefinition } from "./accessRoleDefinition.zod";
+import * as zod from 'zod';
+import { AccessRoleDefinition } from './accessRoleDefinition.zod';
 
-export const AccessRoleDefinitions = zod
-  .object({
-    roles: zod.array(AccessRoleDefinition),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:71 — every administration role, built-in roles first.\n",
-  );
+export const AccessRoleDefinitions = zod.object({
+  "roles": zod.array(AccessRoleDefinition)
+}).describe('NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:71 — every administration role, built-in roles first.\n');
 
 export type AccessRoleDefinitions = zod.input<typeof AccessRoleDefinitions>;
-export type AccessRoleDefinitionsOutput = zod.output<
-  typeof AccessRoleDefinitions
->;
+export type AccessRoleDefinitionsOutput = zod.output<typeof AccessRoleDefinitions>;

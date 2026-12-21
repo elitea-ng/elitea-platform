@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AdminConsoleRole = zod
-  .object({
-    name: zod.string(),
-    display_name: zod.string().optional(),
-    built_in: zod.boolean(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:157 — an administration role, by name. `built_in` is the deployment's seed record, not the name; `display_name` is set for a built-in role only.\n",
-  );
+export const AdminConsoleRole = zod.object({
+  "name": zod.string(),
+  "display_name": zod.string().optional(),
+  "built_in": zod.boolean()
+}).describe('NOTE(W2): internal/api/v2/adminaccess/console.go:157 — an administration role, by name. `built_in` is the deployment\'s seed record, not the name; `display_name` is set for a built-in role only.\n');
 
 export type AdminConsoleRole = zod.input<typeof AdminConsoleRole>;
 export type AdminConsoleRoleOutput = zod.output<typeof AdminConsoleRole>;

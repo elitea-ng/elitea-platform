@@ -40,14 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LegacyPermissionRole } from "./legacyPermissionRole.zod";
+import * as zod from 'zod';
+import { LegacyPermissionRole } from './legacyPermissionRole.zod';
 
 export const LegacyPermissionRoles = zod.object({
-  roles: zod.array(LegacyPermissionRole),
+  "roles": zod.array(LegacyPermissionRole)
 });
 
 export type LegacyPermissionRoles = zod.input<typeof LegacyPermissionRoles>;
-export type LegacyPermissionRolesOutput = zod.output<
-  typeof LegacyPermissionRoles
->;
+export type LegacyPermissionRolesOutput = zod.output<typeof LegacyPermissionRoles>;

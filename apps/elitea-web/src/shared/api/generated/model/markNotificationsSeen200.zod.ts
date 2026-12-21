@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MarkNotificationsSeen200 = zod.object({
-  updated: zod.int(),
-});
+  "updated": zod.int()
+})
 
-export type MarkNotificationsSeen200 = zod.input<
-  typeof MarkNotificationsSeen200
->;
-export type MarkNotificationsSeen200Output = zod.output<
-  typeof MarkNotificationsSeen200
->;
+export type MarkNotificationsSeen200 = zod.input<typeof MarkNotificationsSeen200>;
+export type MarkNotificationsSeen200Output = zod.output<typeof MarkNotificationsSeen200>;

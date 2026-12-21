@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalRoute } from "./securitySignalRoute.zod";
+import * as zod from 'zod';
+import { SecuritySignalRoute } from './securitySignalRoute.zod';
 
 export const SecuritySignalRouteList = zod.object({
-  routes: zod.array(SecuritySignalRoute),
-  floor_types: zod
-    .array(zod.string())
-    .describe(
-      "The floor types; the default route must keep sending every one.",
-    ),
+  "routes": zod.array(SecuritySignalRoute),
+  "floor_types": zod.array(zod.string()).describe('The floor types; the default route must keep sending every one.')
 });
 
 export type SecuritySignalRouteList = zod.input<typeof SecuritySignalRouteList>;
-export type SecuritySignalRouteListOutput = zod.output<
-  typeof SecuritySignalRouteList
->;
+export type SecuritySignalRouteListOutput = zod.output<typeof SecuritySignalRouteList>;

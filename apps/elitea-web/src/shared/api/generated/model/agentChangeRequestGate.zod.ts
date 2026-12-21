@@ -40,20 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentChangeRequestGate = zod.object({
-  id: zod.int(),
-  state: zod.enum(["pending", "passed", "failed"]),
-  failures: zod
-    .array(zod.string())
-    .describe(
-      "The gate's failure codes; the release gate route has the detail.",
-    ),
-  overridden: zod.boolean(),
+  "id": zod.int(),
+  "state": zod.enum(['pending', 'passed', 'failed']),
+  "failures": zod.array(zod.string()).describe('The gate\'s failure codes; the release gate route has the detail.'),
+  "overridden": zod.boolean()
 });
 
 export type AgentChangeRequestGate = zod.input<typeof AgentChangeRequestGate>;
-export type AgentChangeRequestGateOutput = zod.output<
-  typeof AgentChangeRequestGate
->;
+export type AgentChangeRequestGateOutput = zod.output<typeof AgentChangeRequestGate>;

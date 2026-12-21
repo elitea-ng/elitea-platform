@@ -40,26 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ProjectSecurityContent = zod
-  .object({
-    excerpt_enabled: zod
-      .boolean()
-      .describe(
-        "The project's switch. Off is the default. An excerpt needs this switch on and the platform ceiling and the sink at excerpt.",
-      ),
-    excerpt_available: zod
-      .boolean()
-      .describe(
-        "True when the platform ceiling allows an excerpt now. While false, the switch has no effect.",
-      ),
-  })
-  .describe(
-    "A project's excerpt switch of the security signal export, as the project administrator sees it. It never shows the platform ceiling or another platform setting. NOTE(W2): internal/securitysignal/signalconfig/project_content.go:43.",
-  );
+export const ProjectSecurityContent = zod.object({
+  "excerpt_enabled": zod.boolean().describe('The project\'s switch. Off is the default. An excerpt needs this switch on and the platform ceiling and the sink at excerpt.'),
+  "excerpt_available": zod.boolean().describe('True when the platform ceiling allows an excerpt now. While false, the switch has no effect.')
+}).describe('A project\'s excerpt switch of the security signal export, as the project administrator sees it. It never shows the platform ceiling or another platform setting. NOTE(W2): internal/securitysignal/signalconfig/project_content.go:43.');
 
 export type ProjectSecurityContent = zod.input<typeof ProjectSecurityContent>;
-export type ProjectSecurityContentOutput = zod.output<
-  typeof ProjectSecurityContent
->;
+export type ProjectSecurityContentOutput = zod.output<typeof ProjectSecurityContent>;

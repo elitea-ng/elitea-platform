@@ -40,13 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ProjectAuditExportSinkFilter } from "./projectAuditExportSinkFilter.zod";
-import { ProjectAuditExportSinkSecrets } from "./projectAuditExportSinkSecrets.zod";
+import * as zod from 'zod';
+import { ProjectAuditExportSinkFilter } from './projectAuditExportSinkFilter.zod';
+import { ProjectAuditExportSinkSecrets } from './projectAuditExportSinkSecrets.zod';
 
-export const projectAuditExportSinkCreateNameRegExp = new RegExp(
-  "^[a-z0-9_]{1,40}$",
-);
+export const projectAuditExportSinkCreateNameRegExp = new RegExp('^[a-z0-9_]{1,40}$');
 export const projectAuditExportSinkCreateTargetMax = 2048;
 
 export const projectAuditExportSinkCreateMaxBatchBytesMin = 16384;
@@ -54,42 +52,24 @@ export const projectAuditExportSinkCreateMaxBatchBytesMax = 4194304;
 
 export const projectAuditExportSinkCreateReasonMax = 500;
 
+
+
 export const ProjectAuditExportSinkCreate = zod.object({
-  name: zod.string().regex(projectAuditExportSinkCreateNameRegExp),
-  type: zod.enum(["webhook"]).optional(),
-  target: zod.string().max(projectAuditExportSinkCreateTargetMax),
-  format: zod.enum(["elitea", "ocsf"]).optional(),
-  framing: zod.enum(["envelope", "json_array", "ndjson"]).optional(),
-  max_batch_bytes: zod
-    .int()
-    .min(projectAuditExportSinkCreateMaxBatchBytesMin)
-    .max(projectAuditExportSinkCreateMaxBatchBytesMax)
-    .optional(),
-  auth_mode: zod
-    .enum([
-      "hmac",
-      "static_header",
-      "static_header_hmac",
-      "oauth2_client_credentials",
-    ])
-    .optional(),
-  options: zod.record(zod.string(), zod.unknown()).optional(),
-  enabled: zod.boolean().optional(),
-  filter: ProjectAuditExportSinkFilter.optional(),
-  content_level: zod.enum(["metadata", "reference", "excerpt"]).optional(),
-  identity_mode: zod
-    .enum(["identified", "pseudonymous"])
-    .optional()
-    .describe(
-      "pseudonymous when absent; identified only under an identified project sink identity ceiling.",
-    ),
-  secrets: ProjectAuditExportSinkSecrets.optional(),
-  reason: zod.string().max(projectAuditExportSinkCreateReasonMax).optional(),
+  "name": zod.string().regex(projectAuditExportSinkCreateNameRegExp),
+  "type": zod.enum(['webhook']).optional(),
+  "target": zod.string().max(projectAuditExportSinkCreateTargetMax),
+  "format": zod.enum(['elitea', 'ocsf']).optional(),
+  "framing": zod.enum(['envelope', 'json_array', 'ndjson']).optional(),
+  "max_batch_bytes": zod.int().min(projectAuditExportSinkCreateMaxBatchBytesMin).max(projectAuditExportSinkCreateMaxBatchBytesMax).optional(),
+  "auth_mode": zod.enum(['hmac', 'static_header', 'static_header_hmac', 'oauth2_client_credentials']).optional(),
+  "options": zod.record(zod.string(), zod.unknown()).optional(),
+  "enabled": zod.boolean().optional(),
+  "filter": ProjectAuditExportSinkFilter.optional(),
+  "content_level": zod.enum(['metadata', 'reference', 'excerpt']).optional(),
+  "identity_mode": zod.enum(['identified', 'pseudonymous']).optional().describe('pseudonymous when absent; identified only under an identified project sink identity ceiling.'),
+  "secrets": ProjectAuditExportSinkSecrets.optional(),
+  "reason": zod.string().max(projectAuditExportSinkCreateReasonMax).optional()
 });
 
-export type ProjectAuditExportSinkCreate = zod.input<
-  typeof ProjectAuditExportSinkCreate
->;
-export type ProjectAuditExportSinkCreateOutput = zod.output<
-  typeof ProjectAuditExportSinkCreate
->;
+export type ProjectAuditExportSinkCreate = zod.input<typeof ProjectAuditExportSinkCreate>;
+export type ProjectAuditExportSinkCreateOutput = zod.output<typeof ProjectAuditExportSinkCreate>;

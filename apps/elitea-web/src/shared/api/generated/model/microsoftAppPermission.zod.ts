@@ -40,22 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MicrosoftAppPermission = zod
-  .object({
-    name: zod.string(),
-    admin_consent: zod
-      .boolean()
-      .describe(
-        "Microsoft grants the permission only after an Entra administrator consents.",
-      ),
-  })
-  .describe(
-    "A delegated permission the Microsoft Entra app registration must list.",
-  );
+export const MicrosoftAppPermission = zod.object({
+  "name": zod.string(),
+  "admin_consent": zod.boolean().describe('Microsoft grants the permission only after an Entra administrator consents.')
+}).describe('A delegated permission the Microsoft Entra app registration must list.');
 
 export type MicrosoftAppPermission = zod.input<typeof MicrosoftAppPermission>;
-export type MicrosoftAppPermissionOutput = zod.output<
-  typeof MicrosoftAppPermission
->;
+export type MicrosoftAppPermissionOutput = zod.output<typeof MicrosoftAppPermission>;

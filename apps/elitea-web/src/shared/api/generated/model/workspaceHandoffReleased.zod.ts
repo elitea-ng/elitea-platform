@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceHandoffReleased = zod
-  .object({
-    state: zod.string(),
-    epoch: zod.int(),
-    cloud_copy_delete_after: zod.iso.datetime({ offset: true }).nullable(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:447 (`release`).",
-  );
+export const WorkspaceHandoffReleased = zod.object({
+  "state": zod.string(),
+  "epoch": zod.int(),
+  "cloud_copy_delete_after": zod.iso.datetime({"offset":true}).nullable()
+}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:447 (`release`).');
 
-export type WorkspaceHandoffReleased = zod.input<
-  typeof WorkspaceHandoffReleased
->;
-export type WorkspaceHandoffReleasedOutput = zod.output<
-  typeof WorkspaceHandoffReleased
->;
+export type WorkspaceHandoffReleased = zod.input<typeof WorkspaceHandoffReleased>;
+export type WorkspaceHandoffReleasedOutput = zod.output<typeof WorkspaceHandoffReleased>;

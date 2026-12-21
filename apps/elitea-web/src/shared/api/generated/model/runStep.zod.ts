@@ -40,49 +40,34 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { RunStepContentInfo } from "./runStepContentInfo.zod";
+import * as zod from 'zod';
+import { RunStepContentInfo } from './runStepContentInfo.zod';
 
-export const RunStep = zod
-  .object({
-    seq: zod.int(),
-    step_id: zod.string(),
-    generation: zod.int(),
-    kind: zod.enum([
-      "model_call",
-      "tool_call",
-      "retrieval",
-      "approval",
-      "delegation",
-      "cap",
-      "error",
-      "output",
-    ]),
-    actor: zod
-      .string()
-      .describe("user:<id>, or agent:<binding id> for a governed run."),
-    release_id: zod.int().nullable(),
-    definition_digest: zod.string().nullable(),
-    node_id: zod.string(),
-    name: zod.string(),
-    toolkit_id: zod.string(),
-    started_at: zod.iso.datetime({ offset: true }),
-    ended_at: zod.iso.datetime({ offset: true }),
-    summary: zod.record(zod.string(), zod.unknown()),
-    retrieval: zod.record(zod.string(), zod.unknown()).nullable(),
-    cited_step_ids: zod.array(zod.string()),
-    cited_document_ids: zod.array(zod.string()),
-    inputs: RunStepContentInfo,
-    outputs: RunStepContentInfo,
-    prev_hash: zod.string(),
-    hash: zod.string(),
-    recorded_at: zod.iso.datetime({ offset: true }),
-    content_expired_at: zod.iso.datetime({ offset: true }).nullable(),
-    content_expired_policy: zod.string().nullable(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/runevidence/handler.go, Step. One step record; `hash` = SHA-256(prev_hash || canonical record).\n",
-  );
+export const RunStep = zod.object({
+  "seq": zod.int(),
+  "step_id": zod.string(),
+  "generation": zod.int(),
+  "kind": zod.enum(['model_call', 'tool_call', 'retrieval', 'approval', 'delegation', 'cap', 'error', 'output']),
+  "actor": zod.string().describe('user:<id>, or agent:<binding id> for a governed run.'),
+  "release_id": zod.int().nullable(),
+  "definition_digest": zod.string().nullable(),
+  "node_id": zod.string(),
+  "name": zod.string(),
+  "toolkit_id": zod.string(),
+  "started_at": zod.iso.datetime({"offset":true}),
+  "ended_at": zod.iso.datetime({"offset":true}),
+  "summary": zod.record(zod.string(), zod.unknown()),
+  "retrieval": zod.record(zod.string(), zod.unknown()).nullable(),
+  "cited_step_ids": zod.array(zod.string()),
+  "cited_document_ids": zod.array(zod.string()),
+  "inputs": RunStepContentInfo,
+  "outputs": RunStepContentInfo,
+  "prev_hash": zod.string(),
+  "hash": zod.string(),
+  "recorded_at": zod.iso.datetime({"offset":true}),
+  "content_expired_at": zod.iso.datetime({"offset":true}).nullable(),
+  "content_expired_policy": zod.string().nullable()
+}).describe('NOTE(W2): internal/api/v2/runevidence/handler.go, Step. One step record; `hash` = SHA-256(prev_hash || canonical record).\n');
 
 export type RunStep = zod.input<typeof RunStep>;
 export type RunStepOutput = zod.output<typeof RunStep>;

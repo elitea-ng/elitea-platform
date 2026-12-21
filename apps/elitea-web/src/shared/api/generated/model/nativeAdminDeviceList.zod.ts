@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { NativeAdminDevice } from "./nativeAdminDevice.zod";
+import * as zod from 'zod';
+import { NativeAdminDevice } from './nativeAdminDevice.zod';
 
-export const NativeAdminDeviceList = zod
-  .object({
-    rows: zod.array(NativeAdminDevice),
-    total: zod.int(),
-  })
-  .describe("NOTE(W2) internal/api/nativeauth/devices.go:178.");
+export const NativeAdminDeviceList = zod.object({
+  "rows": zod.array(NativeAdminDevice),
+  "total": zod.int()
+}).describe('NOTE(W2) internal/api/nativeauth/devices.go:178.');
 
 export type NativeAdminDeviceList = zod.input<typeof NativeAdminDeviceList>;
-export type NativeAdminDeviceListOutput = zod.output<
-  typeof NativeAdminDeviceList
->;
+export type NativeAdminDeviceListOutput = zod.output<typeof NativeAdminDeviceList>;

@@ -40,20 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const LocalTurnHandFloorConsult = zod
-  .object({
-    from: zod.int().min(1),
-    to: zod.int().min(1),
-  })
-  .describe(
-    "Client contract 1.68. One consult: the consulting and the consulted agent. NOTE(W2): internal/api/v2/localturns/handfloor.go:50.",
-  );
 
-export type LocalTurnHandFloorConsult = zod.input<
-  typeof LocalTurnHandFloorConsult
->;
-export type LocalTurnHandFloorConsultOutput = zod.output<
-  typeof LocalTurnHandFloorConsult
->;
+
+
+
+export const LocalTurnHandFloorConsult = zod.object({
+  "from": zod.int().min(1),
+  "to": zod.int().min(1)
+}).describe('Client contract 1.68. One consult: the consulting and the consulted agent. NOTE(W2): internal/api/v2/localturns/handfloor.go:50.');
+
+export type LocalTurnHandFloorConsult = zod.input<typeof LocalTurnHandFloorConsult>;
+export type LocalTurnHandFloorConsultOutput = zod.output<typeof LocalTurnHandFloorConsult>;

@@ -40,13 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ToolkitTypeSchemas = zod
-  .record(zod.string(), zod.record(zod.string(), zod.unknown()))
-  .describe(
-    "NOTE(W2): toolkit-type → settings-JSON-Schema map (the retired Python indexer service's /toolkits/ parity).\n",
-  );
+export const ToolkitTypeSchemas = zod.record(zod.string(), zod.record(zod.string(), zod.unknown())).describe('NOTE(W2): toolkit-type → settings-JSON-Schema map (the retired Python indexer service\'s /toolkits/ parity).\n');
 
 export type ToolkitTypeSchemas = zod.input<typeof ToolkitTypeSchemas>;
 export type ToolkitTypeSchemasOutput = zod.output<typeof ToolkitTypeSchemas>;

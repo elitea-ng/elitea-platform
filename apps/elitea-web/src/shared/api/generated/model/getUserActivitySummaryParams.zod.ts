@@ -40,17 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
 
 export const GetUserActivitySummaryParams = zod.object({
-  user_id: zod.int().min(1),
-  date_from: zod.iso.datetime({ offset: true }),
-  date_to: zod.iso.datetime({ offset: true }),
-});
+  "user_id": zod.int().min(1),
+  "date_from": zod.iso.datetime({"offset":true}),
+  "date_to": zod.iso.datetime({"offset":true})
+})
 
-export type GetUserActivitySummaryParams = zod.input<
-  typeof GetUserActivitySummaryParams
->;
-export type GetUserActivitySummaryParamsOutput = zod.output<
-  typeof GetUserActivitySummaryParams
->;
+export type GetUserActivitySummaryParams = zod.input<typeof GetUserActivitySummaryParams>;
+export type GetUserActivitySummaryParamsOutput = zod.output<typeof GetUserActivitySummaryParams>;

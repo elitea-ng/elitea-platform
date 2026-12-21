@@ -40,35 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ProjectIconMeta } from "./projectIconMeta.zod";
+import * as zod from 'zod';
+import { ProjectIconMeta } from './projectIconMeta.zod';
 
-export const ApplicationSkillAttachment = zod
-  .object({
-    name: zod.string(),
-    description: zod.string(),
-    skill_id: zod.int(),
-    version_id: zod
-      .int()
-      .nullish()
-      .describe(
-        "NULL when the attachment names a version the skill no longer has. Read it together with `version_missing`.\n",
-      ),
-    version_name: zod.string(),
-    version_missing: zod
-      .boolean()
-      .describe(
-        "True when entity_skill_mapping points at a version that is gone. The row is still listed, because hiding it would report the agent as having no skill at all.\n",
-      ),
-    icon_meta: ProjectIconMeta.optional(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/applicationskills/handler.go:45-51, CurrentApplicationSkill.\n",
-  );
+export const ApplicationSkillAttachment = zod.object({
+  "name": zod.string(),
+  "description": zod.string(),
+  "skill_id": zod.int(),
+  "version_id": zod.int().nullish().describe('NULL when the attachment names a version the skill no longer has. Read it together with `version_missing`.\n'),
+  "version_name": zod.string(),
+  "version_missing": zod.boolean().describe('True when entity_skill_mapping points at a version that is gone. The row is still listed, because hiding it would report the agent as having no skill at all.\n'),
+  "icon_meta": ProjectIconMeta.optional()
+}).describe('NOTE(W2): internal/api/v2/applicationskills/handler.go:45-51, CurrentApplicationSkill.\n');
 
-export type ApplicationSkillAttachment = zod.input<
-  typeof ApplicationSkillAttachment
->;
-export type ApplicationSkillAttachmentOutput = zod.output<
-  typeof ApplicationSkillAttachment
->;
+export type ApplicationSkillAttachment = zod.input<typeof ApplicationSkillAttachment>;
+export type ApplicationSkillAttachmentOutput = zod.output<typeof ApplicationSkillAttachment>;

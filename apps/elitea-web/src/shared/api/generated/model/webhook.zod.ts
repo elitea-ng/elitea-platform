@@ -40,34 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const Webhook = zod
-  .object({
-    id: zod.string(),
-    project_id: zod.string(),
-    url: zod
-      .string()
-      .describe("The destination Elitea POSTs signed events to."),
-    events: zod
-      .array(zod.string())
-      .describe(
-        "The event types this webhook fires on. Free-text — the server enforces no fixed vocabulary — matched against `ListByEvent`'s `$2 = ANY(events)`.\n",
-      ),
-    has_secret: zod
-      .boolean()
-      .describe(
-        "True when a signing secret is set, so every delivery carries an `X-Webhook-Signature` header. The value itself is never returned by a read.\n",
-      ),
-    active: zod
-      .boolean()
-      .describe("An inactive webhook is registered but never dispatched to."),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "NOTE(issue 876): internal/api/webhook/handler.go's `Webhook` — one row of the outbound webhook registry. The signing secret is write-only (issue 2963): it is stored in the project vault, and no read returns it. `has_secret` says whether deliveries are signed. Create and rotate_secret return the value once (WebhookWithSecret).\n",
-  );
+export const Webhook = zod.object({
+  "id": zod.string(),
+  "project_id": zod.string(),
+  "url": zod.string().describe('The destination Elitea POSTs signed events to.'),
+  "events": zod.array(zod.string()).describe('The event types this webhook fires on. Free-text — the server enforces no fixed vocabulary — matched against `ListByEvent`\'s `$2 = ANY(events)`.\n'),
+  "has_secret": zod.boolean().describe('True when a signing secret is set, so every delivery carries an `X-Webhook-Signature` header. The value itself is never returned by a read.\n'),
+  "active": zod.boolean().describe('An inactive webhook is registered but never dispatched to.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('NOTE(issue 876): internal/api/webhook/handler.go\'s `Webhook` — one row of the outbound webhook registry. The signing secret is write-only (issue 2963): it is stored in the project vault, and no read returns it. `has_secret` says whether deliveries are signed. Create and rotate_secret return the value once (WebhookWithSecret).\n');
 
 export type Webhook = zod.input<typeof Webhook>;
 export type WebhookOutput = zod.output<typeof Webhook>;

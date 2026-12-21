@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MessageContextViewCompaction = zod
-  .object({
-    phase: zod.string(),
-    estimated_input_tokens: zod.int(),
-    usable_input_tokens: zod.int(),
-    compaction_trigger_tokens: zod.int(),
-  })
-  .describe(
-    "The answer's last context measurement (`meta.runtime_context`): `phase` is `measured`, `compacting` or `compacted`. NOTE(W2): internal/infra/db/repos/context_views.go:55 (`ContextViewCompaction`).\n",
-  );
+export const MessageContextViewCompaction = zod.object({
+  "phase": zod.string(),
+  "estimated_input_tokens": zod.int(),
+  "usable_input_tokens": zod.int(),
+  "compaction_trigger_tokens": zod.int()
+}).describe('The answer\'s last context measurement (`meta.runtime_context`): `phase` is `measured`, `compacting` or `compacted`. NOTE(W2): internal/infra/db/repos/context_views.go:55 (`ContextViewCompaction`).\n');
 
-export type MessageContextViewCompaction = zod.input<
-  typeof MessageContextViewCompaction
->;
-export type MessageContextViewCompactionOutput = zod.output<
-  typeof MessageContextViewCompaction
->;
+export type MessageContextViewCompaction = zod.input<typeof MessageContextViewCompaction>;
+export type MessageContextViewCompactionOutput = zod.output<typeof MessageContextViewCompaction>;

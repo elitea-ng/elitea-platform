@@ -40,21 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
+import * as zod from 'zod';
+import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
 
-export const PublicApplicationDetail = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-    description: zod.string(),
-    version_details: ApplicationVersionDetail,
-  })
-  .describe(
-    "NOTE(W2): publicApplicationDetail response, internal/api/v2/eliteacore/handler.go:1477-1483.\n",
-  );
+export const PublicApplicationDetail = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "version_details": ApplicationVersionDetail
+}).describe('NOTE(W2): publicApplicationDetail response, internal/api/v2/eliteacore/handler.go:1477-1483.\n');
 
 export type PublicApplicationDetail = zod.input<typeof PublicApplicationDetail>;
-export type PublicApplicationDetailOutput = zod.output<
-  typeof PublicApplicationDetail
->;
+export type PublicApplicationDetailOutput = zod.output<typeof PublicApplicationDetail>;

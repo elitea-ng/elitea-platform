@@ -40,17 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ChatContinueRequest } from "./chatContinueRequest.zod";
-import { StaticPipelineContinuationBody } from "./staticPipelineContinuationBody.zod";
+import * as zod from 'zod';
+import { ChatContinueRequest } from './chatContinueRequest.zod';
+import { StaticPipelineContinuationBody } from './staticPipelineContinuationBody.zod';
 
-export const ContinueChatExecutionBody = ChatContinueRequest.and(
-  zod.union([StaticPipelineContinuationBody, ChatContinueRequest]),
-);
+export const ContinueChatExecutionBody = ChatContinueRequest.and(zod.union([StaticPipelineContinuationBody,ChatContinueRequest]))
 
-export type ContinueChatExecutionBody = zod.input<
-  typeof ContinueChatExecutionBody
->;
-export type ContinueChatExecutionBodyOutput = zod.output<
-  typeof ContinueChatExecutionBody
->;
+export type ContinueChatExecutionBody = zod.input<typeof ContinueChatExecutionBody>;
+export type ContinueChatExecutionBodyOutput = zod.output<typeof ContinueChatExecutionBody>;

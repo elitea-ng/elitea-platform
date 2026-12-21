@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.141
+
+| Area | What |
+|---|---|
+| Agent Evaluation authoring (issues 4137, 4138 and 4139) | Web and the evaluation API only; the client subset and its lock are unchanged, so the app is untouched. New operations `importEvalDatasetCases` (CSV or JSON file, all or nothing), `listEvalCaseSources` and `addEvalDatasetCaseFromTurn` (a case from a chat turn or a run the caller may read), and `generateEvalDimensions` (dimension drafts, stored nowhere). |
+
 ## Client contract 1.138
 
 | Area | What |

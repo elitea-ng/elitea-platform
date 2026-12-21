@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UnpublishRequest = zod
-  .object({
-    reason: zod.string().optional(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/eliteacore/handler.go:799-802 (optional, decode errors ignored).\n",
-  );
+export const UnpublishRequest = zod.object({
+  "reason": zod.string().optional()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:799-802 (optional, decode errors ignored).\n');
 
 export type UnpublishRequest = zod.input<typeof UnpublishRequest>;
 export type UnpublishRequestOutput = zod.output<typeof UnpublishRequest>;

@@ -40,18 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const goalCheckConditionReasonMax = 300;
 
-export const GoalCheckCondition = zod
-  .object({
-    id: zod.string(),
-    text: zod.string(),
-    verdict: zod.string().describe("`met`, `not_met` or `impossible`."),
-    reason: zod.string().max(goalCheckConditionReasonMax),
-  })
-  .describe("Client contract 1.31. One condition's verdict.");
+
+
+export const GoalCheckCondition = zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "verdict": zod.string().describe('`met`, `not_met` or `impossible`.'),
+  "reason": zod.string().max(goalCheckConditionReasonMax)
+}).describe('Client contract 1.31. One condition\'s verdict.');
 
 export type GoalCheckCondition = zod.input<typeof GoalCheckCondition>;
 export type GoalCheckConditionOutput = zod.output<typeof GoalCheckCondition>;

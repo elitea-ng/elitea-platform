@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceReviewVersion = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-  })
-  .describe(
-    "A version the caller's project hired (internal/marketplace/feedback.go ReviewableVersions).\n",
-  );
+export const MarketplaceReviewVersion = zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+}).describe('A version the caller\'s project hired (internal/marketplace/feedback.go ReviewableVersions).\n');
 
-export type MarketplaceReviewVersion = zod.input<
-  typeof MarketplaceReviewVersion
->;
-export type MarketplaceReviewVersionOutput = zod.output<
-  typeof MarketplaceReviewVersion
->;
+export type MarketplaceReviewVersion = zod.input<typeof MarketplaceReviewVersion>;
+export type MarketplaceReviewVersionOutput = zod.output<typeof MarketplaceReviewVersion>;

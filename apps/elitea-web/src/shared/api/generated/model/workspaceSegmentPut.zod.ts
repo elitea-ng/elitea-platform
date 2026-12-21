@@ -40,15 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceStringMap } from "./workspaceStringMap.zod";
+import * as zod from 'zod';
+import { WorkspaceStringMap } from './workspaceStringMap.zod';
 
-export const WorkspaceSegmentPut = zod
-  .object({
-    url: zod.string(),
-    headers: WorkspaceStringMap,
-  })
-  .describe("One PUT of the whole segment.");
+export const WorkspaceSegmentPut = zod.object({
+  "url": zod.string(),
+  "headers": WorkspaceStringMap
+}).describe('One PUT of the whole segment.');
 
 export type WorkspaceSegmentPut = zod.input<typeof WorkspaceSegmentPut>;
 export type WorkspaceSegmentPutOutput = zod.output<typeof WorkspaceSegmentPut>;

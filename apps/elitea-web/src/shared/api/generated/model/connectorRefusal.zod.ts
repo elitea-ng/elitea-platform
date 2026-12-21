@@ -40,28 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ConnectorRefusal = zod.object({
-  error: zod.string().describe("The code again: some clients read error only."),
-  code: zod
-    .string()
-    .describe(
-      "invalid_request, not_found, connector_request_state_conflict, self_approval_refused, connector_request_requester_only, attestation_missing, toolkit_type_disabled, egress_allowlist_full, connector_not_approved or connector_catalogue_unavailable.\n",
-    ),
-  message: zod.string(),
-  target_kind: zod
-    .string()
-    .optional()
-    .describe(
-      "connector_not_approved only, the kind of target a request would approve.",
-    ),
-  target: zod
-    .string()
-    .optional()
-    .describe(
-      "connector_not_approved only, the target a request would approve.",
-    ),
+  "error": zod.string().describe('The code again: some clients read error only.'),
+  "code": zod.string().describe('invalid_request, not_found, connector_request_state_conflict, self_approval_refused, connector_request_requester_only, attestation_missing, toolkit_type_disabled, egress_allowlist_full, connector_not_approved or connector_catalogue_unavailable.\n'),
+  "message": zod.string(),
+  "target_kind": zod.string().optional().describe('connector_not_approved only, the kind of target a request would approve.'),
+  "target": zod.string().optional().describe('connector_not_approved only, the target a request would approve.')
 });
 
 export type ConnectorRefusal = zod.input<typeof ConnectorRefusal>;

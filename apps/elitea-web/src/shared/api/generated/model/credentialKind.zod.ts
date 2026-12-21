@@ -40,20 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const CredentialKind = zod
-  .enum([
-    "pat",
-    "toolkit_secret",
-    "mcp_oauth_token",
-    "provider_oauth_grant",
-    "credential_reference",
-    "credential_grant",
-  ])
-  .describe(
-    "pat and credential_grant are revocable here; the others are issued outside the platform (or are secrets) and are flagged only.\n",
-  );
+export const CredentialKind = zod.enum(['pat', 'toolkit_secret', 'mcp_oauth_token', 'provider_oauth_grant', 'credential_reference', 'credential_grant']).describe('pat and credential_grant are revocable here; the others are issued outside the platform (or are secrets) and are flagged only.\n');
 
 export type CredentialKind = zod.input<typeof CredentialKind>;
 export type CredentialKindOutput = zod.output<typeof CredentialKind>;

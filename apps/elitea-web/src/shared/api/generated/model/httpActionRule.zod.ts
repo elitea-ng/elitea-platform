@@ -40,37 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const HttpActionRule = zod
-  .object({
-    id: zod.int(),
-    revision: zod.int(),
-    name: zod.string(),
-    origin: zod.string(),
-    path_template: zod.string(),
-    method: zod.enum([
-      "GET",
-      "HEAD",
-      "OPTIONS",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE",
-    ]),
-    query_names: zod.array(zod.string()),
-    configuration_id: zod.int(),
-    toolkit: zod.string(),
-    tool: zod.string(),
-    output_bucket: zod.string().optional(),
-    replay: zod.enum(["never", "idempotency_key"]),
-    enabled: zod.boolean(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One project HTTP action rule (internal/application/httpaction.Rule). `configuration_id` names an `openapi` configuration whose credential Main resolves at call time; 0 means no credential.\n",
-  );
+export const HttpActionRule = zod.object({
+  "id": zod.int(),
+  "revision": zod.int(),
+  "name": zod.string(),
+  "origin": zod.string(),
+  "path_template": zod.string(),
+  "method": zod.enum(['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  "query_names": zod.array(zod.string()),
+  "configuration_id": zod.int(),
+  "toolkit": zod.string(),
+  "tool": zod.string(),
+  "output_bucket": zod.string().optional(),
+  "replay": zod.enum(['never', 'idempotency_key']),
+  "enabled": zod.boolean(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('One project HTTP action rule (internal/application/httpaction.Rule). `configuration_id` names an `openapi` configuration whose credential Main resolves at call time; 0 means no credential.\n');
 
 export type HttpActionRule = zod.input<typeof HttpActionRule>;
 export type HttpActionRuleOutput = zod.output<typeof HttpActionRule>;

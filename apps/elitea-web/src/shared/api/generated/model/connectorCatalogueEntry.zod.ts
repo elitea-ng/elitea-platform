@@ -40,19 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConnectorTargetKind } from "./connectorTargetKind.zod";
+import * as zod from 'zod';
+import { ConnectorTargetKind } from './connectorTargetKind.zod';
 
 export const ConnectorCatalogueEntry = zod.object({
-  target_kind: ConnectorTargetKind,
-  target: zod.string(),
-  tools: zod
-    .array(zod.string())
-    .optional()
-    .describe("custom_mcp only, the approved tool names."),
+  "target_kind": ConnectorTargetKind,
+  "target": zod.string(),
+  "tools": zod.array(zod.string()).optional().describe('custom_mcp only, the approved tool names.')
 });
 
 export type ConnectorCatalogueEntry = zod.input<typeof ConnectorCatalogueEntry>;
-export type ConnectorCatalogueEntryOutput = zod.output<
-  typeof ConnectorCatalogueEntry
->;
+export type ConnectorCatalogueEntryOutput = zod.output<typeof ConnectorCatalogueEntry>;

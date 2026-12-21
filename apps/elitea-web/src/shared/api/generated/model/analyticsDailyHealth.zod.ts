@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AnalyticsDailyHealth = zod
-  .object({
-    date: zod.string().describe("UTC day, YYYY-MM-DD."),
-    requests: zod.int(),
-    errors: zod.int(),
-  })
-  .describe(
-    "One UTC day of the window. Days with no traffic are absent rather than zero-filled, for the reason AnalyticsDailyPoint gives.\n",
-  );
+export const AnalyticsDailyHealth = zod.object({
+  "date": zod.string().describe('UTC day, YYYY-MM-DD.'),
+  "requests": zod.int(),
+  "errors": zod.int()
+}).describe('One UTC day of the window. Days with no traffic are absent rather than zero-filled, for the reason AnalyticsDailyPoint gives.\n');
 
 export type AnalyticsDailyHealth = zod.input<typeof AnalyticsDailyHealth>;
-export type AnalyticsDailyHealthOutput = zod.output<
-  typeof AnalyticsDailyHealth
->;
+export type AnalyticsDailyHealthOutput = zod.output<typeof AnalyticsDailyHealth>;

@@ -40,31 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const StoredConnectionCheckRow = zod.object({
-  id: zod
-    .union([zod.string(), zod.int()])
-    .describe(
-      "The id as it was requested, echoed back unchanged and in the type it arrived as, so a client can match a row to its request.\n",
-    ),
-  success: zod.boolean(),
-  message: zod.string().optional(),
-  reason: zod
-    .enum(["ok", "auth_failed", "unreachable", "unsupported_type"])
-    .optional()
-    .describe(
-      "The machine-readable verdict of a TOOLKIT credential probe (internal/api/v2/configurations/toolkit_check.go). Absent for an ai_credentials provider. unsupported_type means this build carries no probe for the type, which is NOT evidence that the credential is broken and must not be shown as one.\n",
-    ),
-  unsupported: zod
-    .boolean()
-    .optional()
-    .describe("The configuration's type is not registered in this build."),
+  "id": zod.union([zod.string(),zod.int()]).describe('The id as it was requested, echoed back unchanged and in the type it arrived as, so a client can match a row to its request.\n'),
+  "success": zod.boolean(),
+  "message": zod.string().optional(),
+  "reason": zod.enum(['ok', 'auth_failed', 'unreachable', 'unsupported_type']).optional().describe('The machine-readable verdict of a TOOLKIT credential probe (internal/api/v2/configurations/toolkit_check.go). Absent for an ai_credentials provider. unsupported_type means this build carries no probe for the type, which is NOT evidence that the credential is broken and must not be shown as one.\n'),
+  "unsupported": zod.boolean().optional().describe('The configuration\'s type is not registered in this build.')
 });
 
-export type StoredConnectionCheckRow = zod.input<
-  typeof StoredConnectionCheckRow
->;
-export type StoredConnectionCheckRowOutput = zod.output<
-  typeof StoredConnectionCheckRow
->;
+export type StoredConnectionCheckRow = zod.input<typeof StoredConnectionCheckRow>;
+export type StoredConnectionCheckRowOutput = zod.output<typeof StoredConnectionCheckRow>;

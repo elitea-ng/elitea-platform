@@ -40,27 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceUpgradeResult = zod
-  .object({
-    application_id: zod.string(),
-    version_id: zod.string(),
-    applied: zod.boolean(),
-    awaiting_approval: zod
-      .boolean()
-      .describe(
-        "A change request of kind `upgrade` waits for a person; the agent stays on its pinned version.",
-      ),
-    change_request_id: zod.string().optional(),
-  })
-  .describe(
-    "What the upgrade did (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",
-  );
+export const MarketplaceUpgradeResult = zod.object({
+  "application_id": zod.string(),
+  "version_id": zod.string(),
+  "applied": zod.boolean(),
+  "awaiting_approval": zod.boolean().describe('A change request of kind `upgrade` waits for a person; the agent stays on its pinned version.'),
+  "change_request_id": zod.string().optional()
+}).describe('What the upgrade did (internal/api/v2/eliteacore/marketplace_upgrade.go).\n');
 
-export type MarketplaceUpgradeResult = zod.input<
-  typeof MarketplaceUpgradeResult
->;
-export type MarketplaceUpgradeResultOutput = zod.output<
-  typeof MarketplaceUpgradeResult
->;
+export type MarketplaceUpgradeResult = zod.input<typeof MarketplaceUpgradeResult>;
+export type MarketplaceUpgradeResultOutput = zod.output<typeof MarketplaceUpgradeResult>;

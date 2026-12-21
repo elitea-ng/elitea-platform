@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CompleteMicrosoftLoginParams = zod.object({
-  state: zod.string(),
-  code: zod.string().optional(),
-  error: zod.string().optional(),
-});
+  "state": zod.string(),
+  "code": zod.string().optional(),
+  "error": zod.string().optional()
+})
 
-export type CompleteMicrosoftLoginParams = zod.input<
-  typeof CompleteMicrosoftLoginParams
->;
-export type CompleteMicrosoftLoginParamsOutput = zod.output<
-  typeof CompleteMicrosoftLoginParams
->;
+export type CompleteMicrosoftLoginParams = zod.input<typeof CompleteMicrosoftLoginParams>;
+export type CompleteMicrosoftLoginParamsOutput = zod.output<typeof CompleteMicrosoftLoginParams>;

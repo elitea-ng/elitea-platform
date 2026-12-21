@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MarkConversationReadHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type MarkConversationReadHeaders = zod.input<
-  typeof MarkConversationReadHeaders
->;
-export type MarkConversationReadHeadersOutput = zod.output<
-  typeof MarkConversationReadHeaders
->;
+export type MarkConversationReadHeaders = zod.input<typeof MarkConversationReadHeaders>;
+export type MarkConversationReadHeadersOutput = zod.output<typeof MarkConversationReadHeaders>;

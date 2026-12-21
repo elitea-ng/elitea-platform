@@ -40,39 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CanvasEditor } from "./canvasEditor.zod";
+import * as zod from 'zod';
+import { CanvasEditor } from './canvasEditor.zod';
 
-export const CanvasPresence = zod
-  .object({
-    project_id: zod.string(),
-    entity_id: zod
-      .string()
-      .describe("The canvas uuid. Mirrors internal/events DomainEvent."),
-    entity_type: zod
-      .string()
-      .describe(
-        "Always `canvas`. Left as a plain string rather than a single-member enum: oapi-codegen turns a one-value enum into a bare `Canvas` constant in the generated package, which claims a very general name for a very narrow fact.\n",
-      ),
-    action: zod
-      .string()
-      .describe("Always `editors`. A plain string for the reason above."),
-    canvas_uuid: zod.string(),
-    message_group_uuid: zod.string(),
-    editors: zod
-      .array(CanvasEditor)
-      .describe(
-        'Never null. An empty roster is `[]`, so a client can tell "nobody is editing" from "this server did not answer the field". The two service principals the reference filters in the UI (admin@centry.user, system@centry.user) are suppressed here instead.\n',
-      ),
-    ttl_seconds: zod
-      .int()
-      .describe(
-        "How long this beat is good for. The client resends at a third of it, so the interval is not a constant duplicated on both sides.\n",
-      ),
-  })
-  .describe(
-    "The roster. This is BOTH the POST's answer and the payload of the `canvas.editors` event published on the project SSE channel (`project:{project_id}:events`, GET /elitea_core/events/prompt_lib/{project_id}), so a client parses one shape either way.\n",
-  );
+export const CanvasPresence = zod.object({
+  "project_id": zod.string(),
+  "entity_id": zod.string().describe('The canvas uuid. Mirrors internal/events DomainEvent.'),
+  "entity_type": zod.string().describe('Always `canvas`. Left as a plain string rather than a single-member enum: oapi-codegen turns a one-value enum into a bare `Canvas` constant in the generated package, which claims a very general name for a very narrow fact.\n'),
+  "action": zod.string().describe('Always `editors`. A plain string for the reason above.'),
+  "canvas_uuid": zod.string(),
+  "message_group_uuid": zod.string(),
+  "editors": zod.array(CanvasEditor).describe('Never null. An empty roster is `[]`, so a client can tell "nobody is editing" from "this server did not answer the field". The two service principals the reference filters in the UI (admin@centry.user, system@centry.user) are suppressed here instead.\n'),
+  "ttl_seconds": zod.int().describe('How long this beat is good for. The client resends at a third of it, so the interval is not a constant duplicated on both sides.\n')
+}).describe('The roster. This is BOTH the POST\'s answer and the payload of the `canvas.editors` event published on the project SSE channel (`project:{project_id}:events`, GET /elitea_core/events/prompt_lib/{project_id}), so a client parses one shape either way.\n');
 
 export type CanvasPresence = zod.input<typeof CanvasPresence>;
 export type CanvasPresenceOutput = zod.output<typeof CanvasPresence>;

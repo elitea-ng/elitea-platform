@@ -40,17 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const BatchEntitySettingsRequest = zod
-  .array(zod.record(zod.string(), zod.unknown()))
-  .describe(
-    "NOTE(W2): batch of per-participant settings maps — see items marker.\n",
-  );
+export const BatchEntitySettingsRequest = zod.array(zod.record(zod.string(), zod.unknown())).describe('NOTE(W2): batch of per-participant settings maps — see items marker.\n');
 
-export type BatchEntitySettingsRequest = zod.input<
-  typeof BatchEntitySettingsRequest
->;
-export type BatchEntitySettingsRequestOutput = zod.output<
-  typeof BatchEntitySettingsRequest
->;
+export type BatchEntitySettingsRequest = zod.input<typeof BatchEntitySettingsRequest>;
+export type BatchEntitySettingsRequestOutput = zod.output<typeof BatchEntitySettingsRequest>;

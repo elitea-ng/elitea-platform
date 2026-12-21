@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceTeamPublishResult = zod
-  .object({
-    listing_id: zod.string(),
-    version_id: zod.string(),
-    version_name: zod.string(),
-    digest: zod.string().describe("The SHA-256 of the team snapshot, in hex."),
-  })
-  .describe(
-    "The team listing version a publish wrote (internal/api/v2/eliteacore/marketplace_team.go).\n",
-  );
+export const MarketplaceTeamPublishResult = zod.object({
+  "listing_id": zod.string(),
+  "version_id": zod.string(),
+  "version_name": zod.string(),
+  "digest": zod.string().describe('The SHA-256 of the team snapshot, in hex.')
+}).describe('The team listing version a publish wrote (internal/api/v2/eliteacore/marketplace_team.go).\n');
 
-export type MarketplaceTeamPublishResult = zod.input<
-  typeof MarketplaceTeamPublishResult
->;
-export type MarketplaceTeamPublishResultOutput = zod.output<
-  typeof MarketplaceTeamPublishResult
->;
+export type MarketplaceTeamPublishResult = zod.input<typeof MarketplaceTeamPublishResult>;
+export type MarketplaceTeamPublishResultOutput = zod.output<typeof MarketplaceTeamPublishResult>;

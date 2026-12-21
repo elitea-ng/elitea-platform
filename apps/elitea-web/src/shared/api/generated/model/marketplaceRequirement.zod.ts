@@ -40,28 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceRequirement = zod
-  .object({
-    key: zod
-      .string()
-      .describe("Stable key inside one version; a hire binding names it."),
-    kind: zod.string().describe("`toolkit`, `mcp`, `skill` or `agent`."),
-    type: zod
-      .string()
-      .describe("The toolkit or MCP type, or the skill or agent name."),
-    name: zod.string().describe("The name the publisher gave the toolkit."),
-    tools: zod
-      .array(zod.string())
-      .describe("The tools the agent uses. Never credentials."),
-    has_write_tools: zod.boolean(),
-  })
-  .describe(
-    "What a listing version needs from the project (internal/marketplace/snapshot.go). It holds types and names, never credentials or settings.\n",
-  );
+export const MarketplaceRequirement = zod.object({
+  "key": zod.string().describe('Stable key inside one version; a hire binding names it.'),
+  "kind": zod.string().describe('`toolkit`, `mcp`, `skill` or `agent`.'),
+  "type": zod.string().describe('The toolkit or MCP type, or the skill or agent name.'),
+  "name": zod.string().describe('The name the publisher gave the toolkit.'),
+  "tools": zod.array(zod.string()).describe('The tools the agent uses. Never credentials.'),
+  "has_write_tools": zod.boolean()
+}).describe('What a listing version needs from the project (internal/marketplace/snapshot.go). It holds types and names, never credentials or settings.\n');
 
 export type MarketplaceRequirement = zod.input<typeof MarketplaceRequirement>;
-export type MarketplaceRequirementOutput = zod.output<
-  typeof MarketplaceRequirement
->;
+export type MarketplaceRequirementOutput = zod.output<typeof MarketplaceRequirement>;

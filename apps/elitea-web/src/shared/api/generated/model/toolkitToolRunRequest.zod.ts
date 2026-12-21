@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const toolkitToolRunRequestMcpAuthorizationReferenceMin = 43;
 export const toolkitToolRunRequestMcpAuthorizationReferenceMax = 43;
@@ -53,67 +53,19 @@ export const toolkitToolRunRequestLlmSettingsTemperatureMax = 2;
 export const toolkitToolRunRequestLlmSettingsMaxTokensMin = -1;
 export const toolkitToolRunRequestLlmSettingsMaxTokensMax = 1048576;
 
-export const ToolkitToolRunRequest = zod
-  .object({
-    mcp_authorization_reference: zod
-      .string()
-      .min(toolkitToolRunRequestMcpAuthorizationReferenceMin)
-      .max(toolkitToolRunRequestMcpAuthorizationReferenceMax)
-      .optional()
-      .describe(
-        "Reference from a saved-toolkit OAuth exchange. Main checks actor, project, toolkit, resource, and expiry.",
-      ),
-    llm_model: zod
-      .string()
-      .max(toolkitToolRunRequestLlmModelMax)
-      .optional()
-      .describe("Saved project model selection for toolkit Test."),
-    llm_settings: zod
-      .object({
-        temperature: zod
-          .number()
-          .min(toolkitToolRunRequestLlmSettingsTemperatureMin)
-          .max(toolkitToolRunRequestLlmSettingsTemperatureMax)
-          .optional(),
-        max_tokens: zod
-          .int()
-          .min(toolkitToolRunRequestLlmSettingsMaxTokensMin)
-          .max(toolkitToolRunRequestLlmSettingsMaxTokensMax)
-          .optional(),
-        reasoning_effort: zod
-          .enum([
-            "auto",
-            "off",
-            "none",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max",
-          ])
-          .optional(),
-      })
-      .optional()
-      .describe(
-        "Bounded model settings for toolkit Test. Credential values are refused.",
-      ),
-    tool_name: zod
-      .string()
-      .describe(
-        "The tool to run, spelled as `toolkit_available_tools` names it. The value is trimmed and then required to be non-empty (response.go:101-116), so a blank name is 400 and not an empty run.\n",
-      ),
-    tool_params: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "The tool's own arguments. An absent or empty value means `{}`.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): the body `toolkitrun.DecodeRequest` reads (internal/api/v2/toolkitrun/response.go:78-118). It is the legacy runtime's `TestToolkitToolInputModel` minus the fields this platform refuses to take from a caller.\nNO SETTINGS AND NO CREDENTIALS ARE ACCEPTED. The legacy runtime takes `toolkit_config.settings` from the request and runs the tool against them, which is how its own UI tests unsaved form values. This operation names the toolkit in the URL and reads the SAVED row instead, because a caller that can supply settings can supply credentials — the same rule internal/api/v2/indexing/start_handler.go already states for `index_data`. The stated cost: unsaved settings cannot be tested through this route, so the toolkit must be saved first. A `toolkit_config` key is accepted for wire compatibility and IGNORED here; the route segment wins, because the route is what the permission gate resolved (response.go:86-95).\n",
-  );
+
+
+export const ToolkitToolRunRequest = zod.object({
+  "mcp_authorization_reference": zod.string().min(toolkitToolRunRequestMcpAuthorizationReferenceMin).max(toolkitToolRunRequestMcpAuthorizationReferenceMax).optional().describe('Reference from a saved-toolkit OAuth exchange. Main checks actor, project, toolkit, resource, and expiry.'),
+  "llm_model": zod.string().max(toolkitToolRunRequestLlmModelMax).optional().describe('Saved project model selection for toolkit Test.'),
+  "llm_settings": zod.object({
+  "temperature": zod.number().min(toolkitToolRunRequestLlmSettingsTemperatureMin).max(toolkitToolRunRequestLlmSettingsTemperatureMax).optional(),
+  "max_tokens": zod.int().min(toolkitToolRunRequestLlmSettingsMaxTokensMin).max(toolkitToolRunRequestLlmSettingsMaxTokensMax).optional(),
+  "reasoning_effort": zod.enum(['auto', 'off', 'none', 'low', 'medium', 'high', 'xhigh', 'max']).optional()
+}).optional().describe('Bounded model settings for toolkit Test. Credential values are refused.'),
+  "tool_name": zod.string().describe('The tool to run, spelled as `toolkit_available_tools` names it. The value is trimmed and then required to be non-empty (response.go:101-116), so a blank name is 400 and not an empty run.\n'),
+  "tool_params": zod.record(zod.string(), zod.unknown()).optional().describe('The tool\'s own arguments. An absent or empty value means `{}`.\n')
+}).describe('NOTE(W2): the body `toolkitrun.DecodeRequest` reads (internal/api/v2/toolkitrun/response.go:78-118). It is the legacy runtime\'s `TestToolkitToolInputModel` minus the fields this platform refuses to take from a caller.\nNO SETTINGS AND NO CREDENTIALS ARE ACCEPTED. The legacy runtime takes `toolkit_config.settings` from the request and runs the tool against them, which is how its own UI tests unsaved form values. This operation names the toolkit in the URL and reads the SAVED row instead, because a caller that can supply settings can supply credentials — the same rule internal/api/v2/indexing/start_handler.go already states for `index_data`. The stated cost: unsaved settings cannot be tested through this route, so the toolkit must be saved first. A `toolkit_config` key is accepted for wire compatibility and IGNORED here; the route segment wins, because the route is what the permission gate resolved (response.go:86-95).\n');
 
 export type ToolkitToolRunRequest = zod.input<typeof ToolkitToolRunRequest>;
-export type ToolkitToolRunRequestOutput = zod.output<
-  typeof ToolkitToolRunRequest
->;
+export type ToolkitToolRunRequestOutput = zod.output<typeof ToolkitToolRunRequest>;

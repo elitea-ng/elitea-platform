@@ -40,13 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceNullableRefMap = zod
-  .record(zod.string(), zod.string().nullable())
-  .describe("Ref name to commit sha, null when the ref does not exist.");
+export const WorkspaceNullableRefMap = zod.record(zod.string(), zod.string().nullable()).describe('Ref name to commit sha, null when the ref does not exist.');
 
 export type WorkspaceNullableRefMap = zod.input<typeof WorkspaceNullableRefMap>;
-export type WorkspaceNullableRefMapOutput = zod.output<
-  typeof WorkspaceNullableRefMap
->;
+export type WorkspaceNullableRefMapOutput = zod.output<typeof WorkspaceNullableRefMap>;

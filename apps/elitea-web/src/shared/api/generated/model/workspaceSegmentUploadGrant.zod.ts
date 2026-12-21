@@ -40,24 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceSegmentMultipart } from "./workspaceSegmentMultipart.zod";
-import { WorkspaceSegmentPut } from "./workspaceSegmentPut.zod";
+import * as zod from 'zod';
+import { WorkspaceSegmentMultipart } from './workspaceSegmentMultipart.zod';
+import { WorkspaceSegmentPut } from './workspaceSegmentPut.zod';
 
-export const WorkspaceSegmentUploadGrant = zod
-  .object({
-    exists: zod.boolean(),
-    put: zod.union([WorkspaceSegmentPut, zod.null()]),
-    multipart: zod.union([WorkspaceSegmentMultipart, zod.null()]),
-    expires_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:484 (`upload`).",
-  );
+export const WorkspaceSegmentUploadGrant = zod.object({
+  "exists": zod.boolean(),
+  "put": zod.union([WorkspaceSegmentPut,zod.null()]),
+  "multipart": zod.union([WorkspaceSegmentMultipart,zod.null()]),
+  "expires_at": zod.iso.datetime({"offset":true})
+}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:484 (`upload`).');
 
-export type WorkspaceSegmentUploadGrant = zod.input<
-  typeof WorkspaceSegmentUploadGrant
->;
-export type WorkspaceSegmentUploadGrantOutput = zod.output<
-  typeof WorkspaceSegmentUploadGrant
->;
+export type WorkspaceSegmentUploadGrant = zod.input<typeof WorkspaceSegmentUploadGrant>;
+export type WorkspaceSegmentUploadGrantOutput = zod.output<typeof WorkspaceSegmentUploadGrant>;

@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DeleteApplicationVersionParams = zod.object({
-  replacement_version_id: zod.int().optional(),
-});
+  "replacement_version_id": zod.int().optional()
+})
 
-export type DeleteApplicationVersionParams = zod.input<
-  typeof DeleteApplicationVersionParams
->;
-export type DeleteApplicationVersionParamsOutput = zod.output<
-  typeof DeleteApplicationVersionParams
->;
+export type DeleteApplicationVersionParams = zod.input<typeof DeleteApplicationVersionParams>;
+export type DeleteApplicationVersionParamsOutput = zod.output<typeof DeleteApplicationVersionParams>;

@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const NotificationErrorResponse = zod
-  .object({
-    ok: zod.boolean(),
-    error: zod.string(),
-  })
-  .describe(
-    'NOTE(W2): the notification routes write the compatibility `{"ok": false, "error": ...}` envelope that shipped clients parse on every failure, including "Notification is not found", which answers 400 rather than 404 (internal/api/v2/notifications/api.go:479-491).\n',
-  );
+export const NotificationErrorResponse = zod.object({
+  "ok": zod.boolean(),
+  "error": zod.string()
+}).describe('NOTE(W2): the notification routes write the compatibility `{"ok": false, "error": ...}` envelope that shipped clients parse on every failure, including "Notification is not found", which answers 400 rather than 404 (internal/api/v2/notifications/api.go:479-491).\n');
 
-export type NotificationErrorResponse = zod.input<
-  typeof NotificationErrorResponse
->;
-export type NotificationErrorResponseOutput = zod.output<
-  typeof NotificationErrorResponse
->;
+export type NotificationErrorResponse = zod.input<typeof NotificationErrorResponse>;
+export type NotificationErrorResponseOutput = zod.output<typeof NotificationErrorResponse>;

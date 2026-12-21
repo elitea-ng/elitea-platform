@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const McpRegisteredServerTool = zod
-  .object({
-    name: zod.string(),
-    description: zod.string(),
-    inputSchema: zod
-      .record(zod.string(), zod.unknown())
-      .describe("JSON Schema of the tool's arguments."),
-  })
-  .describe(
-    "NOTE(W2): internal/mcpregistry/registry.go:41-45 — the Tool struct, as `tools_list` serialises it. `inputSchema` keeps the legacy runtime's camelCase spelling. That spelling is the wire contract the Python SDK reads (elitea_sdk toolkits/tools.py, _init_single_mcp_tool), so do not rename it.\n",
-  );
+export const McpRegisteredServerTool = zod.object({
+  "name": zod.string(),
+  "description": zod.string(),
+  "inputSchema": zod.record(zod.string(), zod.unknown()).describe('JSON Schema of the tool\'s arguments.')
+}).describe('NOTE(W2): internal/mcpregistry/registry.go:41-45 — the Tool struct, as `tools_list` serialises it. `inputSchema` keeps the legacy runtime\'s camelCase spelling. That spelling is the wire contract the Python SDK reads (elitea_sdk toolkits/tools.py, _init_single_mcp_tool), so do not rename it.\n');
 
 export type McpRegisteredServerTool = zod.input<typeof McpRegisteredServerTool>;
-export type McpRegisteredServerToolOutput = zod.output<
-  typeof McpRegisteredServerTool
->;
+export type McpRegisteredServerToolOutput = zod.output<typeof McpRegisteredServerTool>;

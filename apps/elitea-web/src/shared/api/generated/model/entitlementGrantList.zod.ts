@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { EntitlementGrant } from "./entitlementGrant.zod";
+import * as zod from 'zod';
+import { EntitlementGrant } from './entitlementGrant.zod';
 
-export const EntitlementGrantList = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(EntitlementGrant),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/entitlements/handler.go, Handler.Export.\n",
-  );
+export const EntitlementGrantList = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(EntitlementGrant)
+}).describe('NOTE(W2): internal/api/v2/entitlements/handler.go, Handler.Export.\n');
 
 export type EntitlementGrantList = zod.input<typeof EntitlementGrantList>;
-export type EntitlementGrantListOutput = zod.output<
-  typeof EntitlementGrantList
->;
+export type EntitlementGrantListOutput = zod.output<typeof EntitlementGrantList>;

@@ -40,23 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const markAgentProposalCreatedBodyMemorySeedsItemMin = 0;
 
 export const markAgentProposalCreatedBodyMemorySeedsMax = 20;
 
-export const MarkAgentProposalCreatedBody = zod.object({
-  application_id: zod.int().min(1),
-  memory_seeds: zod
-    .array(zod.int().min(markAgentProposalCreatedBodyMemorySeedsItemMin))
-    .max(markAgentProposalCreatedBodyMemorySeedsMax)
-    .optional(),
-});
 
-export type MarkAgentProposalCreatedBody = zod.input<
-  typeof MarkAgentProposalCreatedBody
->;
-export type MarkAgentProposalCreatedBodyOutput = zod.output<
-  typeof MarkAgentProposalCreatedBody
->;
+export const MarkAgentProposalCreatedBody = zod.object({
+  "application_id": zod.int().min(1),
+  "memory_seeds": zod.array(zod.int().min(markAgentProposalCreatedBodyMemorySeedsItemMin)).max(markAgentProposalCreatedBodyMemorySeedsMax).optional()
+})
+
+export type MarkAgentProposalCreatedBody = zod.input<typeof MarkAgentProposalCreatedBody>;
+export type MarkAgentProposalCreatedBodyOutput = zod.output<typeof MarkAgentProposalCreatedBody>;

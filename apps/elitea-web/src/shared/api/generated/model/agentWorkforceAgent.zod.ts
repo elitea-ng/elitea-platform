@@ -40,67 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentScorecard } from "./agentScorecard.zod";
+import * as zod from 'zod';
+import { AgentScorecard } from './agentScorecard.zod';
 
 export const AgentWorkforceAgent = zod.object({
-  project_id: zod.int(),
-  application_id: zod.int(),
-  application_name: zod.string(),
-  risk_tier: zod.string(),
-  business_owner_id: zod.int(),
-  technical_owner_id: zod.int(),
-  under_review: zod.boolean().describe("The watch flag."),
-  under_review_since: zod.iso.datetime({ offset: true }).nullable(),
-  lifecycle_state: zod.string().describe("active, retired or deleted."),
-  retired_at: zod.iso.datetime({ offset: true }).nullable(),
-  retired_by: zod.int().nullable(),
-  reinstate_until: zod.iso.datetime({ offset: true }).nullable(),
-  purge_after: zod.iso.datetime({ offset: true }).nullable(),
-  suspension_id: zod.int().describe("The active suspension, 0 for none."),
-  suspension_source: zod.string(),
-  legal_hold: zod.boolean(),
-  is_workforce_manager: zod.boolean(),
-  is_hr_agent: zod
-    .boolean()
-    .optional()
-    .describe(
-      "Deprecated duplicate of is_workforce_manager, kept for one release for older mobile and desktop builds. Removed in the next release.",
-    ),
-  auto_hired_at: zod.iso
-    .datetime({ offset: true })
-    .nullable()
-    .describe(
-      "The workforce policy hired the agent (it is on probation until a manager keeps it).",
-    ),
-  probation_until: zod.iso
-    .datetime({ offset: true })
-    .nullable()
-    .describe("Until when an agent manager can undo the automatic hire."),
-  probation_reviewed_at: zod.iso
-    .datetime({ offset: true })
-    .nullable()
-    .describe("When an agent manager kept or undid the automatic hire."),
-  orphaned_since: zod.iso
-    .datetime({ offset: true })
-    .nullable()
-    .describe(
-      "The agent's owners left the project; it is offered for reassignment.",
-    ),
-  scorecard: zod
-    .union([AgentScorecard, zod.null()])
-    .optional()
-    .describe("The latest scorecard (only on getAgentWorkforce)."),
-  can_manage: zod
-    .boolean()
-    .optional()
-    .describe(
-      "The caller holds agents.workforce.manage here (only on getAgentWorkforce).",
-    ),
-  is_owner: zod
-    .boolean()
-    .optional()
-    .describe("The caller owns the agent (only on getAgentWorkforce)."),
+  "project_id": zod.int(),
+  "application_id": zod.int(),
+  "application_name": zod.string(),
+  "risk_tier": zod.string(),
+  "business_owner_id": zod.int(),
+  "technical_owner_id": zod.int(),
+  "under_review": zod.boolean().describe('The watch flag.'),
+  "under_review_since": zod.iso.datetime({"offset":true}).nullable(),
+  "lifecycle_state": zod.string().describe('active, retired or deleted.'),
+  "retired_at": zod.iso.datetime({"offset":true}).nullable(),
+  "retired_by": zod.int().nullable(),
+  "reinstate_until": zod.iso.datetime({"offset":true}).nullable(),
+  "purge_after": zod.iso.datetime({"offset":true}).nullable(),
+  "suspension_id": zod.int().describe('The active suspension, 0 for none.'),
+  "suspension_source": zod.string(),
+  "legal_hold": zod.boolean(),
+  "is_workforce_manager": zod.boolean(),
+  "is_hr_agent": zod.boolean().optional().describe('Deprecated duplicate of is_workforce_manager, kept for one release for older mobile and desktop builds. Removed in the next release.'),
+  "auto_hired_at": zod.iso.datetime({"offset":true}).nullable().describe('The workforce policy hired the agent (it is on probation until a manager keeps it).'),
+  "probation_until": zod.iso.datetime({"offset":true}).nullable().describe('Until when an agent manager can undo the automatic hire.'),
+  "probation_reviewed_at": zod.iso.datetime({"offset":true}).nullable().describe('When an agent manager kept or undid the automatic hire.'),
+  "orphaned_since": zod.iso.datetime({"offset":true}).nullable().describe('The agent\'s owners left the project; it is offered for reassignment.'),
+  "scorecard": zod.union([AgentScorecard,zod.null()]).optional().describe('The latest scorecard (only on getAgentWorkforce).'),
+  "can_manage": zod.boolean().optional().describe('The caller holds agents.workforce.manage here (only on getAgentWorkforce).'),
+  "is_owner": zod.boolean().optional().describe('The caller owns the agent (only on getAgentWorkforce).')
 });
 
 export type AgentWorkforceAgent = zod.input<typeof AgentWorkforceAgent>;

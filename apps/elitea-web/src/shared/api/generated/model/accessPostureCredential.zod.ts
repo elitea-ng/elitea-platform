@@ -40,30 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessPostureCredential = zod
-  .object({
-    id: zod.uuid().describe("What `elitea-main break-glass revoke` takes."),
-    label: zod.string().describe("What the custodians call it; may be empty."),
-    level: zod
-      .string()
-      .describe(
-        "`admin` or `super_admin`: the level of the elevation it starts.",
-      ),
-    unbound: zod
-      .boolean()
-      .describe(
-        "It signs in as the reserved break-glass account, not as a named person.",
-      ),
-    issued_at: zod.iso.datetime({ offset: true }),
-    expires_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/posture.go (postureCredentialBody). A sealed break-glass credential a finding names (R2.14b). Never its selector or its digest.\n",
-  );
+export const AccessPostureCredential = zod.object({
+  "id": zod.uuid().describe('What `elitea-main break-glass revoke` takes.'),
+  "label": zod.string().describe('What the custodians call it; may be empty.'),
+  "level": zod.string().describe('`admin` or `super_admin`: the level of the elevation it starts.'),
+  "unbound": zod.boolean().describe('It signs in as the reserved break-glass account, not as a named person.'),
+  "issued_at": zod.iso.datetime({"offset":true}),
+  "expires_at": zod.iso.datetime({"offset":true})
+}).describe('NOTE(W2): internal/api/v2/adminaccess/posture.go (postureCredentialBody). A sealed break-glass credential a finding names (R2.14b). Never its selector or its digest.\n');
 
 export type AccessPostureCredential = zod.input<typeof AccessPostureCredential>;
-export type AccessPostureCredentialOutput = zod.output<
-  typeof AccessPostureCredential
->;
+export type AccessPostureCredentialOutput = zod.output<typeof AccessPostureCredential>;

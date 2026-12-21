@@ -40,21 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const LocalChildTurnUsage = zod
-  .object({
-    llm_calls: zod.int(),
-    prompt_tokens: zod.int(),
-    completion_tokens: zod.int(),
-    reasoning_tokens: zod
-      .int()
-      .optional()
-      .describe(
-        "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition.\n",
-      ),
-  })
-  .describe("The model calls the gateway recorded for the child's executions.");
+export const LocalChildTurnUsage = zod.object({
+  "llm_calls": zod.int(),
+  "prompt_tokens": zod.int(),
+  "completion_tokens": zod.int(),
+  "reasoning_tokens": zod.int().optional().describe('The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition.\n')
+}).describe('The model calls the gateway recorded for the child\'s executions.');
 
 export type LocalChildTurnUsage = zod.input<typeof LocalChildTurnUsage>;
 export type LocalChildTurnUsageOutput = zod.output<typeof LocalChildTurnUsage>;

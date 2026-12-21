@@ -40,8 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CredentialKind } from "./credentialKind.zod";
+import * as zod from 'zod';
+import { CredentialKind } from './credentialKind.zod';
+
 
 export const listCredentialInventoryParamsLimitDefault = 100;
 export const listCredentialInventoryParamsLimitMin = 0;
@@ -49,21 +50,14 @@ export const listCredentialInventoryParamsLimitMax = 500;
 
 export const listCredentialInventoryParamsOffsetMin = 0;
 
-export const ListCredentialInventoryParams = zod.object({
-  kind: CredentialKind.optional(),
-  project_id: zod.int().min(1).optional(),
-  stale: zod.boolean().optional(),
-  limit: zod
-    .int()
-    .min(listCredentialInventoryParamsLimitMin)
-    .max(listCredentialInventoryParamsLimitMax)
-    .default(listCredentialInventoryParamsLimitDefault),
-  offset: zod.int().min(listCredentialInventoryParamsOffsetMin).optional(),
-});
 
-export type ListCredentialInventoryParams = zod.input<
-  typeof ListCredentialInventoryParams
->;
-export type ListCredentialInventoryParamsOutput = zod.output<
-  typeof ListCredentialInventoryParams
->;
+export const ListCredentialInventoryParams = zod.object({
+  "kind": CredentialKind.optional(),
+  "project_id": zod.int().min(1).optional(),
+  "stale": zod.boolean().optional(),
+  "limit": zod.int().min(listCredentialInventoryParamsLimitMin).max(listCredentialInventoryParamsLimitMax).default(listCredentialInventoryParamsLimitDefault),
+  "offset": zod.int().min(listCredentialInventoryParamsOffsetMin).optional()
+})
+
+export type ListCredentialInventoryParams = zod.input<typeof ListCredentialInventoryParams>;
+export type ListCredentialInventoryParamsOutput = zod.output<typeof ListCredentialInventoryParams>;

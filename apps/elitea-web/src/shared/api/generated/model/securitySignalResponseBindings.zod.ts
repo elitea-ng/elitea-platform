@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalResponseBinding } from "./securitySignalResponseBinding.zod";
+import * as zod from 'zod';
+import { SecuritySignalResponseBinding } from './securitySignalResponseBinding.zod';
 
-export const SecuritySignalResponseBindings = zod
-  .object({
-    throttle_user: SecuritySignalResponseBinding.optional(),
-    require_approval: SecuritySignalResponseBinding.optional(),
-  })
-  .describe(
-    "The responses a rule's firing starts (ADR-0058 decision 5). Every response but the notification is off until bound here, and a notify-only rule takes none. A response starts only for the person the derived signal names as its subject (never as affected), when the rule's threshold is met by server-origin signals alone, and for a person who is not erased.\n",
-  );
+export const SecuritySignalResponseBindings = zod.object({
+  "throttle_user": SecuritySignalResponseBinding.optional(),
+  "require_approval": SecuritySignalResponseBinding.optional()
+}).describe('The responses a rule\'s firing starts (ADR-0058 decision 5). Every response but the notification is off until bound here, and a notify-only rule takes none. A response starts only for the person the derived signal names as its subject (never as affected), when the rule\'s threshold is met by server-origin signals alone, and for a person who is not erased.\n');
 
-export type SecuritySignalResponseBindings = zod.input<
-  typeof SecuritySignalResponseBindings
->;
-export type SecuritySignalResponseBindingsOutput = zod.output<
-  typeof SecuritySignalResponseBindings
->;
+export type SecuritySignalResponseBindings = zod.input<typeof SecuritySignalResponseBindings>;
+export type SecuritySignalResponseBindingsOutput = zod.output<typeof SecuritySignalResponseBindings>;

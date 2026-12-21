@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ManagedRoleBinding = zod
-  .object({
-    id: zod.int(),
-    display_name: zod
-      .string()
-      .describe("The group name at the identity provider."),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/admin/access_read.go (accessManagedBinding). One SCIM group binding that gives an administration role.\n",
-  );
+export const ManagedRoleBinding = zod.object({
+  "id": zod.int(),
+  "display_name": zod.string().describe('The group name at the identity provider.')
+}).describe('NOTE(W2): internal/api/v2/admin/access_read.go (accessManagedBinding). One SCIM group binding that gives an administration role.\n');
 
 export type ManagedRoleBinding = zod.input<typeof ManagedRoleBinding>;
 export type ManagedRoleBindingOutput = zod.output<typeof ManagedRoleBinding>;

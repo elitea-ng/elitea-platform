@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ElevationReviewChange } from "./elevationReviewChange.zod";
+import * as zod from 'zod';
+import { ElevationReviewChange } from './elevationReviewChange.zod';
 
-export const ElevationReviewChanges = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(ElevationReviewChange),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/reviews.go:204-207 (changesView).\n",
-  );
+export const ElevationReviewChanges = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(ElevationReviewChange)
+}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go:204-207 (changesView).\n');
 
 export type ElevationReviewChanges = zod.input<typeof ElevationReviewChanges>;
-export type ElevationReviewChangesOutput = zod.output<
-  typeof ElevationReviewChanges
->;
+export type ElevationReviewChangesOutput = zod.output<typeof ElevationReviewChanges>;

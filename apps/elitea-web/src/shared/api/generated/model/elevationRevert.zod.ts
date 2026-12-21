@@ -40,23 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ElevationPerson } from "./elevationPerson.zod";
-import { ElevationReviewChange } from "./elevationReviewChange.zod";
+import * as zod from 'zod';
+import { ElevationPerson } from './elevationPerson.zod';
+import { ElevationReviewChange } from './elevationReviewChange.zod';
 
-export const ElevationRevert = zod
-  .object({
-    id: zod.uuid(),
-    elevation_id: zod.uuid(),
-    holder: ElevationPerson,
-    change: ElevationReviewChange,
-    opened_at: zod.iso.datetime({ offset: true }),
-    handled_at: zod.iso.datetime({ offset: true }).nullable(),
-    handled_by: zod.union([ElevationPerson, zod.null()]),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/reviews.go:209-217 (revertView). One entry of the revert list. In a review the change carries its id, action and time only.\n",
-  );
+export const ElevationRevert = zod.object({
+  "id": zod.uuid(),
+  "elevation_id": zod.uuid(),
+  "holder": ElevationPerson,
+  "change": ElevationReviewChange,
+  "opened_at": zod.iso.datetime({"offset":true}),
+  "handled_at": zod.iso.datetime({"offset":true}).nullable(),
+  "handled_by": zod.union([ElevationPerson,zod.null()])
+}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go:209-217 (revertView). One entry of the revert list. In a review the change carries its id, action and time only.\n');
 
 export type ElevationRevert = zod.input<typeof ElevationRevert>;
 export type ElevationRevertOutput = zod.output<typeof ElevationRevert>;

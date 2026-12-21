@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { TracingTraceBatch } from "./tracingTraceBatch.zod";
+import * as zod from 'zod';
+import { TracingTraceBatch } from './tracingTraceBatch.zod';
 
-export const TracingCollectRequest = zod
-  .object({
-    traces: zod.array(TracingTraceBatch).optional(),
-  })
-  .describe(
-    "internal/api/v2/tracing/handler.go's collectRequest (Collect). Each trace becomes a parent OTel span named `ui:<name>`, each nested span becomes a child span, both exported through the process TracerProvider (libs/go/observability) to the collector `otlp` proxies to.\n",
-  );
+export const TracingCollectRequest = zod.object({
+  "traces": zod.array(TracingTraceBatch).optional()
+}).describe('internal/api/v2/tracing/handler.go\'s collectRequest (Collect). Each trace becomes a parent OTel span named `ui:<name>`, each nested span becomes a child span, both exported through the process TracerProvider (libs/go/observability) to the collector `otlp` proxies to.\n');
 
 export type TracingCollectRequest = zod.input<typeof TracingCollectRequest>;
-export type TracingCollectRequestOutput = zod.output<
-  typeof TracingCollectRequest
->;
+export type TracingCollectRequestOutput = zod.output<typeof TracingCollectRequest>;

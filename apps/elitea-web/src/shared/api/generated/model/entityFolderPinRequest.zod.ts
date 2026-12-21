@@ -40,13 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const EntityFolderPinRequest = zod.object({
-  pinned: zod.boolean().optional().describe("Absent means true."),
+  "pinned": zod.boolean().optional().describe('Absent means true.')
 });
 
 export type EntityFolderPinRequest = zod.input<typeof EntityFolderPinRequest>;
-export type EntityFolderPinRequestOutput = zod.output<
-  typeof EntityFolderPinRequest
->;
+export type EntityFolderPinRequestOutput = zod.output<typeof EntityFolderPinRequest>;

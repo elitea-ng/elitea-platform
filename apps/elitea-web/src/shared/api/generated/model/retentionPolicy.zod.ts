@@ -40,33 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const RetentionPolicy = zod
-  .object({
-    data_class: zod.string(),
-    project_id: zod.int().nullable(),
-    min_age_days: zod.int(),
-    max_age_days: zod.int().nullable().describe("Null keeps the data forever."),
-    allow_project_override: zod.boolean(),
-    overrides_supported: zod
-      .boolean()
-      .describe("Whether this data class takes project overrides at all."),
-    floor_days: zod
-      .int()
-      .describe("The shortest maximum the enforcing sweep accepts."),
-    enforced_by: zod
-      .string()
-      .describe("What applies the maximum of this data class."),
-    updated_by: zod
-      .int()
-      .nullable()
-      .describe("Null on a seeded row nobody has edited."),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One row of the retention policy (ADR-0042 decision 4). A platform row (`project_id` null) sets the bounds of a data class: `min_age_days` is the shortest maximum a project override may set and `max_age_days` the platform maximum (null keeps forever). A project override sets only its own `max_age_days`, inside those bounds. `data_class` is one of conversation, attachment, step_content, step_record, gateway_request_log, admin_audit, security_audit or security_signal.\n",
-  );
+export const RetentionPolicy = zod.object({
+  "data_class": zod.string(),
+  "project_id": zod.int().nullable(),
+  "min_age_days": zod.int(),
+  "max_age_days": zod.int().nullable().describe('Null keeps the data forever.'),
+  "allow_project_override": zod.boolean(),
+  "overrides_supported": zod.boolean().describe('Whether this data class takes project overrides at all.'),
+  "floor_days": zod.int().describe('The shortest maximum the enforcing sweep accepts.'),
+  "enforced_by": zod.string().describe('What applies the maximum of this data class.'),
+  "updated_by": zod.int().nullable().describe('Null on a seeded row nobody has edited.'),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('One row of the retention policy (ADR-0042 decision 4). A platform row (`project_id` null) sets the bounds of a data class: `min_age_days` is the shortest maximum a project override may set and `max_age_days` the platform maximum (null keeps forever). A project override sets only its own `max_age_days`, inside those bounds. `data_class` is one of conversation, attachment, step_content, step_record, gateway_request_log, admin_audit, security_audit or security_signal.\n');
 
 export type RetentionPolicy = zod.input<typeof RetentionPolicy>;
 export type RetentionPolicyOutput = zod.output<typeof RetentionPolicy>;

@@ -40,26 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const listCredentialReferencesParamsLimitMax = 200;
 
 export const listCredentialReferencesParamsOffsetMin = 0;
 
-export const ListCredentialReferencesParams = zod.object({
-  project_id: zod.int().min(1),
-  state: zod.string().optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listCredentialReferencesParamsLimitMax)
-    .optional(),
-  offset: zod.int().min(listCredentialReferencesParamsOffsetMin).optional(),
-});
 
-export type ListCredentialReferencesParams = zod.input<
-  typeof ListCredentialReferencesParams
->;
-export type ListCredentialReferencesParamsOutput = zod.output<
-  typeof ListCredentialReferencesParams
->;
+export const ListCredentialReferencesParams = zod.object({
+  "project_id": zod.int().min(1),
+  "state": zod.string().optional(),
+  "limit": zod.int().min(1).max(listCredentialReferencesParamsLimitMax).optional(),
+  "offset": zod.int().min(listCredentialReferencesParamsOffsetMin).optional()
+})
+
+export type ListCredentialReferencesParams = zod.input<typeof ListCredentialReferencesParams>;
+export type ListCredentialReferencesParamsOutput = zod.output<typeof ListCredentialReferencesParams>;

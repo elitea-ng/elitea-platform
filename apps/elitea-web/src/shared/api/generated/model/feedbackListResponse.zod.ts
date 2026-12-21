@@ -40,23 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { FeedbackItem } from "./feedbackItem.zod";
+import * as zod from 'zod';
+import { FeedbackItem } from './feedbackItem.zod';
 
-export const FeedbackListResponse = zod
-  .object({
-    total: zod
-      .int()
-      .describe(
-        "Count of ALL rows visible to the caller, independent of limit and offset.",
-      ),
-    rows: zod.array(FeedbackItem),
-  })
-  .describe(
-    "A page of the feedback the caller may see in the project: that project's rows (only the caller's own in the public project) plus the caller's own rows written before feedback recorded a project.\n",
-  );
+export const FeedbackListResponse = zod.object({
+  "total": zod.int().describe('Count of ALL rows visible to the caller, independent of limit and offset.'),
+  "rows": zod.array(FeedbackItem)
+}).describe('A page of the feedback the caller may see in the project: that project\'s rows (only the caller\'s own in the public project) plus the caller\'s own rows written before feedback recorded a project.\n');
 
 export type FeedbackListResponse = zod.input<typeof FeedbackListResponse>;
-export type FeedbackListResponseOutput = zod.output<
-  typeof FeedbackListResponse
->;
+export type FeedbackListResponseOutput = zod.output<typeof FeedbackListResponse>;

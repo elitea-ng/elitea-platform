@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const InvalidQueryParameterError = zod
-  .object({
-    error: zod.string(),
-    error_description: zod.string(),
-    param: zod.string().optional(),
-    msg: zod.string().optional(),
-  })
-  .describe(
-    "The 400 answer of listPublicApplications. A query parameter outside its allowlist or range answers `error: invalid_query_parameter` with `param` naming it and `msg` saying what it must be; the version gate answers `error: invalid_client_version` with no `param`. NOTE(W2): internal/api/v2/eliteacore/public_applications.go:280 (`writePublicApplicationsQueryError`).",
-  );
+export const InvalidQueryParameterError = zod.object({
+  "error": zod.string(),
+  "error_description": zod.string(),
+  "param": zod.string().optional(),
+  "msg": zod.string().optional()
+}).describe('The 400 answer of listPublicApplications. A query parameter outside its allowlist or range answers `error: invalid_query_parameter` with `param` naming it and `msg` saying what it must be; the version gate answers `error: invalid_client_version` with no `param`. NOTE(W2): internal/api/v2/eliteacore/public_applications.go:280 (`writePublicApplicationsQueryError`).');
 
-export type InvalidQueryParameterError = zod.input<
-  typeof InvalidQueryParameterError
->;
-export type InvalidQueryParameterErrorOutput = zod.output<
-  typeof InvalidQueryParameterError
->;
+export type InvalidQueryParameterError = zod.input<typeof InvalidQueryParameterError>;
+export type InvalidQueryParameterErrorOutput = zod.output<typeof InvalidQueryParameterError>;

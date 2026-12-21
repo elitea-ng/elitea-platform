@@ -40,38 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentAttestationSubjectType } from "./agentAttestationSubjectType.zod";
+import * as zod from 'zod';
+import { AgentAttestationSubjectType } from './agentAttestationSubjectType.zod';
 
-export const AgentAttestation = zod
-  .object({
-    id: zod.int(),
-    kind: zod.enum([
-      "architecture",
-      "legal",
-      "model_risk",
-      "data_owner",
-      "data_accuracy",
-      "custom",
-    ]),
-    custom_kind: zod.string(),
-    subject_type: AgentAttestationSubjectType,
-    subject_id: zod.string(),
-    attester: zod.string(),
-    attester_user_id: zod.int().nullable(),
-    valid_until: zod.iso.datetime({ offset: true }).nullable(),
-    evidence_url: zod.string(),
-    note: zod.string(),
-    recorded_by: zod.int(),
-    created_at: zod.iso.datetime({ offset: true }),
-    revoked_at: zod.iso.datetime({ offset: true }).nullable(),
-    revoked_by: zod.int().nullable(),
-    revoke_reason: zod.string(),
-    valid: zod.boolean().describe("Not revoked and not expired now."),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Attestation.\n",
-  );
+export const AgentAttestation = zod.object({
+  "id": zod.int(),
+  "kind": zod.enum(['architecture', 'legal', 'model_risk', 'data_owner', 'data_accuracy', 'custom']),
+  "custom_kind": zod.string(),
+  "subject_type": AgentAttestationSubjectType,
+  "subject_id": zod.string(),
+  "attester": zod.string(),
+  "attester_user_id": zod.int().nullable(),
+  "valid_until": zod.iso.datetime({"offset":true}).nullable(),
+  "evidence_url": zod.string(),
+  "note": zod.string(),
+  "recorded_by": zod.int(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "revoked_at": zod.iso.datetime({"offset":true}).nullable(),
+  "revoked_by": zod.int().nullable(),
+  "revoke_reason": zod.string(),
+  "valid": zod.boolean().describe('Not revoked and not expired now.')
+}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Attestation.\n');
 
 export type AgentAttestation = zod.input<typeof AgentAttestation>;
 export type AgentAttestationOutput = zod.output<typeof AgentAttestation>;

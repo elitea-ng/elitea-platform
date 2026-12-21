@@ -40,31 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConversationExportMessage } from "./conversationExportMessage.zod";
+import * as zod from 'zod';
+import { ConversationExportMessage } from './conversationExportMessage.zod';
 
-export const ConversationExport = zod
-  .object({
-    id: zod.string(),
-    uuid: zod.string().optional(),
-    project_id: zod.string(),
-    name: zod.string(),
-    description: zod.string().optional(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-    exported_at: zod.iso
-      .datetime({ offset: true })
-      .describe("When this document was produced, in UTC."),
-    message_count: zod
-      .int()
-      .describe(
-        "The number of messages in `messages`, which is the whole transcript.",
-      ),
-    messages: zod.array(ConversationExportMessage),
-  })
-  .describe(
-    "The `format=json` body. The Markdown document is rendered from this same model, so the two formats cannot describe different conversations.\n",
-  );
+export const ConversationExport = zod.object({
+  "id": zod.string(),
+  "uuid": zod.string().optional(),
+  "project_id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().optional(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "exported_at": zod.iso.datetime({"offset":true}).describe('When this document was produced, in UTC.'),
+  "message_count": zod.int().describe('The number of messages in `messages`, which is the whole transcript.'),
+  "messages": zod.array(ConversationExportMessage)
+}).describe('The `format=json` body. The Markdown document is rendered from this same model, so the two formats cannot describe different conversations.\n');
 
 export type ConversationExport = zod.input<typeof ConversationExport>;
 export type ConversationExportOutput = zod.output<typeof ConversationExport>;

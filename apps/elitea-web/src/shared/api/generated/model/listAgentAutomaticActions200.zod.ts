@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentAutomaticAction } from "./agentAutomaticAction.zod";
+import * as zod from 'zod';
+import { AgentAutomaticAction } from './agentAutomaticAction.zod';
 
 export const ListAgentAutomaticActions200 = zod.object({
-  rows: zod.array(AgentAutomaticAction),
-  total: zod.int(),
-});
+  "rows": zod.array(AgentAutomaticAction),
+  "total": zod.int()
+})
 
-export type ListAgentAutomaticActions200 = zod.input<
-  typeof ListAgentAutomaticActions200
->;
-export type ListAgentAutomaticActions200Output = zod.output<
-  typeof ListAgentAutomaticActions200
->;
+export type ListAgentAutomaticActions200 = zod.input<typeof ListAgentAutomaticActions200>;
+export type ListAgentAutomaticActions200Output = zod.output<typeof ListAgentAutomaticActions200>;

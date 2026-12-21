@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
-import { DelegationNotice } from "./delegationNotice.zod";
+import * as zod from 'zod';
+import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
+import { DelegationNotice } from './delegationNotice.zod';
 
-export const ClientFrameDelegationRefused = ClientFrameEnvelope.and(
-  zod.object({
-    response_metadata: zod.object({
-      delegation_v1: DelegationNotice,
-    }),
-  }),
-).describe(
-  "Client contract 1.60 (ADR-0044 Amendment 1, A1.2 rule 5). The run refused a delegation to a saved agent or pipeline called as a tool. It follows the callee's tool-call frames; `response_metadata.delegation_v1` is the notice, and the answer keeps it as `metadata.delegation_notices_v1`. A client that does not know the frame ignores it. Not terminal.",
-);
+export const ClientFrameDelegationRefused = ClientFrameEnvelope.and(zod.object({
+  "response_metadata": zod.object({
+  "delegation_v1": DelegationNotice
+})
+})).describe('Client contract 1.60 (ADR-0044 Amendment 1, A1.2 rule 5). The run refused a delegation to a saved agent or pipeline called as a tool. It follows the callee\'s tool-call frames; `response_metadata.delegation_v1` is the notice, and the answer keeps it as `metadata.delegation_notices_v1`. A client that does not know the frame ignores it. Not terminal.');
 
-export type ClientFrameDelegationRefused = zod.input<
-  typeof ClientFrameDelegationRefused
->;
-export type ClientFrameDelegationRefusedOutput = zod.output<
-  typeof ClientFrameDelegationRefused
->;
+export type ClientFrameDelegationRefused = zod.input<typeof ClientFrameDelegationRefused>;
+export type ClientFrameDelegationRefusedOutput = zod.output<typeof ClientFrameDelegationRefused>;

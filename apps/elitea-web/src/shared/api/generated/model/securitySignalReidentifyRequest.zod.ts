@@ -40,31 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AccessReasonCode } from "./accessReasonCode.zod";
+import * as zod from 'zod';
+import { AccessReasonCode } from './accessReasonCode.zod';
+
+
+
 
 export const SecuritySignalReidentifyRequest = zod.object({
-  signal_id: zod
-    .uuid()
-    .describe("The event id of the signal, the same on every sink."),
-  role: zod
-    .enum(["actor", "affected", "author"])
-    .describe(
-      "Where the person stands in the signal: its actor, the person it is about (its person target), or the author of the content.\n",
-    ),
-  reason_code: AccessReasonCode,
-  hold_id: zod
-    .int()
-    .min(1)
-    .optional()
-    .describe(
-      "The legal hold the reason names. Required with `legal_hold`, refused with any other reason.\n",
-    ),
+  "signal_id": zod.uuid().describe('The event id of the signal, the same on every sink.'),
+  "role": zod.enum(['actor', 'affected', 'author']).describe('Where the person stands in the signal: its actor, the person it is about (its person target), or the author of the content.\n'),
+  "reason_code": AccessReasonCode,
+  "hold_id": zod.int().min(1).optional().describe('The legal hold the reason names. Required with `legal_hold`, refused with any other reason.\n')
 });
 
-export type SecuritySignalReidentifyRequest = zod.input<
-  typeof SecuritySignalReidentifyRequest
->;
-export type SecuritySignalReidentifyRequestOutput = zod.output<
-  typeof SecuritySignalReidentifyRequest
->;
+export type SecuritySignalReidentifyRequest = zod.input<typeof SecuritySignalReidentifyRequest>;
+export type SecuritySignalReidentifyRequestOutput = zod.output<typeof SecuritySignalReidentifyRequest>;

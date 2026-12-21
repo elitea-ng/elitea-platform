@@ -40,25 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listBackgroundJobsParamsLimitMax = 200;
 
 export const listBackgroundJobsParamsOffsetMin = 0;
 
-export const ListBackgroundJobsParams = zod.object({
-  kind: zod
-    .enum(["index", "agent", "toolkit", "execution", "schedule", "eval"])
-    .optional(),
-  status: zod.string().optional(),
-  project_id: zod.int().optional(),
-  limit: zod.int().min(1).max(listBackgroundJobsParamsLimitMax).optional(),
-  offset: zod.int().min(listBackgroundJobsParamsOffsetMin).optional(),
-});
 
-export type ListBackgroundJobsParams = zod.input<
-  typeof ListBackgroundJobsParams
->;
-export type ListBackgroundJobsParamsOutput = zod.output<
-  typeof ListBackgroundJobsParams
->;
+export const ListBackgroundJobsParams = zod.object({
+  "kind": zod.enum(['index', 'agent', 'toolkit', 'execution', 'schedule', 'eval']).optional(),
+  "status": zod.string().optional(),
+  "project_id": zod.int().optional(),
+  "limit": zod.int().min(1).max(listBackgroundJobsParamsLimitMax).optional(),
+  "offset": zod.int().min(listBackgroundJobsParamsOffsetMin).optional()
+})
+
+export type ListBackgroundJobsParams = zod.input<typeof ListBackgroundJobsParams>;
+export type ListBackgroundJobsParamsOutput = zod.output<typeof ListBackgroundJobsParams>;

@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AuditExportSinkFilter } from "./auditExportSinkFilter.zod";
-import { AuditExportSinkSecrets } from "./auditExportSinkSecrets.zod";
+import * as zod from 'zod';
+import { AuditExportSinkFilter } from './auditExportSinkFilter.zod';
+import { AuditExportSinkSecrets } from './auditExportSinkSecrets.zod';
 
-export const auditExportSinkCreateNameRegExp = new RegExp("^[a-z0-9_]{1,64}$");
+export const auditExportSinkCreateNameRegExp = new RegExp('^[a-z0-9_]{1,64}$');
 export const auditExportSinkCreateTargetMax = 2048;
 
 export const auditExportSinkCreateMaxBatchBytesMin = 16384;
@@ -52,47 +52,25 @@ export const auditExportSinkCreateMaxBatchBytesMax = 4194304;
 
 export const auditExportSinkCreateReasonMax = 500;
 
+
+
 export const AuditExportSinkCreate = zod.object({
-  name: zod.string().regex(auditExportSinkCreateNameRegExp),
-  type: zod.enum(["otlp", "syslog", "webhook"]),
-  target: zod.string().max(auditExportSinkCreateTargetMax),
-  format: zod.string().optional(),
-  framing: zod
-    .enum(["envelope", "json_array", "ndjson", "octet_counting"])
-    .optional(),
-  max_batch_bytes: zod
-    .int()
-    .min(auditExportSinkCreateMaxBatchBytesMin)
-    .max(auditExportSinkCreateMaxBatchBytesMax)
-    .optional(),
-  auth_mode: zod
-    .enum([
-      "hmac",
-      "static_header",
-      "static_header_hmac",
-      "headers",
-      "hec_token",
-      "oauth2_client_credentials",
-      "tls",
-    ])
-    .optional(),
-  options: zod.record(zod.string(), zod.unknown()).optional(),
-  enabled: zod.boolean().optional(),
-  filter: AuditExportSinkFilter.optional(),
-  content_level: zod.enum(["metadata", "reference", "excerpt"]).optional(),
-  signals_enabled: zod.boolean().optional(),
-  identity_mode: zod.enum(["identified", "pseudonymous"]).optional(),
-  secrets: AuditExportSinkSecrets.optional(),
-  reason: zod
-    .string()
-    .max(auditExportSinkCreateReasonMax)
-    .optional()
-    .describe(
-      "Needed for identified under a pseudonymous deployment default. Kept in the admin audit row.",
-    ),
+  "name": zod.string().regex(auditExportSinkCreateNameRegExp),
+  "type": zod.enum(['otlp', 'syslog', 'webhook']),
+  "target": zod.string().max(auditExportSinkCreateTargetMax),
+  "format": zod.string().optional(),
+  "framing": zod.enum(['envelope', 'json_array', 'ndjson', 'octet_counting']).optional(),
+  "max_batch_bytes": zod.int().min(auditExportSinkCreateMaxBatchBytesMin).max(auditExportSinkCreateMaxBatchBytesMax).optional(),
+  "auth_mode": zod.enum(['hmac', 'static_header', 'static_header_hmac', 'headers', 'hec_token', 'oauth2_client_credentials', 'tls']).optional(),
+  "options": zod.record(zod.string(), zod.unknown()).optional(),
+  "enabled": zod.boolean().optional(),
+  "filter": AuditExportSinkFilter.optional(),
+  "content_level": zod.enum(['metadata', 'reference', 'excerpt']).optional(),
+  "signals_enabled": zod.boolean().optional(),
+  "identity_mode": zod.enum(['identified', 'pseudonymous']).optional(),
+  "secrets": AuditExportSinkSecrets.optional(),
+  "reason": zod.string().max(auditExportSinkCreateReasonMax).optional().describe('Needed for identified under a pseudonymous deployment default. Kept in the admin audit row.')
 });
 
 export type AuditExportSinkCreate = zod.input<typeof AuditExportSinkCreate>;
-export type AuditExportSinkCreateOutput = zod.output<
-  typeof AuditExportSinkCreate
->;
+export type AuditExportSinkCreateOutput = zod.output<typeof AuditExportSinkCreate>;

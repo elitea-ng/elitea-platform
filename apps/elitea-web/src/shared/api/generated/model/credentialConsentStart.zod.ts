@@ -40,24 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const CredentialConsentStart = zod
-  .object({
-    authorization_url: zod
-      .url()
-      .describe(
-        "The provider authorization URL. Open it in the user's browser.",
-      ),
-    expires_at: zod.iso
-      .datetime({ offset: true })
-      .describe("The state stops being redeemable at this time."),
-  })
-  .describe(
-    "Where to send the user. The URL carries a single-use state and an S256 PKCE challenge; the verifier stays on the server.\n",
-  );
+export const CredentialConsentStart = zod.object({
+  "authorization_url": zod.url().describe('The provider authorization URL. Open it in the user\'s browser.'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('The state stops being redeemable at this time.')
+}).describe('Where to send the user. The URL carries a single-use state and an S256 PKCE challenge; the verifier stays on the server.\n');
 
 export type CredentialConsentStart = zod.input<typeof CredentialConsentStart>;
-export type CredentialConsentStartOutput = zod.output<
-  typeof CredentialConsentStart
->;
+export type CredentialConsentStartOutput = zod.output<typeof CredentialConsentStart>;

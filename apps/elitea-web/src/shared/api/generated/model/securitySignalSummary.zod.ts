@@ -40,53 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalActor } from "./securitySignalActor.zod";
-import { SecuritySignalCorrelation } from "./securitySignalCorrelation.zod";
-import { SecuritySignalTarget } from "./securitySignalTarget.zod";
+import * as zod from 'zod';
+import { SecuritySignalActor } from './securitySignalActor.zod';
+import { SecuritySignalCorrelation } from './securitySignalCorrelation.zod';
+import { SecuritySignalTarget } from './securitySignalTarget.zod';
 
-export const SecuritySignalSummary = zod
-  .object({
-    signal_id: zod.uuid().describe("The event id of the signal."),
-    project_id: zod
-      .int()
-      .describe(
-        "The project that owns the signal; 0 is the platform partition.",
-      ),
-    time: zod.iso
-      .datetime({ offset: true })
-      .describe("When the signal occurred."),
-    recorded_at: zod.iso.datetime({ offset: true }),
-    type: zod.string(),
-    category: zod.string(),
-    severity: zod
-      .string()
-      .describe("One of info, low, medium, high, critical."),
-    confidence: zod
-      .string()
-      .nullable()
-      .describe("low, medium or high; null for a signal with no detector."),
-    disposition: zod.string().nullable().describe("What the control did."),
-    origin: zod.string().describe("server, client or client_attested."),
-    actor: SecuritySignalActor,
-    target: zod.union([SecuritySignalTarget, zod.null()]),
-    count: zod
-      .int()
-      .describe(
-        "How many occurrences the row stands for (1 unless coalesced or derived).",
-      ),
-    floor: zod.boolean().describe("A floor type (ADR-0058 decision 2)."),
-    derived: zod.boolean().describe("A derived signal of a correlation rule."),
-    correlation: SecuritySignalCorrelation,
-    triage_state: zod
-      .enum(["new", "acknowledged", "resolved", "false_positive"])
-      .describe(
-        "The signal's triage state, its newest review; new when no one reviewed it.",
-      ),
-  })
-  .describe("One stored security signal, as the list shows it.");
+export const SecuritySignalSummary = zod.object({
+  "signal_id": zod.uuid().describe('The event id of the signal.'),
+  "project_id": zod.int().describe('The project that owns the signal; 0 is the platform partition.'),
+  "time": zod.iso.datetime({"offset":true}).describe('When the signal occurred.'),
+  "recorded_at": zod.iso.datetime({"offset":true}),
+  "type": zod.string(),
+  "category": zod.string(),
+  "severity": zod.string().describe('One of info, low, medium, high, critical.'),
+  "confidence": zod.string().nullable().describe('low, medium or high; null for a signal with no detector.'),
+  "disposition": zod.string().nullable().describe('What the control did.'),
+  "origin": zod.string().describe('server, client or client_attested.'),
+  "actor": SecuritySignalActor,
+  "target": zod.union([SecuritySignalTarget,zod.null()]),
+  "count": zod.int().describe('How many occurrences the row stands for (1 unless coalesced or derived).'),
+  "floor": zod.boolean().describe('A floor type (ADR-0058 decision 2).'),
+  "derived": zod.boolean().describe('A derived signal of a correlation rule.'),
+  "correlation": SecuritySignalCorrelation,
+  "triage_state": zod.enum(['new', 'acknowledged', 'resolved', 'false_positive']).describe('The signal\'s triage state, its newest review; new when no one reviewed it.')
+}).describe('One stored security signal, as the list shows it.');
 
 export type SecuritySignalSummary = zod.input<typeof SecuritySignalSummary>;
-export type SecuritySignalSummaryOutput = zod.output<
-  typeof SecuritySignalSummary
->;
+export type SecuritySignalSummaryOutput = zod.output<typeof SecuritySignalSummary>;

@@ -40,26 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AuditHeatmapMetadata = zod.object({
-  interval_seconds: zod.int().describe("The bucket width."),
-  interval_label: zod
-    .string()
-    .describe("The bucket width as a label, for example `15min`."),
-  total_events: zod
-    .int()
-    .optional()
-    .describe("The row heatmap only; the sum of its counts."),
-  total_traces: zod
-    .int()
-    .optional()
-    .describe("The trace heatmap only; the sum of its counts."),
-  bucket_count: zod.int().describe("The buckets of the window."),
-  range_seconds: zod.int().describe("The window length."),
+  "interval_seconds": zod.int().describe('The bucket width.'),
+  "interval_label": zod.string().describe('The bucket width as a label, for example `15min`.'),
+  "total_events": zod.int().optional().describe('The row heatmap only; the sum of its counts.'),
+  "total_traces": zod.int().optional().describe('The trace heatmap only; the sum of its counts.'),
+  "bucket_count": zod.int().describe('The buckets of the window.'),
+  "range_seconds": zod.int().describe('The window length.')
 });
 
 export type AuditHeatmapMetadata = zod.input<typeof AuditHeatmapMetadata>;
-export type AuditHeatmapMetadataOutput = zod.output<
-  typeof AuditHeatmapMetadata
->;
+export type AuditHeatmapMetadataOutput = zod.output<typeof AuditHeatmapMetadata>;

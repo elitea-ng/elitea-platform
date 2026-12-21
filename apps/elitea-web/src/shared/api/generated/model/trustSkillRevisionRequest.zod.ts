@@ -40,26 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const trustSkillRevisionRequestRevisionMin = 64;
 export const trustSkillRevisionRequestRevisionMax = 64;
 
-export const TrustSkillRevisionRequest = zod
-  .object({
-    revision: zod
-      .string()
-      .min(trustSkillRevisionRequestRevisionMin)
-      .max(trustSkillRevisionRequestRevisionMax)
-      .describe(
-        "The digest of the skill's current text, as getSkillTrust answered it.",
-      ),
-  })
-  .describe("The body of trustSkillRevision.");
 
-export type TrustSkillRevisionRequest = zod.input<
-  typeof TrustSkillRevisionRequest
->;
-export type TrustSkillRevisionRequestOutput = zod.output<
-  typeof TrustSkillRevisionRequest
->;
+
+export const TrustSkillRevisionRequest = zod.object({
+  "revision": zod.string().min(trustSkillRevisionRequestRevisionMin).max(trustSkillRevisionRequestRevisionMax).describe('The digest of the skill\'s current text, as getSkillTrust answered it.')
+}).describe('The body of trustSkillRevision.');
+
+export type TrustSkillRevisionRequest = zod.input<typeof TrustSkillRevisionRequest>;
+export type TrustSkillRevisionRequestOutput = zod.output<typeof TrustSkillRevisionRequest>;

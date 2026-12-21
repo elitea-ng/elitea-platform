@@ -40,29 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MicrosoftAppRequest = zod
-  .object({
-    name: zod.string(),
-    description: zod.string().optional(),
-    client_id: zod.string(),
-    authority: zod
-      .string()
-      .describe(
-        "https://login.microsoftonline.com/{tenant} where tenant is a tenant ID, a verified domain, organizations or common.",
-      ),
-    credential_types: zod.array(zod.string()),
-    scope_ceiling: zod.record(zod.string(), zod.array(zod.string())).optional(),
-    auto_refresh_token: zod.boolean().optional(),
-    project_scope: zod.string().optional(),
-    project_ids: zod.array(zod.int()).optional(),
-    secret_expires_at: zod.string().nullish(),
-    secret: zod.string().nullish(),
-  })
-  .describe(
-    "Creates or replaces an app. secret is write-only and tri-state: absent keeps the sealed secret, an empty string clears it (the app becomes a draft), a value seals it.\n",
-  );
+export const MicrosoftAppRequest = zod.object({
+  "name": zod.string(),
+  "description": zod.string().optional(),
+  "client_id": zod.string(),
+  "authority": zod.string().describe('https://login.microsoftonline.com/{tenant} where tenant is a tenant ID, a verified domain, organizations or common.'),
+  "credential_types": zod.array(zod.string()),
+  "scope_ceiling": zod.record(zod.string(), zod.array(zod.string())).optional(),
+  "auto_refresh_token": zod.boolean().optional(),
+  "project_scope": zod.string().optional(),
+  "project_ids": zod.array(zod.int()).optional(),
+  "secret_expires_at": zod.string().nullish(),
+  "secret": zod.string().nullish()
+}).describe('Creates or replaces an app. secret is write-only and tri-state: absent keeps the sealed secret, an empty string clears it (the app becomes a draft), a value seals it.\n');
 
 export type MicrosoftAppRequest = zod.input<typeof MicrosoftAppRequest>;
 export type MicrosoftAppRequestOutput = zod.output<typeof MicrosoftAppRequest>;

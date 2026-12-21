@@ -40,17 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const runBriefConditionIdRegExp = new RegExp("^c[1-5]$");
+export const runBriefConditionIdRegExp = new RegExp('^c[1-5]$');
 export const runBriefConditionTextMax = 300;
 
-export const RunBriefCondition = zod
-  .object({
-    id: zod.string().regex(runBriefConditionIdRegExp),
-    text: zod.string().max(runBriefConditionTextMax),
-  })
-  .describe("Client contract 1.31. One condition of a run brief.");
+
+
+export const RunBriefCondition = zod.object({
+  "id": zod.string().regex(runBriefConditionIdRegExp),
+  "text": zod.string().max(runBriefConditionTextMax)
+}).describe('Client contract 1.31. One condition of a run brief.');
 
 export type RunBriefCondition = zod.input<typeof RunBriefCondition>;
 export type RunBriefConditionOutput = zod.output<typeof RunBriefCondition>;

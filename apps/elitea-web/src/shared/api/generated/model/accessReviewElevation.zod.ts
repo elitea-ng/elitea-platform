@@ -40,50 +40,34 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessReviewElevation = zod
-  .object({
-    id: zod.string(),
-    user_id: zod.int(),
-    user_email: zod.string().nullable(),
-    requester_user_id: zod.int(),
-    approver_user_id: zod.int().nullable(),
-    approver_email: zod.string().nullable(),
-    path: zod.string(),
-    level: zod.string().nullable(),
-    reason_code: zod.string(),
-    ticket: zod.string().nullable(),
-    requested_at: zod.iso.datetime({ offset: true }),
-    decision: zod.string().nullable(),
-    denial_reason_code: zod.string().nullable(),
-    decided_at: zod.iso.datetime({ offset: true }).nullable(),
-    started_at: zod.iso.datetime({ offset: true }).nullable(),
-    expires_at: zod.iso.datetime({ offset: true }).nullable(),
-    ended_at: zod.iso.datetime({ offset: true }).nullable(),
-    end_reason: zod.string().nullable(),
-    review_state: zod
-      .string()
-      .nullable()
-      .describe("review_pending, reviewed or unreviewed_no_reviewer."),
-    review_outcome: zod
-      .string()
-      .nullable()
-      .describe("justified or unauthorized, from the attestation."),
-    reviewed_by_user_id: zod.int().nullable(),
-    reviewed_by_email: zod.string().nullable(),
-    reviewed_at: zod.iso.datetime({ offset: true }).nullable(),
-    acknowledged: zod
-      .boolean()
-      .describe(
-        "A global administrator acknowledged an elevation nobody could review.",
-      ),
-  })
-  .describe(
-    "One elevation whose life overlaps the period, with its review outcome (ADR-0059 R2.1 and R2.9). The reason code, never the reason text; the review outcome, never the note.\n",
-  );
+export const AccessReviewElevation = zod.object({
+  "id": zod.string(),
+  "user_id": zod.int(),
+  "user_email": zod.string().nullable(),
+  "requester_user_id": zod.int(),
+  "approver_user_id": zod.int().nullable(),
+  "approver_email": zod.string().nullable(),
+  "path": zod.string(),
+  "level": zod.string().nullable(),
+  "reason_code": zod.string(),
+  "ticket": zod.string().nullable(),
+  "requested_at": zod.iso.datetime({"offset":true}),
+  "decision": zod.string().nullable(),
+  "denial_reason_code": zod.string().nullable(),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
+  "started_at": zod.iso.datetime({"offset":true}).nullable(),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
+  "ended_at": zod.iso.datetime({"offset":true}).nullable(),
+  "end_reason": zod.string().nullable(),
+  "review_state": zod.string().nullable().describe('review_pending, reviewed or unreviewed_no_reviewer.'),
+  "review_outcome": zod.string().nullable().describe('justified or unauthorized, from the attestation.'),
+  "reviewed_by_user_id": zod.int().nullable(),
+  "reviewed_by_email": zod.string().nullable(),
+  "reviewed_at": zod.iso.datetime({"offset":true}).nullable(),
+  "acknowledged": zod.boolean().describe('A global administrator acknowledged an elevation nobody could review.')
+}).describe('One elevation whose life overlaps the period, with its review outcome (ADR-0059 R2.1 and R2.9). The reason code, never the reason text; the review outcome, never the note.\n');
 
 export type AccessReviewElevation = zod.input<typeof AccessReviewElevation>;
-export type AccessReviewElevationOutput = zod.output<
-  typeof AccessReviewElevation
->;
+export type AccessReviewElevationOutput = zod.output<typeof AccessReviewElevation>;

@@ -40,21 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
+
 
 export const legalHoldCreateReasonMax = 2000;
 
-export const LegalHoldCreate = zod
-  .object({
-    scope: zod.string(),
-    project_id: zod.int().min(1).optional(),
-    agent_id: zod.int().min(1).optional(),
-    user_id: zod.int().min(1).optional(),
-    reason: zod.string().min(1).max(legalHoldCreateReasonMax),
-  })
-  .describe(
-    "`scope` is project, agent or user; name exactly the ids that scope needs (see LegalHold).\n",
-  );
+
+
+export const LegalHoldCreate = zod.object({
+  "scope": zod.string(),
+  "project_id": zod.int().min(1).optional(),
+  "agent_id": zod.int().min(1).optional(),
+  "user_id": zod.int().min(1).optional(),
+  "reason": zod.string().min(1).max(legalHoldCreateReasonMax)
+}).describe('`scope` is project, agent or user; name exactly the ids that scope needs (see LegalHold).\n');
 
 export type LegalHoldCreate = zod.input<typeof LegalHoldCreate>;
 export type LegalHoldCreateOutput = zod.output<typeof LegalHoldCreate>;

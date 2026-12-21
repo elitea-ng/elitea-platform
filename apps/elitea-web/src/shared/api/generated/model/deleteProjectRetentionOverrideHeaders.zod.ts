@@ -40,27 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DeleteProjectRetentionOverrideHeaders = zod.object({
-  "Elitea-Reason-Code": zod
-    .enum([
-      "incident",
-      "request",
-      "maintenance",
-      "correction",
-      "offboarding",
-      "other",
-    ])
-    .describe(
-      "Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.",
-    ),
-  "Elitea-Reason": zod.string().optional(),
-});
+  "Elitea-Reason-Code": zod.enum(['incident', 'request', 'maintenance', 'correction', 'offboarding', 'other']).describe('Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.'),
+  "Elitea-Reason": zod.string().optional()
+})
 
-export type DeleteProjectRetentionOverrideHeaders = zod.input<
-  typeof DeleteProjectRetentionOverrideHeaders
->;
-export type DeleteProjectRetentionOverrideHeadersOutput = zod.output<
-  typeof DeleteProjectRetentionOverrideHeaders
->;
+export type DeleteProjectRetentionOverrideHeaders = zod.input<typeof DeleteProjectRetentionOverrideHeaders>;
+export type DeleteProjectRetentionOverrideHeadersOutput = zod.output<typeof DeleteProjectRetentionOverrideHeaders>;

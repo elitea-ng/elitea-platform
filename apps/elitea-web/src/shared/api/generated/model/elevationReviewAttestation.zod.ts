@@ -40,27 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ElevationPerson } from "./elevationPerson.zod";
+import * as zod from 'zod';
+import { ElevationPerson } from './elevationPerson.zod';
 
-export const ElevationReviewAttestation = zod
-  .object({
-    outcome: zod.string().describe("`justified` or `unauthorized`."),
-    note: zod.string().nullable(),
-    replacement_issued: zod
-      .boolean()
-      .nullable()
-      .describe("Set on the review of a sealed elevation only."),
-    reviewer: ElevationPerson,
-    reviewed_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/reviews.go:175-181 (attestationView).\n",
-  );
+export const ElevationReviewAttestation = zod.object({
+  "outcome": zod.string().describe('`justified` or `unauthorized`.'),
+  "note": zod.string().nullable(),
+  "replacement_issued": zod.boolean().nullable().describe('Set on the review of a sealed elevation only.'),
+  "reviewer": ElevationPerson,
+  "reviewed_at": zod.iso.datetime({"offset":true})
+}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go:175-181 (attestationView).\n');
 
-export type ElevationReviewAttestation = zod.input<
-  typeof ElevationReviewAttestation
->;
-export type ElevationReviewAttestationOutput = zod.output<
-  typeof ElevationReviewAttestation
->;
+export type ElevationReviewAttestation = zod.input<typeof ElevationReviewAttestation>;
+export type ElevationReviewAttestationOutput = zod.output<typeof ElevationReviewAttestation>;

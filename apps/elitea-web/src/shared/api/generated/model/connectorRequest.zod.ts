@@ -40,62 +40,36 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConnectorDeclaredTool } from "./connectorDeclaredTool.zod";
-import { ConnectorRequestState } from "./connectorRequestState.zod";
-import { ConnectorTargetKind } from "./connectorTargetKind.zod";
+import * as zod from 'zod';
+import { ConnectorDeclaredTool } from './connectorDeclaredTool.zod';
+import { ConnectorRequestState } from './connectorRequestState.zod';
+import { ConnectorTargetKind } from './connectorTargetKind.zod';
 
 export const ConnectorRequest = zod.object({
-  id: zod.int(),
-  project_id: zod.int().describe("The project the request was made in."),
-  target_kind: ConnectorTargetKind,
-  target: zod.string(),
-  toolkit_type: zod
-    .string()
-    .describe(
-      "The toolkit type the approval grants (mcp_<key> for a pre-built server, mcp for a custom one).",
-    ),
-  platform_wide: zod.boolean(),
-  project_ids: zod.array(zod.int()),
-  tools: zod.array(ConnectorDeclaredTool),
-  egress_hosts: zod.array(zod.string()),
-  data_classes: zod.array(zod.string()),
-  justification: zod.string(),
-  state: ConnectorRequestState,
-  origin: zod
-    .enum(["user", "inventory"])
-    .describe(
-      "user is a project member's request. inventory was created by an administrator from the connectors in use before switching the catalogue mode to approved_only.",
-    ),
-  requested_by: zod
-    .int()
-    .nullable()
-    .describe("The requesting member; null for an inventory request."),
-  created_by: zod
-    .int()
-    .nullable()
-    .describe(
-      "The administrator who created an inventory request; null for a member's request.",
-    ),
-  requester_name: zod
-    .string()
-    .nullable()
-    .describe(
-      "The name of the requester (of the creator for an inventory request).",
-    ),
-  requester_email: zod.string().nullable(),
-  decided_by: zod.int().nullable(),
-  decision_reason: zod.string(),
-  attestation_id: zod
-    .int()
-    .nullable()
-    .describe(
-      "The architecture attestation an approval checked, when the setting required one.",
-    ),
-  created_at: zod.iso.datetime({ offset: true }),
-  updated_at: zod.iso.datetime({ offset: true }),
-  submitted_at: zod.iso.datetime({ offset: true }).nullable(),
-  decided_at: zod.iso.datetime({ offset: true }).nullable(),
+  "id": zod.int(),
+  "project_id": zod.int().describe('The project the request was made in.'),
+  "target_kind": ConnectorTargetKind,
+  "target": zod.string(),
+  "toolkit_type": zod.string().describe('The toolkit type the approval grants (mcp_<key> for a pre-built server, mcp for a custom one).'),
+  "platform_wide": zod.boolean(),
+  "project_ids": zod.array(zod.int()),
+  "tools": zod.array(ConnectorDeclaredTool),
+  "egress_hosts": zod.array(zod.string()),
+  "data_classes": zod.array(zod.string()),
+  "justification": zod.string(),
+  "state": ConnectorRequestState,
+  "origin": zod.enum(['user', 'inventory']).describe('user is a project member\'s request. inventory was created by an administrator from the connectors in use before switching the catalogue mode to approved_only.'),
+  "requested_by": zod.int().nullable().describe('The requesting member; null for an inventory request.'),
+  "created_by": zod.int().nullable().describe('The administrator who created an inventory request; null for a member\'s request.'),
+  "requester_name": zod.string().nullable().describe('The name of the requester (of the creator for an inventory request).'),
+  "requester_email": zod.string().nullable(),
+  "decided_by": zod.int().nullable(),
+  "decision_reason": zod.string(),
+  "attestation_id": zod.int().nullable().describe('The architecture attestation an approval checked, when the setting required one.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "submitted_at": zod.iso.datetime({"offset":true}).nullable(),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable()
 });
 
 export type ConnectorRequest = zod.input<typeof ConnectorRequest>;

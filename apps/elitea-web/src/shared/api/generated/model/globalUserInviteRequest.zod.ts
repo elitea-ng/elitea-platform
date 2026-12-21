@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const GlobalUserInviteRequest = zod
-  .object({
-    user_name: zod.string(),
-    user_email: zod.string(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/admin/user_invite.go:62-65. Distinct from UserInviteRequest, which is the PROJECT invite (emails + roles).\n",
-  );
+export const GlobalUserInviteRequest = zod.object({
+  "user_name": zod.string(),
+  "user_email": zod.string()
+}).describe('NOTE(W2): internal/api/v2/admin/user_invite.go:62-65. Distinct from UserInviteRequest, which is the PROJECT invite (emails + roles).\n');
 
 export type GlobalUserInviteRequest = zod.input<typeof GlobalUserInviteRequest>;
-export type GlobalUserInviteRequestOutput = zod.output<
-  typeof GlobalUserInviteRequest
->;
+export type GlobalUserInviteRequestOutput = zod.output<typeof GlobalUserInviteRequest>;

@@ -40,23 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceRefMap } from "./workspaceRefMap.zod";
+import * as zod from 'zod';
+import { WorkspaceRefMap } from './workspaceRefMap.zod';
 
-export const WorkspaceFetchSegment = zod
-  .object({
-    seq: zod.int(),
-    kind: zod.string(),
-    sha256: zod.string(),
-    bytes: zod.int(),
-    prerequisites: zod.array(zod.string()),
-    refs: WorkspaceRefMap,
-    url: zod.string(),
-    expires_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe("One segment of a fetch plan.");
+export const WorkspaceFetchSegment = zod.object({
+  "seq": zod.int(),
+  "kind": zod.string(),
+  "sha256": zod.string(),
+  "bytes": zod.int(),
+  "prerequisites": zod.array(zod.string()),
+  "refs": WorkspaceRefMap,
+  "url": zod.string(),
+  "expires_at": zod.iso.datetime({"offset":true})
+}).describe('One segment of a fetch plan.');
 
 export type WorkspaceFetchSegment = zod.input<typeof WorkspaceFetchSegment>;
-export type WorkspaceFetchSegmentOutput = zod.output<
-  typeof WorkspaceFetchSegment
->;
+export type WorkspaceFetchSegmentOutput = zod.output<typeof WorkspaceFetchSegment>;

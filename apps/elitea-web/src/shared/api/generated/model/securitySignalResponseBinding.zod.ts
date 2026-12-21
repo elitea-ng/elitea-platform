@@ -40,34 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const securitySignalResponseBindingDurationSecondsMin = 60;
 export const securitySignalResponseBindingDurationSecondsMax = 86400;
 
 export const securitySignalResponseBindingRequestsPerMinMax = 60;
 
-export const SecuritySignalResponseBinding = zod
-  .object({
-    duration_seconds: zod
-      .int()
-      .min(securitySignalResponseBindingDurationSecondsMin)
-      .max(securitySignalResponseBindingDurationSecondsMax)
-      .optional(),
-    requests_per_min: zod
-      .int()
-      .min(1)
-      .max(securitySignalResponseBindingRequestsPerMinMax)
-      .optional()
-      .describe("throttle_user only."),
-  })
-  .describe(
-    "One response a rule's firing starts, with its optional bounds. An absent bound takes the default: one hour, and 5 requests a minute for a throttle.\n",
-  );
 
-export type SecuritySignalResponseBinding = zod.input<
-  typeof SecuritySignalResponseBinding
->;
-export type SecuritySignalResponseBindingOutput = zod.output<
-  typeof SecuritySignalResponseBinding
->;
+
+export const SecuritySignalResponseBinding = zod.object({
+  "duration_seconds": zod.int().min(securitySignalResponseBindingDurationSecondsMin).max(securitySignalResponseBindingDurationSecondsMax).optional(),
+  "requests_per_min": zod.int().min(1).max(securitySignalResponseBindingRequestsPerMinMax).optional().describe('throttle_user only.')
+}).describe('One response a rule\'s firing starts, with its optional bounds. An absent bound takes the default: one hour, and 5 requests a minute for a throttle.\n');
+
+export type SecuritySignalResponseBinding = zod.input<typeof SecuritySignalResponseBinding>;
+export type SecuritySignalResponseBindingOutput = zod.output<typeof SecuritySignalResponseBinding>;

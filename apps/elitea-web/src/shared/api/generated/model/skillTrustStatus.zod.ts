@@ -40,38 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SkillTrustRecord } from "./skillTrustRecord.zod";
+import * as zod from 'zod';
+import { SkillTrustRecord } from './skillTrustRecord.zod';
 
-export const SkillTrustStatus = zod
-  .object({
-    skill_id: zod.int(),
-    name: zod.string(),
-    foreign: zod
-      .boolean()
-      .describe(
-        "True when the skill was written in another project. A skill that is not foreign needs no trust.",
-      ),
-    publisher_project_id: zod.int().optional(),
-    revision: zod
-      .string()
-      .describe(
-        "The digest of the skill's current base text; what a trust request must name.",
-      ),
-    state: zod
-      .string()
-      .describe("`not_required` (not foreign), `trusted` or `untrusted`."),
-    publisher_trusted: zod
-      .boolean()
-      .optional()
-      .describe(
-        "True when `state` is `trusted` because an administrator trusts the publisher project (client contract 1.64), not because this project reviewed the text. Absent otherwise; revoking changes nothing then.",
-      ),
-    history: zod.array(SkillTrustRecord),
-  })
-  .describe(
-    "What a project trusts of one skill's current text (ADR-0051 amendment 1, A1.6).",
-  );
+export const SkillTrustStatus = zod.object({
+  "skill_id": zod.int(),
+  "name": zod.string(),
+  "foreign": zod.boolean().describe('True when the skill was written in another project. A skill that is not foreign needs no trust.'),
+  "publisher_project_id": zod.int().optional(),
+  "revision": zod.string().describe('The digest of the skill\'s current base text; what a trust request must name.'),
+  "state": zod.string().describe('`not_required` (not foreign), `trusted` or `untrusted`.'),
+  "publisher_trusted": zod.boolean().optional().describe('True when `state` is `trusted` because an administrator trusts the publisher project (client contract 1.64), not because this project reviewed the text. Absent otherwise; revoking changes nothing then.'),
+  "history": zod.array(SkillTrustRecord)
+}).describe('What a project trusts of one skill\'s current text (ADR-0051 amendment 1, A1.6).');
 
 export type SkillTrustStatus = zod.input<typeof SkillTrustStatus>;
 export type SkillTrustStatusOutput = zod.output<typeof SkillTrustStatus>;

@@ -40,21 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listRunStepsParamsAfterSeqMin = 0;
 
 export const listRunStepsParamsLimitDefault = 200;
 export const listRunStepsParamsLimitMax = 1000;
 
+
 export const ListRunStepsParams = zod.object({
-  after_seq: zod.int().min(listRunStepsParamsAfterSeqMin).optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listRunStepsParamsLimitMax)
-    .default(listRunStepsParamsLimitDefault),
-});
+  "after_seq": zod.int().min(listRunStepsParamsAfterSeqMin).optional(),
+  "limit": zod.int().min(1).max(listRunStepsParamsLimitMax).default(listRunStepsParamsLimitDefault)
+})
 
 export type ListRunStepsParams = zod.input<typeof ListRunStepsParams>;
 export type ListRunStepsParamsOutput = zod.output<typeof ListRunStepsParams>;

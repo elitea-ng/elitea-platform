@@ -40,27 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalDetail } from "./securitySignalDetail.zod";
-import { SecuritySignalWindowSummary } from "./securitySignalWindowSummary.zod";
+import * as zod from 'zod';
+import { SecuritySignalDetail } from './securitySignalDetail.zod';
+import { SecuritySignalWindowSummary } from './securitySignalWindowSummary.zod';
 
-export const SecuritySignalReferenceResolution = zod
-  .object({
-    resolved_to: zod
-      .string()
-      .describe(
-        "signal (the signal the reference was written for), window_summary (the summary signal of the window that folded the refusal) or open_window (that window, before its summary is written).\n",
-      ),
-    signal: zod.union([SecuritySignalDetail, zod.null()]),
-    window: zod.union([SecuritySignalWindowSummary, zod.null()]),
-  })
-  .describe(
-    "What a blocked notice reference resolves to (ADR-0058 decision 10, story E5.2b): the signal it was written for, or, for a refusal folded into a coalescing window, that window's summary signal, or the open window while it has no summary yet.\n",
-  );
+export const SecuritySignalReferenceResolution = zod.object({
+  "resolved_to": zod.string().describe('signal (the signal the reference was written for), window_summary (the summary signal of the window that folded the refusal) or open_window (that window, before its summary is written).\n'),
+  "signal": zod.union([SecuritySignalDetail,zod.null()]),
+  "window": zod.union([SecuritySignalWindowSummary,zod.null()])
+}).describe('What a blocked notice reference resolves to (ADR-0058 decision 10, story E5.2b): the signal it was written for, or, for a refusal folded into a coalescing window, that window\'s summary signal, or the open window while it has no summary yet.\n');
 
-export type SecuritySignalReferenceResolution = zod.input<
-  typeof SecuritySignalReferenceResolution
->;
-export type SecuritySignalReferenceResolutionOutput = zod.output<
-  typeof SecuritySignalReferenceResolution
->;
+export type SecuritySignalReferenceResolution = zod.input<typeof SecuritySignalReferenceResolution>;
+export type SecuritySignalReferenceResolutionOutput = zod.output<typeof SecuritySignalReferenceResolution>;

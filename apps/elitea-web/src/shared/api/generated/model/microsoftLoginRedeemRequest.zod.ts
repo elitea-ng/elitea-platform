@@ -40,29 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MicrosoftLoginRedeemRequest = zod.object({
-  project_id: zod.int(),
-  handoff: zod
-    .string()
-    .describe(
-      "The one-time code the callback page gave the client (postMessage, loopback query or custom-scheme URL).",
-    ),
-  state: zod
-    .string()
-    .describe("The state of the sign-in the handoff belongs to."),
-  client_verifier: zod
-    .string()
-    .optional()
-    .describe(
-      "Desktop and mobile only; the verifier whose challenge the start sent. A web redemption sends none.",
-    ),
+  "project_id": zod.int(),
+  "handoff": zod.string().describe('The one-time code the callback page gave the client (postMessage, loopback query or custom-scheme URL).'),
+  "state": zod.string().describe('The state of the sign-in the handoff belongs to.'),
+  "client_verifier": zod.string().optional().describe('Desktop and mobile only; the verifier whose challenge the start sent. A web redemption sends none.')
 });
 
-export type MicrosoftLoginRedeemRequest = zod.input<
-  typeof MicrosoftLoginRedeemRequest
->;
-export type MicrosoftLoginRedeemRequestOutput = zod.output<
-  typeof MicrosoftLoginRedeemRequest
->;
+export type MicrosoftLoginRedeemRequest = zod.input<typeof MicrosoftLoginRedeemRequest>;
+export type MicrosoftLoginRedeemRequestOutput = zod.output<typeof MicrosoftLoginRedeemRequest>;

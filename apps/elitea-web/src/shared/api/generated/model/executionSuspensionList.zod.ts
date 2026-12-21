@@ -40,14 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ExecutionSuspension } from "./executionSuspension.zod";
+import * as zod from 'zod';
+import { ExecutionSuspension } from './executionSuspension.zod';
 
 export const ExecutionSuspensionList = zod.object({
-  suspensions: zod.array(ExecutionSuspension),
+  "suspensions": zod.array(ExecutionSuspension)
 });
 
 export type ExecutionSuspensionList = zod.input<typeof ExecutionSuspensionList>;
-export type ExecutionSuspensionListOutput = zod.output<
-  typeof ExecutionSuspensionList
->;
+export type ExecutionSuspensionListOutput = zod.output<typeof ExecutionSuspensionList>;

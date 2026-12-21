@@ -40,19 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const exportAccessReviewParamsFormatDefault = `json`;
 export const ExportAccessReviewParams = zod.object({
-  format: zod.string().default(exportAccessReviewParamsFormatDefault),
-  sets: zod.string().optional(),
-  from: zod.string().optional(),
-  to: zod.string().optional(),
-});
+  "format": zod.string().default(exportAccessReviewParamsFormatDefault),
+  "sets": zod.string().optional(),
+  "from": zod.string().optional(),
+  "to": zod.string().optional()
+})
 
-export type ExportAccessReviewParams = zod.input<
-  typeof ExportAccessReviewParams
->;
-export type ExportAccessReviewParamsOutput = zod.output<
-  typeof ExportAccessReviewParams
->;
+export type ExportAccessReviewParams = zod.input<typeof ExportAccessReviewParams>;
+export type ExportAccessReviewParamsOutput = zod.output<typeof ExportAccessReviewParams>;

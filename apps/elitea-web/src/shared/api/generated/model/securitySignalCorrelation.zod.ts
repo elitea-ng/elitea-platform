@@ -40,24 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalCorrelation = zod
-  .object({
-    execution_id: zod.string().nullable().describe("The run (execution) id."),
-    conversation_id: zod.uuid().nullable(),
-    trace_id: zod
-      .string()
-      .nullable()
-      .describe("The W3C trace id of the request that raised the signal."),
-  })
-  .describe(
-    "The run, the conversation and the trace of the signal, for the evidence link.",
-  );
+export const SecuritySignalCorrelation = zod.object({
+  "execution_id": zod.string().nullable().describe('The run (execution) id.'),
+  "conversation_id": zod.uuid().nullable(),
+  "trace_id": zod.string().nullable().describe('The W3C trace id of the request that raised the signal.')
+}).describe('The run, the conversation and the trace of the signal, for the evidence link.');
 
-export type SecuritySignalCorrelation = zod.input<
-  typeof SecuritySignalCorrelation
->;
-export type SecuritySignalCorrelationOutput = zod.output<
-  typeof SecuritySignalCorrelation
->;
+export type SecuritySignalCorrelation = zod.input<typeof SecuritySignalCorrelation>;
+export type SecuritySignalCorrelationOutput = zod.output<typeof SecuritySignalCorrelation>;

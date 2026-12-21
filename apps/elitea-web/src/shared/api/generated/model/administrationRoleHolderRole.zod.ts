@@ -40,39 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ManagedRoleBinding } from "./managedRoleBinding.zod";
+import * as zod from 'zod';
+import { ManagedRoleBinding } from './managedRoleBinding.zod';
 
-export const AdministrationRoleHolderRole = zod
-  .object({
-    name: zod.string(),
-    built_in: zod
-      .boolean()
-      .describe(
-        "The deployment records the role as built-in (elitea_auth.admin_role_seeds).",
-      ),
-    marker: zod
-      .string()
-      .nullable()
-      .describe(
-        "The built-in record's marker, `declared`, `as_found` or `unassignable`; null for a custom role.\n",
-      ),
-    managed_by: zod
-      .array(ManagedRoleBinding)
-      .describe(
-        "ADR-0059 R4.4b: the SCIM group bindings that give the role, `[]` for a role no group gives. The assignment routes refuse to remove a role a group gives (409 `role_managed_by_group`): the person leaves the group at the identity provider, or a global administrator deletes the binding.\n",
-      ),
-    also_direct: zod
-      .boolean()
-      .describe(
-        "True for a role a group gives that also has a direct grant (its latest grant is not from SCIM): the role stays when the person leaves the group. Always false for a role no group gives.\n",
-      ),
-  })
-  .describe("NOTE(W2): internal/api/v2/admin/access_read.go:33-41.\n");
+export const AdministrationRoleHolderRole = zod.object({
+  "name": zod.string(),
+  "built_in": zod.boolean().describe('The deployment records the role as built-in (elitea_auth.admin_role_seeds).'),
+  "marker": zod.string().nullable().describe('The built-in record\'s marker, `declared`, `as_found` or `unassignable`; null for a custom role.\n'),
+  "managed_by": zod.array(ManagedRoleBinding).describe('ADR-0059 R4.4b: the SCIM group bindings that give the role, `[]` for a role no group gives. The assignment routes refuse to remove a role a group gives (409 `role_managed_by_group`): the person leaves the group at the identity provider, or a global administrator deletes the binding.\n'),
+  "also_direct": zod.boolean().describe('True for a role a group gives that also has a direct grant (its latest grant is not from SCIM): the role stays when the person leaves the group. Always false for a role no group gives.\n')
+}).describe('NOTE(W2): internal/api/v2/admin/access_read.go:33-41.\n');
 
-export type AdministrationRoleHolderRole = zod.input<
-  typeof AdministrationRoleHolderRole
->;
-export type AdministrationRoleHolderRoleOutput = zod.output<
-  typeof AdministrationRoleHolderRole
->;
+export type AdministrationRoleHolderRole = zod.input<typeof AdministrationRoleHolderRole>;
+export type AdministrationRoleHolderRoleOutput = zod.output<typeof AdministrationRoleHolderRole>;

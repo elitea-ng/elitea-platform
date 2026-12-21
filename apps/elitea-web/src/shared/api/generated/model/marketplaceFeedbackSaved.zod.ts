@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceFeedbackSaved = zod
-  .object({
-    id: zod.string(),
-    created: zod.boolean().optional(),
-  })
-  .describe(
-    "The saved item (internal/api/v2/eliteacore/marketplace_feedback.go).\n",
-  );
+export const MarketplaceFeedbackSaved = zod.object({
+  "id": zod.string(),
+  "created": zod.boolean().optional()
+}).describe('The saved item (internal/api/v2/eliteacore/marketplace_feedback.go).\n');
 
-export type MarketplaceFeedbackSaved = zod.input<
-  typeof MarketplaceFeedbackSaved
->;
-export type MarketplaceFeedbackSavedOutput = zod.output<
-  typeof MarketplaceFeedbackSaved
->;
+export type MarketplaceFeedbackSaved = zod.input<typeof MarketplaceFeedbackSaved>;
+export type MarketplaceFeedbackSavedOutput = zod.output<typeof MarketplaceFeedbackSaved>;

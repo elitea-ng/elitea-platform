@@ -40,14 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AuditEventTypeEntry } from "./auditEventTypeEntry.zod";
+import * as zod from 'zod';
+import { AuditEventTypeEntry } from './auditEventTypeEntry.zod';
 
-export const AuditEventTypeList = zod
-  .object({
-    event_types: zod.array(AuditEventTypeEntry),
-  })
-  .describe("The Audit Trail event-type vocabulary (`listAuditEventTypes`).");
+export const AuditEventTypeList = zod.object({
+  "event_types": zod.array(AuditEventTypeEntry)
+}).describe('The Audit Trail event-type vocabulary (`listAuditEventTypes`).');
 
 export type AuditEventTypeList = zod.input<typeof AuditEventTypeList>;
 export type AuditEventTypeListOutput = zod.output<typeof AuditEventTypeList>;

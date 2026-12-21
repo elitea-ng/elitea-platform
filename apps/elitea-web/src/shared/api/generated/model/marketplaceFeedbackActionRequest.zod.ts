@@ -40,36 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const marketplaceFeedbackActionRequestTextMax = 2000;
 
 export const marketplaceFeedbackActionRequestReasonMax = 500;
 
-export const MarketplaceFeedbackActionRequest = zod
-  .object({
-    action: zod
-      .string()
-      .describe(
-        "`reply` (publisher), `flag` or `unflag` (publisher or administrator), `hide` or `unhide` (administrator).",
-      ),
-    text: zod
-      .string()
-      .max(marketplaceFeedbackActionRequestTextMax)
-      .optional()
-      .describe("The reply."),
-    reason: zod
-      .string()
-      .max(marketplaceFeedbackActionRequestReasonMax)
-      .optional(),
-  })
-  .describe(
-    "A reply, a flag or a moderation step on one item (internal/api/v2/eliteacore/marketplace_feedback.go).\n",
-  );
 
-export type MarketplaceFeedbackActionRequest = zod.input<
-  typeof MarketplaceFeedbackActionRequest
->;
-export type MarketplaceFeedbackActionRequestOutput = zod.output<
-  typeof MarketplaceFeedbackActionRequest
->;
+
+export const MarketplaceFeedbackActionRequest = zod.object({
+  "action": zod.string().describe('`reply` (publisher), `flag` or `unflag` (publisher or administrator), `hide` or `unhide` (administrator).'),
+  "text": zod.string().max(marketplaceFeedbackActionRequestTextMax).optional().describe('The reply.'),
+  "reason": zod.string().max(marketplaceFeedbackActionRequestReasonMax).optional()
+}).describe('A reply, a flag or a moderation step on one item (internal/api/v2/eliteacore/marketplace_feedback.go).\n');
+
+export type MarketplaceFeedbackActionRequest = zod.input<typeof MarketplaceFeedbackActionRequest>;
+export type MarketplaceFeedbackActionRequestOutput = zod.output<typeof MarketplaceFeedbackActionRequest>;

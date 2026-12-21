@@ -40,21 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentRunCaps = zod
-  .object({
-    tier: zod.enum(["low", "medium", "high", "critical"]),
-    caps: zod.object({
-      max_tool_calls: zod.int(),
-      max_model_turns: zod.int(),
-      max_records_read: zod.int(),
-      max_spend: zod.number(),
-    }),
-  })
-  .describe(
-    "An agent's risk tier and the platform's run caps at it (ADR-0041 decision 3). A cap of 0 is no cap. NOTE(W2): internal/api/v2/runcaps/tier.go (`TierCapsResponse`).\n",
-  );
+export const AgentRunCaps = zod.object({
+  "tier": zod.enum(['low', 'medium', 'high', 'critical']),
+  "caps": zod.object({
+  "max_tool_calls": zod.int(),
+  "max_model_turns": zod.int(),
+  "max_records_read": zod.int(),
+  "max_spend": zod.number()
+})
+}).describe('An agent\'s risk tier and the platform\'s run caps at it (ADR-0041 decision 3). A cap of 0 is no cap. NOTE(W2): internal/api/v2/runcaps/tier.go (`TierCapsResponse`).\n');
 
 export type AgentRunCaps = zod.input<typeof AgentRunCaps>;
 export type AgentRunCapsOutput = zod.output<typeof AgentRunCaps>;

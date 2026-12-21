@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CredentialReference } from "./credentialReference.zod";
+import * as zod from 'zod';
+import { CredentialReference } from './credentialReference.zod';
 
 export const CredentialReferenceListResponse = zod.object({
-  rows: zod.array(CredentialReference),
+  "rows": zod.array(CredentialReference)
 });
 
-export type CredentialReferenceListResponse = zod.input<
-  typeof CredentialReferenceListResponse
->;
-export type CredentialReferenceListResponseOutput = zod.output<
-  typeof CredentialReferenceListResponse
->;
+export type CredentialReferenceListResponse = zod.input<typeof CredentialReferenceListResponse>;
+export type CredentialReferenceListResponseOutput = zod.output<typeof CredentialReferenceListResponse>;

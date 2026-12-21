@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentCategoriesResponse = zod
-  .object({
-    categories: zod.array(
-      zod.object({
-        name: zod.string(),
-        is_default: zod.boolean(),
-      }),
-    ),
-    total: zod.int(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/eliteacore/handler.go:5415-5446 — nine static defaults merged with the extras the admin Features page authors globally (agent_publishing.agent_categories).\n",
-  );
+export const AgentCategoriesResponse = zod.object({
+  "categories": zod.array(zod.object({
+  "name": zod.string(),
+  "is_default": zod.boolean()
+})),
+  "total": zod.int()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:5415-5446 — nine static defaults merged with the extras the admin Features page authors globally (agent_publishing.agent_categories).\n');
 
 export type AgentCategoriesResponse = zod.input<typeof AgentCategoriesResponse>;
-export type AgentCategoriesResponseOutput = zod.output<
-  typeof AgentCategoriesResponse
->;
+export type AgentCategoriesResponseOutput = zod.output<typeof AgentCategoriesResponse>;

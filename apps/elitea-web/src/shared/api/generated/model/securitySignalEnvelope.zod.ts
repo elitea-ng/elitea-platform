@@ -40,58 +40,36 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalDetector } from "./securitySignalDetector.zod";
-import { SecuritySignalEndpoint } from "./securitySignalEndpoint.zod";
-import { SecuritySignalEvidence } from "./securitySignalEvidence.zod";
-import { SecuritySignalLocator } from "./securitySignalLocator.zod";
-import { SecuritySignalProvenance } from "./securitySignalProvenance.zod";
+import * as zod from 'zod';
+import { SecuritySignalDetector } from './securitySignalDetector.zod';
+import { SecuritySignalEndpoint } from './securitySignalEndpoint.zod';
+import { SecuritySignalEvidence } from './securitySignalEvidence.zod';
+import { SecuritySignalLocator } from './securitySignalLocator.zod';
+import { SecuritySignalProvenance } from './securitySignalProvenance.zod';
 
-export const SecuritySignalEnvelope = zod
-  .object({
-    type: zod.string(),
-    taxonomy_version: zod.string(),
-    category: zod.string(),
-    severity: zod
-      .string()
-      .describe("One of info, low, medium, high, critical."),
-    default_severity: zod.string().optional(),
-    confidence: zod
-      .string()
-      .optional()
-      .describe("low, medium or high; absent for a signal with no detector."),
-    disposition: zod.string().optional(),
-    detector: SecuritySignalDetector.optional(),
-    provenance: SecuritySignalProvenance.optional(),
-    locator: SecuritySignalLocator.optional(),
-    attribution: zod.string().optional(),
-    labels: zod.array(zod.string()).optional(),
-    count: zod.int().optional(),
-    first_seen: zod.string().optional(),
-    last_seen: zod.string().optional(),
-    folded: zod
-      .array(zod.string())
-      .optional()
-      .describe(
-        "The folded event, run and conversation ids; for a derived signal, its contributing event ids.",
-      ),
-    dedup_key: zod.string().optional(),
-    origin: zod
-      .string()
-      .optional()
-      .describe("server, client or client_attested."),
-    evidence: SecuritySignalEvidence.optional(),
-    api: zod
-      .string()
-      .optional()
-      .describe("The route template or operation a refused call named."),
-    src_endpoint: SecuritySignalEndpoint.optional(),
-  })
-  .describe(
-    "The signal object of the elitea.audit.v1 envelope as the ledger chained it (ADR-0058 decision 1). It holds no content and no user id.\n",
-  );
+export const SecuritySignalEnvelope = zod.object({
+  "type": zod.string(),
+  "taxonomy_version": zod.string(),
+  "category": zod.string(),
+  "severity": zod.string().describe('One of info, low, medium, high, critical.'),
+  "default_severity": zod.string().optional(),
+  "confidence": zod.string().optional().describe('low, medium or high; absent for a signal with no detector.'),
+  "disposition": zod.string().optional(),
+  "detector": SecuritySignalDetector.optional(),
+  "provenance": SecuritySignalProvenance.optional(),
+  "locator": SecuritySignalLocator.optional(),
+  "attribution": zod.string().optional(),
+  "labels": zod.array(zod.string()).optional(),
+  "count": zod.int().optional(),
+  "first_seen": zod.string().optional(),
+  "last_seen": zod.string().optional(),
+  "folded": zod.array(zod.string()).optional().describe('The folded event, run and conversation ids; for a derived signal, its contributing event ids.'),
+  "dedup_key": zod.string().optional(),
+  "origin": zod.string().optional().describe('server, client or client_attested.'),
+  "evidence": SecuritySignalEvidence.optional(),
+  "api": zod.string().optional().describe('The route template or operation a refused call named.'),
+  "src_endpoint": SecuritySignalEndpoint.optional()
+}).describe('The signal object of the elitea.audit.v1 envelope as the ledger chained it (ADR-0058 decision 1). It holds no content and no user id.\n');
 
 export type SecuritySignalEnvelope = zod.input<typeof SecuritySignalEnvelope>;
-export type SecuritySignalEnvelopeOutput = zod.output<
-  typeof SecuritySignalEnvelope
->;
+export type SecuritySignalEnvelopeOutput = zod.output<typeof SecuritySignalEnvelope>;

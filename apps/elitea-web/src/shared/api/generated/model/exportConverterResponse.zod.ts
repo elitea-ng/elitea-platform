@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ExportConverterResponse = zod
-  .object({
-    ok: zod.boolean(),
-    converted: zod.unknown().nullable(),
-  })
-  .describe(
-    'NOTE(W2): internal/api/v2/eliteacore/handler.go:3575-3579 — the "converter" is currently an echo stub.\n',
-  );
+export const ExportConverterResponse = zod.object({
+  "ok": zod.boolean(),
+  "converted": zod.unknown().nullable()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:3575-3579 — the "converter" is currently an echo stub.\n');
 
 export type ExportConverterResponse = zod.input<typeof ExportConverterResponse>;
-export type ExportConverterResponseOutput = zod.output<
-  typeof ExportConverterResponse
->;
+export type ExportConverterResponseOutput = zod.output<typeof ExportConverterResponse>;

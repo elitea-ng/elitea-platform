@@ -40,20 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ThemePreference = zod
-  .object({
-    theme_mode: zod
-      .string()
-      .nullable()
-      .describe(
-        "One of `system`, `light` or `dark` (the web app's colour-scheme modes; deliberately not an `enum` here, whose `system` member would collide with BucketType's generated constant). On a read, null means the user has never chosen one, and a client keeps its own local choice. A write must send one of the three values; null or anything else is a 400.\n",
-      ),
-  })
-  .describe(
-    "The caller's colour-theme preference, shared by the web app and the desktop app, which run on different origins and so share no browser storage. Stored in centry.social_users.personalization under `theme_mode` (internal/api/v2/social/theme.go).\n",
-  );
+export const ThemePreference = zod.object({
+  "theme_mode": zod.string().nullable().describe('One of `system`, `light` or `dark` (the web app\'s colour-scheme modes; deliberately not an `enum` here, whose `system` member would collide with BucketType\'s generated constant). On a read, null means the user has never chosen one, and a client keeps its own local choice. A write must send one of the three values; null or anything else is a 400.\n')
+}).describe('The caller\'s colour-theme preference, shared by the web app and the desktop app, which run on different origins and so share no browser storage. Stored in centry.social_users.personalization under `theme_mode` (internal/api/v2/social/theme.go).\n');
 
 export type ThemePreference = zod.input<typeof ThemePreference>;
 export type ThemePreferenceOutput = zod.output<typeof ThemePreference>;

@@ -40,27 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { Elevation } from "./elevation.zod";
+import * as zod from 'zod';
+import { Elevation } from './elevation.zod';
 
-export const ElevationList = zod
-  .object({
-    total: zod
-      .int()
-      .describe(
-        "Every row of the list, not only this page: the whole history, or the whole queue of the caller (whose page holds at most 200 rows).",
-      ),
-    rows: zod.array(Elevation),
-    approval_level: zod
-      .string()
-      .optional()
-      .describe(
-        "On the approval queue only: the level an approval by the caller gives, `admin` or `super_admin`, as the `level` of an elevation. The level is the approver's own (ADR-0059 decision 5, step 3): `super_admin` when the caller holds `admin.auth.users.super_admin` through a standing role, otherwise `admin`. The console shows it before the approver confirms.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:356-363 (elevationListBody).\n",
-  );
+export const ElevationList = zod.object({
+  "total": zod.int().describe('Every row of the list, not only this page: the whole history, or the whole queue of the caller (whose page holds at most 200 rows).'),
+  "rows": zod.array(Elevation),
+  "approval_level": zod.string().optional().describe('On the approval queue only: the level an approval by the caller gives, `admin` or `super_admin`, as the `level` of an elevation. The level is the approver\'s own (ADR-0059 decision 5, step 3): `super_admin` when the caller holds `admin.auth.users.super_admin` through a standing role, otherwise `admin`. The console shows it before the approver confirms.\n')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/elevations.go:356-363 (elevationListBody).\n');
 
 export type ElevationList = zod.input<typeof ElevationList>;
 export type ElevationListOutput = zod.output<typeof ElevationList>;

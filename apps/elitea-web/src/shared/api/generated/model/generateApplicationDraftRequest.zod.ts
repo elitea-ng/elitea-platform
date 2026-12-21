@@ -40,28 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DraftLlmSettings } from "./draftLlmSettings.zod";
+import * as zod from 'zod';
+import { DraftLlmSettings } from './draftLlmSettings.zod';
 
 export const GenerateApplicationDraftRequest = zod.object({
-  user_description: zod
-    .string()
-    .describe(
-      "What the agent should do, in plain text. Required and non-blank.",
-    ),
-  llm_settings: DraftLlmSettings.optional(),
-  application_id: zod
-    .int()
-    .nullish()
-    .describe(
-      "NOT SERVED, for the same reason as skill_id on the skill draft: it selects legacy's edit mode, which rewrites a stored agent version. A request carrying it is refused with 400.\n",
-    ),
-  version_id: zod.int().nullish().describe("NOT SERVED. See application_id."),
+  "user_description": zod.string().describe('What the agent should do, in plain text. Required and non-blank.'),
+  "llm_settings": DraftLlmSettings.optional(),
+  "application_id": zod.int().nullish().describe('NOT SERVED, for the same reason as skill_id on the skill draft: it selects legacy\'s edit mode, which rewrites a stored agent version. A request carrying it is refused with 400.\n'),
+  "version_id": zod.int().nullish().describe('NOT SERVED. See application_id.')
 });
 
-export type GenerateApplicationDraftRequest = zod.input<
-  typeof GenerateApplicationDraftRequest
->;
-export type GenerateApplicationDraftRequestOutput = zod.output<
-  typeof GenerateApplicationDraftRequest
->;
+export type GenerateApplicationDraftRequest = zod.input<typeof GenerateApplicationDraftRequest>;
+export type GenerateApplicationDraftRequestOutput = zod.output<typeof GenerateApplicationDraftRequest>;

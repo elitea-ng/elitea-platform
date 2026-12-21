@@ -40,31 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ElevationReviewChange = zod
-  .object({
-    id: zod.int(),
-    at: zod.iso.datetime({ offset: true }),
-    user_id: zod.int(),
-    action: zod.string(),
-    method: zod.string(),
-    route: zod.string(),
-    status: zod.int(),
-    entity_type: zod.string().nullable(),
-    entity_id: zod.int().nullable(),
-    entity_name: zod.string().nullable(),
-    flagged: zod
-      .boolean()
-      .describe(
-        "The action is flagged for the review under an elevation (its `flag` value).",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/reviews.go:190-202 (changeView). One admin audit row made under the elevation.\n",
-  );
+export const ElevationReviewChange = zod.object({
+  "id": zod.int(),
+  "at": zod.iso.datetime({"offset":true}),
+  "user_id": zod.int(),
+  "action": zod.string(),
+  "method": zod.string(),
+  "route": zod.string(),
+  "status": zod.int(),
+  "entity_type": zod.string().nullable(),
+  "entity_id": zod.int().nullable(),
+  "entity_name": zod.string().nullable(),
+  "flagged": zod.boolean().describe('The action is flagged for the review under an elevation (its `flag` value).')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go:190-202 (changeView). One admin audit row made under the elevation.\n');
 
 export type ElevationReviewChange = zod.input<typeof ElevationReviewChange>;
-export type ElevationReviewChangeOutput = zod.output<
-  typeof ElevationReviewChange
->;
+export type ElevationReviewChangeOutput = zod.output<typeof ElevationReviewChange>;

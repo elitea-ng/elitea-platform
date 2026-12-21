@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ReleaseGateRun = zod
-  .object({
-    dataset_id: zod.int(),
-    role: zod.enum(["candidate", "baseline"]),
-    application_version_id: zod.int().nullable(),
-    eval_run_id: zod
-      .int()
-      .describe("The evaluation run; its scorecard is the eval_results route."),
-    reused: zod
-      .boolean()
-      .describe(
-        "A baseline run that an earlier gate started (the reference run of a scheduled gate).",
-      ),
-  })
-  .describe("NOTE(W2): internal/releasegate/types.go, GateRun.\n");
+export const ReleaseGateRun = zod.object({
+  "dataset_id": zod.int(),
+  "role": zod.enum(['candidate', 'baseline']),
+  "application_version_id": zod.int().nullable(),
+  "eval_run_id": zod.int().describe('The evaluation run; its scorecard is the eval_results route.'),
+  "reused": zod.boolean().describe('A baseline run that an earlier gate started (the reference run of a scheduled gate).')
+}).describe('NOTE(W2): internal/releasegate/types.go, GateRun.\n');
 
 export type ReleaseGateRun = zod.input<typeof ReleaseGateRun>;
 export type ReleaseGateRunOutput = zod.output<typeof ReleaseGateRun>;

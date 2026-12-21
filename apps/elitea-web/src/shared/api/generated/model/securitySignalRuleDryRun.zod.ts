@@ -40,32 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalRuleDryRunMatch } from "./securitySignalRuleDryRunMatch.zod";
-import { SecuritySignalRuleSettings } from "./securitySignalRuleSettings.zod";
+import * as zod from 'zod';
+import { SecuritySignalRuleDryRunMatch } from './securitySignalRuleDryRunMatch.zod';
+import { SecuritySignalRuleSettings } from './securitySignalRuleSettings.zod';
 
-export const SecuritySignalRuleDryRun = zod
-  .object({
-    rule_id: zod.string(),
-    since: zod.iso.datetime({ offset: true }),
-    until: zod.iso.datetime({ offset: true }),
-    effective: SecuritySignalRuleSettings,
-    fires: zod.int(),
-    matches: zod.array(SecuritySignalRuleDryRunMatch),
-    scanned: zod.int().describe("The stored signals read."),
-    max_rows: zod.int().describe("The row bound of the scan."),
-    truncated: zod.boolean(),
-    truncated_by: zod.enum(["rows", "time"]).nullable(),
-    coalesced: zod.int(),
-    lower_bound: zod.boolean(),
-  })
-  .describe(
-    "What a draft would have caught. fires counts every fire; matches are the first ten. truncated says the scan's bound (rows or statement time) cut the read short; coalesced is how many signals the coalescing summaries in the range stand for, which the replay cannot count one by one, and lower_bound is coalesced > 0.\n",
-  );
+export const SecuritySignalRuleDryRun = zod.object({
+  "rule_id": zod.string(),
+  "since": zod.iso.datetime({"offset":true}),
+  "until": zod.iso.datetime({"offset":true}),
+  "effective": SecuritySignalRuleSettings,
+  "fires": zod.int(),
+  "matches": zod.array(SecuritySignalRuleDryRunMatch),
+  "scanned": zod.int().describe('The stored signals read.'),
+  "max_rows": zod.int().describe('The row bound of the scan.'),
+  "truncated": zod.boolean(),
+  "truncated_by": zod.enum(['rows', 'time']).nullable(),
+  "coalesced": zod.int(),
+  "lower_bound": zod.boolean()
+}).describe('What a draft would have caught. fires counts every fire; matches are the first ten. truncated says the scan\'s bound (rows or statement time) cut the read short; coalesced is how many signals the coalescing summaries in the range stand for, which the replay cannot count one by one, and lower_bound is coalesced > 0.\n');
 
-export type SecuritySignalRuleDryRun = zod.input<
-  typeof SecuritySignalRuleDryRun
->;
-export type SecuritySignalRuleDryRunOutput = zod.output<
-  typeof SecuritySignalRuleDryRun
->;
+export type SecuritySignalRuleDryRun = zod.input<typeof SecuritySignalRuleDryRun>;
+export type SecuritySignalRuleDryRunOutput = zod.output<typeof SecuritySignalRuleDryRun>;

@@ -40,19 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ChatProjectSkillPick = zod
-  .object({
-    source: zod.enum(["project"]),
-    id: zod
-      .int()
-      .min(1)
-      .describe("The skill's id (`listSkills`), at most 2147483647."),
-  })
-  .describe("A project skill picked for one turn, by id.");
+
+
+
+export const ChatProjectSkillPick = zod.object({
+  "source": zod.enum(['project']),
+  "id": zod.int().min(1).describe('The skill\'s id (`listSkills`), at most 2147483647.')
+}).describe('A project skill picked for one turn, by id.');
 
 export type ChatProjectSkillPick = zod.input<typeof ChatProjectSkillPick>;
-export type ChatProjectSkillPickOutput = zod.output<
-  typeof ChatProjectSkillPick
->;
+export type ChatProjectSkillPickOutput = zod.output<typeof ChatProjectSkillPick>;

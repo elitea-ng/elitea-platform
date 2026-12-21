@@ -40,49 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CredentialReferencePendingRotation } from "./credentialReferencePendingRotation.zod";
+import * as zod from 'zod';
+import { CredentialReferencePendingRotation } from './credentialReferencePendingRotation.zod';
 
-export const CredentialReference = zod
-  .object({
-    id: zod.uuid(),
-    tenant_project_id: zod.int(),
-    class: zod
-      .string()
-      .describe(
-        "One of static_secret, oauth_delegated, oauth_service, dynamic_lease.",
-      ),
-    backend: zod
-      .string()
-      .describe(
-        "pgvault (the built-in encrypted vault) or vault (Vault/OpenBao KV v2).",
-      ),
-    locator: zod.string(),
-    provider_type: zod.string(),
-    target_binding_id: zod.uuid(),
-    target_identity: zod
-      .string()
-      .describe("The canonical target the credential is bound to."),
-    generation: zod
-      .int()
-      .describe("The secret version the credential broker reads."),
-    state: zod.string().describe("One of staged, active, retiring, retired."),
-    staged_by: zod.string().nullable(),
-    activated_by: zod.string().nullable(),
-    last_transition_by: zod.string().nullable(),
-    migrated_from: zod
-      .string()
-      .nullable()
-      .describe(
-        "The migrate-references source key, when the migration helper staged it.",
-      ),
-    pending_rotation: CredentialReferencePendingRotation.optional(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "ADR-0039 credential reference: where a governed credential lives. Backend and a backend-relative locator only; no field holds a value.\n",
-  );
+export const CredentialReference = zod.object({
+  "id": zod.uuid(),
+  "tenant_project_id": zod.int(),
+  "class": zod.string().describe('One of static_secret, oauth_delegated, oauth_service, dynamic_lease.'),
+  "backend": zod.string().describe('pgvault (the built-in encrypted vault) or vault (Vault/OpenBao KV v2).'),
+  "locator": zod.string(),
+  "provider_type": zod.string(),
+  "target_binding_id": zod.uuid(),
+  "target_identity": zod.string().describe('The canonical target the credential is bound to.'),
+  "generation": zod.int().describe('The secret version the credential broker reads.'),
+  "state": zod.string().describe('One of staged, active, retiring, retired.'),
+  "staged_by": zod.string().nullable(),
+  "activated_by": zod.string().nullable(),
+  "last_transition_by": zod.string().nullable(),
+  "migrated_from": zod.string().nullable().describe('The migrate-references source key, when the migration helper staged it.'),
+  "pending_rotation": CredentialReferencePendingRotation.optional(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('ADR-0039 credential reference: where a governed credential lives. Backend and a backend-relative locator only; no field holds a value.\n');
 
 export type CredentialReference = zod.input<typeof CredentialReference>;
 export type CredentialReferenceOutput = zod.output<typeof CredentialReference>;

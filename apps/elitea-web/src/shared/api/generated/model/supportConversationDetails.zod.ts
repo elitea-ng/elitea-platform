@@ -40,24 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SupportConversation } from "./supportConversation.zod";
+import * as zod from 'zod';
+import { SupportConversation } from './supportConversation.zod';
 
-export const SupportConversationDetails = SupportConversation.and(
-  zod.object({
-    message_groups: zod
-      .array(zod.record(zod.string(), zod.unknown()))
-      .optional()
-      .describe(
-        "The transcript, in the same message-group shape the chat surface renders.\n",
-      ),
-    participants: zod.array(zod.record(zod.string(), zod.unknown())).optional(),
-  }),
-);
+export const SupportConversationDetails = SupportConversation.and(zod.object({
+  "message_groups": zod.array(zod.record(zod.string(), zod.unknown())).optional().describe('The transcript, in the same message-group shape the chat surface renders.\n'),
+  "participants": zod.array(zod.record(zod.string(), zod.unknown())).optional()
+}));
 
-export type SupportConversationDetails = zod.input<
-  typeof SupportConversationDetails
->;
-export type SupportConversationDetailsOutput = zod.output<
-  typeof SupportConversationDetails
->;
+export type SupportConversationDetails = zod.input<typeof SupportConversationDetails>;
+export type SupportConversationDetailsOutput = zod.output<typeof SupportConversationDetails>;

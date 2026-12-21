@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SkillIconDeleteRefusal = zod
-  .object({
-    ok: zod.boolean().describe("Always false on this body."),
-    error: zod.string(),
-  })
-  .describe(
-    'NOTE(W2): internal/api/v2/eliteacore/skill_icon.go:405-450 (DeleteSkillIcon). The refusals on this route carry `ok` beside `error`, because the success body is `{"ok": true}` and a client branches on one key.\n',
-  );
+export const SkillIconDeleteRefusal = zod.object({
+  "ok": zod.boolean().describe('Always false on this body.'),
+  "error": zod.string()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/skill_icon.go:405-450 (DeleteSkillIcon). The refusals on this route carry `ok` beside `error`, because the success body is `{"ok": true}` and a client branches on one key.\n');
 
 export type SkillIconDeleteRefusal = zod.input<typeof SkillIconDeleteRefusal>;
-export type SkillIconDeleteRefusalOutput = zod.output<
-  typeof SkillIconDeleteRefusal
->;
+export type SkillIconDeleteRefusalOutput = zod.output<typeof SkillIconDeleteRefusal>;

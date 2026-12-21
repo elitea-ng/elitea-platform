@@ -40,30 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PipelineInboundTriggerRunRequest = zod
-  .object({
-    input: zod
-      .string()
-      .optional()
-      .describe(
-        "The text placed in front of the pipeline or the agent. At most 16 KiB; a longer `input` is refused with 400, never cut.\n",
-      ),
-    variables: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "AGENT versions only, and only when the trigger sets `allow_variable_overrides`; otherwise this field is ignored. New values for the variables the agent version declares, by name. A name the version does not declare is ignored. A string is used as it is, and a number or a boolean as its JSON text. Other values are ignored. A pipeline ignores this field.\n",
-      ),
-  })
-  .describe(
-    "The inbound call's body (inbound.go inboundBody). It may be empty, and an unparseable body is accepted as an empty input: a webhook sender's payload format is not this service's contract. For an AGENT version (legacy issue 6656) a body with no `input` is itself the input: a provider payload is given to the agent as its message.\n",
-  );
+export const PipelineInboundTriggerRunRequest = zod.object({
+  "input": zod.string().optional().describe('The text placed in front of the pipeline or the agent. At most 16 KiB; a longer `input` is refused with 400, never cut.\n'),
+  "variables": zod.record(zod.string(), zod.unknown()).optional().describe('AGENT versions only, and only when the trigger sets `allow_variable_overrides`; otherwise this field is ignored. New values for the variables the agent version declares, by name. A name the version does not declare is ignored. A string is used as it is, and a number or a boolean as its JSON text. Other values are ignored. A pipeline ignores this field.\n')
+}).describe('The inbound call\'s body (inbound.go inboundBody). It may be empty, and an unparseable body is accepted as an empty input: a webhook sender\'s payload format is not this service\'s contract. For an AGENT version (legacy issue 6656) a body with no `input` is itself the input: a provider payload is given to the agent as its message.\n');
 
-export type PipelineInboundTriggerRunRequest = zod.input<
-  typeof PipelineInboundTriggerRunRequest
->;
-export type PipelineInboundTriggerRunRequestOutput = zod.output<
-  typeof PipelineInboundTriggerRunRequest
->;
+export type PipelineInboundTriggerRunRequest = zod.input<typeof PipelineInboundTriggerRunRequest>;
+export type PipelineInboundTriggerRunRequestOutput = zod.output<typeof PipelineInboundTriggerRunRequest>;

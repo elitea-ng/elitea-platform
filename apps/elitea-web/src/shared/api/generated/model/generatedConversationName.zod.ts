@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const GeneratedConversationName = zod.object({
-  name: zod
-    .string()
-    .describe(
-      "The conversation's name after the call (the generated title, or the name it kept).",
-    ),
-  renamed: zod.boolean().describe("This call set the name."),
+  "name": zod.string().describe('The conversation\'s name after the call (the generated title, or the name it kept).'),
+  "renamed": zod.boolean().describe('This call set the name.')
 });
 
-export type GeneratedConversationName = zod.input<
-  typeof GeneratedConversationName
->;
-export type GeneratedConversationNameOutput = zod.output<
-  typeof GeneratedConversationName
->;
+export type GeneratedConversationName = zod.input<typeof GeneratedConversationName>;
+export type GeneratedConversationNameOutput = zod.output<typeof GeneratedConversationName>;

@@ -40,16 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MicrosoftApp } from "./microsoftApp.zod";
-import { MicrosoftAppDeploymentChecklist } from "./microsoftAppDeploymentChecklist.zod";
-import { MicrosoftAppSettings } from "./microsoftAppSettings.zod";
+import * as zod from 'zod';
+import { MicrosoftApp } from './microsoftApp.zod';
+import { MicrosoftAppDeploymentChecklist } from './microsoftAppDeploymentChecklist.zod';
+import { MicrosoftAppSettings } from './microsoftAppSettings.zod';
 
 export const MicrosoftAppList = zod.object({
-  apps: zod.array(MicrosoftApp),
-  total: zod.int(),
-  settings: MicrosoftAppSettings,
-  checklist: MicrosoftAppDeploymentChecklist,
+  "apps": zod.array(MicrosoftApp),
+  "total": zod.int(),
+  "settings": MicrosoftAppSettings,
+  "checklist": MicrosoftAppDeploymentChecklist
 });
 
 export type MicrosoftAppList = zod.input<typeof MicrosoftAppList>;

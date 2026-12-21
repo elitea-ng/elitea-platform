@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BucketPermissionMap } from "./bucketPermissionMap.zod";
+import * as zod from 'zod';
+import { BucketPermissionMap } from './bucketPermissionMap.zod';
 
 export const SetBucketPermissionsRequest = zod.object({
-  user_id: zod.int(),
-  bucket_permissions: BucketPermissionMap,
+  "user_id": zod.int(),
+  "bucket_permissions": BucketPermissionMap
 });
 
-export type SetBucketPermissionsRequest = zod.input<
-  typeof SetBucketPermissionsRequest
->;
-export type SetBucketPermissionsRequestOutput = zod.output<
-  typeof SetBucketPermissionsRequest
->;
+export type SetBucketPermissionsRequest = zod.input<typeof SetBucketPermissionsRequest>;
+export type SetBucketPermissionsRequestOutput = zod.output<typeof SetBucketPermissionsRequest>;

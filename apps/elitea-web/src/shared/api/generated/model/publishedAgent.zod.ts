@@ -40,29 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PublishedAgentAdoption } from "./publishedAgentAdoption.zod";
-import { PublishedAgentVersion } from "./publishedAgentVersion.zod";
+import * as zod from 'zod';
+import { PublishedAgentAdoption } from './publishedAgentAdoption.zod';
+import { PublishedAgentVersion } from './publishedAgentVersion.zod';
 
-export const PublishedAgent = zod
-  .object({
-    public_agent_id: zod.int(),
-    name: zod.string(),
-    description: zod.string(),
-    author_project_id: zod
-      .int()
-      .nullable()
-      .describe(
-        "`applications.shared_owner_id` — the project the agent was published FROM. Null for a row published without one.\n",
-      ),
-    published_versions: zod.array(PublishedAgentVersion),
-    total_published_versions: zod.int(),
-    adoption: PublishedAgentAdoption,
-    created_at: zod.string().nullable(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/eliteacore/admin_published_agents.go:56-65.\n",
-  );
+export const PublishedAgent = zod.object({
+  "public_agent_id": zod.int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "author_project_id": zod.int().nullable().describe('`applications.shared_owner_id` — the project the agent was published FROM. Null for a row published without one.\n'),
+  "published_versions": zod.array(PublishedAgentVersion),
+  "total_published_versions": zod.int(),
+  "adoption": PublishedAgentAdoption,
+  "created_at": zod.string().nullable()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/admin_published_agents.go:56-65.\n');
 
 export type PublishedAgent = zod.input<typeof PublishedAgent>;
 export type PublishedAgentOutput = zod.output<typeof PublishedAgent>;

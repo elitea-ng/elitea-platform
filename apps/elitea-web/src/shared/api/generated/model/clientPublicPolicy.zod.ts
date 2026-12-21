@@ -40,71 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientPublicTelemetry } from "./clientPublicTelemetry.zod";
+import * as zod from 'zod';
+import { ClientPublicTelemetry } from './clientPublicTelemetry.zod';
 
 export const clientPublicPolicySupportContactMax = 200;
 
-export const ClientPublicPolicy = zod
-  .object({
-    require_device_lock: zod
-      .boolean()
-      .describe(
-        "The client must refuse to run without a device passcode or biometric lock.",
-      ),
-    offline_enabled: zod.boolean().describe("Offline storage is allowed."),
-    min_client_version: zod
-      .string()
-      .describe(
-        "Deployment-wide minimum client version; empty means none. The document's per-client `min_client_version` entry, when present, is never lower than this.",
-      ),
-    allow_share_out: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. Copy, share and export of messages and transcripts out of the app are allowed. Default true.",
-      ),
-    allow_share_in: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. The system share sheet may send text, links, files and photos into the app. Default true.",
-      ),
-    allow_cloud_stt: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. Dictation may use a recogniser that sends audio off the device (the platform's server recogniser or the workspace's transcription model). False means on-device recognition only. Default false.",
-      ),
-    notification_preview: zod
-      .string()
-      .describe(
-        "Client contract 1.3. What a notification shows on the lock screen: `none` (a generic text only, the default) or `title` (the conversation or item title). Message content is never shown. Treat an unknown value as `none`.",
-      ),
-    allow_notification_actions: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. A notification may offer actions (mark read, open an approval). A decision always needs the app unlocked. Default true.",
-      ),
-    allow_system_surfaces: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. Widgets, home-screen quick actions and other surfaces outside the app may show conversation and agent titles. False means counts only. Default false.",
-      ),
-    local_work_allowed: zod
-      .boolean()
-      .describe(
-        "Client contract 1.5 (ADR-0029 decision 6). The token policy's `local_work.allowed`: a desktop app may offer local work. The rest of the `local_work` group travels only with a token. Default false.",
-      ),
-    support_contact: zod
-      .string()
-      .max(clientPublicPolicySupportContactMax)
-      .optional()
-      .describe(
-        "Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings, one line of text (an email address, a phone number or an https address among it is a link); empty means none. A device's managed `support_contact` wins over it. A server before 1.45 sends none.",
-      ),
-    client_telemetry: ClientPublicTelemetry.optional(),
-  })
-  .describe(
-    "The public subset of the native client policy (ADR-0025 decision 5); the full policy travels with every token response. NOTE(W2): internal/api/v2/discovery/document.go:100 (`PublicPolicy`).",
-  );
+
+
+export const ClientPublicPolicy = zod.object({
+  "require_device_lock": zod.boolean().describe('The client must refuse to run without a device passcode or biometric lock.'),
+  "offline_enabled": zod.boolean().describe('Offline storage is allowed.'),
+  "min_client_version": zod.string().describe('Deployment-wide minimum client version; empty means none. The document\'s per-client `min_client_version` entry, when present, is never lower than this.'),
+  "allow_share_out": zod.boolean().describe('Client contract 1.3. Copy, share and export of messages and transcripts out of the app are allowed. Default true.'),
+  "allow_share_in": zod.boolean().describe('Client contract 1.3. The system share sheet may send text, links, files and photos into the app. Default true.'),
+  "allow_cloud_stt": zod.boolean().describe('Client contract 1.3. Dictation may use a recogniser that sends audio off the device (the platform\'s server recogniser or the workspace\'s transcription model). False means on-device recognition only. Default false.'),
+  "notification_preview": zod.string().describe('Client contract 1.3. What a notification shows on the lock screen: `none` (a generic text only, the default) or `title` (the conversation or item title). Message content is never shown. Treat an unknown value as `none`.'),
+  "allow_notification_actions": zod.boolean().describe('Client contract 1.3. A notification may offer actions (mark read, open an approval). A decision always needs the app unlocked. Default true.'),
+  "allow_system_surfaces": zod.boolean().describe('Client contract 1.3. Widgets, home-screen quick actions and other surfaces outside the app may show conversation and agent titles. False means counts only. Default false.'),
+  "local_work_allowed": zod.boolean().describe('Client contract 1.5 (ADR-0029 decision 6). The token policy\'s `local_work.allowed`: a desktop app may offer local work. The rest of the `local_work` group travels only with a token. Default false.'),
+  "support_contact": zod.string().max(clientPublicPolicySupportContactMax).optional().describe('Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings, one line of text (an email address, a phone number or an https address among it is a link); empty means none. A device\'s managed `support_contact` wins over it. A server before 1.45 sends none.'),
+  "client_telemetry": ClientPublicTelemetry.optional()
+}).describe('The public subset of the native client policy (ADR-0025 decision 5); the full policy travels with every token response. NOTE(W2): internal/api/v2/discovery/document.go:100 (`PublicPolicy`).');
 
 export type ClientPublicPolicy = zod.input<typeof ClientPublicPolicy>;
 export type ClientPublicPolicyOutput = zod.output<typeof ClientPublicPolicy>;

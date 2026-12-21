@@ -40,20 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listAgentHeartbeatsParamsLimitMax = 200;
 
 export const listAgentHeartbeatsParamsOffsetMin = 0;
 
-export const ListAgentHeartbeatsParams = zod.object({
-  limit: zod.int().min(1).max(listAgentHeartbeatsParamsLimitMax).optional(),
-  offset: zod.int().min(listAgentHeartbeatsParamsOffsetMin).optional(),
-});
 
-export type ListAgentHeartbeatsParams = zod.input<
-  typeof ListAgentHeartbeatsParams
->;
-export type ListAgentHeartbeatsParamsOutput = zod.output<
-  typeof ListAgentHeartbeatsParams
->;
+export const ListAgentHeartbeatsParams = zod.object({
+  "limit": zod.int().min(1).max(listAgentHeartbeatsParamsLimitMax).optional(),
+  "offset": zod.int().min(listAgentHeartbeatsParamsOffsetMin).optional()
+})
+
+export type ListAgentHeartbeatsParams = zod.input<typeof ListAgentHeartbeatsParams>;
+export type ListAgentHeartbeatsParamsOutput = zod.output<typeof ListAgentHeartbeatsParams>;

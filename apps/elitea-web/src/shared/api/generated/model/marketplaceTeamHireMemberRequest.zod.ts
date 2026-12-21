@@ -40,23 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceBinding } from "./marketplaceBinding.zod";
+import * as zod from 'zod';
+import { MarketplaceBinding } from './marketplaceBinding.zod';
 
 export const marketplaceTeamHireMemberRequestPositionMax = 16;
 
-export const MarketplaceTeamHireMemberRequest = zod
-  .object({
-    position: zod.int().min(1).max(marketplaceTeamHireMemberRequestPositionMax),
-    bindings: zod.array(MarketplaceBinding).optional(),
-  })
-  .describe(
-    "The connections of one member, keyed by the member version's requirement keys (internal/api/v2/eliteacore/marketplace_team.go).\n",
-  );
 
-export type MarketplaceTeamHireMemberRequest = zod.input<
-  typeof MarketplaceTeamHireMemberRequest
->;
-export type MarketplaceTeamHireMemberRequestOutput = zod.output<
-  typeof MarketplaceTeamHireMemberRequest
->;
+
+export const MarketplaceTeamHireMemberRequest = zod.object({
+  "position": zod.int().min(1).max(marketplaceTeamHireMemberRequestPositionMax),
+  "bindings": zod.array(MarketplaceBinding).optional()
+}).describe('The connections of one member, keyed by the member version\'s requirement keys (internal/api/v2/eliteacore/marketplace_team.go).\n');
+
+export type MarketplaceTeamHireMemberRequest = zod.input<typeof MarketplaceTeamHireMemberRequest>;
+export type MarketplaceTeamHireMemberRequestOutput = zod.output<typeof MarketplaceTeamHireMemberRequest>;

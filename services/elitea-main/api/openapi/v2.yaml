@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.138"
+  x-elitea-client-contract: "1.141"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -29867,6 +29867,108 @@ components:
       required: [input]
       additionalProperties: false
 
+    EvalDatasetImportResult:
+      type: object
+      description: The cases one import stored. All rows of the file, or the import was refused.
+      properties:
+        imported: { type: integer }
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/EvalDatasetCase' }
+      required: [imported, cases]
+
+    EvalCaseSource:
+      type: object
+      description: One finished answer of the agent and the question it answers.
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          description: The id of the answer. addEvalDatasetCaseFromTurn takes it.
+        conversation_id: { type: string }
+        conversation_name: { type: string }
+        is_private:
+          type: boolean
+          description: Not every project member can open this chat.
+        input:
+          type: string
+          description: The question, cut to 600 characters.
+        expected_output:
+          type: string
+          description: The answer, cut to 600 characters.
+        truncated:
+          type: boolean
+          description: At least one text is longer than its preview. The case gets the whole text.
+        created_at: { type: string, format: date-time }
+      required: [message_id, conversation_id, conversation_name, is_private, input, expected_output, truncated, created_at]
+
+    EvalCaseSourceList:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/EvalCaseSource' }
+        has_more: { type: boolean }
+      required: [rows, has_more]
+
+    EvalDatasetCaseFromTurnRequest:
+      type: object
+      properties:
+        message_id: { type: string, format: uuid }
+      required: [message_id]
+      additionalProperties: false
+
+    GenerateEvalDimensionsRequest:
+      type: object
+      properties:
+        application_version_id:
+          type: integer
+          description: The saved agent version whose instructions are read.
+        user_description:
+          type: string
+          maxLength: 4000
+          description: What the person wants to measure. Optional.
+        llm_settings:
+          $ref: '#/components/schemas/DraftLlmSettings'
+      required: [application_version_id]
+
+    EvalDimensionDraft:
+      type: object
+      description: A proposed dimension. It has no scope and no code; the person who saves it sets the scope.
+      properties:
+        name: { type: string, maxLength: 128 }
+        description:
+          type: string
+          description: The rubric, which is also the AI judge's prompt.
+        allowed_engines:
+          type: array
+          items: { type: string, enum: [ai, human] }
+        scale_type: { type: string, enum: [binary, ordinal, continuous] }
+        scale_min: { type: number }
+        scale_max: { type: number }
+        polarity: { type: string, enum: [higher_better, lower_better] }
+        default_weight: { type: number }
+        default_target: { type: number, nullable: true }
+        default_target_operator:
+          type: string
+          description: One of `>=`, `>`, `<=`, `<` and `==`, or empty when there is no target.
+      required: [name, description, allowed_engines, scale_type, scale_min, scale_max, polarity, default_weight, default_target, default_target_operator]
+
+    EvalDimensionDrafts:
+      type: object
+      properties:
+        dimensions:
+          type: array
+          maxItems: 8
+          items: { $ref: '#/components/schemas/EvalDimensionDraft' }
+        dropped:
+          type: integer
+          description: Proposals that did not pass the dimension rules.
+        instructions_truncated:
+          type: boolean
+          description: The instructions were longer than the model was sent.
+      required: [dimensions, dropped, instructions_truncated]
+
     EvalDatasetCaseUpdateRequest:
       type: object
       description: >
@@ -41518,8 +41620,8 @@ paths:
 
 
   # -------------------------------------------------------------------------
-  # Agent Evaluation slice 2 (#617): the dataset, the run and the read-only
-  # scorecard. Thirteen operations.
+  # Agent Evaluation (#617 and later): the datasets and their cases, the runs
+  # and the scorecard.
   #
   # The DIMENSION LIBRARY (slice 1) is deliberately NOT described here. Its four
   # routes are served (internal/api/v2/evaluation/dimension.go) and its client
@@ -41527,11 +41629,8 @@ paths:
   # belongs with whoever moves that client onto the generated one.
   #
   # STILL UNBUILT AND THEREFORE ABSENT — not stubbed, not 200-with-nothing: the
-  # suite and binding families, the dataset import, the conversation promote,
-  # the human-score writes, the platform dimension catalogue and
-  # `generate_eval_dimensions`. Twelve of the reference's thirty-eight
-  # operations are here plus the run cancel; the rest answer 404, which is what
-  # an unbuilt route should answer.
+  # binding family and the platform dimension catalogue. They answer 404, which
+  # is what an unbuilt route should answer.
   # -------------------------------------------------------------------------
   /elitea_core/eval_datasets/prompt_lib/{project_id}:
     parameters:
@@ -41739,6 +41838,183 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: The dataset is at its case cap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/eval_dataset_import/prompt_lib/{project_id}/{dataset_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: dataset_id
+        in: path
+        required: true
+        schema: { type: string }
+
+    post:
+      operationId: importEvalDatasetCases
+      summary: Import cases from a CSV or JSON file
+      description: |
+        Client contract 1.141 (issue 4138). The file name must end in `.csv` or
+        `.json`, the text must be UTF-8 (a byte-order mark is accepted) and the
+        file at most 1 MiB. A CSV file has a header row with the column `input`
+        and, optionally, `expected_output`. A JSON file is an array of objects
+        with the fields of a typed case. An empty expected answer is stored as
+        none.
+
+        ALL OR NOTHING. Every row passes the rules of a typed case, and one
+        refused row, or one row more than the dataset has room for, stores no
+        case. The message names the row. Each stored case has the source
+        `import`. Requires `models.applications.evaluation.dataset.update`.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Every stored case, in file order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalDatasetImportResult'
+        '400':
+          description: >
+            The file is not a CSV or JSON file of cases, or a row is refused. The body names the row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '409':
+          description: >
+            The file has more cases than the dataset has room for. No case was stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: >
+            The file is above the 1 MiB bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/eval_case_sources/prompt_lib/{project_id}/{application_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer }
+        description: The agent whose answers are listed.
+
+    get:
+      operationId: listEvalCaseSources
+      summary: List the chat turns or runs that can become a dataset case
+      description: |
+        Client contract 1.141 (issue 4139). One row for each finished answer of
+        the agent, newest first, with the question it answers. ONLY turns the
+        CALLER may read are listed, by the rule of the chat transcript itself: a
+        private chat is listed for its participants alone. Streaming, failed,
+        paused and cut-off answers are left out, and so are hidden chats.
+
+        `runs` are the agent's editor Tests, MCP calls, triggers, schedules and
+        heartbeats; `chats` are the rest. The texts are previews.
+
+        Requires `models.applications.evaluation.dataset.update`,
+        `models.chat.conversations.list` and `models.chat.messages.list`.
+      tags: [applications]
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, enum: [chats, runs], default: chats }
+        - name: query
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200 }
+          description: Matches the chat name, the question or the answer.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+      responses:
+        '200':
+          description: One page of turns
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalCaseSourceList'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/eval_dataset_promote/prompt_lib/{project_id}/{dataset_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: dataset_id
+        in: path
+        required: true
+        schema: { type: string }
+
+    post:
+      operationId: addEvalDatasetCaseFromTurn
+      summary: Add a case from a chat turn or a run
+      description: |
+        Client contract 1.141 (issue 4139). The body names ONE answer. The
+        server checks again that the caller may read it, and copies the question
+        as `input` and the answer as `expected_output`, with the source
+        `conversation`. A body that carries text is refused.
+
+        The case is a COPY that everyone who may read the project's datasets can
+        read, also when the chat is private. A client must say so before it
+        sends this request.
+
+        Requires `models.applications.evaluation.dataset.update` and
+        `models.chat.messages.list`.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvalDatasetCaseFromTurnRequest'
+      responses:
+        '201':
+          description: The stored case
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalDatasetCase'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: >
+            No such dataset, or no finished answer with this id that the caller may read and that belongs to the dataset's agent. The cases are not told apart.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >
+            The dataset is at its case cap.
           content:
             application/json:
               schema:
@@ -53780,6 +54056,73 @@ paths:
             No completion backend is composed because LLM_GATEWAY_URL is empty.
             The route is still registered on purpose, so an unconfigured
             deployment is distinguishable from a missing route.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictLLMUnavailableResponse'
+
+  /elitea_core/generate_eval_dimensions/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: generateEvalDimensions
+      summary: Draft evaluation dimensions from an agent's instructions (Build with AI)
+      description: |
+        Client contract 1.141 (issue 4137). One model call, through the gateway
+        hop of the other draft routes and metered as they are, reads the
+        instructions of a SAVED agent version and proposes dimensions.
+
+        NOTHING IS STORED. A client saves the drafts a person selects with the
+        dimension create route. Each draft has passed the rules of a dimension
+        typed by hand; a proposal that fails, or that asks for the Code engine
+        (which is not scored), is dropped and counted in `dropped`.
+
+        Requires `models.applications.evaluation.dimension.create` and
+        `models.applications.versions.get` (the drafts restate the instructions).
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateEvalDimensionsRequest'
+      responses:
+        '200':
+          description: At least one draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalDimensionDrafts'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '413':
+          description: >
+            The request body is above the 1 MiB bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            The saved agent has no instructions, or the model did not answer with a usable draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500': { $ref: '#/components/responses/500' }
+        '502':
+          description: >
+            The LLM gateway is configured and did not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >
+            No completion backend is composed because LLM_GATEWAY_URL is empty.
           content:
             application/json:
               schema:

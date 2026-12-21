@@ -40,25 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const handOffChatExecutionSteeringHeadersIdempotencyKeyMax = 128;
 
-export const handOffChatExecutionSteeringHeadersIdempotencyKeyRegExp =
-  new RegExp("^[A-Za-z0-9_-]+$");
+
+export const handOffChatExecutionSteeringHeadersIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const HandOffChatExecutionSteeringHeaders = zod.object({
   "X-Client-Version": zod.string().optional(),
-  "Idempotency-Key": zod
-    .string()
-    .min(1)
-    .max(handOffChatExecutionSteeringHeadersIdempotencyKeyMax)
-    .regex(handOffChatExecutionSteeringHeadersIdempotencyKeyRegExp),
-});
+  "Idempotency-Key": zod.string().min(1).max(handOffChatExecutionSteeringHeadersIdempotencyKeyMax).regex(handOffChatExecutionSteeringHeadersIdempotencyKeyRegExp)
+})
 
-export type HandOffChatExecutionSteeringHeaders = zod.input<
-  typeof HandOffChatExecutionSteeringHeaders
->;
-export type HandOffChatExecutionSteeringHeadersOutput = zod.output<
-  typeof HandOffChatExecutionSteeringHeaders
->;
+export type HandOffChatExecutionSteeringHeaders = zod.input<typeof HandOffChatExecutionSteeringHeaders>;
+export type HandOffChatExecutionSteeringHeadersOutput = zod.output<typeof HandOffChatExecutionSteeringHeaders>;

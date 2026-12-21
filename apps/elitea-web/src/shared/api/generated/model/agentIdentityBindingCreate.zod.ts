@@ -40,41 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
+
 
 export const agentIdentityBindingCreateDefinitionDigestMin = 64;
 export const agentIdentityBindingCreateDefinitionDigestMax = 64;
 
 export const agentIdentityBindingCreateWorkloadIdentityMax = 512;
 
+
+
 export const AgentIdentityBindingCreate = zod.object({
-  tenant_project_id: zod.int().min(1),
-  application_id: zod.int().min(1),
-  application_version_id: zod.int().min(1),
-  definition_digest: zod
-    .string()
-    .min(agentIdentityBindingCreateDefinitionDigestMin)
-    .max(agentIdentityBindingCreateDefinitionDigestMax)
-    .describe("sha256 of the frozen definition, as hex."),
-  mode: zod
-    .string()
-    .describe("One of dedicated_agent, runtime_domain_binding, elitea_native."),
-  external_agent_identity_id: zod
-    .string()
-    .optional()
-    .describe("Optional at proposal; required for approval."),
-  workload_identity: zod
-    .string()
-    .max(agentIdentityBindingCreateWorkloadIdentityMax)
-    .optional()
-    .describe(
-      "Required (spiffe://...) for runtime_domain_binding, empty otherwise.",
-    ),
+  "tenant_project_id": zod.int().min(1),
+  "application_id": zod.int().min(1),
+  "application_version_id": zod.int().min(1),
+  "definition_digest": zod.string().min(agentIdentityBindingCreateDefinitionDigestMin).max(agentIdentityBindingCreateDefinitionDigestMax).describe('sha256 of the frozen definition, as hex.'),
+  "mode": zod.string().describe('One of dedicated_agent, runtime_domain_binding, elitea_native.'),
+  "external_agent_identity_id": zod.string().optional().describe('Optional at proposal; required for approval.'),
+  "workload_identity": zod.string().max(agentIdentityBindingCreateWorkloadIdentityMax).optional().describe('Required (spiffe://...) for runtime_domain_binding, empty otherwise.')
 });
 
-export type AgentIdentityBindingCreate = zod.input<
-  typeof AgentIdentityBindingCreate
->;
-export type AgentIdentityBindingCreateOutput = zod.output<
-  typeof AgentIdentityBindingCreate
->;
+export type AgentIdentityBindingCreate = zod.input<typeof AgentIdentityBindingCreate>;
+export type AgentIdentityBindingCreateOutput = zod.output<typeof AgentIdentityBindingCreate>;

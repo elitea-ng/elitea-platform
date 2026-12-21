@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ProjectAuditExportSink } from "./projectAuditExportSink.zod";
+import * as zod from 'zod';
+import { ProjectAuditExportSink } from './projectAuditExportSink.zod';
 
 export const ProjectAuditExportSinkList = zod.object({
-  sinks: zod.array(ProjectAuditExportSink),
-  total: zod.int(),
+  "sinks": zod.array(ProjectAuditExportSink),
+  "total": zod.int()
 });
 
-export type ProjectAuditExportSinkList = zod.input<
-  typeof ProjectAuditExportSinkList
->;
-export type ProjectAuditExportSinkListOutput = zod.output<
-  typeof ProjectAuditExportSinkList
->;
+export type ProjectAuditExportSinkList = zod.input<typeof ProjectAuditExportSinkList>;
+export type ProjectAuditExportSinkListOutput = zod.output<typeof ProjectAuditExportSinkList>;

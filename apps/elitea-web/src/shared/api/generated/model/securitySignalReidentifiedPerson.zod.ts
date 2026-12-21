@@ -40,27 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const SecuritySignalReidentifiedPerson = zod.object({
-  user_id: zod.int(),
-  display_name: zod
-    .string()
-    .nullable()
-    .describe(
-      "Null when the account no longer exists (a person kept for a legal hold).",
-    ),
-  email: zod
-    .string()
-    .nullable()
-    .describe(
-      "Null when the account no longer exists (a person kept for a legal hold).",
-    ),
+  "user_id": zod.int(),
+  "display_name": zod.string().nullable().describe('Null when the account no longer exists (a person kept for a legal hold).'),
+  "email": zod.string().nullable().describe('Null when the account no longer exists (a person kept for a legal hold).')
 });
 
-export type SecuritySignalReidentifiedPerson = zod.input<
-  typeof SecuritySignalReidentifiedPerson
->;
-export type SecuritySignalReidentifiedPersonOutput = zod.output<
-  typeof SecuritySignalReidentifiedPerson
->;
+export type SecuritySignalReidentifiedPerson = zod.input<typeof SecuritySignalReidentifiedPerson>;
+export type SecuritySignalReidentifiedPersonOutput = zod.output<typeof SecuritySignalReidentifiedPerson>;

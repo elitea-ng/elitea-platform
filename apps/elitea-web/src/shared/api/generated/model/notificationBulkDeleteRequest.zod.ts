@@ -40,19 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const NotificationBulkDeleteRequest = zod
-  .object({
-    ids: zod.array(zod.int()),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/notifications/api.go:405 (`decodeCurrentNotificationBulkDelete`).",
-  );
+export const NotificationBulkDeleteRequest = zod.object({
+  "ids": zod.array(zod.int())
+}).describe('NOTE(W2): internal/api/v2/notifications/api.go:405 (`decodeCurrentNotificationBulkDelete`).');
 
-export type NotificationBulkDeleteRequest = zod.input<
-  typeof NotificationBulkDeleteRequest
->;
-export type NotificationBulkDeleteRequestOutput = zod.output<
-  typeof NotificationBulkDeleteRequest
->;
+export type NotificationBulkDeleteRequest = zod.input<typeof NotificationBulkDeleteRequest>;
+export type NotificationBulkDeleteRequestOutput = zod.output<typeof NotificationBulkDeleteRequest>;

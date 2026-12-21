@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ListDelegationGrantsParams = zod.object({
-  history: zod.boolean().optional(),
-});
+  "history": zod.boolean().optional()
+})
 
-export type ListDelegationGrantsParams = zod.input<
-  typeof ListDelegationGrantsParams
->;
-export type ListDelegationGrantsParamsOutput = zod.output<
-  typeof ListDelegationGrantsParams
->;
+export type ListDelegationGrantsParams = zod.input<typeof ListDelegationGrantsParams>;
+export type ListDelegationGrantsParamsOutput = zod.output<typeof ListDelegationGrantsParams>;

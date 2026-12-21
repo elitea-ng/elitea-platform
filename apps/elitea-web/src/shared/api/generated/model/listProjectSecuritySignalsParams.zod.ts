@@ -40,46 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listProjectSecuritySignalsParamsCategoryMax = 64;
 
 export const listProjectSecuritySignalsParamsTypeMax = 128;
+
 
 export const listProjectSecuritySignalsParamsLimitDefault = 50;
 export const listProjectSecuritySignalsParamsLimitMax = 200;
 
 export const listProjectSecuritySignalsParamsCursorMax = 64;
 
-export const ListProjectSecuritySignalsParams = zod.object({
-  since: zod.iso.datetime({ offset: true }).optional(),
-  until: zod.iso.datetime({ offset: true }).optional(),
-  category: zod
-    .string()
-    .max(listProjectSecuritySignalsParamsCategoryMax)
-    .optional(),
-  type: zod.string().max(listProjectSecuritySignalsParamsTypeMax).optional(),
-  severity: zod.array(zod.string()).optional(),
-  min_confidence: zod.string().optional(),
-  agent_id: zod.int().min(1).optional(),
-  actor_role: zod.string().optional(),
-  triage_state: zod
-    .enum(["open", "new", "acknowledged", "resolved", "false_positive"])
-    .optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listProjectSecuritySignalsParamsLimitMax)
-    .default(listProjectSecuritySignalsParamsLimitDefault),
-  cursor: zod
-    .string()
-    .max(listProjectSecuritySignalsParamsCursorMax)
-    .optional(),
-});
 
-export type ListProjectSecuritySignalsParams = zod.input<
-  typeof ListProjectSecuritySignalsParams
->;
-export type ListProjectSecuritySignalsParamsOutput = zod.output<
-  typeof ListProjectSecuritySignalsParams
->;
+export const ListProjectSecuritySignalsParams = zod.object({
+  "since": zod.iso.datetime({"offset":true}).optional(),
+  "until": zod.iso.datetime({"offset":true}).optional(),
+  "category": zod.string().max(listProjectSecuritySignalsParamsCategoryMax).optional(),
+  "type": zod.string().max(listProjectSecuritySignalsParamsTypeMax).optional(),
+  "severity": zod.array(zod.string()).optional(),
+  "min_confidence": zod.string().optional(),
+  "agent_id": zod.int().min(1).optional(),
+  "actor_role": zod.string().optional(),
+  "triage_state": zod.enum(['open', 'new', 'acknowledged', 'resolved', 'false_positive']).optional(),
+  "limit": zod.int().min(1).max(listProjectSecuritySignalsParamsLimitMax).default(listProjectSecuritySignalsParamsLimitDefault),
+  "cursor": zod.string().max(listProjectSecuritySignalsParamsCursorMax).optional()
+})
+
+export type ListProjectSecuritySignalsParams = zod.input<typeof ListProjectSecuritySignalsParams>;
+export type ListProjectSecuritySignalsParamsOutput = zod.output<typeof ListProjectSecuritySignalsParams>;

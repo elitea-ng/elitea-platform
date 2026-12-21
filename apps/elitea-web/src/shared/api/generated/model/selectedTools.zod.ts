@@ -40,11 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SelectedTools = zod
-  .unknown()
-  .describe("Opaque selected-tools blob (object or null) — see marker.");
+export const SelectedTools = zod.unknown().describe('Opaque selected-tools blob (object or null) — see marker.');
 
 export type SelectedTools = zod.input<typeof SelectedTools>;
 export type SelectedToolsOutput = zod.output<typeof SelectedTools>;

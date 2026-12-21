@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { EvalSuite } from "./evalSuite.zod";
+import * as zod from 'zod';
+import { EvalSuite } from './evalSuite.zod';
 
 export const EvalSuiteList = zod.object({
-  rows: zod.array(EvalSuite),
-  total: zod.int(),
+  "rows": zod.array(EvalSuite),
+  "total": zod.int()
 });
 
 export type EvalSuiteList = zod.input<typeof EvalSuiteList>;

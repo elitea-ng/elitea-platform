@@ -40,11 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceRefMap = zod
-  .record(zod.string(), zod.string())
-  .describe("Ref name to commit sha (40 lowercase hex characters).");
+export const WorkspaceRefMap = zod.record(zod.string(), zod.string()).describe('Ref name to commit sha (40 lowercase hex characters).');
 
 export type WorkspaceRefMap = zod.input<typeof WorkspaceRefMap>;
 export type WorkspaceRefMapOutput = zod.output<typeof WorkspaceRefMap>;

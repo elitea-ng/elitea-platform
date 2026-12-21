@@ -40,51 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const chatRegenerateRequestUpdatedItemsMax = 1;
 
-export const ChatRegenerateRequest = zod
-  .object({
-    payload: zod.object({
-      user_input: zod.string().min(1),
-      llm_settings: zod.record(zod.string(), zod.unknown()).optional(),
-      mcp_tokens: zod.record(zod.string(), zod.unknown()).optional(),
-    }),
-    project_id: zod.int(),
-    participant_id: zod.int().optional(),
-    conversation_uuid: zod.uuid(),
-    question_id: zod
-      .uuid()
-      .describe("The question being re-answered (lowercase canonical UUID)."),
-    message_id: zod
-      .uuid()
-      .describe("The answer being regenerated; equals the path's message id."),
-    stream_id: zod.uuid().describe("Equals `message_id`."),
-    regeneration_id: zod
-      .uuid()
-      .describe(
-        "Client generated, lowercase canonical UUID: the idempotency key of this regeneration. A retry with the same id replays it.\n",
-      ),
-    updated_items: zod
-      .array(
-        zod.object({
-          uuid: zod.string().optional(),
-          content: zod.string(),
-          item_type: zod.string().describe("Must be `text_message`."),
-        }),
-      )
-      .max(chatRegenerateRequestUpdatedItemsMax)
-      .optional()
-      .describe(
-        "Absent or empty for a plain retry. One `text_message` item to regenerate from an EDITED question.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). `message_id` and `stream_id` must both equal the path's message id.\n",
-  );
+
+
+export const ChatRegenerateRequest = zod.object({
+  "payload": zod.object({
+  "user_input": zod.string().min(1),
+  "llm_settings": zod.record(zod.string(), zod.unknown()).optional(),
+  "mcp_tokens": zod.record(zod.string(), zod.unknown()).optional()
+}),
+  "project_id": zod.int(),
+  "participant_id": zod.int().optional(),
+  "conversation_uuid": zod.uuid(),
+  "question_id": zod.uuid().describe('The question being re-answered (lowercase canonical UUID).'),
+  "message_id": zod.uuid().describe('The answer being regenerated; equals the path\'s message id.'),
+  "stream_id": zod.uuid().describe('Equals `message_id`.'),
+  "regeneration_id": zod.uuid().describe('Client generated, lowercase canonical UUID: the idempotency key of this regeneration. A retry with the same id replays it.\n'),
+  "updated_items": zod.array(zod.object({
+  "uuid": zod.string().optional(),
+  "content": zod.string(),
+  "item_type": zod.string().describe('Must be `text_message`.')
+})).max(chatRegenerateRequestUpdatedItemsMax).optional().describe('Absent or empty for a plain retry. One `text_message` item to regenerate from an EDITED question.\n')
+}).describe('NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). `message_id` and `stream_id` must both equal the path\'s message id.\n');
 
 export type ChatRegenerateRequest = zod.input<typeof ChatRegenerateRequest>;
-export type ChatRegenerateRequestOutput = zod.output<
-  typeof ChatRegenerateRequest
->;
+export type ChatRegenerateRequestOutput = zod.output<typeof ChatRegenerateRequest>;

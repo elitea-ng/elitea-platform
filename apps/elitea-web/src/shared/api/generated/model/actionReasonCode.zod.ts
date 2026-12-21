@@ -40,20 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ActionReasonCode = zod
-  .enum([
-    "incident",
-    "request",
-    "maintenance",
-    "correction",
-    "offboarding",
-    "other",
-  ])
-  .describe(
-    "Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.",
-  );
+export const ActionReasonCode = zod.enum(['incident', 'request', 'maintenance', 'correction', 'offboarding', 'other']).describe('Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.');
 
 export type ActionReasonCode = zod.input<typeof ActionReasonCode>;
 export type ActionReasonCodeOutput = zod.output<typeof ActionReasonCode>;

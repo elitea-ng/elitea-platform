@@ -40,55 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const localTurnHITLExchangeHostMax = 253;
 
-export const LocalTurnHITLExchange = zod
-  .object({
-    interrupt_id: zod
-      .string()
-      .describe("1 to 128 printable ASCII characters without spaces."),
-    kind: zod
-      .string()
-      .describe(
-        "For example `command_approval` or `question`; same character rule.",
-      ),
-    tool_run_id: zod
-      .string()
-      .optional()
-      .describe(
-        "The tool step (`tool_calls` key) the exchange belongs to, when any.",
-      ),
-    prompt: zod.string().describe("What the user was asked, at most 4 KiB."),
-    decision: zod
-      .string()
-      .describe(
-        "For example `approve`, `reject`, `edit` or `answer`; same character rule.",
-      ),
-    value: zod
-      .string()
-      .optional()
-      .describe("The user's answer or edit, at most 4 KiB."),
-    source: zod
-      .enum(["person", "grant", "bypass", "timeout"])
-      .optional()
-      .describe(
-        "Client contract 1.30 (ADR-0045 decision 3). Who answered. Absent means `person`. Main writes an approval ledger row (path `desktop`) for each source except `bypass`. A `grant` answer needs the turn's grant: it is recorded as the owner's approval with reason `unattended_grant`. A `timeout` answer is recorded as `timed_out`.",
-      ),
-    host: zod
-      .string()
-      .max(localTurnHITLExchangeHostMax)
-      .optional()
-      .describe(
-        "Client contract 1.39 (ADR-0048 decision 8). On a `browser_submit` exchange: the page host the answer was for, a lowercase DNS host name. A `grant` answer of that kind is recorded only when the stored grant's `browser_submits` names this host.",
-      ),
-  })
-  .describe(
-    "One approval or question the desktop resolved during the turn. NOTE(W2): internal/application/localturn/localturn.go:183 (`HITLExchange`).",
-  );
+
+
+export const LocalTurnHITLExchange = zod.object({
+  "interrupt_id": zod.string().describe('1 to 128 printable ASCII characters without spaces.'),
+  "kind": zod.string().describe('For example `command_approval` or `question`; same character rule.'),
+  "tool_run_id": zod.string().optional().describe('The tool step (`tool_calls` key) the exchange belongs to, when any.'),
+  "prompt": zod.string().describe('What the user was asked, at most 4 KiB.'),
+  "decision": zod.string().describe('For example `approve`, `reject`, `edit` or `answer`; same character rule.'),
+  "value": zod.string().optional().describe('The user\'s answer or edit, at most 4 KiB.'),
+  "source": zod.enum(['person', 'grant', 'bypass', 'timeout']).optional().describe('Client contract 1.30 (ADR-0045 decision 3). Who answered. Absent means `person`. Main writes an approval ledger row (path `desktop`) for each source except `bypass`. A `grant` answer needs the turn\'s grant: it is recorded as the owner\'s approval with reason `unattended_grant`. A `timeout` answer is recorded as `timed_out`.'),
+  "host": zod.string().max(localTurnHITLExchangeHostMax).optional().describe('Client contract 1.39 (ADR-0048 decision 8). On a `browser_submit` exchange: the page host the answer was for, a lowercase DNS host name. A `grant` answer of that kind is recorded only when the stored grant\'s `browser_submits` names this host.')
+}).describe('One approval or question the desktop resolved during the turn. NOTE(W2): internal/application/localturn/localturn.go:183 (`HITLExchange`).');
 
 export type LocalTurnHITLExchange = zod.input<typeof LocalTurnHITLExchange>;
-export type LocalTurnHITLExchangeOutput = zod.output<
-  typeof LocalTurnHITLExchange
->;
+export type LocalTurnHITLExchangeOutput = zod.output<typeof LocalTurnHITLExchange>;

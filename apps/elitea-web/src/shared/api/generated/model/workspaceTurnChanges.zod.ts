@@ -40,32 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceChangeSet } from "./workspaceChangeSet.zod";
+import * as zod from 'zod';
+import { WorkspaceChangeSet } from './workspaceChangeSet.zod';
 
-export const WorkspaceTurnChanges = zod
-  .object({
-    commit: zod.string().describe("The turn's commit (40 hex)."),
-    parent_sha: zod.string().describe("The commit it started from."),
-    seq: zod.int().describe("The store segment it was published in."),
-    number: zod
-      .int()
-      .nullish()
-      .describe(
-        "The turn's number on the live chain (1: the first cloud turn after the handoff); null when the worker could not tell.",
-      ),
-    response_message_id: zod
-      .string()
-      .nullish()
-      .describe("The chat answer the turn produced."),
-    created_at: zod.iso.datetime({ offset: true }),
-    changes: WorkspaceChangeSet,
-  })
-  .describe(
-    "Contract 1.26. One cloud turn. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).",
-  );
+export const WorkspaceTurnChanges = zod.object({
+  "commit": zod.string().describe('The turn\'s commit (40 hex).'),
+  "parent_sha": zod.string().describe('The commit it started from.'),
+  "seq": zod.int().describe('The store segment it was published in.'),
+  "number": zod.int().nullish().describe('The turn\'s number on the live chain (1: the first cloud turn after the handoff); null when the worker could not tell.'),
+  "response_message_id": zod.string().nullish().describe('The chat answer the turn produced.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "changes": WorkspaceChangeSet
+}).describe('Contract 1.26. One cloud turn. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).');
 
 export type WorkspaceTurnChanges = zod.input<typeof WorkspaceTurnChanges>;
-export type WorkspaceTurnChangesOutput = zod.output<
-  typeof WorkspaceTurnChanges
->;
+export type WorkspaceTurnChangesOutput = zod.output<typeof WorkspaceTurnChanges>;

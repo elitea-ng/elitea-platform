@@ -40,11 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ToolSettings = zod
-  .unknown()
-  .describe("Opaque tool/toolkit settings blob — see marker.");
+export const ToolSettings = zod.unknown().describe('Opaque tool/toolkit settings blob — see marker.');
 
 export type ToolSettings = zod.input<typeof ToolSettings>;
 export type ToolSettingsOutput = zod.output<typeof ToolSettings>;

@@ -40,47 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientFrameHitlInterruptDetail } from "./clientFrameHitlInterruptDetail.zod";
-import { ClientFrameMcpAuthorizationRequest } from "./clientFrameMcpAuthorizationRequest.zod";
+import * as zod from 'zod';
+import { ClientFrameHitlInterruptDetail } from './clientFrameHitlInterruptDetail.zod';
+import { ClientFrameMcpAuthorizationRequest } from './clientFrameMcpAuthorizationRequest.zod';
 
-export const RemoteToolkitCallResult = zod
-  .object({
-    ok: zod.boolean(),
-    status: zod.string().optional().describe("`ok` or `tool_error` on a 200."),
-    task_id: zod.string().optional(),
-    toolkit_id: zod.int().optional(),
-    toolkit_type: zod.string().optional(),
-    tool_name: zod.string().optional(),
-    result: zod.unknown().nullish(),
-    truncated: zod
-      .boolean()
-      .optional()
-      .describe(
-        "The result was too large to return; it is omitted, never cut.",
-      ),
-    error: zod.string().optional(),
-    message: zod.string().optional(),
-    reason: zod
-      .string()
-      .optional()
-      .describe(
-        "On a 422: `unsupported_toolkit`, `unknown_tool` or `worker_refused`.",
-      ),
-    authorization_required: ClientFrameMcpAuthorizationRequest.optional(),
-    hitl_interrupt: ClientFrameHitlInterruptDetail.optional(),
-    authorization_retry: zod
-      .object({
-        tool_name: zod.string().optional(),
-        tool_params: zod.record(zod.string(), zod.unknown()).optional(),
-      })
-      .optional(),
-  })
-  .describe(
-    "A remote tool call's answer. `error` is a machine code on a refusal. NOTE(W2): internal/api/v2/desktopops/remote_toolkit.go:595 (`writeOutcome`) and :678 (`writeRunError`).",
-  );
+export const RemoteToolkitCallResult = zod.object({
+  "ok": zod.boolean(),
+  "status": zod.string().optional().describe('`ok` or `tool_error` on a 200.'),
+  "task_id": zod.string().optional(),
+  "toolkit_id": zod.int().optional(),
+  "toolkit_type": zod.string().optional(),
+  "tool_name": zod.string().optional(),
+  "result": zod.unknown().nullish(),
+  "truncated": zod.boolean().optional().describe('The result was too large to return; it is omitted, never cut.'),
+  "error": zod.string().optional(),
+  "message": zod.string().optional(),
+  "reason": zod.string().optional().describe('On a 422: `unsupported_toolkit`, `unknown_tool` or `worker_refused`.'),
+  "authorization_required": ClientFrameMcpAuthorizationRequest.optional(),
+  "hitl_interrupt": ClientFrameHitlInterruptDetail.optional(),
+  "authorization_retry": zod.object({
+  "tool_name": zod.string().optional(),
+  "tool_params": zod.record(zod.string(), zod.unknown()).optional()
+}).optional()
+}).describe('A remote tool call\'s answer. `error` is a machine code on a refusal. NOTE(W2): internal/api/v2/desktopops/remote_toolkit.go:595 (`writeOutcome`) and :678 (`writeRunError`).');
 
 export type RemoteToolkitCallResult = zod.input<typeof RemoteToolkitCallResult>;
-export type RemoteToolkitCallResultOutput = zod.output<
-  typeof RemoteToolkitCallResult
->;
+export type RemoteToolkitCallResultOutput = zod.output<typeof RemoteToolkitCallResult>;

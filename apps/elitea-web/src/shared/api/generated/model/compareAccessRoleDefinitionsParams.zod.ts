@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CompareAccessRoleDefinitionsParams = zod.object({
-  a: zod.string(),
-  b: zod.string(),
-});
+  "a": zod.string(),
+  "b": zod.string()
+})
 
-export type CompareAccessRoleDefinitionsParams = zod.input<
-  typeof CompareAccessRoleDefinitionsParams
->;
-export type CompareAccessRoleDefinitionsParamsOutput = zod.output<
-  typeof CompareAccessRoleDefinitionsParams
->;
+export type CompareAccessRoleDefinitionsParams = zod.input<typeof CompareAccessRoleDefinitionsParams>;
+export type CompareAccessRoleDefinitionsParamsOutput = zod.output<typeof CompareAccessRoleDefinitionsParams>;

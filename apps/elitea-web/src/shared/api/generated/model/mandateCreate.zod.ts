@@ -40,7 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const mandateCreateOperationScopesItemMax = 256;
 
@@ -50,35 +51,18 @@ export const mandateCreateResourceScopesItemMax = 256;
 
 export const mandateCreateResourceScopesMax = 64;
 
+
+
 export const MandateCreate = zod.object({
-  tenant_project_id: zod.int().min(1),
-  kind: zod.string().describe("One of autonomous, delegated_background."),
-  agent_binding_id: zod.uuid(),
-  subject_user_id: zod
-    .int()
-    .optional()
-    .describe("Required for delegated_background; absent for autonomous."),
-  delegation_id: zod
-    .string()
-    .optional()
-    .describe("Optional for delegated_background; absent for autonomous."),
-  operation_scopes: zod
-    .array(zod.string().max(mandateCreateOperationScopesItemMax))
-    .min(1)
-    .max(mandateCreateOperationScopesMax),
-  resource_scopes: zod
-    .array(zod.string().max(mandateCreateResourceScopesItemMax))
-    .max(mandateCreateResourceScopesMax)
-    .optional(),
-  not_before: zod.iso
-    .datetime({ offset: true })
-    .optional()
-    .describe("Defaults to now."),
-  expires_at: zod.iso
-    .datetime({ offset: true })
-    .describe(
-      "Required; at most the policy maximum mandate lifetime from now.",
-    ),
+  "tenant_project_id": zod.int().min(1),
+  "kind": zod.string().describe('One of autonomous, delegated_background.'),
+  "agent_binding_id": zod.uuid(),
+  "subject_user_id": zod.int().optional().describe('Required for delegated_background; absent for autonomous.'),
+  "delegation_id": zod.string().optional().describe('Optional for delegated_background; absent for autonomous.'),
+  "operation_scopes": zod.array(zod.string().max(mandateCreateOperationScopesItemMax)).min(1).max(mandateCreateOperationScopesMax),
+  "resource_scopes": zod.array(zod.string().max(mandateCreateResourceScopesItemMax)).max(mandateCreateResourceScopesMax).optional(),
+  "not_before": zod.iso.datetime({"offset":true}).optional().describe('Defaults to now.'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('Required; at most the policy maximum mandate lifetime from now.')
 });
 
 export type MandateCreate = zod.input<typeof MandateCreate>;

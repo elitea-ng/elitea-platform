@@ -40,34 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceBinding } from "./marketplaceBinding.zod";
+import * as zod from 'zod';
+import { MarketplaceBinding } from './marketplaceBinding.zod';
 
 export const marketplaceHireRequestNameMax = 255;
 
-export const MarketplaceHireRequest = zod
-  .object({
-    listing_id: zod.string(),
-    version_id: zod.string(),
-    mode: zod.string().describe("`install` or `fork`."),
-    name: zod
-      .string()
-      .max(marketplaceHireRequestNameMax)
-      .optional()
-      .describe("A name override."),
-    bindings: zod.array(MarketplaceBinding).optional(),
-    proposal_id: zod
-      .string()
-      .optional()
-      .describe(
-        "The open hire_listing proposal of a workforce manager this hire settles (ADR-0051 decision 6). It must name the same listing; the hire and its approval are one transaction.\n",
-      ),
-  })
-  .describe(
-    "The hire wizard's answer (internal/api/v2/eliteacore/marketplace_hire.go).\n",
-  );
+
+
+export const MarketplaceHireRequest = zod.object({
+  "listing_id": zod.string(),
+  "version_id": zod.string(),
+  "mode": zod.string().describe('`install` or `fork`.'),
+  "name": zod.string().max(marketplaceHireRequestNameMax).optional().describe('A name override.'),
+  "bindings": zod.array(MarketplaceBinding).optional(),
+  "proposal_id": zod.string().optional().describe('The open hire_listing proposal of a workforce manager this hire settles (ADR-0051 decision 6). It must name the same listing; the hire and its approval are one transaction.\n')
+}).describe('The hire wizard\'s answer (internal/api/v2/eliteacore/marketplace_hire.go).\n');
 
 export type MarketplaceHireRequest = zod.input<typeof MarketplaceHireRequest>;
-export type MarketplaceHireRequestOutput = zod.output<
-  typeof MarketplaceHireRequest
->;
+export type MarketplaceHireRequestOutput = zod.output<typeof MarketplaceHireRequest>;

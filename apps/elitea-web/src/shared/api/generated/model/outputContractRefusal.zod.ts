@@ -40,39 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const outputContractRefusalErrorMax = 512;
 
 export const outputContractRefusalNodeIdMax = 256;
 
-export const OutputContractRefusal = zod
-  .object({
-    error: zod.string().max(outputContractRefusalErrorMax),
-    code: zod.enum(["OUTPUT_CONTRACT_INVALID"]),
-    reason: zod.enum([
-      "shape",
-      "schema_too_large",
-      "schema_invalid",
-      "pattern_too_long",
-      "pattern_invalid",
-      "format_unknown",
-      "structured_output",
-      "pipeline_contract_on_node",
-    ]),
-    node_id: zod
-      .string()
-      .max(outputContractRefusalNodeIdMax)
-      .optional()
-      .describe(
-        "The pipeline LLM node of the refused contract; absent for an agent.",
-      ),
-  })
-  .describe(
-    "The 422 of a save whose output contract is not valid (OUTPUT_CONTRACT_INVALID).",
-  );
+
+
+export const OutputContractRefusal = zod.object({
+  "error": zod.string().max(outputContractRefusalErrorMax),
+  "code": zod.enum(['OUTPUT_CONTRACT_INVALID']),
+  "reason": zod.enum(['shape', 'schema_too_large', 'schema_invalid', 'pattern_too_long', 'pattern_invalid', 'format_unknown', 'structured_output', 'pipeline_contract_on_node']),
+  "node_id": zod.string().max(outputContractRefusalNodeIdMax).optional().describe('The pipeline LLM node of the refused contract; absent for an agent.')
+}).describe('The 422 of a save whose output contract is not valid (OUTPUT_CONTRACT_INVALID).');
 
 export type OutputContractRefusal = zod.input<typeof OutputContractRefusal>;
-export type OutputContractRefusalOutput = zod.output<
-  typeof OutputContractRefusal
->;
+export type OutputContractRefusalOutput = zod.output<typeof OutputContractRefusal>;

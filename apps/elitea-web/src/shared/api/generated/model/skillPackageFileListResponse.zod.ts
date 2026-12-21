@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SkillPackageFile } from "./skillPackageFile.zod";
+import * as zod from 'zod';
+import { SkillPackageFile } from './skillPackageFile.zod';
 
-export const SkillPackageFileListResponse = zod
-  .object({
-    files: zod.array(SkillPackageFile),
-  })
-  .describe("List of package files attached to a skill version.");
+export const SkillPackageFileListResponse = zod.object({
+  "files": zod.array(SkillPackageFile)
+}).describe('List of package files attached to a skill version.');
 
-export type SkillPackageFileListResponse = zod.input<
-  typeof SkillPackageFileListResponse
->;
-export type SkillPackageFileListResponseOutput = zod.output<
-  typeof SkillPackageFileListResponse
->;
+export type SkillPackageFileListResponse = zod.input<typeof SkillPackageFileListResponse>;
+export type SkillPackageFileListResponseOutput = zod.output<typeof SkillPackageFileListResponse>;

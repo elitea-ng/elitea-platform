@@ -40,20 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const NativeRevokeRequest = zod
-  .object({
-    token: zod.string(),
-    token_type_hint: zod
-      .string()
-      .optional()
-      .describe("Ignored; the token's prefix decides."),
-    client_id: zod.string(),
-  })
-  .describe(
-    "The RFC 7009 revocation form. NOTE(W2) internal/api/nativeauth/token.go:277.",
-  );
+export const NativeRevokeRequest = zod.object({
+  "token": zod.string(),
+  "token_type_hint": zod.string().optional().describe('Ignored; the token\'s prefix decides.'),
+  "client_id": zod.string()
+}).describe('The RFC 7009 revocation form. NOTE(W2) internal/api/nativeauth/token.go:277.');
 
 export type NativeRevokeRequest = zod.input<typeof NativeRevokeRequest>;
 export type NativeRevokeRequestOutput = zod.output<typeof NativeRevokeRequest>;

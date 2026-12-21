@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const RunStepsBreak = zod.object({
-  seq: zod.int(),
-  reason: zod.string(),
+  "seq": zod.int(),
+  "reason": zod.string()
 });
 
 export type RunStepsBreak = zod.input<typeof RunStepsBreak>;

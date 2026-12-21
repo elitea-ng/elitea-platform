@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const applicationReleaseRollbackRequestReasonMax = 200;
 
+
+
 export const ApplicationReleaseRollbackRequest = zod.object({
-  reason: zod
-    .string()
-    .max(applicationReleaseRollbackRequestReasonMax)
-    .optional()
-    .describe(
-      "Why the agent is rolled back, at most 200 characters (a longer reason is refused with 400). Stored with the published release pointer and in the application_release.rolled_back audit event.\n",
-    ),
+  "reason": zod.string().max(applicationReleaseRollbackRequestReasonMax).optional().describe('Why the agent is rolled back, at most 200 characters (a longer reason is refused with 400). Stored with the published release pointer and in the application_release.rolled_back audit event.\n')
 });
 
-export type ApplicationReleaseRollbackRequest = zod.input<
-  typeof ApplicationReleaseRollbackRequest
->;
-export type ApplicationReleaseRollbackRequestOutput = zod.output<
-  typeof ApplicationReleaseRollbackRequest
->;
+export type ApplicationReleaseRollbackRequest = zod.input<typeof ApplicationReleaseRollbackRequest>;
+export type ApplicationReleaseRollbackRequestOutput = zod.output<typeof ApplicationReleaseRollbackRequest>;

@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PublicApplicationSummary } from "./publicApplicationSummary.zod";
+import * as zod from 'zod';
+import { PublicApplicationSummary } from './publicApplicationSummary.zod';
 
-export const PublicApplicationList = zod
-  .object({
-    rows: zod.array(PublicApplicationSummary),
-    total: zod.int(),
-  })
-  .describe("NOTE(W2): internal/api/v2/eliteacore/handler.go:1316.\n");
+export const PublicApplicationList = zod.object({
+  "rows": zod.array(PublicApplicationSummary),
+  "total": zod.int()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:1316.\n');
 
 export type PublicApplicationList = zod.input<typeof PublicApplicationList>;
-export type PublicApplicationListOutput = zod.output<
-  typeof PublicApplicationList
->;
+export type PublicApplicationListOutput = zod.output<typeof PublicApplicationList>;

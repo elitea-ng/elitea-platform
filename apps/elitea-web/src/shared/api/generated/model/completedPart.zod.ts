@@ -40,13 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CompletedPart = zod.object({
-  part_number: zod.int(),
-  etag: zod
-    .string()
-    .describe("The ETag the backend returned for this part's upload."),
+  "part_number": zod.int(),
+  "etag": zod.string().describe('The ETag the backend returned for this part\'s upload.')
 });
 
 export type CompletedPart = zod.input<typeof CompletedPart>;

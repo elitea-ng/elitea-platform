@@ -40,39 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DelegationClosureNode } from "./delegationClosureNode.zod";
-import { DelegationGrant } from "./delegationGrant.zod";
-import { DelegationItem } from "./delegationItem.zod";
+import * as zod from 'zod';
+import { DelegationClosureNode } from './delegationClosureNode.zod';
+import { DelegationGrant } from './delegationGrant.zod';
+import { DelegationItem } from './delegationItem.zod';
 
-export const DelegationPreview = zod
-  .object({
-    callee_application_id: zod.int(),
-    callee_version_id: zod.int(),
-    callee_name: zod.string(),
-    digest: zod
-      .string()
-      .describe("The SHA-256 of what the callee version holds."),
-    items: zod.array(DelegationItem),
-    approvable: zod
-      .array(DelegationItem)
-      .describe(
-        "The items the person asking holds access to and could approve.",
-      ),
-    withheld: zod
-      .array(DelegationItem)
-      .describe(
-        "The items the person asking does not hold; an approval by them leaves these out.",
-      ),
-    closure: zod.array(DelegationClosureNode),
-    governed: zod
-      .boolean()
-      .describe(
-        "The governed profile is on: an attach records a change request that a\ndifferent approver decides, and the person asking cannot approve it\ndirectly.\n",
-      ),
-    existing: DelegationGrant.optional(),
-  })
-  .describe("What an attach of the callee version would let it use.");
+export const DelegationPreview = zod.object({
+  "callee_application_id": zod.int(),
+  "callee_version_id": zod.int(),
+  "callee_name": zod.string(),
+  "digest": zod.string().describe('The SHA-256 of what the callee version holds.'),
+  "items": zod.array(DelegationItem),
+  "approvable": zod.array(DelegationItem).describe('The items the person asking holds access to and could approve.'),
+  "withheld": zod.array(DelegationItem).describe('The items the person asking does not hold; an approval by them leaves these out.'),
+  "closure": zod.array(DelegationClosureNode),
+  "governed": zod.boolean().describe('The governed profile is on: an attach records a change request that a\ndifferent approver decides, and the person asking cannot approve it\ndirectly.\n'),
+  "existing": DelegationGrant.optional()
+}).describe('What an attach of the callee version would let it use.');
 
 export type DelegationPreview = zod.input<typeof DelegationPreview>;
 export type DelegationPreviewOutput = zod.output<typeof DelegationPreview>;

@@ -40,22 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplacePlanVersion = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-    state: zod.string().describe("`available`, `deprecated` or `yanked`."),
-    state_reason: zod.string(),
-    release_notes: zod.string(),
-    published_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "A listing version as the upgrade plan and the upstream review show it (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",
-  );
+export const MarketplacePlanVersion = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "state": zod.string().describe('`available`, `deprecated` or `yanked`.'),
+  "state_reason": zod.string(),
+  "release_notes": zod.string(),
+  "published_at": zod.iso.datetime({"offset":true})
+}).describe('A listing version as the upgrade plan and the upstream review show it (internal/api/v2/eliteacore/marketplace_upgrade.go).\n');
 
 export type MarketplacePlanVersion = zod.input<typeof MarketplacePlanVersion>;
-export type MarketplacePlanVersionOutput = zod.output<
-  typeof MarketplacePlanVersion
->;
+export type MarketplacePlanVersionOutput = zod.output<typeof MarketplacePlanVersion>;

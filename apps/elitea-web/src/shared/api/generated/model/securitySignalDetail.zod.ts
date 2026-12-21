@@ -40,48 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalActor } from "./securitySignalActor.zod";
-import { SecuritySignalCorrelation } from "./securitySignalCorrelation.zod";
-import { SecuritySignalEnvelope } from "./securitySignalEnvelope.zod";
-import { SecuritySignalTarget } from "./securitySignalTarget.zod";
+import * as zod from 'zod';
+import { SecuritySignalActor } from './securitySignalActor.zod';
+import { SecuritySignalCorrelation } from './securitySignalCorrelation.zod';
+import { SecuritySignalEnvelope } from './securitySignalEnvelope.zod';
+import { SecuritySignalTarget } from './securitySignalTarget.zod';
 
-export const SecuritySignalDetail = zod
-  .object({
-    signal_id: zod.uuid(),
-    project_id: zod.int().describe("0 is the platform partition."),
-    time: zod.iso.datetime({ offset: true }),
-    recorded_at: zod.iso.datetime({ offset: true }),
-    type: zod.string(),
-    category: zod.string(),
-    severity: zod.string(),
-    confidence: zod.string().nullable(),
-    disposition: zod.string().nullable(),
-    origin: zod.string(),
-    actor: SecuritySignalActor,
-    target: zod.union([SecuritySignalTarget, zod.null()]),
-    count: zod.int(),
-    floor: zod.boolean(),
-    derived: zod.boolean(),
-    correlation: SecuritySignalCorrelation,
-    triage_state: zod.enum([
-      "new",
-      "acknowledged",
-      "resolved",
-      "false_positive",
-    ]),
-    signal: SecuritySignalEnvelope,
-    contributing_signal_ids: zod
-      .array(zod.uuid())
-      .describe(
-        "The event ids of the signals that made a derived signal fire (at most 20); empty for any other signal.",
-      ),
-  })
-  .describe(
-    "One stored security signal: the list's fields, the signal object of the envelope as stored (its detector, provenance, locator and evidence digests), and the contributing signals of a derived signal.\n",
-  );
+export const SecuritySignalDetail = zod.object({
+  "signal_id": zod.uuid(),
+  "project_id": zod.int().describe('0 is the platform partition.'),
+  "time": zod.iso.datetime({"offset":true}),
+  "recorded_at": zod.iso.datetime({"offset":true}),
+  "type": zod.string(),
+  "category": zod.string(),
+  "severity": zod.string(),
+  "confidence": zod.string().nullable(),
+  "disposition": zod.string().nullable(),
+  "origin": zod.string(),
+  "actor": SecuritySignalActor,
+  "target": zod.union([SecuritySignalTarget,zod.null()]),
+  "count": zod.int(),
+  "floor": zod.boolean(),
+  "derived": zod.boolean(),
+  "correlation": SecuritySignalCorrelation,
+  "triage_state": zod.enum(['new', 'acknowledged', 'resolved', 'false_positive']),
+  "signal": SecuritySignalEnvelope,
+  "contributing_signal_ids": zod.array(zod.uuid()).describe('The event ids of the signals that made a derived signal fire (at most 20); empty for any other signal.')
+}).describe('One stored security signal: the list\'s fields, the signal object of the envelope as stored (its detector, provenance, locator and evidence digests), and the contributing signals of a derived signal.\n');
 
 export type SecuritySignalDetail = zod.input<typeof SecuritySignalDetail>;
-export type SecuritySignalDetailOutput = zod.output<
-  typeof SecuritySignalDetail
->;
+export type SecuritySignalDetailOutput = zod.output<typeof SecuritySignalDetail>;

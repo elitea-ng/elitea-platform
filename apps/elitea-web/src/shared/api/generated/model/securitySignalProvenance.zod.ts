@@ -40,33 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalProvenance = zod
-  .object({
-    kind: zod.string(),
-    toolkit: zod.string().optional(),
-    mcp_server: zod.string().optional(),
-    document_id: zod.string().optional(),
-    url_host: zod.string().optional(),
-    author: zod.string().optional().describe("A subject surrogate."),
-    self_supplied: zod
-      .boolean()
-      .optional()
-      .describe("The content was the actor's own."),
-    digest: zod.string().optional(),
-    claimed: zod
-      .boolean()
-      .optional()
-      .describe("A client stated the provenance; it is not resolved."),
-  })
-  .describe(
-    "Where the content of the signal came from. author is a subject surrogate; digest a keyed digest.",
-  );
+export const SecuritySignalProvenance = zod.object({
+  "kind": zod.string(),
+  "toolkit": zod.string().optional(),
+  "mcp_server": zod.string().optional(),
+  "document_id": zod.string().optional(),
+  "url_host": zod.string().optional(),
+  "author": zod.string().optional().describe('A subject surrogate.'),
+  "self_supplied": zod.boolean().optional().describe('The content was the actor\'s own.'),
+  "digest": zod.string().optional(),
+  "claimed": zod.boolean().optional().describe('A client stated the provenance; it is not resolved.')
+}).describe('Where the content of the signal came from. author is a subject surrogate; digest a keyed digest.');
 
-export type SecuritySignalProvenance = zod.input<
-  typeof SecuritySignalProvenance
->;
-export type SecuritySignalProvenanceOutput = zod.output<
-  typeof SecuritySignalProvenance
->;
+export type SecuritySignalProvenance = zod.input<typeof SecuritySignalProvenance>;
+export type SecuritySignalProvenanceOutput = zod.output<typeof SecuritySignalProvenance>;

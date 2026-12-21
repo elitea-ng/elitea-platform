@@ -40,15 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const connectorDecisionReasonReasonMax = 1000;
 
+
+
 export const ConnectorDecisionReason = zod.object({
-  reason: zod.string().max(connectorDecisionReasonReasonMax).optional(),
+  "reason": zod.string().max(connectorDecisionReasonReasonMax).optional()
 });
 
 export type ConnectorDecisionReason = zod.input<typeof ConnectorDecisionReason>;
-export type ConnectorDecisionReasonOutput = zod.output<
-  typeof ConnectorDecisionReason
->;
+export type ConnectorDecisionReasonOutput = zod.output<typeof ConnectorDecisionReason>;

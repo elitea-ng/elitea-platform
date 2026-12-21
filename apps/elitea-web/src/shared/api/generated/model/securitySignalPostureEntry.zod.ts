@@ -40,46 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const SecuritySignalPostureEntry = zod.object({
-  id: zod
-    .string()
-    .describe(
-      "Stable id of the entry; the reason, then the key or sink it is about (sink_paused:corp_siem).",
-    ),
-  source: zod.enum([
-    "store",
-    "inspection",
-    "modalities",
-    "rules",
-    "keys",
-    "reconcile_window",
-    "export",
-    "recipients",
-  ]),
-  reason: zod
-    .string()
-    .describe(
-      "store_disabled, inspection_disabled, no_prompt_attack_detector_medium, uninspected_modalities, client_keyed_rules_off (no trusted proxy CIDRs), key_missing, key_invalid, reconcile_window_shortened, reconcile_window_exceeds_retention, sink_signals_off, sink_paused, sink_failing, no_checkpoint_receiver or no_dedicated_security_recipient.\n",
-    ),
-  severity: zod.enum(["fail", "warn", "info"]),
-  message_key: zod
-    .string()
-    .describe("The text key: admin.security_signals.posture.<reason>."),
-  message: zod
-    .string()
-    .describe("The English sentence; a fallback for the text key."),
-  labels: zod
-    .array(zod.string())
-    .describe(
-      "The details as name:value: sink, switch, reason, error_class, since, key, rule, modality, window.",
-    ),
+  "id": zod.string().describe('Stable id of the entry; the reason, then the key or sink it is about (sink_paused:corp_siem).'),
+  "source": zod.enum(['store', 'inspection', 'modalities', 'rules', 'keys', 'reconcile_window', 'export', 'recipients']),
+  "reason": zod.string().describe('store_disabled, inspection_disabled, no_prompt_attack_detector_medium, uninspected_modalities, client_keyed_rules_off (no trusted proxy CIDRs), key_missing, key_invalid, reconcile_window_shortened, reconcile_window_exceeds_retention, sink_signals_off, sink_paused, sink_failing, no_checkpoint_receiver or no_dedicated_security_recipient.\n'),
+  "severity": zod.enum(['fail', 'warn', 'info']),
+  "message_key": zod.string().describe('The text key: admin.security_signals.posture.<reason>.'),
+  "message": zod.string().describe('The English sentence; a fallback for the text key.'),
+  "labels": zod.array(zod.string()).describe('The details as name:value: sink, switch, reason, error_class, since, key, rule, modality, window.')
 });
 
-export type SecuritySignalPostureEntry = zod.input<
-  typeof SecuritySignalPostureEntry
->;
-export type SecuritySignalPostureEntryOutput = zod.output<
-  typeof SecuritySignalPostureEntry
->;
+export type SecuritySignalPostureEntry = zod.input<typeof SecuritySignalPostureEntry>;
+export type SecuritySignalPostureEntryOutput = zod.output<typeof SecuritySignalPostureEntry>;

@@ -40,43 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ChatMessagePosted = zod
-  .object({
-    message_id: zod
-      .uuid()
-      .describe(
-        "The stored message group's UUID, equal to the request's `question_id`.",
-      ),
-    created: zod
-      .boolean()
-      .describe(
-        "False when the same `question_id` was already stored (a replay); nobody is notified again.",
-      ),
-    turn_started: zod
-      .boolean()
-      .describe(
-        "Always false; the field lets a client tell this answer from ChatExecutionStarted without reading the status.",
-      ),
-    ignored: zod
-      .array(
-        zod.enum([
-          "llm_settings",
-          "mcp_tokens",
-          "skills",
-          "unattended",
-          "release_id",
-        ]),
-      )
-      .optional()
-      .describe(
-        "The run inputs the message carried that no turn will read, because nobody was asked to run: `llm_settings`, `mcp_tokens` (when not empty), `skills`, `unattended`, `release_id`. Absent when there were none. A client may say that no agent was asked.",
-      ),
-  })
-  .describe(
-    "Client contract 1.53. A people-only message that was stored with no turn behind it (sendChatMessage). There is no execution, no `response_message_id` and no `events_url`: a client renders the message and waits for nothing.",
-  );
+export const ChatMessagePosted = zod.object({
+  "message_id": zod.uuid().describe('The stored message group\'s UUID, equal to the request\'s `question_id`.'),
+  "created": zod.boolean().describe('False when the same `question_id` was already stored (a replay); nobody is notified again.'),
+  "turn_started": zod.boolean().describe('Always false; the field lets a client tell this answer from ChatExecutionStarted without reading the status.'),
+  "ignored": zod.array(zod.enum(['llm_settings', 'mcp_tokens', 'skills', 'unattended', 'release_id'])).optional().describe('The run inputs the message carried that no turn will read, because nobody was asked to run: `llm_settings`, `mcp_tokens` (when not empty), `skills`, `unattended`, `release_id`. Absent when there were none. A client may say that no agent was asked.')
+}).describe('Client contract 1.53. A people-only message that was stored with no turn behind it (sendChatMessage). There is no execution, no `response_message_id` and no `events_url`: a client renders the message and waits for nothing.');
 
 export type ChatMessagePosted = zod.input<typeof ChatMessagePosted>;
 export type ChatMessagePostedOutput = zod.output<typeof ChatMessagePosted>;

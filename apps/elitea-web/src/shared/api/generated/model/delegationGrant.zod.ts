@@ -40,77 +40,37 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DelegationDrift } from "./delegationDrift.zod";
-import { DelegationItem } from "./delegationItem.zod";
+import * as zod from 'zod';
+import { DelegationDrift } from './delegationDrift.zod';
+import { DelegationItem } from './delegationItem.zod';
 
-export const DelegationGrant = zod
-  .object({
-    id: zod.int(),
-    caller_application_id: zod.int(),
-    callee_application_id: zod.int(),
-    edge_kind: zod
-      .string()
-      .describe(
-        "`sub_agent`, `agent_tool`, `pipeline_child` or `pipeline_node`.",
-      ),
-    callee_version_id: zod
-      .int()
-      .describe("The callee version the grant was taken from."),
-    state: zod
-      .string()
-      .describe(
-        "`pending` (not approved yet), `approved`, `stale` (the callee now holds more than the grant recorded, see `drift`; the grant still covers what it recorded and the callee runs without the new items), `superseded` (replaced by a re-approval) or `revoked`.\n",
-      ),
-    legacy: zod
-      .boolean()
-      .describe(
-        "A pending grant the migration wrote for a composition that existed before grants.",
-      ),
-    governed: zod
-      .boolean()
-      .describe(
-        "Approved through an ADR-0040 change request, with maker-checker.",
-      ),
-    origin: zod
-      .string()
-      .describe(
-        "`attach`, `marketplace_hire`, `marketplace_upgrade` or `migration`.",
-      ),
-    digest: zod
-      .string()
-      .describe(
-        "The SHA-256 of the approved set, as a delegation step records it.",
-      ),
-    requested_digest: zod
-      .string()
-      .describe(
-        "The SHA-256 of the set the callee held when the grant was proposed; a different current digest is drift.",
-      ),
-    items: zod.array(DelegationItem),
-    requested_items: zod.array(DelegationItem),
-    omitted: zod.array(DelegationItem),
-    proposed_by: zod.int().optional(),
-    approved_by: zod.int().optional(),
-    approved_at: zod.iso.datetime({ offset: true }).optional(),
-    revoked_by: zod.int().optional(),
-    revoked_at: zod.iso.datetime({ offset: true }).optional(),
-    superseded_by: zod.int().optional(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-    change_request_id: zod
-      .int()
-      .optional()
-      .describe("The change request that approves a governed grant."),
-    change_state: zod
-      .string()
-      .optional()
-      .describe("The state of that change request."),
-    drift: DelegationDrift.optional(),
-  })
-  .describe(
-    "The grant of one composition edge (ADR-0044 amendment 1). `items` is what the approver approved; `requested_items` is what the callee held when the grant was proposed; `omitted` is the part of the second that is not in the first.\n",
-  );
+export const DelegationGrant = zod.object({
+  "id": zod.int(),
+  "caller_application_id": zod.int(),
+  "callee_application_id": zod.int(),
+  "edge_kind": zod.string().describe('`sub_agent`, `agent_tool`, `pipeline_child` or `pipeline_node`.'),
+  "callee_version_id": zod.int().describe('The callee version the grant was taken from.'),
+  "state": zod.string().describe('`pending` (not approved yet), `approved`, `stale` (the callee now holds more than the grant recorded, see `drift`; the grant still covers what it recorded and the callee runs without the new items), `superseded` (replaced by a re-approval) or `revoked`.\n'),
+  "legacy": zod.boolean().describe('A pending grant the migration wrote for a composition that existed before grants.'),
+  "governed": zod.boolean().describe('Approved through an ADR-0040 change request, with maker-checker.'),
+  "origin": zod.string().describe('`attach`, `marketplace_hire`, `marketplace_upgrade` or `migration`.'),
+  "digest": zod.string().describe('The SHA-256 of the approved set, as a delegation step records it.'),
+  "requested_digest": zod.string().describe('The SHA-256 of the set the callee held when the grant was proposed; a different current digest is drift.'),
+  "items": zod.array(DelegationItem),
+  "requested_items": zod.array(DelegationItem),
+  "omitted": zod.array(DelegationItem),
+  "proposed_by": zod.int().optional(),
+  "approved_by": zod.int().optional(),
+  "approved_at": zod.iso.datetime({"offset":true}).optional(),
+  "revoked_by": zod.int().optional(),
+  "revoked_at": zod.iso.datetime({"offset":true}).optional(),
+  "superseded_by": zod.int().optional(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "change_request_id": zod.int().optional().describe('The change request that approves a governed grant.'),
+  "change_state": zod.string().optional().describe('The state of that change request.'),
+  "drift": DelegationDrift.optional()
+}).describe('The grant of one composition edge (ADR-0044 amendment 1). `items` is what the approver approved; `requested_items` is what the callee held when the grant was proposed; `omitted` is the part of the second that is not in the first.\n');
 
 export type DelegationGrant = zod.input<typeof DelegationGrant>;
 export type DelegationGrantOutput = zod.output<typeof DelegationGrant>;

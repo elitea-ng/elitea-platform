@@ -40,29 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentWorkforceNesting } from "./agentWorkforceNesting.zod";
+import * as zod from 'zod';
+import { AgentWorkforceNesting } from './agentWorkforceNesting.zod';
 
-export const AgentWorkforceRefusal = zod
-  .object({
-    error: zod.string(),
-    code: zod.string(),
-    message: zod.string(),
-    nested_by: zod
-      .array(AgentWorkforceNesting)
-      .optional()
-      .describe("With workforce_confirm_nested, the agents that nest it."),
-    purge_after: zod.iso
-      .datetime({ offset: true })
-      .nullish()
-      .describe("With workforce_retention_pending."),
-    workforce_proposal_id: zod.int().optional(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentworkforce/handler.go, writeError. code is one of not_found, workforce_invalid, workforce_forbidden, workforce_guard_refused, workforce_proposal_open, workforce_state_conflict, workforce_confirm_nested, workforce_legal_hold, workforce_retention_pending, workforce_reinstate_closed, workforce_appeal_closed.\n",
-  );
+export const AgentWorkforceRefusal = zod.object({
+  "error": zod.string(),
+  "code": zod.string(),
+  "message": zod.string(),
+  "nested_by": zod.array(AgentWorkforceNesting).optional().describe('With workforce_confirm_nested, the agents that nest it.'),
+  "purge_after": zod.iso.datetime({"offset":true}).nullish().describe('With workforce_retention_pending.'),
+  "workforce_proposal_id": zod.int().optional()
+}).describe('NOTE(W2): internal/api/v2/agentworkforce/handler.go, writeError. code is one of not_found, workforce_invalid, workforce_forbidden, workforce_guard_refused, workforce_proposal_open, workforce_state_conflict, workforce_confirm_nested, workforce_legal_hold, workforce_retention_pending, workforce_reinstate_closed, workforce_appeal_closed.\n');
 
 export type AgentWorkforceRefusal = zod.input<typeof AgentWorkforceRefusal>;
-export type AgentWorkforceRefusalOutput = zod.output<
-  typeof AgentWorkforceRefusal
->;
+export type AgentWorkforceRefusalOutput = zod.output<typeof AgentWorkforceRefusal>;

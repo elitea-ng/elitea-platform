@@ -40,41 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AuditSpan } from "./auditSpan.zod";
+import * as zod from 'zod';
+import { AuditSpan } from './auditSpan.zod';
 
 export const AuditSpanPage = zod.object({
-  rows: zod.array(AuditSpan),
-  total: zod
-    .int()
-    .optional()
-    .describe(
-      'The rows the filters match, counted up to 10 000 (ADR-0058 E11.6b): a filter that matches more answers 10000 with `total_capped` true, which a page shows as "more than 10 000". Absent when the request sent `include_total=false`. Always present from a server before client contract 1.101.',
-    ),
-  total_capped: zod
-    .boolean()
-    .optional()
-    .describe(
-      "True when more rows match than `total` counts (the cap). Absent with `total`, and from a server before client contract 1.101.",
-    ),
-  next_cursor: zod
-    .string()
-    .nullish()
-    .describe(
-      "The opaque cursor of the next page of a list sorted by `timestamp` (ADR-0058 E11.6b): send it back as `cursor`, with the same filters, sort and `sort_order`, to read the rows after the last row of this page. Null on the last page (fewer rows than `limit`) and for any other sort, which pages by `offset`. Absent from a server before client contract 1.101.",
-    ),
-  date_from: zod.iso
-    .datetime({ offset: true })
-    .nullish()
-    .describe(
-      "The window start the read applied (ADR-0058 E11.6a): the request's `date_from`, or 30 days before `date_to` when the request named neither date. Null when the request left the start open. Absent from a server before client contract 1.91.",
-    ),
-  date_to: zod.iso
-    .datetime({ offset: true })
-    .nullish()
-    .describe(
-      "The window end the read applied: the request's `date_to`, or the next UTC midnight after the read when the request named neither date (so the window is the same for every page read that UTC day; a caller paging across midnight sends the stated window back). Null when the request left the end open.",
-    ),
+  "rows": zod.array(AuditSpan),
+  "total": zod.int().optional().describe('The rows the filters match, counted up to 10 000 (ADR-0058 E11.6b): a filter that matches more answers 10000 with `total_capped` true, which a page shows as "more than 10 000". Absent when the request sent `include_total=false`. Always present from a server before client contract 1.101.'),
+  "total_capped": zod.boolean().optional().describe('True when more rows match than `total` counts (the cap). Absent with `total`, and from a server before client contract 1.101.'),
+  "next_cursor": zod.string().nullish().describe('The opaque cursor of the next page of a list sorted by `timestamp` (ADR-0058 E11.6b): send it back as `cursor`, with the same filters, sort and `sort_order`, to read the rows after the last row of this page. Null on the last page (fewer rows than `limit`) and for any other sort, which pages by `offset`. Absent from a server before client contract 1.101.'),
+  "date_from": zod.iso.datetime({"offset":true}).nullish().describe('The window start the read applied (ADR-0058 E11.6a): the request\'s `date_from`, or 30 days before `date_to` when the request named neither date. Null when the request left the start open. Absent from a server before client contract 1.91.'),
+  "date_to": zod.iso.datetime({"offset":true}).nullish().describe('The window end the read applied: the request\'s `date_to`, or the next UTC midnight after the read when the request named neither date (so the window is the same for every page read that UTC day; a caller paging across midnight sends the stated window back). Null when the request left the end open.')
 });
 
 export type AuditSpanPage = zod.input<typeof AuditSpanPage>;

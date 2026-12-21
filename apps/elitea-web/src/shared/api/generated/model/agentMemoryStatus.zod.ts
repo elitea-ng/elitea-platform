@@ -40,9 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentMemoryStatus = zod.enum(["pending", "active", "archived"]);
+export const AgentMemoryStatus = zod.enum(['pending', 'active', 'archived']);
 
 export type AgentMemoryStatus = zod.input<typeof AgentMemoryStatus>;
 export type AgentMemoryStatusOutput = zod.output<typeof AgentMemoryStatus>;

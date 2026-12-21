@@ -40,41 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceSignals = zod
-  .object({
-    day: zod.string(),
-    active_hires: zod.int(),
-    hires_total: zod.int(),
-    dismissed: zod.int(),
-    dismissal_rate: zod
-      .number()
-      .nullable()
-      .describe("Dismissed over every hire; null with no hire."),
-    retention_cohort: zod.int().describe("Hires at least 30 days old."),
-    retention_30d: zod
-      .number()
-      .nullable()
-      .describe(
-        "Of the cohort, the share still active on day 30; null with an empty cohort.",
-      ),
-    upgrade_eligible: zod
-      .int()
-      .describe("Active hires made before the current version was published."),
-    upgrade_adoption: zod
-      .number()
-      .nullable()
-      .describe("Of those, the share now on the current version."),
-    live: zod
-      .boolean()
-      .describe(
-        "True when the daily routine has not written a row yet and the figures were computed at the request.",
-      ),
-  })
-  .describe(
-    "The daily signals of a listing or a version (internal/marketplace/signals.go).\n",
-  );
+export const MarketplaceSignals = zod.object({
+  "day": zod.string(),
+  "active_hires": zod.int(),
+  "hires_total": zod.int(),
+  "dismissed": zod.int(),
+  "dismissal_rate": zod.number().nullable().describe('Dismissed over every hire; null with no hire.'),
+  "retention_cohort": zod.int().describe('Hires at least 30 days old.'),
+  "retention_30d": zod.number().nullable().describe('Of the cohort, the share still active on day 30; null with an empty cohort.'),
+  "upgrade_eligible": zod.int().describe('Active hires made before the current version was published.'),
+  "upgrade_adoption": zod.number().nullable().describe('Of those, the share now on the current version.'),
+  "live": zod.boolean().describe('True when the daily routine has not written a row yet and the figures were computed at the request.')
+}).describe('The daily signals of a listing or a version (internal/marketplace/signals.go).\n');
 
 export type MarketplaceSignals = zod.input<typeof MarketplaceSignals>;
 export type MarketplaceSignalsOutput = zod.output<typeof MarketplaceSignals>;

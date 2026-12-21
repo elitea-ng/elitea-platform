@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const getProjectUsageParamsScopeDefault = `project`;
 export const GetProjectUsageParams = zod.object({
-  scope: zod
-    .enum(["project", "user"])
-    .default(getProjectUsageParamsScopeDefault),
-});
+  "scope": zod.enum(['project', 'user']).default(getProjectUsageParamsScopeDefault)
+})
 
 export type GetProjectUsageParams = zod.input<typeof GetProjectUsageParams>;
-export type GetProjectUsageParamsOutput = zod.output<
-  typeof GetProjectUsageParams
->;
+export type GetProjectUsageParamsOutput = zod.output<typeof GetProjectUsageParams>;

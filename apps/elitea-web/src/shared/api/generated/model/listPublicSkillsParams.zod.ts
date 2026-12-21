@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listPublicSkillsParamsLimitDefault = 20;
 export const listPublicSkillsParamsLimitMax = 1000;
@@ -48,24 +48,16 @@ export const listPublicSkillsParamsLimitMax = 1000;
 export const listPublicSkillsParamsOffsetDefault = 0;
 export const listPublicSkillsParamsOffsetMin = 0;
 
+
 export const ListPublicSkillsParams = zod.object({
-  limit: zod
-    .int()
-    .min(1)
-    .max(listPublicSkillsParamsLimitMax)
-    .default(listPublicSkillsParamsLimitDefault),
-  offset: zod
-    .int()
-    .min(listPublicSkillsParamsOffsetMin)
-    .default(listPublicSkillsParamsOffsetDefault),
-  query: zod.string().optional(),
-  category: zod.string().optional(),
-  tags: zod.string().optional(),
-  sort_by: zod.string().optional(),
-  sort_order: zod.string().optional(),
-});
+  "limit": zod.int().min(1).max(listPublicSkillsParamsLimitMax).default(listPublicSkillsParamsLimitDefault),
+  "offset": zod.int().min(listPublicSkillsParamsOffsetMin).default(listPublicSkillsParamsOffsetDefault),
+  "query": zod.string().optional(),
+  "category": zod.string().optional(),
+  "tags": zod.string().optional(),
+  "sort_by": zod.string().optional(),
+  "sort_order": zod.string().optional()
+})
 
 export type ListPublicSkillsParams = zod.input<typeof ListPublicSkillsParams>;
-export type ListPublicSkillsParamsOutput = zod.output<
-  typeof ListPublicSkillsParams
->;
+export type ListPublicSkillsParamsOutput = zod.output<typeof ListPublicSkillsParams>;

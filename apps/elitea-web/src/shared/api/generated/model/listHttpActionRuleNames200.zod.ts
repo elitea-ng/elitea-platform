@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { HttpActionRuleName } from "./httpActionRuleName.zod";
+import * as zod from 'zod';
+import { HttpActionRuleName } from './httpActionRuleName.zod';
 
 export const ListHttpActionRuleNames200 = zod.object({
-  items: zod.array(HttpActionRuleName),
-});
+  "items": zod.array(HttpActionRuleName)
+})
 
-export type ListHttpActionRuleNames200 = zod.input<
-  typeof ListHttpActionRuleNames200
->;
-export type ListHttpActionRuleNames200Output = zod.output<
-  typeof ListHttpActionRuleNames200
->;
+export type ListHttpActionRuleNames200 = zod.input<typeof ListHttpActionRuleNames200>;
+export type ListHttpActionRuleNames200Output = zod.output<typeof ListHttpActionRuleNames200>;

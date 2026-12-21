@@ -40,22 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const UploadObjectResponse = zod.object({
-  key: zod.string(),
-  size_bytes: zod.int(),
-  media_type: zod.string(),
-  etag: zod.string(),
-  created_at: zod.iso.datetime({ offset: true }),
-  updated_at: zod.iso
-    .datetime({ offset: true })
-    .describe(
-      "This write's time (artifacts/objects.go UploadObject); differs from created_at when overwrite=true replaced an existing object.\n",
-    ),
+  "key": zod.string(),
+  "size_bytes": zod.int(),
+  "media_type": zod.string(),
+  "etag": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}).describe('This write\'s time (artifacts/objects.go UploadObject); differs from created_at when overwrite=true replaced an existing object.\n')
 });
 
 export type UploadObjectResponse = zod.input<typeof UploadObjectResponse>;
-export type UploadObjectResponseOutput = zod.output<
-  typeof UploadObjectResponse
->;
+export type UploadObjectResponseOutput = zod.output<typeof UploadObjectResponse>;

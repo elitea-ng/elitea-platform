@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const Permission = zod
-  .object({
-    name: zod.string(),
-    enabled: zod.boolean(),
-  })
-  .describe(
-    "NOTE(W2): defaultPermissions(), internal/api/v2/eliteacore/handler.go:3003-3018 — static list, enabled always true; empty array when the request carries no user identity.\n",
-  );
+export const Permission = zod.object({
+  "name": zod.string(),
+  "enabled": zod.boolean()
+}).describe('NOTE(W2): defaultPermissions(), internal/api/v2/eliteacore/handler.go:3003-3018 — static list, enabled always true; empty array when the request carries no user identity.\n');
 
 export type Permission = zod.input<typeof Permission>;
 export type PermissionOutput = zod.output<typeof Permission>;

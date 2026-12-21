@@ -40,18 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const BrandingPackageVersion = zod.object({
-  digest: zod.string(),
-  path: zod.string(),
-  size: zod.int(),
-  stored_at: zod.iso.datetime({ offset: true }),
-  product: zod.string().optional(),
-  exported_at: zod.string().optional(),
+  "digest": zod.string(),
+  "path": zod.string(),
+  "size": zod.int(),
+  "stored_at": zod.iso.datetime({"offset":true}),
+  "product": zod.string().optional(),
+  "exported_at": zod.string().optional()
 });
 
 export type BrandingPackageVersion = zod.input<typeof BrandingPackageVersion>;
-export type BrandingPackageVersionOutput = zod.output<
-  typeof BrandingPackageVersion
->;
+export type BrandingPackageVersionOutput = zod.output<typeof BrandingPackageVersion>;

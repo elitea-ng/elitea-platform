@@ -40,28 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceFeedbackAuthor = zod
-  .object({
-    kind: zod
-      .string()
-      .describe(
-        "`person` for a review; `agent` or `policy` for a workforce report.",
-      ),
-    name: zod
-      .string()
-      .describe(
-        "A person's name for a review. For a workforce report it is the label \"Workforce report from a hiring project\". It is never a project's name.\n",
-      ),
-  })
-  .describe(
-    "Who an item is from, as a reader may see it (internal/marketplace/feedback.go).\n",
-  );
+export const MarketplaceFeedbackAuthor = zod.object({
+  "kind": zod.string().describe('`person` for a review; `agent` or `policy` for a workforce report.'),
+  "name": zod.string().describe('A person\'s name for a review. For a workforce report it is the label "Workforce report from a hiring project". It is never a project\'s name.\n')
+}).describe('Who an item is from, as a reader may see it (internal/marketplace/feedback.go).\n');
 
-export type MarketplaceFeedbackAuthor = zod.input<
-  typeof MarketplaceFeedbackAuthor
->;
-export type MarketplaceFeedbackAuthorOutput = zod.output<
-  typeof MarketplaceFeedbackAuthor
->;
+export type MarketplaceFeedbackAuthor = zod.input<typeof MarketplaceFeedbackAuthor>;
+export type MarketplaceFeedbackAuthorOutput = zod.output<typeof MarketplaceFeedbackAuthor>;

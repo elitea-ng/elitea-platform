@@ -40,22 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { StatisticEntry } from "./statisticEntry.zod";
+import * as zod from 'zod';
+import { StatisticEntry } from './statisticEntry.zod';
 
-export const ProjectStatistics = zod
-  .object({
-    performance_test_runs: StatisticEntry.optional(),
-    ui_performance_test_runs: StatisticEntry.optional(),
-    sast_scans: StatisticEntry.optional(),
-    dast_scans: StatisticEntry.optional(),
-    tasks_executions: StatisticEntry.optional(),
-    storage_space: StatisticEntry.optional(),
-    data_retention_limit: StatisticEntry.optional(),
-  })
-  .describe(
-    "One entry per metric. `storage_space` is in BYTES on both sides;\n`data_retention_limit` reports a current of 0, as the reference does,\nbecause nothing measures retention — only configures it.\n",
-  );
+export const ProjectStatistics = zod.object({
+  "performance_test_runs": StatisticEntry.optional(),
+  "ui_performance_test_runs": StatisticEntry.optional(),
+  "sast_scans": StatisticEntry.optional(),
+  "dast_scans": StatisticEntry.optional(),
+  "tasks_executions": StatisticEntry.optional(),
+  "storage_space": StatisticEntry.optional(),
+  "data_retention_limit": StatisticEntry.optional()
+}).describe('One entry per metric. `storage_space` is in BYTES on both sides;\n`data_retention_limit` reports a current of 0, as the reference does,\nbecause nothing measures retention — only configures it.\n');
 
 export type ProjectStatistics = zod.input<typeof ProjectStatistics>;
 export type ProjectStatisticsOutput = zod.output<typeof ProjectStatistics>;

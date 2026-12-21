@@ -40,34 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listAuditTracesParamsLimitDefault = 50;
 export const listAuditTracesParamsOffsetDefault = 0;
 export const listAuditTracesParamsSortByDefault = `start_time`;
 export const listAuditTracesParamsSortOrderDefault = `desc`;
 export const ListAuditTracesParams = zod.object({
-  limit: zod.int().default(listAuditTracesParamsLimitDefault),
-  offset: zod.int().default(listAuditTracesParamsOffsetDefault),
-  sort_by: zod.string().default(listAuditTracesParamsSortByDefault),
-  sort_order: zod.string().default(listAuditTracesParamsSortOrderDefault),
-  search: zod.string().optional(),
-  tab: zod.string().optional(),
-  event_type: zod.string().optional(),
-  http_method: zod.string().optional(),
-  is_error: zod.string().optional(),
-  user_id: zod.int().optional(),
-  project_id: zod.int().optional(),
-  trace_id: zod.string().optional(),
-  entity_name: zod.string().optional(),
-  action: zod.string().optional(),
-  date_from: zod.string().optional(),
-  date_to: zod.string().optional(),
-  duration_min: zod.number().optional(),
-  duration_max: zod.number().optional(),
-});
+  "limit": zod.int().default(listAuditTracesParamsLimitDefault),
+  "offset": zod.int().default(listAuditTracesParamsOffsetDefault),
+  "sort_by": zod.string().default(listAuditTracesParamsSortByDefault),
+  "sort_order": zod.string().default(listAuditTracesParamsSortOrderDefault),
+  "search": zod.string().optional(),
+  "tab": zod.string().optional(),
+  "event_type": zod.string().optional(),
+  "http_method": zod.string().optional(),
+  "is_error": zod.string().optional(),
+  "user_id": zod.int().optional(),
+  "project_id": zod.int().optional(),
+  "trace_id": zod.string().optional(),
+  "entity_name": zod.string().optional(),
+  "action": zod.string().optional(),
+  "date_from": zod.string().optional(),
+  "date_to": zod.string().optional(),
+  "duration_min": zod.number().optional(),
+  "duration_max": zod.number().optional()
+})
 
 export type ListAuditTracesParams = zod.input<typeof ListAuditTracesParams>;
-export type ListAuditTracesParamsOutput = zod.output<
-  typeof ListAuditTracesParams
->;
+export type ListAuditTracesParamsOutput = zod.output<typeof ListAuditTracesParams>;

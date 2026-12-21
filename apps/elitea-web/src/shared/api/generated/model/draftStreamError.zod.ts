@@ -40,23 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DraftStreamError = zod
-  .object({
-    code: zod.enum([
-      "agent_draft_invalid",
-      "agent_draft_unparseable",
-      "agent_draft_cut_off",
-      "agent_schema_unavailable",
-      "gateway_failed",
-    ]),
-    status: zod.union([zod.literal(422), zod.literal(500), zod.literal(502)]),
-    message: zod.string(),
-  })
-  .describe(
-    "The data of a `draft.error` frame, the last frame of a failed stream. `status` is the HTTP status the one-shot route answers for the same failure (422 an unusable draft, 502 the gateway hop failed, 500 the agent schema could not be loaded).\n",
-  );
+export const DraftStreamError = zod.object({
+  "code": zod.enum(['agent_draft_invalid', 'agent_draft_unparseable', 'agent_draft_cut_off', 'agent_schema_unavailable', 'gateway_failed']),
+  "status": zod.union([zod.literal(422),zod.literal(500),zod.literal(502)]),
+  "message": zod.string()
+}).describe('The data of a `draft.error` frame, the last frame of a failed stream. `status` is the HTTP status the one-shot route answers for the same failure (422 an unusable draft, 502 the gateway hop failed, 500 the agent schema could not be loaded).\n');
 
 export type DraftStreamError = zod.input<typeof DraftStreamError>;
 export type DraftStreamErrorOutput = zod.output<typeof DraftStreamError>;

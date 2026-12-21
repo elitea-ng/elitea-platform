@@ -40,53 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ReleaseGateFailure } from "./releaseGateFailure.zod";
-import { ReleaseGateOverride } from "./releaseGateOverride.zod";
-import { ReleaseGateRun } from "./releaseGateRun.zod";
-import { ReleaseGateSuite } from "./releaseGateSuite.zod";
-import { ReleaseGateSuiteOutcome } from "./releaseGateSuiteOutcome.zod";
+import * as zod from 'zod';
+import { ReleaseGateFailure } from './releaseGateFailure.zod';
+import { ReleaseGateOverride } from './releaseGateOverride.zod';
+import { ReleaseGateRun } from './releaseGateRun.zod';
+import { ReleaseGateSuite } from './releaseGateSuite.zod';
+import { ReleaseGateSuiteOutcome } from './releaseGateSuiteOutcome.zod';
 
-export const ReleaseGate = zod
-  .object({
-    id: zod.int(),
-    application_id: zod.int(),
-    kind: zod
-      .enum(["change", "scheduled"])
-      .describe(
-        "change tests a candidate version; scheduled re-evaluates the current release.",
-      ),
-    candidate_version_id: zod.int(),
-    current_release_id: zod.int().nullable(),
-    baseline_version_id: zod.int().nullable(),
-    state: zod.enum(["pending", "passed", "failed"]),
-    suites: zod
-      .array(ReleaseGateSuite)
-      .describe("The gate suites as they were when the gate started."),
-    runs: zod.array(ReleaseGateRun),
-    outcome: zod.array(ReleaseGateSuiteOutcome),
-    failures: zod.array(ReleaseGateFailure),
-    created_by: zod.int().nullable(),
-    created_at: zod.iso.datetime({ offset: true }),
-    evaluated_at: zod.iso.datetime({ offset: true }).nullable(),
-    pending_reason: zod
-      .string()
-      .optional()
-      .describe(
-        'Why a pending gate has not decided, for example "waiting for 3 human scores". Absent when the gate is decided or only waits for its runs.\n',
-      ),
-    override: zod
-      .union([ReleaseGateOverride, zod.null()])
-      .describe(
-        "A governance-role holder accepted the failed gate. The state stays failed.",
-      ),
-    blocks: zod
-      .boolean()
-      .describe(
-        "True while the gate blocks approval: pending, or failed and not overridden.",
-      ),
-  })
-  .describe("NOTE(W2): internal/api/v2/releasegates/handler.go, Gate.\n");
+export const ReleaseGate = zod.object({
+  "id": zod.int(),
+  "application_id": zod.int(),
+  "kind": zod.enum(['change', 'scheduled']).describe('change tests a candidate version; scheduled re-evaluates the current release.'),
+  "candidate_version_id": zod.int(),
+  "current_release_id": zod.int().nullable(),
+  "baseline_version_id": zod.int().nullable(),
+  "state": zod.enum(['pending', 'passed', 'failed']),
+  "suites": zod.array(ReleaseGateSuite).describe('The gate suites as they were when the gate started.'),
+  "runs": zod.array(ReleaseGateRun),
+  "outcome": zod.array(ReleaseGateSuiteOutcome),
+  "failures": zod.array(ReleaseGateFailure),
+  "created_by": zod.int().nullable(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "evaluated_at": zod.iso.datetime({"offset":true}).nullable(),
+  "pending_reason": zod.string().optional().describe('Why a pending gate has not decided, for example "waiting for 3 human scores". Absent when the gate is decided or only waits for its runs.\n'),
+  "override": zod.union([ReleaseGateOverride,zod.null()]).describe('A governance-role holder accepted the failed gate. The state stays failed.'),
+  "blocks": zod.boolean().describe('True while the gate blocks approval: pending, or failed and not overridden.')
+}).describe('NOTE(W2): internal/api/v2/releasegates/handler.go, Gate.\n');
 
 export type ReleaseGate = zod.input<typeof ReleaseGate>;
 export type ReleaseGateOutput = zod.output<typeof ReleaseGate>;

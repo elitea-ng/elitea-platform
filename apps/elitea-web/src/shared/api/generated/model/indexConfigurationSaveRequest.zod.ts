@@ -40,19 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const IndexConfigurationSaveRequest = zod
-  .object({
-    index_configuration: zod.record(zod.string(), zod.unknown()),
-  })
-  .describe(
-    "NOTE(W2): the request body of internal/api/v2/indexing/index_meta_configuration.go's currentIndexConfigurationBody. A NAMED key rather than the bare configuration object, so the envelope has room for the next question this route will be asked (which generation the caller believed it was editing) without breaking the one it answers today.\n",
-  );
+export const IndexConfigurationSaveRequest = zod.object({
+  "index_configuration": zod.record(zod.string(), zod.unknown())
+}).describe('NOTE(W2): the request body of internal/api/v2/indexing/index_meta_configuration.go\'s currentIndexConfigurationBody. A NAMED key rather than the bare configuration object, so the envelope has room for the next question this route will be asked (which generation the caller believed it was editing) without breaking the one it answers today.\n');
 
-export type IndexConfigurationSaveRequest = zod.input<
-  typeof IndexConfigurationSaveRequest
->;
-export type IndexConfigurationSaveRequestOutput = zod.output<
-  typeof IndexConfigurationSaveRequest
->;
+export type IndexConfigurationSaveRequest = zod.input<typeof IndexConfigurationSaveRequest>;
+export type IndexConfigurationSaveRequestOutput = zod.output<typeof IndexConfigurationSaveRequest>;

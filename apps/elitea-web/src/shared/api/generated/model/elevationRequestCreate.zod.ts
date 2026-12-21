@@ -40,41 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const elevationRequestCreateReasonMax = 2000;
 
 export const elevationRequestCreateTicketMax = 200;
 
-export const ElevationRequestCreate = zod
-  .object({
-    reason_code: zod
-      .string()
-      .describe(
-        "`incident`, `identity_outage`, `recovery` or `other` (the reason codes of the ledger, ADR-0059 decision 5).\n",
-      ),
-    reason: zod
-      .string()
-      .max(elevationRequestCreateReasonMax)
-      .describe("Why the elevation is needed; required, never blank."),
-    ticket: zod
-      .string()
-      .max(elevationRequestCreateTicketMax)
-      .nullish()
-      .describe("An incident or change ticket, optional."),
-    duration_minutes: zod
-      .int()
-      .min(1)
-      .nullish()
-      .describe(
-        "The elevation's duration once started. Absent or null is the break_glass section's online default; above the section's online cap answers 400 `elevation_duration_over_cap`.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:305-310 (elevationRequestBody). An unknown field is refused.\n",
-  );
+
+
+
+export const ElevationRequestCreate = zod.object({
+  "reason_code": zod.string().describe('`incident`, `identity_outage`, `recovery` or `other` (the reason codes of the ledger, ADR-0059 decision 5).\n'),
+  "reason": zod.string().max(elevationRequestCreateReasonMax).describe('Why the elevation is needed; required, never blank.'),
+  "ticket": zod.string().max(elevationRequestCreateTicketMax).nullish().describe('An incident or change ticket, optional.'),
+  "duration_minutes": zod.int().min(1).nullish().describe('The elevation\'s duration once started. Absent or null is the break_glass section\'s online default; above the section\'s online cap answers 400 `elevation_duration_over_cap`.\n')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/elevations.go:305-310 (elevationRequestBody). An unknown field is refused.\n');
 
 export type ElevationRequestCreate = zod.input<typeof ElevationRequestCreate>;
-export type ElevationRequestCreateOutput = zod.output<
-  typeof ElevationRequestCreate
->;
+export type ElevationRequestCreateOutput = zod.output<typeof ElevationRequestCreate>;

@@ -40,27 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const projectQuotaUpdateVcuLimitTotalBlockDefault = false;
 export const projectQuotaUpdateStorageLimitTotalBlockDefault = false;
 
-export const ProjectQuotaUpdate = zod
-  .object({
-    vcu_hard_limit: zod.int().nullish(),
-    vcu_soft_limit: zod.int().nullish(),
-    vcu_limit_total_block: zod
-      .boolean()
-      .default(projectQuotaUpdateVcuLimitTotalBlockDefault),
-    storage_hard_limit: zod.int().nullish(),
-    storage_soft_limit: zod.int().nullish(),
-    storage_limit_total_block: zod
-      .boolean()
-      .default(projectQuotaUpdateStorageLimitTotalBlockDefault),
-  })
-  .describe(
-    "Only the triple matching `usage_type` is read. An omitted field CLEARS\nits column.\n",
-  );
+export const ProjectQuotaUpdate = zod.object({
+  "vcu_hard_limit": zod.int().nullish(),
+  "vcu_soft_limit": zod.int().nullish(),
+  "vcu_limit_total_block": zod.boolean().default(projectQuotaUpdateVcuLimitTotalBlockDefault),
+  "storage_hard_limit": zod.int().nullish(),
+  "storage_soft_limit": zod.int().nullish(),
+  "storage_limit_total_block": zod.boolean().default(projectQuotaUpdateStorageLimitTotalBlockDefault)
+}).describe('Only the triple matching `usage_type` is read. An omitted field CLEARS\nits column.\n');
 
 export type ProjectQuotaUpdate = zod.input<typeof ProjectQuotaUpdate>;
 export type ProjectQuotaUpdateOutput = zod.output<typeof ProjectQuotaUpdate>;

@@ -40,18 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PermissionTrimmingItem } from "./permissionTrimmingItem.zod";
+import * as zod from 'zod';
+import { PermissionTrimmingItem } from './permissionTrimmingItem.zod';
 
 export const PermissionTrimmingReport = zod.object({
-  window_days: zod.int(),
-  since: zod.iso.datetime({ offset: true }),
-  items: zod.array(PermissionTrimmingItem),
+  "window_days": zod.int(),
+  "since": zod.iso.datetime({"offset":true}),
+  "items": zod.array(PermissionTrimmingItem)
 });
 
-export type PermissionTrimmingReport = zod.input<
-  typeof PermissionTrimmingReport
->;
-export type PermissionTrimmingReportOutput = zod.output<
-  typeof PermissionTrimmingReport
->;
+export type PermissionTrimmingReport = zod.input<typeof PermissionTrimmingReport>;
+export type PermissionTrimmingReportOutput = zod.output<typeof PermissionTrimmingReport>;

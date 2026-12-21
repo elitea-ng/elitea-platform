@@ -40,33 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { McpRegisteredServerTool } from "./mcpRegisteredServerTool.zod";
+import * as zod from 'zod';
+import { McpRegisteredServerTool } from './mcpRegisteredServerTool.zod';
 
-export const McpRegisteredServer = zod
-  .object({
-    name: zod.string(),
-    tools: zod.array(McpRegisteredServerTool),
-    project_id: zod.int().nullable(),
-    sio_sid: zod
-      .string()
-      .nullable()
-      .describe(
-        "Always null here. The field is the socket.io session id of the client that registered the server, and this service runs no socket.io server. It stays in the body because the legacy runtime produces it.\n",
-      ),
-    timeout_tools_list: zod
-      .int()
-      .describe("Seconds. Defaults to 90 (mcpregistry.DefaultTimeoutSeconds)."),
-    timeout_tools_call: zod
-      .int()
-      .describe("Seconds. Defaults to 90 (mcpregistry.DefaultTimeoutSeconds)."),
-    group: zod
-      .string()
-      .describe('Defaults to "Other" (mcpregistry.DefaultGroup).'),
-  })
-  .describe(
-    "NOTE(W2): internal/mcpregistry/registry.go:59-67 — the Server struct, which is the legacy runtime's `McpServer` shape. `tools_list` returns a bare array of it, with no envelope.\n",
-  );
+export const McpRegisteredServer = zod.object({
+  "name": zod.string(),
+  "tools": zod.array(McpRegisteredServerTool),
+  "project_id": zod.int().nullable(),
+  "sio_sid": zod.string().nullable().describe('Always null here. The field is the socket.io session id of the client that registered the server, and this service runs no socket.io server. It stays in the body because the legacy runtime produces it.\n'),
+  "timeout_tools_list": zod.int().describe('Seconds. Defaults to 90 (mcpregistry.DefaultTimeoutSeconds).'),
+  "timeout_tools_call": zod.int().describe('Seconds. Defaults to 90 (mcpregistry.DefaultTimeoutSeconds).'),
+  "group": zod.string().describe('Defaults to "Other" (mcpregistry.DefaultGroup).')
+}).describe('NOTE(W2): internal/mcpregistry/registry.go:59-67 — the Server struct, which is the legacy runtime\'s `McpServer` shape. `tools_list` returns a bare array of it, with no envelope.\n');
 
 export type McpRegisteredServer = zod.input<typeof McpRegisteredServer>;
 export type McpRegisteredServerOutput = zod.output<typeof McpRegisteredServer>;

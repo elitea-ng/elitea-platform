@@ -40,21 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ListSkillCategories200 = zod.object({
-  total: zod.int().optional(),
-  categories: zod
-    .array(
-      zod.object({
-        name: zod.string().optional(),
-        is_default: zod.boolean().optional(),
-      }),
-    )
-    .optional(),
-});
+  "total": zod.int().optional(),
+  "categories": zod.array(zod.object({
+  "name": zod.string().optional(),
+  "is_default": zod.boolean().optional()
+})).optional()
+})
 
 export type ListSkillCategories200 = zod.input<typeof ListSkillCategories200>;
-export type ListSkillCategories200Output = zod.output<
-  typeof ListSkillCategories200
->;
+export type ListSkillCategories200Output = zod.output<typeof ListSkillCategories200>;

@@ -40,15 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentCertificationState = zod
-  .enum(["uncertified", "certified", "due", "lapsed", "suspended"])
-  .describe(
-    "The certification state of an agent. A suspended agent's runs are refused with agent_certification_lapsed (lapse_action suspend).\n",
-  );
+export const AgentCertificationState = zod.enum(['uncertified', 'certified', 'due', 'lapsed', 'suspended']).describe('The certification state of an agent. A suspended agent\'s runs are refused with agent_certification_lapsed (lapse_action suspend).\n');
 
 export type AgentCertificationState = zod.input<typeof AgentCertificationState>;
-export type AgentCertificationStateOutput = zod.output<
-  typeof AgentCertificationState
->;
+export type AgentCertificationStateOutput = zod.output<typeof AgentCertificationState>;

@@ -40,14 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UploadedIconsList = zod
-  .object({
-    rows: zod.array(zod.looseObject({})),
-    total: zod.int(),
-  })
-  .describe("NOTE(W2): stub — see rows marker.\n");
+export const UploadedIconsList = zod.object({
+  "rows": zod.array(zod.looseObject({
+
+})),
+  "total": zod.int()
+}).describe('NOTE(W2): stub — see rows marker.\n');
 
 export type UploadedIconsList = zod.input<typeof UploadedIconsList>;
 export type UploadedIconsListOutput = zod.output<typeof UploadedIconsList>;

@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
-import { ClientFrameToolCall } from "./clientFrameToolCall.zod";
+import * as zod from 'zod';
+import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
+import { ClientFrameToolCall } from './clientFrameToolCall.zod';
 
-export const ClientFrameAgentToolEnd = ClientFrameEnvelope.and(
-  zod.object({
-    response_metadata: ClientFrameToolCall,
-  }),
-).describe(
-  "A tool call finished (`agent_tool_end`) or failed (`agent_tool_error`; `content` repeats the error). A client that missed the start builds the call from this frame alone. Not terminal.",
-);
+export const ClientFrameAgentToolEnd = ClientFrameEnvelope.and(zod.object({
+  "response_metadata": ClientFrameToolCall
+})).describe('A tool call finished (`agent_tool_end`) or failed (`agent_tool_error`; `content` repeats the error). A client that missed the start builds the call from this frame alone. Not terminal.');
 
 export type ClientFrameAgentToolEnd = zod.input<typeof ClientFrameAgentToolEnd>;
-export type ClientFrameAgentToolEndOutput = zod.output<
-  typeof ClientFrameAgentToolEnd
->;
+export type ClientFrameAgentToolEndOutput = zod.output<typeof ClientFrameAgentToolEnd>;

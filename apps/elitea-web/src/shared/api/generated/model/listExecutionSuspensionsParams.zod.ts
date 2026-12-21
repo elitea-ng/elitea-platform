@@ -40,16 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
 
 export const ListExecutionSuspensionsParams = zod.object({
-  active: zod.boolean().optional(),
-  project_id: zod.int().min(1).optional(),
-});
+  "active": zod.boolean().optional(),
+  "project_id": zod.int().min(1).optional()
+})
 
-export type ListExecutionSuspensionsParams = zod.input<
-  typeof ListExecutionSuspensionsParams
->;
-export type ListExecutionSuspensionsParamsOutput = zod.output<
-  typeof ListExecutionSuspensionsParams
->;
+export type ListExecutionSuspensionsParams = zod.input<typeof ListExecutionSuspensionsParams>;
+export type ListExecutionSuspensionsParamsOutput = zod.output<typeof ListExecutionSuspensionsParams>;

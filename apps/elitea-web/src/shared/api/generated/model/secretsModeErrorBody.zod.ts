@@ -40,17 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AdminMessageResponse } from "./adminMessageResponse.zod";
-import { ErrorResponse } from "./errorResponse.zod";
+import * as zod from 'zod';
+import { AdminMessageResponse } from './adminMessageResponse.zod';
+import { ErrorResponse } from './errorResponse.zod';
 
-export const SecretsModeErrorBody = zod
-  .union([ErrorResponse, AdminMessageResponse])
-  .describe(
-    'NOTE(issue 151): the error body of a mode-ful /secrets route. `default` writes {"error": "..."}; `administration` writes {"message": "..."}. The two modes are separate handlers, so the envelope follows the mode.\n',
-  );
+export const SecretsModeErrorBody = zod.union([ErrorResponse,AdminMessageResponse]).describe('NOTE(issue 151): the error body of a mode-ful /secrets route. `default` writes {"error": "..."}; `administration` writes {"message": "..."}. The two modes are separate handlers, so the envelope follows the mode.\n');
 
 export type SecretsModeErrorBody = zod.input<typeof SecretsModeErrorBody>;
-export type SecretsModeErrorBodyOutput = zod.output<
-  typeof SecretsModeErrorBody
->;
+export type SecretsModeErrorBodyOutput = zod.output<typeof SecretsModeErrorBody>;

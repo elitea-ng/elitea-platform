@@ -40,27 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const EvalRunSnapshotBinding = zod
-  .object({
-    dimension_id: zod.string().optional(),
-    engine: zod
-      .enum(["ai", "human", "code"])
-      .optional()
-      .describe(
-        "`ai` for a dimension the AI judge scores, `human` for one only a reviewer can score (its results wait as `pending_human`). Stored rather than implied, so a binding is distinguishable from the ones before it instead of every historical row claiming the newest default.\n",
-      ),
-    weight: zod.number().optional(),
-    target: zod.number().nullish(),
-    target_operator: zod.string().optional(),
-    order_index: zod.int().optional(),
-  })
-  .describe(
-    "What a suite table will hold when one exists. This release builds one per requested dimension from that dimension's own defaults, which is why no binding table is needed yet.\n",
-  );
+export const EvalRunSnapshotBinding = zod.object({
+  "dimension_id": zod.string().optional(),
+  "engine": zod.enum(['ai', 'human', 'code']).optional().describe('`ai` for a dimension the AI judge scores, `human` for one only a reviewer can score (its results wait as `pending_human`). Stored rather than implied, so a binding is distinguishable from the ones before it instead of every historical row claiming the newest default.\n'),
+  "weight": zod.number().optional(),
+  "target": zod.number().nullish(),
+  "target_operator": zod.string().optional(),
+  "order_index": zod.int().optional()
+}).describe('What a suite table will hold when one exists. This release builds one per requested dimension from that dimension\'s own defaults, which is why no binding table is needed yet.\n');
 
 export type EvalRunSnapshotBinding = zod.input<typeof EvalRunSnapshotBinding>;
-export type EvalRunSnapshotBindingOutput = zod.output<
-  typeof EvalRunSnapshotBinding
->;
+export type EvalRunSnapshotBindingOutput = zod.output<typeof EvalRunSnapshotBinding>;

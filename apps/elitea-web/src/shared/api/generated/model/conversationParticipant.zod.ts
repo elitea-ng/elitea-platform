@@ -40,81 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConversationParticipantPersona } from "./conversationParticipantPersona.zod";
+import * as zod from 'zod';
+import { ConversationParticipantPersona } from './conversationParticipantPersona.zod';
 
-export const ConversationParticipant = zod
-  .object({
-    id: zod.int(),
-    entity_name: zod
-      .string()
-      .describe(
-        "`user`, `application`, `toolkit`, `llm` and similar; read it, do not enumerate it.",
-      ),
-    entity_meta: zod
-      .object({
-        id: zod
-          .int()
-          .optional()
-          .describe(
-            "The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.",
-          ),
-        project_id: zod
-          .int()
-          .optional()
-          .describe(
-            "The project that owns an application, pipeline or toolkit.",
-          ),
-        model_name: zod
-          .string()
-          .optional()
-          .describe("An `llm` participant's model."),
-      })
-      .nullish()
-      .describe(
-        "The stable keys are typed below; every other key is the kind's own. For a `user` participant `id` is the USER id — the value a chat send's `user_ids` mention list carries — never the participant row id.",
-      ),
-    entity_settings: zod
-      .object({
-        version_id: zod
-          .int()
-          .optional()
-          .describe(
-            "The application or pipeline version a chat send to this participant runs.",
-          ),
-        context_history: zod
-          .string()
-          .nullish()
-          .describe(
-            'One of since_joined or full (no enum: the values collide with generated constants). ADR-0050 decision 9b: `since_joined` is "share history from: now" when an agent is added; the agent sees only what was said after it joined, plus its own answers. Absent or `full` is the version\'s own `meta.context.history`. It only narrows a version that sees everything. Any other value is refused 422.\n',
-          ),
-      })
-      .nullish(),
-    meta: zod
-      .object({
-        user_name: zod
-          .string()
-          .optional()
-          .describe("A `user` participant's display name."),
-        name: zod
-          .string()
-          .optional()
-          .describe("Every other kind's display name."),
-      })
-      .nullish(),
-    kind: zod
-      .enum(["human", "agent", "ephemeral_agent", "system"])
-      .optional()
-      .describe(
-        "Client contract 1.38: what the participant is. Absent for an attachment (a toolkit, a prompt), which is in the conversation but never speaks. Read it instead of inferring from `entity_name`.",
-      ),
-    persona: ConversationParticipantPersona.optional(),
-  })
-  .describe(
-    "One participant of a conversation (a user, an agent or pipeline, a toolkit, a model). NOTE(W2): internal/api/v2/conversations/handler.go:240 (`Participant`).\n",
-  );
+export const ConversationParticipant = zod.object({
+  "id": zod.int(),
+  "entity_name": zod.string().describe('`user`, `application`, `toolkit`, `llm` and similar; read it, do not enumerate it.'),
+  "entity_meta": zod.object({
+  "id": zod.int().optional().describe('The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.'),
+  "project_id": zod.int().optional().describe('The project that owns an application, pipeline or toolkit.'),
+  "model_name": zod.string().optional().describe('An `llm` participant\'s model.')
+}).nullish().describe('The stable keys are typed below; every other key is the kind\'s own. For a `user` participant `id` is the USER id — the value a chat send\'s `user_ids` mention list carries — never the participant row id.'),
+  "entity_settings": zod.object({
+  "version_id": zod.int().optional().describe('The application or pipeline version a chat send to this participant runs.'),
+  "context_history": zod.string().nullish().describe('One of since_joined or full (no enum: the values collide with generated constants). ADR-0050 decision 9b: `since_joined` is "share history from: now" when an agent is added; the agent sees only what was said after it joined, plus its own answers. Absent or `full` is the version\'s own `meta.context.history`. It only narrows a version that sees everything. Any other value is refused 422.\n')
+}).nullish(),
+  "meta": zod.object({
+  "user_name": zod.string().optional().describe('A `user` participant\'s display name.'),
+  "name": zod.string().optional().describe('Every other kind\'s display name.')
+}).nullish(),
+  "kind": zod.enum(['human', 'agent', 'ephemeral_agent', 'system']).optional().describe('Client contract 1.38: what the participant is. Absent for an attachment (a toolkit, a prompt), which is in the conversation but never speaks. Read it instead of inferring from `entity_name`.'),
+  "persona": ConversationParticipantPersona.optional()
+}).describe('One participant of a conversation (a user, an agent or pipeline, a toolkit, a model). NOTE(W2): internal/api/v2/conversations/handler.go:240 (`Participant`).\n');
 
 export type ConversationParticipant = zod.input<typeof ConversationParticipant>;
-export type ConversationParticipantOutput = zod.output<
-  typeof ConversationParticipant
->;
+export type ConversationParticipantOutput = zod.output<typeof ConversationParticipant>;

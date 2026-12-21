@@ -40,43 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UpdateConversationRequest = zod
-  .object({
-    name: zod
-      .string()
-      .nullish()
-      .describe(
-        "The new title, trimmed; 1 to 128 characters after trimming, no control characters. `null` does not rename.\n",
-      ),
-    is_private: zod
-      .boolean()
-      .optional()
-      .describe(
-        "`false` publishes the conversation in its project. Making a public conversation private is the author's alone.\n",
-      ),
-    folder_id: zod
-      .int()
-      .nullish()
-      .describe(
-        "One of the caller's own folders; `null` takes it out of its folder.",
-      ),
-    instructions: zod.string().optional(),
-    meta: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "Replaces the whole settings document when present, except `internal_tools`: a document without that key keeps the stored list (client contract 1.15). To change the list alone, use updateConversationInternalTools.",
-      ),
-  })
-  .describe(
-    "The body of updateConversation. Every key is optional and only the keys present are written; a native client renames with `name` alone. NOTE(W2): internal/api/v2/conversations/handler.go (`Update`, `conversationNameFromBody`) reads these keys and ignores any other.\n",
-  );
+export const UpdateConversationRequest = zod.object({
+  "name": zod.string().nullish().describe('The new title, trimmed; 1 to 128 characters after trimming, no control characters. `null` does not rename.\n'),
+  "is_private": zod.boolean().optional().describe('`false` publishes the conversation in its project. Making a public conversation private is the author\'s alone.\n'),
+  "folder_id": zod.int().nullish().describe('One of the caller\'s own folders; `null` takes it out of its folder.'),
+  "instructions": zod.string().optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).optional().describe('Replaces the whole settings document when present, except `internal_tools`: a document without that key keeps the stored list (client contract 1.15). To change the list alone, use updateConversationInternalTools.')
+}).describe('The body of updateConversation. Every key is optional and only the keys present are written; a native client renames with `name` alone. NOTE(W2): internal/api/v2/conversations/handler.go (`Update`, `conversationNameFromBody`) reads these keys and ignores any other.\n');
 
-export type UpdateConversationRequest = zod.input<
-  typeof UpdateConversationRequest
->;
-export type UpdateConversationRequestOutput = zod.output<
-  typeof UpdateConversationRequest
->;
+export type UpdateConversationRequest = zod.input<typeof UpdateConversationRequest>;
+export type UpdateConversationRequestOutput = zod.output<typeof UpdateConversationRequest>;

@@ -40,81 +40,61 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const BrandPack = zod
-  .object({
-    $schema: zod.string(),
-    id: zod.string(),
-    version: zod.string(),
-    product: zod.object({
-      name: zod.string(),
-      shortName: zod.string(),
-      tagline: zod.string().optional(),
-      docsUrl: zod.string().optional(),
-      supportUrl: zod.string().optional(),
-      senderName: zod
-        .string()
-        .optional()
-        .describe("Display name outbound e-mail is sent as."),
-      supportEmail: zod
-        .string()
-        .optional()
-        .describe("Address the app's contact-support paths use."),
-    }),
-    assets: zod.object({
-      logoFull: zod.string(),
-      logoMark: zod.string(),
-      favicon: zod.string(),
-      loginArt: zod.string().optional(),
-      logoEmail: zod
-        .string()
-        .optional()
-        .describe("Raster logo for e-mail, a same-origin asset path."),
-    }),
-    typography: zod.object({
-      fontFamily: zod.string(),
-      fontFamilyMono: zod.string(),
-      baseSize: zod.number(),
-      scale: zod.number(),
-      fontFaces: zod
-        .array(
-          zod.object({
-            family: zod.string(),
-            url: zod
-              .string()
-              .describe("Same-origin path of an uploaded font asset."),
-            weight: zod.string().optional(),
-            style: zod.enum(["normal", "italic"]).optional(),
-          }),
-        )
-        .optional()
-        .describe("Self-hosted faces the web app declares as @font-face."),
-    }),
-    shape: zod.object({
-      radiusSm: zod.number(),
-      radiusMd: zod.number(),
-      radiusLg: zod.number(),
-      radiusPill: zod.number(),
-      density: zod.enum(["comfortable", "compact"]),
-    }),
-    locale: zod.object({
-      default: zod.string(),
-      dateLocale: zod.string(),
-    }),
-    brand: zod.object({
-      hue: zod.string(),
-      onBrand: zod.string().optional(),
-    }),
-    schemes: zod.object({
-      light: zod.record(zod.string(), zod.string()),
-      dark: zod.record(zod.string(), zod.string()),
-      hc: zod.record(zod.string(), zod.string()).optional(),
-    }),
-  })
-  .describe(
-    "A brand pack conforming to https://elitea.ai/schemas/brand-pack/1.json. NOTE(W2): mirrors internal/api/v2/branding/pack.go:123 field for field (the Go mirror of apps/elitea-web/src/shared/brand/schema.ts).",
-  );
+export const BrandPack = zod.object({
+  "$schema": zod.string(),
+  "id": zod.string(),
+  "version": zod.string(),
+  "product": zod.object({
+  "name": zod.string(),
+  "shortName": zod.string(),
+  "tagline": zod.string().optional(),
+  "docsUrl": zod.string().optional(),
+  "supportUrl": zod.string().optional(),
+  "senderName": zod.string().optional().describe('Display name outbound e-mail is sent as.'),
+  "supportEmail": zod.string().optional().describe('Address the app\'s contact-support paths use.')
+}),
+  "assets": zod.object({
+  "logoFull": zod.string(),
+  "logoMark": zod.string(),
+  "favicon": zod.string(),
+  "loginArt": zod.string().optional(),
+  "logoEmail": zod.string().optional().describe('Raster logo for e-mail, a same-origin asset path.')
+}),
+  "typography": zod.object({
+  "fontFamily": zod.string(),
+  "fontFamilyMono": zod.string(),
+  "baseSize": zod.number(),
+  "scale": zod.number(),
+  "fontFaces": zod.array(zod.object({
+  "family": zod.string(),
+  "url": zod.string().describe('Same-origin path of an uploaded font asset.'),
+  "weight": zod.string().optional(),
+  "style": zod.enum(['normal', 'italic']).optional()
+})).optional().describe('Self-hosted faces the web app declares as @font-face.')
+}),
+  "shape": zod.object({
+  "radiusSm": zod.number(),
+  "radiusMd": zod.number(),
+  "radiusLg": zod.number(),
+  "radiusPill": zod.number(),
+  "density": zod.enum(['comfortable', 'compact'])
+}),
+  "locale": zod.object({
+  "default": zod.string(),
+  "dateLocale": zod.string()
+}),
+  "brand": zod.object({
+  "hue": zod.string(),
+  "onBrand": zod.string().optional()
+}),
+  "schemes": zod.object({
+  "light": zod.record(zod.string(), zod.string()),
+  "dark": zod.record(zod.string(), zod.string()),
+  "hc": zod.record(zod.string(), zod.string()).optional()
+})
+}).describe('A brand pack conforming to https://elitea.ai/schemas/brand-pack/1.json. NOTE(W2): mirrors internal/api/v2/branding/pack.go:123 field for field (the Go mirror of apps/elitea-web/src/shared/brand/schema.ts).');
 
 export type BrandPack = zod.input<typeof BrandPack>;
 export type BrandPackOutput = zod.output<typeof BrandPack>;

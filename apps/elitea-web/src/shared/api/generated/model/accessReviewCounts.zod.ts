@@ -40,16 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessReviewCounts = zod
-  .object({
-    role_holders: zod.int().optional(),
-    role_history: zod.int().optional(),
-    tokens: zod.int().optional(),
-    elevations: zod.int().optional(),
-  })
-  .describe("The rows of each asked set.");
+export const AccessReviewCounts = zod.object({
+  "role_holders": zod.int().optional(),
+  "role_history": zod.int().optional(),
+  "tokens": zod.int().optional(),
+  "elevations": zod.int().optional()
+}).describe('The rows of each asked set.');
 
 export type AccessReviewCounts = zod.input<typeof AccessReviewCounts>;
 export type AccessReviewCountsOutput = zod.output<typeof AccessReviewCounts>;

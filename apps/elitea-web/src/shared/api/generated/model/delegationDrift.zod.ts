@@ -40,26 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DelegationItem } from "./delegationItem.zod";
+import * as zod from 'zod';
+import { DelegationItem } from './delegationItem.zod';
 
-export const DelegationDrift = zod
-  .object({
-    callee_version_id: zod
-      .int()
-      .describe(
-        "The callee version the changed set was read from; re-approving lists this version's set.",
-      ),
-    digest: zod
-      .string()
-      .describe(
-        "The SHA-256 of the callee's current set. One notification is sent per edge and digest.",
-      ),
-    added: zod.array(DelegationItem),
-  })
-  .describe(
-    "Client contract 1.62. What the callee of a `stale` grant holds now that the grant does not cover: the changes an editor of the caller reviews when they re-approve. Set containment against what the callee held when the grant was proposed, never version equality: a version with the same or a smaller set is not drift.\n",
-  );
+export const DelegationDrift = zod.object({
+  "callee_version_id": zod.int().describe('The callee version the changed set was read from; re-approving lists this version\'s set.'),
+  "digest": zod.string().describe('The SHA-256 of the callee\'s current set. One notification is sent per edge and digest.'),
+  "added": zod.array(DelegationItem)
+}).describe('Client contract 1.62. What the callee of a `stale` grant holds now that the grant does not cover: the changes an editor of the caller reviews when they re-approve. Set containment against what the callee held when the grant was proposed, never version equality: a version with the same or a smaller set is not drift.\n');
 
 export type DelegationDrift = zod.input<typeof DelegationDrift>;
 export type DelegationDriftOutput = zod.output<typeof DelegationDrift>;

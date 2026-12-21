@@ -40,33 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { Elevation } from "./elevation.zod";
+import * as zod from 'zod';
+import { Elevation } from './elevation.zod';
 
-export const OwnElevationRequest = zod
-  .object({
-    request: zod
-      .union([Elevation, zod.null()])
-      .describe("The caller's latest request; null when there is none."),
-    approving_roles: zod
-      .array(zod.string())
-      .describe(
-        "The administration roles that hold `access.breakglass.approve`, by name, sorted; never the unassignable `system` role.\n",
-      ),
-    default_duration_minutes: zod
-      .int()
-      .describe(
-        "The `break_glass` section's online default duration: what a request without `duration_minutes` gets.\n",
-      ),
-    max_duration_minutes: zod
-      .int()
-      .describe(
-        "The `break_glass` section's online cap. A longer request answers 400 `elevation_duration_over_cap`.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:345-354 (ownElevationBody).\n",
-  );
+export const OwnElevationRequest = zod.object({
+  "request": zod.union([Elevation,zod.null()]).describe('The caller\'s latest request; null when there is none.'),
+  "approving_roles": zod.array(zod.string()).describe('The administration roles that hold `access.breakglass.approve`, by name, sorted; never the unassignable `system` role.\n'),
+  "default_duration_minutes": zod.int().describe('The `break_glass` section\'s online default duration: what a request without `duration_minutes` gets.\n'),
+  "max_duration_minutes": zod.int().describe('The `break_glass` section\'s online cap. A longer request answers 400 `elevation_duration_over_cap`.\n')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/elevations.go:345-354 (ownElevationBody).\n');
 
 export type OwnElevationRequest = zod.input<typeof OwnElevationRequest>;
 export type OwnElevationRequestOutput = zod.output<typeof OwnElevationRequest>;

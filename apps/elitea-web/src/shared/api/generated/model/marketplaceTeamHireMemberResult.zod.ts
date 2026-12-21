@@ -40,40 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceTeamHireMemberResult = zod
-  .object({
-    position: zod.int(),
-    application_id: zod.string(),
-    version_id: zod
-      .string()
-      .describe("The project agent version the team pins."),
-    reused: zod
-      .boolean()
-      .describe(
-        "Install reused the agent the project already installed from the same listing version.",
-      ),
-    tools_enabled: zod.boolean(),
-    awaiting_approval: zod
-      .boolean()
-      .describe(
-        "A change request of kind `hire` waits for a person to enable this member's tools.",
-      ),
-    change_request_id: zod.string().optional(),
-    unbound: zod
-      .array(zod.string())
-      .describe(
-        "The requirement keys hired without a connection; their tools stay unavailable until bound.",
-      ),
-  })
-  .describe(
-    "What the team hire did for one member (internal/api/v2/eliteacore/marketplace_team.go).\n",
-  );
+export const MarketplaceTeamHireMemberResult = zod.object({
+  "position": zod.int(),
+  "application_id": zod.string(),
+  "version_id": zod.string().describe('The project agent version the team pins.'),
+  "reused": zod.boolean().describe('Install reused the agent the project already installed from the same listing version.'),
+  "tools_enabled": zod.boolean(),
+  "awaiting_approval": zod.boolean().describe('A change request of kind `hire` waits for a person to enable this member\'s tools.'),
+  "change_request_id": zod.string().optional(),
+  "unbound": zod.array(zod.string()).describe('The requirement keys hired without a connection; their tools stay unavailable until bound.')
+}).describe('What the team hire did for one member (internal/api/v2/eliteacore/marketplace_team.go).\n');
 
-export type MarketplaceTeamHireMemberResult = zod.input<
-  typeof MarketplaceTeamHireMemberResult
->;
-export type MarketplaceTeamHireMemberResultOutput = zod.output<
-  typeof MarketplaceTeamHireMemberResult
->;
+export type MarketplaceTeamHireMemberResult = zod.input<typeof MarketplaceTeamHireMemberResult>;
+export type MarketplaceTeamHireMemberResultOutput = zod.output<typeof MarketplaceTeamHireMemberResult>;

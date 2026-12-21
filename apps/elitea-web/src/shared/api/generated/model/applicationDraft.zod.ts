@@ -40,37 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentSoulV1 } from "./agentSoulV1.zod";
-import { SuggestedResource } from "./suggestedResource.zod";
+import * as zod from 'zod';
+import { AgentSoulV1 } from './agentSoulV1.zod';
+import { SuggestedResource } from './suggestedResource.zod';
 
-export const ApplicationDraft = zod
-  .object({
-    name: zod.string().describe("At most 32 characters."),
-    description: zod.string().describe("At most 2304 characters."),
-    instructions: zod
-      .string()
-      .describe("The agent's system prompt, in Markdown."),
-    welcome_message: zod
-      .string()
-      .describe("At most 768 characters. Empty when the model suggested none."),
-    conversation_starters: zod
-      .array(zod.string())
-      .describe(
-        "At most four, each at most 768 characters. Blank entries are dropped rather than returned as empty chips.\n",
-      ),
-    soul: AgentSoulV1.optional().describe(
-      "ADR-0050 decision 1a: the persona the model proposed, checked with the same rules as a version write (an AgentSoulV1 document). A proposal that fails those rules is dropped and the rest of the draft is returned. Absent when the model proposed none or the proposal was dropped. The review form shows it and the create body sends it as `version_details.soul`.\n",
-    ),
-    suggested_toolkits: zod.array(SuggestedResource),
-    suggested_mcp: zod.array(SuggestedResource),
-    suggested_pipelines: zod.array(SuggestedResource),
-    suggested_agents: zod.array(SuggestedResource),
-    suggested_skills: zod.array(SuggestedResource),
-  })
-  .describe(
-    "The content half of legacy's draft, plus the five suggested_* lists (issue #881) — always present, `[]` rather than absent/null when nothing scored above zero or when a deployment composed no reader for that category.\n",
-  );
+export const ApplicationDraft = zod.object({
+  "name": zod.string().describe('At most 32 characters.'),
+  "description": zod.string().describe('At most 2304 characters.'),
+  "instructions": zod.string().describe('The agent\'s system prompt, in Markdown.'),
+  "welcome_message": zod.string().describe('At most 768 characters. Empty when the model suggested none.'),
+  "conversation_starters": zod.array(zod.string()).describe('At most four, each at most 768 characters. Blank entries are dropped rather than returned as empty chips.\n'),
+  "soul": AgentSoulV1.optional().describe('ADR-0050 decision 1a: the persona the model proposed, checked with the same rules as a version write (an AgentSoulV1 document). A proposal that fails those rules is dropped and the rest of the draft is returned. Absent when the model proposed none or the proposal was dropped. The review form shows it and the create body sends it as `version_details.soul`.\n'),
+  "suggested_toolkits": zod.array(SuggestedResource),
+  "suggested_mcp": zod.array(SuggestedResource),
+  "suggested_pipelines": zod.array(SuggestedResource),
+  "suggested_agents": zod.array(SuggestedResource),
+  "suggested_skills": zod.array(SuggestedResource)
+}).describe('The content half of legacy\'s draft, plus the five suggested_* lists (issue #881) — always present, `[]` rather than absent/null when nothing scored above zero or when a deployment composed no reader for that category.\n');
 
 export type ApplicationDraft = zod.input<typeof ApplicationDraft>;
 export type ApplicationDraftOutput = zod.output<typeof ApplicationDraft>;

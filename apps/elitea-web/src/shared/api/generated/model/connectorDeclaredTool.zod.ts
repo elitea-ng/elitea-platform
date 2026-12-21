@@ -40,35 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConnectorToolCategory } from "./connectorToolCategory.zod";
+import * as zod from 'zod';
+import { ConnectorToolCategory } from './connectorToolCategory.zod';
 
 export const connectorDeclaredToolNameMax = 128;
 
 export const connectorDeclaredToolDescriptionMax = 4096;
 
-export const connectorDeclaredToolDigestRegExp = new RegExp("^[0-9a-f]{64}$");
+export const connectorDeclaredToolDigestRegExp = new RegExp('^[0-9a-f]{64}$');
+
 
 export const ConnectorDeclaredTool = zod.object({
-  name: zod.string().min(1).max(connectorDeclaredToolNameMax),
-  category: ConnectorToolCategory,
-  description: zod.string().max(connectorDeclaredToolDescriptionMax).optional(),
-  input_schema: zod
-    .record(zod.string(), zod.unknown())
-    .optional()
-    .describe(
-      "The tool's JSON Schema as the MCP server lists it. Required for a custom MCP server's tools: its digest pins the tool.\n",
-    ),
-  digest: zod
-    .string()
-    .regex(connectorDeclaredToolDigestRegExp)
-    .optional()
-    .describe(
-      "Lower-case hex SHA-256 of the canonical JSON of the tool's name, description and input schema; set by the server for a custom MCP server's tools.\n",
-    ),
+  "name": zod.string().min(1).max(connectorDeclaredToolNameMax),
+  "category": ConnectorToolCategory,
+  "description": zod.string().max(connectorDeclaredToolDescriptionMax).optional(),
+  "input_schema": zod.record(zod.string(), zod.unknown()).optional().describe('The tool\'s JSON Schema as the MCP server lists it. Required for a custom MCP server\'s tools: its digest pins the tool.\n'),
+  "digest": zod.string().regex(connectorDeclaredToolDigestRegExp).optional().describe('Lower-case hex SHA-256 of the canonical JSON of the tool\'s name, description and input schema; set by the server for a custom MCP server\'s tools.\n')
 });
 
 export type ConnectorDeclaredTool = zod.input<typeof ConnectorDeclaredTool>;
-export type ConnectorDeclaredToolOutput = zod.output<
-  typeof ConnectorDeclaredTool
->;
+export type ConnectorDeclaredToolOutput = zod.output<typeof ConnectorDeclaredTool>;

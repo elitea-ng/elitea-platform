@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConnectorCatalogueEntry } from "./connectorCatalogueEntry.zod";
+import * as zod from 'zod';
+import { ConnectorCatalogueEntry } from './connectorCatalogueEntry.zod';
 
 export const ConnectorCatalogue = zod.object({
-  mode: zod
-    .enum(["open", "approved_only"])
-    .describe("The mode in force for this project."),
-  platform_mode: zod
-    .enum(["open", "approved_only"])
-    .describe("The catalogue.mode platform setting."),
-  governed: zod
-    .boolean()
-    .describe(
-      "The deployment runs the governed credential profile, which forces approved_only.",
-    ),
-  require_architecture_attestation: zod.boolean(),
-  approved: zod.array(ConnectorCatalogueEntry),
+  "mode": zod.enum(['open', 'approved_only']).describe('The mode in force for this project.'),
+  "platform_mode": zod.enum(['open', 'approved_only']).describe('The catalogue.mode platform setting.'),
+  "governed": zod.boolean().describe('The deployment runs the governed credential profile, which forces approved_only.'),
+  "require_architecture_attestation": zod.boolean(),
+  "approved": zod.array(ConnectorCatalogueEntry)
 });
 
 export type ConnectorCatalogue = zod.input<typeof ConnectorCatalogue>;

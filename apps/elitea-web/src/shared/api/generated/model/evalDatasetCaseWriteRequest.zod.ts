@@ -40,23 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const EvalDatasetCaseWriteRequest = zod.object({
-  input: zod.string(),
-  variables: zod.record(zod.string(), zod.unknown()).optional(),
-  expected_output: zod.string().nullish(),
-  excluded: zod
-    .boolean()
-    .optional()
-    .describe(
-      "Absent keeps the stored flag, so a text edit does not include an excluded case again. A new case is active unless this is `true`.\n",
-    ),
+  "input": zod.string(),
+  "variables": zod.record(zod.string(), zod.unknown()).optional(),
+  "expected_output": zod.string().nullish(),
+  "excluded": zod.boolean().optional().describe('Absent keeps the stored flag, so a text edit does not include an excluded case again. A new case is active unless this is `true`.\n')
 });
 
-export type EvalDatasetCaseWriteRequest = zod.input<
-  typeof EvalDatasetCaseWriteRequest
->;
-export type EvalDatasetCaseWriteRequestOutput = zod.output<
-  typeof EvalDatasetCaseWriteRequest
->;
+export type EvalDatasetCaseWriteRequest = zod.input<typeof EvalDatasetCaseWriteRequest>;
+export type EvalDatasetCaseWriteRequestOutput = zod.output<typeof EvalDatasetCaseWriteRequest>;

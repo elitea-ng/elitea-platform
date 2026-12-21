@@ -40,23 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const EvalHumanScore = zod
-  .object({
-    id: zod.string(),
-    run_id: zod.string(),
-    dataset_case_id: zod.string(),
-    dimension_id: zod.string(),
-    native_score: zod.number(),
-    normalized_score: zod.number(),
-    note: zod.string().optional(),
-    reviewer_id: zod.int().nullable(),
-    created_at: zod.string().optional(),
-  })
-  .describe(
-    "One human score of one case on one dimension of a run. Scores are append-only: a re-score is a new row and the newest row is the score in force.\n",
-  );
+export const EvalHumanScore = zod.object({
+  "id": zod.string(),
+  "run_id": zod.string(),
+  "dataset_case_id": zod.string(),
+  "dimension_id": zod.string(),
+  "native_score": zod.number(),
+  "normalized_score": zod.number(),
+  "note": zod.string().optional(),
+  "reviewer_id": zod.int().nullable(),
+  "created_at": zod.string().optional()
+}).describe('One human score of one case on one dimension of a run. Scores are append-only: a re-score is a new row and the newest row is the score in force.\n');
 
 export type EvalHumanScore = zod.input<typeof EvalHumanScore>;
 export type EvalHumanScoreOutput = zod.output<typeof EvalHumanScore>;

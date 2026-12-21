@@ -40,11 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentRiskTier = zod
-  .enum(["low", "medium", "high", "critical"])
-  .describe("The risk tier of an agent (ADR-0040 decision 1).");
+export const AgentRiskTier = zod.enum(['low', 'medium', 'high', 'critical']).describe('The risk tier of an agent (ADR-0040 decision 1).');
 
 export type AgentRiskTier = zod.input<typeof AgentRiskTier>;
 export type AgentRiskTierOutput = zod.output<typeof AgentRiskTier>;

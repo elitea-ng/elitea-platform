@@ -40,66 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AdministrationElevationHistoryEntry = zod
-  .object({
-    kind: zod.enum(["elevation"]),
-    id: zod.uuid(),
-    occurred_at: zod.iso
-      .datetime({ offset: true })
-      .describe("The time of the request, which orders the entry."),
-    user_id: zod.int().describe("The person elevated."),
-    user_name: zod.string().nullable(),
-    user_email: zod.string().nullable(),
-    actor_user_id: zod.int().describe("Who asked."),
-    actor_name: zod.string().nullable(),
-    actor_email: zod.string().nullable(),
-    approver_user_id: zod
-      .int()
-      .nullable()
-      .describe(
-        "Who approved or denied; null on the self and sealed paths and while undecided.",
-      ),
-    approver_name: zod.string().nullable(),
-    approver_email: zod.string().nullable(),
-    level: zod
-      .string()
-      .nullable()
-      .describe("`admin` or `super_admin`; null until approved."),
-    path: zod.string().describe("`approved`, `self` or `sealed`."),
-    state: zod
-      .string()
-      .describe(
-        "`requested`, `approved`, `denied`, `request_expired`, `active`, `ended`, `expired`, `review_pending`, `reviewed` or `unreviewed_no_reviewer`.\n",
-      ),
-    reason_code: zod
-      .string()
-      .describe("`incident`, `identity_outage`, `recovery` or `other`."),
-    reason: zod
-      .string()
-      .nullable()
-      .describe(
-        "The reason text; null unless the caller is a browser session of a standing holder of `access.breakglass.review`.\n",
-      ),
-    requested_at: zod.iso.datetime({ offset: true }),
-    started_at: zod.iso.datetime({ offset: true }).nullable(),
-    ended_at: zod.iso.datetime({ offset: true }).nullable(),
-    end_reason: zod.string().nullable(),
-    review_state: zod
-      .string()
-      .nullable()
-      .describe(
-        "`review_pending`, `reviewed` or `unreviewed_no_reviewer`; null before the end.",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/history_sources.go (elevationEntry) — one break-glass elevation of the ledger (elitea_auth.admin_elevations).\n",
-  );
+export const AdministrationElevationHistoryEntry = zod.object({
+  "kind": zod.enum(['elevation']),
+  "id": zod.uuid(),
+  "occurred_at": zod.iso.datetime({"offset":true}).describe('The time of the request, which orders the entry.'),
+  "user_id": zod.int().describe('The person elevated.'),
+  "user_name": zod.string().nullable(),
+  "user_email": zod.string().nullable(),
+  "actor_user_id": zod.int().describe('Who asked.'),
+  "actor_name": zod.string().nullable(),
+  "actor_email": zod.string().nullable(),
+  "approver_user_id": zod.int().nullable().describe('Who approved or denied; null on the self and sealed paths and while undecided.'),
+  "approver_name": zod.string().nullable(),
+  "approver_email": zod.string().nullable(),
+  "level": zod.string().nullable().describe('`admin` or `super_admin`; null until approved.'),
+  "path": zod.string().describe('`approved`, `self` or `sealed`.'),
+  "state": zod.string().describe('`requested`, `approved`, `denied`, `request_expired`, `active`, `ended`, `expired`, `review_pending`, `reviewed` or `unreviewed_no_reviewer`.\n'),
+  "reason_code": zod.string().describe('`incident`, `identity_outage`, `recovery` or `other`.'),
+  "reason": zod.string().nullable().describe('The reason text; null unless the caller is a browser session of a standing holder of `access.breakglass.review`.\n'),
+  "requested_at": zod.iso.datetime({"offset":true}),
+  "started_at": zod.iso.datetime({"offset":true}).nullable(),
+  "ended_at": zod.iso.datetime({"offset":true}).nullable(),
+  "end_reason": zod.string().nullable(),
+  "review_state": zod.string().nullable().describe('`review_pending`, `reviewed` or `unreviewed_no_reviewer`; null before the end.')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/history_sources.go (elevationEntry) — one break-glass elevation of the ledger (elitea_auth.admin_elevations).\n');
 
-export type AdministrationElevationHistoryEntry = zod.input<
-  typeof AdministrationElevationHistoryEntry
->;
-export type AdministrationElevationHistoryEntryOutput = zod.output<
-  typeof AdministrationElevationHistoryEntry
->;
+export type AdministrationElevationHistoryEntry = zod.input<typeof AdministrationElevationHistoryEntry>;
+export type AdministrationElevationHistoryEntryOutput = zod.output<typeof AdministrationElevationHistoryEntry>;

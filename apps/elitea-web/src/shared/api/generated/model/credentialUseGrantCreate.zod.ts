@@ -40,7 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const credentialUseGrantCreateCapabilitiesMax = 5;
 
@@ -50,36 +51,19 @@ export const credentialUseGrantCreateResourceScopesMax = 64;
 
 export const credentialUseGrantCreateObligationsMax = 16;
 
+
+
 export const CredentialUseGrantCreate = zod.object({
-  agent_binding_id: zod.uuid(),
-  toolkit_id: zod.int().min(1),
-  credential_reference_id: zod.uuid(),
-  target_binding_id: zod
-    .uuid()
-    .describe("Must be the target the credential reference is bound to."),
-  capabilities: zod
-    .array(zod.string())
-    .min(1)
-    .max(credentialUseGrantCreateCapabilitiesMax)
-    .describe("Distinct values of use, reveal, manage, probe, approve."),
-  operation_scopes: zod
-    .array(zod.string())
-    .min(1)
-    .max(credentialUseGrantCreateOperationScopesMax),
-  resource_scopes: zod
-    .array(zod.string())
-    .max(credentialUseGrantCreateResourceScopesMax)
-    .optional(),
-  obligations: zod
-    .array(zod.string())
-    .max(credentialUseGrantCreateObligationsMax)
-    .optional(),
-  expires_at: zod.iso.datetime({ offset: true }).optional(),
+  "agent_binding_id": zod.uuid(),
+  "toolkit_id": zod.int().min(1),
+  "credential_reference_id": zod.uuid(),
+  "target_binding_id": zod.uuid().describe('Must be the target the credential reference is bound to.'),
+  "capabilities": zod.array(zod.string()).min(1).max(credentialUseGrantCreateCapabilitiesMax).describe('Distinct values of use, reveal, manage, probe, approve.'),
+  "operation_scopes": zod.array(zod.string()).min(1).max(credentialUseGrantCreateOperationScopesMax),
+  "resource_scopes": zod.array(zod.string()).max(credentialUseGrantCreateResourceScopesMax).optional(),
+  "obligations": zod.array(zod.string()).max(credentialUseGrantCreateObligationsMax).optional(),
+  "expires_at": zod.iso.datetime({"offset":true}).optional()
 });
 
-export type CredentialUseGrantCreate = zod.input<
-  typeof CredentialUseGrantCreate
->;
-export type CredentialUseGrantCreateOutput = zod.output<
-  typeof CredentialUseGrantCreate
->;
+export type CredentialUseGrantCreate = zod.input<typeof CredentialUseGrantCreate>;
+export type CredentialUseGrantCreateOutput = zod.output<typeof CredentialUseGrantCreate>;

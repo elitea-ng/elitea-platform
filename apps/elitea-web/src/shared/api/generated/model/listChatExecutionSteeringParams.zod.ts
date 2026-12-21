@@ -40,26 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listChatExecutionSteeringParamsTargetCallIdMax = 128;
 
-export const listChatExecutionSteeringParamsTargetCallIdRegExp = new RegExp(
-  "^[A-Za-z0-9_.:+=-]+$",
-);
+
+export const listChatExecutionSteeringParamsTargetCallIdRegExp = new RegExp('^[A-Za-z0-9_.:+=-]+$');
 
 export const ListChatExecutionSteeringParams = zod.object({
-  target_call_id: zod
-    .string()
-    .min(1)
-    .max(listChatExecutionSteeringParamsTargetCallIdMax)
-    .regex(listChatExecutionSteeringParamsTargetCallIdRegExp)
-    .optional(),
-});
+  "target_call_id": zod.string().min(1).max(listChatExecutionSteeringParamsTargetCallIdMax).regex(listChatExecutionSteeringParamsTargetCallIdRegExp).optional()
+})
 
-export type ListChatExecutionSteeringParams = zod.input<
-  typeof ListChatExecutionSteeringParams
->;
-export type ListChatExecutionSteeringParamsOutput = zod.output<
-  typeof ListChatExecutionSteeringParams
->;
+export type ListChatExecutionSteeringParams = zod.input<typeof ListChatExecutionSteeringParams>;
+export type ListChatExecutionSteeringParamsOutput = zod.output<typeof ListChatExecutionSteeringParams>;

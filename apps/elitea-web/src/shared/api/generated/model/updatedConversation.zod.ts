@@ -40,25 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UpdatedConversation = zod
-  .object({
-    id: zod.string(),
-    uuid: zod.uuid(),
-    project_id: zod.string(),
-    name: zod.string(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-    created_by: zod.string(),
-    folder_id: zod.string().nullish(),
-    is_private: zod.boolean(),
-    instructions: zod.string().optional(),
-    meta: zod.record(zod.string(), zod.unknown()).optional(),
-  })
-  .describe(
-    "A conversation as updateConversation answers it. `id` is the numeric id AS A STRING, as in createConversation's answer; `uuid` is the id the chat send path takes. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning.\n",
-  );
+export const UpdatedConversation = zod.object({
+  "id": zod.string(),
+  "uuid": zod.uuid(),
+  "project_id": zod.string(),
+  "name": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "created_by": zod.string(),
+  "folder_id": zod.string().nullish(),
+  "is_private": zod.boolean(),
+  "instructions": zod.string().optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).optional()
+}).describe('A conversation as updateConversation answers it. `id` is the numeric id AS A STRING, as in createConversation\'s answer; `uuid` is the id the chat send path takes. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE\'s RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer\'s meaning.\n');
 
 export type UpdatedConversation = zod.input<typeof UpdatedConversation>;
 export type UpdatedConversationOutput = zod.output<typeof UpdatedConversation>;

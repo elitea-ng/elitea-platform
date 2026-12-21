@@ -40,49 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const InventoryInvocationStatus = zod
-  .object({
-    invocation_id: zod.string().optional(),
-    status: zod.enum([
-      "Started",
-      "InProgress",
-      "Completed",
-      "Error",
-      "Stopped",
-    ]),
-    result: zod
-      .string()
-      .optional()
-      .describe(
-        "A JSON *string* holding the list of result objects. It is a string\non the wire, not an object — the provider's frozen contract.\n",
-      ),
-    result_type: zod.enum(["String"]).optional(),
-    error_category: zod.string().optional(),
-    error_type: zod.string().optional(),
-    custom_events: zod
-      .array(
-        zod.object({
-          data: zod
-            .object({
-              message: zod.string().optional(),
-            })
-            .optional(),
-        }),
-      )
-      .optional()
-      .describe(
-        "Progress events accumulated since the previous poll. Read-once.\n",
-      ),
-  })
-  .describe(
-    "One of the provider's three shapes, passed through unchanged: pending\n(`Started`), running (`InProgress`, with any `custom_events` drained by\nthis read), or terminal. A failed TOOL is HTTP 200 with\n`status: \"Error\"`; only transport failures use the error envelope.\n\n`custom_events` are read-once. An ingestion's progress lines reach the\nscreen through this field alone, so a caller that misses a poll does\nnot see those lines again.\n",
-  );
+export const InventoryInvocationStatus = zod.object({
+  "invocation_id": zod.string().optional(),
+  "status": zod.enum(['Started', 'InProgress', 'Completed', 'Error', 'Stopped']),
+  "result": zod.string().optional().describe('A JSON *string* holding the list of result objects. It is a string\non the wire, not an object — the provider\'s frozen contract.\n'),
+  "result_type": zod.enum(['String']).optional(),
+  "error_category": zod.string().optional(),
+  "error_type": zod.string().optional(),
+  "custom_events": zod.array(zod.object({
+  "data": zod.object({
+  "message": zod.string().optional()
+}).optional()
+})).optional().describe('Progress events accumulated since the previous poll. Read-once.\n')
+}).describe('One of the provider\'s three shapes, passed through unchanged: pending\n(`Started`), running (`InProgress`, with any `custom_events` drained by\nthis read), or terminal. A failed TOOL is HTTP 200 with\n`status: "Error"`; only transport failures use the error envelope.\n\n`custom_events` are read-once. An ingestion\'s progress lines reach the\nscreen through this field alone, so a caller that misses a poll does\nnot see those lines again.\n');
 
-export type InventoryInvocationStatus = zod.input<
-  typeof InventoryInvocationStatus
->;
-export type InventoryInvocationStatusOutput = zod.output<
-  typeof InventoryInvocationStatus
->;
+export type InventoryInvocationStatus = zod.input<typeof InventoryInvocationStatus>;
+export type InventoryInvocationStatusOutput = zod.output<typeof InventoryInvocationStatus>;

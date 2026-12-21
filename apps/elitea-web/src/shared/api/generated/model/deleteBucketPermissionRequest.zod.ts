@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DeleteBucketPermissionRequest = zod.object({
-  user_id: zod.int(),
-  bucket: zod.string(),
+  "user_id": zod.int(),
+  "bucket": zod.string()
 });
 
-export type DeleteBucketPermissionRequest = zod.input<
-  typeof DeleteBucketPermissionRequest
->;
-export type DeleteBucketPermissionRequestOutput = zod.output<
-  typeof DeleteBucketPermissionRequest
->;
+export type DeleteBucketPermissionRequest = zod.input<typeof DeleteBucketPermissionRequest>;
+export type DeleteBucketPermissionRequestOutput = zod.output<typeof DeleteBucketPermissionRequest>;

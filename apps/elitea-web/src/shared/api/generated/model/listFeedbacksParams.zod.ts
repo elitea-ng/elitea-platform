@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listFeedbacksParamsLimitDefault = 50;
 export const listFeedbacksParamsLimitMax = 200;
@@ -52,19 +52,11 @@ export const listFeedbacksParamsOffsetMax = 100000;
 export const listFeedbacksParamsSortByDefault = `id`;
 export const listFeedbacksParamsSortOrderDefault = `asc`;
 export const ListFeedbacksParams = zod.object({
-  limit: zod
-    .int()
-    .min(1)
-    .max(listFeedbacksParamsLimitMax)
-    .default(listFeedbacksParamsLimitDefault),
-  offset: zod
-    .int()
-    .min(listFeedbacksParamsOffsetMin)
-    .max(listFeedbacksParamsOffsetMax)
-    .default(listFeedbacksParamsOffsetDefault),
-  sort_by: zod.string().default(listFeedbacksParamsSortByDefault),
-  sort_order: zod.string().default(listFeedbacksParamsSortOrderDefault),
-});
+  "limit": zod.int().min(1).max(listFeedbacksParamsLimitMax).default(listFeedbacksParamsLimitDefault),
+  "offset": zod.int().min(listFeedbacksParamsOffsetMin).max(listFeedbacksParamsOffsetMax).default(listFeedbacksParamsOffsetDefault),
+  "sort_by": zod.string().default(listFeedbacksParamsSortByDefault),
+  "sort_order": zod.string().default(listFeedbacksParamsSortOrderDefault)
+})
 
 export type ListFeedbacksParams = zod.input<typeof ListFeedbacksParams>;
 export type ListFeedbacksParamsOutput = zod.output<typeof ListFeedbacksParams>;

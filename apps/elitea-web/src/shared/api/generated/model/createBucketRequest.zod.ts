@@ -40,20 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const createBucketRequestNameRegExp = new RegExp(
-  "^[a-z][a-z0-9-]{1,62}$",
-);
+export const createBucketRequestNameRegExp = new RegExp('^[a-z][a-z0-9-]{1,62}$');
+
 
 export const CreateBucketRequest = zod.object({
-  name: zod
-    .string()
-    .regex(createBucketRequestNameRegExp)
-    .describe(
-      "Rejected, never normalised, when it does not already match this pattern — see S8.\n",
-    ),
-  retention_days: zod.int().nullish(),
+  "name": zod.string().regex(createBucketRequestNameRegExp).describe('Rejected, never normalised, when it does not already match this pattern — see S8.\n'),
+  "retention_days": zod.int().nullish()
 });
 
 export type CreateBucketRequest = zod.input<typeof CreateBucketRequest>;

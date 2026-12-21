@@ -40,49 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const SkillForkPayload = zod.object({
-  skills: zod
-    .array(
-      zod.object({
-        id: zod.int().optional(),
-        name: zod.string().optional(),
-        description: zod.string().optional(),
-        owner_id: zod.int().optional(),
-        project_id: zod.int().optional(),
-        user_id: zod.int().optional(),
-        entity: zod.string().optional(),
-        created_at: zod.iso.datetime({ offset: true }).optional(),
-        import_uuid: zod
-          .string()
-          .optional()
-          .describe(
-            'uuid5(OID, "skill_fork:{project}:{skill}:{name}") — stable across re-forks.',
-          ),
-        meta: zod.record(zod.string(), zod.unknown()).nullish(),
-        versions: zod
-          .array(
-            zod.object({
-              id: zod.int().optional(),
-              name: zod.string().optional(),
-              instructions: zod.string().optional(),
-              author_id: zod.int().optional(),
-              meta: zod.record(zod.string(), zod.unknown()).nullish(),
-              tags: zod
-                .array(
-                  zod.object({
-                    name: zod.string().optional(),
-                    data: zod.record(zod.string(), zod.unknown()).optional(),
-                  }),
-                )
-                .optional(),
-            }),
-          )
-          .optional(),
-      }),
-    )
-    .optional(),
+  "skills": zod.array(zod.object({
+  "id": zod.int().optional(),
+  "name": zod.string().optional(),
+  "description": zod.string().optional(),
+  "owner_id": zod.int().optional(),
+  "project_id": zod.int().optional(),
+  "user_id": zod.int().optional(),
+  "entity": zod.string().optional(),
+  "created_at": zod.iso.datetime({"offset":true}).optional(),
+  "import_uuid": zod.string().optional().describe('uuid5(OID, "skill_fork:{project}:{skill}:{name}") — stable across re-forks.'),
+  "meta": zod.record(zod.string(), zod.unknown()).nullish(),
+  "versions": zod.array(zod.object({
+  "id": zod.int().optional(),
+  "name": zod.string().optional(),
+  "instructions": zod.string().optional(),
+  "author_id": zod.int().optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).nullish(),
+  "tags": zod.array(zod.object({
+  "name": zod.string().optional(),
+  "data": zod.record(zod.string(), zod.unknown()).optional()
+})).optional()
+})).optional()
+})).optional()
 });
 
 export type SkillForkPayload = zod.input<typeof SkillForkPayload>;

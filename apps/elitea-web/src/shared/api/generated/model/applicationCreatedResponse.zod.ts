@@ -40,28 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
+import * as zod from 'zod';
+import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
 
-export const ApplicationCreatedResponse = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-    description: zod.string(),
-    type: zod.string(),
-    icon: zod.string(),
-    owner_id: zod.string(),
-    created_at: zod.iso.datetime({ offset: true }),
-    version_details: ApplicationVersionDetail.optional(),
-    versions: zod.array(ApplicationVersionDetail).optional(),
-  })
-  .describe(
-    "NOTE(W2): Create response map, internal/api/v2/applications/handler.go:465-478. version_details and versions (a single-element echo of version_details) appear only when the request carried a `versions` array (:374-463).\n",
-  );
+export const ApplicationCreatedResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "type": zod.string(),
+  "icon": zod.string(),
+  "owner_id": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "version_details": ApplicationVersionDetail.optional(),
+  "versions": zod.array(ApplicationVersionDetail).optional()
+}).describe('NOTE(W2): Create response map, internal/api/v2/applications/handler.go:465-478. version_details and versions (a single-element echo of version_details) appear only when the request carried a `versions` array (:374-463).\n');
 
-export type ApplicationCreatedResponse = zod.input<
-  typeof ApplicationCreatedResponse
->;
-export type ApplicationCreatedResponseOutput = zod.output<
-  typeof ApplicationCreatedResponse
->;
+export type ApplicationCreatedResponse = zod.input<typeof ApplicationCreatedResponse>;
+export type ApplicationCreatedResponseOutput = zod.output<typeof ApplicationCreatedResponse>;

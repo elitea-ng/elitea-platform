@@ -40,25 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SyncTombstone = zod
-  .object({
-    id: zod
-      .int()
-      .describe(
-        "The removed item's integer id (for a message, the message group id).",
-      ),
-    uuid: zod
-      .string()
-      .nullable()
-      .describe("The removed item's uuid; null only where none was stored."),
-    reason: zod.enum(["deleted", "access_lost"]),
-    deleted_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One removal in a `changes_since` delta (ADR-0025 WP6). NOTE(W2): internal/application/changesync/changesync.go (`Tombstone`).\n",
-  );
+export const SyncTombstone = zod.object({
+  "id": zod.int().describe('The removed item\'s integer id (for a message, the message group id).'),
+  "uuid": zod.string().nullable().describe('The removed item\'s uuid; null only where none was stored.'),
+  "reason": zod.enum(['deleted', 'access_lost']),
+  "deleted_at": zod.iso.datetime({"offset":true})
+}).describe('One removal in a `changes_since` delta (ADR-0025 WP6). NOTE(W2): internal/application/changesync/changesync.go (`Tombstone`).\n');
 
 export type SyncTombstone = zod.input<typeof SyncTombstone>;
 export type SyncTombstoneOutput = zod.output<typeof SyncTombstone>;

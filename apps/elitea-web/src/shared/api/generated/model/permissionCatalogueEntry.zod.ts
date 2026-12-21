@@ -40,24 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PermissionCatalogueEntry = zod
-  .object({
-    name: zod.string(),
-    deprecated: zod
-      .boolean()
-      .describe(
-        "The permission ends on a sunset date. Existing grants keep working; a save that adds it to a role that does not hold it is refused with `permission_deprecated`.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/admin/roles.go:239-258 (ADR-0059 R0.14a).\n",
-  );
+export const PermissionCatalogueEntry = zod.object({
+  "name": zod.string(),
+  "deprecated": zod.boolean().describe('The permission ends on a sunset date. Existing grants keep working; a save that adds it to a role that does not hold it is refused with `permission_deprecated`.\n')
+}).describe('NOTE(W2): internal/api/v2/admin/roles.go:239-258 (ADR-0059 R0.14a).\n');
 
-export type PermissionCatalogueEntry = zod.input<
-  typeof PermissionCatalogueEntry
->;
-export type PermissionCatalogueEntryOutput = zod.output<
-  typeof PermissionCatalogueEntry
->;
+export type PermissionCatalogueEntry = zod.input<typeof PermissionCatalogueEntry>;
+export type PermissionCatalogueEntryOutput = zod.output<typeof PermissionCatalogueEntry>;

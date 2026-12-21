@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DbActionRuleName } from "./dbActionRuleName.zod";
+import * as zod from 'zod';
+import { DbActionRuleName } from './dbActionRuleName.zod';
 
 export const ListDbActionRuleNames200 = zod.object({
-  items: zod.array(DbActionRuleName),
-});
+  "items": zod.array(DbActionRuleName)
+})
 
-export type ListDbActionRuleNames200 = zod.input<
-  typeof ListDbActionRuleNames200
->;
-export type ListDbActionRuleNames200Output = zod.output<
-  typeof ListDbActionRuleNames200
->;
+export type ListDbActionRuleNames200 = zod.input<typeof ListDbActionRuleNames200>;
+export type ListDbActionRuleNames200Output = zod.output<typeof ListDbActionRuleNames200>;

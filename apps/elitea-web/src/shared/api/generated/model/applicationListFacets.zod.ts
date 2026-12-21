@@ -40,35 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const applicationListFacetsUpdateAvailableMin = 0;
 
-export const ApplicationListFacets = zod
-  .object({
-    statuses: zod
-      .record(zod.string(), zod.int())
-      .describe(
-        "Agents per publish state (`draft`, `published`); only states that occur are keys.\n",
-      ),
-    origins: zod
-      .record(zod.string(), zod.int())
-      .describe(
-        "Agents per origin (`own`, `installed`, `forked`); only origins that occur are keys. `installed` is an agent hired from the Marketplace with a read-only definition (ADR-0051).\n",
-      ),
-    update_available: zod
-      .int()
-      .min(applicationListFacetsUpdateAvailableMin)
-      .optional()
-      .describe(
-        "Installed and forked agents whose listing has a newer hireable version than the one they came from.\n",
-      ),
-  })
-  .describe(
-    "The counts behind the Workshop's status and origin filters. Each count honours every list filter except the status and origin filters themselves (internal/domain/applications/types.go ListFacets).\n",
-  );
+
+
+export const ApplicationListFacets = zod.object({
+  "statuses": zod.record(zod.string(), zod.int()).describe('Agents per publish state (`draft`, `published`); only states that occur are keys.\n'),
+  "origins": zod.record(zod.string(), zod.int()).describe('Agents per origin (`own`, `installed`, `forked`); only origins that occur are keys. `installed` is an agent hired from the Marketplace with a read-only definition (ADR-0051).\n'),
+  "update_available": zod.int().min(applicationListFacetsUpdateAvailableMin).optional().describe('Installed and forked agents whose listing has a newer hireable version than the one they came from.\n')
+}).describe('The counts behind the Workshop\'s status and origin filters. Each count honours every list filter except the status and origin filters themselves (internal/domain/applications/types.go ListFacets).\n');
 
 export type ApplicationListFacets = zod.input<typeof ApplicationListFacets>;
-export type ApplicationListFacetsOutput = zod.output<
-  typeof ApplicationListFacets
->;
+export type ApplicationListFacetsOutput = zod.output<typeof ApplicationListFacets>;

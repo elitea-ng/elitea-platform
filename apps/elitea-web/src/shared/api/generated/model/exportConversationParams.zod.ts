@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const exportConversationParamsFormatDefault = `md`;
 export const ExportConversationParams = zod.object({
-  format: zod
-    .enum(["md", "markdown", "json", "zip"])
-    .default(exportConversationParamsFormatDefault),
-});
+  "format": zod.enum(['md', 'markdown', 'json', 'zip']).default(exportConversationParamsFormatDefault)
+})
 
-export type ExportConversationParams = zod.input<
-  typeof ExportConversationParams
->;
-export type ExportConversationParamsOutput = zod.output<
-  typeof ExportConversationParams
->;
+export type ExportConversationParams = zod.input<typeof ExportConversationParams>;
+export type ExportConversationParamsOutput = zod.output<typeof ExportConversationParams>;

@@ -40,13 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceHandoffEmpty = zod
-  .looseObject({})
-  .describe("An empty object.");
+export const WorkspaceHandoffEmpty = zod.looseObject({
+
+}).describe('An empty object.');
 
 export type WorkspaceHandoffEmpty = zod.input<typeof WorkspaceHandoffEmpty>;
-export type WorkspaceHandoffEmptyOutput = zod.output<
-  typeof WorkspaceHandoffEmpty
->;
+export type WorkspaceHandoffEmptyOutput = zod.output<typeof WorkspaceHandoffEmpty>;

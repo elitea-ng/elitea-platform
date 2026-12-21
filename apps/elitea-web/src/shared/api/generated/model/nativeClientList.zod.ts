@@ -40,14 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { NativeClient } from "./nativeClient.zod";
+import * as zod from 'zod';
+import { NativeClient } from './nativeClient.zod';
 
-export const NativeClientList = zod
-  .object({
-    rows: zod.array(NativeClient),
-  })
-  .describe("NOTE(W2) internal/api/nativeauth/admin.go:49.");
+export const NativeClientList = zod.object({
+  "rows": zod.array(NativeClient)
+}).describe('NOTE(W2) internal/api/nativeauth/admin.go:49.');
 
 export type NativeClientList = zod.input<typeof NativeClientList>;
 export type NativeClientListOutput = zod.output<typeof NativeClientList>;

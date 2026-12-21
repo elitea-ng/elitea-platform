@@ -40,27 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AuditExportChainLink = zod.object({
-  id: zod.int(),
-  stream: zod.string(),
-  partition: zod.string(),
-  since_epoch: zod
-    .int()
-    .describe("The signal ledger epoch of the break; 0 on the other streams."),
-  break_sequence: zod.int(),
-  acknowledged_at_epoch: zod.int(),
-  acknowledged_at_sequence: zod.int(),
-  key_id: zod
-    .string()
-    .describe("The id of the checkpoint key that signed the link."),
-  created_at: zod.iso
-    .datetime({ offset: true })
-    .describe("The link's time; its signature covers it."),
+  "id": zod.int(),
+  "stream": zod.string(),
+  "partition": zod.string(),
+  "since_epoch": zod.int().describe('The signal ledger epoch of the break; 0 on the other streams.'),
+  "break_sequence": zod.int(),
+  "acknowledged_at_epoch": zod.int(),
+  "acknowledged_at_sequence": zod.int(),
+  "key_id": zod.string().describe('The id of the checkpoint key that signed the link.'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('The link\'s time; its signature covers it.')
 });
 
 export type AuditExportChainLink = zod.input<typeof AuditExportChainLink>;
-export type AuditExportChainLinkOutput = zod.output<
-  typeof AuditExportChainLink
->;
+export type AuditExportChainLinkOutput = zod.output<typeof AuditExportChainLink>;

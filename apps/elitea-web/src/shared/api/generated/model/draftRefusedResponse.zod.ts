@@ -40,23 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DraftRefusedResponse = zod
-  .object({
-    error: zod.string(),
-    code: zod.enum([
-      "agent_draft_invalid",
-      "agent_draft_unparseable",
-      "agent_draft_cut_off",
-      "agent_schema_unavailable",
-    ]),
-  })
-  .describe(
-    "A generated agent draft the one-shot route refused (422), or agent_schema_unavailable (500) when the embedded schema could not be loaded.",
-  );
+export const DraftRefusedResponse = zod.object({
+  "error": zod.string(),
+  "code": zod.enum(['agent_draft_invalid', 'agent_draft_unparseable', 'agent_draft_cut_off', 'agent_schema_unavailable'])
+}).describe('A generated agent draft the one-shot route refused (422), or agent_schema_unavailable (500) when the embedded schema could not be loaded.');
 
 export type DraftRefusedResponse = zod.input<typeof DraftRefusedResponse>;
-export type DraftRefusedResponseOutput = zod.output<
-  typeof DraftRefusedResponse
->;
+export type DraftRefusedResponseOutput = zod.output<typeof DraftRefusedResponse>;

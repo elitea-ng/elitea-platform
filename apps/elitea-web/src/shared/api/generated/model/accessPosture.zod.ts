@@ -40,26 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AccessPostureCheck } from "./accessPostureCheck.zod";
+import * as zod from 'zod';
+import { AccessPostureCheck } from './accessPostureCheck.zod';
 
-export const AccessPosture = zod
-  .object({
-    checks: zod.array(AccessPostureCheck),
-    failures: zod
-      .int()
-      .describe("The `fail` checks that do not pass. Only these are failures."),
-    warnings: zod.int().describe("The `warn` checks that do not pass."),
-    notices: zod
-      .int()
-      .describe(
-        "The `info` checks that need attention. They are facts, never failures: `super_admin_holders` needs attention whenever anyone holds `super_admin`.\n",
-      ),
-    checked_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/posture.go (postureBody).\n",
-  );
+export const AccessPosture = zod.object({
+  "checks": zod.array(AccessPostureCheck),
+  "failures": zod.int().describe('The `fail` checks that do not pass. Only these are failures.'),
+  "warnings": zod.int().describe('The `warn` checks that do not pass.'),
+  "notices": zod.int().describe('The `info` checks that need attention. They are facts, never failures: `super_admin_holders` needs attention whenever anyone holds `super_admin`.\n'),
+  "checked_at": zod.iso.datetime({"offset":true})
+}).describe('NOTE(W2): internal/api/v2/adminaccess/posture.go (postureBody).\n');
 
 export type AccessPosture = zod.input<typeof AccessPosture>;
 export type AccessPostureOutput = zod.output<typeof AccessPosture>;

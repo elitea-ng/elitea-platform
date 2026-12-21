@@ -40,80 +40,36 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentAvatarPackV1 } from "./agentAvatarPackV1.zod";
-import { AgentSoulV1 } from "./agentSoulV1.zod";
-import { ConversationStarters } from "./conversationStarters.zod";
-import { LlmSettings } from "./llmSettings.zod";
-import { PipelineSettings } from "./pipelineSettings.zod";
-import { VersionMeta } from "./versionMeta.zod";
-import { VersionTag } from "./versionTag.zod";
-import { VersionVariable } from "./versionVariable.zod";
+import * as zod from 'zod';
+import { AgentAvatarPackV1 } from './agentAvatarPackV1.zod';
+import { AgentSoulV1 } from './agentSoulV1.zod';
+import { ConversationStarters } from './conversationStarters.zod';
+import { LlmSettings } from './llmSettings.zod';
+import { PipelineSettings } from './pipelineSettings.zod';
+import { VersionMeta } from './versionMeta.zod';
+import { VersionTag } from './versionTag.zod';
+import { VersionVariable } from './versionVariable.zod';
 
 export const versionWriteRequestNameMax = 128;
 
 export const versionWriteRequestNotesMax = 1000;
 
+
+
 export const VersionWriteRequest = zod.object({
-  name: zod
-    .string()
-    .max(versionWriteRequestNameMax)
-    .optional()
-    .describe(
-      "Omit the key to leave the stored name alone. An explicit empty string is REFUSED with a 400 on the PUT: the column is NOT NULL and unique per application, and the create paths substitute the default version name for an empty value, so a blank name is not a state the platform can read back (issue 824).\n",
-    ),
-  agent_type: zod
-    .string()
-    .optional()
-    .describe(
-      'Defaults to "openai" when empty on the CREATE paths (handler.go:398-400, 731-733). On the PUT, omit the key to leave the stored value alone; an explicit empty string is REFUSED with a 400, for the same reason as `name` (issue 824).\n',
-    ),
-  instructions: zod
-    .string()
-    .optional()
-    .describe(
-      "Omit the key to leave the stored text alone. An explicit empty string CLEARS the column — it is the clearing value, since the property is not nullable and a client must be able to erase the text it wrote (issue 824).\n",
-    ),
-  welcome_message: zod
-    .string()
-    .optional()
-    .describe(
-      "Omit the key to leave the stored text alone. An explicit empty string CLEARS the column, exactly as for `instructions` (issue 824).\n",
-    ),
-  notes: zod
-    .string()
-    .max(versionWriteRequestNotesMax)
-    .optional()
-    .describe(
-      "NOTE(#898): the editor's free-text notes, accepted at the top level the way the legacy runtime accepts them and folded into `meta.notes` by every write path (create, create-version and the PUT). Omit the key to leave the stored value alone; an explicit empty string clears it. Longer than 1000 characters is REFUSED with a 400 — the legacy runtime's own ceiling (models/pd/version.py:116). The agent editor sends the value inside `meta` instead, which is the same store; both spellings are accepted so a client written against the legacy runtime keeps working.\n",
-    ),
-  soul: zod
-    .union([AgentSoulV1, zod.null()])
-    .optional()
-    .describe(
-      "ADR-0050 decision 1a. Omit the key to leave the stored soul alone; null clears it; an object replaces it whole. An object that fails AgentSoulV1 is REFUSED with a 400 before anything is written: `soul_capability_key` names a key that would read as a grant (tools, credentials, permissions and the like), `soul_too_large` a document over 16384 bytes of text, `soul_invalid` anything else.\n",
-    ),
-  avatar_pack: zod
-    .union([AgentAvatarPackV1, zod.null()])
-    .optional()
-    .describe(
-      "ADR-0050 decision 6. Omit the key to leave the stored pack alone; null clears it; an object replaces it whole and also writes its still into `meta.icon_meta`, so a client that reads only the old field shows it. Every url must be media uploaded to this project (`/api/v2/agent_media/{this project}/...`). A pack that breaks a rule is REFUSED with a 400 `avatar_pack_invalid` before anything is written.\n",
-    ),
-  llm_settings: LlmSettings.optional(),
-  conversation_starters: ConversationStarters.optional(),
-  variables: zod.array(VersionVariable).optional(),
-  tags: zod
-    .array(VersionTag)
-    .optional()
-    .describe(
-      "NOTE(#345): the version's topical tags. Send the key to replace the stored set; an empty array removes every association row. Omit the key to leave the stored set alone. Each entry is matched by `name`: an existing `tags` row is reused, a new name creates one. The application and version create paths persist supplied tags and return the stored set. PUT persists the supplied set and leaves existing tags unchanged when the key is absent.\n",
-    ),
-  meta: VersionMeta.optional().describe(
-    "A PATCH on the PUT, not the whole object. `meta` is a bag of keys owned by different features — `step_limit` (the number the runtime admits an agent on), `icon_meta`, `internal_tools`, `variables`, and the three fork-provenance keys — and no client sends them all. Send the keys you are changing; the server merges them into the stored object and leaves every key you omit alone. A key you DO send replaces its own value outright, so an empty array clears the array it names. Omit the property entirely to leave the whole object untouched. On the two create paths there is nothing to merge into: the object is stored as sent, with a default `step_limit` added when it carries none and the top-level `variables` folded in.\n",
-  ),
-  pipeline_settings: PipelineSettings.optional().describe(
-    "Pipeline flow-graph layout ({nodes, edges, orientation, layout_version}). Written verbatim to the application_versions.pipeline_settings jsonb column by create and update operations. On update, omit the key to leave the stored value untouched.\n",
-  ),
+  "name": zod.string().max(versionWriteRequestNameMax).optional().describe('Omit the key to leave the stored name alone. An explicit empty string is REFUSED with a 400 on the PUT: the column is NOT NULL and unique per application, and the create paths substitute the default version name for an empty value, so a blank name is not a state the platform can read back (issue 824).\n'),
+  "agent_type": zod.string().optional().describe('Defaults to "openai" when empty on the CREATE paths (handler.go:398-400, 731-733). On the PUT, omit the key to leave the stored value alone; an explicit empty string is REFUSED with a 400, for the same reason as `name` (issue 824).\n'),
+  "instructions": zod.string().optional().describe('Omit the key to leave the stored text alone. An explicit empty string CLEARS the column — it is the clearing value, since the property is not nullable and a client must be able to erase the text it wrote (issue 824).\n'),
+  "welcome_message": zod.string().optional().describe('Omit the key to leave the stored text alone. An explicit empty string CLEARS the column, exactly as for `instructions` (issue 824).\n'),
+  "notes": zod.string().max(versionWriteRequestNotesMax).optional().describe('NOTE(#898): the editor\'s free-text notes, accepted at the top level the way the legacy runtime accepts them and folded into `meta.notes` by every write path (create, create-version and the PUT). Omit the key to leave the stored value alone; an explicit empty string clears it. Longer than 1000 characters is REFUSED with a 400 — the legacy runtime\'s own ceiling (models/pd/version.py:116). The agent editor sends the value inside `meta` instead, which is the same store; both spellings are accepted so a client written against the legacy runtime keeps working.\n'),
+  "soul": zod.union([AgentSoulV1,zod.null()]).optional().describe('ADR-0050 decision 1a. Omit the key to leave the stored soul alone; null clears it; an object replaces it whole. An object that fails AgentSoulV1 is REFUSED with a 400 before anything is written: `soul_capability_key` names a key that would read as a grant (tools, credentials, permissions and the like), `soul_too_large` a document over 16384 bytes of text, `soul_invalid` anything else.\n'),
+  "avatar_pack": zod.union([AgentAvatarPackV1,zod.null()]).optional().describe('ADR-0050 decision 6. Omit the key to leave the stored pack alone; null clears it; an object replaces it whole and also writes its still into `meta.icon_meta`, so a client that reads only the old field shows it. Every url must be media uploaded to this project (`/api/v2/agent_media/{this project}/...`). A pack that breaks a rule is REFUSED with a 400 `avatar_pack_invalid` before anything is written.\n'),
+  "llm_settings": LlmSettings.optional(),
+  "conversation_starters": ConversationStarters.optional(),
+  "variables": zod.array(VersionVariable).optional(),
+  "tags": zod.array(VersionTag).optional().describe('NOTE(#345): the version\'s topical tags. Send the key to replace the stored set; an empty array removes every association row. Omit the key to leave the stored set alone. Each entry is matched by `name`: an existing `tags` row is reused, a new name creates one. The application and version create paths persist supplied tags and return the stored set. PUT persists the supplied set and leaves existing tags unchanged when the key is absent.\n'),
+  "meta": VersionMeta.optional().describe('A PATCH on the PUT, not the whole object. `meta` is a bag of keys owned by different features — `step_limit` (the number the runtime admits an agent on), `icon_meta`, `internal_tools`, `variables`, and the three fork-provenance keys — and no client sends them all. Send the keys you are changing; the server merges them into the stored object and leaves every key you omit alone. A key you DO send replaces its own value outright, so an empty array clears the array it names. Omit the property entirely to leave the whole object untouched. On the two create paths there is nothing to merge into: the object is stored as sent, with a default `step_limit` added when it carries none and the top-level `variables` folded in.\n'),
+  "pipeline_settings": PipelineSettings.optional().describe('Pipeline flow-graph layout ({nodes, edges, orientation, layout_version}). Written verbatim to the application_versions.pipeline_settings jsonb column by create and update operations. On update, omit the key to leave the stored value untouched.\n')
 });
 
 export type VersionWriteRequest = zod.input<typeof VersionWriteRequest>;

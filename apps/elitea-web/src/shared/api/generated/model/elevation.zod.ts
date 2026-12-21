@@ -40,73 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ElevationPerson } from "./elevationPerson.zod";
+import * as zod from 'zod';
+import { ElevationPerson } from './elevationPerson.zod';
 
-export const Elevation = zod
-  .object({
-    id: zod.uuid(),
-    state: zod
-      .string()
-      .describe(
-        "At the time of the read: `requested`, `approved`, `denied`, `request_expired` (also an undecided request past its lifetime before the platform records it), `active`, `ended`, `expired`, `review_pending`, `reviewed` or `unreviewed_no_reviewer`.\n",
-      ),
-    path: zod
-      .string()
-      .describe(
-        "`approved` (a second person answers), `self` (approval was off: the platform approved and nobody was asked) or `sealed` (the sealed credential).\n",
-      ),
-    level: zod
-      .string()
-      .nullable()
-      .describe("`admin` or `super_admin`; null until a decision approves it."),
-    reason_code: zod.string(),
-    reason: zod
-      .string()
-      .nullable()
-      .describe(
-        "The reason text; null on a history row for a caller who is neither a standing holder of `access.breakglass.review`, the requester, the person nor the approver.\n",
-      ),
-    ticket: zod
-      .string()
-      .nullable()
-      .describe("The ticket; withheld exactly as `reason` is."),
-    duration_minutes: zod
-      .int()
-      .nullable()
-      .describe(
-        "The duration asked for; null on a row with no request (the sealed path).",
-      ),
-    person: ElevationPerson,
-    approver: zod
-      .union([ElevationPerson, zod.null()])
-      .describe(
-        "Who approved or denied; null while undecided and on the paths self and sealed.",
-      ),
-    denial_reason_code: zod
-      .string()
-      .nullable()
-      .describe("The reason code of a denial (see ElevationDenial)."),
-    requested_at: zod.iso.datetime({ offset: true }),
-    request_expires_at: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe("When a waiting request expires; null in every other state."),
-    decided_at: zod.iso.datetime({ offset: true }).nullable(),
-    started_at: zod.iso.datetime({ offset: true }).nullable(),
-    expires_at: zod.iso.datetime({ offset: true }).nullable(),
-    ended_at: zod.iso.datetime({ offset: true }).nullable(),
-    end_reason: zod.string().nullable(),
-    review_state: zod.string().nullable(),
-    time_left_seconds: zod
-      .int()
-      .describe(
-        "Seconds until a waiting request expires, or until an active elevation ends; 0 in every other state.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:322-343 (elevationView). One row of the elevation ledger: a request, its decision and, once started, the elevation.\n",
-  );
+export const Elevation = zod.object({
+  "id": zod.uuid(),
+  "state": zod.string().describe('At the time of the read: `requested`, `approved`, `denied`, `request_expired` (also an undecided request past its lifetime before the platform records it), `active`, `ended`, `expired`, `review_pending`, `reviewed` or `unreviewed_no_reviewer`.\n'),
+  "path": zod.string().describe('`approved` (a second person answers), `self` (approval was off: the platform approved and nobody was asked) or `sealed` (the sealed credential).\n'),
+  "level": zod.string().nullable().describe('`admin` or `super_admin`; null until a decision approves it.'),
+  "reason_code": zod.string(),
+  "reason": zod.string().nullable().describe('The reason text; null on a history row for a caller who is neither a standing holder of `access.breakglass.review`, the requester, the person nor the approver.\n'),
+  "ticket": zod.string().nullable().describe('The ticket; withheld exactly as `reason` is.'),
+  "duration_minutes": zod.int().nullable().describe('The duration asked for; null on a row with no request (the sealed path).'),
+  "person": ElevationPerson,
+  "approver": zod.union([ElevationPerson,zod.null()]).describe('Who approved or denied; null while undecided and on the paths self and sealed.'),
+  "denial_reason_code": zod.string().nullable().describe('The reason code of a denial (see ElevationDenial).'),
+  "requested_at": zod.iso.datetime({"offset":true}),
+  "request_expires_at": zod.iso.datetime({"offset":true}).nullable().describe('When a waiting request expires; null in every other state.'),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
+  "started_at": zod.iso.datetime({"offset":true}).nullable(),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
+  "ended_at": zod.iso.datetime({"offset":true}).nullable(),
+  "end_reason": zod.string().nullable(),
+  "review_state": zod.string().nullable(),
+  "time_left_seconds": zod.int().describe('Seconds until a waiting request expires, or until an active elevation ends; 0 in every other state.\n')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/elevations.go:322-343 (elevationView). One row of the elevation ledger: a request, its decision and, once started, the elevation.\n');
 
 export type Elevation = zod.input<typeof Elevation>;
 export type ElevationOutput = zod.output<typeof Elevation>;

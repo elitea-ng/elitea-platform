@@ -40,20 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ContinueChatExecutionParams = zod.object({
-  execution_contract: zod.enum([
-    "agent.continue.hitl.v1",
-    "agent.continue.authorization.v1",
-    "agent.continue.output-limit.v1",
-    "agent.continue.static.v1",
-  ]),
-});
+  "execution_contract": zod.enum(['agent.continue.hitl.v1', 'agent.continue.authorization.v1', 'agent.continue.output-limit.v1', 'agent.continue.static.v1'])
+})
 
-export type ContinueChatExecutionParams = zod.input<
-  typeof ContinueChatExecutionParams
->;
-export type ContinueChatExecutionParamsOutput = zod.output<
-  typeof ContinueChatExecutionParams
->;
+export type ContinueChatExecutionParams = zod.input<typeof ContinueChatExecutionParams>;
+export type ContinueChatExecutionParamsOutput = zod.output<typeof ContinueChatExecutionParams>;

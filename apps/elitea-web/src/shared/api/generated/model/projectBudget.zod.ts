@@ -40,25 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BudgetState } from "./budgetState.zod";
+import * as zod from 'zod';
+import { BudgetState } from './budgetState.zod';
 
-export const ProjectBudget = zod
-  .object({
-    project_id: zod.int(),
-    budget_period: zod
-      .enum(["monthly"])
-      .describe(
-        "The STORED period, read back from the row rather than reported\nas a constant. `monthly` is the only accepted value: the gateway\nderives the billing window from the calendar month\nunconditionally, so any other value would be one nothing\ncomputes and nothing bills against.\n",
-      ),
-    nats_fail_mode: zod
-      .enum(["tiered_hybrid", "fail_open", "fail_closed"])
-      .nullable()
-      .describe(
-        "The per-project NATS-failure policy the gateway applies when the\nbudget counter is unreachable.\n\nNULL means this project authors none and inherits the platform\nbaseline (`LLM_BUDGET_NATS_FAIL_MODE`). That is a distinct state\nfrom any of the three modes, so it is reported as null rather\nthan resolved to the baseline here — a client that showed the\ninherited value as if it were authored would make a later change\nto the baseline look like a change nobody made.\n",
-      ),
-  })
-  .and(BudgetState);
+export const ProjectBudget = zod.object({
+  "project_id": zod.int(),
+  "budget_period": zod.enum(['monthly']).describe('The STORED period, read back from the row rather than reported\nas a constant. `monthly` is the only accepted value: the gateway\nderives the billing window from the calendar month\nunconditionally, so any other value would be one nothing\ncomputes and nothing bills against.\n'),
+  "nats_fail_mode": zod.enum(['tiered_hybrid', 'fail_open', 'fail_closed']).nullable().describe('The per-project NATS-failure policy the gateway applies when the\nbudget counter is unreachable.\n\nNULL means this project authors none and inherits the platform\nbaseline (`LLM_BUDGET_NATS_FAIL_MODE`). That is a distinct state\nfrom any of the three modes, so it is reported as null rather\nthan resolved to the baseline here — a client that showed the\ninherited value as if it were authored would make a later change\nto the baseline look like a change nobody made.\n')
+}).and(BudgetState);
 
 export type ProjectBudget = zod.input<typeof ProjectBudget>;
 export type ProjectBudgetOutput = zod.output<typeof ProjectBudget>;

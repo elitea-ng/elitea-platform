@@ -40,27 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SkillTrustState = zod
-  .object({
-    foreign: zod
-      .boolean()
-      .describe("True when the skill was written in another project."),
-    state: zod
-      .string()
-      .describe("`not_required` (not foreign), `trusted` or `untrusted`."),
-    publisher_project_id: zod.int().optional(),
-    publisher_trusted: zod
-      .boolean()
-      .optional()
-      .describe(
-        "True when `state` is `trusted` because an administrator trusts the publisher project (client contract 1.64), not because this project reviewed the text. Absent otherwise.",
-      ),
-  })
-  .describe(
-    "The short form of SkillTrustStatus a skill list row and a skill read carry (client contract 1.63): whether the skill is foreign and what the project trusts of its current base text.",
-  );
+export const SkillTrustState = zod.object({
+  "foreign": zod.boolean().describe('True when the skill was written in another project.'),
+  "state": zod.string().describe('`not_required` (not foreign), `trusted` or `untrusted`.'),
+  "publisher_project_id": zod.int().optional(),
+  "publisher_trusted": zod.boolean().optional().describe('True when `state` is `trusted` because an administrator trusts the publisher project (client contract 1.64), not because this project reviewed the text. Absent otherwise.')
+}).describe('The short form of SkillTrustStatus a skill list row and a skill read carry (client contract 1.63): whether the skill is foreign and what the project trusts of its current base text.');
 
 export type SkillTrustState = zod.input<typeof SkillTrustState>;
 export type SkillTrustStateOutput = zod.output<typeof SkillTrustState>;

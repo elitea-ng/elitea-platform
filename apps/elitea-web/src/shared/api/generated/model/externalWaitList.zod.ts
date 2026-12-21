@@ -40,13 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ExternalWait } from "./externalWait.zod";
+import * as zod from 'zod';
+import { ExternalWait } from './externalWait.zod';
 
 export const externalWaitListWaitsMax = 16;
 
+
+
 export const ExternalWaitList = zod.object({
-  waits: zod.array(ExternalWait).max(externalWaitListWaitsMax),
+  "waits": zod.array(ExternalWait).max(externalWaitListWaitsMax)
 });
 
 export type ExternalWaitList = zod.input<typeof ExternalWaitList>;

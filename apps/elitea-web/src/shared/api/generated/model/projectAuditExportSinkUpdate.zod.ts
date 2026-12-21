@@ -40,53 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ProjectAuditExportSinkFilter } from "./projectAuditExportSinkFilter.zod";
-import { ProjectAuditExportSinkSecrets } from "./projectAuditExportSinkSecrets.zod";
+import * as zod from 'zod';
+import { ProjectAuditExportSinkFilter } from './projectAuditExportSinkFilter.zod';
+import { ProjectAuditExportSinkSecrets } from './projectAuditExportSinkSecrets.zod';
 
 export const projectAuditExportSinkUpdateTargetMax = 2048;
 
 export const projectAuditExportSinkUpdateReasonMax = 500;
 
-export const ProjectAuditExportSinkUpdate = zod
-  .object({
-    target: zod.string().max(projectAuditExportSinkUpdateTargetMax).optional(),
-    format: zod.enum(["elitea", "ocsf"]).optional(),
-    framing: zod.enum(["envelope", "json_array", "ndjson"]).optional(),
-    auth_mode: zod
-      .enum([
-        "hmac",
-        "static_header",
-        "static_header_hmac",
-        "oauth2_client_credentials",
-      ])
-      .optional(),
-    options: zod.record(zod.string(), zod.unknown()).optional(),
-    enabled: zod.boolean().optional(),
-    filter: ProjectAuditExportSinkFilter.optional(),
-    content_level: zod.enum(["metadata", "reference", "excerpt"]).optional(),
-    identity_mode: zod.enum(["identified", "pseudonymous"]).optional(),
-    secrets: ProjectAuditExportSinkSecrets.optional(),
-    clear_secrets: zod
-      .array(
-        zod.enum([
-          "hmac_keys",
-          "static_headers",
-          "pseudonym_key",
-          "oauth_client_secret",
-          "oauth_client_key",
-        ]),
-      )
-      .optional(),
-    reason: zod.string().max(projectAuditExportSinkUpdateReasonMax).optional(),
-  })
-  .describe(
-    "A change of a project sink. An absent field is left as it is. The name and the type do not change.",
-  );
 
-export type ProjectAuditExportSinkUpdate = zod.input<
-  typeof ProjectAuditExportSinkUpdate
->;
-export type ProjectAuditExportSinkUpdateOutput = zod.output<
-  typeof ProjectAuditExportSinkUpdate
->;
+
+export const ProjectAuditExportSinkUpdate = zod.object({
+  "target": zod.string().max(projectAuditExportSinkUpdateTargetMax).optional(),
+  "format": zod.enum(['elitea', 'ocsf']).optional(),
+  "framing": zod.enum(['envelope', 'json_array', 'ndjson']).optional(),
+  "auth_mode": zod.enum(['hmac', 'static_header', 'static_header_hmac', 'oauth2_client_credentials']).optional(),
+  "options": zod.record(zod.string(), zod.unknown()).optional(),
+  "enabled": zod.boolean().optional(),
+  "filter": ProjectAuditExportSinkFilter.optional(),
+  "content_level": zod.enum(['metadata', 'reference', 'excerpt']).optional(),
+  "identity_mode": zod.enum(['identified', 'pseudonymous']).optional(),
+  "secrets": ProjectAuditExportSinkSecrets.optional(),
+  "clear_secrets": zod.array(zod.enum(['hmac_keys', 'static_headers', 'pseudonym_key', 'oauth_client_secret', 'oauth_client_key'])).optional(),
+  "reason": zod.string().max(projectAuditExportSinkUpdateReasonMax).optional()
+}).describe('A change of a project sink. An absent field is left as it is. The name and the type do not change.');
+
+export type ProjectAuditExportSinkUpdate = zod.input<typeof ProjectAuditExportSinkUpdate>;
+export type ProjectAuditExportSinkUpdateOutput = zod.output<typeof ProjectAuditExportSinkUpdate>;

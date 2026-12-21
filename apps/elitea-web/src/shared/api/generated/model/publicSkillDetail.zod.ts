@@ -40,34 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PublicSkillVersion } from "./publicSkillVersion.zod";
+import * as zod from 'zod';
+import { PublicSkillVersion } from './publicSkillVersion.zod';
 
 export const PublicSkillDetail = zod.object({
-  id: zod.int().optional(),
-  name: zod.string().optional(),
-  description: zod.string().optional(),
-  owner_id: zod.int().optional(),
-  created_at: zod.iso.datetime({ offset: true }).optional(),
-  meta: zod.record(zod.string(), zod.unknown()).nullish(),
-  versions: zod.array(PublicSkillVersion).optional(),
-  version_details: zod
-    .object({
-      id: zod.int().optional(),
-      name: zod.string().optional(),
-      instructions: zod.string().optional(),
-      status: zod.string().optional(),
-      author_id: zod.int().optional(),
-      created_at: zod.iso.datetime({ offset: true }).optional(),
-      tags: zod.array(zod.string()).optional(),
-      meta: zod
-        .record(zod.string(), zod.unknown())
-        .nullish()
-        .describe(
-          "Presentation keys only — `source_*`, `parent_*` and `published_by` are stripped before the catalog serves it.",
-        ),
-    })
-    .optional(),
+  "id": zod.int().optional(),
+  "name": zod.string().optional(),
+  "description": zod.string().optional(),
+  "owner_id": zod.int().optional(),
+  "created_at": zod.iso.datetime({"offset":true}).optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).nullish(),
+  "versions": zod.array(PublicSkillVersion).optional(),
+  "version_details": zod.object({
+  "id": zod.int().optional(),
+  "name": zod.string().optional(),
+  "instructions": zod.string().optional(),
+  "status": zod.string().optional(),
+  "author_id": zod.int().optional(),
+  "created_at": zod.iso.datetime({"offset":true}).optional(),
+  "tags": zod.array(zod.string()).optional(),
+  "meta": zod.record(zod.string(), zod.unknown()).nullish().describe('Presentation keys only — `source_*`, `parent_*` and `published_by` are stripped before the catalog serves it.')
+}).optional()
 });
 
 export type PublicSkillDetail = zod.input<typeof PublicSkillDetail>;

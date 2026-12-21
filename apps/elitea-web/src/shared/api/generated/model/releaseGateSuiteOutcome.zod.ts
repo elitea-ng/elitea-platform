@@ -40,20 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ReleaseGateCriterionOutcome } from "./releaseGateCriterionOutcome.zod";
-import { ReleaseGateRegressedCase } from "./releaseGateRegressedCase.zod";
+import * as zod from 'zod';
+import { ReleaseGateCriterionOutcome } from './releaseGateCriterionOutcome.zod';
+import { ReleaseGateRegressedCase } from './releaseGateRegressedCase.zod';
 
-export const ReleaseGateSuiteOutcome = zod
-  .object({
-    dataset_id: zod.int(),
-    regression: zod.boolean(),
-    criteria: zod.array(ReleaseGateCriterionOutcome),
-    regressed_cases: zod.array(ReleaseGateRegressedCase),
-  })
-  .describe("NOTE(W2): internal/releasegate/types.go, SuiteOutcome.\n");
+export const ReleaseGateSuiteOutcome = zod.object({
+  "dataset_id": zod.int(),
+  "regression": zod.boolean(),
+  "criteria": zod.array(ReleaseGateCriterionOutcome),
+  "regressed_cases": zod.array(ReleaseGateRegressedCase)
+}).describe('NOTE(W2): internal/releasegate/types.go, SuiteOutcome.\n');
 
 export type ReleaseGateSuiteOutcome = zod.input<typeof ReleaseGateSuiteOutcome>;
-export type ReleaseGateSuiteOutcomeOutput = zod.output<
-  typeof ReleaseGateSuiteOutcome
->;
+export type ReleaseGateSuiteOutcomeOutput = zod.output<typeof ReleaseGateSuiteOutcome>;

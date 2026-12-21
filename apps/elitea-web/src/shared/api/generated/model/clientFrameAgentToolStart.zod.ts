@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
-import { ClientFrameToolCall } from "./clientFrameToolCall.zod";
+import * as zod from 'zod';
+import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
+import { ClientFrameToolCall } from './clientFrameToolCall.zod';
 
-export const ClientFrameAgentToolStart = ClientFrameEnvelope.and(
-  zod.object({
-    response_metadata: ClientFrameToolCall,
-  }),
-).describe(
-  "A tool call started. `response_metadata` is the call entry; a later `agent_tool_end` or `agent_tool_error` with the same `tool_run_id` completes it. Not terminal.",
-);
+export const ClientFrameAgentToolStart = ClientFrameEnvelope.and(zod.object({
+  "response_metadata": ClientFrameToolCall
+})).describe('A tool call started. `response_metadata` is the call entry; a later `agent_tool_end` or `agent_tool_error` with the same `tool_run_id` completes it. Not terminal.');
 
-export type ClientFrameAgentToolStart = zod.input<
-  typeof ClientFrameAgentToolStart
->;
-export type ClientFrameAgentToolStartOutput = zod.output<
-  typeof ClientFrameAgentToolStart
->;
+export type ClientFrameAgentToolStart = zod.input<typeof ClientFrameAgentToolStart>;
+export type ClientFrameAgentToolStartOutput = zod.output<typeof ClientFrameAgentToolStart>;

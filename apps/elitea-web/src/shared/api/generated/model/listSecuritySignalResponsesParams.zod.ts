@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ListSecuritySignalResponsesParams = zod.object({
-  state: zod.enum(["active"]).optional(),
-});
+  "state": zod.enum(['active']).optional()
+})
 
-export type ListSecuritySignalResponsesParams = zod.input<
-  typeof ListSecuritySignalResponsesParams
->;
-export type ListSecuritySignalResponsesParamsOutput = zod.output<
-  typeof ListSecuritySignalResponsesParams
->;
+export type ListSecuritySignalResponsesParams = zod.input<typeof ListSecuritySignalResponsesParams>;
+export type ListSecuritySignalResponsesParamsOutput = zod.output<typeof ListSecuritySignalResponsesParams>;

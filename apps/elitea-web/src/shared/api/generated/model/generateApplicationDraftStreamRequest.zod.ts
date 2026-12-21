@@ -40,37 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentDefinition } from "./agentDefinition.zod";
-import { DraftConversationTurn } from "./draftConversationTurn.zod";
-import { DraftLlmSettings } from "./draftLlmSettings.zod";
+import * as zod from 'zod';
+import { AgentDefinition } from './agentDefinition.zod';
+import { DraftConversationTurn } from './draftConversationTurn.zod';
+import { DraftLlmSettings } from './draftLlmSettings.zod';
 
 export const generateApplicationDraftStreamRequestConversationHistoryMax = 20;
 
+
+
 export const GenerateApplicationDraftStreamRequest = zod.object({
-  user_description: zod
-    .string()
-    .describe("This turn's request, in plain text. Required and non-blank."),
-  conversation_history: zod
-    .array(DraftConversationTurn)
-    .max(generateApplicationDraftStreamRequestConversationHistoryMax)
-    .optional()
-    .describe(
-      "The builder conversation so far, oldest first. At most 20 turns; entries with an empty role or content are dropped.\n",
-    ),
-  current_draft: AgentDefinition.optional(),
-  soul_declined: zod
-    .boolean()
-    .optional()
-    .describe(
-      "True when the reviewer removed the persona from the draft. The model is told not to write one and the answer carries none. A `current_draft.soul` that fails the soul rules is refused with 422 and the soul's own code instead of being dropped.\n",
-    ),
-  llm_settings: DraftLlmSettings.optional(),
+  "user_description": zod.string().describe('This turn\'s request, in plain text. Required and non-blank.'),
+  "conversation_history": zod.array(DraftConversationTurn).max(generateApplicationDraftStreamRequestConversationHistoryMax).optional().describe('The builder conversation so far, oldest first. At most 20 turns; entries with an empty role or content are dropped.\n'),
+  "current_draft": AgentDefinition.optional(),
+  "soul_declined": zod.boolean().optional().describe('True when the reviewer removed the persona from the draft. The model is told not to write one and the answer carries none. A `current_draft.soul` that fails the soul rules is refused with 422 and the soul\'s own code instead of being dropped.\n'),
+  "llm_settings": DraftLlmSettings.optional()
 });
 
-export type GenerateApplicationDraftStreamRequest = zod.input<
-  typeof GenerateApplicationDraftStreamRequest
->;
-export type GenerateApplicationDraftStreamRequestOutput = zod.output<
-  typeof GenerateApplicationDraftStreamRequest
->;
+export type GenerateApplicationDraftStreamRequest = zod.input<typeof GenerateApplicationDraftStreamRequest>;
+export type GenerateApplicationDraftStreamRequestOutput = zod.output<typeof GenerateApplicationDraftStreamRequest>;

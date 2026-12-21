@@ -40,27 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WebhookWriteRequest = zod
-  .object({
-    url: zod
-      .string()
-      .describe(
-        "NOTE(issue 876, SSRF hardening): resolved and checked before the row is written. A destination that resolves to a loopback, private, link-local or multicast address is refused with 400 unless ELITEA_WEBHOOK_EGRESS_ALLOWLIST explicitly permits private-network egress (link-local and multicast are refused no matter what that variable says).\n",
-      ),
-    events: zod.array(zod.string()),
-    secret: zod
-      .string()
-      .optional()
-      .describe(
-        "Write-only signing secret, sealed into the project vault. On create it is returned once in the response; omitted or empty, the server generates one. On update, omit it (or send an empty string) to keep the stored secret, or send a value to replace it; the value is not echoed. A secret cannot be removed.\n",
-      ),
-    active: zod.boolean(),
-  })
-  .describe(
-    "The create/update body. `id`/`project_id`/timestamps are server-assigned and ignored if sent.\n",
-  );
+export const WebhookWriteRequest = zod.object({
+  "url": zod.string().describe('NOTE(issue 876, SSRF hardening): resolved and checked before the row is written. A destination that resolves to a loopback, private, link-local or multicast address is refused with 400 unless ELITEA_WEBHOOK_EGRESS_ALLOWLIST explicitly permits private-network egress (link-local and multicast are refused no matter what that variable says).\n'),
+  "events": zod.array(zod.string()),
+  "secret": zod.string().optional().describe('Write-only signing secret, sealed into the project vault. On create it is returned once in the response; omitted or empty, the server generates one. On update, omit it (or send an empty string) to keep the stored secret, or send a value to replace it; the value is not echoed. A secret cannot be removed.\n'),
+  "active": zod.boolean()
+}).describe('The create/update body. `id`/`project_id`/timestamps are server-assigned and ignored if sent.\n');
 
 export type WebhookWriteRequest = zod.input<typeof WebhookWriteRequest>;
 export type WebhookWriteRequestOutput = zod.output<typeof WebhookWriteRequest>;

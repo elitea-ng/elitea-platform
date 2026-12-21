@@ -40,26 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceBinding } from "./marketplaceBinding.zod";
+import * as zod from 'zod';
+import { MarketplaceBinding } from './marketplaceBinding.zod';
 
-export const MarketplaceUpgradeRequest = zod
-  .object({
-    version_id: zod.string(),
-    bindings: zod
-      .array(MarketplaceBinding)
-      .optional()
-      .describe(
-        "Bindings for the requirements the target adds; the others carry over.",
-      ),
-  })
-  .describe(
-    "Upgrade an installed agent to a version (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",
-  );
+export const MarketplaceUpgradeRequest = zod.object({
+  "version_id": zod.string(),
+  "bindings": zod.array(MarketplaceBinding).optional().describe('Bindings for the requirements the target adds; the others carry over.')
+}).describe('Upgrade an installed agent to a version (internal/api/v2/eliteacore/marketplace_upgrade.go).\n');
 
-export type MarketplaceUpgradeRequest = zod.input<
-  typeof MarketplaceUpgradeRequest
->;
-export type MarketplaceUpgradeRequestOutput = zod.output<
-  typeof MarketplaceUpgradeRequest
->;
+export type MarketplaceUpgradeRequest = zod.input<typeof MarketplaceUpgradeRequest>;
+export type MarketplaceUpgradeRequestOutput = zod.output<typeof MarketplaceUpgradeRequest>;

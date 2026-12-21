@@ -40,7 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const agentWorkforceNarrowingRemoveToolkitIdsMax = 50;
 
@@ -48,42 +49,16 @@ export const agentWorkforceNarrowingRemoveCapabilitiesMax = 2;
 
 export const agentWorkforceNarrowingToolkitTypeCeilingMax = 50;
 
-export const AgentWorkforceNarrowing = zod
-  .object({
-    remove_toolkit_ids: zod
-      .array(zod.int().min(1))
-      .max(agentWorkforceNarrowingRemoveToolkitIdsMax)
-      .optional(),
-    memory_review: zod
-      .boolean()
-      .optional()
-      .describe("Set the memory write mode to review."),
-    proactivity_off: zod
-      .boolean()
-      .optional()
-      .describe("Turn the heartbeat off."),
-    remove_capabilities: zod
-      .array(zod.string())
-      .max(agentWorkforceNarrowingRemoveCapabilitiesMax)
-      .optional()
-      .describe("can_propose_agents and/or can_review_agents."),
-    remove_lead: zod
-      .boolean()
-      .optional()
-      .describe("Drop the agent as the lead of every conversation it leads."),
-    toolkit_type_ceiling: zod
-      .array(zod.string())
-      .max(agentWorkforceNarrowingToolkitTypeCeilingMax)
-      .optional()
-      .describe(
-        "Keep only toolkits of these types (an allowlist; empty is no ceiling).",
-      ),
-  })
-  .describe(
-    "The exact narrowing of a demotion. Every field only takes away.\n",
-  );
+
+
+export const AgentWorkforceNarrowing = zod.object({
+  "remove_toolkit_ids": zod.array(zod.int().min(1)).max(agentWorkforceNarrowingRemoveToolkitIdsMax).optional(),
+  "memory_review": zod.boolean().optional().describe('Set the memory write mode to review.'),
+  "proactivity_off": zod.boolean().optional().describe('Turn the heartbeat off.'),
+  "remove_capabilities": zod.array(zod.string()).max(agentWorkforceNarrowingRemoveCapabilitiesMax).optional().describe('can_propose_agents and/or can_review_agents.'),
+  "remove_lead": zod.boolean().optional().describe('Drop the agent as the lead of every conversation it leads.'),
+  "toolkit_type_ceiling": zod.array(zod.string()).max(agentWorkforceNarrowingToolkitTypeCeilingMax).optional().describe('Keep only toolkits of these types (an allowlist; empty is no ceiling).')
+}).describe('The exact narrowing of a demotion. Every field only takes away.\n');
 
 export type AgentWorkforceNarrowing = zod.input<typeof AgentWorkforceNarrowing>;
-export type AgentWorkforceNarrowingOutput = zod.output<
-  typeof AgentWorkforceNarrowing
->;
+export type AgentWorkforceNarrowingOutput = zod.output<typeof AgentWorkforceNarrowing>;

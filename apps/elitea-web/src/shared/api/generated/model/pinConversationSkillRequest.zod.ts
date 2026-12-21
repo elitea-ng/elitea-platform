@@ -40,21 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PinConversationSkillRequest = zod
-  .object({
-    skill_id: zod.int().min(1).optional(),
-    listing_id: zod.int().min(1).optional(),
-    listing_version_id: zod.int().min(1).optional(),
-  })
-  .describe(
-    "The body of pinConversationSkill: either `skill_id` alone, or `listing_id` with `listing_version_id`. Any other key, or both forms, answers 400.\n",
-  );
 
-export type PinConversationSkillRequest = zod.input<
-  typeof PinConversationSkillRequest
->;
-export type PinConversationSkillRequestOutput = zod.output<
-  typeof PinConversationSkillRequest
->;
+
+
+
+
+export const PinConversationSkillRequest = zod.object({
+  "skill_id": zod.int().min(1).optional(),
+  "listing_id": zod.int().min(1).optional(),
+  "listing_version_id": zod.int().min(1).optional()
+}).describe('The body of pinConversationSkill: either `skill_id` alone, or `listing_id` with `listing_version_id`. Any other key, or both forms, answers 400.\n');
+
+export type PinConversationSkillRequest = zod.input<typeof PinConversationSkillRequest>;
+export type PinConversationSkillRequestOutput = zod.output<typeof PinConversationSkillRequest>;

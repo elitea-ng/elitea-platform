@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { RunBrief } from "./runBrief.zod";
+import * as zod from 'zod';
+import { RunBrief } from './runBrief.zod';
 
-export const RunBriefState = zod
-  .object({
-    state: zod.string(),
-    brief: RunBrief.optional(),
-  })
-  .describe(
-    "Client contract 1.31. A chain's run brief. `state` is `ready` (with `brief`), `failed` (the model failed, timed out after 20 seconds or answered no valid brief), `off` (the administrator switch `approvals.run_brief` was off when the chain started), `none` (the grant had `goal_check` false) or, while another call writes it, `pending`. NOTE(W2): internal/api/v2/localturns/runbrief.go (`runBriefAnswer`).",
-  );
+export const RunBriefState = zod.object({
+  "state": zod.string(),
+  "brief": RunBrief.optional()
+}).describe('Client contract 1.31. A chain\'s run brief. `state` is `ready` (with `brief`), `failed` (the model failed, timed out after 20 seconds or answered no valid brief), `off` (the administrator switch `approvals.run_brief` was off when the chain started), `none` (the grant had `goal_check` false) or, while another call writes it, `pending`. NOTE(W2): internal/api/v2/localturns/runbrief.go (`runBriefAnswer`).');
 
 export type RunBriefState = zod.input<typeof RunBriefState>;
 export type RunBriefStateOutput = zod.output<typeof RunBriefState>;

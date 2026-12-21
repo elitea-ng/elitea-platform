@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listAnalyticsUsersParamsLimitDefault = 20;
 export const listAnalyticsUsersParamsLimitMax = 1000;
@@ -48,26 +48,16 @@ export const listAnalyticsUsersParamsLimitMax = 1000;
 export const listAnalyticsUsersParamsOffsetDefault = 0;
 export const listAnalyticsUsersParamsOffsetMin = 0;
 
-export const ListAnalyticsUsersParams = zod.object({
-  date_from: zod.iso.date().optional(),
-  date_to: zod.iso.date().optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listAnalyticsUsersParamsLimitMax)
-    .default(listAnalyticsUsersParamsLimitDefault),
-  offset: zod
-    .int()
-    .min(listAnalyticsUsersParamsOffsetMin)
-    .default(listAnalyticsUsersParamsOffsetDefault),
-  search: zod.string().optional(),
-  sort_by: zod.string().optional(),
-  sort_order: zod.enum(["asc", "desc"]).optional(),
-});
 
-export type ListAnalyticsUsersParams = zod.input<
-  typeof ListAnalyticsUsersParams
->;
-export type ListAnalyticsUsersParamsOutput = zod.output<
-  typeof ListAnalyticsUsersParams
->;
+export const ListAnalyticsUsersParams = zod.object({
+  "date_from": zod.iso.date().optional(),
+  "date_to": zod.iso.date().optional(),
+  "limit": zod.int().min(1).max(listAnalyticsUsersParamsLimitMax).default(listAnalyticsUsersParamsLimitDefault),
+  "offset": zod.int().min(listAnalyticsUsersParamsOffsetMin).default(listAnalyticsUsersParamsOffsetDefault),
+  "search": zod.string().optional(),
+  "sort_by": zod.string().optional(),
+  "sort_order": zod.enum(['asc', 'desc']).optional()
+})
+
+export type ListAnalyticsUsersParams = zod.input<typeof ListAnalyticsUsersParams>;
+export type ListAnalyticsUsersParamsOutput = zod.output<typeof ListAnalyticsUsersParams>;

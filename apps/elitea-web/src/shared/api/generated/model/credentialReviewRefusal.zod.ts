@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CredentialReviewRefusal = zod.object({
-  code: zod
-    .string()
-    .describe(
-      "invalid_request, not_found, credential_not_revocable, not_removable, trim_item_unknown, trim_item_too_new, trim_item_used, trim_item_not_removable, forbidden, unavailable or internal_error.\n",
-    ),
-  message: zod.string(),
+  "code": zod.string().describe('invalid_request, not_found, credential_not_revocable, not_removable, trim_item_unknown, trim_item_too_new, trim_item_used, trim_item_not_removable, forbidden, unavailable or internal_error.\n'),
+  "message": zod.string()
 });
 
 export type CredentialReviewRefusal = zod.input<typeof CredentialReviewRefusal>;
-export type CredentialReviewRefusalOutput = zod.output<
-  typeof CredentialReviewRefusal
->;
+export type CredentialReviewRefusalOutput = zod.output<typeof CredentialReviewRefusal>;

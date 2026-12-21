@@ -40,24 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ConversationActivity = zod
-  .object({
-    state: zod
-      .string()
-      .describe(
-        "`running` (a turn of the conversation is in flight), `needs_you` (the newest message waits for the user: a tool approval, an answer to a question, an authorization or other input) or `idle` (anything else). A client shows an unknown value as `idle`.\n",
-      ),
-    since: zod.iso
-      .datetime({ offset: true })
-      .describe("When the conversation entered `state`, in UTC."),
-  })
-  .describe(
-    "Client contract 1.12. The activity status of a conversation. A turn transition (a start, a pause, a finish, a failure or a cancel) re-delivers the list row in the `changes_since` delta; a streamed token does not. The project event stream (`conversation_activity` events) also sends each transition to the members who can see the conversation.\n",
-  );
+export const ConversationActivity = zod.object({
+  "state": zod.string().describe('`running` (a turn of the conversation is in flight), `needs_you` (the newest message waits for the user: a tool approval, an answer to a question, an authorization or other input) or `idle` (anything else). A client shows an unknown value as `idle`.\n'),
+  "since": zod.iso.datetime({"offset":true}).describe('When the conversation entered `state`, in UTC.')
+}).describe('Client contract 1.12. The activity status of a conversation. A turn transition (a start, a pause, a finish, a failure or a cancel) re-delivers the list row in the `changes_since` delta; a streamed token does not. The project event stream (`conversation_activity` events) also sends each transition to the members who can see the conversation.\n');
 
 export type ConversationActivity = zod.input<typeof ConversationActivity>;
-export type ConversationActivityOutput = zod.output<
-  typeof ConversationActivity
->;
+export type ConversationActivityOutput = zod.output<typeof ConversationActivity>;

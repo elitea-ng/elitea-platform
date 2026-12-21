@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DeviceRevokedError = zod
-  .object({
-    error: zod.string().describe("Always device_revoked."),
-    error_description: zod.string().optional(),
-  })
-  .describe(
-    'The ADR-0025 `device_revoked` answer: FLAT, unlike the nested error envelope, so a native client tells "wipe local data" (`error` is the string device_revoked) from "refresh once" (`error` is an object). Sent only for native credentials, with `WWW-Authenticate: Bearer error="invalid_token", error_description="device_revoked"`. NOTE(W2): internal/api/middleware/auth.go:453 (`DeviceRevokedBody`).',
-  );
+export const DeviceRevokedError = zod.object({
+  "error": zod.string().describe('Always device_revoked.'),
+  "error_description": zod.string().optional()
+}).describe('The ADR-0025 `device_revoked` answer: FLAT, unlike the nested error envelope, so a native client tells "wipe local data" (`error` is the string device_revoked) from "refresh once" (`error` is an object). Sent only for native credentials, with `WWW-Authenticate: Bearer error="invalid_token", error_description="device_revoked"`. NOTE(W2): internal/api/middleware/auth.go:453 (`DeviceRevokedBody`).');
 
 export type DeviceRevokedError = zod.input<typeof DeviceRevokedError>;
 export type DeviceRevokedErrorOutput = zod.output<typeof DeviceRevokedError>;

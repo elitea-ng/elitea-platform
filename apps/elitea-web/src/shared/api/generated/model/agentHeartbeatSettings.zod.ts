@@ -40,51 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentHeartbeatGovernance } from "./agentHeartbeatGovernance.zod";
-import { AgentHeartbeatRelease } from "./agentHeartbeatRelease.zod";
+import * as zod from 'zod';
+import { AgentHeartbeatGovernance } from './agentHeartbeatGovernance.zod';
+import { AgentHeartbeatRelease } from './agentHeartbeatRelease.zod';
 
-export const AgentHeartbeatSettings = zod
-  .object({
-    application_id: zod.int(),
-    configured: zod
-      .boolean()
-      .describe("false when nobody turned the heartbeat on yet."),
-    enabled: zod.boolean(),
-    owner_user_id: zod.int(),
-    mandate_id: zod.string().nullable(),
-    home_conversation_uuid: zod
-      .string()
-      .nullable()
-      .describe("The agent's home thread, created at its first message."),
-    release_id: zod
-      .int()
-      .nullable()
-      .describe("The release the last wake read."),
-    next_wake_at: zod.iso.datetime({ offset: true }),
-    last_wake_at: zod.iso.datetime({ offset: true }).nullable(),
-    paused_until: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe("A daily limit paused the heartbeat until this time."),
-    last_skip_reason: zod
-      .string()
-      .describe(
-        "Why the last due wake did not reach the triage (quiet_hours, suspended, previous_run_active, review_required, ...). Empty after a triaged wake.",
-      ),
-    updated_at: zod.iso.datetime({ offset: true }),
-    governance: AgentHeartbeatGovernance,
-    release: zod
-      .union([AgentHeartbeatRelease, zod.null()])
-      .describe(
-        "The published release's block. Null without a published release.",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentheartbeat/handler.go:107 (Settings), which embeds internal/infra/db/repos/agent_heartbeats.go:731 (HeartbeatSettings).\n",
-  );
+export const AgentHeartbeatSettings = zod.object({
+  "application_id": zod.int(),
+  "configured": zod.boolean().describe('false when nobody turned the heartbeat on yet.'),
+  "enabled": zod.boolean(),
+  "owner_user_id": zod.int(),
+  "mandate_id": zod.string().nullable(),
+  "home_conversation_uuid": zod.string().nullable().describe('The agent\'s home thread, created at its first message.'),
+  "release_id": zod.int().nullable().describe('The release the last wake read.'),
+  "next_wake_at": zod.iso.datetime({"offset":true}),
+  "last_wake_at": zod.iso.datetime({"offset":true}).nullable(),
+  "paused_until": zod.iso.datetime({"offset":true}).nullable().describe('A daily limit paused the heartbeat until this time.'),
+  "last_skip_reason": zod.string().describe('Why the last due wake did not reach the triage (quiet_hours, suspended, previous_run_active, review_required, ...). Empty after a triaged wake.'),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "governance": AgentHeartbeatGovernance,
+  "release": zod.union([AgentHeartbeatRelease,zod.null()]).describe('The published release\'s block. Null without a published release.')
+}).describe('NOTE(W2): internal/api/v2/agentheartbeat/handler.go:107 (Settings), which embeds internal/infra/db/repos/agent_heartbeats.go:731 (HeartbeatSettings).\n');
 
 export type AgentHeartbeatSettings = zod.input<typeof AgentHeartbeatSettings>;
-export type AgentHeartbeatSettingsOutput = zod.output<
-  typeof AgentHeartbeatSettings
->;
+export type AgentHeartbeatSettingsOutput = zod.output<typeof AgentHeartbeatSettings>;

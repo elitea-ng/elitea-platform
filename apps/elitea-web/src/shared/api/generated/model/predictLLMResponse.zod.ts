@@ -40,22 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PredictLLMMessage } from "./predictLLMMessage.zod";
+import * as zod from 'zod';
+import { PredictLLMMessage } from './predictLLMMessage.zod';
 
 export const PredictLLMResponse = zod.object({
-  content: zod
-    .string()
-    .describe(
-      "The generated text. Never empty on a 200: a completion with no content is reported as 502, not as a successful empty answer.\n",
-    ),
-  messages: zod
-    .array(PredictLLMMessage)
-    .describe("The same text in message form, one assistant entry."),
-  chat_history: zod
-    .array(PredictLLMMessage)
-    .optional()
-    .describe("Present only when the request set return_chat_history."),
+  "content": zod.string().describe('The generated text. Never empty on a 200: a completion with no content is reported as 502, not as a successful empty answer.\n'),
+  "messages": zod.array(PredictLLMMessage).describe('The same text in message form, one assistant entry.'),
+  "chat_history": zod.array(PredictLLMMessage).optional().describe('Present only when the request set return_chat_history.')
 });
 
 export type PredictLLMResponse = zod.input<typeof PredictLLMResponse>;

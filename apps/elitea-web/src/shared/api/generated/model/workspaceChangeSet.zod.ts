@@ -40,30 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceChangedFile } from "./workspaceChangedFile.zod";
+import * as zod from 'zod';
+import { WorkspaceChangedFile } from './workspaceChangedFile.zod';
 
-export const WorkspaceChangeSet = zod
-  .object({
-    files: zod.array(WorkspaceChangedFile),
-    omitted_files: zod
-      .int()
-      .describe(
-        "Changed files past the bound of 1000, counted and not listed.",
-      ),
-    hidden_files: zod
-      .int()
-      .describe("Changed files the exclusions or the path deny list hide."),
-    additions: zod
-      .int()
-      .describe("The sum of the listed files' counted added lines."),
-    deletions: zod
-      .int()
-      .describe("The sum of the listed files' counted removed lines."),
-  })
-  .describe(
-    "Contract 1.26. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).",
-  );
+export const WorkspaceChangeSet = zod.object({
+  "files": zod.array(WorkspaceChangedFile),
+  "omitted_files": zod.int().describe('Changed files past the bound of 1000, counted and not listed.'),
+  "hidden_files": zod.int().describe('Changed files the exclusions or the path deny list hide.'),
+  "additions": zod.int().describe('The sum of the listed files\' counted added lines.'),
+  "deletions": zod.int().describe('The sum of the listed files\' counted removed lines.')
+}).describe('Contract 1.26. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).');
 
 export type WorkspaceChangeSet = zod.input<typeof WorkspaceChangeSet>;
 export type WorkspaceChangeSetOutput = zod.output<typeof WorkspaceChangeSet>;

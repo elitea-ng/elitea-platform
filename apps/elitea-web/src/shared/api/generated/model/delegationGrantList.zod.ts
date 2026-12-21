@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DelegationGrant } from "./delegationGrant.zod";
+import * as zod from 'zod';
+import { DelegationGrant } from './delegationGrant.zod';
 
 export const DelegationGrantList = zod.object({
-  grants: zod.array(DelegationGrant),
+  "grants": zod.array(DelegationGrant)
 });
 
 export type DelegationGrantList = zod.input<typeof DelegationGrantList>;

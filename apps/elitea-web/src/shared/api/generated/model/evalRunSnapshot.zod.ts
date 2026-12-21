@@ -40,41 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { EvalRunLimits } from "./evalRunLimits.zod";
-import { EvalRunSnapshotBinding } from "./evalRunSnapshotBinding.zod";
-import { EvalRunSnapshotDimension } from "./evalRunSnapshotDimension.zod";
+import * as zod from 'zod';
+import { EvalRunLimits } from './evalRunLimits.zod';
+import { EvalRunSnapshotBinding } from './evalRunSnapshotBinding.zod';
+import { EvalRunSnapshotDimension } from './evalRunSnapshotDimension.zod';
 
 export const EvalRunSnapshot = zod.object({
-  cases: zod
-    .array(
-      zod.object({
-        id: zod.string().optional(),
-        order_index: zod.int().optional(),
-      }),
-    )
-    .optional(),
-  dimensions: zod.record(zod.string(), EvalRunSnapshotDimension).optional(),
-  bindings: zod.array(EvalRunSnapshotBinding).optional(),
-  limits: EvalRunLimits.optional(),
-  suite_id: zod
-    .string()
-    .optional()
-    .describe(
-      "The suite the limits came from. The run never reads the suite again.",
-    ),
-  execution_note: zod
-    .string()
-    .optional()
-    .describe(
-      "Why the run did not get the execution mode its saved limits asked for (a release gate run measures a frozen agent definition and ran as `predict_blocking`). Absent when the mode is as asked.\n",
-    ),
-  headline_rule: zod
-    .string()
-    .optional()
-    .describe(
-      "The rule that computes the run's headline, frozen at start: `weighted_per_case` (the weighted mean per case, then the mean of the cases). Absent on a run started before the rule (issue 4146), whose headline is the plain mean it was stored with.\n",
-    ),
+  "cases": zod.array(zod.object({
+  "id": zod.string().optional(),
+  "order_index": zod.int().optional()
+})).optional(),
+  "dimensions": zod.record(zod.string(), EvalRunSnapshotDimension).optional(),
+  "bindings": zod.array(EvalRunSnapshotBinding).optional(),
+  "limits": EvalRunLimits.optional(),
+  "suite_id": zod.string().optional().describe('The suite the limits came from. The run never reads the suite again.'),
+  "execution_note": zod.string().optional().describe('Why the run did not get the execution mode its saved limits asked for (a release gate run measures a frozen agent definition and ran as `predict_blocking`). Absent when the mode is as asked.\n'),
+  "headline_rule": zod.string().optional().describe('The rule that computes the run\'s headline, frozen at start: `weighted_per_case` (the weighted mean per case, then the mean of the cases). Absent on a run started before the rule (issue 4146), whose headline is the plain mean it was stored with.\n')
 });
 
 export type EvalRunSnapshot = zod.input<typeof EvalRunSnapshot>;

@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MessageFeedback = zod
-  .object({
-    rating: zod
-      .union([zod.literal(-1), zod.literal(1)])
-      .describe("-1 = dislike, 1 = like."),
-    comment: zod.string().optional(),
-  })
-  .describe(
-    "One user's like/dislike + optional comment on a message (#880). `rating` is never `0` — the stored row's own CHECK constraint refuses it (tenant/0135_chat_message_feedback.sql) — only its ABSENCE (no `mine` on the summary) means \"not rated\".\n",
-  );
+export const MessageFeedback = zod.object({
+  "rating": zod.union([zod.literal(-1),zod.literal(1)]).describe('-1 = dislike, 1 = like.'),
+  "comment": zod.string().optional()
+}).describe('One user\'s like/dislike + optional comment on a message (#880). `rating` is never `0` — the stored row\'s own CHECK constraint refuses it (tenant/0135_chat_message_feedback.sql) — only its ABSENCE (no `mine` on the summary) means "not rated".\n');
 
 export type MessageFeedback = zod.input<typeof MessageFeedback>;
 export type MessageFeedbackOutput = zod.output<typeof MessageFeedback>;

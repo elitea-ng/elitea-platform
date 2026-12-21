@@ -40,13 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
+
 
 export const AgentToolkitPinRequest = zod.object({
-  project_id: zod.int().min(1),
+  "project_id": zod.int().min(1)
 });
 
 export type AgentToolkitPinRequest = zod.input<typeof AgentToolkitPinRequest>;
-export type AgentToolkitPinRequestOutput = zod.output<
-  typeof AgentToolkitPinRequest
->;
+export type AgentToolkitPinRequestOutput = zod.output<typeof AgentToolkitPinRequest>;

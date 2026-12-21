@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SyncCursorError = zod
-  .object({
-    error: zod.string(),
-    message: zod.string(),
-  })
-  .describe(
-    "A refused `changes_since` request (ADR-0025 WP6). `error` is `invalid_sync_cursor` (400: the cursor does not decode, or was issued for another list, scope or filter), `invalid_limit` (400) or `sync_cursor_expired` (410: the cursor is older than the tombstone retention, 97 days; resync with `changes_since=0`). NOTE(W2): internal/application/changesync/changesync.go (`ErrorBody`).\n",
-  );
+export const SyncCursorError = zod.object({
+  "error": zod.string(),
+  "message": zod.string()
+}).describe('A refused `changes_since` request (ADR-0025 WP6). `error` is `invalid_sync_cursor` (400: the cursor does not decode, or was issued for another list, scope or filter), `invalid_limit` (400) or `sync_cursor_expired` (410: the cursor is older than the tombstone retention, 97 days; resync with `changes_since=0`). NOTE(W2): internal/application/changesync/changesync.go (`ErrorBody`).\n');
 
 export type SyncCursorError = zod.input<typeof SyncCursorError>;
 export type SyncCursorErrorOutput = zod.output<typeof SyncCursorError>;

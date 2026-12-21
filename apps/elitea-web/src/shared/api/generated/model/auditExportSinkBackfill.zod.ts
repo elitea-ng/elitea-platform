@@ -40,20 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const auditExportSinkBackfillReasonMax = 500;
 
+
+
 export const AuditExportSinkBackfill = zod.object({
-  from: zod.iso
-    .datetime({ offset: true })
-    .describe(
-      "The start; no older than main.auditExport.backfillMaxAge (30 days by default).",
-    ),
-  reason: zod.string().min(1).max(auditExportSinkBackfillReasonMax),
+  "from": zod.iso.datetime({"offset":true}).describe('The start; no older than main.auditExport.backfillMaxAge (30 days by default).'),
+  "reason": zod.string().min(1).max(auditExportSinkBackfillReasonMax)
 });
 
 export type AuditExportSinkBackfill = zod.input<typeof AuditExportSinkBackfill>;
-export type AuditExportSinkBackfillOutput = zod.output<
-  typeof AuditExportSinkBackfill
->;
+export type AuditExportSinkBackfillOutput = zod.output<typeof AuditExportSinkBackfill>;

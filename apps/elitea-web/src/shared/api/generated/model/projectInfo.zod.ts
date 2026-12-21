@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ProjectIconMeta } from "./projectIconMeta.zod";
+import * as zod from 'zod';
+import { ProjectIconMeta } from './projectIconMeta.zod';
 
-export const ProjectInfo = zod
-  .object({
-    teammates_count: zod
-      .int()
-      .describe(
-        "DISTINCT members of the project. The count excludes the `system_user_<project_id>@centry.user` account. It is 0, not an error, when the identity tables cannot be read: this reader treats the membership dependency as optional.\n",
-      ),
-    icon_meta: ProjectIconMeta,
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/projectinfo/handler.go, CurrentProjectInfo. Both keys are always present on a 200.\n",
-  );
+export const ProjectInfo = zod.object({
+  "teammates_count": zod.int().describe('DISTINCT members of the project. The count excludes the `system_user_<project_id>@centry.user` account. It is 0, not an error, when the identity tables cannot be read: this reader treats the membership dependency as optional.\n'),
+  "icon_meta": ProjectIconMeta
+}).describe('NOTE(W2): internal/api/v2/projectinfo/handler.go, CurrentProjectInfo. Both keys are always present on a 200.\n');
 
 export type ProjectInfo = zod.input<typeof ProjectInfo>;
 export type ProjectInfoOutput = zod.output<typeof ProjectInfo>;

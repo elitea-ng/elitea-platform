@@ -40,56 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentAutomaticAction = zod.object({
-  id: zod.int(),
-  project_id: zod.int(),
-  application_id: zod.int(),
-  application_name: zod.string(),
-  kind: zod.string().describe("auto_hire, auto_dismiss or orphan."),
-  rule: zod.string(),
-  stage: zod
-    .string()
-    .nullable()
-    .describe("watch, suspend or retire; null for a hire."),
-  proposal_id: zod
-    .int()
-    .nullable()
-    .describe(
-      "The agent proposal of a hire, or the workforce proposal of a stage.",
-    ),
-  status: zod
-    .string()
-    .describe(
-      "pending, flagged, applied, held, objected, undone, kept, resolved or cancelled.",
-    ),
-  due_at: zod.iso
-    .datetime({ offset: true })
-    .nullable()
-    .describe(
-      "The end of a retire notice's grace period, an orphan's watch date, or a hire's undo window.",
-    ),
-  evidence: zod
-    .record(zod.string(), zod.unknown())
-    .describe(
-      "What the policy read (the scorecard and the rule, or the hire's evidence).",
-    ),
-  evidence_digest: zod.string(),
-  note: zod.string().nullable(),
-  decided_by_user_id: zod.int().nullable(),
-  decided_at: zod.iso.datetime({ offset: true }).nullable(),
-  applied_at: zod.iso.datetime({ offset: true }).nullable(),
-  created_at: zod.iso.datetime({ offset: true }),
-  can_undo: zod
-    .boolean()
-    .describe("An automatic hire still in its 14-day undo window."),
-  can_object: zod
-    .boolean()
-    .describe("A retire notice still in its grace period."),
+  "id": zod.int(),
+  "project_id": zod.int(),
+  "application_id": zod.int(),
+  "application_name": zod.string(),
+  "kind": zod.string().describe('auto_hire, auto_dismiss or orphan.'),
+  "rule": zod.string(),
+  "stage": zod.string().nullable().describe('watch, suspend or retire; null for a hire.'),
+  "proposal_id": zod.int().nullable().describe('The agent proposal of a hire, or the workforce proposal of a stage.'),
+  "status": zod.string().describe('pending, flagged, applied, held, objected, undone, kept, resolved or cancelled.'),
+  "due_at": zod.iso.datetime({"offset":true}).nullable().describe('The end of a retire notice\'s grace period, an orphan\'s watch date, or a hire\'s undo window.'),
+  "evidence": zod.record(zod.string(), zod.unknown()).describe('What the policy read (the scorecard and the rule, or the hire\'s evidence).'),
+  "evidence_digest": zod.string(),
+  "note": zod.string().nullable(),
+  "decided_by_user_id": zod.int().nullable(),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
+  "applied_at": zod.iso.datetime({"offset":true}).nullable(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "can_undo": zod.boolean().describe('An automatic hire still in its 14-day undo window.'),
+  "can_object": zod.boolean().describe('A retire notice still in its grace period.')
 });
 
 export type AgentAutomaticAction = zod.input<typeof AgentAutomaticAction>;
-export type AgentAutomaticActionOutput = zod.output<
-  typeof AgentAutomaticAction
->;
+export type AgentAutomaticActionOutput = zod.output<typeof AgentAutomaticAction>;

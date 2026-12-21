@@ -40,27 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const listAgentAutomaticActionsParamsLimitMin = 0;
 export const listAgentAutomaticActionsParamsLimitMax = 100;
 
 export const listAgentAutomaticActionsParamsOffsetMin = 0;
 
-export const ListAgentAutomaticActionsParams = zod.object({
-  status: zod.string().optional(),
-  application_id: zod.int().min(1).optional(),
-  limit: zod
-    .int()
-    .min(listAgentAutomaticActionsParamsLimitMin)
-    .max(listAgentAutomaticActionsParamsLimitMax)
-    .optional(),
-  offset: zod.int().min(listAgentAutomaticActionsParamsOffsetMin).optional(),
-});
 
-export type ListAgentAutomaticActionsParams = zod.input<
-  typeof ListAgentAutomaticActionsParams
->;
-export type ListAgentAutomaticActionsParamsOutput = zod.output<
-  typeof ListAgentAutomaticActionsParams
->;
+export const ListAgentAutomaticActionsParams = zod.object({
+  "status": zod.string().optional(),
+  "application_id": zod.int().min(1).optional(),
+  "limit": zod.int().min(listAgentAutomaticActionsParamsLimitMin).max(listAgentAutomaticActionsParamsLimitMax).optional(),
+  "offset": zod.int().min(listAgentAutomaticActionsParamsOffsetMin).optional()
+})
+
+export type ListAgentAutomaticActionsParams = zod.input<typeof ListAgentAutomaticActionsParams>;
+export type ListAgentAutomaticActionsParamsOutput = zod.output<typeof ListAgentAutomaticActionsParams>;

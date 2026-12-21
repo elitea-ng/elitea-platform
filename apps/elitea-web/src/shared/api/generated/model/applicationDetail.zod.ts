@@ -40,24 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
-import { ApplicationVersionSummary } from "./applicationVersionSummary.zod";
+import * as zod from 'zod';
+import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
+import { ApplicationVersionSummary } from './applicationVersionSummary.zod';
 
-export const ApplicationDetail = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-    description: zod.string(),
-    icon: zod.string(),
-    owner_id: zod.string().describe("Populated from applications.created_by."),
-    created_at: zod.iso.datetime({ offset: true }),
-    versions: zod.array(ApplicationVersionSummary),
-    version_details: ApplicationVersionDetail.optional(),
-  })
-  .describe(
-    "NOTE(W2): Get response map, internal/api/v2/applications/handler.go:121-139. version_details is present only when the application has at least one version whose detail row loads (:132-137).\n",
-  );
+export const ApplicationDetail = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "icon": zod.string(),
+  "owner_id": zod.string().describe('Populated from applications.created_by.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "versions": zod.array(ApplicationVersionSummary),
+  "version_details": ApplicationVersionDetail.optional()
+}).describe('NOTE(W2): Get response map, internal/api/v2/applications/handler.go:121-139. version_details is present only when the application has at least one version whose detail row loads (:132-137).\n');
 
 export type ApplicationDetail = zod.input<typeof ApplicationDetail>;
 export type ApplicationDetailOutput = zod.output<typeof ApplicationDetail>;

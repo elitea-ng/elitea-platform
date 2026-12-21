@@ -40,20 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ProjectUserActivityRow = zod.object({
-  user_id: zod.int(),
-  user_email: zod
-    .string()
-    .nullable()
-    .describe(
-      "The account's current email; null when the account no longer exists.",
-    ),
-  event_count: zod.int(),
+  "user_id": zod.int(),
+  "user_email": zod.string().nullable().describe('The account\'s current email; null when the account no longer exists.'),
+  "event_count": zod.int()
 });
 
 export type ProjectUserActivityRow = zod.input<typeof ProjectUserActivityRow>;
-export type ProjectUserActivityRowOutput = zod.output<
-  typeof ProjectUserActivityRow
->;
+export type ProjectUserActivityRowOutput = zod.output<typeof ProjectUserActivityRow>;

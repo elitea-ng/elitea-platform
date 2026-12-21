@@ -40,50 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientAttachmentPolicy } from "./clientAttachmentPolicy.zod";
-import { ClientPublicPolicy } from "./clientPublicPolicy.zod";
-import { NativeAuthEndpoints } from "./nativeAuthEndpoints.zod";
+import * as zod from 'zod';
+import { ClientAttachmentPolicy } from './clientAttachmentPolicy.zod';
+import { ClientPublicPolicy } from './clientPublicPolicy.zod';
+import { NativeAuthEndpoints } from './nativeAuthEndpoints.zod';
 
-export const DiscoveryDocument = zod
-  .object({
-    server_version: zod
-      .string()
-      .describe(
-        "The server release as `major.minor` only (the full build string is admin-only), or `dev` for a build without a release version.",
-      ),
-    client_contract: zod
-      .string()
-      .describe(
-        "The client contract version this server speaks (ADR-0025 decision 6).",
-      ),
-    deployment_kind: zod
-      .enum(["saas", "self_hosted"])
-      .describe("Who operates the deployment (ELITEA_DEPLOYMENT_KIND)."),
-    display_name: zod
-      .string()
-      .describe("The product name from the resolved brand pack."),
-    brand_pack_url: zod
-      .string()
-      .describe(
-        "Absolute, content-addressed URL of the brand pack JSON (`.../api/v2/branding/pack.json?v=<etag>`).",
-      ),
-    native_auth: zod
-      .union([NativeAuthEndpoints, zod.null()])
-      .describe(
-        "The native authorization endpoints, or null while no native client is registered on this deployment.",
-      ),
-    client_policy: ClientPublicPolicy,
-    min_client_version: zod
-      .record(zod.string(), zod.string())
-      .describe(
-        "Registered, enabled client id → the effective minimum version this deployment serves that client: the higher of `client_policy.min_client_version` and the client's own minimum. A client with no effective minimum is absent, so a client reads its own entry and falls back to `client_policy.min_client_version`. Always an object.",
-      ),
-    attachments: ClientAttachmentPolicy,
-  })
-  .describe(
-    "The public discovery document served at `/.well-known/elitea-client` (ADR-0025 decision 1). The key set is a contract: adding a key is additive, renaming or removing one bumps `client_contract`. NOTE(W2): marshalled from internal/api/v2/discovery/document.go:36 (`Document`).",
-  );
+export const DiscoveryDocument = zod.object({
+  "server_version": zod.string().describe('The server release as `major.minor` only (the full build string is admin-only), or `dev` for a build without a release version.'),
+  "client_contract": zod.string().describe('The client contract version this server speaks (ADR-0025 decision 6).'),
+  "deployment_kind": zod.enum(['saas', 'self_hosted']).describe('Who operates the deployment (ELITEA_DEPLOYMENT_KIND).'),
+  "display_name": zod.string().describe('The product name from the resolved brand pack.'),
+  "brand_pack_url": zod.string().describe('Absolute, content-addressed URL of the brand pack JSON (`.../api/v2/branding/pack.json?v=<etag>`).'),
+  "native_auth": zod.union([NativeAuthEndpoints,zod.null()]).describe('The native authorization endpoints, or null while no native client is registered on this deployment.'),
+  "client_policy": ClientPublicPolicy,
+  "min_client_version": zod.record(zod.string(), zod.string()).describe('Registered, enabled client id → the effective minimum version this deployment serves that client: the higher of `client_policy.min_client_version` and the client\'s own minimum. A client with no effective minimum is absent, so a client reads its own entry and falls back to `client_policy.min_client_version`. Always an object.'),
+  "attachments": ClientAttachmentPolicy
+}).describe('The public discovery document served at `/.well-known/elitea-client` (ADR-0025 decision 1). The key set is a contract: adding a key is additive, renaming or removing one bumps `client_contract`. NOTE(W2): marshalled from internal/api/v2/discovery/document.go:36 (`Document`).');
 
 export type DiscoveryDocument = zod.input<typeof DiscoveryDocument>;
 export type DiscoveryDocumentOutput = zod.output<typeof DiscoveryDocument>;

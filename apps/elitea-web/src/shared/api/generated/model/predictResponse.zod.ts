@@ -40,23 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PredictChildMessage } from "./predictChildMessage.zod";
-import { PredictToolCall } from "./predictToolCall.zod";
-import { PredictUsage } from "./predictUsage.zod";
+import * as zod from 'zod';
+import { PredictChildMessage } from './predictChildMessage.zod';
+import { PredictToolCall } from './predictToolCall.zod';
+import { PredictUsage } from './predictUsage.zod';
 
-export const PredictResponse = zod
-  .object({
-    message_group_uid: zod.string(),
-    content: zod.string().optional(),
-    is_streaming: zod.boolean(),
-    usage: PredictUsage.optional(),
-    tool_calls: zod.array(PredictToolCall).optional(),
-    child_messages: zod.array(PredictChildMessage).optional(),
-  })
-  .describe(
-    "NOTE(W2): internal/domain/predict/types.go:15-22, marshaled by internal/api/v2/predict/handler.go:56-61. With stream=true the endpoint switches to SSE (handler.go:51-53) and this JSON body is not produced.\n",
-  );
+export const PredictResponse = zod.object({
+  "message_group_uid": zod.string(),
+  "content": zod.string().optional(),
+  "is_streaming": zod.boolean(),
+  "usage": PredictUsage.optional(),
+  "tool_calls": zod.array(PredictToolCall).optional(),
+  "child_messages": zod.array(PredictChildMessage).optional()
+}).describe('NOTE(W2): internal/domain/predict/types.go:15-22, marshaled by internal/api/v2/predict/handler.go:56-61. With stream=true the endpoint switches to SSE (handler.go:51-53) and this JSON body is not produced.\n');
 
 export type PredictResponse = zod.input<typeof PredictResponse>;
 export type PredictResponseOutput = zod.output<typeof PredictResponse>;

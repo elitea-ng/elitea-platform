@@ -40,35 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { StaticPipelineLeafDecision } from "./staticPipelineLeafDecision.zod";
+import * as zod from 'zod';
+import { StaticPipelineLeafDecision } from './staticPipelineLeafDecision.zod';
+
 
 export const staticPipelineToolsContinuationThreadIdMax = 256;
 
 export const staticPipelineToolsContinuationStaticDecisionsMax = 16;
 
-export const StaticPipelineToolsContinuation = zod
-  .object({
-    project_id: zod.int().min(1),
-    conversation_uuid: zod.uuid(),
-    message_id: zod.uuid(),
-    thread_id: zod
-      .string()
-      .min(1)
-      .max(staticPipelineToolsContinuationThreadIdMax)
-      .optional(),
-    static_decisions: zod
-      .array(StaticPipelineLeafDecision)
-      .min(1)
-      .max(staticPipelineToolsContinuationStaticDecisionsMax),
-  })
-  .describe(
-    "Continue only selected original saved-pipeline leaves. Main atomically retains every unselected occurrence.",
-  );
 
-export type StaticPipelineToolsContinuation = zod.input<
-  typeof StaticPipelineToolsContinuation
->;
-export type StaticPipelineToolsContinuationOutput = zod.output<
-  typeof StaticPipelineToolsContinuation
->;
+
+export const StaticPipelineToolsContinuation = zod.object({
+  "project_id": zod.int().min(1),
+  "conversation_uuid": zod.uuid(),
+  "message_id": zod.uuid(),
+  "thread_id": zod.string().min(1).max(staticPipelineToolsContinuationThreadIdMax).optional(),
+  "static_decisions": zod.array(StaticPipelineLeafDecision).min(1).max(staticPipelineToolsContinuationStaticDecisionsMax)
+}).describe('Continue only selected original saved-pipeline leaves. Main atomically retains every unselected occurrence.');
+
+export type StaticPipelineToolsContinuation = zod.input<typeof StaticPipelineToolsContinuation>;
+export type StaticPipelineToolsContinuationOutput = zod.output<typeof StaticPipelineToolsContinuation>;

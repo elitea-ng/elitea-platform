@@ -40,16 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentMemoryStatus } from "./agentMemoryStatus.zod";
+import * as zod from 'zod';
+import { AgentMemoryStatus } from './agentMemoryStatus.zod';
 
 export const agentMemoryUpdateContentMax = 2048;
 
+
+
 export const AgentMemoryUpdate = zod.object({
-  content: zod.string().max(agentMemoryUpdateContentMax).optional(),
-  kind: zod.enum(["fact", "preference", "episode"]).optional(),
-  pinned: zod.boolean().optional(),
-  status: AgentMemoryStatus.optional(),
+  "content": zod.string().max(agentMemoryUpdateContentMax).optional(),
+  "kind": zod.enum(['fact', 'preference', 'episode']).optional(),
+  "pinned": zod.boolean().optional(),
+  "status": AgentMemoryStatus.optional()
 });
 
 export type AgentMemoryUpdate = zod.input<typeof AgentMemoryUpdate>;

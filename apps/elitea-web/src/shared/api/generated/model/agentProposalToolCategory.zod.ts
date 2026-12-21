@@ -40,23 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentProposalToolCategory = zod.object({
-  key: zod
-    .string()
-    .describe("The tool reference, toolkit/tool or toolkit/* (a wildcard)."),
-  toolkit_type: zod.string().optional(),
-  category: zod
-    .string()
-    .describe(
-      "The tool's ADR-0041 category (read, write, external_send, money, destructive); an undeclared tool or a wildcard is write.",
-    ),
+  "key": zod.string().describe('The tool reference, toolkit/tool or toolkit/* (a wildcard).'),
+  "toolkit_type": zod.string().optional(),
+  "category": zod.string().describe('The tool\'s ADR-0041 category (read, write, external_send, money, destructive); an undeclared tool or a wildcard is write.')
 });
 
-export type AgentProposalToolCategory = zod.input<
-  typeof AgentProposalToolCategory
->;
-export type AgentProposalToolCategoryOutput = zod.output<
-  typeof AgentProposalToolCategory
->;
+export type AgentProposalToolCategory = zod.input<typeof AgentProposalToolCategory>;
+export type AgentProposalToolCategoryOutput = zod.output<typeof AgentProposalToolCategory>;

@@ -40,20 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DelegationScanResult = zod
-  .object({
-    projects: zod.int(),
-    scanned: zod.int(),
-    failed: zod.int(),
-    edges: zod.int().describe("The composition edges found."),
-    created: zod.int().describe("The pending legacy grants written."),
-    notified: zod.int(),
-  })
-  .describe("What a scan of the compositions did.");
+export const DelegationScanResult = zod.object({
+  "projects": zod.int(),
+  "scanned": zod.int(),
+  "failed": zod.int(),
+  "edges": zod.int().describe('The composition edges found.'),
+  "created": zod.int().describe('The pending legacy grants written.'),
+  "notified": zod.int()
+}).describe('What a scan of the compositions did.');
 
 export type DelegationScanResult = zod.input<typeof DelegationScanResult>;
-export type DelegationScanResultOutput = zod.output<
-  typeof DelegationScanResult
->;
+export type DelegationScanResultOutput = zod.output<typeof DelegationScanResult>;

@@ -40,23 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SearchOption } from "./searchOption.zod";
+import * as zod from 'zod';
+import { SearchOption } from './searchOption.zod';
 
 export const credentialSearchOptionPageTotalMin = 0;
 
-export const CredentialSearchOptionPage = zod
-  .object({
-    total: zod.int().min(credentialSearchOptionPageTotalMin).optional(),
-    rows: zod.array(SearchOption),
-  })
-  .describe(
-    "Requested credential results omit total, as the current Core response does.",
-  );
 
-export type CredentialSearchOptionPage = zod.input<
-  typeof CredentialSearchOptionPage
->;
-export type CredentialSearchOptionPageOutput = zod.output<
-  typeof CredentialSearchOptionPage
->;
+
+export const CredentialSearchOptionPage = zod.object({
+  "total": zod.int().min(credentialSearchOptionPageTotalMin).optional(),
+  "rows": zod.array(SearchOption)
+}).describe('Requested credential results omit total, as the current Core response does.');
+
+export type CredentialSearchOptionPage = zod.input<typeof CredentialSearchOptionPage>;
+export type CredentialSearchOptionPageOutput = zod.output<typeof CredentialSearchOptionPage>;

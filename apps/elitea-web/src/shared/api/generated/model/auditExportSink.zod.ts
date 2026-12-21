@@ -40,131 +40,48 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AuditExportSinkBacklog } from "./auditExportSinkBacklog.zod";
-import { AuditExportSinkFilter } from "./auditExportSinkFilter.zod";
-import { AuditExportSinkSecretStatus } from "./auditExportSinkSecretStatus.zod";
+import * as zod from 'zod';
+import { AuditExportSinkBacklog } from './auditExportSinkBacklog.zod';
+import { AuditExportSinkFilter } from './auditExportSinkFilter.zod';
+import { AuditExportSinkSecretStatus } from './auditExportSinkSecretStatus.zod';
 
-export const AuditExportSink = zod
-  .object({
-    id: zod.uuid(),
-    name: zod.string(),
-    type: zod.enum(["otlp", "syslog", "webhook"]),
-    origin: zod
-      .enum(["operator", "administrator", "project"])
-      .describe(
-        "project: a project's own sink (E4.13a), named p<project id>_<name>.",
-      ),
-    enabled: zod.boolean(),
-    target: zod
-      .string()
-      .describe(
-        "The receiver URL (or host:port for OTLP over gRPC, or syslog+tls://host[:port] for syslog, default port 6514). A URL with user info, a query or a fragment is refused, so a target never holds a token: a token goes in `secrets`.\n",
-      ),
-    format: zod.string(),
-    framing: zod.enum(["envelope", "json_array", "ndjson", "octet_counting"]),
-    max_batch_bytes: zod.int().nullable(),
-    auth_mode: zod.enum([
-      "hmac",
-      "static_header",
-      "static_header_hmac",
-      "headers",
-      "hec_token",
-      "oauth2_client_credentials",
-      "tls",
-    ]),
-    options: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated; for auth_mode oauth2_client_credentials tokenUrl, clientId, scope and clientAuth, client_secret or client_assertion_certificate; for a webhook target under ingest.monitor.azure.com (the Azure Monitor Logs Ingestion API) dataCollectionRuleId and entraTenantId, both required, the rule id equal to the url's /dataCollectionRules/<id>/ segment and the tenant to that of an Entra tokenUrl, and refused on any other target (the sink adds api-version to each call itself); for type syslog user_timeout, replay_window, structured_data_id, hostname, app_name, facility and server_name). Every type also takes max_backoff: the cap of the wait between offers of a failing sink, a duration from 5s to 1h (default 5m).\n",
-      ),
-    identity_mode: zod.enum(["identified", "pseudonymous"]),
-    pseudonym_key_id: zod
-      .string()
-      .optional()
-      .describe("The pinned pseudonym key id; empty for the newest key."),
-    filter: AuditExportSinkFilter,
-    content_level: zod.enum(["metadata", "reference", "excerpt"]),
-    signals_enabled: zod
-      .boolean()
-      .nullable()
-      .describe("The signal switch; null is unset."),
-    secrets: zod.array(AuditExportSinkSecretStatus),
-    secrets_set: zod
-      .array(zod.string())
-      .describe("The names of the secrets that are set."),
-    delivery: zod
-      .enum([
-        "active",
-        "disabled",
-        "administrator_sinks_disabled",
-        "project_sinks_disabled",
-      ])
-      .describe("Whether the export delivers to the sink."),
-    version: zod.int(),
-    created_by: zod.int().nullish(),
-    updated_by: zod.int().nullish(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-    health: zod
-      .enum(["ok", "paused"])
-      .describe(
-        "paused while the receiver refuses the credential (HTTP 401 or 403, a gRPC Unauthenticated or PermissionDenied, or a refused token request). A paused sink keeps its events and retries at the back-off cap; the first delivery that succeeds sets it back to ok (ADR-0058 E4.16).\n",
-      ),
-    paused_reason: zod
-      .enum(["credential_refused"])
-      .nullable()
-      .describe("Why the sink is paused; null when it is not."),
-    paused_since: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe(
-        "When the current pause started; null when the sink is not paused.",
-      ),
-    last_error_class: zod
-      .enum(["credential_refused", "transient", "permanent"])
-      .nullable()
-      .describe(
-        "The class of the last recorded failure; null when none was recorded.",
-      ),
-    last_error_at: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe(
-        "When the last failure was recorded: at most once a minute while the class stays the same.",
-      ),
-    last_success_at: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe(
-        "When the last delivery was recorded: at most once a minute, and when a pause ends.",
-      ),
-    dead_letters: zod.int().describe("How many dead letters the sink holds."),
-    dead_letters_redriving: zod
-      .int()
-      .describe("How many of them wait for a requested re-drive."),
-    backlog: zod
-      .int()
-      .nullable()
-      .describe(
-        "The events waiting across the sink's stream positions, summed over backlog_streams (issue 3634); read with the record and kept for up to 5 seconds. Null while no relay has given the sink a position, or when the figures could not be read in time (the sink is listed without them). The security audit outbox is not counted: its own deliverer sends it.\n",
-      ),
-    lag_seconds: zod
-      .int()
-      .nullable()
-      .describe(
-        "The age of the oldest event the sink has not received, in seconds: the largest of backlog_streams; 0 at the head. Null while the sink has no position.\n",
-      ),
-    backlog_streams: zod
-      .array(AuditExportSinkBacklog)
-      .describe(
-        "The lag and backlog per stream; empty while the sink has no position.",
-      ),
-  })
-  .describe(
-    "One export sink record (ADR-0058 section 6). It never holds a secret value, a header value or a ciphertext: `secrets` and `secrets_set` name the secrets that are set.\n",
-  );
+export const AuditExportSink = zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "type": zod.enum(['otlp', 'syslog', 'webhook']),
+  "origin": zod.enum(['operator', 'administrator', 'project']).describe('project: a project\'s own sink (E4.13a), named p<project id>_<name>.'),
+  "enabled": zod.boolean(),
+  "target": zod.string().describe('The receiver URL (or host:port for OTLP over gRPC, or syslog+tls://host[:port] for syslog, default port 6514). A URL with user info, a query or a fragment is refused, so a target never holds a token: a token goes in `secrets`.\n'),
+  "format": zod.string(),
+  "framing": zod.enum(['envelope', 'json_array', 'ndjson', 'octet_counting']),
+  "max_batch_bytes": zod.int().nullable(),
+  "auth_mode": zod.enum(['hmac', 'static_header', 'static_header_hmac', 'headers', 'hec_token', 'oauth2_client_credentials', 'tls']),
+  "options": zod.record(zod.string(), zod.unknown()).optional().describe('The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated; for auth_mode oauth2_client_credentials tokenUrl, clientId, scope and clientAuth, client_secret or client_assertion_certificate; for a webhook target under ingest.monitor.azure.com (the Azure Monitor Logs Ingestion API) dataCollectionRuleId and entraTenantId, both required, the rule id equal to the url\'s /dataCollectionRules/<id>/ segment and the tenant to that of an Entra tokenUrl, and refused on any other target (the sink adds api-version to each call itself); for type syslog user_timeout, replay_window, structured_data_id, hostname, app_name, facility and server_name). Every type also takes max_backoff: the cap of the wait between offers of a failing sink, a duration from 5s to 1h (default 5m).\n'),
+  "identity_mode": zod.enum(['identified', 'pseudonymous']),
+  "pseudonym_key_id": zod.string().optional().describe('The pinned pseudonym key id; empty for the newest key.'),
+  "filter": AuditExportSinkFilter,
+  "content_level": zod.enum(['metadata', 'reference', 'excerpt']),
+  "signals_enabled": zod.boolean().nullable().describe('The signal switch; null is unset.'),
+  "secrets": zod.array(AuditExportSinkSecretStatus),
+  "secrets_set": zod.array(zod.string()).describe('The names of the secrets that are set.'),
+  "delivery": zod.enum(['active', 'disabled', 'administrator_sinks_disabled', 'project_sinks_disabled']).describe('Whether the export delivers to the sink.'),
+  "version": zod.int(),
+  "created_by": zod.int().nullish(),
+  "updated_by": zod.int().nullish(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "health": zod.enum(['ok', 'paused']).describe('paused while the receiver refuses the credential (HTTP 401 or 403, a gRPC Unauthenticated or PermissionDenied, or a refused token request). A paused sink keeps its events and retries at the back-off cap; the first delivery that succeeds sets it back to ok (ADR-0058 E4.16).\n'),
+  "paused_reason": zod.enum(['credential_refused']).nullable().describe('Why the sink is paused; null when it is not.'),
+  "paused_since": zod.iso.datetime({"offset":true}).nullable().describe('When the current pause started; null when the sink is not paused.'),
+  "last_error_class": zod.enum(['credential_refused', 'transient', 'permanent']).nullable().describe('The class of the last recorded failure; null when none was recorded.'),
+  "last_error_at": zod.iso.datetime({"offset":true}).nullable().describe('When the last failure was recorded: at most once a minute while the class stays the same.'),
+  "last_success_at": zod.iso.datetime({"offset":true}).nullable().describe('When the last delivery was recorded: at most once a minute, and when a pause ends.'),
+  "dead_letters": zod.int().describe('How many dead letters the sink holds.'),
+  "dead_letters_redriving": zod.int().describe('How many of them wait for a requested re-drive.'),
+  "backlog": zod.int().nullable().describe('The events waiting across the sink\'s stream positions, summed over backlog_streams (issue 3634); read with the record and kept for up to 5 seconds. Null while no relay has given the sink a position, or when the figures could not be read in time (the sink is listed without them). The security audit outbox is not counted: its own deliverer sends it.\n'),
+  "lag_seconds": zod.int().nullable().describe('The age of the oldest event the sink has not received, in seconds: the largest of backlog_streams; 0 at the head. Null while the sink has no position.\n'),
+  "backlog_streams": zod.array(AuditExportSinkBacklog).describe('The lag and backlog per stream; empty while the sink has no position.')
+}).describe('One export sink record (ADR-0058 section 6). It never holds a secret value, a header value or a ciphertext: `secrets` and `secrets_set` name the secrets that are set.\n');
 
 export type AuditExportSink = zod.input<typeof AuditExportSink>;
 export type AuditExportSinkOutput = zod.output<typeof AuditExportSink>;

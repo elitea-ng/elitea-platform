@@ -40,42 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ElevationPerson } from "./elevationPerson.zod";
+import * as zod from 'zod';
+import { ElevationPerson } from './elevationPerson.zod';
 
-export const ElevationProvisionalGrant = zod
-  .object({
-    id: zod.uuid(),
-    kind: zod
-      .string()
-      .describe(
-        "`role` (an administration role) or `membership` (a project role).",
-      ),
-    person: ElevationPerson,
-    granted_by: ElevationPerson,
-    role: zod
-      .string()
-      .nullable()
-      .describe("The administration role of a `role` grant."),
-    project_id: zod
-      .int()
-      .nullable()
-      .describe("The project of a `membership` grant."),
-    project_role: zod
-      .string()
-      .nullable()
-      .describe("The project role of a `membership` grant."),
-    granted_at: zod.iso.datetime({ offset: true }),
-    confirmed_at: zod.iso.datetime({ offset: true }).nullable(),
-    confirmed_by: zod.union([ElevationPerson, zod.null()]),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/reviews.go (provisionalGrantView). A role or a project membership the holder gave to someone else under the elevation (ADR-0059 R2.12a/b). It was in effect only while the elevation was active; it is standing only once a justified review confirms it.\n",
-  );
+export const ElevationProvisionalGrant = zod.object({
+  "id": zod.uuid(),
+  "kind": zod.string().describe('`role` (an administration role) or `membership` (a project role).'),
+  "person": ElevationPerson,
+  "granted_by": ElevationPerson,
+  "role": zod.string().nullable().describe('The administration role of a `role` grant.'),
+  "project_id": zod.int().nullable().describe('The project of a `membership` grant.'),
+  "project_role": zod.string().nullable().describe('The project role of a `membership` grant.'),
+  "granted_at": zod.iso.datetime({"offset":true}),
+  "confirmed_at": zod.iso.datetime({"offset":true}).nullable(),
+  "confirmed_by": zod.union([ElevationPerson,zod.null()])
+}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go (provisionalGrantView). A role or a project membership the holder gave to someone else under the elevation (ADR-0059 R2.12a/b). It was in effect only while the elevation was active; it is standing only once a justified review confirms it.\n');
 
-export type ElevationProvisionalGrant = zod.input<
-  typeof ElevationProvisionalGrant
->;
-export type ElevationProvisionalGrantOutput = zod.output<
-  typeof ElevationProvisionalGrant
->;
+export type ElevationProvisionalGrant = zod.input<typeof ElevationProvisionalGrant>;
+export type ElevationProvisionalGrantOutput = zod.output<typeof ElevationProvisionalGrant>;

@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DeletePushSubscriptionHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type DeletePushSubscriptionHeaders = zod.input<
-  typeof DeletePushSubscriptionHeaders
->;
-export type DeletePushSubscriptionHeadersOutput = zod.output<
-  typeof DeletePushSubscriptionHeaders
->;
+export type DeletePushSubscriptionHeaders = zod.input<typeof DeletePushSubscriptionHeaders>;
+export type DeletePushSubscriptionHeadersOutput = zod.output<typeof DeletePushSubscriptionHeaders>;

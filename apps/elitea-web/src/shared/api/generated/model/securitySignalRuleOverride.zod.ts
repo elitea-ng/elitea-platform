@@ -40,33 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalResponseBindings } from "./securitySignalResponseBindings.zod";
+import * as zod from 'zod';
+import { SecuritySignalResponseBindings } from './securitySignalResponseBindings.zod';
 
-export const SecuritySignalRuleOverride = zod
-  .object({
-    enabled: zod.boolean(),
-    threshold: zod.int().nullable(),
-    window_seconds: zod.int().nullable(),
-    min_confidence: zod
-      .string()
-      .nullable()
-      .describe("One of low, medium, high."),
-    multiple: zod.number().nullable(),
-    notify_route_id: zod
-      .int()
-      .nullable()
-      .describe("The notification route a firing of the rule goes to."),
-    responses: SecuritySignalResponseBindings,
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "The administrator's override of one rule as stored. A null value keeps the code default. It names no author: the audit trail does.\n",
-  );
+export const SecuritySignalRuleOverride = zod.object({
+  "enabled": zod.boolean(),
+  "threshold": zod.int().nullable(),
+  "window_seconds": zod.int().nullable(),
+  "min_confidence": zod.string().nullable().describe('One of low, medium, high.'),
+  "multiple": zod.number().nullable(),
+  "notify_route_id": zod.int().nullable().describe('The notification route a firing of the rule goes to.'),
+  "responses": SecuritySignalResponseBindings,
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('The administrator\'s override of one rule as stored. A null value keeps the code default. It names no author: the audit trail does.\n');
 
-export type SecuritySignalRuleOverride = zod.input<
-  typeof SecuritySignalRuleOverride
->;
-export type SecuritySignalRuleOverrideOutput = zod.output<
-  typeof SecuritySignalRuleOverride
->;
+export type SecuritySignalRuleOverride = zod.input<typeof SecuritySignalRuleOverride>;
+export type SecuritySignalRuleOverrideOutput = zod.output<typeof SecuritySignalRuleOverride>;

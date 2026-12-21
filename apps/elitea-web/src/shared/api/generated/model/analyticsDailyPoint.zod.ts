@@ -40,18 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AnalyticsDailyPoint = zod
-  .object({
-    date: zod.string().describe("UTC day, YYYY-MM-DD."),
-    llm_calls: zod.int(),
-    total_tokens: zod.int(),
-    active_users: zod.int(),
-  })
-  .describe(
-    "One UTC day of the window. Days with no traffic are ABSENT rather than zero-filled — the client knows the window it asked for and can draw the gap itself, whereas a zero-filled day is indistinguishable from a day the server failed to read.\n",
-  );
+export const AnalyticsDailyPoint = zod.object({
+  "date": zod.string().describe('UTC day, YYYY-MM-DD.'),
+  "llm_calls": zod.int(),
+  "total_tokens": zod.int(),
+  "active_users": zod.int()
+}).describe('One UTC day of the window. Days with no traffic are ABSENT rather than zero-filled — the client knows the window it asked for and can draw the gap itself, whereas a zero-filled day is indistinguishable from a day the server failed to read.\n');
 
 export type AnalyticsDailyPoint = zod.input<typeof AnalyticsDailyPoint>;
 export type AnalyticsDailyPointOutput = zod.output<typeof AnalyticsDailyPoint>;

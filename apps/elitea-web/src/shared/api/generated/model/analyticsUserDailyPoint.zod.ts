@@ -40,28 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AnalyticsUserDailyPoint = zod
-  .object({
-    date: zod.string().describe("The UTC day, YYYY-MM-DD."),
-    llm: zod
-      .int()
-      .describe(
-        "The person's completed model calls that day, with the calls of unattended runs left out (the Users tab's filter).\n",
-      ),
-    tool: zod
-      .int()
-      .optional()
-      .describe(
-        "The person's tool calls that day. ABSENT when tool_dimension_available is false, so an unrecorded series is not drawn as zero.\n",
-      ),
-  })
-  .describe(
-    "One UTC day of one person's activity (internal/domain/analytics/types.go UserDailyPoint, ADR-0058 E10.6).\n",
-  );
+export const AnalyticsUserDailyPoint = zod.object({
+  "date": zod.string().describe('The UTC day, YYYY-MM-DD.'),
+  "llm": zod.int().describe('The person\'s completed model calls that day, with the calls of unattended runs left out (the Users tab\'s filter).\n'),
+  "tool": zod.int().optional().describe('The person\'s tool calls that day. ABSENT when tool_dimension_available is false, so an unrecorded series is not drawn as zero.\n')
+}).describe('One UTC day of one person\'s activity (internal/domain/analytics/types.go UserDailyPoint, ADR-0058 E10.6).\n');
 
 export type AnalyticsUserDailyPoint = zod.input<typeof AnalyticsUserDailyPoint>;
-export type AnalyticsUserDailyPointOutput = zod.output<
-  typeof AnalyticsUserDailyPoint
->;
+export type AnalyticsUserDailyPointOutput = zod.output<typeof AnalyticsUserDailyPoint>;

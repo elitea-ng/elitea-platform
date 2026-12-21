@@ -46,6 +46,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { datasetErrorMessage } from '../lib/evaluationError';
 import { useEvalDataset, useEvalDatasetMutations } from '../model/useEvalRuns';
+import { caseSourceLabel, DatasetCaseSourceControls } from './DatasetCaseSourceControls';
 import { EvaluationStatus } from './EvaluationStatus';
 
 const panelSx: SxProps<Theme> = {
@@ -187,6 +188,16 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
                 answer: datasetCase.expected_output,
               })}
         </Typography>
+        <Typography
+          variant="bodySmall"
+          component="p"
+          color="text.secondary"
+          data-testid={`dataset-case-source-${datasetCase.id}`}
+        >
+          {t('features.agentEvaluation.cases.source', 'Source: {{source}}', {
+            source: caseSourceLabel(datasetCase.source_type),
+          })}
+        </Typography>
       </Box>
       <BaseBtn
         variant="tertiary"
@@ -213,13 +224,15 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
 export interface DatasetCasesPanelProps {
   readonly projectId: string | undefined;
   readonly datasetId: string;
+  readonly applicationId: number | undefined;
+  readonly canReadChats: boolean;
   readonly canEdit: boolean;
   readonly canDelete: boolean;
   readonly onDeleteDataset: () => void;
 }
 
 export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
-  const { projectId, datasetId, canEdit, canDelete, onDeleteDataset } = props;
+  const { projectId, datasetId, applicationId, canReadChats, canEdit, canDelete, onDeleteDataset } = props;
   const detailQuery = useEvalDataset(projectId, datasetId);
   const mutations = useEvalDatasetMutations(projectId);
 
@@ -361,6 +374,14 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
 
       {canEdit && (
         <Box sx={formSx}>
+          <DatasetCaseSourceControls
+            // Keyed: an open dialog must not carry over to another dataset.
+            key={datasetId}
+            projectId={projectId}
+            datasetId={datasetId}
+            applicationId={applicationId}
+            canReadChats={canReadChats}
+          />
           <TextField
             fullWidth
             multiline

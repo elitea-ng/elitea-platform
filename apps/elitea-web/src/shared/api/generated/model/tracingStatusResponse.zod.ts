@@ -40,34 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const TracingStatusResponse = zod
-  .object({
-    enabled: zod
-      .boolean()
-      .describe(
-        'Mirrors libs/go/observability\'s own kill switch (OTEL_SDK_DISABLED != "true").\n',
-      ),
-    project_id: zod
-      .string()
-      .optional()
-      .describe("Echoed back on the prompt_lib (project-scoped) read."),
-    config: zod
-      .object({
-        collector_endpoint: zod.string().optional(),
-        service_name: zod.string().optional(),
-      })
-      .optional()
-      .describe(
-        "Present only on the administration read (internal/api/v2/tracing/handler.go:StatusAdmin).\n",
-      ),
-  })
-  .describe(
-    "internal/api/v2/tracing/handler.go's StatusProject/StatusAdmin. Port of legacy tracing/api/v2/status.py's PromptLibAPI/AdminAPI.\n",
-  );
+export const TracingStatusResponse = zod.object({
+  "enabled": zod.boolean().describe('Mirrors libs/go/observability\'s own kill switch (OTEL_SDK_DISABLED != "true").\n'),
+  "project_id": zod.string().optional().describe('Echoed back on the prompt_lib (project-scoped) read.'),
+  "config": zod.object({
+  "collector_endpoint": zod.string().optional(),
+  "service_name": zod.string().optional()
+}).optional().describe('Present only on the administration read (internal/api/v2/tracing/handler.go:StatusAdmin).\n')
+}).describe('internal/api/v2/tracing/handler.go\'s StatusProject/StatusAdmin. Port of legacy tracing/api/v2/status.py\'s PromptLibAPI/AdminAPI.\n');
 
 export type TracingStatusResponse = zod.input<typeof TracingStatusResponse>;
-export type TracingStatusResponseOutput = zod.output<
-  typeof TracingStatusResponse
->;
+export type TracingStatusResponseOutput = zod.output<typeof TracingStatusResponse>;

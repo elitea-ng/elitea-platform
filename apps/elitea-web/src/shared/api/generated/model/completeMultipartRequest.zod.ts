@@ -40,20 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CompletedPart } from "./completedPart.zod";
+import * as zod from 'zod';
+import { CompletedPart } from './completedPart.zod';
 
-export const CompleteMultipartRequest = zod
-  .object({
-    parts: zod.array(CompletedPart).min(1),
-  })
-  .describe(
-    "Body for POST .../grants/{projectID}/{grantID}:completeMultipart (S16).\n",
-  );
 
-export type CompleteMultipartRequest = zod.input<
-  typeof CompleteMultipartRequest
->;
-export type CompleteMultipartRequestOutput = zod.output<
-  typeof CompleteMultipartRequest
->;
+
+
+export const CompleteMultipartRequest = zod.object({
+  "parts": zod.array(CompletedPart).min(1)
+}).describe('Body for POST .../grants/{projectID}/{grantID}:completeMultipart (S16).\n');
+
+export type CompleteMultipartRequest = zod.input<typeof CompleteMultipartRequest>;
+export type CompleteMultipartRequestOutput = zod.output<typeof CompleteMultipartRequest>;

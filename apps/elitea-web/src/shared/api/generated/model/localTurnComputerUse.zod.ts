@@ -40,17 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const LocalTurnComputerUse = zod
-  .object({
-    upload_screenshots: zod.boolean(),
-  })
-  .describe(
-    "Client contract 1.41 (ADR-0047 decision 9). The project's desktop computer use setting (configuration type `computer_use`, section `project_settings`). With `upload_screenshots` false (the default, and the answer when the setting cannot be read), the screenshots a turn's computer tools take stay on the device: the commit records only that each was taken, its size and its digest. With it true, the desktop host uploads each one with uploadLocalTurnScreenshot. Absent from a server older than 1.41: read it as false. NOTE(W2): internal/api/v2/localturns/screenshot.go (`computerUseStarted`).",
-  );
+export const LocalTurnComputerUse = zod.object({
+  "upload_screenshots": zod.boolean()
+}).describe('Client contract 1.41 (ADR-0047 decision 9). The project\'s desktop computer use setting (configuration type `computer_use`, section `project_settings`). With `upload_screenshots` false (the default, and the answer when the setting cannot be read), the screenshots a turn\'s computer tools take stay on the device: the commit records only that each was taken, its size and its digest. With it true, the desktop host uploads each one with uploadLocalTurnScreenshot. Absent from a server older than 1.41: read it as false. NOTE(W2): internal/api/v2/localturns/screenshot.go (`computerUseStarted`).');
 
 export type LocalTurnComputerUse = zod.input<typeof LocalTurnComputerUse>;
-export type LocalTurnComputerUseOutput = zod.output<
-  typeof LocalTurnComputerUse
->;
+export type LocalTurnComputerUseOutput = zod.output<typeof LocalTurnComputerUse>;

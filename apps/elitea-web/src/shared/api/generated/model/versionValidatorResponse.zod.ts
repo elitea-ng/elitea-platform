@@ -40,27 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { VersionToolkitError } from "./versionToolkitError.zod";
+import * as zod from 'zod';
+import { VersionToolkitError } from './versionToolkitError.zod';
 
-export const VersionValidatorResponse = zod
-  .object({
-    valid: zod
-      .boolean()
-      .describe("The version exists and belongs to the application."),
-    toolkit_errors: zod
-      .array(VersionToolkitError)
-      .describe(
-        "One entry per attached toolkit whose credential fails (issue 3721), in the first platform's shape. Empty when the version does not exist, when every credential passes or when no check reached a verdict. Sub-agents and MCP toolkits are not checked.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/eliteacore/handler.go VersionValidator and version_toolkit_errors.go.\n",
-  );
+export const VersionValidatorResponse = zod.object({
+  "valid": zod.boolean().describe('The version exists and belongs to the application.'),
+  "toolkit_errors": zod.array(VersionToolkitError).describe('One entry per attached toolkit whose credential fails (issue 3721), in the first platform\'s shape. Empty when the version does not exist, when every credential passes or when no check reached a verdict. Sub-agents and MCP toolkits are not checked.\n')
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go VersionValidator and version_toolkit_errors.go.\n');
 
-export type VersionValidatorResponse = zod.input<
-  typeof VersionValidatorResponse
->;
-export type VersionValidatorResponseOutput = zod.output<
-  typeof VersionValidatorResponse
->;
+export type VersionValidatorResponse = zod.input<typeof VersionValidatorResponse>;
+export type VersionValidatorResponseOutput = zod.output<typeof VersionValidatorResponse>;

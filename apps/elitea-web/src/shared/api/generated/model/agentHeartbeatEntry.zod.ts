@@ -40,35 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentHeartbeatEntry = zod
-  .object({
-    id: zod.int(),
-    wake_id: zod.string(),
-    woke_at: zod.iso.datetime({ offset: true }),
-    outcome: zod
-      .string()
-      .describe(
-        "no_op, notify, act, act_degraded, failed or paused. act_degraded is an act that became a notify (no mandate, the act limit, a refused start); reason_code says why.\n",
-      ),
-    reason_code: zod.string(),
-    reason: zod
-      .string()
-      .describe("The triage's reason, or why the wake failed or paused."),
-    release_id: zod.int().nullable(),
-    digest_sha256: zod
-      .string()
-      .nullable()
-      .describe("The SHA-256 of the wake digest the triage read."),
-    triage_spend_usd: zod.number(),
-    execution_id: zod.string().nullable().describe("The run an act started."),
-    conversation_uuid: zod.string().nullable(),
-    paused_until: zod.iso.datetime({ offset: true }).nullable(),
-  })
-  .describe(
-    "NOTE(W2) internal/infra/db/repos/agent_heartbeats.go:808 (HeartbeatEntry).",
-  );
+export const AgentHeartbeatEntry = zod.object({
+  "id": zod.int(),
+  "wake_id": zod.string(),
+  "woke_at": zod.iso.datetime({"offset":true}),
+  "outcome": zod.string().describe('no_op, notify, act, act_degraded, failed or paused. act_degraded is an act that became a notify (no mandate, the act limit, a refused start); reason_code says why.\n'),
+  "reason_code": zod.string(),
+  "reason": zod.string().describe('The triage\'s reason, or why the wake failed or paused.'),
+  "release_id": zod.int().nullable(),
+  "digest_sha256": zod.string().nullable().describe('The SHA-256 of the wake digest the triage read.'),
+  "triage_spend_usd": zod.number(),
+  "execution_id": zod.string().nullable().describe('The run an act started.'),
+  "conversation_uuid": zod.string().nullable(),
+  "paused_until": zod.iso.datetime({"offset":true}).nullable()
+}).describe('NOTE(W2) internal/infra/db/repos/agent_heartbeats.go:808 (HeartbeatEntry).');
 
 export type AgentHeartbeatEntry = zod.input<typeof AgentHeartbeatEntry>;
 export type AgentHeartbeatEntryOutput = zod.output<typeof AgentHeartbeatEntry>;

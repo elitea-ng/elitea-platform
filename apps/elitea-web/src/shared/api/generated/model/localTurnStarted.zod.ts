@@ -40,49 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LocalTurnComputerUse } from "./localTurnComputerUse.zod";
-import { LocalTurnExecutor } from "./localTurnExecutor.zod";
-import { LocalTurnFloorStarted } from "./localTurnFloorStarted.zod";
-import { LocalTurnHandOffStarted } from "./localTurnHandOffStarted.zod";
-import { LocalTurnMemoryRecall } from "./localTurnMemoryRecall.zod";
-import { LocalTurnUnattendedStarted } from "./localTurnUnattendedStarted.zod";
+import * as zod from 'zod';
+import { LocalTurnComputerUse } from './localTurnComputerUse.zod';
+import { LocalTurnExecutor } from './localTurnExecutor.zod';
+import { LocalTurnFloorStarted } from './localTurnFloorStarted.zod';
+import { LocalTurnHandOffStarted } from './localTurnHandOffStarted.zod';
+import { LocalTurnMemoryRecall } from './localTurnMemoryRecall.zod';
+import { LocalTurnUnattendedStarted } from './localTurnUnattendedStarted.zod';
 
-export const LocalTurnStarted = zod
-  .object({
-    execution_id: zod
-      .string()
-      .describe(
-        "32 lowercase hex characters. Send it as `X-Elitea-Execution-Id` on the turn's `/llm` calls.",
-      ),
-    question_id: zod.uuid(),
-    response_message_id: zod
-      .uuid()
-      .describe("The answer's message uuid after the commit."),
-    conversation_uuid: zod.uuid(),
-    participant_id: zod
-      .int()
-      .describe(
-        "The participant that answers (the model participant when the start named none).",
-      ),
-    expires_at: zod.iso
-      .datetime({ offset: true })
-      .describe("The commit deadline (24 hours after the first start)."),
-    created: zod
-      .boolean()
-      .describe(
-        "False when this call replayed an earlier start with the same `question_id`.",
-      ),
-    memory_recall: LocalTurnMemoryRecall,
-    unattended: LocalTurnUnattendedStarted.optional(),
-    computer_use: LocalTurnComputerUse.optional(),
-    executor: LocalTurnExecutor.optional(),
-    floor: LocalTurnFloorStarted.optional(),
-    hand_off: LocalTurnHandOffStarted.optional(),
-  })
-  .describe(
-    "Client contract 1.5. NOTE(W2): internal/api/v2/localturns/route.go:158 (`start`).",
-  );
+export const LocalTurnStarted = zod.object({
+  "execution_id": zod.string().describe('32 lowercase hex characters. Send it as `X-Elitea-Execution-Id` on the turn\'s `/llm` calls.'),
+  "question_id": zod.uuid(),
+  "response_message_id": zod.uuid().describe('The answer\'s message uuid after the commit.'),
+  "conversation_uuid": zod.uuid(),
+  "participant_id": zod.int().describe('The participant that answers (the model participant when the start named none).'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('The commit deadline (24 hours after the first start).'),
+  "created": zod.boolean().describe('False when this call replayed an earlier start with the same `question_id`.'),
+  "memory_recall": LocalTurnMemoryRecall,
+  "unattended": LocalTurnUnattendedStarted.optional(),
+  "computer_use": LocalTurnComputerUse.optional(),
+  "executor": LocalTurnExecutor.optional(),
+  "floor": LocalTurnFloorStarted.optional(),
+  "hand_off": LocalTurnHandOffStarted.optional()
+}).describe('Client contract 1.5. NOTE(W2): internal/api/v2/localturns/route.go:158 (`start`).');
 
 export type LocalTurnStarted = zod.input<typeof LocalTurnStarted>;
 export type LocalTurnStartedOutput = zod.output<typeof LocalTurnStarted>;

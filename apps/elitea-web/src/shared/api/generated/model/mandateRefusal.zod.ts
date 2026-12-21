@@ -40,22 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MandateRefusal = zod.object({
-  error: zod.string().describe("Human-readable refusal message."),
-  code: zod
-    .enum([
-      "MANDATE_REQUIRED",
-      "MANDATE_NOT_FOUND",
-      "MANDATE_NOT_USABLE",
-      "MANDATE_SCOPE_MISMATCH",
-      "MANDATE_TENANT_MISMATCH",
-      "MANDATE_KIND_NOT_ALLOWED",
-      "MANDATE_BINDING_MISMATCH",
-      "MANDATE_RELEASE_ROLLED_BACK",
-    ])
-    .describe("The machine-readable reason a mandate cannot run the target."),
+  "error": zod.string().describe('Human-readable refusal message.'),
+  "code": zod.enum(['MANDATE_REQUIRED', 'MANDATE_NOT_FOUND', 'MANDATE_NOT_USABLE', 'MANDATE_SCOPE_MISMATCH', 'MANDATE_TENANT_MISMATCH', 'MANDATE_KIND_NOT_ALLOWED', 'MANDATE_BINDING_MISMATCH', 'MANDATE_RELEASE_ROLLED_BACK']).describe('The machine-readable reason a mandate cannot run the target.')
 });
 
 export type MandateRefusal = zod.input<typeof MandateRefusal>;

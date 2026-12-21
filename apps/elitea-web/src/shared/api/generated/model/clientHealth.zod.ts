@@ -40,92 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientHealthKind } from "./clientHealthKind.zod";
+import * as zod from 'zod';
+import { ClientHealthKind } from './clientHealthKind.zod';
 
-export const ClientHealth = zod
-  .object({
-    generated_at: zod.iso
-      .datetime({ offset: true })
-      .describe(
-        "When the answer was computed; the series ends with the hour that holds it.",
-      ),
-    oldest_at: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe(
-        "The oldest report in the window; null when the window is empty.",
-      ),
-    newest_at: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe(
-        "The newest report in the window; null when the window is empty.",
-      ),
-    reports: zod.int().describe("The reports in the window."),
-    reporting_users: zod.int().describe("The distinct people who sent them."),
-    level: zod
-      .string()
-      .describe(
-        "The level of every kind whose policy turns reporting on (errors or errors_and_performance), or unknown while the section cannot be read.",
-      ),
-    kinds: zod
-      .array(ClientHealthKind)
-      .describe(
-        "Every client kind once, in the order web, desktop, mobile, also one with no report.",
-      ),
-    versions: zod
-      .array(
-        zod.object({
-          kind: zod.string(),
-          platform: zod.string(),
-          app_version: zod.string(),
-          reports: zod.int(),
-        }),
-      )
-      .describe(
-        "At most 20 entries, the reports per kind, platform and app version, most reports first.",
-      ),
-    hours: zod
-      .array(
-        zod.object({
-          start: zod.iso.datetime({ offset: true }),
-          web: zod.int(),
-          desktop: zod.int(),
-          mobile: zod.int(),
-        }),
-      )
-      .describe(
-        "The 24 hours before now, oldest first, one entry per hour (aligned on UTC hours) with the reports of each kind; an hour with no report counts 0.",
-      ),
-    top_errors: zod
-      .array(
-        zod.object({
-          kind: zod.string(),
-          error_class: zod.string(),
-          route_template: zod
-            .string()
-            .nullable()
-            .describe(
-              "The route template the reports named; null when they named none.",
-            ),
-          reports: zod.int(),
-          latest_at: zod.iso.datetime({ offset: true }),
-          latest_support_reference: zod
-            .string()
-            .nullable()
-            .describe(
-              "The support reference of the newest report of the entry, 32 hexadecimal characters; null when that report carried none.",
-            ),
-        }),
-      )
-      .describe(
-        "At most 10 error classes per kind and route template, by report count, the newest first among equal counts.",
-      ),
-  })
-  .describe(
-    "Aggregates over the recent window of client error reports (ADR-0058 section 12, story E9.12). No field carries a user id, an email or the text of a report; reporting_users is a count of distinct people. A small count is still a small group: where one person reported, the counts and the support reference of that kind are that person's errors, as the reference the person quotes to support already is. The route is for holders of security.signals.view.\n",
-  );
+export const ClientHealth = zod.object({
+  "generated_at": zod.iso.datetime({"offset":true}).describe('When the answer was computed; the series ends with the hour that holds it.'),
+  "oldest_at": zod.iso.datetime({"offset":true}).nullable().describe('The oldest report in the window; null when the window is empty.'),
+  "newest_at": zod.iso.datetime({"offset":true}).nullable().describe('The newest report in the window; null when the window is empty.'),
+  "reports": zod.int().describe('The reports in the window.'),
+  "reporting_users": zod.int().describe('The distinct people who sent them.'),
+  "level": zod.string().describe('The level of every kind whose policy turns reporting on (errors or errors_and_performance), or unknown while the section cannot be read.'),
+  "kinds": zod.array(ClientHealthKind).describe('Every client kind once, in the order web, desktop, mobile, also one with no report.'),
+  "versions": zod.array(zod.object({
+  "kind": zod.string(),
+  "platform": zod.string(),
+  "app_version": zod.string(),
+  "reports": zod.int()
+})).describe('At most 20 entries, the reports per kind, platform and app version, most reports first.'),
+  "hours": zod.array(zod.object({
+  "start": zod.iso.datetime({"offset":true}),
+  "web": zod.int(),
+  "desktop": zod.int(),
+  "mobile": zod.int()
+})).describe('The 24 hours before now, oldest first, one entry per hour (aligned on UTC hours) with the reports of each kind; an hour with no report counts 0.'),
+  "top_errors": zod.array(zod.object({
+  "kind": zod.string(),
+  "error_class": zod.string(),
+  "route_template": zod.string().nullable().describe('The route template the reports named; null when they named none.'),
+  "reports": zod.int(),
+  "latest_at": zod.iso.datetime({"offset":true}),
+  "latest_support_reference": zod.string().nullable().describe('The support reference of the newest report of the entry, 32 hexadecimal characters; null when that report carried none.')
+})).describe('At most 10 error classes per kind and route template, by report count, the newest first among equal counts.')
+}).describe('Aggregates over the recent window of client error reports (ADR-0058 section 12, story E9.12). No field carries a user id, an email or the text of a report; reporting_users is a count of distinct people. A small count is still a small group: where one person reported, the counts and the support reference of that kind are that person\'s errors, as the reference the person quotes to support already is. The route is for holders of security.signals.view.\n');
 
 export type ClientHealth = zod.input<typeof ClientHealth>;
 export type ClientHealthOutput = zod.output<typeof ClientHealth>;

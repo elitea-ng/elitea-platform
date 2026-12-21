@@ -40,24 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const validateForPublishRequestVersionNameRegExp = new RegExp(
-  "^[a-zA-Z0-9._-]+$",
-);
+export const validateForPublishRequestVersionNameRegExp = new RegExp('^[a-zA-Z0-9._-]+$');
 
-export const ValidateForPublishRequest = zod
-  .object({
-    version_name: zod
-      .string()
-      .regex(validateForPublishRequestVersionNameRegExp),
-    category: zod.string().optional(),
-  })
-  .describe("NOTE(W2): internal/api/v2/eliteacore/handler.go:1192-1195.\n");
 
-export type ValidateForPublishRequest = zod.input<
-  typeof ValidateForPublishRequest
->;
-export type ValidateForPublishRequestOutput = zod.output<
-  typeof ValidateForPublishRequest
->;
+export const ValidateForPublishRequest = zod.object({
+  "version_name": zod.string().regex(validateForPublishRequestVersionNameRegExp),
+  "category": zod.string().optional()
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:1192-1195.\n');
+
+export type ValidateForPublishRequest = zod.input<typeof ValidateForPublishRequest>;
+export type ValidateForPublishRequestOutput = zod.output<typeof ValidateForPublishRequest>;

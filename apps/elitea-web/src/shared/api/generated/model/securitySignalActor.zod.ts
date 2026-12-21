@@ -40,27 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalActor = zod
-  .object({
-    type: zod
-      .string()
-      .describe("One of user, principal, agent, system, unknown."),
-    id: zod
-      .string()
-      .describe(
-        "A subject surrogate for a person, an agent id, or a system reference.",
-      ),
-    role: zod
-      .string()
-      .describe(
-        "subject (the actor did the thing) or affected (the actor's run met the thing). An affected actor is never the source of the signal.\n",
-      ),
-  })
-  .describe(
-    "Who the signal is about (ADR-0058 decision 3). A person (type user or principal) is named by a subject surrogate, never by a user id or an e-mail address; these routes return the surrogate as stored and never resolve it.\n",
-  );
+export const SecuritySignalActor = zod.object({
+  "type": zod.string().describe('One of user, principal, agent, system, unknown.'),
+  "id": zod.string().describe('A subject surrogate for a person, an agent id, or a system reference.'),
+  "role": zod.string().describe('subject (the actor did the thing) or affected (the actor\'s run met the thing). An affected actor is never the source of the signal.\n')
+}).describe('Who the signal is about (ADR-0058 decision 3). A person (type user or principal) is named by a subject surrogate, never by a user id or an e-mail address; these routes return the surrogate as stored and never resolve it.\n');
 
 export type SecuritySignalActor = zod.input<typeof SecuritySignalActor>;
 export type SecuritySignalActorOutput = zod.output<typeof SecuritySignalActor>;

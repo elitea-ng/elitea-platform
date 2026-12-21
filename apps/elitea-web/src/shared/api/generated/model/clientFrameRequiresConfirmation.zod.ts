@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
+import * as zod from 'zod';
+import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
 
-export const ClientFrameRequiresConfirmation = ClientFrameEnvelope.and(
-  zod.object({
-    response_metadata: zod.object({
-      finish_reason: zod.string().nullish(),
-    }),
-  }),
-).describe(
-  "The answer stopped at the model's output limit. Not terminal by itself; offer Continue, which is continueChatExecution with `agent.continue.output-limit.v1`.",
-);
+export const ClientFrameRequiresConfirmation = ClientFrameEnvelope.and(zod.object({
+  "response_metadata": zod.object({
+  "finish_reason": zod.string().nullish()
+})
+})).describe('The answer stopped at the model\'s output limit. Not terminal by itself; offer Continue, which is continueChatExecution with `agent.continue.output-limit.v1`.');
 
-export type ClientFrameRequiresConfirmation = zod.input<
-  typeof ClientFrameRequiresConfirmation
->;
-export type ClientFrameRequiresConfirmationOutput = zod.output<
-  typeof ClientFrameRequiresConfirmation
->;
+export type ClientFrameRequiresConfirmation = zod.input<typeof ClientFrameRequiresConfirmation>;
+export type ClientFrameRequiresConfirmationOutput = zod.output<typeof ClientFrameRequiresConfirmation>;

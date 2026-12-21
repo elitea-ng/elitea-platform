@@ -40,22 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const getWorkspaceHandoffDiffParamsCommitRegExp = new RegExp(
-  "^[0-9a-f]{40}$",
-);
+export const getWorkspaceHandoffDiffParamsCommitRegExp = new RegExp('^[0-9a-f]{40}$');
 export const getWorkspaceHandoffDiffParamsPathMax = 4096;
 
-export const GetWorkspaceHandoffDiffParams = zod.object({
-  commit: zod.string().regex(getWorkspaceHandoffDiffParamsCommitRegExp),
-  scope: zod.string(),
-  path: zod.string().min(1).max(getWorkspaceHandoffDiffParamsPathMax),
-});
 
-export type GetWorkspaceHandoffDiffParams = zod.input<
-  typeof GetWorkspaceHandoffDiffParams
->;
-export type GetWorkspaceHandoffDiffParamsOutput = zod.output<
-  typeof GetWorkspaceHandoffDiffParams
->;
+export const GetWorkspaceHandoffDiffParams = zod.object({
+  "commit": zod.string().regex(getWorkspaceHandoffDiffParamsCommitRegExp),
+  "scope": zod.string(),
+  "path": zod.string().min(1).max(getWorkspaceHandoffDiffParamsPathMax)
+})
+
+export type GetWorkspaceHandoffDiffParams = zod.input<typeof GetWorkspaceHandoffDiffParams>;
+export type GetWorkspaceHandoffDiffParamsOutput = zod.output<typeof GetWorkspaceHandoffDiffParams>;

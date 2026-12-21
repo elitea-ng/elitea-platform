@@ -40,19 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const SecuritySignalEvidence = zod.object({
-  digest: zod.string().optional(),
-  ref: zod
-    .string()
-    .optional()
-    .describe(
-      "An evidence reference to the signal's run step, a signed token that expires. On a signal detail (the central and the project route) it is set only when the caller holds runs.evidence.read on that route's surface (the administration mode on the central route, the signal's project on the project route) and the signal names a run step with content stored or expired; otherwise it is absent, and a stored one is never passed through. It is read with the evidence reference resolve route of the same surface, which also requires runs.evidence.read (and, centrally, a reason). It is a capability: a client sends it in a request body only, and never shows, logs or puts it in an address. Client contract 1.122 (ADR-0058 E5.4b, issue 2669).\n",
-    ),
+  "digest": zod.string().optional(),
+  "ref": zod.string().optional().describe('An evidence reference to the signal\'s run step, a signed token that expires. On a signal detail (the central and the project route) it is set only when the caller holds runs.evidence.read on that route\'s surface (the administration mode on the central route, the signal\'s project on the project route) and the signal names a run step with content stored or expired; otherwise it is absent, and a stored one is never passed through. It is read with the evidence reference resolve route of the same surface, which also requires runs.evidence.read (and, centrally, a reason). It is a capability: a client sends it in a request body only, and never shows, logs or puts it in an address. Client contract 1.122 (ADR-0058 E5.4b, issue 2669).\n')
 });
 
 export type SecuritySignalEvidence = zod.input<typeof SecuritySignalEvidence>;
-export type SecuritySignalEvidenceOutput = zod.output<
-  typeof SecuritySignalEvidence
->;
+export type SecuritySignalEvidenceOutput = zod.output<typeof SecuritySignalEvidence>;

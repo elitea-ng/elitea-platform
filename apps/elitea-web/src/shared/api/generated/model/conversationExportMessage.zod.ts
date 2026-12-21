@@ -40,34 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ConversationExportMessage = zod.object({
-  id: zod.string(),
-  uid: zod
-    .string()
-    .optional()
-    .describe("The message group's UUID, when it has one."),
-  role: zod
-    .string()
-    .describe(
-      "`user` or `assistant` as the transcript stored it. Passed through rather than normalised, so an export records what was written.\n",
-    ),
-  author: zod
-    .string()
-    .optional()
-    .describe(
-      "The display name of the participant that wrote the message, when the participant list resolves one. Absent for a message whose author cannot be named; the Markdown document then falls back to the role.\n",
-    ),
-  content: zod.string(),
-  content_type: zod.string().optional(),
-  created_at: zod.iso.datetime({ offset: true }),
-  metadata: zod.record(zod.string(), zod.unknown()).optional(),
+  "id": zod.string(),
+  "uid": zod.string().optional().describe('The message group\'s UUID, when it has one.'),
+  "role": zod.string().describe('`user` or `assistant` as the transcript stored it. Passed through rather than normalised, so an export records what was written.\n'),
+  "author": zod.string().optional().describe('The display name of the participant that wrote the message, when the participant list resolves one. Absent for a message whose author cannot be named; the Markdown document then falls back to the role.\n'),
+  "content": zod.string(),
+  "content_type": zod.string().optional(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "metadata": zod.record(zod.string(), zod.unknown()).optional()
 });
 
-export type ConversationExportMessage = zod.input<
-  typeof ConversationExportMessage
->;
-export type ConversationExportMessageOutput = zod.output<
-  typeof ConversationExportMessage
->;
+export type ConversationExportMessage = zod.input<typeof ConversationExportMessage>;
+export type ConversationExportMessageOutput = zod.output<typeof ConversationExportMessage>;

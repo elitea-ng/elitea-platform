@@ -40,24 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const CredentialReferencePendingRotation = zod
-  .object({
-    locator: zod
-      .string()
-      .describe("The backend-relative locator of the new version."),
-    generation: zod.int().describe("The new secret version."),
-    staged_by: zod.string().describe("The operator who called `:rotate`."),
-    staged_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "A secret version that `:rotate` wrote for an active reference and that is not activated yet (issue 1505). The broker still reads the reference's own locator and generation. Absent when no rotation is pending or the reference is not active. It never holds a value.\n",
-  );
+export const CredentialReferencePendingRotation = zod.object({
+  "locator": zod.string().describe('The backend-relative locator of the new version.'),
+  "generation": zod.int().describe('The new secret version.'),
+  "staged_by": zod.string().describe('The operator who called `:rotate`.'),
+  "staged_at": zod.iso.datetime({"offset":true})
+}).describe('A secret version that `:rotate` wrote for an active reference and that is not activated yet (issue 1505). The broker still reads the reference\'s own locator and generation. Absent when no rotation is pending or the reference is not active. It never holds a value.\n');
 
-export type CredentialReferencePendingRotation = zod.input<
-  typeof CredentialReferencePendingRotation
->;
-export type CredentialReferencePendingRotationOutput = zod.output<
-  typeof CredentialReferencePendingRotation
->;
+export type CredentialReferencePendingRotation = zod.input<typeof CredentialReferencePendingRotation>;
+export type CredentialReferencePendingRotationOutput = zod.output<typeof CredentialReferencePendingRotation>;

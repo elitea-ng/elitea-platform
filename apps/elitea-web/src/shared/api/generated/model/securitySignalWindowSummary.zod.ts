@@ -40,26 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalWindowSummary = zod
-  .object({
-    project_id: zod.int().describe("0 is the platform partition."),
-    type: zod.string(),
-    window_start: zod.iso.datetime({ offset: true }),
-    window_end: zod.iso.datetime({ offset: true }),
-    first_seen: zod.iso.datetime({ offset: true }),
-    last_seen: zod.iso.datetime({ offset: true }),
-    count: zod.int().describe("How many signals the window folded."),
-    closed_at: zod.iso.datetime({ offset: true }).nullable(),
-  })
-  .describe(
-    "A coalescing window that folded equal signals; counts and times, no subject.",
-  );
+export const SecuritySignalWindowSummary = zod.object({
+  "project_id": zod.int().describe('0 is the platform partition.'),
+  "type": zod.string(),
+  "window_start": zod.iso.datetime({"offset":true}),
+  "window_end": zod.iso.datetime({"offset":true}),
+  "first_seen": zod.iso.datetime({"offset":true}),
+  "last_seen": zod.iso.datetime({"offset":true}),
+  "count": zod.int().describe('How many signals the window folded.'),
+  "closed_at": zod.iso.datetime({"offset":true}).nullable()
+}).describe('A coalescing window that folded equal signals; counts and times, no subject.');
 
-export type SecuritySignalWindowSummary = zod.input<
-  typeof SecuritySignalWindowSummary
->;
-export type SecuritySignalWindowSummaryOutput = zod.output<
-  typeof SecuritySignalWindowSummary
->;
+export type SecuritySignalWindowSummary = zod.input<typeof SecuritySignalWindowSummary>;
+export type SecuritySignalWindowSummaryOutput = zod.output<typeof SecuritySignalWindowSummary>;

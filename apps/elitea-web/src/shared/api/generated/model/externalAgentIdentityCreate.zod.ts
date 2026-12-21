@@ -40,7 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
 
 export const externalAgentIdentityCreateProviderMax = 32;
 
@@ -50,34 +52,17 @@ export const externalAgentIdentityCreateProviderConfigKeyMax = 128;
 
 export const externalAgentIdentityCreateOwnerRefMax = 128;
 
+
+
 export const ExternalAgentIdentityCreate = zod.object({
-  tenant_project_id: zod.int().min(1),
-  application_id: zod.int().min(1),
-  mode: zod
-    .string()
-    .describe("One of dedicated_agent, runtime_domain_binding, elitea_native."),
-  provider: zod
-    .string()
-    .max(externalAgentIdentityCreateProviderMax)
-    .describe("A lower-case provider adapter name."),
-  provider_tenant: zod
-    .string()
-    .min(1)
-    .max(externalAgentIdentityCreateProviderTenantMax),
-  provider_config_key: zod
-    .string()
-    .max(externalAgentIdentityCreateProviderConfigKeyMax)
-    .optional()
-    .describe("Operator configuration key; never a credential."),
-  owner_ref: zod
-    .string()
-    .max(externalAgentIdentityCreateOwnerRefMax)
-    .optional(),
+  "tenant_project_id": zod.int().min(1),
+  "application_id": zod.int().min(1),
+  "mode": zod.string().describe('One of dedicated_agent, runtime_domain_binding, elitea_native.'),
+  "provider": zod.string().max(externalAgentIdentityCreateProviderMax).describe('A lower-case provider adapter name.'),
+  "provider_tenant": zod.string().min(1).max(externalAgentIdentityCreateProviderTenantMax),
+  "provider_config_key": zod.string().max(externalAgentIdentityCreateProviderConfigKeyMax).optional().describe('Operator configuration key; never a credential.'),
+  "owner_ref": zod.string().max(externalAgentIdentityCreateOwnerRefMax).optional()
 });
 
-export type ExternalAgentIdentityCreate = zod.input<
-  typeof ExternalAgentIdentityCreate
->;
-export type ExternalAgentIdentityCreateOutput = zod.output<
-  typeof ExternalAgentIdentityCreate
->;
+export type ExternalAgentIdentityCreate = zod.input<typeof ExternalAgentIdentityCreate>;
+export type ExternalAgentIdentityCreateOutput = zod.output<typeof ExternalAgentIdentityCreate>;

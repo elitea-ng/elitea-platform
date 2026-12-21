@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DeepWikiInvocationAccepted = zod
-  .object({
-    invocation_id: zod.string(),
-    status: zod.enum(["Started"]),
-  })
-  .describe("The invocation id to poll, and the literal status `Started`.");
+export const DeepWikiInvocationAccepted = zod.object({
+  "invocation_id": zod.string(),
+  "status": zod.enum(['Started'])
+}).describe('The invocation id to poll, and the literal status `Started`.');
 
-export type DeepWikiInvocationAccepted = zod.input<
-  typeof DeepWikiInvocationAccepted
->;
-export type DeepWikiInvocationAcceptedOutput = zod.output<
-  typeof DeepWikiInvocationAccepted
->;
+export type DeepWikiInvocationAccepted = zod.input<typeof DeepWikiInvocationAccepted>;
+export type DeepWikiInvocationAcceptedOutput = zod.output<typeof DeepWikiInvocationAccepted>;

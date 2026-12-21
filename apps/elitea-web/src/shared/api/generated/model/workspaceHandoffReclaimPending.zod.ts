@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceHandoffReclaimPending = zod
-  .object({
-    state: zod.string(),
-    reclaim_pending: zod.boolean(),
-    epoch: zod.int(),
-    waiting_for_execution_id: zod.string(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:393 (`reclaim`).",
-  );
+export const WorkspaceHandoffReclaimPending = zod.object({
+  "state": zod.string(),
+  "reclaim_pending": zod.boolean(),
+  "epoch": zod.int(),
+  "waiting_for_execution_id": zod.string()
+}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:393 (`reclaim`).');
 
-export type WorkspaceHandoffReclaimPending = zod.input<
-  typeof WorkspaceHandoffReclaimPending
->;
-export type WorkspaceHandoffReclaimPendingOutput = zod.output<
-  typeof WorkspaceHandoffReclaimPending
->;
+export type WorkspaceHandoffReclaimPending = zod.input<typeof WorkspaceHandoffReclaimPending>;
+export type WorkspaceHandoffReclaimPendingOutput = zod.output<typeof WorkspaceHandoffReclaimPending>;

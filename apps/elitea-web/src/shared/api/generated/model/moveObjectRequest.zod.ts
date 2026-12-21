@@ -40,19 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const moveObjectRequestOverwriteDefault = false;
 
 export const MoveObjectRequest = zod.object({
-  from: zod.string().describe("The object's current key."),
-  to: zod.string().describe("The new key. Same key rules as an upload."),
-  overwrite: zod
-    .boolean()
-    .default(moveObjectRequestOverwriteDefault)
-    .describe(
-      "Replace an existing object at `to`; false answers 409 AlreadyExists.",
-    ),
+  "from": zod.string().describe('The object\'s current key.'),
+  "to": zod.string().describe('The new key. Same key rules as an upload.'),
+  "overwrite": zod.boolean().default(moveObjectRequestOverwriteDefault).describe('Replace an existing object at `to`; false answers 409 AlreadyExists.')
 });
 
 export type MoveObjectRequest = zod.input<typeof MoveObjectRequest>;

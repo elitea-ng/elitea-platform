@@ -40,33 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const EvalRunResult = zod
-  .object({
-    id: zod.string(),
-    run_id: zod.string(),
-    dataset_case_id: zod.string(),
-    dimension_id: zod.string(),
-    status: zod.enum(["ok", "error", "pending_human", "skipped"]),
-    native_score: zod.number().nullable(),
-    normalized_score: zod.number().nullable(),
-    target_met: zod.boolean().nullish(),
-    verdict: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "`{score, reason}` on success; `{error, raw}` when the judge did not answer in schema. The RAW model text is kept because a judge failure is a prompt problem, and a prompt problem cannot be diagnosed from the word \"error\". A result that ended without an answer also carries `limit`: `time`, `steps` or `usage` for a case that ended at its time, step or token and cost limit (nothing failed, and only that case was cut off); `budget` for a model call the gateway refused because the project's or the member's budget is used up (the run stops there); `budget_estimate` for one call refused because its estimated cost did not fit the remaining budget (the run goes on); `case` for a judge call a per-case limit kept from running.\n",
-      ),
-    evidence: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe("`{input, output, expected_output}` — what was scored."),
-    created_at: zod.string().optional(),
-  })
-  .describe(
-    "One score per (run, dataset case, dimension). `error` is what a judge that did not answer in the score schema produces — never `ok` with a score of 0, which would drag a headline down with a number nobody measured.\n",
-  );
+export const EvalRunResult = zod.object({
+  "id": zod.string(),
+  "run_id": zod.string(),
+  "dataset_case_id": zod.string(),
+  "dimension_id": zod.string(),
+  "status": zod.enum(['ok', 'error', 'pending_human', 'skipped']),
+  "native_score": zod.number().nullable(),
+  "normalized_score": zod.number().nullable(),
+  "target_met": zod.boolean().nullish(),
+  "verdict": zod.record(zod.string(), zod.unknown()).optional().describe('`{score, reason}` on success; `{error, raw}` when the judge did not answer in schema. The RAW model text is kept because a judge failure is a prompt problem, and a prompt problem cannot be diagnosed from the word "error". A result that ended without an answer also carries `limit`: `time`, `steps` or `usage` for a case that ended at its time, step or token and cost limit (nothing failed, and only that case was cut off); `budget` for a model call the gateway refused because the project\'s or the member\'s budget is used up (the run stops there); `budget_estimate` for one call refused because its estimated cost did not fit the remaining budget (the run goes on); `case` for a judge call a per-case limit kept from running.\n'),
+  "evidence": zod.record(zod.string(), zod.unknown()).optional().describe('`{input, output, expected_output}` — what was scored.'),
+  "created_at": zod.string().optional()
+}).describe('One score per (run, dataset case, dimension). `error` is what a judge that did not answer in the score schema produces — never `ok` with a score of 0, which would drag a headline down with a number nobody measured.\n');
 
 export type EvalRunResult = zod.input<typeof EvalRunResult>;
 export type EvalRunResultOutput = zod.output<typeof EvalRunResult>;

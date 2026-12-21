@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceSegmentMultipart = zod
-  .object({
-    upload_id: zod.string(),
-    part_size: zod.int(),
-    part_urls: zod.array(zod.string()),
-    complete_url: zod.string(),
-  })
-  .describe(
-    "Upload every part to its URL, in order, then POST the ETags to `complete_url`.",
-  );
+export const WorkspaceSegmentMultipart = zod.object({
+  "upload_id": zod.string(),
+  "part_size": zod.int(),
+  "part_urls": zod.array(zod.string()),
+  "complete_url": zod.string()
+}).describe('Upload every part to its URL, in order, then POST the ETags to `complete_url`.');
 
-export type WorkspaceSegmentMultipart = zod.input<
-  typeof WorkspaceSegmentMultipart
->;
-export type WorkspaceSegmentMultipartOutput = zod.output<
-  typeof WorkspaceSegmentMultipart
->;
+export type WorkspaceSegmentMultipart = zod.input<typeof WorkspaceSegmentMultipart>;
+export type WorkspaceSegmentMultipartOutput = zod.output<typeof WorkspaceSegmentMultipart>;

@@ -40,43 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SkillValidationIssue } from "./skillValidationIssue.zod";
+import * as zod from 'zod';
+import { SkillValidationIssue } from './skillValidationIssue.zod';
 
-export const SkillValidationResult = zod
-  .object({
-    status: zod.string().describe("PASS, WARN or FAIL."),
-    critical_issues: zod.array(SkillValidationIssue),
-    warnings: zod.array(SkillValidationIssue),
-    recommendations: zod.array(
-      zod.object({
-        field: zod.string().optional(),
-        suggestion: zod.string().optional(),
-      }),
-    ),
-    summary: zod.string(),
-    counts: zod.object({
-      critical: zod.int().optional(),
-      warnings: zod.int().optional(),
-      suggestions: zod.int().optional(),
-    }),
-    ai_validation_available: zod
-      .boolean()
-      .describe(
-        "Always false here: the reference's AI validation pass has no transport in this service (issues 126 and 194), so only the deterministic checks ran.",
-      ),
-    validation_token: zod
-      .string()
-      .optional()
-      .describe(
-        "Present on PASS/WARN. Pins the skill's name, description and instructions; editing any of them invalidates it and the publish re-runs the gate.",
-      ),
-  })
-  .describe(
-    "internal/api/v2/skillpublish/validate.go (runDeterministicChecks).\n",
-  );
+export const SkillValidationResult = zod.object({
+  "status": zod.string().describe('PASS, WARN or FAIL.'),
+  "critical_issues": zod.array(SkillValidationIssue),
+  "warnings": zod.array(SkillValidationIssue),
+  "recommendations": zod.array(zod.object({
+  "field": zod.string().optional(),
+  "suggestion": zod.string().optional()
+})),
+  "summary": zod.string(),
+  "counts": zod.object({
+  "critical": zod.int().optional(),
+  "warnings": zod.int().optional(),
+  "suggestions": zod.int().optional()
+}),
+  "ai_validation_available": zod.boolean().describe('Always false here: the reference\'s AI validation pass has no transport in this service (issues 126 and 194), so only the deterministic checks ran.'),
+  "validation_token": zod.string().optional().describe('Present on PASS/WARN. Pins the skill\'s name, description and instructions; editing any of them invalidates it and the publish re-runs the gate.')
+}).describe('internal/api/v2/skillpublish/validate.go (runDeterministicChecks).\n');
 
 export type SkillValidationResult = zod.input<typeof SkillValidationResult>;
-export type SkillValidationResultOutput = zod.output<
-  typeof SkillValidationResult
->;
+export type SkillValidationResultOutput = zod.output<typeof SkillValidationResult>;

@@ -40,30 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const pushSubscriptionRequestEndpointMax = 2048;
 
-export const PushSubscriptionRequest = zod
-  .object({
-    endpoint: zod
-      .string()
-      .max(pushSubscriptionRequestEndpointMax)
-      .describe("The push service URL. https only."),
-    keys: zod.object({
-      p256dh: zod
-        .string()
-        .describe("The browser's P-256 public key, base64url."),
-      auth: zod
-        .string()
-        .describe("The browser's 16-byte authentication secret, base64url."),
-    }),
-  })
-  .describe(
-    "Client contract 1.32. A browser's `PushSubscription.toJSON()`. NOTE(W2): internal/api/v2/notifications/push.go (`subscribe`).\n",
-  );
+
+
+export const PushSubscriptionRequest = zod.object({
+  "endpoint": zod.string().max(pushSubscriptionRequestEndpointMax).describe('The push service URL. https only.'),
+  "keys": zod.object({
+  "p256dh": zod.string().describe('The browser\'s P-256 public key, base64url.'),
+  "auth": zod.string().describe('The browser\'s 16-byte authentication secret, base64url.')
+})
+}).describe('Client contract 1.32. A browser\'s `PushSubscription.toJSON()`. NOTE(W2): internal/api/v2/notifications/push.go (`subscribe`).\n');
 
 export type PushSubscriptionRequest = zod.input<typeof PushSubscriptionRequest>;
-export type PushSubscriptionRequestOutput = zod.output<
-  typeof PushSubscriptionRequest
->;
+export type PushSubscriptionRequestOutput = zod.output<typeof PushSubscriptionRequest>;

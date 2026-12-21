@@ -40,14 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentMemoryKind = zod.enum([
-  "fact",
-  "preference",
-  "episode",
-  "cursor",
-]);
+export const AgentMemoryKind = zod.enum(['fact', 'preference', 'episode', 'cursor']);
 
 export type AgentMemoryKind = zod.input<typeof AgentMemoryKind>;
 export type AgentMemoryKindOutput = zod.output<typeof AgentMemoryKind>;

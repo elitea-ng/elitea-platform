@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const projectContextUpdateRequestContentDefault = ``;
 export const projectContextUpdateRequestContentMax = 2500;
@@ -48,25 +48,13 @@ export const projectContextUpdateRequestContentMax = 2500;
 export const projectContextUpdateRequestEnabledDefault = true;
 export const projectContextUpdateRequestActivationDescriptionMax = 300;
 
-export const ProjectContextUpdateRequest = zod
-  .object({
-    content: zod
-      .string()
-      .max(projectContextUpdateRequestContentMax)
-      .default(projectContextUpdateRequestContentDefault),
-    enabled: zod.boolean().default(projectContextUpdateRequestEnabledDefault),
-    activation_description: zod
-      .string()
-      .max(projectContextUpdateRequestActivationDescriptionMax)
-      .nullish(),
-  })
-  .describe(
-    "Content and enabled use replacement defaults on every PUT. Omitting activation_description preserves its current non-empty value; null or a blank string removes it.\n",
-  );
 
-export type ProjectContextUpdateRequest = zod.input<
-  typeof ProjectContextUpdateRequest
->;
-export type ProjectContextUpdateRequestOutput = zod.output<
-  typeof ProjectContextUpdateRequest
->;
+
+export const ProjectContextUpdateRequest = zod.object({
+  "content": zod.string().max(projectContextUpdateRequestContentMax).default(projectContextUpdateRequestContentDefault),
+  "enabled": zod.boolean().default(projectContextUpdateRequestEnabledDefault),
+  "activation_description": zod.string().max(projectContextUpdateRequestActivationDescriptionMax).nullish()
+}).describe('Content and enabled use replacement defaults on every PUT. Omitting activation_description preserves its current non-empty value; null or a blank string removes it.\n');
+
+export type ProjectContextUpdateRequest = zod.input<typeof ProjectContextUpdateRequest>;
+export type ProjectContextUpdateRequestOutput = zod.output<typeof ProjectContextUpdateRequest>;

@@ -40,9 +40,10 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentMemoryKind } from "./agentMemoryKind.zod";
-import { AgentMemoryStatus } from "./agentMemoryStatus.zod";
+import * as zod from 'zod';
+import { AgentMemoryKind } from './agentMemoryKind.zod';
+import { AgentMemoryStatus } from './agentMemoryStatus.zod';
+
 
 export const listAgentMemoryParamsQueryMax = 256;
 
@@ -52,19 +53,18 @@ export const listAgentMemoryParamsLimitMax = 200;
 
 export const listAgentMemoryParamsOffsetMin = 0;
 
+
 export const ListAgentMemoryParams = zod.object({
-  kind: AgentMemoryKind.optional(),
-  status: AgentMemoryStatus.optional(),
-  subject_user_id: zod.int().min(1).optional(),
-  query: zod.string().max(listAgentMemoryParamsQueryMax).optional(),
-  source: zod.string().max(listAgentMemoryParamsSourceMax).optional(),
-  created_after: zod.iso.datetime({ offset: true }).optional(),
-  created_before: zod.iso.datetime({ offset: true }).optional(),
-  limit: zod.int().min(1).max(listAgentMemoryParamsLimitMax).optional(),
-  offset: zod.int().min(listAgentMemoryParamsOffsetMin).optional(),
-});
+  "kind": AgentMemoryKind.optional(),
+  "status": AgentMemoryStatus.optional(),
+  "subject_user_id": zod.int().min(1).optional(),
+  "query": zod.string().max(listAgentMemoryParamsQueryMax).optional(),
+  "source": zod.string().max(listAgentMemoryParamsSourceMax).optional(),
+  "created_after": zod.iso.datetime({"offset":true}).optional(),
+  "created_before": zod.iso.datetime({"offset":true}).optional(),
+  "limit": zod.int().min(1).max(listAgentMemoryParamsLimitMax).optional(),
+  "offset": zod.int().min(listAgentMemoryParamsOffsetMin).optional()
+})
 
 export type ListAgentMemoryParams = zod.input<typeof ListAgentMemoryParams>;
-export type ListAgentMemoryParamsOutput = zod.output<
-  typeof ListAgentMemoryParams
->;
+export type ListAgentMemoryParamsOutput = zod.output<typeof ListAgentMemoryParams>;

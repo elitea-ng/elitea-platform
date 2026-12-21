@@ -40,25 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalTarget = zod
-  .object({
-    type: zod
-      .string()
-      .optional()
-      .describe("The target kind, for example application (an agent) or user."),
-    id: zod
-      .string()
-      .optional()
-      .describe("The agent id, or a subject surrogate for a person."),
-    release_id: zod.string().optional().describe("The agent release."),
-  })
-  .describe(
-    "What the signal is about. A person target is named by a subject surrogate.",
-  );
+export const SecuritySignalTarget = zod.object({
+  "type": zod.string().optional().describe('The target kind, for example application (an agent) or user.'),
+  "id": zod.string().optional().describe('The agent id, or a subject surrogate for a person.'),
+  "release_id": zod.string().optional().describe('The agent release.')
+}).describe('What the signal is about. A person target is named by a subject surrogate.');
 
 export type SecuritySignalTarget = zod.input<typeof SecuritySignalTarget>;
-export type SecuritySignalTargetOutput = zod.output<
-  typeof SecuritySignalTarget
->;
+export type SecuritySignalTargetOutput = zod.output<typeof SecuritySignalTarget>;

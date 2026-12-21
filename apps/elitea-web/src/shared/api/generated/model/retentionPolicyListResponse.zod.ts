@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { RetentionPolicy } from "./retentionPolicy.zod";
+import * as zod from 'zod';
+import { RetentionPolicy } from './retentionPolicy.zod';
 
 export const RetentionPolicyListResponse = zod.object({
-  policies: zod.array(RetentionPolicy),
+  "policies": zod.array(RetentionPolicy)
 });
 
-export type RetentionPolicyListResponse = zod.input<
-  typeof RetentionPolicyListResponse
->;
-export type RetentionPolicyListResponseOutput = zod.output<
-  typeof RetentionPolicyListResponse
->;
+export type RetentionPolicyListResponse = zod.input<typeof RetentionPolicyListResponse>;
+export type RetentionPolicyListResponseOutput = zod.output<typeof RetentionPolicyListResponse>;

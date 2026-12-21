@@ -40,30 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { NativeClientPolicy } from "./nativeClientPolicy.zod";
+import * as zod from 'zod';
+import { NativeClientPolicy } from './nativeClientPolicy.zod';
 
-export const NativeTokenResponse = zod
-  .object({
-    access_token: zod.string().describe("Opaque bearer token, prefix elnat_."),
-    token_type: zod.string().describe("Always Bearer."),
-    expires_in: zod.int().describe("Seconds until the access token expires."),
-    refresh_token: zod
-      .string()
-      .describe("Opaque refresh token, prefix elnrt_; rotated on every use."),
-    refresh_token_expires_in: zod
-      .int()
-      .describe("Seconds of idle time before the device must sign in again."),
-    device_id: zod
-      .string()
-      .describe("The device session (refresh-token family) id."),
-    client_policy: NativeClientPolicy.optional().describe(
-      "The full native client policy, with `min_client_version` resolved for this client. Present on every token response; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received.",
-    ),
-  })
-  .describe(
-    "A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`).",
-  );
+export const NativeTokenResponse = zod.object({
+  "access_token": zod.string().describe('Opaque bearer token, prefix elnat_.'),
+  "token_type": zod.string().describe('Always Bearer.'),
+  "expires_in": zod.int().describe('Seconds until the access token expires.'),
+  "refresh_token": zod.string().describe('Opaque refresh token, prefix elnrt_; rotated on every use.'),
+  "refresh_token_expires_in": zod.int().describe('Seconds of idle time before the device must sign in again.'),
+  "device_id": zod.string().describe('The device session (refresh-token family) id.'),
+  "client_policy": NativeClientPolicy.optional().describe('The full native client policy, with `min_client_version` resolved for this client. Present on every token response; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received.')
+}).describe('A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`).');
 
 export type NativeTokenResponse = zod.input<typeof NativeTokenResponse>;
 export type NativeTokenResponseOutput = zod.output<typeof NativeTokenResponse>;

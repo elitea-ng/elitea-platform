@@ -40,23 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BudgetState } from "./budgetState.zod";
+import * as zod from 'zod';
+import { BudgetState } from './budgetState.zod';
 
-export const ProjectBudgetRow = zod
-  .object({
-    project_id: zod.int(),
-    name: zod.string(),
-    display_name: zod
-      .string()
-      .describe(
-        "The owner's identity for a personal project, the project name\notherwise — `project_user_<n>` is not a name anyone searches for.\n",
-      ),
-    owner_name: zod.string(),
-    owner_email: zod.string(),
-    is_personal: zod.boolean(),
-  })
-  .and(BudgetState);
+export const ProjectBudgetRow = zod.object({
+  "project_id": zod.int(),
+  "name": zod.string(),
+  "display_name": zod.string().describe('The owner\'s identity for a personal project, the project name\notherwise — `project_user_<n>` is not a name anyone searches for.\n'),
+  "owner_name": zod.string(),
+  "owner_email": zod.string(),
+  "is_personal": zod.boolean()
+}).and(BudgetState);
 
 export type ProjectBudgetRow = zod.input<typeof ProjectBudgetRow>;
 export type ProjectBudgetRowOutput = zod.output<typeof ProjectBudgetRow>;

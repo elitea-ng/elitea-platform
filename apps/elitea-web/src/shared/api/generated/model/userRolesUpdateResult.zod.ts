@@ -40,23 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UserRolesUpdateResult = zod
-  .object({
-    msg: zod.string(),
-    provisional: zod
-      .boolean()
-      .optional()
-      .describe(
-        "ADR-0059 R2.12b: true when a role the user did not hold was given under the caller's elevation. It is provisional: in effect while that elevation is active, standing only once the elevation's review confirms it. A role taken away is taken at once.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/eliteacore/users_write.go (usersUpdate). The `msg` acknowledgement of MessageResponse, and whether a role was given provisionally.\n",
-  );
+export const UserRolesUpdateResult = zod.object({
+  "msg": zod.string(),
+  "provisional": zod.boolean().optional().describe('ADR-0059 R2.12b: true when a role the user did not hold was given under the caller\'s elevation. It is provisional: in effect while that elevation is active, standing only once the elevation\'s review confirms it. A role taken away is taken at once.\n')
+}).describe('NOTE(W2): internal/api/v2/eliteacore/users_write.go (usersUpdate). The `msg` acknowledgement of MessageResponse, and whether a role was given provisionally.\n');
 
 export type UserRolesUpdateResult = zod.input<typeof UserRolesUpdateResult>;
-export type UserRolesUpdateResultOutput = zod.output<
-  typeof UserRolesUpdateResult
->;
+export type UserRolesUpdateResultOutput = zod.output<typeof UserRolesUpdateResult>;

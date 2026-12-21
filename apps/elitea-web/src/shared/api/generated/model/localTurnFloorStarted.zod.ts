@@ -40,38 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LocalTurnFloorAgent } from "./localTurnFloorAgent.zod";
+import * as zod from 'zod';
+import { LocalTurnFloorAgent } from './localTurnFloorAgent.zod';
 
 export const localTurnFloorStartedPositionMin = 0;
 
-export const LocalTurnFloorStarted = zod
-  .object({
-    question_id: zod
-      .uuid()
-      .describe(
-        "The person's message; send it as `floor_turn.question_id` on each later turn.",
-      ),
-    position: zod
-      .int()
-      .min(localTurnFloorStartedPositionMin)
-      .describe(
-        "This turn's index in `targets`; 0 for the message's first turn.",
-      ),
-    targets: zod
-      .array(zod.int())
-      .describe(
-        "The agent participants that answer the message, in order; the first answers this turn.",
-      ),
-    agents: zod
-      .array(LocalTurnFloorAgent)
-      .describe("The thread's agent participants, in participant order."),
-  })
-  .describe(
-    "Client contract 1.47 (ADR-0050 decision 7f). The message's routed order in a thread with two or more agents; absent when the message was not routed (one agent, the model participant, or a server older than 1.47). NOTE(W2): internal/api/v2/localturns/route.go:130 (`floorStarted`).",
-  );
+
+
+export const LocalTurnFloorStarted = zod.object({
+  "question_id": zod.uuid().describe('The person\'s message; send it as `floor_turn.question_id` on each later turn.'),
+  "position": zod.int().min(localTurnFloorStartedPositionMin).describe('This turn\'s index in `targets`; 0 for the message\'s first turn.'),
+  "targets": zod.array(zod.int()).describe('The agent participants that answer the message, in order; the first answers this turn.'),
+  "agents": zod.array(LocalTurnFloorAgent).describe('The thread\'s agent participants, in participant order.')
+}).describe('Client contract 1.47 (ADR-0050 decision 7f). The message\'s routed order in a thread with two or more agents; absent when the message was not routed (one agent, the model participant, or a server older than 1.47). NOTE(W2): internal/api/v2/localturns/route.go:130 (`floorStarted`).');
 
 export type LocalTurnFloorStarted = zod.input<typeof LocalTurnFloorStarted>;
-export type LocalTurnFloorStartedOutput = zod.output<
-  typeof LocalTurnFloorStarted
->;
+export type LocalTurnFloorStartedOutput = zod.output<typeof LocalTurnFloorStarted>;

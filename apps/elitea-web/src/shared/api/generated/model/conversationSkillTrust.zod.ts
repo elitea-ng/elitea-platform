@@ -40,23 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ConversationSkillTrust = zod
-  .object({
-    state: zod
-      .string()
-      .describe(
-        "`trusted` or `untrusted`. A listing pinned by reference is always `untrusted`.",
-      ),
-    publisher_project_id: zod
-      .int()
-      .optional()
-      .describe("The project a forked skill came from, when it has one."),
-  })
-  .describe("The state of a pinned skill's text (ADR-0051 amendment 1, A1.6).");
+export const ConversationSkillTrust = zod.object({
+  "state": zod.string().describe('`trusted` or `untrusted`. A listing pinned by reference is always `untrusted`.'),
+  "publisher_project_id": zod.int().optional().describe('The project a forked skill came from, when it has one.')
+}).describe('The state of a pinned skill\'s text (ADR-0051 amendment 1, A1.6).');
 
 export type ConversationSkillTrust = zod.input<typeof ConversationSkillTrust>;
-export type ConversationSkillTrustOutput = zod.output<
-  typeof ConversationSkillTrust
->;
+export type ConversationSkillTrustOutput = zod.output<typeof ConversationSkillTrust>;

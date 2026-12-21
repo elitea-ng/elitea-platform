@@ -40,37 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const clientErrorBreadcrumbStatusMin = 100;
 export const clientErrorBreadcrumbStatusMax = 599;
 
-export const ClientErrorBreadcrumb = zod
-  .object({
-    type: zod.string().describe("navigation, request, lifecycle or error."),
-    at: zod.string().optional().describe("When, as an ISO 8601 time."),
-    route: zod
-      .string()
-      .optional()
-      .describe(
-        "A navigation's page route template, or a request's API route template (kept only when it is one of the server's routes).",
-      ),
-    method: zod
-      .string()
-      .optional()
-      .describe("GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS."),
-    status: zod
-      .int()
-      .min(clientErrorBreadcrumbStatusMin)
-      .max(clientErrorBreadcrumbStatusMax)
-      .optional(),
-    code: zod.string().optional().describe("A stable error code."),
-  })
-  .describe(
-    "What happened before the error, never what was said. A breadcrumb of another type is dropped. NOTE(W2): internal/api/v2/telemetry/report.go:68.",
-  );
+
+
+export const ClientErrorBreadcrumb = zod.object({
+  "type": zod.string().describe('navigation, request, lifecycle or error.'),
+  "at": zod.string().optional().describe('When, as an ISO 8601 time.'),
+  "route": zod.string().optional().describe('A navigation\'s page route template, or a request\'s API route template (kept only when it is one of the server\'s routes).'),
+  "method": zod.string().optional().describe('GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS.'),
+  "status": zod.int().min(clientErrorBreadcrumbStatusMin).max(clientErrorBreadcrumbStatusMax).optional(),
+  "code": zod.string().optional().describe('A stable error code.')
+}).describe('What happened before the error, never what was said. A breadcrumb of another type is dropped. NOTE(W2): internal/api/v2/telemetry/report.go:68.');
 
 export type ClientErrorBreadcrumb = zod.input<typeof ClientErrorBreadcrumb>;
-export type ClientErrorBreadcrumbOutput = zod.output<
-  typeof ClientErrorBreadcrumb
->;
+export type ClientErrorBreadcrumbOutput = zod.output<typeof ClientErrorBreadcrumb>;

@@ -40,47 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const EntitlementGrant = zod
-  .object({
-    user_id: zod.int(),
-    user_name: zod.string().describe("The account address."),
-    display_name: zod.string(),
-    user_active: zod.boolean().describe("False for a suspended account."),
-    scope_type: zod.string().describe("platform or project or agent."),
-    scope_id: zod
-      .string()
-      .describe(
-        "The mode for a platform role, the project id for a project role, the agent id for an agent.",
-      ),
-    scope_name: zod.string(),
-    project_id: zod
-      .int()
-      .nullable()
-      .describe("The project of a project or agent scope; null for platform."),
-    scope_active: zod
-      .boolean()
-      .describe("False when the project is suspended."),
-    role: zod
-      .string()
-      .describe(
-        "The role name, or business_owner / technical_owner for an agent.",
-      ),
-    capability: zod
-      .string()
-      .nullable()
-      .describe(
-        "The governance capability (configure_agents, publish_agents, approve_change_requests, override_release_gates, edit_agent_registry, attest, suspend, override_caps, approve_connectors, manage_retention, manage_legal_hold, read_run_evidence and others); null for a role that carries none.\n",
-      ),
-    permissions: zod
-      .array(zod.string())
-      .describe(
-        "The permissions that carry the capability; empty for an owner row.",
-      ),
-    granted_via: zod.string().describe("role or owner or direct."),
-  })
-  .describe("NOTE(W2): internal/api/v2/entitlements/handler.go, Grant.\n");
+export const EntitlementGrant = zod.object({
+  "user_id": zod.int(),
+  "user_name": zod.string().describe('The account address.'),
+  "display_name": zod.string(),
+  "user_active": zod.boolean().describe('False for a suspended account.'),
+  "scope_type": zod.string().describe('platform or project or agent.'),
+  "scope_id": zod.string().describe('The mode for a platform role, the project id for a project role, the agent id for an agent.'),
+  "scope_name": zod.string(),
+  "project_id": zod.int().nullable().describe('The project of a project or agent scope; null for platform.'),
+  "scope_active": zod.boolean().describe('False when the project is suspended.'),
+  "role": zod.string().describe('The role name, or business_owner / technical_owner for an agent.'),
+  "capability": zod.string().nullable().describe('The governance capability (configure_agents, publish_agents, approve_change_requests, override_release_gates, edit_agent_registry, attest, suspend, override_caps, approve_connectors, manage_retention, manage_legal_hold, read_run_evidence and others); null for a role that carries none.\n'),
+  "permissions": zod.array(zod.string()).describe('The permissions that carry the capability; empty for an owner row.'),
+  "granted_via": zod.string().describe('role or owner or direct.')
+}).describe('NOTE(W2): internal/api/v2/entitlements/handler.go, Grant.\n');
 
 export type EntitlementGrant = zod.input<typeof EntitlementGrant>;
 export type EntitlementGrantOutput = zod.output<typeof EntitlementGrant>;

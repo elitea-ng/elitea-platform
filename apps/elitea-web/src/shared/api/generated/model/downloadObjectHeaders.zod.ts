@@ -40,13 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DownloadObjectHeaders = zod.object({
-  Range: zod.string().optional(),
-});
+  "Range": zod.string().optional()
+})
 
 export type DownloadObjectHeaders = zod.input<typeof DownloadObjectHeaders>;
-export type DownloadObjectHeadersOutput = zod.output<
-  typeof DownloadObjectHeaders
->;
+export type DownloadObjectHeadersOutput = zod.output<typeof DownloadObjectHeaders>;

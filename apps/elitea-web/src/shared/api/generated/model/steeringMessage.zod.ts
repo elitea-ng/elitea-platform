@@ -40,42 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SteeringMessage = zod
-  .object({
-    id: zod.uuid(),
-    response_message_id: zod.uuid(),
-    target_call_id: zod
-      .string()
-      .nullish()
-      .describe(
-        "Optional child subagent call or agent id targeted by this message, or null for the root agent.",
-      ),
-    queue_order: zod
-      .int()
-      .describe(
-        "The server's queue position. Order the messages of an answer by it (ascending): the worker injects them in this order, and a message carried over from an older answer has a lower value than the newer turn's own messages. Not a count: values have gaps.\n",
-      ),
-    author_id: zod.int().describe("The user who queued it."),
-    content: zod.string(),
-    state: zod
-      .string()
-      .describe(
-        "One of `pending` (waits for the next safe point), `injected` (the model read it; `message_id` names the conversation message), `removed` (the author removed it) and `turn_ended` (the turn ended first; it waits for the hand-off) and `handed_off` (final: a client or the server took it as the next turn's message). A client treats an unknown value as `pending`.\n",
-      ),
-    revision: zod.int().describe("Starts at 1 and advances with every edit."),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-    injected_at: zod.iso.datetime({ offset: true }).nullable(),
-    message_id: zod
-      .uuid()
-      .nullable()
-      .describe("The conversation message that holds the text, once injected."),
-  })
-  .describe(
-    "One steering message of a running turn (client contract 1.27). NOTE(W2): internal/api/v2/agentexecution/steering.go:303 (`steeringView`).\n",
-  );
+export const SteeringMessage = zod.object({
+  "id": zod.uuid(),
+  "response_message_id": zod.uuid(),
+  "target_call_id": zod.string().nullish().describe('Optional child subagent call or agent id targeted by this message, or null for the root agent.'),
+  "queue_order": zod.int().describe('The server\'s queue position. Order the messages of an answer by it (ascending): the worker injects them in this order, and a message carried over from an older answer has a lower value than the newer turn\'s own messages. Not a count: values have gaps.\n'),
+  "author_id": zod.int().describe('The user who queued it.'),
+  "content": zod.string(),
+  "state": zod.string().describe('One of `pending` (waits for the next safe point), `injected` (the model read it; `message_id` names the conversation message), `removed` (the author removed it) and `turn_ended` (the turn ended first; it waits for the hand-off) and `handed_off` (final: a client or the server took it as the next turn\'s message). A client treats an unknown value as `pending`.\n'),
+  "revision": zod.int().describe('Starts at 1 and advances with every edit.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "injected_at": zod.iso.datetime({"offset":true}).nullable(),
+  "message_id": zod.uuid().nullable().describe('The conversation message that holds the text, once injected.')
+}).describe('One steering message of a running turn (client contract 1.27). NOTE(W2): internal/api/v2/agentexecution/steering.go:303 (`steeringView`).\n');
 
 export type SteeringMessage = zod.input<typeof SteeringMessage>;
 export type SteeringMessageOutput = zod.output<typeof SteeringMessage>;

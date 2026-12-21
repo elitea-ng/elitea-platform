@@ -40,22 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentTeamMember } from "./agentTeamMember.zod";
+import * as zod from 'zod';
+import { AgentTeamMember } from './agentTeamMember.zod';
 
-export const TeamImportCreated = zod
-  .object({
-    id: zod.int(),
-    project_id: zod.int(),
-    name: zod.string(),
-    description: zod.string(),
-    floor_policy: zod.string(),
-    lead_position: zod.int().nullable(),
-    members: zod.array(AgentTeamMember),
-  })
-  .describe(
-    "The saved team a team import created: its id, floor and members, each pinned to the first version of its imported agent. NOTE(W2): internal/api/v2/eliteacore/team_import.go:524 (`teamImportJSON`).\n",
-  );
+export const TeamImportCreated = zod.object({
+  "id": zod.int(),
+  "project_id": zod.int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "floor_policy": zod.string(),
+  "lead_position": zod.int().nullable(),
+  "members": zod.array(AgentTeamMember)
+}).describe('The saved team a team import created: its id, floor and members, each pinned to the first version of its imported agent. NOTE(W2): internal/api/v2/eliteacore/team_import.go:524 (`teamImportJSON`).\n');
 
 export type TeamImportCreated = zod.input<typeof TeamImportCreated>;
 export type TeamImportCreatedOutput = zod.output<typeof TeamImportCreated>;

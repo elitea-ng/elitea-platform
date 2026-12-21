@@ -40,25 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const runBriefRequestChainRootExecutionIdRegExp = new RegExp(
-  "^[0-9a-f]{32}$",
-);
+export const runBriefRequestChainRootExecutionIdRegExp = new RegExp('^[0-9a-f]{32}$');
 
-export const RunBriefRequest = zod
-  .object({
-    chain_root_execution_id: zod
-      .string()
-      .regex(runBriefRequestChainRootExecutionIdRegExp)
-      .describe("The chain's first turn."),
-    request: zod
-      .string()
-      .describe("The person's first message. Main keeps its first 32 KiB."),
-  })
-  .describe(
-    "Client contract 1.31. NOTE(W2): internal/api/v2/localturns/runbrief.go (`runBriefBody`).",
-  );
+
+export const RunBriefRequest = zod.object({
+  "chain_root_execution_id": zod.string().regex(runBriefRequestChainRootExecutionIdRegExp).describe('The chain\'s first turn.'),
+  "request": zod.string().describe('The person\'s first message. Main keeps its first 32 KiB.')
+}).describe('Client contract 1.31. NOTE(W2): internal/api/v2/localturns/runbrief.go (`runBriefBody`).');
 
 export type RunBriefRequest = zod.input<typeof RunBriefRequest>;
 export type RunBriefRequestOutput = zod.output<typeof RunBriefRequest>;

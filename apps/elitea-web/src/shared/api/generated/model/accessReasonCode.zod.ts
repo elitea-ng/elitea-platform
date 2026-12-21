@@ -40,20 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessReasonCode = zod
-  .enum([
-    "incident_investigation",
-    "user_report",
-    "legal_request",
-    "routine_review",
-    "other",
-    "legal_hold",
-  ])
-  .describe(
-    "Why a reader follows an evidence reference or resolves a pseudonym. A code, never free text: it is kept in a chained audit event, which cannot be erased. `legal_hold` names a legal hold (with `hold_id`) and is taken by reidentifySecuritySignalSubject only; the evidence reference routes refuse it.\n",
-  );
+export const AccessReasonCode = zod.enum(['incident_investigation', 'user_report', 'legal_request', 'routine_review', 'other', 'legal_hold']).describe('Why a reader follows an evidence reference or resolves a pseudonym. A code, never free text: it is kept in a chained audit event, which cannot be erased. `legal_hold` names a legal hold (with `hold_id`) and is taken by reidentifySecuritySignalSubject only; the evidence reference routes refuse it.\n');
 
 export type AccessReasonCode = zod.input<typeof AccessReasonCode>;
 export type AccessReasonCodeOutput = zod.output<typeof AccessReasonCode>;

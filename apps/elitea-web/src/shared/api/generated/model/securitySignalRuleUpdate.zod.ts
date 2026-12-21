@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalResponseBindings } from "./securitySignalResponseBindings.zod";
+import * as zod from 'zod';
+import { SecuritySignalResponseBindings } from './securitySignalResponseBindings.zod';
 
 export const securitySignalRuleUpdateThresholdMax = 10000;
 
@@ -50,49 +50,20 @@ export const securitySignalRuleUpdateWindowSecondsMax = 604800;
 
 export const securitySignalRuleUpdateParamsMultipleMax = 100;
 
-export const SecuritySignalRuleUpdate = zod
-  .object({
-    enabled: zod.boolean(),
-    threshold: zod
-      .int()
-      .min(1)
-      .max(securitySignalRuleUpdateThresholdMax)
-      .nullish(),
-    window_seconds: zod
-      .int()
-      .min(securitySignalRuleUpdateWindowSecondsMin)
-      .max(securitySignalRuleUpdateWindowSecondsMax)
-      .nullish(),
-    min_confidence: zod
-      .string()
-      .nullish()
-      .describe("One of low, medium, high."),
-    params: zod
-      .object({
-        multiple: zod
-          .number()
-          .min(1)
-          .max(securitySignalRuleUpdateParamsMultipleMax)
-          .nullish()
-          .describe(
-            "The baseline multiple; only a rule with a baseline takes one.",
-          ),
-      })
-      .nullish()
-      .describe("Rule-specific values."),
-    notify_route_id: zod.int().min(1).nullish(),
-    responses: zod
-      .union([SecuritySignalResponseBindings, zod.null()])
-      .optional()
-      .describe("The responses a firing starts; absent or null binds none."),
-  })
-  .describe(
-    "The whole override of one rule. enabled is required; an absent or null value keeps the code default.\n",
-  );
 
-export type SecuritySignalRuleUpdate = zod.input<
-  typeof SecuritySignalRuleUpdate
->;
-export type SecuritySignalRuleUpdateOutput = zod.output<
-  typeof SecuritySignalRuleUpdate
->;
+
+
+export const SecuritySignalRuleUpdate = zod.object({
+  "enabled": zod.boolean(),
+  "threshold": zod.int().min(1).max(securitySignalRuleUpdateThresholdMax).nullish(),
+  "window_seconds": zod.int().min(securitySignalRuleUpdateWindowSecondsMin).max(securitySignalRuleUpdateWindowSecondsMax).nullish(),
+  "min_confidence": zod.string().nullish().describe('One of low, medium, high.'),
+  "params": zod.object({
+  "multiple": zod.number().min(1).max(securitySignalRuleUpdateParamsMultipleMax).nullish().describe('The baseline multiple; only a rule with a baseline takes one.')
+}).nullish().describe('Rule-specific values.'),
+  "notify_route_id": zod.int().min(1).nullish(),
+  "responses": zod.union([SecuritySignalResponseBindings,zod.null()]).optional().describe('The responses a firing starts; absent or null binds none.')
+}).describe('The whole override of one rule. enabled is required; an absent or null value keeps the code default.\n');
+
+export type SecuritySignalRuleUpdate = zod.input<typeof SecuritySignalRuleUpdate>;
+export type SecuritySignalRuleUpdateOutput = zod.output<typeof SecuritySignalRuleUpdate>;

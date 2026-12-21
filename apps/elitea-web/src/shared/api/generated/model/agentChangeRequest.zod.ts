@@ -40,73 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentChangeRequestApproval } from "./agentChangeRequestApproval.zod";
-import { AgentChangeRequestGate } from "./agentChangeRequestGate.zod";
-import { AgentRiskTier } from "./agentRiskTier.zod";
+import * as zod from 'zod';
+import { AgentChangeRequestApproval } from './agentChangeRequestApproval.zod';
+import { AgentChangeRequestGate } from './agentChangeRequestGate.zod';
+import { AgentRiskTier } from './agentRiskTier.zod';
 
-export const AgentChangeRequest = zod
-  .object({
-    id: zod.int(),
-    application_id: zod.int(),
-    kind: zod.enum([
-      "release",
-      "recertification",
-      "legacy_unreviewed",
-      "hire",
-      "upgrade",
-      "upstream_merge",
-    ]),
-    state: zod.enum([
-      "draft",
-      "submitted",
-      "approved",
-      "rejected",
-      "withdrawn",
-      "published",
-    ]),
-    risk_tier: AgentRiskTier,
-    candidate_version_id: zod.int().nullable(),
-    candidate_revision_id: zod
-      .int()
-      .nullable()
-      .describe("The draft revision the submission saw."),
-    version_name: zod.string(),
-    category: zod.string(),
-    summary: zod.string(),
-    proposed_by: zod.int().nullable(),
-    self_approved: zod
-      .boolean()
-      .describe("A direct publish of a tier that needs no approval."),
-    required_approvals: zod.int(),
-    required_governance_approvals: zod.int(),
-    gate_id: zod
-      .int()
-      .nullable()
-      .describe("The release gate started at submission."),
-    gate: AgentChangeRequestGate.optional(),
-    override_reason: zod.string(),
-    overridden_by: zod.int().nullable(),
-    overridden_at: zod.iso.datetime({ offset: true }).nullable(),
-    current_release_id: zod
-      .int()
-      .nullable()
-      .describe("The published release at submission."),
-    release_id: zod
-      .int()
-      .nullable()
-      .describe("The release the change request published or certified."),
-    decided_by: zod.int().nullable(),
-    decided_at: zod.iso.datetime({ offset: true }).nullable(),
-    decision_reason: zod.string(),
-    created_at: zod.iso.datetime({ offset: true }),
-    submitted_at: zod.iso.datetime({ offset: true }).nullable(),
-    published_at: zod.iso.datetime({ offset: true }).nullable(),
-    approvals: zod.array(AgentChangeRequestApproval),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, ChangeRequest. gate is present on the single read only.\n",
-  );
+export const AgentChangeRequest = zod.object({
+  "id": zod.int(),
+  "application_id": zod.int(),
+  "kind": zod.enum(['release', 'recertification', 'legacy_unreviewed', 'hire', 'upgrade', 'upstream_merge']),
+  "state": zod.enum(['draft', 'submitted', 'approved', 'rejected', 'withdrawn', 'published']),
+  "risk_tier": AgentRiskTier,
+  "candidate_version_id": zod.int().nullable(),
+  "candidate_revision_id": zod.int().nullable().describe('The draft revision the submission saw.'),
+  "version_name": zod.string(),
+  "category": zod.string(),
+  "summary": zod.string(),
+  "proposed_by": zod.int().nullable(),
+  "self_approved": zod.boolean().describe('A direct publish of a tier that needs no approval.'),
+  "required_approvals": zod.int(),
+  "required_governance_approvals": zod.int(),
+  "gate_id": zod.int().nullable().describe('The release gate started at submission.'),
+  "gate": AgentChangeRequestGate.optional(),
+  "override_reason": zod.string(),
+  "overridden_by": zod.int().nullable(),
+  "overridden_at": zod.iso.datetime({"offset":true}).nullable(),
+  "current_release_id": zod.int().nullable().describe('The published release at submission.'),
+  "release_id": zod.int().nullable().describe('The release the change request published or certified.'),
+  "decided_by": zod.int().nullable(),
+  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
+  "decision_reason": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "submitted_at": zod.iso.datetime({"offset":true}).nullable(),
+  "published_at": zod.iso.datetime({"offset":true}).nullable(),
+  "approvals": zod.array(AgentChangeRequestApproval)
+}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, ChangeRequest. gate is present on the single read only.\n');
 
 export type AgentChangeRequest = zod.input<typeof AgentChangeRequest>;
 export type AgentChangeRequestOutput = zod.output<typeof AgentChangeRequest>;

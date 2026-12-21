@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
-import { DelegationNotice } from "./delegationNotice.zod";
+import * as zod from 'zod';
+import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
+import { DelegationNotice } from './delegationNotice.zod';
 
-export const ClientFrameDelegationNarrowed = ClientFrameEnvelope.and(
-  zod.object({
-    response_metadata: zod.object({
-      delegation_v1: DelegationNotice,
-    }),
-  }),
-).describe(
-  "Client contract 1.60. A delegation ran with less than the callee holds because its approved grant no longer covers it (drift): the same notice as `delegation_refused` with `reason: stale`.",
-);
+export const ClientFrameDelegationNarrowed = ClientFrameEnvelope.and(zod.object({
+  "response_metadata": zod.object({
+  "delegation_v1": DelegationNotice
+})
+})).describe('Client contract 1.60. A delegation ran with less than the callee holds because its approved grant no longer covers it (drift): the same notice as `delegation_refused` with `reason: stale`.');
 
-export type ClientFrameDelegationNarrowed = zod.input<
-  typeof ClientFrameDelegationNarrowed
->;
-export type ClientFrameDelegationNarrowedOutput = zod.output<
-  typeof ClientFrameDelegationNarrowed
->;
+export type ClientFrameDelegationNarrowed = zod.input<typeof ClientFrameDelegationNarrowed>;
+export type ClientFrameDelegationNarrowedOutput = zod.output<typeof ClientFrameDelegationNarrowed>;

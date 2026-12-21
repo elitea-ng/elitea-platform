@@ -40,19 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const listMandatesParamsLimitMax = 200;
 
 export const listMandatesParamsOffsetMin = 0;
 
+
 export const ListMandatesParams = zod.object({
-  tenant_project_id: zod.int().min(1).optional(),
-  state: zod.string().optional(),
-  limit: zod.int().min(1).max(listMandatesParamsLimitMax).optional(),
-  offset: zod.int().min(listMandatesParamsOffsetMin).optional(),
-  agent_binding_id: zod.string().optional(),
-});
+  "tenant_project_id": zod.int().min(1).optional(),
+  "state": zod.string().optional(),
+  "limit": zod.int().min(1).max(listMandatesParamsLimitMax).optional(),
+  "offset": zod.int().min(listMandatesParamsOffsetMin).optional(),
+  "agent_binding_id": zod.string().optional()
+})
 
 export type ListMandatesParams = zod.input<typeof ListMandatesParams>;
 export type ListMandatesParamsOutput = zod.output<typeof ListMandatesParams>;

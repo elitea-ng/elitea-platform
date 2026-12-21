@@ -40,29 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AdminConsoleGrantingRole } from "./adminConsoleGrantingRole.zod";
+import * as zod from 'zod';
+import { AdminConsoleGrantingRole } from './adminConsoleGrantingRole.zod';
 
-export const AdminConsoleItem = zod
-  .object({
-    id: zod.string(),
-    area: zod.string(),
-    label_key: zod.string(),
-    area_label_key: zod.string(),
-    available: zod
-      .boolean()
-      .describe(
-        "False until the story that ships the item's page; the document leaves an unavailable item out.\n",
-      ),
-    granting_roles: zod
-      .array(AdminConsoleGrantingRole)
-      .describe(
-        "Built-in roles first, in console order, then custom roles by name.",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:173 — one console item and the roles that grant it, by role name. It names no person.\n",
-  );
+export const AdminConsoleItem = zod.object({
+  "id": zod.string(),
+  "area": zod.string(),
+  "label_key": zod.string(),
+  "area_label_key": zod.string(),
+  "available": zod.boolean().describe('False until the story that ships the item\'s page; the document leaves an unavailable item out.\n'),
+  "granting_roles": zod.array(AdminConsoleGrantingRole).describe('Built-in roles first, in console order, then custom roles by name.')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/console.go:173 — one console item and the roles that grant it, by role name. It names no person.\n');
 
 export type AdminConsoleItem = zod.input<typeof AdminConsoleItem>;
 export type AdminConsoleItemOutput = zod.output<typeof AdminConsoleItem>;

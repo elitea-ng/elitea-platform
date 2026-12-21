@@ -40,25 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AuditExportSinkBacklog = zod
-  .object({
-    stream: zod.enum(["admin_audit", "run_steps", "security_signal"]),
-    backlog: zod
-      .int()
-      .describe(
-        "The events waiting after the sink's positions on the stream. On security_signal it is the chain positions' difference, summed over the partitions (an upper bound: an epoch link is counted and never exported); on admin_audit and run_steps it is estimated from the row ids, and at least 1 whenever the sink is behind. Only events the relay may send now are counted: a row whose writing transaction has not ended before the oldest one still running is neither waiting nor the head until it has.\n",
-      ),
-    lag_seconds: zod
-      .int()
-      .describe(
-        "The age of the oldest event not yet delivered, in seconds; 0 at the head.",
-      ),
-  })
-  .describe("A sink's lag and backlog on one export stream (issue 3634).\n");
+export const AuditExportSinkBacklog = zod.object({
+  "stream": zod.enum(['admin_audit', 'run_steps', 'security_signal']),
+  "backlog": zod.int().describe('The events waiting after the sink\'s positions on the stream. On security_signal it is the chain positions\' difference, summed over the partitions (an upper bound: an epoch link is counted and never exported); on admin_audit and run_steps it is estimated from the row ids, and at least 1 whenever the sink is behind. Only events the relay may send now are counted: a row whose writing transaction has not ended before the oldest one still running is neither waiting nor the head until it has.\n'),
+  "lag_seconds": zod.int().describe('The age of the oldest event not yet delivered, in seconds; 0 at the head.')
+}).describe('A sink\'s lag and backlog on one export stream (issue 3634).\n');
 
 export type AuditExportSinkBacklog = zod.input<typeof AuditExportSinkBacklog>;
-export type AuditExportSinkBacklogOutput = zod.output<
-  typeof AuditExportSinkBacklog
->;
+export type AuditExportSinkBacklogOutput = zod.output<typeof AuditExportSinkBacklog>;

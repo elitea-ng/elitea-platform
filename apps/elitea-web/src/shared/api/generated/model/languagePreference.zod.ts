@@ -40,20 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const LanguagePreference = zod
-  .object({
-    language: zod
-      .string()
-      .nullable()
-      .describe(
-        "A language tag such as `en`, `de`, `pt-BR` or `zh-Hant-TW`. On a read, null means the user has never chosen one, and a client keeps its own local choice. A write must send a tag of that shape; null or anything else is a 400. A client with no catalogue for a stored tag falls back to its default language.\n",
-      ),
-  })
-  .describe(
-    "The caller's interface-language preference, shared by the web, desktop and mobile clients. Stored in centry.social_users.personalization under `language` (internal/api/v2/social/language.go).\n",
-  );
+export const LanguagePreference = zod.object({
+  "language": zod.string().nullable().describe('A language tag such as `en`, `de`, `pt-BR` or `zh-Hant-TW`. On a read, null means the user has never chosen one, and a client keeps its own local choice. A write must send a tag of that shape; null or anything else is a 400. A client with no catalogue for a stored tag falls back to its default language.\n')
+}).describe('The caller\'s interface-language preference, shared by the web, desktop and mobile clients. Stored in centry.social_users.personalization under `language` (internal/api/v2/social/language.go).\n');
 
 export type LanguagePreference = zod.input<typeof LanguagePreference>;
 export type LanguagePreferenceOutput = zod.output<typeof LanguagePreference>;

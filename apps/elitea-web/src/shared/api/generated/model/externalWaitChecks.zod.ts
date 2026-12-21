@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const externalWaitChecksTotalMin = 0;
 
@@ -50,25 +50,14 @@ export const externalWaitChecksPassedMin = 0;
 
 export const externalWaitChecksFailedMin = 0;
 
-export const ExternalWaitChecks = zod
-  .object({
-    total: zod.int().min(externalWaitChecksTotalMin),
-    running: zod
-      .int()
-      .min(externalWaitChecksRunningMin)
-      .describe("Unfinished checks and watched checks not seen yet."),
-    passed: zod
-      .int()
-      .min(externalWaitChecksPassedMin)
-      .describe("Success and skipped."),
-    failed: zod
-      .int()
-      .min(externalWaitChecksFailedMin)
-      .describe("Failure and cancelled."),
-  })
-  .describe(
-    "The watched checks of a wait by what a person reads, at the last check.",
-  );
+
+
+export const ExternalWaitChecks = zod.object({
+  "total": zod.int().min(externalWaitChecksTotalMin),
+  "running": zod.int().min(externalWaitChecksRunningMin).describe('Unfinished checks and watched checks not seen yet.'),
+  "passed": zod.int().min(externalWaitChecksPassedMin).describe('Success and skipped.'),
+  "failed": zod.int().min(externalWaitChecksFailedMin).describe('Failure and cancelled.')
+}).describe('The watched checks of a wait by what a person reads, at the last check.');
 
 export type ExternalWaitChecks = zod.input<typeof ExternalWaitChecks>;
 export type ExternalWaitChecksOutput = zod.output<typeof ExternalWaitChecks>;

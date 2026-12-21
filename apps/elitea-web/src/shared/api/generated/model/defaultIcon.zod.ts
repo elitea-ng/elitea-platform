@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DefaultIcon = zod
-  .object({
-    name: zod.string(),
-    url: zod.string(),
-  })
-  .describe(
-    "NOTE(W2): static list, internal/api/v2/eliteacore/handler.go:1786-1795.\n",
-  );
+export const DefaultIcon = zod.object({
+  "name": zod.string(),
+  "url": zod.string()
+}).describe('NOTE(W2): static list, internal/api/v2/eliteacore/handler.go:1786-1795.\n');
 
 export type DefaultIcon = zod.input<typeof DefaultIcon>;
 export type DefaultIconOutput = zod.output<typeof DefaultIcon>;

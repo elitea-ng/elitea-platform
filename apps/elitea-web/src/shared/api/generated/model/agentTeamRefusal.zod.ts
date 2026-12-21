@@ -40,17 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentTeamRefusal = zod
-  .object({
-    error: zod.string(),
-    code: zod.string(),
-    position: zod.int().min(1).optional(),
-  })
-  .describe(
-    "A team route's refusal. `code` is `not_found`, `team_name_taken`, `team_invalid` or `team_member_unavailable`; `position` comes with `team_member_unavailable`. NOTE(W2): internal/api/v2/agentteams/handler.go:411 (`writeError`).\n",
-  );
+
+
+
+export const AgentTeamRefusal = zod.object({
+  "error": zod.string(),
+  "code": zod.string(),
+  "position": zod.int().min(1).optional()
+}).describe('A team route\'s refusal. `code` is `not_found`, `team_name_taken`, `team_invalid` or `team_member_unavailable`; `position` comes with `team_member_unavailable`. NOTE(W2): internal/api/v2/agentteams/handler.go:411 (`writeError`).\n');
 
 export type AgentTeamRefusal = zod.input<typeof AgentTeamRefusal>;
 export type AgentTeamRefusalOutput = zod.output<typeof AgentTeamRefusal>;

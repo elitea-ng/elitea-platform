@@ -40,13 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const BucketPermissionMap = zod
-  .record(zod.string(), zod.array(zod.enum(["read", "write"])))
-  .describe(
-    "The per-bucket exception map, keyed by BUCKET NAME. An absent key means no exception, so the member keeps full access to that bucket. A key whose value is an empty array means no access. The two are not interchangeable.\n",
-  );
+export const BucketPermissionMap = zod.record(zod.string(), zod.array(zod.enum(['read', 'write']))).describe('The per-bucket exception map, keyed by BUCKET NAME. An absent key means no exception, so the member keeps full access to that bucket. A key whose value is an empty array means no access. The two are not interchangeable.\n');
 
 export type BucketPermissionMap = zod.input<typeof BucketPermissionMap>;
 export type BucketPermissionMapOutput = zod.output<typeof BucketPermissionMap>;

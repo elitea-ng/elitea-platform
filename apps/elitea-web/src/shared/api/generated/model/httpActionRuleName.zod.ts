@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const HttpActionRuleName = zod.object({
-  name: zod.string(),
-  enabled: zod.boolean(),
+  "name": zod.string(),
+  "enabled": zod.boolean()
 });
 
 export type HttpActionRuleName = zod.input<typeof HttpActionRuleName>;

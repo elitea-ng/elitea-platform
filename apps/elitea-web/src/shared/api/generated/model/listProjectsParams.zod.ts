@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ListProjectsParams = zod.object({
-  check_public_role: zod.boolean().optional(),
-});
+  "check_public_role": zod.boolean().optional()
+})
 
 export type ListProjectsParams = zod.input<typeof ListProjectsParams>;
 export type ListProjectsParamsOutput = zod.output<typeof ListProjectsParams>;

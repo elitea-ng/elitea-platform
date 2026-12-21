@@ -40,19 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessRoleSummary = zod
-  .object({
-    name: zod.string(),
-    display_name: zod.string().optional(),
-    built_in: zod.boolean(),
-    status: zod.string().describe("As AccessRoleDefinition.status."),
-    permission_count: zod.int(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:94 — one side of a comparison.\n",
-  );
+export const AccessRoleSummary = zod.object({
+  "name": zod.string(),
+  "display_name": zod.string().optional(),
+  "built_in": zod.boolean(),
+  "status": zod.string().describe('As AccessRoleDefinition.status.'),
+  "permission_count": zod.int()
+}).describe('NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:94 — one side of a comparison.\n');
 
 export type AccessRoleSummary = zod.input<typeof AccessRoleSummary>;
 export type AccessRoleSummaryOutput = zod.output<typeof AccessRoleSummary>;

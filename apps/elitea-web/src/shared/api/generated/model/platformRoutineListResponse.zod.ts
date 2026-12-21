@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PlatformRoutine } from "./platformRoutine.zod";
+import * as zod from 'zod';
+import { PlatformRoutine } from './platformRoutine.zod';
 
 export const PlatformRoutineListResponse = zod.object({
-  total: zod.int(),
-  rows: zod.array(PlatformRoutine),
+  "total": zod.int(),
+  "rows": zod.array(PlatformRoutine)
 });
 
-export type PlatformRoutineListResponse = zod.input<
-  typeof PlatformRoutineListResponse
->;
-export type PlatformRoutineListResponseOutput = zod.output<
-  typeof PlatformRoutineListResponse
->;
+export type PlatformRoutineListResponse = zod.input<typeof PlatformRoutineListResponse>;
+export type PlatformRoutineListResponseOutput = zod.output<typeof PlatformRoutineListResponse>;

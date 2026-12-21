@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listApplicationsParamsLimitDefault = 20;
 export const listApplicationsParamsLimitMax = 1000;
@@ -48,30 +48,22 @@ export const listApplicationsParamsLimitMax = 1000;
 export const listApplicationsParamsOffsetDefault = 0;
 export const listApplicationsParamsOffsetMin = 0;
 
+
 export const ListApplicationsParams = zod.object({
-  limit: zod
-    .int()
-    .min(1)
-    .max(listApplicationsParamsLimitMax)
-    .default(listApplicationsParamsLimitDefault),
-  offset: zod
-    .int()
-    .min(listApplicationsParamsOffsetMin)
-    .default(listApplicationsParamsOffsetDefault),
-  query: zod.string().optional(),
-  tags: zod.string().optional(),
-  folder_id: zod.string().optional(),
-  pinned: zod.boolean().optional(),
-  agents_type: zod.string().optional(),
-  status: zod.string().optional(),
-  sort_by: zod.string().optional(),
-  sort_order: zod.string().optional(),
-  origin: zod.string().optional(),
-  update_available: zod.boolean().optional(),
-  include_nesting_tiers: zod.boolean().optional(),
-});
+  "limit": zod.int().min(1).max(listApplicationsParamsLimitMax).default(listApplicationsParamsLimitDefault),
+  "offset": zod.int().min(listApplicationsParamsOffsetMin).default(listApplicationsParamsOffsetDefault),
+  "query": zod.string().optional(),
+  "tags": zod.string().optional(),
+  "folder_id": zod.string().optional(),
+  "pinned": zod.boolean().optional(),
+  "agents_type": zod.string().optional(),
+  "status": zod.string().optional(),
+  "sort_by": zod.string().optional(),
+  "sort_order": zod.string().optional(),
+  "origin": zod.string().optional(),
+  "update_available": zod.boolean().optional(),
+  "include_nesting_tiers": zod.boolean().optional()
+})
 
 export type ListApplicationsParams = zod.input<typeof ListApplicationsParams>;
-export type ListApplicationsParamsOutput = zod.output<
-  typeof ListApplicationsParams
->;
+export type ListApplicationsParamsOutput = zod.output<typeof ListApplicationsParams>;

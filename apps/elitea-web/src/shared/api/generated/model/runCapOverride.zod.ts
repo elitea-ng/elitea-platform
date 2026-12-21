@@ -40,28 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const runCapOverrideCapMax = 64;
 
 export const runCapOverrideSourceExecutionIdMax = 128;
 
+
+
 export const RunCapOverride = zod.object({
-  id: zod.int(),
-  cap: zod
-    .string()
-    .max(runCapOverrideCapMax)
-    .describe(
-      "The cap the next run of the conversation gets doubled: one of max_wall_seconds, max_tool_calls, max_model_turns, max_spend, max_records_read.\n",
-    ),
-  source_execution_id: zod
-    .string()
-    .max(runCapOverrideSourceExecutionIdMax)
-    .optional(),
-  granted_at: zod.iso.datetime({ offset: true }),
-  expires_at: zod.iso
-    .datetime({ offset: true })
-    .describe("An unused grant expires one hour after it was granted."),
+  "id": zod.int(),
+  "cap": zod.string().max(runCapOverrideCapMax).describe('The cap the next run of the conversation gets doubled: one of max_wall_seconds, max_tool_calls, max_model_turns, max_spend, max_records_read.\n'),
+  "source_execution_id": zod.string().max(runCapOverrideSourceExecutionIdMax).optional(),
+  "granted_at": zod.iso.datetime({"offset":true}),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('An unused grant expires one hour after it was granted.')
 });
 
 export type RunCapOverride = zod.input<typeof RunCapOverride>;

@@ -40,24 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConnectorRequest } from "./connectorRequest.zod";
+import * as zod from 'zod';
+import { ConnectorRequest } from './connectorRequest.zod';
 
 export const ConnectorApprovalOutcome = zod.object({
-  request: ConnectorRequest,
-  granted_projects: zod
-    .array(zod.int())
-    .describe(
-      "The projects granted the toolkit type; empty for a platform-wide approval.",
-    ),
-  egress_hosts: zod
-    .array(zod.string())
-    .describe("The egress allowlist entries the approval added."),
+  "request": ConnectorRequest,
+  "granted_projects": zod.array(zod.int()).describe('The projects granted the toolkit type; empty for a platform-wide approval.'),
+  "egress_hosts": zod.array(zod.string()).describe('The egress allowlist entries the approval added.')
 });
 
-export type ConnectorApprovalOutcome = zod.input<
-  typeof ConnectorApprovalOutcome
->;
-export type ConnectorApprovalOutcomeOutput = zod.output<
-  typeof ConnectorApprovalOutcome
->;
+export type ConnectorApprovalOutcome = zod.input<typeof ConnectorApprovalOutcome>;
+export type ConnectorApprovalOutcomeOutput = zod.output<typeof ConnectorApprovalOutcome>;

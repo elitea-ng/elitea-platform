@@ -40,15 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ExecutionInterruptCardDisplay } from "./executionInterruptCardDisplay.zod";
+import * as zod from 'zod';
+import { ExecutionInterruptCardDisplay } from './executionInterruptCardDisplay.zod';
 
 export const executionInterruptCardInterruptKeyMin = 64;
 export const executionInterruptCardInterruptKeyMax = 64;
 
-export const executionInterruptCardInterruptKeyRegExp = new RegExp(
-  "^[0-9a-f]{64}$",
-);
+
+export const executionInterruptCardInterruptKeyRegExp = new RegExp('^[0-9a-f]{64}$');
 export const executionInterruptCardInterruptIdMax = 512;
 
 export const executionInterruptCardAvailableActionsMax = 4;
@@ -56,9 +55,8 @@ export const executionInterruptCardAvailableActionsMax = 4;
 export const executionInterruptCardPayloadSha256Min = 64;
 export const executionInterruptCardPayloadSha256Max = 64;
 
-export const executionInterruptCardPayloadSha256RegExp = new RegExp(
-  "^[0-9a-f]{64}$",
-);
+
+export const executionInterruptCardPayloadSha256RegExp = new RegExp('^[0-9a-f]{64}$');
 export const executionInterruptCardParentAgentNameMax = 2048;
 
 export const executionInterruptCardParentAgentCallIdMax = 512;
@@ -73,125 +71,47 @@ export const executionInterruptCardParentAgentPathMax = 6;
 
 export const executionInterruptCardFanoutV1NodeMax = 128;
 
-export const executionInterruptCardFanoutV1NodeRegExp = new RegExp(
-  "^[A-Za-z0-9_.:-]{1,128}$",
-);
+
+export const executionInterruptCardFanoutV1NodeRegExp = new RegExp('^[A-Za-z0-9_.:-]{1,128}$');
 export const executionInterruptCardFanoutV1ActivationMin = 16;
 export const executionInterruptCardFanoutV1ActivationMax = 16;
 
-export const executionInterruptCardFanoutV1ActivationRegExp = new RegExp(
-  "^[0-9a-f]{16}$",
-);
+
+export const executionInterruptCardFanoutV1ActivationRegExp = new RegExp('^[0-9a-f]{16}$');
 export const executionInterruptCardFanoutV1MemberMax = 128;
 
-export const executionInterruptCardFanoutV1MemberRegExp = new RegExp(
-  "^[A-Za-z0-9_.:-]{1,128}$",
-);
+
+export const executionInterruptCardFanoutV1MemberRegExp = new RegExp('^[A-Za-z0-9_.:-]{1,128}$');
 export const executionInterruptCardFanoutV1OrdinalMax = 64;
 
 export const executionInterruptCardFanoutV1TotalMax = 64;
 
-export const ExecutionInterruptCard = zod
-  .object({
-    schema: zod.enum(["elitea.pipeline.fanout-interrupt-card.v1"]),
-    interrupt_key: zod
-      .string()
-      .min(executionInterruptCardInterruptKeyMin)
-      .max(executionInterruptCardInterruptKeyMax)
-      .regex(executionInterruptCardInterruptKeyRegExp),
-    interrupt_id: zod
-      .string()
-      .min(1)
-      .max(executionInterruptCardInterruptIdMax)
-      .describe("Printable ASCII, 1 to 512 characters."),
-    kind: zod.enum([
-      "tool_guard",
-      "hitl_node",
-      "ask_user",
-      "delegated_auth",
-      "external_condition",
-    ]),
-    available_actions: zod
-      .array(
-        zod.enum([
-          "approve",
-          "reject",
-          "edit",
-          "block_with_comment",
-          "answer",
-          "authorize",
-          "skip",
-          "continue",
-        ]),
-      )
-      .min(1)
-      .max(executionInterruptCardAvailableActionsMax),
-    payload_sha256: zod
-      .string()
-      .min(executionInterruptCardPayloadSha256Min)
-      .max(executionInterruptCardPayloadSha256Max)
-      .regex(executionInterruptCardPayloadSha256RegExp),
-    display: ExecutionInterruptCardDisplay,
-    parent_agent_name: zod
-      .string()
-      .min(1)
-      .max(executionInterruptCardParentAgentNameMax)
-      .nullable(),
-    parent_agent_call_id: zod
-      .string()
-      .min(1)
-      .max(executionInterruptCardParentAgentCallIdMax)
-      .nullable(),
-    parent_agent_path: zod
-      .array(
-        zod.object({
-          name: zod
-            .string()
-            .min(1)
-            .max(executionInterruptCardParentAgentPathItemNameMax),
-          call_id: zod
-            .string()
-            .min(1)
-            .max(executionInterruptCardParentAgentPathItemCallIdMax),
-          sibling_ordinal: zod
-            .int()
-            .min(1)
-            .max(executionInterruptCardParentAgentPathItemSiblingOrdinalMax)
-            .optional(),
-        }),
-      )
-      .max(executionInterruptCardParentAgentPathMax),
-    fanout_v1: zod
-      .object({
-        kind: zod.enum(["parallel", "map"]),
-        node: zod
-          .string()
-          .min(1)
-          .max(executionInterruptCardFanoutV1NodeMax)
-          .regex(executionInterruptCardFanoutV1NodeRegExp),
-        activation: zod
-          .string()
-          .min(executionInterruptCardFanoutV1ActivationMin)
-          .max(executionInterruptCardFanoutV1ActivationMax)
-          .regex(executionInterruptCardFanoutV1ActivationRegExp),
-        member: zod
-          .string()
-          .min(1)
-          .max(executionInterruptCardFanoutV1MemberMax)
-          .regex(executionInterruptCardFanoutV1MemberRegExp),
-        ordinal: zod.int().min(1).max(executionInterruptCardFanoutV1OrdinalMax),
-        total: zod.int().min(1).max(executionInterruptCardFanoutV1TotalMax),
-      })
-      .nullable()
-      .describe(
-        "Fan-out member metadata (fanout-member.v1); null for a coordinator card.",
-      ),
-  })
-  .describe(
-    "One per-interrupt card, served exactly as stored. Mirrors elitea.pipeline.fanout-interrupt-card.v1 (libs/jsonschema/runtime/v1/fanout-interrupt-card.schema.json), which also owns the cross-field rules this schema cannot express: the hierarchy is null/null/[] or name/call_id/one or more tiers, a card with fanout_v1 has a tier whose sibling_ordinal equals its ordinal, and available_actions and display.guardrail_type match kind. Kind external_condition (ADR-0045 Amendment 1) is a run waiting for CI: Main decides it when the condition holds or the wait times out, its only action is continue, and the decision route refuses it with 409 interrupt_action_not_allowed. A client that does not know a kind shows the card as a plain waiting card.",
-  );
+
+
+export const ExecutionInterruptCard = zod.object({
+  "schema": zod.enum(['elitea.pipeline.fanout-interrupt-card.v1']),
+  "interrupt_key": zod.string().min(executionInterruptCardInterruptKeyMin).max(executionInterruptCardInterruptKeyMax).regex(executionInterruptCardInterruptKeyRegExp),
+  "interrupt_id": zod.string().min(1).max(executionInterruptCardInterruptIdMax).describe('Printable ASCII, 1 to 512 characters.'),
+  "kind": zod.enum(['tool_guard', 'hitl_node', 'ask_user', 'delegated_auth', 'external_condition']),
+  "available_actions": zod.array(zod.enum(['approve', 'reject', 'edit', 'block_with_comment', 'answer', 'authorize', 'skip', 'continue'])).min(1).max(executionInterruptCardAvailableActionsMax),
+  "payload_sha256": zod.string().min(executionInterruptCardPayloadSha256Min).max(executionInterruptCardPayloadSha256Max).regex(executionInterruptCardPayloadSha256RegExp),
+  "display": ExecutionInterruptCardDisplay,
+  "parent_agent_name": zod.string().min(1).max(executionInterruptCardParentAgentNameMax).nullable(),
+  "parent_agent_call_id": zod.string().min(1).max(executionInterruptCardParentAgentCallIdMax).nullable(),
+  "parent_agent_path": zod.array(zod.object({
+  "name": zod.string().min(1).max(executionInterruptCardParentAgentPathItemNameMax),
+  "call_id": zod.string().min(1).max(executionInterruptCardParentAgentPathItemCallIdMax),
+  "sibling_ordinal": zod.int().min(1).max(executionInterruptCardParentAgentPathItemSiblingOrdinalMax).optional()
+})).max(executionInterruptCardParentAgentPathMax),
+  "fanout_v1": zod.object({
+  "kind": zod.enum(['parallel', 'map']),
+  "node": zod.string().min(1).max(executionInterruptCardFanoutV1NodeMax).regex(executionInterruptCardFanoutV1NodeRegExp),
+  "activation": zod.string().min(executionInterruptCardFanoutV1ActivationMin).max(executionInterruptCardFanoutV1ActivationMax).regex(executionInterruptCardFanoutV1ActivationRegExp),
+  "member": zod.string().min(1).max(executionInterruptCardFanoutV1MemberMax).regex(executionInterruptCardFanoutV1MemberRegExp),
+  "ordinal": zod.int().min(1).max(executionInterruptCardFanoutV1OrdinalMax),
+  "total": zod.int().min(1).max(executionInterruptCardFanoutV1TotalMax)
+}).nullable().describe('Fan-out member metadata (fanout-member.v1); null for a coordinator card.')
+}).describe('One per-interrupt card, served exactly as stored. Mirrors elitea.pipeline.fanout-interrupt-card.v1 (libs/jsonschema/runtime/v1/fanout-interrupt-card.schema.json), which also owns the cross-field rules this schema cannot express: the hierarchy is null/null/[] or name/call_id/one or more tiers, a card with fanout_v1 has a tier whose sibling_ordinal equals its ordinal, and available_actions and display.guardrail_type match kind. Kind external_condition (ADR-0045 Amendment 1) is a run waiting for CI: Main decides it when the condition holds or the wait times out, its only action is continue, and the decision route refuses it with 409 interrupt_action_not_allowed. A client that does not know a kind shows the card as a plain waiting card.');
 
 export type ExecutionInterruptCard = zod.input<typeof ExecutionInterruptCard>;
-export type ExecutionInterruptCardOutput = zod.output<
-  typeof ExecutionInterruptCard
->;
+export type ExecutionInterruptCardOutput = zod.output<typeof ExecutionInterruptCard>;

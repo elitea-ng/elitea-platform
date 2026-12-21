@@ -40,22 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ClientFrameMcpAuthorizationRequest = zod.object({
-  server_url: zod.string().nullish(),
-  resource_metadata_url: zod.string().nullish(),
-  www_authenticate: zod.string().nullish(),
-  resource_metadata: zod.record(zod.string(), zod.unknown()).nullish(),
-  tool_run_id: zod.string().nullish(),
-  tool_name: zod.string().nullish(),
-  toolkit_name: zod.string().nullish(),
-  toolkit_type: zod.string().nullish(),
+  "server_url": zod.string().nullish(),
+  "resource_metadata_url": zod.string().nullish(),
+  "www_authenticate": zod.string().nullish(),
+  "resource_metadata": zod.record(zod.string(), zod.unknown()).nullish(),
+  "tool_run_id": zod.string().nullish(),
+  "tool_name": zod.string().nullish(),
+  "toolkit_name": zod.string().nullish(),
+  "toolkit_type": zod.string().nullish()
 });
 
-export type ClientFrameMcpAuthorizationRequest = zod.input<
-  typeof ClientFrameMcpAuthorizationRequest
->;
-export type ClientFrameMcpAuthorizationRequestOutput = zod.output<
-  typeof ClientFrameMcpAuthorizationRequest
->;
+export type ClientFrameMcpAuthorizationRequest = zod.input<typeof ClientFrameMcpAuthorizationRequest>;
+export type ClientFrameMcpAuthorizationRequestOutput = zod.output<typeof ClientFrameMcpAuthorizationRequest>;

@@ -40,26 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CredentialReferenceAttachment = zod.object({
-  project_id: zod.int(),
-  toolkit_id: zod.int(),
-  field: zod
-    .string()
-    .describe("The settings field that holds the configuration reference."),
-  credential_reference_id: zod
-    .string()
-    .nullable()
-    .describe("The attached reference; null after a detach."),
-  toolkit_digest: zod
-    .string()
-    .describe("The toolkit's digest after the write (SHA-256, hex)."),
+  "project_id": zod.int(),
+  "toolkit_id": zod.int(),
+  "field": zod.string().describe('The settings field that holds the configuration reference.'),
+  "credential_reference_id": zod.string().nullable().describe('The attached reference; null after a detach.'),
+  "toolkit_digest": zod.string().describe('The toolkit\'s digest after the write (SHA-256, hex).')
 });
 
-export type CredentialReferenceAttachment = zod.input<
-  typeof CredentialReferenceAttachment
->;
-export type CredentialReferenceAttachmentOutput = zod.output<
-  typeof CredentialReferenceAttachment
->;
+export type CredentialReferenceAttachment = zod.input<typeof CredentialReferenceAttachment>;
+export type CredentialReferenceAttachmentOutput = zod.output<typeof CredentialReferenceAttachment>;

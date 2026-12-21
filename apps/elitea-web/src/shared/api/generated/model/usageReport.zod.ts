@@ -40,26 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BudgetState } from "./budgetState.zod";
-import { UsageDimensions } from "./usageDimensions.zod";
+import * as zod from 'zod';
+import { BudgetState } from './budgetState.zod';
+import { UsageDimensions } from './usageDimensions.zod';
 
-export const UsageReport = zod
-  .object({
-    project_id: zod.int(),
-    user_id: zod.int().nullable().describe("Null for scope=project."),
-    scope: zod.enum(["project", "user"]),
-    enforced: zod
-      .boolean()
-      .optional()
-      .describe("Present for scope=user only. See MemberBudget.enforced."),
-    budget_period: zod
-      .enum(["monthly"])
-      .optional()
-      .describe("Present for scope=project only."),
-  })
-  .and(UsageDimensions)
-  .and(BudgetState);
+export const UsageReport = zod.object({
+  "project_id": zod.int(),
+  "user_id": zod.int().nullable().describe('Null for scope=project.'),
+  "scope": zod.enum(['project', 'user']),
+  "enforced": zod.boolean().optional().describe('Present for scope=user only. See MemberBudget.enforced.'),
+  "budget_period": zod.enum(['monthly']).optional().describe('Present for scope=project only.')
+}).and(UsageDimensions).and(BudgetState);
 
 export type UsageReport = zod.input<typeof UsageReport>;
 export type UsageReportOutput = zod.output<typeof UsageReport>;

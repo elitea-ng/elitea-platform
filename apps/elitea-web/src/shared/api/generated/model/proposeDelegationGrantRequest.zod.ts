@@ -40,23 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ProposeDelegationGrantRequest = zod
-  .object({
-    callee_application_id: zod.int(),
-    callee_version_id: zod.int(),
-    edge_kind: zod
-      .string()
-      .describe(
-        "`sub_agent`, `agent_tool`, `pipeline_child` or `pipeline_node`.",
-      ),
-  })
-  .describe("The body of proposeDelegationGrant.");
+export const ProposeDelegationGrantRequest = zod.object({
+  "callee_application_id": zod.int(),
+  "callee_version_id": zod.int(),
+  "edge_kind": zod.string().describe('`sub_agent`, `agent_tool`, `pipeline_child` or `pipeline_node`.')
+}).describe('The body of proposeDelegationGrant.');
 
-export type ProposeDelegationGrantRequest = zod.input<
-  typeof ProposeDelegationGrantRequest
->;
-export type ProposeDelegationGrantRequestOutput = zod.output<
-  typeof ProposeDelegationGrantRequest
->;
+export type ProposeDelegationGrantRequest = zod.input<typeof ProposeDelegationGrantRequest>;
+export type ProposeDelegationGrantRequestOutput = zod.output<typeof ProposeDelegationGrantRequest>;

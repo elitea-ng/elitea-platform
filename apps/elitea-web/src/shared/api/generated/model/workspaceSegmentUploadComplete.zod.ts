@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceSegmentPart } from "./workspaceSegmentPart.zod";
+import * as zod from 'zod';
+import { WorkspaceSegmentPart } from './workspaceSegmentPart.zod';
 
-export const WorkspaceSegmentUploadComplete = zod
-  .object({
-    upload_id: zod.string(),
-    parts: zod.array(WorkspaceSegmentPart),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:517 (`uploadCompleteBody`).",
-  );
+export const WorkspaceSegmentUploadComplete = zod.object({
+  "upload_id": zod.string(),
+  "parts": zod.array(WorkspaceSegmentPart)
+}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:517 (`uploadCompleteBody`).');
 
-export type WorkspaceSegmentUploadComplete = zod.input<
-  typeof WorkspaceSegmentUploadComplete
->;
-export type WorkspaceSegmentUploadCompleteOutput = zod.output<
-  typeof WorkspaceSegmentUploadComplete
->;
+export type WorkspaceSegmentUploadComplete = zod.input<typeof WorkspaceSegmentUploadComplete>;
+export type WorkspaceSegmentUploadCompleteOutput = zod.output<typeof WorkspaceSegmentUploadComplete>;

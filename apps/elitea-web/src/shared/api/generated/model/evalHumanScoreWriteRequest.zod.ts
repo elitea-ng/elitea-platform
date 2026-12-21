@@ -40,24 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const evalHumanScoreWriteRequestNoteMax = 2000;
 
-export const EvalHumanScoreWriteRequest = zod
-  .object({
-    dataset_case_id: zod.string(),
-    dimension_id: zod.string(),
-    score: zod.number(),
-    note: zod.string().max(evalHumanScoreWriteRequestNoteMax).optional(),
-  })
-  .describe(
-    "The score is on the dimension's own scale as frozen in the run: 0 or 1 for a binary dimension, otherwise between its minimum and maximum. A score outside the scale is refused, not clamped.\n",
-  );
 
-export type EvalHumanScoreWriteRequest = zod.input<
-  typeof EvalHumanScoreWriteRequest
->;
-export type EvalHumanScoreWriteRequestOutput = zod.output<
-  typeof EvalHumanScoreWriteRequest
->;
+
+export const EvalHumanScoreWriteRequest = zod.object({
+  "dataset_case_id": zod.string(),
+  "dimension_id": zod.string(),
+  "score": zod.number(),
+  "note": zod.string().max(evalHumanScoreWriteRequestNoteMax).optional()
+}).describe('The score is on the dimension\'s own scale as frozen in the run: 0 or 1 for a binary dimension, otherwise between its minimum and maximum. A score outside the scale is refused, not clamped.\n');
+
+export type EvalHumanScoreWriteRequest = zod.input<typeof EvalHumanScoreWriteRequest>;
+export type EvalHumanScoreWriteRequestOutput = zod.output<typeof EvalHumanScoreWriteRequest>;

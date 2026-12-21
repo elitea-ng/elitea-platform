@@ -40,21 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const entityFolderCreateRequestNameMax = 128;
 
+
+
 export const EntityFolderCreateRequest = zod.object({
-  name: zod.string().max(entityFolderCreateRequestNameMax),
-  position: zod
-    .int()
-    .nullish()
-    .describe("Absent puts the folder at the top of the list."),
+  "name": zod.string().max(entityFolderCreateRequestNameMax),
+  "position": zod.int().nullish().describe('Absent puts the folder at the top of the list.')
 });
 
-export type EntityFolderCreateRequest = zod.input<
-  typeof EntityFolderCreateRequest
->;
-export type EntityFolderCreateRequestOutput = zod.output<
-  typeof EntityFolderCreateRequest
->;
+export type EntityFolderCreateRequest = zod.input<typeof EntityFolderCreateRequest>;
+export type EntityFolderCreateRequestOutput = zod.output<typeof EntityFolderCreateRequest>;

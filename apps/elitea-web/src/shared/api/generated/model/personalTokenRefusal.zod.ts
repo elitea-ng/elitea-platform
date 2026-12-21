@@ -40,38 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PersonalTokenRefusal = zod
-  .object({
-    error: zod.object({
-      message: zod.string(),
-      type: zod.string().describe("Always `permission_error`."),
-      code: zod
-        .string()
-        .optional()
-        .describe(
-          "Why the token was refused; the 403 of the operation lists the codes.\n",
-        ),
-      project_id: zod
-        .int()
-        .optional()
-        .describe(
-          "`token_mint_wider_than_caller` only: the project the calling credential is bound to.\n",
-        ),
-      scopes: zod
-        .array(zod.string())
-        .optional()
-        .describe(
-          "`token_scope_not_allowed` and `token_scope_not_held` only: the administration scopes refused.\n",
-        ),
-    }),
-  })
-  .describe(
-    "A refused personal access token request (403): the nested envelope of internal/api/v2/auth/token_mint_policy.go (writeTokenMintJSON) and token_admin_scopes.go (writeTokenScopeRefusal).\n",
-  );
+export const PersonalTokenRefusal = zod.object({
+  "error": zod.object({
+  "message": zod.string(),
+  "type": zod.string().describe('Always `permission_error`.'),
+  "code": zod.string().optional().describe('Why the token was refused; the 403 of the operation lists the codes.\n'),
+  "project_id": zod.int().optional().describe('`token_mint_wider_than_caller` only: the project the calling credential is bound to.\n'),
+  "scopes": zod.array(zod.string()).optional().describe('`token_scope_not_allowed` and `token_scope_not_held` only: the administration scopes refused.\n')
+})
+}).describe('A refused personal access token request (403): the nested envelope of internal/api/v2/auth/token_mint_policy.go (writeTokenMintJSON) and token_admin_scopes.go (writeTokenScopeRefusal).\n');
 
 export type PersonalTokenRefusal = zod.input<typeof PersonalTokenRefusal>;
-export type PersonalTokenRefusalOutput = zod.output<
-  typeof PersonalTokenRefusal
->;
+export type PersonalTokenRefusalOutput = zod.output<typeof PersonalTokenRefusal>;

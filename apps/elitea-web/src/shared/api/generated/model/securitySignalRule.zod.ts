@@ -40,59 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalRuleBounds } from "./securitySignalRuleBounds.zod";
-import { SecuritySignalRuleOverride } from "./securitySignalRuleOverride.zod";
-import { SecuritySignalRuleSettings } from "./securitySignalRuleSettings.zod";
+import * as zod from 'zod';
+import { SecuritySignalRuleBounds } from './securitySignalRuleBounds.zod';
+import { SecuritySignalRuleOverride } from './securitySignalRuleOverride.zod';
+import { SecuritySignalRuleSettings } from './securitySignalRuleSettings.zod';
 
-export const SecuritySignalRule = zod
-  .object({
-    rule_id: zod.string().describe("The derived signal type the rule writes."),
-    title: zod.string(),
-    types: zod
-      .array(zod.string())
-      .describe("The raw signal types the rule counts."),
-    notify_only: zod
-      .boolean()
-      .describe("The rule notifies and starts no automatic response."),
-    group_key: zod
-      .enum([
-        "user",
-        "source",
-        "author",
-        "account_or_client",
-        "deployment",
-        "actor",
-        "principal",
-        "run",
-        "detector",
-        "agent",
-      ])
-      .describe(
-        "What the rule groups its counts by (ADR-0058 decision 5): the person the signals are about, the content's source or digest, its author, a sign-in account or client key, the whole deployment, the actor of a change, a refused principal, one run, one guardrail detector or one agent.\n",
-      ),
-    severity: zod
-      .enum(["info", "low", "medium", "high", "critical"])
-      .describe(
-        "The default severity of the derived signal the rule writes, from the signal type registry.",
-      ),
-    defaults: SecuritySignalRuleSettings,
-    effective: SecuritySignalRuleSettings,
-    override: zod
-      .union([SecuritySignalRuleOverride, zod.null()])
-      .describe(
-        "The stored override; null when the rule runs with its code defaults.",
-      ),
-    last_fired_at: zod.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe("The newest fire of the last seven days; null when none."),
-    bounds: SecuritySignalRuleBounds,
-    deletable: zod.boolean().describe("Always false."),
-  })
-  .describe(
-    "One security signal correlation rule (ADR-0058 decision 5): its code defaults, the values in effect and the stored override. deletable is always false: rules are defined in code and never deleted.\n",
-  );
+export const SecuritySignalRule = zod.object({
+  "rule_id": zod.string().describe('The derived signal type the rule writes.'),
+  "title": zod.string(),
+  "types": zod.array(zod.string()).describe('The raw signal types the rule counts.'),
+  "notify_only": zod.boolean().describe('The rule notifies and starts no automatic response.'),
+  "group_key": zod.enum(['user', 'source', 'author', 'account_or_client', 'deployment', 'actor', 'principal', 'run', 'detector', 'agent']).describe('What the rule groups its counts by (ADR-0058 decision 5): the person the signals are about, the content\'s source or digest, its author, a sign-in account or client key, the whole deployment, the actor of a change, a refused principal, one run, one guardrail detector or one agent.\n'),
+  "severity": zod.enum(['info', 'low', 'medium', 'high', 'critical']).describe('The default severity of the derived signal the rule writes, from the signal type registry.'),
+  "defaults": SecuritySignalRuleSettings,
+  "effective": SecuritySignalRuleSettings,
+  "override": zod.union([SecuritySignalRuleOverride,zod.null()]).describe('The stored override; null when the rule runs with its code defaults.'),
+  "last_fired_at": zod.iso.datetime({"offset":true}).nullable().describe('The newest fire of the last seven days; null when none.'),
+  "bounds": SecuritySignalRuleBounds,
+  "deletable": zod.boolean().describe('Always false.')
+}).describe('One security signal correlation rule (ADR-0058 decision 5): its code defaults, the values in effect and the stored override. deletable is always false: rules are defined in code and never deleted.\n');
 
 export type SecuritySignalRule = zod.input<typeof SecuritySignalRule>;
 export type SecuritySignalRuleOutput = zod.output<typeof SecuritySignalRule>;

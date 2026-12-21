@@ -40,17 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const CurrentAvatarResponse = zod
-  .object({
-    avatar: zod.string().nullable(),
-  })
-  .describe(
-    "internal/api/v2/social/avatar.go. avatar is null when the caller has never uploaded one; otherwise a /avatars/{project_id}/{filename} URL.\n",
-  );
+export const CurrentAvatarResponse = zod.object({
+  "avatar": zod.string().nullable()
+}).describe('internal/api/v2/social/avatar.go. avatar is null when the caller has never uploaded one; otherwise a /avatars/{project_id}/{filename} URL.\n');
 
 export type CurrentAvatarResponse = zod.input<typeof CurrentAvatarResponse>;
-export type CurrentAvatarResponseOutput = zod.output<
-  typeof CurrentAvatarResponse
->;
+export type CurrentAvatarResponseOutput = zod.output<typeof CurrentAvatarResponse>;

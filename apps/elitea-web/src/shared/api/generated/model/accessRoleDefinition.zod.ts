@@ -40,63 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AdminConsoleArea } from "./adminConsoleArea.zod";
+import * as zod from 'zod';
+import { AdminConsoleArea } from './adminConsoleArea.zod';
 
-export const AccessRoleDefinition = zod
-  .object({
-    name: zod.string(),
-    display_name: zod
-      .string()
-      .optional()
-      .describe("Set for a built-in role only."),
-    built_in: zod
-      .boolean()
-      .describe("The deployment's seed record holds a row for the role."),
-    status: zod
-      .string()
-      .describe(
-        "`built_in` (the registry declares its set), `as_found` (locked to the set it held at the upgrade), `unassignable` (locked and given to nobody) or `custom` (the deployment made it).\n",
-      ),
-    locked: zod
-      .boolean()
-      .describe(
-        "The set is edited by no caller through the API (`role_set_locked`).",
-      ),
-    permission_count: zod
-      .int()
-      .describe("The raw number of permissions the role grants."),
-    areas: zod
-      .array(AdminConsoleArea)
-      .describe(
-        "The console areas a holder of the role's set alone would open, in console order. Empty for a role that opens no item.\n",
-      ),
-    held_by_caller: zod
-      .boolean()
-      .describe("The caller holds the role as a standing role."),
-    assignable_by_caller: zod
-      .boolean()
-      .describe(
-        "The role rules admit a write by the caller that gives the role to another person.",
-      ),
-    refusal_code: zod
-      .string()
-      .optional()
-      .describe(
-        "When `assignable_by_caller` is false, the code such a write would get: `role_set_locked`, `role_super_admin_required` or `role_permission_not_held` (AdminRoleRefusal).\n",
-      ),
-    self_refusal_code: zod
-      .string()
-      .optional()
-      .describe(
-        "The code a write that gives the caller the role, or takes it from the caller, would get: `role_self_assignment` for anyone but a standing global administrator, or the codes above. Absent when the rules admit it.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:75 — one administration role as areas, and whether the caller may assign it.\n",
-  );
+export const AccessRoleDefinition = zod.object({
+  "name": zod.string(),
+  "display_name": zod.string().optional().describe('Set for a built-in role only.'),
+  "built_in": zod.boolean().describe('The deployment\'s seed record holds a row for the role.'),
+  "status": zod.string().describe('`built_in` (the registry declares its set), `as_found` (locked to the set it held at the upgrade), `unassignable` (locked and given to nobody) or `custom` (the deployment made it).\n'),
+  "locked": zod.boolean().describe('The set is edited by no caller through the API (`role_set_locked`).'),
+  "permission_count": zod.int().describe('The raw number of permissions the role grants.'),
+  "areas": zod.array(AdminConsoleArea).describe('The console areas a holder of the role\'s set alone would open, in console order. Empty for a role that opens no item.\n'),
+  "held_by_caller": zod.boolean().describe('The caller holds the role as a standing role.'),
+  "assignable_by_caller": zod.boolean().describe('The role rules admit a write by the caller that gives the role to another person.'),
+  "refusal_code": zod.string().optional().describe('When `assignable_by_caller` is false, the code such a write would get: `role_set_locked`, `role_super_admin_required` or `role_permission_not_held` (AdminRoleRefusal).\n'),
+  "self_refusal_code": zod.string().optional().describe('The code a write that gives the caller the role, or takes it from the caller, would get: `role_self_assignment` for anyone but a standing global administrator, or the codes above. Absent when the rules admit it.\n')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:75 — one administration role as areas, and whether the caller may assign it.\n');
 
 export type AccessRoleDefinition = zod.input<typeof AccessRoleDefinition>;
-export type AccessRoleDefinitionOutput = zod.output<
-  typeof AccessRoleDefinition
->;
+export type AccessRoleDefinitionOutput = zod.output<typeof AccessRoleDefinition>;

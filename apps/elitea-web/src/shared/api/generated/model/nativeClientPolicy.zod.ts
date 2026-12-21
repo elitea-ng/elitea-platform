@@ -40,90 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientTelemetry } from "./clientTelemetry.zod";
-import { LocalWorkPolicy } from "./localWorkPolicy.zod";
+import * as zod from 'zod';
+import { ClientTelemetry } from './clientTelemetry.zod';
+import { LocalWorkPolicy } from './localWorkPolicy.zod';
 
 export const nativeClientPolicySupportContactMax = 200;
 
-export const NativeClientPolicy = zod
-  .object({
-    require_device_lock: zod
-      .boolean()
-      .describe(
-        "Refuse to run on a device without a passcode or biometric lock.",
-      ),
-    idle_lock_seconds: zod
-      .int()
-      .describe(
-        "Lock the app after this many seconds in the background; 0 never locks. 0 to 86400.",
-      ),
-    allow_screenshots: zod
-      .boolean()
-      .describe(
-        "When false, block screenshots and screen recording where the platform allows it.",
-      ),
-    offline_retention_days: zod
-      .int()
-      .describe(
-        "How long data may stay on the device without reaching the server; 0 disables offline storage. 0 to 90.",
-      ),
-    offline_max_mb: zod
-      .int()
-      .describe("The most the app may store for offline use, in megabytes."),
-    offline_attachments: zod
-      .boolean()
-      .describe("Whether attachments may be stored offline, or only messages."),
-    min_client_version: zod
-      .string()
-      .describe(
-        "The lowest version this deployment serves this client; empty means none. MAJOR.MINOR.PATCH with an optional -prerelease.",
-      ),
-    allow_share_out: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. Copy, share and export of messages and transcripts out of the app are allowed. Default true.",
-      ),
-    allow_share_in: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. The system share sheet may send text, links, files and photos into the app. Default true.",
-      ),
-    allow_cloud_stt: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. Dictation may use a recogniser that sends audio off the device (the platform's server recogniser or the workspace's transcription model). False means on-device recognition only. Default false.",
-      ),
-    notification_preview: zod
-      .string()
-      .describe(
-        "Client contract 1.3. What a notification shows on the lock screen: `none` (a generic text only, the default) or `title` (the conversation or item title). Message content is never shown. Treat an unknown value as `none`.",
-      ),
-    allow_notification_actions: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. A notification may offer actions (mark read, open an approval). A decision always needs the app unlocked. Default true.",
-      ),
-    allow_system_surfaces: zod
-      .boolean()
-      .describe(
-        "Client contract 1.3. Widgets, home-screen quick actions and other surfaces outside the app may show conversation and agent titles. False means counts only. Default false.",
-      ),
-    local_work: LocalWorkPolicy,
-    support_contact: zod
-      .string()
-      .max(nativeClientPolicySupportContactMax)
-      .optional()
-      .describe(
-        "Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings; empty means none. The same value as the discovery document's `client_policy.support_contact`. A device's managed `support_contact` wins over it.",
-      ),
-    client_telemetry: ClientTelemetry.optional().describe(
-      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of this device's own kind, which the server takes from the platform recorded on the device session at sign-in (macos, windows, linux: desktop; ios, android: mobile), not from any per-request value. That platform is what the device declared when it signed in: the policy is the consent rule an honest build applies, and the server's own checks bound what a report holds. Absent for a device of another platform, and from a server before 1.79.",
-    ),
-  })
-  .describe(
-    "The server-driven native client policy (ADR-0025 decision 5), the `native_client_policy` admin Configuration section. The device-side fields are enforced by the client; the server refuses versions below `min_client_version` with 426. Adding a field is additive; renaming or removing one bumps `client_contract`. NOTE(W2): internal/platformconfig/nativeclientpolicy.go:219 (`NativeClientPolicy`).",
-  );
+
+
+export const NativeClientPolicy = zod.object({
+  "require_device_lock": zod.boolean().describe('Refuse to run on a device without a passcode or biometric lock.'),
+  "idle_lock_seconds": zod.int().describe('Lock the app after this many seconds in the background; 0 never locks. 0 to 86400.'),
+  "allow_screenshots": zod.boolean().describe('When false, block screenshots and screen recording where the platform allows it.'),
+  "offline_retention_days": zod.int().describe('How long data may stay on the device without reaching the server; 0 disables offline storage. 0 to 90.'),
+  "offline_max_mb": zod.int().describe('The most the app may store for offline use, in megabytes.'),
+  "offline_attachments": zod.boolean().describe('Whether attachments may be stored offline, or only messages.'),
+  "min_client_version": zod.string().describe('The lowest version this deployment serves this client; empty means none. MAJOR.MINOR.PATCH with an optional -prerelease.'),
+  "allow_share_out": zod.boolean().describe('Client contract 1.3. Copy, share and export of messages and transcripts out of the app are allowed. Default true.'),
+  "allow_share_in": zod.boolean().describe('Client contract 1.3. The system share sheet may send text, links, files and photos into the app. Default true.'),
+  "allow_cloud_stt": zod.boolean().describe('Client contract 1.3. Dictation may use a recogniser that sends audio off the device (the platform\'s server recogniser or the workspace\'s transcription model). False means on-device recognition only. Default false.'),
+  "notification_preview": zod.string().describe('Client contract 1.3. What a notification shows on the lock screen: `none` (a generic text only, the default) or `title` (the conversation or item title). Message content is never shown. Treat an unknown value as `none`.'),
+  "allow_notification_actions": zod.boolean().describe('Client contract 1.3. A notification may offer actions (mark read, open an approval). A decision always needs the app unlocked. Default true.'),
+  "allow_system_surfaces": zod.boolean().describe('Client contract 1.3. Widgets, home-screen quick actions and other surfaces outside the app may show conversation and agent titles. False means counts only. Default false.'),
+  "local_work": LocalWorkPolicy,
+  "support_contact": zod.string().max(nativeClientPolicySupportContactMax).optional().describe('Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings; empty means none. The same value as the discovery document\'s `client_policy.support_contact`. A device\'s managed `support_contact` wins over it.'),
+  "client_telemetry": ClientTelemetry.optional().describe('Client contract 1.79 (ADR-0058 §12). The client telemetry policy of this device\'s own kind, which the server takes from the platform recorded on the device session at sign-in (macos, windows, linux: desktop; ios, android: mobile), not from any per-request value. That platform is what the device declared when it signed in: the policy is the consent rule an honest build applies, and the server\'s own checks bound what a report holds. Absent for a device of another platform, and from a server before 1.79.')
+}).describe('The server-driven native client policy (ADR-0025 decision 5), the `native_client_policy` admin Configuration section. The device-side fields are enforced by the client; the server refuses versions below `min_client_version` with 426. Adding a field is additive; renaming or removing one bumps `client_contract`. NOTE(W2): internal/platformconfig/nativeclientpolicy.go:219 (`NativeClientPolicy`).');
 
 export type NativeClientPolicy = zod.input<typeof NativeClientPolicy>;
 export type NativeClientPolicyOutput = zod.output<typeof NativeClientPolicy>;

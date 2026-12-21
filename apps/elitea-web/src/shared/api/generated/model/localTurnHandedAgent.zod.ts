@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const LocalTurnHandedAgent = zod
-  .object({
-    participant_id: zod.int(),
-    name: zod.string(),
-    hand_id: zod
-      .uuid()
-      .describe("Send it as `floor_turn.hand_id` to start the agent's turn."),
-  })
-  .describe(
-    "Client contract 1.68. One agent handed the floor. NOTE(W2): internal/api/v2/localturns/handfloor.go:95.",
-  );
+export const LocalTurnHandedAgent = zod.object({
+  "participant_id": zod.int(),
+  "name": zod.string(),
+  "hand_id": zod.uuid().describe('Send it as `floor_turn.hand_id` to start the agent\'s turn.')
+}).describe('Client contract 1.68. One agent handed the floor. NOTE(W2): internal/api/v2/localturns/handfloor.go:95.');
 
 export type LocalTurnHandedAgent = zod.input<typeof LocalTurnHandedAgent>;
-export type LocalTurnHandedAgentOutput = zod.output<
-  typeof LocalTurnHandedAgent
->;
+export type LocalTurnHandedAgentOutput = zod.output<typeof LocalTurnHandedAgent>;

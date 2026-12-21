@@ -40,35 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const RuntimeCapabilities = zod
-  .object({
-    worker: zod
-      .enum(["rust", ""])
-      .describe(
-        'The worker image this deployment runs (the Rust worker, the only one), or "" when the composition root never said (see the operation description).\n',
-      ),
-    internal_tools: zod
-      .record(zod.string(), zod.boolean())
-      .describe(
-        "The six toggleable internal chat tools (apps/elitea-web/src/features/agents/lib/internalTools.ts), true when the configured worker runs the tool for real rather than skipping it.\n",
-      ),
-    hidden_toolkit_types: zod
-      .array(zod.string())
-      .describe(
-        "Catalogued toolkit type keys the configured worker cannot build — the same set ToolkitTypeSchemas marks metadata.hidden for capability reasons, restated flat.\n",
-      ),
-    code_sandbox_languages: zod
-      .array(zod.string())
-      .optional()
-      .describe(
-        "The languages the deployment's code sandbox serves, the ones the agents' Code sandbox tool (internal tool pyodide) offers: any of python, javascript, typescript and rust. Empty when the deployment has no code sandbox, in which case internal_tools.pyodide is false.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/toolkits/capabilities_handler.go (RuntimeCapabilities). Restates, in one deployment-wide read, what the worker-capability projection already decides per toolkit type (ToolkitTypeSchemas' metadata.hidden) and adds the internal chat tools that projection does not cover at all.\n",
-  );
+export const RuntimeCapabilities = zod.object({
+  "worker": zod.enum(['rust', '']).describe('The worker image this deployment runs (the Rust worker, the only one), or "" when the composition root never said (see the operation description).\n'),
+  "internal_tools": zod.record(zod.string(), zod.boolean()).describe('The six toggleable internal chat tools (apps/elitea-web/src/features/agents/lib/internalTools.ts), true when the configured worker runs the tool for real rather than skipping it.\n'),
+  "hidden_toolkit_types": zod.array(zod.string()).describe('Catalogued toolkit type keys the configured worker cannot build — the same set ToolkitTypeSchemas marks metadata.hidden for capability reasons, restated flat.\n'),
+  "code_sandbox_languages": zod.array(zod.string()).optional().describe('The languages the deployment\'s code sandbox serves, the ones the agents\' Code sandbox tool (internal tool pyodide) offers: any of python, javascript, typescript and rust. Empty when the deployment has no code sandbox, in which case internal_tools.pyodide is false.\n')
+}).describe('NOTE(W2): internal/api/v2/toolkits/capabilities_handler.go (RuntimeCapabilities). Restates, in one deployment-wide read, what the worker-capability projection already decides per toolkit type (ToolkitTypeSchemas\' metadata.hidden) and adds the internal chat tools that projection does not cover at all.\n');
 
 export type RuntimeCapabilities = zod.input<typeof RuntimeCapabilities>;
 export type RuntimeCapabilitiesOutput = zod.output<typeof RuntimeCapabilities>;

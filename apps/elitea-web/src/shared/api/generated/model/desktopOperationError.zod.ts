@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DesktopOperationError = zod
-  .object({
-    error: zod.string(),
-    message: zod.string().optional(),
-  })
-  .describe(
-    "A refused desktop operation (resolveApplicationVersion, executeRemoteToolkitTool, startLocalChildTurn, readLocalChildTurn). `error` is a machine code. NOTE(W2): internal/api/v2/desktopops/resolved_version.go:118 (`serve`).",
-  );
+export const DesktopOperationError = zod.object({
+  "error": zod.string(),
+  "message": zod.string().optional()
+}).describe('A refused desktop operation (resolveApplicationVersion, executeRemoteToolkitTool, startLocalChildTurn, readLocalChildTurn). `error` is a machine code. NOTE(W2): internal/api/v2/desktopops/resolved_version.go:118 (`serve`).');
 
 export type DesktopOperationError = zod.input<typeof DesktopOperationError>;
-export type DesktopOperationErrorOutput = zod.output<
-  typeof DesktopOperationError
->;
+export type DesktopOperationErrorOutput = zod.output<typeof DesktopOperationError>;

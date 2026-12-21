@@ -40,118 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const configurationModelItemDescriptionMax = 40;
 
-export const ConfigurationModelItem = zod
-  .object({
-    id: zod
-      .int()
-      .optional()
-      .describe(
-        "`compat` only, and it is the CONFIGURATION row id, not a model id. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`.\n",
-      ),
-    name: zod.string().describe("BOTH. The model name a caller selects."),
-    display_name: zod.string().nullish().describe("`reviewed` only."),
-    description: zod
-      .string()
-      .max(configurationModelItemDescriptionMax)
-      .nullish()
-      .describe(
-        "`reviewed` only, and llm_model only. The optional one-line text an admin writes on the model (at most 40 characters). Pickers show it under the model name. It is display text and never reaches the provider. Absent when the model has none. `compat` carries the same value inside `data`.\n",
-      ),
-    type: zod
-      .string()
-      .optional()
-      .describe(
-        "`compat` only. One of llm_model, embedding_model, asr_model, tts_model, image_generation_model.\n",
-      ),
-    project_id: zod
-      .int()
-      .describe(
-        "BOTH, and a NUMBER on both, for the reason ConfigurationRow gives.",
-      ),
-    section: zod.string().optional().describe("`compat` only."),
-    shared: zod.boolean().optional().describe("`reviewed` only."),
-    is_default: zod
-      .boolean()
-      .optional()
-      .describe(
-        "`compat` only, and it is ALWAYS false: that handler does not read the project default. Read `default_model_name` on the envelope instead.\n",
-      ),
-    default: zod
-      .boolean()
-      .optional()
-      .describe("`reviewed` only. The project default."),
-    config_id: zod.int().optional().describe("`compat` only. A copy of `id`."),
-    config_name: zod
-      .string()
-      .optional()
-      .describe("`compat` only. A copy of `name`."),
-    context_window: zod.int().nullish().describe("`reviewed` only."),
-    max_output_tokens: zod.int().nullish().describe("`reviewed` only."),
-    max_input_tokens: zod
-      .int()
-      .min(1)
-      .nullish()
-      .describe(
-        "Optional provider input-only ceiling, inside the combined context window.",
-      ),
-    supports_reasoning: zod.boolean().nullish().describe("`reviewed` only."),
-    reasoning_control: zod
-      .enum(["effort", "budget", "toggle", "fixed_on", "fixed_off"])
-      .optional()
-      .describe(
-        "`reviewed` only, and section=llm only (ADR-0038 decision 3). How the runtime controls the model's thinking: effort sends reasoning_effort, budget sends a thinking budget or adaptive thinking, toggle sends chat_template_kwargs.enable_thinking, fixed_on and fixed_off send nothing. The model's own data.reasoning_control wins; else the first family default of elitea_runtime.model_reasoning_defaults that matches the name, for a model with supports_reasoning true (shared migration 0225). ABSENT when neither declares a form: the runtime then keeps its previous form.\n",
-      ),
-    reasoning_tool_steps: zod
-      .boolean()
-      .optional()
-      .describe(
-        "`reviewed` only, and section=llm only. True: reasoning_effort auto keeps thinking on routine tool steps. Resolved like reasoning_control. ABSENT when undeclared.\n",
-      ),
-    reasoning_off_with_tools: zod
-      .boolean()
-      .optional()
-      .describe(
-        "`reviewed` only, and section=llm only. True: on a request that carries tools, reasoning_effort auto (or no setting) sends thinking off on every step, planning included; a request without tools still thinks, and an explicit level is sent as chosen (the GPT-5.6 family default). Resolved like reasoning_control. ABSENT when undeclared.\n",
-      ),
-    supports_vision: zod.boolean().nullish().describe("`reviewed` only."),
-    low_tier: zod.boolean().nullish().describe("`reviewed` only."),
-    high_tier: zod.boolean().nullish().describe("`reviewed` only."),
-    openai_compatible: zod.boolean().nullish().describe("`reviewed` only."),
-    input_cost_per_1m_tokens: zod
-      .number()
-      .nullish()
-      .describe(
-        "`reviewed` only, and section=llm only. USD per 1M input tokens from the gateway's price catalogue (gateway.gateway_models, the table the budget gate prices with). Absent or null when the price is unknown or when the caller may not see amounts (the budget routes' can_see_amounts rule: the caller's personal project, or the project admin role).\n",
-      ),
-    output_cost_per_1m_tokens: zod
-      .number()
-      .nullish()
-      .describe(
-        "`reviewed` only, and section=llm only. USD per 1M output tokens from the gateway's price catalogue. Absent or null when unknown or when the caller may not see amounts (the budget routes' can_see_amounts rule).\n",
-      ),
-    cached_input_cost_per_1m_tokens: zod
-      .number()
-      .nullish()
-      .describe(
-        "`reviewed` only, and section=llm only. What the gateway charges per 1M cached input tokens, in USD; it applies no cache discount today, so it equals the input price. Absent or null when unknown or when the caller may not see amounts (the budget routes' can_see_amounts rule).\n",
-      ),
-    currency: zod
-      .string()
-      .nullish()
-      .describe(
-        '`reviewed` only. The currency of the three cost fields, always "USD". Present exactly when they are.\n',
-      ),
-    data: zod.record(zod.string(), zod.unknown()).optional(),
-  })
-  .describe(
-    "NOTE(W2): the union of internal/api/v2/configurations/handler.go's Model (compat) and internal/application/configurations/models.go's CurrentModelCatalogItem (reviewed).\n",
-  );
+
+
+
+export const ConfigurationModelItem = zod.object({
+  "id": zod.int().optional().describe('`compat` only, and it is the CONFIGURATION row id, not a model id. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`.\n'),
+  "name": zod.string().describe('BOTH. The model name a caller selects.'),
+  "display_name": zod.string().nullish().describe('`reviewed` only.'),
+  "description": zod.string().max(configurationModelItemDescriptionMax).nullish().describe('`reviewed` only, and llm_model only. The optional one-line text an admin writes on the model (at most 40 characters). Pickers show it under the model name. It is display text and never reaches the provider. Absent when the model has none. `compat` carries the same value inside `data`.\n'),
+  "type": zod.string().optional().describe('`compat` only. One of llm_model, embedding_model, asr_model, tts_model, image_generation_model.\n'),
+  "project_id": zod.int().describe('BOTH, and a NUMBER on both, for the reason ConfigurationRow gives.'),
+  "section": zod.string().optional().describe('`compat` only.'),
+  "shared": zod.boolean().optional().describe('`reviewed` only.'),
+  "is_default": zod.boolean().optional().describe('`compat` only, and it is ALWAYS false: that handler does not read the project default. Read `default_model_name` on the envelope instead.\n'),
+  "default": zod.boolean().optional().describe('`reviewed` only. The project default.'),
+  "config_id": zod.int().optional().describe('`compat` only. A copy of `id`.'),
+  "config_name": zod.string().optional().describe('`compat` only. A copy of `name`.'),
+  "context_window": zod.int().nullish().describe('`reviewed` only.'),
+  "max_output_tokens": zod.int().nullish().describe('`reviewed` only.'),
+  "max_input_tokens": zod.int().min(1).nullish().describe('Optional provider input-only ceiling, inside the combined context window.'),
+  "supports_reasoning": zod.boolean().nullish().describe('`reviewed` only.'),
+  "reasoning_control": zod.enum(['effort', 'budget', 'toggle', 'fixed_on', 'fixed_off']).optional().describe('`reviewed` only, and section=llm only (ADR-0038 decision 3). How the runtime controls the model\'s thinking: effort sends reasoning_effort, budget sends a thinking budget or adaptive thinking, toggle sends chat_template_kwargs.enable_thinking, fixed_on and fixed_off send nothing. The model\'s own data.reasoning_control wins; else the first family default of elitea_runtime.model_reasoning_defaults that matches the name, for a model with supports_reasoning true (shared migration 0225). ABSENT when neither declares a form: the runtime then keeps its previous form.\n'),
+  "reasoning_tool_steps": zod.boolean().optional().describe('`reviewed` only, and section=llm only. True: reasoning_effort auto keeps thinking on routine tool steps. Resolved like reasoning_control. ABSENT when undeclared.\n'),
+  "reasoning_off_with_tools": zod.boolean().optional().describe('`reviewed` only, and section=llm only. True: on a request that carries tools, reasoning_effort auto (or no setting) sends thinking off on every step, planning included; a request without tools still thinks, and an explicit level is sent as chosen (the GPT-5.6 family default). Resolved like reasoning_control. ABSENT when undeclared.\n'),
+  "supports_vision": zod.boolean().nullish().describe('`reviewed` only.'),
+  "low_tier": zod.boolean().nullish().describe('`reviewed` only.'),
+  "high_tier": zod.boolean().nullish().describe('`reviewed` only.'),
+  "openai_compatible": zod.boolean().nullish().describe('`reviewed` only.'),
+  "input_cost_per_1m_tokens": zod.number().nullish().describe('`reviewed` only, and section=llm only. USD per 1M input tokens from the gateway\'s price catalogue (gateway.gateway_models, the table the budget gate prices with). Absent or null when the price is unknown or when the caller may not see amounts (the budget routes\' can_see_amounts rule: the caller\'s personal project, or the project admin role).\n'),
+  "output_cost_per_1m_tokens": zod.number().nullish().describe('`reviewed` only, and section=llm only. USD per 1M output tokens from the gateway\'s price catalogue. Absent or null when unknown or when the caller may not see amounts (the budget routes\' can_see_amounts rule).\n'),
+  "cached_input_cost_per_1m_tokens": zod.number().nullish().describe('`reviewed` only, and section=llm only. What the gateway charges per 1M cached input tokens, in USD; it applies no cache discount today, so it equals the input price. Absent or null when unknown or when the caller may not see amounts (the budget routes\' can_see_amounts rule).\n'),
+  "currency": zod.string().nullish().describe('`reviewed` only. The currency of the three cost fields, always "USD". Present exactly when they are.\n'),
+  "data": zod.record(zod.string(), zod.unknown()).optional()
+}).describe('NOTE(W2): the union of internal/api/v2/configurations/handler.go\'s Model (compat) and internal/application/configurations/models.go\'s CurrentModelCatalogItem (reviewed).\n');
 
 export type ConfigurationModelItem = zod.input<typeof ConfigurationModelItem>;
-export type ConfigurationModelItemOutput = zod.output<
-  typeof ConfigurationModelItem
->;
+export type ConfigurationModelItemOutput = zod.output<typeof ConfigurationModelItem>;

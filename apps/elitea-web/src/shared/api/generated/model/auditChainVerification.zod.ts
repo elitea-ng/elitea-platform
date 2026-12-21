@@ -40,61 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AuditChainBreak } from "./auditChainBreak.zod";
-import { ChainAcknowledgedBreak } from "./chainAcknowledgedBreak.zod";
+import * as zod from 'zod';
+import { AuditChainBreak } from './auditChainBreak.zod';
+import { ChainAcknowledgedBreak } from './chainAcknowledgedBreak.zod';
 
-export const AuditChainVerification = zod
-  .object({
-    ok: zod.boolean(),
-    partition: zod
-      .string()
-      .describe("The chain partition; 0, the one platform-wide chain."),
-    from: zod.int().describe("The first chain position checked."),
-    checked: zod.int().describe("How many rows verified."),
-    head_seq: zod
-      .int()
-      .describe(
-        "The chain head (the last position written) when the walk started.",
-      ),
-    pruned_through: zod
-      .int()
-      .describe(
-        "The last position the retention sweep deleted; 0 when it has deleted none.",
-      ),
-    truncated: zod
-      .boolean()
-      .describe("True when `limit` stopped the walk before the head."),
-    next_from: zod
-      .int()
-      .nullable()
-      .describe("Where to continue when truncated; null otherwise."),
-    unchained: zod
-      .int()
-      .describe("Rows written before the chain existed. They are not checked."),
-    erased: zod
-      .int()
-      .optional()
-      .describe(
-        "Rows whose hashed email was erased with the person's account (ADR-0058 E11.1c). Their link and their content after the erasure are checked, their original content cannot be; not counted in `checked`. Absent from a server before client contract 1.91.",
-      ),
-    break: zod
-      .union([AuditChainBreak, zod.null()])
-      .describe(
-        "The first place the chain does not verify; null when it holds.",
-      ),
-    acknowledged_breaks: zod
-      .array(ChainAcknowledgedBreak)
-      .optional()
-      .describe(
-        "The breaks this walk found acknowledged by a re-anchor (ADR-0058 E4.15b), in walk order. The rows from each break to its acknowledged position are not verified and not counted in `checked`. Absent when there is none, and from a server before client contract 1.119.",
-      ),
-  })
-  .describe(
-    "The result of one walk of the centry.audit_events hash chain. `ok` is true when every checked row links to the previous one and its hash matches its content, and no row is missing up to the chain head. A break an operator re-anchored with a valid signed chain link is not a failure: it is listed in `acknowledged_breaks` and the walk goes on after the acknowledged position, so `ok` can be true while a range of rows was skipped.\n",
-  );
+export const AuditChainVerification = zod.object({
+  "ok": zod.boolean(),
+  "partition": zod.string().describe('The chain partition; 0, the one platform-wide chain.'),
+  "from": zod.int().describe('The first chain position checked.'),
+  "checked": zod.int().describe('How many rows verified.'),
+  "head_seq": zod.int().describe('The chain head (the last position written) when the walk started.'),
+  "pruned_through": zod.int().describe('The last position the retention sweep deleted; 0 when it has deleted none.'),
+  "truncated": zod.boolean().describe('True when `limit` stopped the walk before the head.'),
+  "next_from": zod.int().nullable().describe('Where to continue when truncated; null otherwise.'),
+  "unchained": zod.int().describe('Rows written before the chain existed. They are not checked.'),
+  "erased": zod.int().optional().describe('Rows whose hashed email was erased with the person\'s account (ADR-0058 E11.1c). Their link and their content after the erasure are checked, their original content cannot be; not counted in `checked`. Absent from a server before client contract 1.91.'),
+  "break": zod.union([AuditChainBreak,zod.null()]).describe('The first place the chain does not verify; null when it holds.'),
+  "acknowledged_breaks": zod.array(ChainAcknowledgedBreak).optional().describe('The breaks this walk found acknowledged by a re-anchor (ADR-0058 E4.15b), in walk order. The rows from each break to its acknowledged position are not verified and not counted in `checked`. Absent when there is none, and from a server before client contract 1.119.')
+}).describe('The result of one walk of the centry.audit_events hash chain. `ok` is true when every checked row links to the previous one and its hash matches its content, and no row is missing up to the chain head. A break an operator re-anchored with a valid signed chain link is not a failure: it is listed in `acknowledged_breaks` and the walk goes on after the acknowledged position, so `ok` can be true while a range of rows was skipped.\n');
 
 export type AuditChainVerification = zod.input<typeof AuditChainVerification>;
-export type AuditChainVerificationOutput = zod.output<
-  typeof AuditChainVerification
->;
+export type AuditChainVerificationOutput = zod.output<typeof AuditChainVerification>;

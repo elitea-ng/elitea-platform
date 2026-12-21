@@ -40,93 +40,47 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MessageTraceStep = zod
-  .object({
-    id: zod.int(),
-    message_group_id: zod.int(),
-    kind: zod.string().describe("`tool_call` or `thinking_step`."),
-    tool_name: zod.string().nullish(),
-    parent_agent_name: zod.string().nullish(),
-    parent_agent_call_id: zod.string().nullish(),
-    started_at: zod.iso.datetime({ offset: true }).nullish(),
-    finished_at: zod.iso.datetime({ offset: true }).nullish(),
-    is_error: zod
-      .boolean()
-      .describe(
-        "True for a tool call that failed. A call that paused for the user (contract 1.2, `finish_reason` `awaiting_approval`, `awaiting_input` or `interrupted`) is not an error.",
-      ),
-    step_type: zod.string().nullish(),
-    model_name: zod.string().nullish(),
-    finish_reason: zod
-      .string()
-      .nullish()
-      .describe(
-        "For a tool call: `stop`, `error`, or (contract 1.2) a pause reason — `awaiting_approval`, `awaiting_input`, `interrupted`. A client treats an unknown value by `is_error`.",
-      ),
-    attrs: zod
-      .object({
-        metadata: zod
-          .object({
-            toolkit_name: zod
-              .string()
-              .optional()
-              .describe("The toolkit the tool belongs to."),
-            toolkit_type: zod.string().optional(),
-            display_name: zod.string().optional(),
-            original_name: zod
-              .string()
-              .optional()
-              .describe(
-                "The tool's own name when `tool_name` is a prefixed one.",
-              ),
-            parent_agent_name: zod
-              .string()
-              .optional()
-              .describe("The sub-agent that ran the tool."),
-          })
-          .optional(),
-        tool_meta: zod
-          .object({
-            name: zod.string().optional(),
-            display_name: zod.string().optional(),
-          })
-          .optional(),
-        response_metadata: zod.record(zod.string(), zod.unknown()).optional(),
-        tool_output_chunks: zod
-          .object({
-            received: zod.int().optional(),
-            total: zod.int().optional(),
-            complete: zod.boolean().optional(),
-            tool_output_sha256: zod.string().optional(),
-            sanitized: zod
-              .boolean()
-              .optional()
-              .describe("A NUL byte was stripped from at least one chunk."),
-          })
-          .optional()
-          .describe(
-            "Present on a tool call whose output was chunked: how many of its `total` chunks were `received`, and whether the reassembly is `complete` (its SHA-256 matched).",
-          ),
-        pause: zod
-          .object({
-            interrupt_id: zod.string().optional(),
-            guardrail_type: zod.string().optional(),
-          })
-          .optional()
-          .describe(
-            "Contract 1.2. Present on a tool call that paused for the user: the `interrupt_id` of the approval card it waited on and the `guardrail_type` (`sensitive_tool`, `clarifying_question`).",
-          ),
-      })
-      .nullish()
-      .describe(
-        "For a `tool_call` step the keys a client renders are typed below (client contract 1.1); every other key is display-only and may change.",
-      ),
-  })
-  .describe(
-    "The light projection of a chat_message_trace_step row: what a resting chip draws, plus what orders it.\n",
-  );
+export const MessageTraceStep = zod.object({
+  "id": zod.int(),
+  "message_group_id": zod.int(),
+  "kind": zod.string().describe('`tool_call` or `thinking_step`.'),
+  "tool_name": zod.string().nullish(),
+  "parent_agent_name": zod.string().nullish(),
+  "parent_agent_call_id": zod.string().nullish(),
+  "started_at": zod.iso.datetime({"offset":true}).nullish(),
+  "finished_at": zod.iso.datetime({"offset":true}).nullish(),
+  "is_error": zod.boolean().describe('True for a tool call that failed. A call that paused for the user (contract 1.2, `finish_reason` `awaiting_approval`, `awaiting_input` or `interrupted`) is not an error.'),
+  "step_type": zod.string().nullish(),
+  "model_name": zod.string().nullish(),
+  "finish_reason": zod.string().nullish().describe('For a tool call: `stop`, `error`, or (contract 1.2) a pause reason — `awaiting_approval`, `awaiting_input`, `interrupted`. A client treats an unknown value by `is_error`.'),
+  "attrs": zod.object({
+  "metadata": zod.object({
+  "toolkit_name": zod.string().optional().describe('The toolkit the tool belongs to.'),
+  "toolkit_type": zod.string().optional(),
+  "display_name": zod.string().optional(),
+  "original_name": zod.string().optional().describe('The tool\'s own name when `tool_name` is a prefixed one.'),
+  "parent_agent_name": zod.string().optional().describe('The sub-agent that ran the tool.')
+}).optional(),
+  "tool_meta": zod.object({
+  "name": zod.string().optional(),
+  "display_name": zod.string().optional()
+}).optional(),
+  "response_metadata": zod.record(zod.string(), zod.unknown()).optional(),
+  "tool_output_chunks": zod.object({
+  "received": zod.int().optional(),
+  "total": zod.int().optional(),
+  "complete": zod.boolean().optional(),
+  "tool_output_sha256": zod.string().optional(),
+  "sanitized": zod.boolean().optional().describe('A NUL byte was stripped from at least one chunk.')
+}).optional().describe('Present on a tool call whose output was chunked: how many of its `total` chunks were `received`, and whether the reassembly is `complete` (its SHA-256 matched).'),
+  "pause": zod.object({
+  "interrupt_id": zod.string().optional(),
+  "guardrail_type": zod.string().optional()
+}).optional().describe('Contract 1.2. Present on a tool call that paused for the user: the `interrupt_id` of the approval card it waited on and the `guardrail_type` (`sensitive_tool`, `clarifying_question`).')
+}).nullish().describe('For a `tool_call` step the keys a client renders are typed below (client contract 1.1); every other key is display-only and may change.')
+}).describe('The light projection of a chat_message_trace_step row: what a resting chip draws, plus what orders it.\n');
 
 export type MessageTraceStep = zod.input<typeof MessageTraceStep>;
 export type MessageTraceStepOutput = zod.output<typeof MessageTraceStep>;

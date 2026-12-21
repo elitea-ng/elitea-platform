@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ActionReasonCode } from "./actionReasonCode.zod";
+import * as zod from 'zod';
+import { ActionReasonCode } from './actionReasonCode.zod';
 
 export const adminAuthUsersActionRequestRoleNamesMax = 32;
 
@@ -49,61 +49,20 @@ export const adminAuthUsersActionRequestDirectRoleNamesMax = 32;
 
 export const adminAuthUsersActionRequestReasonMax = 2000;
 
-export const AdminAuthUsersActionRequest = zod
-  .object({
-    action: zod
-      .string()
-      .describe(
-        "`delete` or `set_admin_role`. Any other value is a 400. (Not an enum: its members would collide with other enums of the Go generator.)\n",
-      ),
-    users: zod
-      .array(
-        zod.object({
-          id: zod.int(),
-        }),
-      )
-      .optional()
-      .describe("`delete` only: the accounts to delete."),
-    user_id: zod
-      .int()
-      .optional()
-      .describe("`set_admin_role` only: the account whose roles change."),
-    role_name: zod
-      .string()
-      .nullish()
-      .describe(
-        "`set_admin_role`, the single form: replace every administration role of the account with this one, null or empty for none. Do not send it with `role_names`.\n",
-      ),
-    role_names: zod
-      .array(zod.string())
-      .max(adminAuthUsersActionRequestRoleNamesMax)
-      .optional()
-      .describe(
-        "`set_admin_role`, the set form: the administration roles the account holds after the request, `[]` for none. Duplicates are ignored.\n",
-      ),
-    direct_role_names: zod
-      .array(zod.string())
-      .max(adminAuthUsersActionRequestDirectRoleNamesMax)
-      .optional()
-      .describe(
-        "`set_admin_role` only (ADR-0059 R4.4b): roles of the set that the caller also grants directly. It changes only a role a SCIM group binding already gives the account: that role gets a direct grant, so it stays when the account leaves the group. A role a group gives that is only in the set stays managed by the group. A name outside the set is a 400; under an elevation such a grant is a 403 `elevation_restricted`.\n",
-      ),
-    reason_code: ActionReasonCode.optional(),
-    reason: zod
-      .string()
-      .max(adminAuthUsersActionRequestReasonMax)
-      .optional()
-      .describe(
-        "Why the change is made (ADR-0059 R3.8a). Recorded on the admin audit row only; the server takes it out of the body before the handler reads it.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/admin/users.go:247-261. Which fields an action reads is stated on each field.\n",
-  );
 
-export type AdminAuthUsersActionRequest = zod.input<
-  typeof AdminAuthUsersActionRequest
->;
-export type AdminAuthUsersActionRequestOutput = zod.output<
-  typeof AdminAuthUsersActionRequest
->;
+
+export const AdminAuthUsersActionRequest = zod.object({
+  "action": zod.string().describe('`delete` or `set_admin_role`. Any other value is a 400. (Not an enum: its members would collide with other enums of the Go generator.)\n'),
+  "users": zod.array(zod.object({
+  "id": zod.int()
+})).optional().describe('`delete` only: the accounts to delete.'),
+  "user_id": zod.int().optional().describe('`set_admin_role` only: the account whose roles change.'),
+  "role_name": zod.string().nullish().describe('`set_admin_role`, the single form: replace every administration role of the account with this one, null or empty for none. Do not send it with `role_names`.\n'),
+  "role_names": zod.array(zod.string()).max(adminAuthUsersActionRequestRoleNamesMax).optional().describe('`set_admin_role`, the set form: the administration roles the account holds after the request, `[]` for none. Duplicates are ignored.\n'),
+  "direct_role_names": zod.array(zod.string()).max(adminAuthUsersActionRequestDirectRoleNamesMax).optional().describe('`set_admin_role` only (ADR-0059 R4.4b): roles of the set that the caller also grants directly. It changes only a role a SCIM group binding already gives the account: that role gets a direct grant, so it stays when the account leaves the group. A role a group gives that is only in the set stays managed by the group. A name outside the set is a 400; under an elevation such a grant is a 403 `elevation_restricted`.\n'),
+  "reason_code": ActionReasonCode.optional(),
+  "reason": zod.string().max(adminAuthUsersActionRequestReasonMax).optional().describe('Why the change is made (ADR-0059 R3.8a). Recorded on the admin audit row only; the server takes it out of the body before the handler reads it.\n')
+}).describe('NOTE(W2): internal/api/v2/admin/users.go:247-261. Which fields an action reads is stated on each field.\n');
+
+export type AdminAuthUsersActionRequest = zod.input<typeof AdminAuthUsersActionRequest>;
+export type AdminAuthUsersActionRequestOutput = zod.output<typeof AdminAuthUsersActionRequest>;

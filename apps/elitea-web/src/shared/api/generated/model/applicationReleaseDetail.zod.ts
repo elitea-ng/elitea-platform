@@ -40,36 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ApplicationRelease } from "./applicationRelease.zod";
-import { ApplicationReleaseChange } from "./applicationReleaseChange.zod";
-import { ApplicationReleaseToolkitPin } from "./applicationReleaseToolkitPin.zod";
+import * as zod from 'zod';
+import { ApplicationRelease } from './applicationRelease.zod';
+import { ApplicationReleaseChange } from './applicationReleaseChange.zod';
+import { ApplicationReleaseToolkitPin } from './applicationReleaseToolkitPin.zod';
 
-export const ApplicationReleaseDetail = ApplicationRelease.and(
-  zod.object({
-    definition: zod
-      .record(zod.string(), zod.unknown())
-      .describe(
-        "The version definition the release runs, with every toolkit's settings removed.",
-      ),
-    toolkit_pins: zod.array(ApplicationReleaseToolkitPin),
-    previous_release_id: zod
-      .int()
-      .nullable()
-      .describe("The release before this one; null for the first."),
-    changes: zod
-      .array(ApplicationReleaseChange)
-      .describe(
-        "The changes against the previous release (definition and toolkit pins).",
-      ),
-  }),
-).describe(
-  "NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.Get.\n",
-);
+export const ApplicationReleaseDetail = ApplicationRelease.and(zod.object({
+  "definition": zod.record(zod.string(), zod.unknown()).describe('The version definition the release runs, with every toolkit\'s settings removed.'),
+  "toolkit_pins": zod.array(ApplicationReleaseToolkitPin),
+  "previous_release_id": zod.int().nullable().describe('The release before this one; null for the first.'),
+  "changes": zod.array(ApplicationReleaseChange).describe('The changes against the previous release (definition and toolkit pins).')
+})).describe('NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.Get.\n');
 
-export type ApplicationReleaseDetail = zod.input<
-  typeof ApplicationReleaseDetail
->;
-export type ApplicationReleaseDetailOutput = zod.output<
-  typeof ApplicationReleaseDetail
->;
+export type ApplicationReleaseDetail = zod.input<typeof ApplicationReleaseDetail>;
+export type ApplicationReleaseDetailOutput = zod.output<typeof ApplicationReleaseDetail>;

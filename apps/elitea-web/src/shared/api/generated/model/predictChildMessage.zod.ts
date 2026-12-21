@@ -40,15 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PredictChildMessage = zod
-  .object({
-    role: zod.string(),
-    content: zod.string(),
-    agent_id: zod.string().optional(),
-  })
-  .describe("NOTE(W2) internal/domain/predict/types.go:38-42.");
+export const PredictChildMessage = zod.object({
+  "role": zod.string(),
+  "content": zod.string(),
+  "agent_id": zod.string().optional()
+}).describe('NOTE(W2) internal/domain/predict/types.go:38-42.');
 
 export type PredictChildMessage = zod.input<typeof PredictChildMessage>;
 export type PredictChildMessageOutput = zod.output<typeof PredictChildMessage>;

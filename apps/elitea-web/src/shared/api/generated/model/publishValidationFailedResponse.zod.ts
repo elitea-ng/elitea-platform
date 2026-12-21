@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PublishValidationResult } from "./publishValidationResult.zod";
+import * as zod from 'zod';
+import { PublishValidationResult } from './publishValidationResult.zod';
 
-export const PublishValidationFailedResponse = zod
-  .object({
-    error: zod.enum(["validation_failed"]),
-    validation_result: PublishValidationResult,
-  })
-  .describe(
-    "NOTE(W2): 422 envelope written by Publish (internal/api/v2/eliteacore/handler.go:500-509, 518-527, 566-570, 610-618).\n",
-  );
+export const PublishValidationFailedResponse = zod.object({
+  "error": zod.enum(['validation_failed']),
+  "validation_result": PublishValidationResult
+}).describe('NOTE(W2): 422 envelope written by Publish (internal/api/v2/eliteacore/handler.go:500-509, 518-527, 566-570, 610-618).\n');
 
-export type PublishValidationFailedResponse = zod.input<
-  typeof PublishValidationFailedResponse
->;
-export type PublishValidationFailedResponseOutput = zod.output<
-  typeof PublishValidationFailedResponse
->;
+export type PublishValidationFailedResponse = zod.input<typeof PublishValidationFailedResponse>;
+export type PublishValidationFailedResponseOutput = zod.output<typeof PublishValidationFailedResponse>;

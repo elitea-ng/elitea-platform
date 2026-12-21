@@ -40,25 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AuditExportSinkRedriveResult = zod.object({
-  sink_id: zod.uuid(),
-  from: zod.iso.datetime({ offset: true }).nullable(),
-  to: zod.iso.datetime({ offset: true }).nullable(),
-  marked: zod
-    .int()
-    .describe("How many dead letters the relay sends again at its next pass."),
-  unserved: zod
-    .int()
-    .describe(
-      "How many dead letters of the range are not marked, because this export relays none of their streams. They stay. Turn the stream's export on and request the re-drive again.\n",
-    ),
+  "sink_id": zod.uuid(),
+  "from": zod.iso.datetime({"offset":true}).nullable(),
+  "to": zod.iso.datetime({"offset":true}).nullable(),
+  "marked": zod.int().describe('How many dead letters the relay sends again at its next pass.'),
+  "unserved": zod.int().describe('How many dead letters of the range are not marked, because this export relays none of their streams. They stay. Turn the stream\'s export on and request the re-drive again.\n')
 });
 
-export type AuditExportSinkRedriveResult = zod.input<
-  typeof AuditExportSinkRedriveResult
->;
-export type AuditExportSinkRedriveResultOutput = zod.output<
-  typeof AuditExportSinkRedriveResult
->;
+export type AuditExportSinkRedriveResult = zod.input<typeof AuditExportSinkRedriveResult>;
+export type AuditExportSinkRedriveResultOutput = zod.output<typeof AuditExportSinkRedriveResult>;

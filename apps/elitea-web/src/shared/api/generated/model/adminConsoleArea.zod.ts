@@ -40,24 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AdminConsoleItemAccess } from "./adminConsoleItemAccess.zod";
+import * as zod from 'zod';
+import { AdminConsoleItemAccess } from './adminConsoleItemAccess.zod';
 
-export const AdminConsoleArea = zod
-  .object({
-    id: zod
-      .string()
-      .describe(
-        "One of `people_access`, `projects`, `models_spend`, `agents_governance`, `security`, `platform`, in that order.\n",
-      ),
-    label_key: zod.string(),
-    items: zod
-      .array(AdminConsoleItemAccess)
-      .describe("At most eight, in console order. Never empty."),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:145 — one area with at least one item the caller can open.\n",
-  );
+export const AdminConsoleArea = zod.object({
+  "id": zod.string().describe('One of `people_access`, `projects`, `models_spend`, `agents_governance`, `security`, `platform`, in that order.\n'),
+  "label_key": zod.string(),
+  "items": zod.array(AdminConsoleItemAccess).describe('At most eight, in console order. Never empty.')
+}).describe('NOTE(W2): internal/api/v2/adminaccess/console.go:145 — one area with at least one item the caller can open.\n');
 
 export type AdminConsoleArea = zod.input<typeof AdminConsoleArea>;
 export type AdminConsoleAreaOutput = zod.output<typeof AdminConsoleArea>;

@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentAttestation } from "./agentAttestation.zod";
+import * as zod from 'zod';
+import { AgentAttestation } from './agentAttestation.zod';
 
-export const AgentAttestationList = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(AgentAttestation),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.ListAttestations.\n",
-  );
+export const AgentAttestationList = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(AgentAttestation)
+}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.ListAttestations.\n');
 
 export type AgentAttestationList = zod.input<typeof AgentAttestationList>;
-export type AgentAttestationListOutput = zod.output<
-  typeof AgentAttestationList
->;
+export type AgentAttestationListOutput = zod.output<typeof AgentAttestationList>;

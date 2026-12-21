@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MemberBudgetRow } from "./memberBudgetRow.zod";
+import * as zod from 'zod';
+import { MemberBudgetRow } from './memberBudgetRow.zod';
 
 export const MemberBudgetListing = zod.object({
-  rows: zod.array(MemberBudgetRow),
-  total: zod.int(),
-  warning_pct: zod
-    .int()
-    .describe(
-      "The PROJECT's threshold, which labels the table. Each row carries\nits own.\n",
-    ),
+  "rows": zod.array(MemberBudgetRow),
+  "total": zod.int(),
+  "warning_pct": zod.int().describe('The PROJECT\'s threshold, which labels the table. Each row carries\nits own.\n')
 });
 
 export type MemberBudgetListing = zod.input<typeof MemberBudgetListing>;

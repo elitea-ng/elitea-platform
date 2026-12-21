@@ -40,44 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MicrosoftAppResource } from "./microsoftAppResource.zod";
+import * as zod from 'zod';
+import { MicrosoftAppResource } from './microsoftAppResource.zod';
 
-export const MicrosoftAppChecklist = zod
-  .object({
-    redirect_uri: zod
-      .string()
-      .describe(
-        "The Web redirect URI to register, https://host/api/v2/microsoft_login:callback. The same for web, desktop and mobile.",
-      ),
-    redirect_issue: zod
-      .string()
-      .optional()
-      .describe(
-        "https_required when the deployment origin is plain http and not localhost; Entra would refuse the URI.",
-      ),
-    account_types: zod
-      .string()
-      .describe(
-        "single for a tenant authority, multi for the organizations and common aliases.",
-      ),
-    permissions: zod.array(MicrosoftAppResource),
-    admin_consent_url: zod
-      .string()
-      .describe(
-        "What an Entra administrator opens to grant the permissions that need consent. A multi-tenant app carries the placeholder {tenant-id}.",
-      ),
-    needs_admin_consent: zod.boolean(),
-    secret_expiry: zod
-      .string()
-      .describe("none, ok, expiring (30 days or fewer) or expired."),
-    secret_days_left: zod.int(),
-  })
-  .describe(
-    "The Entra setup of one app, generated for this deployment: the one Web redirect URI, the delegated permissions to add, the admin consent URL and the secret expiry warning.\n",
-  );
+export const MicrosoftAppChecklist = zod.object({
+  "redirect_uri": zod.string().describe('The Web redirect URI to register, https://host/api/v2/microsoft_login:callback. The same for web, desktop and mobile.'),
+  "redirect_issue": zod.string().optional().describe('https_required when the deployment origin is plain http and not localhost; Entra would refuse the URI.'),
+  "account_types": zod.string().describe('single for a tenant authority, multi for the organizations and common aliases.'),
+  "permissions": zod.array(MicrosoftAppResource),
+  "admin_consent_url": zod.string().describe('What an Entra administrator opens to grant the permissions that need consent. A multi-tenant app carries the placeholder {tenant-id}.'),
+  "needs_admin_consent": zod.boolean(),
+  "secret_expiry": zod.string().describe('none, ok, expiring (30 days or fewer) or expired.'),
+  "secret_days_left": zod.int()
+}).describe('The Entra setup of one app, generated for this deployment: the one Web redirect URI, the delegated permissions to add, the admin consent URL and the secret expiry warning.\n');
 
 export type MicrosoftAppChecklist = zod.input<typeof MicrosoftAppChecklist>;
-export type MicrosoftAppChecklistOutput = zod.output<
-  typeof MicrosoftAppChecklist
->;
+export type MicrosoftAppChecklistOutput = zod.output<typeof MicrosoftAppChecklist>;

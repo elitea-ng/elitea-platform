@@ -40,43 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AnalyticsEstimateEvaluationAgent } from "./analyticsEstimateEvaluationAgent.zod";
-import { AnalyticsEstimateTotals } from "./analyticsEstimateTotals.zod";
+import * as zod from 'zod';
+import { AnalyticsEstimateEvaluationAgent } from './analyticsEstimateEvaluationAgent.zod';
+import { AnalyticsEstimateTotals } from './analyticsEstimateTotals.zod';
 
-export const AnalyticsEstimateEvaluation = zod
-  .object({
-    evaluation_dimension_available: zod
-      .boolean()
-      .describe(
-        "False for a window that ends before evaluation calls were attributed (shared migration 0140). Every other key is then absent.\n",
-      ),
-    attributed_since: zod.iso
-      .datetime({ offset: true })
-      .optional()
-      .describe(
-        "When this deployment began attributing evaluation calls. Present when evaluation_dimension_available is true.\n",
-      ),
-    partial: zod
-      .boolean()
-      .optional()
-      .describe(
-        "True when the window starts before attributed_since. The figures then cover only the attributed part of the window. Absent when the window is complete.\n",
-      ),
-    runs: zod.int().optional(),
-    totals: AnalyticsEstimateTotals.optional(),
-    agent: AnalyticsEstimateTotals.optional(),
-    judge: AnalyticsEstimateTotals.optional(),
-    by_agent: zod.array(AnalyticsEstimateEvaluationAgent).optional(),
-    by_agent_truncated: zod.boolean().optional(),
-  })
-  .describe(
-    "The window's evaluation spend (legacy issues 6677 and 6678). These calls name no execution, so the agent split counts them as unattributed; this block attributes them.\n",
-  );
+export const AnalyticsEstimateEvaluation = zod.object({
+  "evaluation_dimension_available": zod.boolean().describe('False for a window that ends before evaluation calls were attributed (shared migration 0140). Every other key is then absent.\n'),
+  "attributed_since": zod.iso.datetime({"offset":true}).optional().describe('When this deployment began attributing evaluation calls. Present when evaluation_dimension_available is true.\n'),
+  "partial": zod.boolean().optional().describe('True when the window starts before attributed_since. The figures then cover only the attributed part of the window. Absent when the window is complete.\n'),
+  "runs": zod.int().optional(),
+  "totals": AnalyticsEstimateTotals.optional(),
+  "agent": AnalyticsEstimateTotals.optional(),
+  "judge": AnalyticsEstimateTotals.optional(),
+  "by_agent": zod.array(AnalyticsEstimateEvaluationAgent).optional(),
+  "by_agent_truncated": zod.boolean().optional()
+}).describe('The window\'s evaluation spend (legacy issues 6677 and 6678). These calls name no execution, so the agent split counts them as unattributed; this block attributes them.\n');
 
-export type AnalyticsEstimateEvaluation = zod.input<
-  typeof AnalyticsEstimateEvaluation
->;
-export type AnalyticsEstimateEvaluationOutput = zod.output<
-  typeof AnalyticsEstimateEvaluation
->;
+export type AnalyticsEstimateEvaluation = zod.input<typeof AnalyticsEstimateEvaluation>;
+export type AnalyticsEstimateEvaluationOutput = zod.output<typeof AnalyticsEstimateEvaluation>;

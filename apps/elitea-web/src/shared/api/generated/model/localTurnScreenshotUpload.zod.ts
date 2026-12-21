@@ -40,39 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const localTurnScreenshotUploadNameRegExp = new RegExp(
-  "^computer-screenshot-[A-Za-z0-9_-]{1,64}\\.(png|jpg)$",
-);
+export const localTurnScreenshotUploadNameRegExp = new RegExp('^computer-screenshot-[A-Za-z0-9_-]{1,64}\\.(png|jpg)$');
 
-export const LocalTurnScreenshotUpload = zod
-  .object({
-    name: zod
-      .string()
-      .regex(localTurnScreenshotUploadNameRegExp)
-      .describe(
-        "The attachment name; `.png` with `image/png`, `.jpg` with `image/jpeg`.",
-      ),
-    media_type: zod.enum(["image/png", "image/jpeg"]),
-    digest: zod
-      .string()
-      .describe(
-        "`sha256:` and the lowercase hex SHA-256 of the decoded content.",
-      ),
-    content: zod
-      .string()
-      .describe(
-        "The image, standard base64. At most the project's image attachment limit (3 MiB by default).",
-      ),
-  })
-  .describe(
-    "Client contract 1.41 (ADR-0047 decision 9). One screenshot a desktop turn's computer tools took.",
-  );
 
-export type LocalTurnScreenshotUpload = zod.input<
-  typeof LocalTurnScreenshotUpload
->;
-export type LocalTurnScreenshotUploadOutput = zod.output<
-  typeof LocalTurnScreenshotUpload
->;
+export const LocalTurnScreenshotUpload = zod.object({
+  "name": zod.string().regex(localTurnScreenshotUploadNameRegExp).describe('The attachment name; `.png` with `image/png`, `.jpg` with `image/jpeg`.'),
+  "media_type": zod.enum(['image/png', 'image/jpeg']),
+  "digest": zod.string().describe('`sha256:` and the lowercase hex SHA-256 of the decoded content.'),
+  "content": zod.string().describe('The image, standard base64. At most the project\'s image attachment limit (3 MiB by default).')
+}).describe('Client contract 1.41 (ADR-0047 decision 9). One screenshot a desktop turn\'s computer tools took.');
+
+export type LocalTurnScreenshotUpload = zod.input<typeof LocalTurnScreenshotUpload>;
+export type LocalTurnScreenshotUploadOutput = zod.output<typeof LocalTurnScreenshotUpload>;

@@ -40,30 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentChangeRequest } from "./agentChangeRequest.zod";
+import * as zod from 'zod';
+import { AgentChangeRequest } from './agentChangeRequest.zod';
 
-export const AgentChangeApprovalOutcome = zod
-  .object({
-    change_request: AgentChangeRequest,
-    complete: zod
-      .boolean()
-      .describe("The approval was the final one required."),
-    published: zod
-      .object({
-        version_id: zod.int(),
-        release_id: zod.int().nullable(),
-        version_name: zod.string(),
-      })
-      .optional(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.ApproveChangeRequest. published is present when the final approval published a release candidate.\n",
-  );
+export const AgentChangeApprovalOutcome = zod.object({
+  "change_request": AgentChangeRequest,
+  "complete": zod.boolean().describe('The approval was the final one required.'),
+  "published": zod.object({
+  "version_id": zod.int(),
+  "release_id": zod.int().nullable(),
+  "version_name": zod.string()
+}).optional()
+}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.ApproveChangeRequest. published is present when the final approval published a release candidate.\n');
 
-export type AgentChangeApprovalOutcome = zod.input<
-  typeof AgentChangeApprovalOutcome
->;
-export type AgentChangeApprovalOutcomeOutput = zod.output<
-  typeof AgentChangeApprovalOutcome
->;
+export type AgentChangeApprovalOutcome = zod.input<typeof AgentChangeApprovalOutcome>;
+export type AgentChangeApprovalOutcomeOutput = zod.output<typeof AgentChangeApprovalOutcome>;

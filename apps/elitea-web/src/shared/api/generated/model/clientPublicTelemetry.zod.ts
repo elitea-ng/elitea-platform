@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ClientTelemetry } from "./clientTelemetry.zod";
+import * as zod from 'zod';
+import { ClientTelemetry } from './clientTelemetry.zod';
 
-export const ClientPublicTelemetry = zod
-  .object({
-    desktop: ClientTelemetry,
-    mobile: ClientTelemetry,
-  })
-  .describe(
-    "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the two native kinds, so an app can show its consent screen before sign-in. The discovery document is anonymous and cached, so it cannot name the caller's own kind: a signed-in app reads its own entry from the token response's `client_policy.client_telemetry`, and the web application from the platform settings. A saved change reaches this document within its existing cache lifetime. Only the two enums per kind; nothing else is ever added here. A server before 1.79 sends none.",
-  );
+export const ClientPublicTelemetry = zod.object({
+  "desktop": ClientTelemetry,
+  "mobile": ClientTelemetry
+}).describe('Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the two native kinds, so an app can show its consent screen before sign-in. The discovery document is anonymous and cached, so it cannot name the caller\'s own kind: a signed-in app reads its own entry from the token response\'s `client_policy.client_telemetry`, and the web application from the platform settings. A saved change reaches this document within its existing cache lifetime. Only the two enums per kind; nothing else is ever added here. A server before 1.79 sends none.');
 
 export type ClientPublicTelemetry = zod.input<typeof ClientPublicTelemetry>;
-export type ClientPublicTelemetryOutput = zod.output<
-  typeof ClientPublicTelemetry
->;
+export type ClientPublicTelemetryOutput = zod.output<typeof ClientPublicTelemetry>;

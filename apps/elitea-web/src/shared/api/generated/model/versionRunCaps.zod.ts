@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const versionRunCapsMaxToolCallsMax = 100000;
 
@@ -51,32 +51,14 @@ export const versionRunCapsMaxRecordsReadMax = 1000000000;
 export const versionRunCapsMaxSpendMin = 0.0001;
 export const versionRunCapsMaxSpendMax = 1000000;
 
-export const VersionRunCaps = zod
-  .object({
-    max_tool_calls: zod
-      .int()
-      .min(1)
-      .max(versionRunCapsMaxToolCallsMax)
-      .nullish(),
-    max_model_turns: zod
-      .int()
-      .min(1)
-      .max(versionRunCapsMaxModelTurnsMax)
-      .nullish(),
-    max_records_read: zod
-      .int()
-      .min(1)
-      .max(versionRunCapsMaxRecordsReadMax)
-      .nullish(),
-    max_spend: zod
-      .number()
-      .min(versionRunCapsMaxSpendMin)
-      .max(versionRunCapsMaxSpendMax)
-      .nullish(),
-  })
-  .describe(
-    "The author's per-agent run caps. Every value is positive; a count is a whole number and max_spend (US dollars) has at most four decimals.\n",
-  );
+
+
+export const VersionRunCaps = zod.object({
+  "max_tool_calls": zod.int().min(1).max(versionRunCapsMaxToolCallsMax).nullish(),
+  "max_model_turns": zod.int().min(1).max(versionRunCapsMaxModelTurnsMax).nullish(),
+  "max_records_read": zod.int().min(1).max(versionRunCapsMaxRecordsReadMax).nullish(),
+  "max_spend": zod.number().min(versionRunCapsMaxSpendMin).max(versionRunCapsMaxSpendMax).nullish()
+}).describe('The author\'s per-agent run caps. Every value is positive; a count is a whole number and max_spend (US dollars) has at most four decimals.\n');
 
 export type VersionRunCaps = zod.input<typeof VersionRunCaps>;
 export type VersionRunCapsOutput = zod.output<typeof VersionRunCaps>;

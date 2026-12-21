@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SocialActionErrorResponse = zod
-  .object({
-    ok: zod.literal(false),
-    error: zod.string(),
-  })
-  .describe(
-    'NOTE(W2): the compatibility `{"ok": false, "error": "..."}` envelope that shipped clients parse, DIFFERENT from this spec\'s normal ErrorResponse `{"error": "..."}` shape (see ErrorResponse\'s own description). Written on exactly 5 failure paths in social/handler.go: Like (:268), Unlike (:301), Pin (:321), Unpin (:341), CreateFeedback (:419). Referenced only on the operations whose handler body actually returns it — every other error path in this file keeps using ErrorResponse.\n',
-  );
+export const SocialActionErrorResponse = zod.object({
+  "ok": zod.literal(false),
+  "error": zod.string()
+}).describe('NOTE(W2): the compatibility `{"ok": false, "error": "..."}` envelope that shipped clients parse, DIFFERENT from this spec\'s normal ErrorResponse `{"error": "..."}` shape (see ErrorResponse\'s own description). Written on exactly 5 failure paths in social/handler.go: Like (:268), Unlike (:301), Pin (:321), Unpin (:341), CreateFeedback (:419). Referenced only on the operations whose handler body actually returns it — every other error path in this file keeps using ErrorResponse.\n');
 
-export type SocialActionErrorResponse = zod.input<
-  typeof SocialActionErrorResponse
->;
-export type SocialActionErrorResponseOutput = zod.output<
-  typeof SocialActionErrorResponse
->;
+export type SocialActionErrorResponse = zod.input<typeof SocialActionErrorResponse>;
+export type SocialActionErrorResponseOutput = zod.output<typeof SocialActionErrorResponse>;

@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ClientTelemetry = zod
-  .object({
-    policy: zod.enum(["forbidden", "default_off", "default_on", "required"]),
-    level: zod.enum(["errors", "errors_and_performance"]),
-  })
-  .describe(
-    "Client contract 1.79 (ADR-0058 §12). One client kind's telemetry policy, the `client_telemetry` admin Configuration section. `policy`: `forbidden` (send nothing, hide the control with its reason), `default_off` (off until the person turns it on), `default_on` (on at `level` until the person turns it off) or `required` (on at `level`; the person cannot turn it off). `level` is what a policy that turns reporting on uses: `errors` or `errors_and_performance` (accepted, but no performance payload is defined yet, so clients send errors only). A managed device's level (MDM) applies under the same rules. Treat an unknown policy as `forbidden` and an unknown level as `errors`. NOTE(W2): internal/platformconfig/clienttelemetry.go (`ClientTelemetry`).",
-  );
+export const ClientTelemetry = zod.object({
+  "policy": zod.enum(['forbidden', 'default_off', 'default_on', 'required']),
+  "level": zod.enum(['errors', 'errors_and_performance'])
+}).describe('Client contract 1.79 (ADR-0058 §12). One client kind\'s telemetry policy, the `client_telemetry` admin Configuration section. `policy`: `forbidden` (send nothing, hide the control with its reason), `default_off` (off until the person turns it on), `default_on` (on at `level` until the person turns it off) or `required` (on at `level`; the person cannot turn it off). `level` is what a policy that turns reporting on uses: `errors` or `errors_and_performance` (accepted, but no performance payload is defined yet, so clients send errors only). A managed device\'s level (MDM) applies under the same rules. Treat an unknown policy as `forbidden` and an unknown level as `errors`. NOTE(W2): internal/platformconfig/clienttelemetry.go (`ClientTelemetry`).');
 
 export type ClientTelemetry = zod.input<typeof ClientTelemetry>;
 export type ClientTelemetryOutput = zod.output<typeof ClientTelemetry>;

@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SystemInfoComponent } from "./systemInfoComponent.zod";
+import * as zod from 'zod';
+import { SystemInfoComponent } from './systemInfoComponent.zod';
 
 export const SystemInfo = zod.object({
-  components: zod.array(SystemInfoComponent),
+  "components": zod.array(SystemInfoComponent)
 });
 
 export type SystemInfo = zod.input<typeof SystemInfo>;

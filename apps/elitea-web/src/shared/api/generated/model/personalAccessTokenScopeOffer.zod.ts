@@ -40,35 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PersonalAccessTokenScopeOption } from "./personalAccessTokenScopeOption.zod";
+import * as zod from 'zod';
+import { PersonalAccessTokenScopeOption } from './personalAccessTokenScopeOption.zod';
 
-export const PersonalAccessTokenScopeOffer = zod
-  .object({
-    settable: zod
-      .boolean()
-      .describe(
-        "False when the calling credential may set no administration scope at all; `code` then says why.\n",
-      ),
-    code: zod
-      .string()
-      .optional()
-      .describe(
-        "Present when `settable` is false: `token_scopes_browser_session_required` (a token, a native device session or a run token is calling), `token_scopes_sealed_session`, `token_scopes_elevated` or `token_scopes_caller_unresolved`.\n",
-      ),
-    scopes: zod
-      .array(PersonalAccessTokenScopeOption)
-      .describe(
-        "The scopes the caller may give a token: its own administration set, intersected with the registry's token scopes, sorted by name. Empty for a caller who holds no administration permission.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/auth/token_admin_scopes.go (tokenScopeOffer, TokenAdminScopeOffer).\n",
-  );
+export const PersonalAccessTokenScopeOffer = zod.object({
+  "settable": zod.boolean().describe('False when the calling credential may set no administration scope at all; `code` then says why.\n'),
+  "code": zod.string().optional().describe('Present when `settable` is false: `token_scopes_browser_session_required` (a token, a native device session or a run token is calling), `token_scopes_sealed_session`, `token_scopes_elevated` or `token_scopes_caller_unresolved`.\n'),
+  "scopes": zod.array(PersonalAccessTokenScopeOption).describe('The scopes the caller may give a token: its own administration set, intersected with the registry\'s token scopes, sorted by name. Empty for a caller who holds no administration permission.\n')
+}).describe('NOTE(W2): internal/api/v2/auth/token_admin_scopes.go (tokenScopeOffer, TokenAdminScopeOffer).\n');
 
-export type PersonalAccessTokenScopeOffer = zod.input<
-  typeof PersonalAccessTokenScopeOffer
->;
-export type PersonalAccessTokenScopeOfferOutput = zod.output<
-  typeof PersonalAccessTokenScopeOffer
->;
+export type PersonalAccessTokenScopeOffer = zod.input<typeof PersonalAccessTokenScopeOffer>;
+export type PersonalAccessTokenScopeOfferOutput = zod.output<typeof PersonalAccessTokenScopeOffer>;

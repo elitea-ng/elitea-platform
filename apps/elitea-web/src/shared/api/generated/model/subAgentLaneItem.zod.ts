@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const subAgentLaneItemToolMax = 120;
 
@@ -50,33 +50,17 @@ export const subAgentLaneItemSummaryMax = 240;
 
 export const subAgentLaneItemTextMax = 600;
 
-export const SubAgentLaneItem = zod
-  .object({
-    type: zod.enum(["tool", "text"]),
-    call_id: zod
-      .string()
-      .optional()
-      .describe("The child's own call id (`tool`)."),
-    tool: zod.string().max(subAgentLaneItemToolMax).optional(),
-    args_summary: zod
-      .string()
-      .max(subAgentLaneItemArgsSummaryMax)
-      .optional()
-      .describe("The call's arguments as one short line, secrets masked."),
-    ok: zod
-      .boolean()
-      .optional()
-      .describe("Set once the call returned; false when it failed."),
-    summary: zod
-      .string()
-      .max(subAgentLaneItemSummaryMax)
-      .optional()
-      .describe("The first characters of the call's result or error."),
-    text: zod.string().max(subAgentLaneItemTextMax).optional(),
-  })
-  .describe(
-    "Client contract 1.48. One of a sub-agent's own tool calls (`tool`) or one of its texts (`text`). Untrusted text: render it as plain text.",
-  );
+
+
+export const SubAgentLaneItem = zod.object({
+  "type": zod.enum(['tool', 'text']),
+  "call_id": zod.string().optional().describe('The child\'s own call id (`tool`).'),
+  "tool": zod.string().max(subAgentLaneItemToolMax).optional(),
+  "args_summary": zod.string().max(subAgentLaneItemArgsSummaryMax).optional().describe('The call\'s arguments as one short line, secrets masked.'),
+  "ok": zod.boolean().optional().describe('Set once the call returned; false when it failed.'),
+  "summary": zod.string().max(subAgentLaneItemSummaryMax).optional().describe('The first characters of the call\'s result or error.'),
+  "text": zod.string().max(subAgentLaneItemTextMax).optional()
+}).describe('Client contract 1.48. One of a sub-agent\'s own tool calls (`tool`) or one of its texts (`text`). Untrusted text: render it as plain text.');
 
 export type SubAgentLaneItem = zod.input<typeof SubAgentLaneItem>;
 export type SubAgentLaneItemOutput = zod.output<typeof SubAgentLaneItem>;

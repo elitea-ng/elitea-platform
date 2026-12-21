@@ -40,35 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalReview = zod
-  .object({
-    signal_id: zod.uuid(),
-    state: zod
-      .enum(["acknowledged", "resolved", "false_positive"])
-      .describe("The signal's triage state after this review."),
-    reason_code: zod.string().nullable(),
-    note: zod.string().nullable(),
-    action: zod
-      .string()
-      .nullable()
-      .describe(
-        "suspend_agent, open_user, false_positive or throttle_user; null for a review.",
-      ),
-    suspension_id: zod
-      .int()
-      .nullable()
-      .describe("The kill switch suspension suspend_agent created."),
-    response_id: zod
-      .int()
-      .nullable()
-      .describe("The security signal response throttle_user started."),
-    created_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe("One stored review of a signal. It names no reviewer.");
+export const SecuritySignalReview = zod.object({
+  "signal_id": zod.uuid(),
+  "state": zod.enum(['acknowledged', 'resolved', 'false_positive']).describe('The signal\'s triage state after this review.'),
+  "reason_code": zod.string().nullable(),
+  "note": zod.string().nullable(),
+  "action": zod.string().nullable().describe('suspend_agent, open_user, false_positive or throttle_user; null for a review.'),
+  "suspension_id": zod.int().nullable().describe('The kill switch suspension suspend_agent created.'),
+  "response_id": zod.int().nullable().describe('The security signal response throttle_user started.'),
+  "created_at": zod.iso.datetime({"offset":true})
+}).describe('One stored review of a signal. It names no reviewer.');
 
 export type SecuritySignalReview = zod.input<typeof SecuritySignalReview>;
-export type SecuritySignalReviewOutput = zod.output<
-  typeof SecuritySignalReview
->;
+export type SecuritySignalReviewOutput = zod.output<typeof SecuritySignalReview>;

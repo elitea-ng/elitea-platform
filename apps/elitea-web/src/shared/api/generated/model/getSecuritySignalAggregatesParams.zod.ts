@@ -40,24 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const getSecuritySignalAggregatesParamsProjectIdMin = 0;
 
 export const getSecuritySignalAggregatesParamsBucketDefault = `1h`;
 export const GetSecuritySignalAggregatesParams = zod.object({
-  project_id: zod
-    .int()
-    .min(getSecuritySignalAggregatesParamsProjectIdMin)
-    .optional(),
-  since: zod.iso.datetime({ offset: true }).optional(),
-  until: zod.iso.datetime({ offset: true }).optional(),
-  bucket: zod.string().default(getSecuritySignalAggregatesParamsBucketDefault),
-});
+  "project_id": zod.int().min(getSecuritySignalAggregatesParamsProjectIdMin).optional(),
+  "since": zod.iso.datetime({"offset":true}).optional(),
+  "until": zod.iso.datetime({"offset":true}).optional(),
+  "bucket": zod.string().default(getSecuritySignalAggregatesParamsBucketDefault)
+})
 
-export type GetSecuritySignalAggregatesParams = zod.input<
-  typeof GetSecuritySignalAggregatesParams
->;
-export type GetSecuritySignalAggregatesParamsOutput = zod.output<
-  typeof GetSecuritySignalAggregatesParams
->;
+export type GetSecuritySignalAggregatesParams = zod.input<typeof GetSecuritySignalAggregatesParams>;
+export type GetSecuritySignalAggregatesParamsOutput = zod.output<typeof GetSecuritySignalAggregatesParams>;

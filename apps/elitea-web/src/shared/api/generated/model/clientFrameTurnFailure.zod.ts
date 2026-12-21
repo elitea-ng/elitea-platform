@@ -40,24 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BlockedNotice } from "./blockedNotice.zod";
+import * as zod from 'zod';
+import { BlockedNotice } from './blockedNotice.zod';
 
-export const ClientFrameTurnFailure = zod
-  .object({
-    type: zod.string(),
-    content: zod.unknown().nullish(),
-    response_metadata: zod
-      .object({
-        blocked_notice: BlockedNotice.optional(),
-      })
-      .nullish(),
-  })
-  .describe(
-    "The run failed (`error`, `llm_error` or `agent_exception`): `content` is the failure text. Terminal: the worker sends no more node events. Client contract 1.72 (ADR-0058 decision 10): when a control refused the person, `response_metadata.blocked_notice` is the typed notice; a client shows it instead of the failure text and falls back to the text when it is absent or of a kind it does not know.",
-  );
+export const ClientFrameTurnFailure = zod.object({
+  "type": zod.string(),
+  "content": zod.unknown().nullish(),
+  "response_metadata": zod.object({
+  "blocked_notice": BlockedNotice.optional()
+}).nullish()
+}).describe('The run failed (`error`, `llm_error` or `agent_exception`): `content` is the failure text. Terminal: the worker sends no more node events. Client contract 1.72 (ADR-0058 decision 10): when a control refused the person, `response_metadata.blocked_notice` is the typed notice; a client shows it instead of the failure text and falls back to the text when it is absent or of a kind it does not know.');
 
 export type ClientFrameTurnFailure = zod.input<typeof ClientFrameTurnFailure>;
-export type ClientFrameTurnFailureOutput = zod.output<
-  typeof ClientFrameTurnFailure
->;
+export type ClientFrameTurnFailureOutput = zod.output<typeof ClientFrameTurnFailure>;

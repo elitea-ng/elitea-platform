@@ -40,29 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MessageInvokedSkill = zod
-  .object({
-    skill_id: zod.int(),
-    name: zod.string(),
-    icon_meta: zod.record(zod.string(), zod.unknown()).nullish(),
-    loaded_by_model: zod
-      .boolean()
-      .optional()
-      .describe(
-        'Client contract 1.121 (ADR-0050 amendment 3, decision 7). The model loaded this skill from the skill catalogue: show "Skill: name, used by the model". Absent for a skill the person or the agent applied.\n',
-      ),
-    skill_version_id: zod
-      .int()
-      .optional()
-      .describe(
-        "Client contract 1.121. The skill version the model read; set with `loaded_by_model`.\n",
-      ),
-  })
-  .describe(
-    "One skill a run applied (`metadata.invoked_skills`). NOTE(W2): internal/infra/db/repos/agent_skills.go:19 (`currentAgentInvokedSkill`).\n",
-  );
+export const MessageInvokedSkill = zod.object({
+  "skill_id": zod.int(),
+  "name": zod.string(),
+  "icon_meta": zod.record(zod.string(), zod.unknown()).nullish(),
+  "loaded_by_model": zod.boolean().optional().describe('Client contract 1.121 (ADR-0050 amendment 3, decision 7). The model loaded this skill from the skill catalogue: show "Skill: name, used by the model". Absent for a skill the person or the agent applied.\n'),
+  "skill_version_id": zod.int().optional().describe('Client contract 1.121. The skill version the model read; set with `loaded_by_model`.\n')
+}).describe('One skill a run applied (`metadata.invoked_skills`). NOTE(W2): internal/infra/db/repos/agent_skills.go:19 (`currentAgentInvokedSkill`).\n');
 
 export type MessageInvokedSkill = zod.input<typeof MessageInvokedSkill>;
 export type MessageInvokedSkillOutput = zod.output<typeof MessageInvokedSkill>;

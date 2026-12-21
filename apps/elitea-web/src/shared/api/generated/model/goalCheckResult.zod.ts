@@ -40,34 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { GoalCheckCondition } from "./goalCheckCondition.zod";
+import * as zod from 'zod';
+import { GoalCheckCondition } from './goalCheckCondition.zod';
 
 export const goalCheckResultReasonMax = 300;
 
-export const GoalCheckResult = zod
-  .object({
-    outcome: zod.string(),
-    conditions: zod.array(GoalCheckCondition),
-    met: zod.int().describe("How many conditions are met."),
-    total: zod.int().describe("How many conditions the brief has."),
-    reason: zod
-      .string()
-      .max(goalCheckResultReasonMax)
-      .optional()
-      .describe(
-        "The first failing condition's reason (`not_met` and `blocked`).",
-      ),
-    continue_text: zod
-      .string()
-      .optional()
-      .describe(
-        "Only with `not_met`. The full user text of the `goal_not_met` continuation.",
-      ),
-  })
-  .describe(
-    "Client contract 1.31 (ADR-0045 decision 11). One goal check. `outcome` is `met` (end the chain as completed), `not_met` (start the next turn with `kind` `goal_not_met` and the user text `continue_text`), `blocked` (a condition is impossible, or the same condition was not met on 3 consecutive checks: end the chain as failed) or `not_checked` (the check failed or timed out, or the chain has no check: end the chain as completed). A cloud answer carries the same object, without `continue_text`, as `meta.goal_check`. NOTE(W2): internal/application/runbrief/check.go (`Result`).",
-  );
+
+
+export const GoalCheckResult = zod.object({
+  "outcome": zod.string(),
+  "conditions": zod.array(GoalCheckCondition),
+  "met": zod.int().describe('How many conditions are met.'),
+  "total": zod.int().describe('How many conditions the brief has.'),
+  "reason": zod.string().max(goalCheckResultReasonMax).optional().describe('The first failing condition\'s reason (`not_met` and `blocked`).'),
+  "continue_text": zod.string().optional().describe('Only with `not_met`. The full user text of the `goal_not_met` continuation.')
+}).describe('Client contract 1.31 (ADR-0045 decision 11). One goal check. `outcome` is `met` (end the chain as completed), `not_met` (start the next turn with `kind` `goal_not_met` and the user text `continue_text`), `blocked` (a condition is impossible, or the same condition was not met on 3 consecutive checks: end the chain as failed) or `not_checked` (the check failed or timed out, or the chain has no check: end the chain as completed). A cloud answer carries the same object, without `continue_text`, as `meta.goal_check`. NOTE(W2): internal/application/runbrief/check.go (`Result`).');
 
 export type GoalCheckResult = zod.input<typeof GoalCheckResult>;
 export type GoalCheckResultOutput = zod.output<typeof GoalCheckResult>;

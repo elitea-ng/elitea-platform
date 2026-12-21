@@ -40,29 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AnalyticsCostPeriod = zod
-  .object({
-    scope: zod
-      .string()
-      .describe(
-        "The accumulator scope the gateway billed against. `project` is the only one its admission path writes today.\n",
-      ),
-    scope_id: zod.string(),
-    period_start: zod.iso.datetime({ offset: true }),
-    period_end: zod.iso.datetime({ offset: true }),
-    total_cost: zod
-      .number()
-      .describe("Accrued spend for this row, an exact decimal."),
-    last_updated: zod.iso.datetime({ offset: true }),
-    pending_reconciliation: zod
-      .boolean()
-      .describe(
-        "True while the gateway's recovery goroutine still owns the row (outage_mode and not reconciled). The figure is the last durable one and not necessarily the current one.\n",
-      ),
-  })
-  .describe("One gateway.llm_budget_accumulators row.");
+export const AnalyticsCostPeriod = zod.object({
+  "scope": zod.string().describe('The accumulator scope the gateway billed against. `project` is the only one its admission path writes today.\n'),
+  "scope_id": zod.string(),
+  "period_start": zod.iso.datetime({"offset":true}),
+  "period_end": zod.iso.datetime({"offset":true}),
+  "total_cost": zod.number().describe('Accrued spend for this row, an exact decimal.'),
+  "last_updated": zod.iso.datetime({"offset":true}),
+  "pending_reconciliation": zod.boolean().describe('True while the gateway\'s recovery goroutine still owns the row (outage_mode and not reconciled). The figure is the last durable one and not necessarily the current one.\n')
+}).describe('One gateway.llm_budget_accumulators row.');
 
 export type AnalyticsCostPeriod = zod.input<typeof AnalyticsCostPeriod>;
 export type AnalyticsCostPeriodOutput = zod.output<typeof AnalyticsCostPeriod>;

@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SuggestedNarrowRole = zod
-  .object({
-    name: zod.string(),
-    display_name: zod.string(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestedRoleBody). A built-in narrow role of a suggestion.\n",
-  );
+export const SuggestedNarrowRole = zod.object({
+  "name": zod.string(),
+  "display_name": zod.string()
+}).describe('NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestedRoleBody). A built-in narrow role of a suggestion.\n');
 
 export type SuggestedNarrowRole = zod.input<typeof SuggestedNarrowRole>;
 export type SuggestedNarrowRoleOutput = zod.output<typeof SuggestedNarrowRole>;

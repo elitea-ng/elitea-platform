@@ -40,23 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const agentWorkforceDecisionBodyNoteMax = 4000;
 
+
+
 export const AgentWorkforceDecisionBody = zod.object({
-  note: zod.string().max(agentWorkforceDecisionBodyNoteMax).optional(),
-  confirm_nested: zod
-    .boolean()
-    .optional()
-    .describe(
-      "Confirm retiring an agent that other agents nest (they then fail with nested_agent_retired).",
-    ),
+  "note": zod.string().max(agentWorkforceDecisionBodyNoteMax).optional(),
+  "confirm_nested": zod.boolean().optional().describe('Confirm retiring an agent that other agents nest (they then fail with nested_agent_retired).')
 });
 
-export type AgentWorkforceDecisionBody = zod.input<
-  typeof AgentWorkforceDecisionBody
->;
-export type AgentWorkforceDecisionBodyOutput = zod.output<
-  typeof AgentWorkforceDecisionBody
->;
+export type AgentWorkforceDecisionBody = zod.input<typeof AgentWorkforceDecisionBody>;
+export type AgentWorkforceDecisionBodyOutput = zod.output<typeof AgentWorkforceDecisionBody>;

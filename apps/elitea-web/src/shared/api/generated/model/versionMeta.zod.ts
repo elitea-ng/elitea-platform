@@ -40,116 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentContextSettings } from "./agentContextSettings.zod";
-import { AgentMemorySettings } from "./agentMemorySettings.zod";
-import { AgentProactivity } from "./agentProactivity.zod";
-import { AgentToolEnvelope } from "./agentToolEnvelope.zod";
-import { OutputContract } from "./outputContract.zod";
-import { VersionRunCaps } from "./versionRunCaps.zod";
-import { VersionVariable } from "./versionVariable.zod";
+import * as zod from 'zod';
+import { AgentContextSettings } from './agentContextSettings.zod';
+import { AgentMemorySettings } from './agentMemorySettings.zod';
+import { AgentProactivity } from './agentProactivity.zod';
+import { AgentToolEnvelope } from './agentToolEnvelope.zod';
+import { OutputContract } from './outputContract.zod';
+import { VersionRunCaps } from './versionRunCaps.zod';
+import { VersionVariable } from './versionVariable.zod';
 
 export const VersionMeta = zod.object({
-  step_limit: zod.int().nullish(),
-  icon_meta: zod.record(zod.string(), zod.unknown()).optional(),
-  category: zod.string().optional(),
-  source_version_id: zod.string().optional(),
-  parent_entity_id: zod.string().optional(),
-  parent_project_id: zod.string().optional(),
-  parent_author_id: zod.string().optional(),
-  variables: zod
-    .array(VersionVariable)
-    .optional()
-    .describe(
-      "Written into meta on create when the request carries variables (applications/handler.go:430, 747-752).\n",
-    ),
-  attachment_storage: zod
-    .object({
-      toolkit_id: zod.string().optional(),
-    })
-    .optional()
-    .describe(
-      'Written by UpdateAttachmentStorage as {"toolkit_id": "..."} (eliteacore/handler.go:1777-1781).\n',
-    ),
-  notes: zod
-    .string()
-    .optional()
-    .describe(
-      'NOTE(#898): the editor\'s free-text "Editor Notes". It has no column of its own on `application_versions` and is not meant to: the legacy runtime stores it inside this same jsonb (elitea_issues issue 5410 chose the blob over a per-tenant schema migration), folding the top-level `notes` write field in (legacy/plugins/elitea_core/utils/application_utils.py:191-211) and lifting it back out on read (models/pd/version.py:297-307). This service does the same, and additionally leaves the key in place here — the agent editor round-trips `meta` wholesale, so deleting it from the read would make an ordinary save of any other field erase the notes. Documentation only: never sent to the model, to chat, or to execution.\n',
-    ),
-  use_project_skills: zod
-    .boolean()
-    .optional()
-    .describe(
-      'Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use project skills": with it on, an agent chat turn of this version may get the skill catalogue, the project skills the person the turn runs for can read, which the model lists with list_skills and loads with load_skill. The conversation\'s "Let the model use project skills" must be on too. A new agent\'s first draft has it on; a version without the key has it off, and a new version made from one stays off. Part of the version, so a change request shows it. A change is audited. Only true or false; any other value answers 400. The MCP builder\'s version write keeps the stored value.\n',
-    ),
-  internal_tools: zod
-    .array(zod.string())
-    .optional()
-    .describe(
-      'Identifiers of the agent\'s enabled internal tools (e.g. "internal_mcp"). Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below.\n',
-    ),
-  run_caps: zod
-    .union([VersionRunCaps, zod.null()])
-    .optional()
-    .describe(
-      "The author's run caps of this agent (ADR-0041 decision 3). Each key LOWERS the platform's cap for the agent's risk tier (Configuration › Run caps); the lower value applies. A save that sets a value above the tier's cap is refused with 422 RUN_CAP_ABOVE_TIER. Omit a key, or set it to null, to keep the tier's cap. `step_limit` still bounds each agent loop: with `max_model_turns` the lower of the two stops first.\n",
-    ),
-  context: zod
-    .union([AgentContextSettings, zod.null()])
-    .optional()
-    .describe(
-      "What the agent sees of a conversation (ADR-0050 decision 9). The history it gets on each turn is its own view: visible messages only, each peer labelled, never another agent's tool calls, results or thinking, sized by its own model's window. Absent is history full, include_side_talk party. A save with an invalid block is refused with 422 context_block_invalid.\n",
-    ),
-  memory: zod
-    .union([AgentMemorySettings, zod.null()])
-    .optional()
-    .describe(
-      "The agent's own memory (ADR-0050 decision 1b). Absent is memory off, which is every agent saved before memory existed; a new agent's first version gets enabled true, write auto_attended. A save with an invalid block is refused with 422 memory_block_invalid.\n",
-    ),
-  output_contract: zod
-    .union([OutputContract, zod.null()])
-    .optional()
-    .describe(
-      "The shape the agent's final answer must have (ADR-0043 decision 2). Null or absent is no contract. A save with an invalid contract is refused with 422 OUTPUT_CONTRACT_INVALID.\n",
-    ),
-  citations: zod
-    .enum(["off", "required"])
-    .nullish()
-    .describe(
-      "Whether the agent must cite its sources (ADR-0043 decision 5). With `required`, the worker numbers the tool results the model sees, asks the model to cite them as [n], and stores a grounding indicator on the answer (`meta.grounding` of the message). Null, absent or `off` is no citation rule. A save with another value is refused with 400. Pipelines and nested agents ignore it.\n",
-    ),
-  proactivity: zod
-    .union([AgentProactivity, zod.null()])
-    .optional()
-    .describe(
-      "The agent's heartbeat (ADR-0050 decision 2): how often it wakes, its quiet hours, what it reads, where it acts and its daily limits. The heartbeat reads the block of the published release. A save with an invalid block is refused with 422 proactivity_invalid.\n",
-    ),
-  tool_envelope: zod
-    .union([AgentToolEnvelope, zod.null()])
-    .optional()
-    .describe(
-      "The agent's tool envelope (ADR-0050 decision 3): per-tool call limits, the tools it may use unattended, and the tools its sub-agents may get. Main freezes it, with the platform's agents ceilings, into each run; nested agents follow the root agent's. A save with an invalid block is refused with 422 tool_envelope_invalid.\n",
-    ),
-  capabilities: zod
-    .object({
-      can_propose_agents: zod
-        .boolean()
-        .optional()
-        .describe(
-          "The agent may propose, with the propose_agent tool, that a temporary sub-agent it started become a saved agent (ADR-0050 decision 5a). The person it works for must also hold models.applications.applications.create.\n",
-        ),
-      can_review_agents: zod
-        .boolean()
-        .optional()
-        .describe(
-          "The agent is a workforce manager (ADR-0050 decision 5l): it may propose, with the propose_dismissal tool, a ladder stage for another agent of the project. It never decides; a person holding agents.workforce.manage does. Guards refuse a proposal against itself, its hirer, a higher tier, another workforce manager, a critical-tier agent or one under legal hold.\n",
-        ),
-    })
-    .nullish()
-    .describe(
-      "What the agent may do beyond its tools. Absent is none. A save whose block is not an object of booleans is refused with 422 capabilities_block_invalid.\n",
-    ),
+  "step_limit": zod.int().nullish(),
+  "icon_meta": zod.record(zod.string(), zod.unknown()).optional(),
+  "category": zod.string().optional(),
+  "source_version_id": zod.string().optional(),
+  "parent_entity_id": zod.string().optional(),
+  "parent_project_id": zod.string().optional(),
+  "parent_author_id": zod.string().optional(),
+  "variables": zod.array(VersionVariable).optional().describe('Written into meta on create when the request carries variables (applications/handler.go:430, 747-752).\n'),
+  "attachment_storage": zod.object({
+  "toolkit_id": zod.string().optional()
+}).optional().describe('Written by UpdateAttachmentStorage as {"toolkit_id": "..."} (eliteacore/handler.go:1777-1781).\n'),
+  "notes": zod.string().optional().describe('NOTE(#898): the editor\'s free-text "Editor Notes". It has no column of its own on `application_versions` and is not meant to: the legacy runtime stores it inside this same jsonb (elitea_issues issue 5410 chose the blob over a per-tenant schema migration), folding the top-level `notes` write field in (legacy/plugins/elitea_core/utils/application_utils.py:191-211) and lifting it back out on read (models/pd/version.py:297-307). This service does the same, and additionally leaves the key in place here — the agent editor round-trips `meta` wholesale, so deleting it from the read would make an ordinary save of any other field erase the notes. Documentation only: never sent to the model, to chat, or to execution.\n'),
+  "use_project_skills": zod.boolean().optional().describe('Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use project skills": with it on, an agent chat turn of this version may get the skill catalogue, the project skills the person the turn runs for can read, which the model lists with list_skills and loads with load_skill. The conversation\'s "Let the model use project skills" must be on too. A new agent\'s first draft has it on; a version without the key has it off, and a new version made from one stays off. Part of the version, so a change request shows it. A change is audited. Only true or false; any other value answers 400. The MCP builder\'s version write keeps the stored value.\n'),
+  "internal_tools": zod.array(zod.string()).optional().describe('Identifiers of the agent\'s enabled internal tools (e.g. "internal_mcp"). Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below.\n'),
+  "run_caps": zod.union([VersionRunCaps,zod.null()]).optional().describe('The author\'s run caps of this agent (ADR-0041 decision 3). Each key LOWERS the platform\'s cap for the agent\'s risk tier (Configuration › Run caps); the lower value applies. A save that sets a value above the tier\'s cap is refused with 422 RUN_CAP_ABOVE_TIER. Omit a key, or set it to null, to keep the tier\'s cap. `step_limit` still bounds each agent loop: with `max_model_turns` the lower of the two stops first.\n'),
+  "context": zod.union([AgentContextSettings,zod.null()]).optional().describe('What the agent sees of a conversation (ADR-0050 decision 9). The history it gets on each turn is its own view: visible messages only, each peer labelled, never another agent\'s tool calls, results or thinking, sized by its own model\'s window. Absent is history full, include_side_talk party. A save with an invalid block is refused with 422 context_block_invalid.\n'),
+  "memory": zod.union([AgentMemorySettings,zod.null()]).optional().describe('The agent\'s own memory (ADR-0050 decision 1b). Absent is memory off, which is every agent saved before memory existed; a new agent\'s first version gets enabled true, write auto_attended. A save with an invalid block is refused with 422 memory_block_invalid.\n'),
+  "output_contract": zod.union([OutputContract,zod.null()]).optional().describe('The shape the agent\'s final answer must have (ADR-0043 decision 2). Null or absent is no contract. A save with an invalid contract is refused with 422 OUTPUT_CONTRACT_INVALID.\n'),
+  "citations": zod.enum(['off', 'required']).nullish().describe('Whether the agent must cite its sources (ADR-0043 decision 5). With `required`, the worker numbers the tool results the model sees, asks the model to cite them as [n], and stores a grounding indicator on the answer (`meta.grounding` of the message). Null, absent or `off` is no citation rule. A save with another value is refused with 400. Pipelines and nested agents ignore it.\n'),
+  "proactivity": zod.union([AgentProactivity,zod.null()]).optional().describe('The agent\'s heartbeat (ADR-0050 decision 2): how often it wakes, its quiet hours, what it reads, where it acts and its daily limits. The heartbeat reads the block of the published release. A save with an invalid block is refused with 422 proactivity_invalid.\n'),
+  "tool_envelope": zod.union([AgentToolEnvelope,zod.null()]).optional().describe('The agent\'s tool envelope (ADR-0050 decision 3): per-tool call limits, the tools it may use unattended, and the tools its sub-agents may get. Main freezes it, with the platform\'s agents ceilings, into each run; nested agents follow the root agent\'s. A save with an invalid block is refused with 422 tool_envelope_invalid.\n'),
+  "capabilities": zod.object({
+  "can_propose_agents": zod.boolean().optional().describe('The agent may propose, with the propose_agent tool, that a temporary sub-agent it started become a saved agent (ADR-0050 decision 5a). The person it works for must also hold models.applications.applications.create.\n'),
+  "can_review_agents": zod.boolean().optional().describe('The agent is a workforce manager (ADR-0050 decision 5l): it may propose, with the propose_dismissal tool, a ladder stage for another agent of the project. It never decides; a person holding agents.workforce.manage does. Guards refuse a proposal against itself, its hirer, a higher tier, another workforce manager, a critical-tier agent or one under legal hold.\n')
+}).nullish().describe('What the agent may do beyond its tools. Absent is none. A save whose block is not an object of booleans is refused with 422 capabilities_block_invalid.\n')
 });
 
 export type VersionMeta = zod.input<typeof VersionMeta>;

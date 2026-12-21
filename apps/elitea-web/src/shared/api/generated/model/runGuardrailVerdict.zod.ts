@@ -40,56 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const RunGuardrailVerdict = zod
-  .object({
-    occurred_at: zod.iso.datetime({ offset: true }),
-    route: zod.string(),
-    stage: zod.enum(["input", "output"]),
-    row: zod.string().describe("The name of the guardrail governance entry."),
-    detector: zod.string(),
-    detector_type: zod.enum([
-      "regex",
-      "secrets",
-      "personal_data",
-      "injection_heuristic",
-      "exfil_url",
-      "http",
-      "azure_content_safety",
-      "bedrock_guardrails",
-      "model_armor",
-      "llama_guard",
-      "presidio",
-    ]),
-    action: zod.enum(["block", "mask", "flag", "warn"]),
-    outcome: zod.enum([
-      "pass",
-      "flagged",
-      "warned",
-      "masked",
-      "blocked",
-      "error_open",
-      "error_closed",
-    ]),
-    fail_mode: zod.enum(["open", "closed"]),
-    labels: zod
-      .array(zod.string())
-      .describe(
-        "The finding labels. A detector in a slot also adds slot:<name>, for example slot:prompt_injection.",
-      ),
-    findings: zod.int(),
-    max_score: zod.number(),
-    latency_ms: zod.int(),
-    runs: zod
-      .int()
-      .describe(
-        "The number of checks merged into the record. A streamed answer is checked once per window.",
-      ),
-  })
-  .describe(
-    "One guardrail detector on one LLM request of the run. It never holds the inspected text or the matched text.\n",
-  );
+export const RunGuardrailVerdict = zod.object({
+  "occurred_at": zod.iso.datetime({"offset":true}),
+  "route": zod.string(),
+  "stage": zod.enum(['input', 'output']),
+  "row": zod.string().describe('The name of the guardrail governance entry.'),
+  "detector": zod.string(),
+  "detector_type": zod.enum(['regex', 'secrets', 'personal_data', 'injection_heuristic', 'exfil_url', 'http', 'azure_content_safety', 'bedrock_guardrails', 'model_armor', 'llama_guard', 'presidio']),
+  "action": zod.enum(['block', 'mask', 'flag', 'warn']),
+  "outcome": zod.enum(['pass', 'flagged', 'warned', 'masked', 'blocked', 'error_open', 'error_closed']),
+  "fail_mode": zod.enum(['open', 'closed']),
+  "labels": zod.array(zod.string()).describe('The finding labels. A detector in a slot also adds slot:<name>, for example slot:prompt_injection.'),
+  "findings": zod.int(),
+  "max_score": zod.number(),
+  "latency_ms": zod.int(),
+  "runs": zod.int().describe('The number of checks merged into the record. A streamed answer is checked once per window.')
+}).describe('One guardrail detector on one LLM request of the run. It never holds the inspected text or the matched text.\n');
 
 export type RunGuardrailVerdict = zod.input<typeof RunGuardrailVerdict>;
 export type RunGuardrailVerdictOutput = zod.output<typeof RunGuardrailVerdict>;

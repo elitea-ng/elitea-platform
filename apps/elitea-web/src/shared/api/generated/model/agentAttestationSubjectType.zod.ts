@@ -40,19 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentAttestationSubjectType = zod.enum([
-  "agent",
-  "release",
-  "toolkit",
-  "index",
-  "connector",
-]);
+export const AgentAttestationSubjectType = zod.enum(['agent', 'release', 'toolkit', 'index', 'connector']);
 
-export type AgentAttestationSubjectType = zod.input<
-  typeof AgentAttestationSubjectType
->;
-export type AgentAttestationSubjectTypeOutput = zod.output<
-  typeof AgentAttestationSubjectType
->;
+export type AgentAttestationSubjectType = zod.input<typeof AgentAttestationSubjectType>;
+export type AgentAttestationSubjectTypeOutput = zod.output<typeof AgentAttestationSubjectType>;

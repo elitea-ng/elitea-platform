@@ -40,43 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentMemoryEntryVersion } from "./agentMemoryEntryVersion.zod";
-import { AgentMemoryKind } from "./agentMemoryKind.zod";
-import { AgentMemoryStatus } from "./agentMemoryStatus.zod";
+import * as zod from 'zod';
+import { AgentMemoryEntryVersion } from './agentMemoryEntryVersion.zod';
+import { AgentMemoryKind } from './agentMemoryKind.zod';
+import { AgentMemoryStatus } from './agentMemoryStatus.zod';
 
 export const agentMemoryEntryContentMax = 2048;
 
-export const AgentMemoryEntry = zod
-  .object({
-    id: zod.int(),
-    application_id: zod.int(),
-    kind: AgentMemoryKind,
-    content: zod.string().max(agentMemoryEntryContentMax),
-    subject_user_id: zod
-      .int()
-      .nullable()
-      .describe(
-        "The person the entry is about. Visible only to that person and the agent's managers.",
-      ),
-    pinned: zod.boolean(),
-    status: AgentMemoryStatus,
-    version: zod.int(),
-    conversation_uuid: zod.string().nullable(),
-    message_id: zod.string().nullable(),
-    execution_id: zod.string().nullable(),
-    written_by_kind: zod.enum(["agent", "person"]),
-    written_by_user_id: zod.int().nullable(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-    history: zod
-      .array(AgentMemoryEntryVersion)
-      .optional()
-      .describe("Every version, newest first. Only on the single-entry read."),
-  })
-  .describe(
-    "NOTE(W2): internal/infra/db/repos/agent_memory.go, AgentMemoryEntry.\n",
-  );
+
+
+export const AgentMemoryEntry = zod.object({
+  "id": zod.int(),
+  "application_id": zod.int(),
+  "kind": AgentMemoryKind,
+  "content": zod.string().max(agentMemoryEntryContentMax),
+  "subject_user_id": zod.int().nullable().describe('The person the entry is about. Visible only to that person and the agent\'s managers.'),
+  "pinned": zod.boolean(),
+  "status": AgentMemoryStatus,
+  "version": zod.int(),
+  "conversation_uuid": zod.string().nullable(),
+  "message_id": zod.string().nullable(),
+  "execution_id": zod.string().nullable(),
+  "written_by_kind": zod.enum(['agent', 'person']),
+  "written_by_user_id": zod.int().nullable(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true}),
+  "history": zod.array(AgentMemoryEntryVersion).optional().describe('Every version, newest first. Only on the single-entry read.')
+}).describe('NOTE(W2): internal/infra/db/repos/agent_memory.go, AgentMemoryEntry.\n');
 
 export type AgentMemoryEntry = zod.input<typeof AgentMemoryEntry>;
 export type AgentMemoryEntryOutput = zod.output<typeof AgentMemoryEntry>;

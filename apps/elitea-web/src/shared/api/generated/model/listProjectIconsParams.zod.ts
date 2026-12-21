@@ -40,16 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listProjectIconsParamsSkipDefault = 0;
 export const listProjectIconsParamsLimitDefault = 200;
 export const ListProjectIconsParams = zod.object({
-  skip: zod.int().default(listProjectIconsParamsSkipDefault),
-  limit: zod.int().default(listProjectIconsParamsLimitDefault),
-});
+  "skip": zod.int().default(listProjectIconsParamsSkipDefault),
+  "limit": zod.int().default(listProjectIconsParamsLimitDefault)
+})
 
 export type ListProjectIconsParams = zod.input<typeof ListProjectIconsParams>;
-export type ListProjectIconsParamsOutput = zod.output<
-  typeof ListProjectIconsParams
->;
+export type ListProjectIconsParamsOutput = zod.output<typeof ListProjectIconsParams>;

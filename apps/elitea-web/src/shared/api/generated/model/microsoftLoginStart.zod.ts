@@ -40,33 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MicrosoftLoginStart = zod.object({
-  authorization_url: zod
-    .string()
-    .describe(
-      "Where to send the person. Always on login.microsoftonline.com; PKCE S256; the redirect URI is the deployment's one https callback.",
-    ),
-  state: zod
-    .string()
-    .describe(
-      "The state of this sign-in, echoed by the callback page so the client can match it.",
-    ),
-  expires_at: zod.iso
-    .datetime({ offset: true })
-    .describe("When the sign-in can no longer finish (10 minutes)."),
-  app: zod
-    .string()
-    .describe("custom, or the id of the Default app that signs in."),
-  handoff_ttl_seconds: zod
-    .int()
-    .describe("How long a finished sign-in waits to be redeemed (60)."),
-  channel_name: zod
-    .string()
-    .describe(
-      "The BroadcastChannel the web callback page also posts on, for a popup whose opener an identity page severed.",
-    ),
+  "authorization_url": zod.string().describe('Where to send the person. Always on login.microsoftonline.com; PKCE S256; the redirect URI is the deployment\'s one https callback.'),
+  "state": zod.string().describe('The state of this sign-in, echoed by the callback page so the client can match it.'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When the sign-in can no longer finish (10 minutes).'),
+  "app": zod.string().describe('custom, or the id of the Default app that signs in.'),
+  "handoff_ttl_seconds": zod.int().describe('How long a finished sign-in waits to be redeemed (60).'),
+  "channel_name": zod.string().describe('The BroadcastChannel the web callback page also posts on, for a popup whose opener an identity page severed.')
 });
 
 export type MicrosoftLoginStart = zod.input<typeof MicrosoftLoginStart>;

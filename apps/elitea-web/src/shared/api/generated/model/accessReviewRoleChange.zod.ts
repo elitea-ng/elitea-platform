@@ -40,28 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessReviewRoleChange = zod
-  .object({
-    id: zod.int(),
-    occurred_at: zod.iso.datetime({ offset: true }),
-    user_id: zod.int(),
-    user_name: zod.string().nullable(),
-    user_email: zod.string().nullable(),
-    role_name: zod.string(),
-    role_mode: zod.string(),
-    action: zod.string().describe("granted or revoked."),
-    actor_user_id: zod.int().nullable(),
-    actor_email: zod.string().nullable(),
-    source: zod.string(),
-    source_ref: zod.string().nullable(),
-  })
-  .describe(
-    "One row of the grant history in the period (ADR-0059 R0.10). No reason text.\n",
-  );
+export const AccessReviewRoleChange = zod.object({
+  "id": zod.int(),
+  "occurred_at": zod.iso.datetime({"offset":true}),
+  "user_id": zod.int(),
+  "user_name": zod.string().nullable(),
+  "user_email": zod.string().nullable(),
+  "role_name": zod.string(),
+  "role_mode": zod.string(),
+  "action": zod.string().describe('granted or revoked.'),
+  "actor_user_id": zod.int().nullable(),
+  "actor_email": zod.string().nullable(),
+  "source": zod.string(),
+  "source_ref": zod.string().nullable()
+}).describe('One row of the grant history in the period (ADR-0059 R0.10). No reason text.\n');
 
 export type AccessReviewRoleChange = zod.input<typeof AccessReviewRoleChange>;
-export type AccessReviewRoleChangeOutput = zod.output<
-  typeof AccessReviewRoleChange
->;
+export type AccessReviewRoleChangeOutput = zod.output<typeof AccessReviewRoleChange>;

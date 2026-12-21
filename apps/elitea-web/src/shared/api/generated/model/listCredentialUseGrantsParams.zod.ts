@@ -40,22 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listCredentialUseGrantsParamsLimitMax = 200;
 
 export const listCredentialUseGrantsParamsOffsetMin = 0;
 
-export const ListCredentialUseGrantsParams = zod.object({
-  agent_binding_id: zod.string().optional(),
-  state: zod.string().optional(),
-  limit: zod.int().min(1).max(listCredentialUseGrantsParamsLimitMax).optional(),
-  offset: zod.int().min(listCredentialUseGrantsParamsOffsetMin).optional(),
-});
 
-export type ListCredentialUseGrantsParams = zod.input<
-  typeof ListCredentialUseGrantsParams
->;
-export type ListCredentialUseGrantsParamsOutput = zod.output<
-  typeof ListCredentialUseGrantsParams
->;
+export const ListCredentialUseGrantsParams = zod.object({
+  "agent_binding_id": zod.string().optional(),
+  "state": zod.string().optional(),
+  "limit": zod.int().min(1).max(listCredentialUseGrantsParamsLimitMax).optional(),
+  "offset": zod.int().min(listCredentialUseGrantsParamsOffsetMin).optional()
+})
+
+export type ListCredentialUseGrantsParams = zod.input<typeof ListCredentialUseGrantsParams>;
+export type ListCredentialUseGrantsParamsOutput = zod.output<typeof ListCredentialUseGrantsParams>;

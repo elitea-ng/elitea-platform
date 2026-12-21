@@ -40,25 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentSchemaResponse = zod
-  .object({
-    schema_version: zod
-      .string()
-      .describe(
-        "12 hex characters of the SHA-256 of the two schemas. It changes exactly when a schema changes; the response ETag carries it.\n",
-      ),
-    agent_definition: zod
-      .record(zod.string(), zod.unknown())
-      .describe("The AgentDefinition component, as JSON Schema."),
-    local_agent_definition: zod
-      .record(zod.string(), zod.unknown())
-      .describe("The LocalAgentDefinition component, as JSON Schema."),
-  })
-  .describe(
-    "The two published agent schemas as JSON Schema, read out of this contract's AgentDefinition and LocalAgentDefinition components.\n",
-  );
+export const AgentSchemaResponse = zod.object({
+  "schema_version": zod.string().describe('12 hex characters of the SHA-256 of the two schemas. It changes exactly when a schema changes; the response ETag carries it.\n'),
+  "agent_definition": zod.record(zod.string(), zod.unknown()).describe('The AgentDefinition component, as JSON Schema.'),
+  "local_agent_definition": zod.record(zod.string(), zod.unknown()).describe('The LocalAgentDefinition component, as JSON Schema.')
+}).describe('The two published agent schemas as JSON Schema, read out of this contract\'s AgentDefinition and LocalAgentDefinition components.\n');
 
 export type AgentSchemaResponse = zod.input<typeof AgentSchemaResponse>;
 export type AgentSchemaResponseOutput = zod.output<typeof AgentSchemaResponse>;

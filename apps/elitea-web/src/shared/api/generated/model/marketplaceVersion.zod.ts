@@ -40,31 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceRequirements } from "./marketplaceRequirements.zod";
+import * as zod from 'zod';
+import { MarketplaceRequirements } from './marketplaceRequirements.zod';
 
-export const MarketplaceVersion = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-    state: zod
-      .string()
-      .describe(
-        "`current` (the newest hireable version), `available`, `deprecated` (hireable, with a warning) or `yanked` (not hireable).\n",
-      ),
-    state_reason: zod.string().optional(),
-    release_notes: zod.string(),
-    digest: zod.string().describe("The SHA-256 of the snapshot, in hex."),
-    published_at: zod.iso.datetime({ offset: true }),
-    withdrawn: zod
-      .boolean()
-      .optional()
-      .describe("The publisher unpublished this version."),
-    requirements: MarketplaceRequirements,
-  })
-  .describe(
-    "One listing version with its snapshot facts (internal/marketplace/search.go).\n",
-  );
+export const MarketplaceVersion = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "state": zod.string().describe('`current` (the newest hireable version), `available`, `deprecated` (hireable, with a warning) or `yanked` (not hireable).\n'),
+  "state_reason": zod.string().optional(),
+  "release_notes": zod.string(),
+  "digest": zod.string().describe('The SHA-256 of the snapshot, in hex.'),
+  "published_at": zod.iso.datetime({"offset":true}),
+  "withdrawn": zod.boolean().optional().describe('The publisher unpublished this version.'),
+  "requirements": MarketplaceRequirements
+}).describe('One listing version with its snapshot facts (internal/marketplace/search.go).\n');
 
 export type MarketplaceVersion = zod.input<typeof MarketplaceVersion>;
 export type MarketplaceVersionOutput = zod.output<typeof MarketplaceVersion>;

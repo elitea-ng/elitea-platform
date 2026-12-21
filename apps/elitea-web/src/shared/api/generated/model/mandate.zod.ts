@@ -40,40 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const Mandate = zod
-  .object({
-    id: zod.uuid(),
-    tenant_project_id: zod.int(),
-    kind: zod.string().describe("One of autonomous, delegated_background."),
-    agent_binding_id: zod.uuid(),
-    subject_user_id: zod
-      .int()
-      .nullable()
-      .describe(
-        "The user a delegated_background mandate acts for; null for autonomous.",
-      ),
-    delegation_id: zod.string().nullable(),
-    operation_scopes: zod.array(zod.string()),
-    resource_scopes: zod.array(zod.string()),
-    not_before: zod.iso.datetime({ offset: true }),
-    expires_at: zod.iso.datetime({ offset: true }),
-    state: zod
-      .string()
-      .describe(
-        "Effective state, one of proposed, active, suspended, revoked, expired.",
-      ),
-    revocation_epoch: zod.int(),
-    policy_revision_id: zod.string(),
-    issued_by: zod.string(),
-    approved_by: zod.string().nullable(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "ADR-0039 mandate, a stored and revocable authority for an unattended run. Scopes only; no field holds a token, assertion, secret or key.\n",
-  );
+export const Mandate = zod.object({
+  "id": zod.uuid(),
+  "tenant_project_id": zod.int(),
+  "kind": zod.string().describe('One of autonomous, delegated_background.'),
+  "agent_binding_id": zod.uuid(),
+  "subject_user_id": zod.int().nullable().describe('The user a delegated_background mandate acts for; null for autonomous.'),
+  "delegation_id": zod.string().nullable(),
+  "operation_scopes": zod.array(zod.string()),
+  "resource_scopes": zod.array(zod.string()),
+  "not_before": zod.iso.datetime({"offset":true}),
+  "expires_at": zod.iso.datetime({"offset":true}),
+  "state": zod.string().describe('Effective state, one of proposed, active, suspended, revoked, expired.'),
+  "revocation_epoch": zod.int(),
+  "policy_revision_id": zod.string(),
+  "issued_by": zod.string(),
+  "approved_by": zod.string().nullable(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('ADR-0039 mandate, a stored and revocable authority for an unattended run. Scopes only; no field holds a token, assertion, secret or key.\n');
 
 export type Mandate = zod.input<typeof Mandate>;
 export type MandateOutput = zod.output<typeof Mandate>;

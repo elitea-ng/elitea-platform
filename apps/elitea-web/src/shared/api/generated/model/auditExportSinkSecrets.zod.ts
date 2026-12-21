@@ -40,56 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AuditExportSinkSecrets = zod
-  .object({
-    hmac_keys: zod
-      .string()
-      .optional()
-      .describe('The HMAC key document: {"keys":[{"id","secret","created"}]}.'),
-    static_headers: zod
-      .string()
-      .optional()
-      .describe("A JSON object of one to four header names to values."),
-    otlp_headers: zod
-      .string()
-      .optional()
-      .describe("A JSON object of OTLP header names to values."),
-    pseudonym_key: zod
-      .string()
-      .optional()
-      .describe("A pseudonym key document; generated when absent."),
-    hec_token: zod
-      .string()
-      .optional()
-      .describe(
-        "The Splunk HEC token of a splunk_hec sink (auth_mode hec_token), sent as `Authorization: Splunk <token>`: 8 to 4096 bytes, no white space. Sealed, never returned; only `secrets_set` names it.\n",
-      ),
-    oauth_client_secret: zod
-      .string()
-      .optional()
-      .describe(
-        "The OAuth2 client secret of a webhook sink with auth_mode oauth2_client_credentials and options.clientAuth client_secret: 8 to 4096 bytes. Sealed, never returned; only `secrets_set` names it.\n",
-      ),
-    oauth_client_key: zod
-      .string()
-      .optional()
-      .describe(
-        "The PEM private key (RSA of 2048 bits or more, or P-256) and its certificate that sign the client assertion of a webhook sink with options.clientAuth client_assertion_certificate. Sealed, never returned; only `secrets_set` names it.\n",
-      ),
-    client_key: zod
-      .string()
-      .optional()
-      .describe(
-        "The PEM private key and certificate a syslog sink presents to the receiver (optional, the same shape as oauth_client_key). Sealed, never returned; only `secrets_set` names it.\n",
-      ),
-  })
-  .describe(
-    "Write-only secrets, by name. Each value is the plaintext the sink sends with (a JSON document as text); it is sealed and never returned.\n",
-  );
+export const AuditExportSinkSecrets = zod.object({
+  "hmac_keys": zod.string().optional().describe('The HMAC key document: {"keys":[{"id","secret","created"}]}.'),
+  "static_headers": zod.string().optional().describe('A JSON object of one to four header names to values.'),
+  "otlp_headers": zod.string().optional().describe('A JSON object of OTLP header names to values.'),
+  "pseudonym_key": zod.string().optional().describe('A pseudonym key document; generated when absent.'),
+  "hec_token": zod.string().optional().describe('The Splunk HEC token of a splunk_hec sink (auth_mode hec_token), sent as `Authorization: Splunk <token>`: 8 to 4096 bytes, no white space. Sealed, never returned; only `secrets_set` names it.\n'),
+  "oauth_client_secret": zod.string().optional().describe('The OAuth2 client secret of a webhook sink with auth_mode oauth2_client_credentials and options.clientAuth client_secret: 8 to 4096 bytes. Sealed, never returned; only `secrets_set` names it.\n'),
+  "oauth_client_key": zod.string().optional().describe('The PEM private key (RSA of 2048 bits or more, or P-256) and its certificate that sign the client assertion of a webhook sink with options.clientAuth client_assertion_certificate. Sealed, never returned; only `secrets_set` names it.\n'),
+  "client_key": zod.string().optional().describe('The PEM private key and certificate a syslog sink presents to the receiver (optional, the same shape as oauth_client_key). Sealed, never returned; only `secrets_set` names it.\n')
+}).describe('Write-only secrets, by name. Each value is the plaintext the sink sends with (a JSON document as text); it is sealed and never returned.\n');
 
 export type AuditExportSinkSecrets = zod.input<typeof AuditExportSinkSecrets>;
-export type AuditExportSinkSecretsOutput = zod.output<
-  typeof AuditExportSinkSecrets
->;
+export type AuditExportSinkSecretsOutput = zod.output<typeof AuditExportSinkSecrets>;

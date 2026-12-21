@@ -40,26 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const InternalMcpPatStatus = zod
-  .object({
-    internal: zod
-      .boolean()
-      .describe(
-        "True when the toolkit type is an internal Elitea MCP endpoint, i.e. the project holds a toolkit of that type whose settings URL points at `/app/<project id>/mcp/...` on this platform, with the project id either templated or resolved.\n",
-      ),
-    state: zod
-      .string()
-      .describe(
-        "One of VALID, EXPIRED or MISSING, about the CALLER's own personal access tokens. VALID when at least one token has not expired (a token with no expiry never expires); EXPIRED when tokens exist and all have passed their expiry; MISSING when the caller has none. A non-internal type always reports VALID, because there is no token requirement to report on. Not modelled as an enum: the value is produced by three constants in patstatus.go:58-62, and an enum whose members collide with an existing one makes the Go generator rename both constant sets.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/mcp/patstatus.go:74 — the exact two-field object both branches write.\n",
-  );
+export const InternalMcpPatStatus = zod.object({
+  "internal": zod.boolean().describe('True when the toolkit type is an internal Elitea MCP endpoint, i.e. the project holds a toolkit of that type whose settings URL points at `/app/<project id>/mcp/...` on this platform, with the project id either templated or resolved.\n'),
+  "state": zod.string().describe('One of VALID, EXPIRED or MISSING, about the CALLER\'s own personal access tokens. VALID when at least one token has not expired (a token with no expiry never expires); EXPIRED when tokens exist and all have passed their expiry; MISSING when the caller has none. A non-internal type always reports VALID, because there is no token requirement to report on. Not modelled as an enum: the value is produced by three constants in patstatus.go:58-62, and an enum whose members collide with an existing one makes the Go generator rename both constant sets.\n')
+}).describe('NOTE(W2): internal/api/v2/mcp/patstatus.go:74 — the exact two-field object both branches write.\n');
 
 export type InternalMcpPatStatus = zod.input<typeof InternalMcpPatStatus>;
-export type InternalMcpPatStatusOutput = zod.output<
-  typeof InternalMcpPatStatus
->;
+export type InternalMcpPatStatusOutput = zod.output<typeof InternalMcpPatStatus>;

@@ -40,23 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AgentProposalEvidence = zod
-  .object({
-    status: zod.string(),
-    steps: zod.int(),
-    input_tokens: zod.int(),
-    output_tokens: zod.int(),
-    error_code: zod.string().nullable(),
-    started_at: zod.iso.datetime({ offset: true }),
-    finished_at: zod.iso.datetime({ offset: true }).nullable(),
-  })
-  .describe(
-    "The promoted sub-agent's spawn record (elitea_runtime.ephemeral_agents) with the same profile digest: how it ended and what it spent.\n",
-  );
+export const AgentProposalEvidence = zod.object({
+  "status": zod.string(),
+  "steps": zod.int(),
+  "input_tokens": zod.int(),
+  "output_tokens": zod.int(),
+  "error_code": zod.string().nullable(),
+  "started_at": zod.iso.datetime({"offset":true}),
+  "finished_at": zod.iso.datetime({"offset":true}).nullable()
+}).describe('The promoted sub-agent\'s spawn record (elitea_runtime.ephemeral_agents) with the same profile digest: how it ended and what it spent.\n');
 
 export type AgentProposalEvidence = zod.input<typeof AgentProposalEvidence>;
-export type AgentProposalEvidenceOutput = zod.output<
-  typeof AgentProposalEvidence
->;
+export type AgentProposalEvidenceOutput = zod.output<typeof AgentProposalEvidence>;

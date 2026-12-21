@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ElevationPerson = zod
-  .object({
-    id: zod.int(),
-    name: zod.string(),
-    email: zod.string(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:316-320 (personBody). Empty name and e-mail when the account row no longer exists.\n",
-  );
+export const ElevationPerson = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "email": zod.string()
+}).describe('NOTE(W2): internal/api/v2/adminaccess/elevations.go:316-320 (personBody). Empty name and e-mail when the account row no longer exists.\n');
 
 export type ElevationPerson = zod.input<typeof ElevationPerson>;
 export type ElevationPersonOutput = zod.output<typeof ElevationPerson>;

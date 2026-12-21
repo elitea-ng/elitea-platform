@@ -40,53 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LocalChildToolCall } from "./localChildToolCall.zod";
-import { LocalChildTurnInterrupt } from "./localChildTurnInterrupt.zod";
-import { LocalChildTurnUsage } from "./localChildTurnUsage.zod";
+import * as zod from 'zod';
+import { LocalChildToolCall } from './localChildToolCall.zod';
+import { LocalChildTurnInterrupt } from './localChildTurnInterrupt.zod';
+import { LocalChildTurnUsage } from './localChildTurnUsage.zod';
 
 export const localChildTurnStateToolCallsSummaryMax = 32;
 
-export const LocalChildTurnState = zod
-  .object({
-    status: zod
-      .enum([
-        "running",
-        "completed",
-        "failed",
-        "interrupted",
-        "authorization_required",
-        "output_limit",
-        "cancelled",
-      ])
-      .describe(
-        "`interrupted`: paused for a decision (`interrupt`), answered with continueChatExecution (`agent.continue.hitl.v1`) on the child conversation; `authorization_required` and `output_limit`: paused for what only the web chat answers; `cancelled`: the answer was removed (a stop before any output).",
-      ),
-    child_execution_id: zod
-      .string()
-      .describe(
-        "The child's current execution (a resumed child runs under a new one).",
-      ),
-    response_message_id: zod.uuid(),
-    conversation_uuid: zod.uuid(),
-    output: zod
-      .string()
-      .optional()
-      .describe("The child's answer (`completed`), at most 256 KiB."),
-    output_truncated: zod.boolean().optional(),
-    error: zod
-      .string()
-      .optional()
-      .describe("The runtime's bounded failure message (`failed`)."),
-    interrupt: LocalChildTurnInterrupt.optional(),
-    tool_calls_summary: zod
-      .array(LocalChildToolCall)
-      .max(localChildTurnStateToolCallsSummaryMax),
-    usage: LocalChildTurnUsage.optional(),
-  })
-  .describe(
-    "One read of a child turn. NOTE(W2): internal/api/v2/desktopops/child_turn.go (`childTurnView`).",
-  );
+
+
+export const LocalChildTurnState = zod.object({
+  "status": zod.enum(['running', 'completed', 'failed', 'interrupted', 'authorization_required', 'output_limit', 'cancelled']).describe('`interrupted`: paused for a decision (`interrupt`), answered with continueChatExecution (`agent.continue.hitl.v1`) on the child conversation; `authorization_required` and `output_limit`: paused for what only the web chat answers; `cancelled`: the answer was removed (a stop before any output).'),
+  "child_execution_id": zod.string().describe('The child\'s current execution (a resumed child runs under a new one).'),
+  "response_message_id": zod.uuid(),
+  "conversation_uuid": zod.uuid(),
+  "output": zod.string().optional().describe('The child\'s answer (`completed`), at most 256 KiB.'),
+  "output_truncated": zod.boolean().optional(),
+  "error": zod.string().optional().describe('The runtime\'s bounded failure message (`failed`).'),
+  "interrupt": LocalChildTurnInterrupt.optional(),
+  "tool_calls_summary": zod.array(LocalChildToolCall).max(localChildTurnStateToolCallsSummaryMax),
+  "usage": LocalChildTurnUsage.optional()
+}).describe('One read of a child turn. NOTE(W2): internal/api/v2/desktopops/child_turn.go (`childTurnView`).');
 
 export type LocalChildTurnState = zod.input<typeof LocalChildTurnState>;
 export type LocalChildTurnStateOutput = zod.output<typeof LocalChildTurnState>;

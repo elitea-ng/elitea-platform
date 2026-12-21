@@ -40,30 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DelegationItem = zod
-  .object({
-    kind: zod
-      .string()
-      .describe(
-        "`toolkit`, `tool`, `credential`, `data_class` or `egress_host`.",
-      ),
-    name: zod
-      .string()
-      .describe(
-        "The toolkit key (`toolkit:<id>`, or `builtin:<type>` for a built-in toolkit), the tool name (`*` when a toolkit that selects every tool is cut to the approved tools), the credential reference id, the data class or the host.\n",
-      ),
-    toolkit: zod
-      .string()
-      .optional()
-      .describe(
-        "For a tool or a credential, the key of the toolkit it belongs to.",
-      ),
-  })
-  .describe(
-    "One thing a delegation grant lists: a toolkit, a tool of a toolkit, a credential reference, a data class or an egress host.\n",
-  );
+export const DelegationItem = zod.object({
+  "kind": zod.string().describe('`toolkit`, `tool`, `credential`, `data_class` or `egress_host`.'),
+  "name": zod.string().describe('The toolkit key (`toolkit:<id>`, or `builtin:<type>` for a built-in toolkit), the tool name (`*` when a toolkit that selects every tool is cut to the approved tools), the credential reference id, the data class or the host.\n'),
+  "toolkit": zod.string().optional().describe('For a tool or a credential, the key of the toolkit it belongs to.')
+}).describe('One thing a delegation grant lists: a toolkit, a tool of a toolkit, a credential reference, a data class or an egress host.\n');
 
 export type DelegationItem = zod.input<typeof DelegationItem>;
 export type DelegationItemOutput = zod.output<typeof DelegationItem>;

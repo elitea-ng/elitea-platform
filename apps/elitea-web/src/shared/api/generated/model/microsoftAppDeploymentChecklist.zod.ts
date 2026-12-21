@@ -40,20 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MicrosoftAppTypePermissions } from "./microsoftAppTypePermissions.zod";
+import * as zod from 'zod';
+import { MicrosoftAppTypePermissions } from './microsoftAppTypePermissions.zod';
 
-export const MicrosoftAppDeploymentChecklist = zod
-  .object({
-    redirect_uri: zod.string(),
-    redirect_issue: zod.string().optional(),
-    types: zod.array(MicrosoftAppTypePermissions),
-  })
-  .describe("The Entra setup that does not depend on an app yet.");
+export const MicrosoftAppDeploymentChecklist = zod.object({
+  "redirect_uri": zod.string(),
+  "redirect_issue": zod.string().optional(),
+  "types": zod.array(MicrosoftAppTypePermissions)
+}).describe('The Entra setup that does not depend on an app yet.');
 
-export type MicrosoftAppDeploymentChecklist = zod.input<
-  typeof MicrosoftAppDeploymentChecklist
->;
-export type MicrosoftAppDeploymentChecklistOutput = zod.output<
-  typeof MicrosoftAppDeploymentChecklist
->;
+export type MicrosoftAppDeploymentChecklist = zod.input<typeof MicrosoftAppDeploymentChecklist>;
+export type MicrosoftAppDeploymentChecklistOutput = zod.output<typeof MicrosoftAppDeploymentChecklist>;

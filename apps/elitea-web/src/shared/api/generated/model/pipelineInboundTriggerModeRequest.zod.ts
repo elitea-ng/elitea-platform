@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
+import * as zod from 'zod';
+import { ChatUnattendedRequest } from './chatUnattendedRequest.zod';
 
 export const pipelineInboundTriggerModeRequestPromptMax = 32768;
 
@@ -51,80 +51,21 @@ export const pipelineInboundTriggerModeRequestEventsItemMax = 64;
 
 export const pipelineInboundTriggerModeRequestEventsMax = 32;
 
-export const PipelineInboundTriggerModeRequest = zod
-  .object({
-    target_kind: zod
-      .string()
-      .optional()
-      .describe(
-        "Client contract 1.34. `workspace_thread`, or the version's own kind (`pipeline` or `agent`: the version runs). Client contract 1.138: `external_condition_recheck`, the optional webhook that only moves the next check of a waiting run to now (GitHub HMAC only: `type: github`; it starts no run and never decides a wait; `events` takes `check_suite`, `check_run`, `workflow_run` and `status`). A create that would replace a trigger of another kind is refused with 409. The other kind contradicts the version and is refused with 400, as is another value.\n",
-      ),
-    conversation_uuid: zod
-      .uuid()
-      .optional()
-      .describe(
-        "Client contract 1.34. Required with `workspace_thread`. The conversation must be in this project, the caller must be its user participant (else 404 `thread_not_found`), and it must have been handed off to the cloud at least once (else 422 `not_handed_off`).\n",
-      ),
-    prompt: zod
-      .string()
-      .min(1)
-      .max(pipelineInboundTriggerModeRequestPromptMax)
-      .optional()
-      .describe(
-        "Client contract 1.34. Required with `workspace_thread`. The message each call starts the turn with. The call's `input`, or its payload in the untrusted-data envelope, follows it.\n",
-      ),
-    grant: ChatUnattendedRequest.optional(),
-    type: zod
-      .enum(["custom", "github", "gitlab"])
-      .optional()
-      .describe(
-        "The preset. `github` expands to `auth_mode: hmac_sha256` with `X-Hub-Signature-256` and a `/github` URL suffix. `gitlab` expands to `auth_mode: token` with a `/gitlab` URL suffix: a GitLab secret token is the trigger secret, sent in `X-Gitlab-Token`. Add `auth_mode: standard_webhooks_hmac` for a GitLab signing token.\n",
-      ),
-    provider: zod
-      .enum(["custom", "github", "gitlab"])
-      .optional()
-      .describe("An alias of `type`, for callers that prefer the noun."),
-    auth_mode: zod
-      .enum(["token", "hmac_sha256", "standard_webhooks_hmac"])
-      .optional()
-      .describe(
-        "The explicit form, for a sender that signs the same way under a header of its own. Asking for `token` beside the `github` preset is refused rather than resolved: turning the stricter request into the weaker setting is exactly the failure this refusal exists to stop. `hmac_sha256` beside `gitlab` and `standard_webhooks_hmac` beside `github` are refused too: neither provider sends that signature.\n",
-      ),
-    signature_header: zod
-      .string()
-      .max(pipelineInboundTriggerModeRequestSignatureHeaderMax)
-      .optional()
-      .describe(
-        "The header to read the signature from. Required by `hmac_sha256` when no preset names one; overrides the preset's own header when both are given. `standard_webhooks_hmac` always reads `webhook-signature`, and any other name is refused.\n",
-      ),
-    events: zod
-      .array(zod.string().max(pipelineInboundTriggerModeRequestEventsItemMax))
-      .min(1)
-      .max(pipelineInboundTriggerModeRequestEventsMax)
-      .optional()
-      .describe(
-        'The provider events the trigger admits, for a GitHub or GitLab trigger only. `["*"]` admits every event. An empty list, and a list on a custom trigger, are refused with 400. Without this field a rotation keeps the stored list; a new trigger gets the default described on `PipelineInboundTrigger.events`.\n',
-      ),
-    allow_variable_overrides: zod
-      .boolean()
-      .optional()
-      .describe(
-        "Let the inbound body's `variables` re-value the agent's declared variables. Without this field a rotation keeps the stored value, and a new trigger is off.\n",
-      ),
-    on_approval_required: zod
-      .enum(["fail", "skip", "notify_and_wait"])
-      .optional()
-      .describe(
-        "What a run does at a step that needs a person's approval, when no person is there. Any other value is refused with 400. Without this field the stored value stays.\n",
-      ),
-  })
-  .describe(
-    "What a create/rotate may ask for. Every field is optional, and a call with no body at all mints the bearer trigger this route has always minted. Client contract 1.34: `target_kind: workspace_thread` with `conversation_uuid`, `prompt` and an optional `grant` makes each inbound call start a cloud turn on a handed-off thread. A body with no `target_kind` keeps the stored target, so a rotation keeps the thread. `target_kind: pipeline` or `agent` clears it. The grant rules are those of `PipelineScheduleUpdate`, with the trigger origin `webhook`.\n",
-  );
 
-export type PipelineInboundTriggerModeRequest = zod.input<
-  typeof PipelineInboundTriggerModeRequest
->;
-export type PipelineInboundTriggerModeRequestOutput = zod.output<
-  typeof PipelineInboundTriggerModeRequest
->;
+
+export const PipelineInboundTriggerModeRequest = zod.object({
+  "target_kind": zod.string().optional().describe('Client contract 1.34. `workspace_thread`, or the version\'s own kind (`pipeline` or `agent`: the version runs). Client contract 1.138: `external_condition_recheck`, the optional webhook that only moves the next check of a waiting run to now (GitHub HMAC only: `type: github`; it starts no run and never decides a wait; `events` takes `check_suite`, `check_run`, `workflow_run` and `status`). A create that would replace a trigger of another kind is refused with 409. The other kind contradicts the version and is refused with 400, as is another value.\n'),
+  "conversation_uuid": zod.uuid().optional().describe('Client contract 1.34. Required with `workspace_thread`. The conversation must be in this project, the caller must be its user participant (else 404 `thread_not_found`), and it must have been handed off to the cloud at least once (else 422 `not_handed_off`).\n'),
+  "prompt": zod.string().min(1).max(pipelineInboundTriggerModeRequestPromptMax).optional().describe('Client contract 1.34. Required with `workspace_thread`. The message each call starts the turn with. The call\'s `input`, or its payload in the untrusted-data envelope, follows it.\n'),
+  "grant": ChatUnattendedRequest.optional(),
+  "type": zod.enum(['custom', 'github', 'gitlab']).optional().describe('The preset. `github` expands to `auth_mode: hmac_sha256` with `X-Hub-Signature-256` and a `/github` URL suffix. `gitlab` expands to `auth_mode: token` with a `/gitlab` URL suffix: a GitLab secret token is the trigger secret, sent in `X-Gitlab-Token`. Add `auth_mode: standard_webhooks_hmac` for a GitLab signing token.\n'),
+  "provider": zod.enum(['custom', 'github', 'gitlab']).optional().describe('An alias of `type`, for callers that prefer the noun.'),
+  "auth_mode": zod.enum(['token', 'hmac_sha256', 'standard_webhooks_hmac']).optional().describe('The explicit form, for a sender that signs the same way under a header of its own. Asking for `token` beside the `github` preset is refused rather than resolved: turning the stricter request into the weaker setting is exactly the failure this refusal exists to stop. `hmac_sha256` beside `gitlab` and `standard_webhooks_hmac` beside `github` are refused too: neither provider sends that signature.\n'),
+  "signature_header": zod.string().max(pipelineInboundTriggerModeRequestSignatureHeaderMax).optional().describe('The header to read the signature from. Required by `hmac_sha256` when no preset names one; overrides the preset\'s own header when both are given. `standard_webhooks_hmac` always reads `webhook-signature`, and any other name is refused.\n'),
+  "events": zod.array(zod.string().max(pipelineInboundTriggerModeRequestEventsItemMax)).min(1).max(pipelineInboundTriggerModeRequestEventsMax).optional().describe('The provider events the trigger admits, for a GitHub or GitLab trigger only. `["*"]` admits every event. An empty list, and a list on a custom trigger, are refused with 400. Without this field a rotation keeps the stored list; a new trigger gets the default described on `PipelineInboundTrigger.events`.\n'),
+  "allow_variable_overrides": zod.boolean().optional().describe('Let the inbound body\'s `variables` re-value the agent\'s declared variables. Without this field a rotation keeps the stored value, and a new trigger is off.\n'),
+  "on_approval_required": zod.enum(['fail', 'skip', 'notify_and_wait']).optional().describe('What a run does at a step that needs a person\'s approval, when no person is there. Any other value is refused with 400. Without this field the stored value stays.\n')
+}).describe('What a create/rotate may ask for. Every field is optional, and a call with no body at all mints the bearer trigger this route has always minted. Client contract 1.34: `target_kind: workspace_thread` with `conversation_uuid`, `prompt` and an optional `grant` makes each inbound call start a cloud turn on a handed-off thread. A body with no `target_kind` keeps the stored target, so a rotation keeps the thread. `target_kind: pipeline` or `agent` clears it. The grant rules are those of `PipelineScheduleUpdate`, with the trigger origin `webhook`.\n');
+
+export type PipelineInboundTriggerModeRequest = zod.input<typeof PipelineInboundTriggerModeRequest>;
+export type PipelineInboundTriggerModeRequestOutput = zod.output<typeof PipelineInboundTriggerModeRequest>;

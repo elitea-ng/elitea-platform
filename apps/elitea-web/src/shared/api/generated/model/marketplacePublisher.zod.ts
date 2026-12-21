@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplacePublisher = zod
-  .object({
-    id: zod.string(),
-    name: zod.string(),
-  })
-  .describe(
-    "The person who published the listing (internal/marketplace/search.go).\n",
-  );
+export const MarketplacePublisher = zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+}).describe('The person who published the listing (internal/marketplace/search.go).\n');
 
 export type MarketplacePublisher = zod.input<typeof MarketplacePublisher>;
-export type MarketplacePublisherOutput = zod.output<
-  typeof MarketplacePublisher
->;
+export type MarketplacePublisherOutput = zod.output<typeof MarketplacePublisher>;

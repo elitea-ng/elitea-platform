@@ -40,25 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentScorecard = zod.object({
-  day: zod.iso.date(),
-  runs_30d: zod.int(),
-  failed_30d: zod.int(),
-  cap_reached_30d: zod.int(),
-  failure_rate_30d: zod.number(),
-  breaker_trips_7d: zod.int(),
-  approval_rejections_30d: zod.int(),
-  guardrail_hits_30d: zod.int(),
-  spend_30d_usd: zod.number(),
-  project_median_spend_usd: zod.number(),
-  thumbs_up_30d: zod.int(),
-  thumbs_down_30d: zod.int(),
-  last_used_at: zod.iso.datetime({ offset: true }).nullable(),
-  unused_days: zod.int().nullable(),
-  certification_state: zod.string(),
-  computed_at: zod.iso.datetime({ offset: true }),
+  "day": zod.iso.date(),
+  "runs_30d": zod.int(),
+  "failed_30d": zod.int(),
+  "cap_reached_30d": zod.int(),
+  "failure_rate_30d": zod.number(),
+  "breaker_trips_7d": zod.int(),
+  "approval_rejections_30d": zod.int(),
+  "guardrail_hits_30d": zod.int(),
+  "spend_30d_usd": zod.number(),
+  "project_median_spend_usd": zod.number(),
+  "thumbs_up_30d": zod.int(),
+  "thumbs_down_30d": zod.int(),
+  "last_used_at": zod.iso.datetime({"offset":true}).nullable(),
+  "unused_days": zod.int().nullable(),
+  "certification_state": zod.string(),
+  "computed_at": zod.iso.datetime({"offset":true})
 });
 
 export type AgentScorecard = zod.input<typeof AgentScorecard>;

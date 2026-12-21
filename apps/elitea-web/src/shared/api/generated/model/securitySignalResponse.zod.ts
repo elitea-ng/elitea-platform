@@ -40,53 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalResponse = zod
-  .object({
-    id: zod.int(),
-    kind: zod.enum(["throttle_user", "require_approval"]),
-    state: zod.enum(["active", "ended"]),
-    cause: zod.enum(["rule", "manual"]),
-    rule_id: zod
-      .string()
-      .optional()
-      .describe(
-        "The derived type of the rule that started it; absent for a manual one.",
-      ),
-    signal_id: zod.uuid().describe("The signal that caused it."),
-    subject: zod
-      .string()
-      .nullable()
-      .describe(
-        "The restricted person's subject surrogate; null once the account is erased.",
-      ),
-    requests_per_min: zod
-      .int()
-      .nullable()
-      .describe("The throttle's ceiling; null for an approval escalation."),
-    started_at: zod.iso.datetime({ offset: true }),
-    expires_at: zod.iso
-      .datetime({ offset: true })
-      .describe("When it ends by itself; at most one day after the start."),
-    ended_at: zod.iso.datetime({ offset: true }).nullable(),
-    ended_by: zod
-      .enum(["expiry", "operator", "rule", "erasure"])
-      .nullable()
-      .describe(
-        "expiry, operator (an early end), rule (the rule no longer binds the kind) or erasure (the account was deleted).\n",
-      ),
-    end_failures: zod
-      .int()
-      .describe(
-        "Ends that failed and wait for the next sweep (every 30 seconds).",
-      ),
-  })
-  .describe(
-    "One response that restricts a person: a throttle (a rate_limit governance entry on the person) or an approval escalation (every sensitive tool call of the person's runs admitted while it is active needs an approval). It names the person by the subject surrogate, never a user id.\n",
-  );
+export const SecuritySignalResponse = zod.object({
+  "id": zod.int(),
+  "kind": zod.enum(['throttle_user', 'require_approval']),
+  "state": zod.enum(['active', 'ended']),
+  "cause": zod.enum(['rule', 'manual']),
+  "rule_id": zod.string().optional().describe('The derived type of the rule that started it; absent for a manual one.'),
+  "signal_id": zod.uuid().describe('The signal that caused it.'),
+  "subject": zod.string().nullable().describe('The restricted person\'s subject surrogate; null once the account is erased.'),
+  "requests_per_min": zod.int().nullable().describe('The throttle\'s ceiling; null for an approval escalation.'),
+  "started_at": zod.iso.datetime({"offset":true}),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When it ends by itself; at most one day after the start.'),
+  "ended_at": zod.iso.datetime({"offset":true}).nullable(),
+  "ended_by": zod.enum(['expiry', 'operator', 'rule', 'erasure']).nullable().describe('expiry, operator (an early end), rule (the rule no longer binds the kind) or erasure (the account was deleted).\n'),
+  "end_failures": zod.int().describe('Ends that failed and wait for the next sweep (every 30 seconds).')
+}).describe('One response that restricts a person: a throttle (a rate_limit governance entry on the person) or an approval escalation (every sensitive tool call of the person\'s runs admitted while it is active needs an approval). It names the person by the subject surrogate, never a user id.\n');
 
 export type SecuritySignalResponse = zod.input<typeof SecuritySignalResponse>;
-export type SecuritySignalResponseOutput = zod.output<
-  typeof SecuritySignalResponse
->;
+export type SecuritySignalResponseOutput = zod.output<typeof SecuritySignalResponse>;

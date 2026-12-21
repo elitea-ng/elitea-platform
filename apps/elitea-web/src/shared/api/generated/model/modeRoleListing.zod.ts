@@ -40,15 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ModeRoleAssignment } from "./modeRoleAssignment.zod";
+import * as zod from 'zod';
+import { ModeRoleAssignment } from './modeRoleAssignment.zod';
 
-export const ModeRoleListing = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(ModeRoleAssignment),
-  })
-  .describe("NOTE(W2): internal/api/v2/admin/modes.go:104-107.\n");
+export const ModeRoleListing = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(ModeRoleAssignment)
+}).describe('NOTE(W2): internal/api/v2/admin/modes.go:104-107.\n');
 
 export type ModeRoleListing = zod.input<typeof ModeRoleListing>;
 export type ModeRoleListingOutput = zod.output<typeof ModeRoleListing>;

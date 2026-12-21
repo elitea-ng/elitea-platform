@@ -40,25 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecretListItem = zod
-  .object({
-    name: zod
-      .string()
-      .describe("The secret's canonical name (the vault map key)."),
-    secret_name: zod
-      .string()
-      .describe("The `{{secret.<name>}}` placeholder, for display."),
-    is_default: zod
-      .boolean()
-      .describe(
-        "True when the configured default-secret policy includes this name.\n",
-      ),
-  })
-  .describe(
-    "NOTE(issue 151): internal/api/v2/secrets/handler.go's SecretListItem — the list element AND the body returned by create and update. It NEVER carries a value; the plaintext is reachable only through the single-secret GET.\n",
-  );
+export const SecretListItem = zod.object({
+  "name": zod.string().describe('The secret\'s canonical name (the vault map key).'),
+  "secret_name": zod.string().describe('The `{{secret.<name>}}` placeholder, for display.'),
+  "is_default": zod.boolean().describe('True when the configured default-secret policy includes this name.\n')
+}).describe('NOTE(issue 151): internal/api/v2/secrets/handler.go\'s SecretListItem — the list element AND the body returned by create and update. It NEVER carries a value; the plaintext is reachable only through the single-secret GET.\n');
 
 export type SecretListItem = zod.input<typeof SecretListItem>;
 export type SecretListItemOutput = zod.output<typeof SecretListItem>;

@@ -40,28 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceBinding } from "./marketplaceBinding.zod";
-import { MarketplaceRequirements } from "./marketplaceRequirements.zod";
+import * as zod from 'zod';
+import { MarketplaceBinding } from './marketplaceBinding.zod';
+import { MarketplaceRequirements } from './marketplaceRequirements.zod';
 
-export const MarketplaceBindingsState = zod
-  .object({
-    requirements: MarketplaceRequirements,
-    bindings: zod.array(MarketplaceBinding),
-    tools_enabled: zod.boolean(),
-    awaiting_approval: zod
-      .boolean()
-      .describe(
-        "The hire change request is still open, so the tools are not attached yet.",
-      ),
-  })
-  .describe(
-    "The requirements of the pinned version and what each is bound to now (internal/api/v2/eliteacore/marketplace_bindings.go).\n",
-  );
+export const MarketplaceBindingsState = zod.object({
+  "requirements": MarketplaceRequirements,
+  "bindings": zod.array(MarketplaceBinding),
+  "tools_enabled": zod.boolean(),
+  "awaiting_approval": zod.boolean().describe('The hire change request is still open, so the tools are not attached yet.')
+}).describe('The requirements of the pinned version and what each is bound to now (internal/api/v2/eliteacore/marketplace_bindings.go).\n');
 
-export type MarketplaceBindingsState = zod.input<
-  typeof MarketplaceBindingsState
->;
-export type MarketplaceBindingsStateOutput = zod.output<
-  typeof MarketplaceBindingsState
->;
+export type MarketplaceBindingsState = zod.input<typeof MarketplaceBindingsState>;
+export type MarketplaceBindingsStateOutput = zod.output<typeof MarketplaceBindingsState>;

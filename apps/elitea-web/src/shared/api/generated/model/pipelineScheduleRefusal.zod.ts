@@ -40,24 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PipelineScheduleRefusal = zod
-  .object({
-    error: zod.string(),
-    code: zod
-      .enum([
-        "schedule_too_frequent",
-        "schedule_timezone_invalid",
-        "schedule_cron_timezone_prefix",
-      ])
-      .optional(),
-  })
-  .describe(
-    "Client contract 1.133. A refused schedule save. `error` is the message to show, and `code` is `schedule_too_frequent` (the runs of an active schedule can come closer than 5 minutes), `schedule_timezone_invalid` (the `timezone` is not an IANA zone) or `schedule_cron_timezone_prefix` (the cron carries its own `CRON_TZ=`). A 400 for another reason has an `error` and no `code`.\n",
-  );
+export const PipelineScheduleRefusal = zod.object({
+  "error": zod.string(),
+  "code": zod.enum(['schedule_too_frequent', 'schedule_timezone_invalid', 'schedule_cron_timezone_prefix']).optional()
+}).describe('Client contract 1.133. A refused schedule save. `error` is the message to show, and `code` is `schedule_too_frequent` (the runs of an active schedule can come closer than 5 minutes), `schedule_timezone_invalid` (the `timezone` is not an IANA zone) or `schedule_cron_timezone_prefix` (the cron carries its own `CRON_TZ=`). A 400 for another reason has an `error` and no `code`.\n');
 
 export type PipelineScheduleRefusal = zod.input<typeof PipelineScheduleRefusal>;
-export type PipelineScheduleRefusalOutput = zod.output<
-  typeof PipelineScheduleRefusal
->;
+export type PipelineScheduleRefusalOutput = zod.output<typeof PipelineScheduleRefusal>;

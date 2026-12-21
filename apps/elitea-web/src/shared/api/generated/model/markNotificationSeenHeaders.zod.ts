@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MarkNotificationSeenHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type MarkNotificationSeenHeaders = zod.input<
-  typeof MarkNotificationSeenHeaders
->;
-export type MarkNotificationSeenHeadersOutput = zod.output<
-  typeof MarkNotificationSeenHeaders
->;
+export type MarkNotificationSeenHeaders = zod.input<typeof MarkNotificationSeenHeaders>;
+export type MarkNotificationSeenHeadersOutput = zod.output<typeof MarkNotificationSeenHeaders>;

@@ -40,16 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentHeartbeatSave = zod.object({
-  enabled: zod.boolean(),
-  mandate_id: zod
-    .string()
-    .optional()
-    .describe(
-      "A delegated mandate of the caller (a UUID). An empty string removes the mandate; absent keeps it.",
-    ),
+  "enabled": zod.boolean(),
+  "mandate_id": zod.string().optional().describe('A delegated mandate of the caller (a UUID). An empty string removes the mandate; absent keeps it.')
 });
 
 export type AgentHeartbeatSave = zod.input<typeof AgentHeartbeatSave>;

@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const GetApplicationVersionDetailExpandedHeaders = zod.object({
-  "X-SECRET": zod.string(),
-});
+  "X-SECRET": zod.string()
+})
 
-export type GetApplicationVersionDetailExpandedHeaders = zod.input<
-  typeof GetApplicationVersionDetailExpandedHeaders
->;
-export type GetApplicationVersionDetailExpandedHeadersOutput = zod.output<
-  typeof GetApplicationVersionDetailExpandedHeaders
->;
+export type GetApplicationVersionDetailExpandedHeaders = zod.input<typeof GetApplicationVersionDetailExpandedHeaders>;
+export type GetApplicationVersionDetailExpandedHeadersOutput = zod.output<typeof GetApplicationVersionDetailExpandedHeaders>;

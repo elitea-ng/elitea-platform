@@ -40,33 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AccessPostureFacts } from "./accessPostureFacts.zod";
+import * as zod from 'zod';
+import { AccessPostureFacts } from './accessPostureFacts.zod';
 
-export const AccessPostureCheck = zod
-  .object({
-    id: zod
-      .string()
-      .describe(
-        "The stable id of the check: `no_emergency_path`, `break_glass_approval_off`, `sealed_without_trusted_proxies`, `sealed_credential_expired`, `no_notice_channel`, `builtin_name_collision`, `builtin_set_drift`, `break_glass_too_few_approvers`, `break_glass_no_independent_reviewer`, `unreviewed_elevations`, `sealed_credential_expiring`, `unbound_sealed_credential`, `inherit_tokens`, `custom_role_legacy_permission`, `legacy_system_role_held`, `initial_global_admins_configured`, `sealed_without_network_range`, `super_admin_holders`, `legacy_system_role_exists`, `legacy_format_tokens`, `plaintext_provider_credentials`. Later releases add checks; a client renders an id it does not know from `text`.\n",
-      ),
-    severity: zod
-      .string()
-      .describe(
-        "`fail`, `warn` or `info`. Only a `fail` check that does not pass counts as a failure.\n",
-      ),
-    state: zod
-      .string()
-      .describe("`pass`, or `attention` when the check found something."),
-    text_key: zod
-      .string()
-      .describe("The translation key, `admin.access.posture.<id>`."),
-    text: zod.string().describe("The finding in English, with its facts."),
-    facts: AccessPostureFacts,
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/posture.go (postureCheckBody); the checks are the registry of internal/adminaccess/posture.go.\n",
-  );
+export const AccessPostureCheck = zod.object({
+  "id": zod.string().describe('The stable id of the check: `no_emergency_path`, `break_glass_approval_off`, `sealed_without_trusted_proxies`, `sealed_credential_expired`, `no_notice_channel`, `builtin_name_collision`, `builtin_set_drift`, `break_glass_too_few_approvers`, `break_glass_no_independent_reviewer`, `unreviewed_elevations`, `sealed_credential_expiring`, `unbound_sealed_credential`, `inherit_tokens`, `custom_role_legacy_permission`, `legacy_system_role_held`, `initial_global_admins_configured`, `sealed_without_network_range`, `super_admin_holders`, `legacy_system_role_exists`, `legacy_format_tokens`, `plaintext_provider_credentials`. Later releases add checks; a client renders an id it does not know from `text`.\n'),
+  "severity": zod.string().describe('`fail`, `warn` or `info`. Only a `fail` check that does not pass counts as a failure.\n'),
+  "state": zod.string().describe('`pass`, or `attention` when the check found something.'),
+  "text_key": zod.string().describe('The translation key, `admin.access.posture.<id>`.'),
+  "text": zod.string().describe('The finding in English, with its facts.'),
+  "facts": AccessPostureFacts
+}).describe('NOTE(W2): internal/api/v2/adminaccess/posture.go (postureCheckBody); the checks are the registry of internal/adminaccess/posture.go.\n');
 
 export type AccessPostureCheck = zod.input<typeof AccessPostureCheck>;
 export type AccessPostureCheckOutput = zod.output<typeof AccessPostureCheck>;

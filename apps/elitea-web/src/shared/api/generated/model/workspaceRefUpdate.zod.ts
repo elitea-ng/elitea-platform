@@ -40,15 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceRefUpdate = zod
-  .object({
-    name: zod.string(),
-    old: zod.string().nullish(),
-    new: zod.string(),
-  })
-  .describe("One ref move; `old` null means the ref must not exist yet.");
+export const WorkspaceRefUpdate = zod.object({
+  "name": zod.string(),
+  "old": zod.string().nullish(),
+  "new": zod.string()
+}).describe('One ref move; `old` null means the ref must not exist yet.');
 
 export type WorkspaceRefUpdate = zod.input<typeof WorkspaceRefUpdate>;
 export type WorkspaceRefUpdateOutput = zod.output<typeof WorkspaceRefUpdate>;

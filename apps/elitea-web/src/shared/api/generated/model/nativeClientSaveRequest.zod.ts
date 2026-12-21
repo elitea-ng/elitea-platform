@@ -40,25 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const NativeClientSaveRequest = zod
-  .object({
-    display_name: zod.string(),
-    redirect_uris: zod.array(zod.string()),
-    enabled: zod.boolean().optional().describe("Defaults to true."),
-    min_client_version: zod
-      .string()
-      .optional()
-      .describe(
-        "Optional per-client minimum version (MAJOR.MINOR.PATCH with an optional -prerelease); empty or absent sets none.",
-      ),
-  })
-  .describe(
-    "NOTE(W2) internal/api/nativeauth/admin.go:52 (`adminClientBody`); unknown fields are refused.",
-  );
+export const NativeClientSaveRequest = zod.object({
+  "display_name": zod.string(),
+  "redirect_uris": zod.array(zod.string()),
+  "enabled": zod.boolean().optional().describe('Defaults to true.'),
+  "min_client_version": zod.string().optional().describe('Optional per-client minimum version (MAJOR.MINOR.PATCH with an optional -prerelease); empty or absent sets none.')
+}).describe('NOTE(W2) internal/api/nativeauth/admin.go:52 (`adminClientBody`); unknown fields are refused.');
 
 export type NativeClientSaveRequest = zod.input<typeof NativeClientSaveRequest>;
-export type NativeClientSaveRequestOutput = zod.output<
-  typeof NativeClientSaveRequest
->;
+export type NativeClientSaveRequestOutput = zod.output<typeof NativeClientSaveRequest>;

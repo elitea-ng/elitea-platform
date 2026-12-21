@@ -40,35 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { DelegationReviewProject } from "./delegationReviewProject.zod";
+import * as zod from 'zod';
+import { DelegationReviewProject } from './delegationReviewProject.zod';
 
-export const DelegationReview = zod
-  .object({
-    pending: zod.int(),
-    legacy: zod.int(),
-    stale: zod.int(),
-    mode: zod
-      .string()
-      .describe("The delegation mode in force, enforce or report."),
-    mode_stored: zod
-      .boolean()
-      .describe("False when no mode was ever saved, which enforces."),
-    principal_bound: zod
-      .boolean()
-      .describe(
-        "The run principal bound switch. Report mode never relaxes it.",
-      ),
-    report_window_days: zod
-      .int()
-      .describe(
-        "The recommended length of the migration window in which the mode stays report.",
-      ),
-    projects: zod.array(DelegationReviewProject),
-  })
-  .describe(
-    "The delegations that await review, and the mode the administrator decides about.",
-  );
+export const DelegationReview = zod.object({
+  "pending": zod.int(),
+  "legacy": zod.int(),
+  "stale": zod.int(),
+  "mode": zod.string().describe('The delegation mode in force, enforce or report.'),
+  "mode_stored": zod.boolean().describe('False when no mode was ever saved, which enforces.'),
+  "principal_bound": zod.boolean().describe('The run principal bound switch. Report mode never relaxes it.'),
+  "report_window_days": zod.int().describe('The recommended length of the migration window in which the mode stays report.'),
+  "projects": zod.array(DelegationReviewProject)
+}).describe('The delegations that await review, and the mode the administrator decides about.');
 
 export type DelegationReview = zod.input<typeof DelegationReview>;
 export type DelegationReviewOutput = zod.output<typeof DelegationReview>;

@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SealedCredential } from "./sealedCredential.zod";
+import * as zod from 'zod';
+import { SealedCredential } from './sealedCredential.zod';
 
-export const SealedCredentialList = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(SealedCredential),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/sealed_credentials.go (List).\n",
-  );
+export const SealedCredentialList = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(SealedCredential)
+}).describe('NOTE(W2): internal/api/v2/adminaccess/sealed_credentials.go (List).\n');
 
 export type SealedCredentialList = zod.input<typeof SealedCredentialList>;
-export type SealedCredentialListOutput = zod.output<
-  typeof SealedCredentialList
->;
+export type SealedCredentialListOutput = zod.output<typeof SealedCredentialList>;

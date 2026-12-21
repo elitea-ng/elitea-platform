@@ -40,7 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const credentialReferenceCreateTargetIdentityMax = 512;
 
@@ -48,51 +49,17 @@ export const credentialReferenceCreateLocatorMax = 512;
 
 export const credentialReferenceCreateGenerationMin = 0;
 
-export const CredentialReferenceCreate = zod
-  .object({
-    project_id: zod.int().min(1),
-    provider_type: zod
-      .string()
-      .describe(
-        "A governed provider, for example jira, confluence, qtest, aha, sharepoint or mcp.",
-      ),
-    target_identity: zod
-      .string()
-      .max(credentialReferenceCreateTargetIdentityMax)
-      .describe(
-        "The target, for example the provider base URL. Stored in its canonical form.",
-      ),
-    class: zod
-      .string()
-      .describe("static_secret or oauth_delegated, as the provider accepts."),
-    backend: zod
-      .string()
-      .optional()
-      .describe(
-        "pgvault or vault; required for static_secret. A vault locator must be under elitea/projects/<project_id>/credentials/.\n",
-      ),
-    locator: zod
-      .string()
-      .max(credentialReferenceCreateLocatorMax)
-      .optional()
-      .describe(
-        "Backend-relative path of the secret (a pgvault secret name or a Vault KV v2 path); required for static_secret. Never a value.\n",
-      ),
-    generation: zod
-      .int()
-      .min(credentialReferenceCreateGenerationMin)
-      .optional()
-      .describe(
-        "The secret version the broker reads. Omitted or 0: the store's current version. A named version must be readable.\n",
-      ),
-  })
-  .describe(
-    "A credential reference created from scratch (issue 1482). The target is canonicalised by the provider adapter; the target binding of that canonical identity is reused or created. A static_secret locator is checked against the secret store with a metadata read only: the value is never read or returned. An oauth_delegated reference takes no backend, locator or generation.\n",
-  );
 
-export type CredentialReferenceCreate = zod.input<
-  typeof CredentialReferenceCreate
->;
-export type CredentialReferenceCreateOutput = zod.output<
-  typeof CredentialReferenceCreate
->;
+
+export const CredentialReferenceCreate = zod.object({
+  "project_id": zod.int().min(1),
+  "provider_type": zod.string().describe('A governed provider, for example jira, confluence, qtest, aha, sharepoint or mcp.'),
+  "target_identity": zod.string().max(credentialReferenceCreateTargetIdentityMax).describe('The target, for example the provider base URL. Stored in its canonical form.'),
+  "class": zod.string().describe('static_secret or oauth_delegated, as the provider accepts.'),
+  "backend": zod.string().optional().describe('pgvault or vault; required for static_secret. A vault locator must be under elitea/projects/<project_id>/credentials/.\n'),
+  "locator": zod.string().max(credentialReferenceCreateLocatorMax).optional().describe('Backend-relative path of the secret (a pgvault secret name or a Vault KV v2 path); required for static_secret. Never a value.\n'),
+  "generation": zod.int().min(credentialReferenceCreateGenerationMin).optional().describe('The secret version the broker reads. Omitted or 0: the store\'s current version. A named version must be readable.\n')
+}).describe('A credential reference created from scratch (issue 1482). The target is canonicalised by the provider adapter; the target binding of that canonical identity is reused or created. A static_secret locator is checked against the secret store with a metadata read only: the value is never read or returned. An oauth_delegated reference takes no backend, locator or generation.\n');
+
+export type CredentialReferenceCreate = zod.input<typeof CredentialReferenceCreate>;
+export type CredentialReferenceCreateOutput = zod.output<typeof CredentialReferenceCreate>;

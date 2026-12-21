@@ -40,50 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ExecutionSuspensionBreaker = zod
-  .object({
-    rule: zod
-      .string()
-      .describe(
-        "One of error_rate, spend_per_hour, tool_failure_streak, runs_per_hour, guardrail_block_rate.",
-      ),
-    observed: zod.number(),
-    threshold: zod.number(),
-    unit: zod.string().describe("One of percent, usd, failures, runs."),
-    tier: zod
-      .string()
-      .optional()
-      .describe("The agent's risk tier when the breaker tripped."),
-    window_runs: zod
-      .int()
-      .optional()
-      .describe("error_rate and guardrail_block_rate only."),
-    failed_runs: zod.int().optional().describe("error_rate only."),
-    blocked_runs: zod
-      .int()
-      .optional()
-      .describe(
-        "guardrail_block_rate only: the runs of the window that a guardrail blocked.",
-      ),
-    window_seconds: zod
-      .int()
-      .optional()
-      .describe("spend_per_hour and runs_per_hour only."),
-    tool_name: zod.string().optional().describe("tool_failure_streak only."),
-    execution_id: zod
-      .string()
-      .optional()
-      .describe("tool_failure_streak only: the run."),
-  })
-  .describe(
-    "Why the circuit breaker stopped the agent (ADR-0041 decision 2): the rule, the value it observed and the limit.\n",
-  );
+export const ExecutionSuspensionBreaker = zod.object({
+  "rule": zod.string().describe('One of error_rate, spend_per_hour, tool_failure_streak, runs_per_hour, guardrail_block_rate.'),
+  "observed": zod.number(),
+  "threshold": zod.number(),
+  "unit": zod.string().describe('One of percent, usd, failures, runs.'),
+  "tier": zod.string().optional().describe('The agent\'s risk tier when the breaker tripped.'),
+  "window_runs": zod.int().optional().describe('error_rate and guardrail_block_rate only.'),
+  "failed_runs": zod.int().optional().describe('error_rate only.'),
+  "blocked_runs": zod.int().optional().describe('guardrail_block_rate only: the runs of the window that a guardrail blocked.'),
+  "window_seconds": zod.int().optional().describe('spend_per_hour and runs_per_hour only.'),
+  "tool_name": zod.string().optional().describe('tool_failure_streak only.'),
+  "execution_id": zod.string().optional().describe('tool_failure_streak only: the run.')
+}).describe('Why the circuit breaker stopped the agent (ADR-0041 decision 2): the rule, the value it observed and the limit.\n');
 
-export type ExecutionSuspensionBreaker = zod.input<
-  typeof ExecutionSuspensionBreaker
->;
-export type ExecutionSuspensionBreakerOutput = zod.output<
-  typeof ExecutionSuspensionBreaker
->;
+export type ExecutionSuspensionBreaker = zod.input<typeof ExecutionSuspensionBreaker>;
+export type ExecutionSuspensionBreakerOutput = zod.output<typeof ExecutionSuspensionBreaker>;

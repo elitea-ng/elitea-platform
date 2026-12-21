@@ -40,28 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkerEgressReachedHost = zod
-  .object({
-    project_id: zod.int(),
-    agent_id: zod
-      .int()
-      .nullable()
-      .describe(
-        "The agent (application) of the runs. Null for runs of no agent: an ad hoc chat, a direct toolkit call, a tool discovery or an index run.\n",
-      ),
-    host: zod.string(),
-    port: zod.int(),
-    connections: zod.int(),
-    executions: zod.int().describe("How many runs reached the host."),
-    last_seen: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One public host the runs of one project and agent reached (ADR-0044 decision 2), summed over the window.\n",
-  );
+export const WorkerEgressReachedHost = zod.object({
+  "project_id": zod.int(),
+  "agent_id": zod.int().nullable().describe('The agent (application) of the runs. Null for runs of no agent: an ad hoc chat, a direct toolkit call, a tool discovery or an index run.\n'),
+  "host": zod.string(),
+  "port": zod.int(),
+  "connections": zod.int(),
+  "executions": zod.int().describe('How many runs reached the host.'),
+  "last_seen": zod.iso.datetime({"offset":true})
+}).describe('One public host the runs of one project and agent reached (ADR-0044 decision 2), summed over the window.\n');
 
 export type WorkerEgressReachedHost = zod.input<typeof WorkerEgressReachedHost>;
-export type WorkerEgressReachedHostOutput = zod.output<
-  typeof WorkerEgressReachedHost
->;
+export type WorkerEgressReachedHostOutput = zod.output<typeof WorkerEgressReachedHost>;

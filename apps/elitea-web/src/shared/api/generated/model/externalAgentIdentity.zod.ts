@@ -40,59 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ExternalAgentIdentity = zod
-  .object({
-    id: zod.uuid(),
-    tenant_project_id: zod.int(),
-    application_id: zod.int(),
-    mode: zod
-      .string()
-      .describe(
-        "One of dedicated_agent, runtime_domain_binding, elitea_native.",
-      ),
-    provider: zod
-      .string()
-      .describe("The provider adapter name, for example entra."),
-    provider_tenant: zod
-      .string()
-      .describe("The provider tenant (Entra tenant id, realm or account)."),
-    kind: zod
-      .string()
-      .nullable()
-      .describe("The provider object kind; null until provisioned."),
-    external_id: zod
-      .string()
-      .nullable()
-      .describe("The immutable provider object id; null until provisioned."),
-    generation: zod
-      .int()
-      .describe("Increases when the provider object is recreated or rotated."),
-    provider_config_key: zod
-      .string()
-      .describe(
-        "Operator configuration key, for example an Entra blueprint. Never a credential.",
-      ),
-    agent_user_ref: zod.string().nullable(),
-    owner_ref: zod.string(),
-    state: zod
-      .string()
-      .describe(
-        "One of provisioning, pending_activation, active, suspended, retiring, retired, replaced.\n",
-      ),
-    revocation_epoch: zod
-      .int()
-      .describe("Increases by exactly one on every transition."),
-    created_by: zod.string(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "ADR-0039 external agent identity: one logical agent's identity in an external identity provider. References only: no field holds a token, assertion, secret or key.\n",
-  );
+export const ExternalAgentIdentity = zod.object({
+  "id": zod.uuid(),
+  "tenant_project_id": zod.int(),
+  "application_id": zod.int(),
+  "mode": zod.string().describe('One of dedicated_agent, runtime_domain_binding, elitea_native.'),
+  "provider": zod.string().describe('The provider adapter name, for example entra.'),
+  "provider_tenant": zod.string().describe('The provider tenant (Entra tenant id, realm or account).'),
+  "kind": zod.string().nullable().describe('The provider object kind; null until provisioned.'),
+  "external_id": zod.string().nullable().describe('The immutable provider object id; null until provisioned.'),
+  "generation": zod.int().describe('Increases when the provider object is recreated or rotated.'),
+  "provider_config_key": zod.string().describe('Operator configuration key, for example an Entra blueprint. Never a credential.'),
+  "agent_user_ref": zod.string().nullable(),
+  "owner_ref": zod.string(),
+  "state": zod.string().describe('One of provisioning, pending_activation, active, suspended, retiring, retired, replaced.\n'),
+  "revocation_epoch": zod.int().describe('Increases by exactly one on every transition.'),
+  "created_by": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('ADR-0039 external agent identity: one logical agent\'s identity in an external identity provider. References only: no field holds a token, assertion, secret or key.\n');
 
 export type ExternalAgentIdentity = zod.input<typeof ExternalAgentIdentity>;
-export type ExternalAgentIdentityOutput = zod.output<
-  typeof ExternalAgentIdentity
->;
+export type ExternalAgentIdentityOutput = zod.output<typeof ExternalAgentIdentity>;

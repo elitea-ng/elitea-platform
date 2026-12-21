@@ -4,10 +4,8 @@
  * A dataset is a named set of cases: what the agent is asked, and the answer
  * the author expected if they stated one. A run walks it once per case.
  *
- * WHAT IS DELIBERATELY NOT HERE. The reference's dataset view also imports
- * CSV/JSON and promotes conversations into cases. Neither has a route in this
- * release, so neither control is drawn — a button that 404s is worse than a
- * control that is absent.
+ * A case is typed, imported from a file, or copied from a chat turn or a run;
+ * `DatasetCasesPanel` holds the three controls.
  */
 import { useCallback, useState, type ReactNode } from 'react';
 
@@ -178,6 +176,8 @@ export function EvaluationDatasetsView(props: EvaluationDatasetsViewProps): Reac
         <DatasetCasesPanel
           projectId={projectId}
           datasetId={selectedId}
+          applicationId={applicationId}
+          canReadChats={permissions.canReadChats}
           canEdit={permissions.canUpdateDatasets}
           canDelete={permissions.canDeleteDatasets}
           onDeleteDataset={() => {

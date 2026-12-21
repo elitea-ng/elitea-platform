@@ -40,24 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ModeRoleAssignResult = zod
-  .object({
-    ok: zod.boolean(),
-    id: zod
-      .string()
-      .describe("The composite id of the assignment that now exists."),
-    provisional: zod
-      .boolean()
-      .optional()
-      .describe(
-        "ADR-0059 R2.12a: true when the role was given under the caller's elevation. It is provisional: in effect while that elevation is active, not in this listing, standing only once the elevation's review confirms it.\n",
-      ),
-  })
-  .describe("NOTE(W2): internal/api/v2/admin/modes.go:222-225.\n");
+export const ModeRoleAssignResult = zod.object({
+  "ok": zod.boolean(),
+  "id": zod.string().describe('The composite id of the assignment that now exists.'),
+  "provisional": zod.boolean().optional().describe('ADR-0059 R2.12a: true when the role was given under the caller\'s elevation. It is provisional: in effect while that elevation is active, not in this listing, standing only once the elevation\'s review confirms it.\n')
+}).describe('NOTE(W2): internal/api/v2/admin/modes.go:222-225.\n');
 
 export type ModeRoleAssignResult = zod.input<typeof ModeRoleAssignResult>;
-export type ModeRoleAssignResultOutput = zod.output<
-  typeof ModeRoleAssignResult
->;
+export type ModeRoleAssignResultOutput = zod.output<typeof ModeRoleAssignResult>;

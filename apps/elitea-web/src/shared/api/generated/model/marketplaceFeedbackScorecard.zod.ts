@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceFeedbackScorecard = zod
-  .object({
-    failure_rate: zod.number().optional(),
-    breaker_trips: zod.number().optional(),
-    cost_vs_median: zod.number().optional(),
-    active_days: zod.number().optional(),
-  })
-  .describe(
-    "The platform-computed summary of a workforce report (internal/marketplace/feedback.go CleanScorecard). Four numbers and nothing else: never a transcript, a prompt, tool arguments or memory.\n",
-  );
+export const MarketplaceFeedbackScorecard = zod.object({
+  "failure_rate": zod.number().optional(),
+  "breaker_trips": zod.number().optional(),
+  "cost_vs_median": zod.number().optional(),
+  "active_days": zod.number().optional()
+}).describe('The platform-computed summary of a workforce report (internal/marketplace/feedback.go CleanScorecard). Four numbers and nothing else: never a transcript, a prompt, tool arguments or memory.\n');
 
-export type MarketplaceFeedbackScorecard = zod.input<
-  typeof MarketplaceFeedbackScorecard
->;
-export type MarketplaceFeedbackScorecardOutput = zod.output<
-  typeof MarketplaceFeedbackScorecard
->;
+export type MarketplaceFeedbackScorecard = zod.input<typeof MarketplaceFeedbackScorecard>;
+export type MarketplaceFeedbackScorecardOutput = zod.output<typeof MarketplaceFeedbackScorecard>;

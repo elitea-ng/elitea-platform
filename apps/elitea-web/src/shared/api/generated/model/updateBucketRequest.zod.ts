@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UpdateBucketRequest = zod
-  .object({
-    is_pinned: zod.boolean().optional(),
-    retention_days: zod.int().nullish(),
-    tags: zod.record(zod.string(), zod.unknown()).optional(),
-  })
-  .describe(
-    "Every field is optional and independently settable — a caller may send any subset (S8).\n",
-  );
+export const UpdateBucketRequest = zod.object({
+  "is_pinned": zod.boolean().optional(),
+  "retention_days": zod.int().nullish(),
+  "tags": zod.record(zod.string(), zod.unknown()).optional()
+}).describe('Every field is optional and independently settable — a caller may send any subset (S8).\n');
 
 export type UpdateBucketRequest = zod.input<typeof UpdateBucketRequest>;
 export type UpdateBucketRequestOutput = zod.output<typeof UpdateBucketRequest>;

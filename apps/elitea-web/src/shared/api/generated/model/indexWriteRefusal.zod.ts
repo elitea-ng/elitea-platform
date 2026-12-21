@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const IndexWriteRefusal = zod
-  .object({
-    ok: zod.literal(false),
-    error: zod
-      .string()
-      .describe(
-        "A fixed, human-readable sentence. It never carries the driver error, which can name database credentials, hosts and ports.\n",
-      ),
-  })
-  .describe(
-    'NOTE(W2): the refusal half of the same `{"ok": ..., "error": ...}` envelope IndexWriteAck describes — the shape the index write paths answer 4xx/5xx with.\n',
-  );
+export const IndexWriteRefusal = zod.object({
+  "ok": zod.literal(false),
+  "error": zod.string().describe('A fixed, human-readable sentence. It never carries the driver error, which can name database credentials, hosts and ports.\n')
+}).describe('NOTE(W2): the refusal half of the same `{"ok": ..., "error": ...}` envelope IndexWriteAck describes — the shape the index write paths answer 4xx/5xx with.\n');
 
 export type IndexWriteRefusal = zod.input<typeof IndexWriteRefusal>;
 export type IndexWriteRefusalOutput = zod.output<typeof IndexWriteRefusal>;

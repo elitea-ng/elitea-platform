@@ -40,16 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const StatisticEntry = zod.object({
-  current: zod.int(),
-  quota: zod
-    .int()
-    .nullable()
-    .describe(
-      "Null where the quota table has no column for this metric, or where\nit holds the -1 unlimited sentinel.\n",
-    ),
+  "current": zod.int(),
+  "quota": zod.int().nullable().describe('Null where the quota table has no column for this metric, or where\nit holds the -1 unlimited sentinel.\n')
 });
 
 export type StatisticEntry = zod.input<typeof StatisticEntry>;

@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { EvalDataset } from "./evalDataset.zod";
-import { EvalDatasetCase } from "./evalDatasetCase.zod";
+import * as zod from 'zod';
+import { EvalDataset } from './evalDataset.zod';
+import { EvalDatasetCase } from './evalDatasetCase.zod';
 
-export const EvalDatasetDetail = EvalDataset.and(
-  zod.object({
-    cases: zod.array(EvalDatasetCase),
-    cases_truncated: zod
-      .boolean()
-      .describe(
-        "The page is short of the dataset. Computed from the stored count and the window, NOT from `len(cases) == limit` — the two differ on the exact boundary.\n",
-      ),
-  }),
-).describe(
-  'One dataset plus a page of its cases. `cases` is ALWAYS present, empty or not: a missing key reads as "not loaded yet" and a client waits for a load that already happened. The LIST answers `EvalDataset`, which carries no `cases` key at all, because `cases: []` on every row of a listing tells a client that a dataset with ten cases has none.\n',
-);
+export const EvalDatasetDetail = EvalDataset.and(zod.object({
+  "cases": zod.array(EvalDatasetCase),
+  "cases_truncated": zod.boolean().describe('The page is short of the dataset. Computed from the stored count and the window, NOT from `len(cases) == limit` — the two differ on the exact boundary.\n')
+})).describe('One dataset plus a page of its cases. `cases` is ALWAYS present, empty or not: a missing key reads as "not loaded yet" and a client waits for a load that already happened. The LIST answers `EvalDataset`, which carries no `cases` key at all, because `cases: []` on every row of a listing tells a client that a dataset with ten cases has none.\n');
 
 export type EvalDatasetDetail = zod.input<typeof EvalDatasetDetail>;
 export type EvalDatasetDetailOutput = zod.output<typeof EvalDatasetDetail>;

@@ -40,39 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const personalAccessTokenAdminScopesRequestAdminScopesItemMax = 64;
 
 export const personalAccessTokenAdminScopesRequestAdminScopesMax = 128;
 
-export const PersonalAccessTokenAdminScopesRequest = zod
-  .object({
-    admin_access: zod
-      .string()
-      .describe(
-        "`none` drops every scope (no recent sign-in needed); `scoped` sets exactly `admin_scopes`. `inherit` is a 400.\n",
-      ),
-    admin_scopes: zod
-      .array(
-        zod
-          .string()
-          .min(1)
-          .max(personalAccessTokenAdminScopesRequestAdminScopesItemMax),
-      )
-      .max(personalAccessTokenAdminScopesRequestAdminScopesMax)
-      .optional()
-      .describe(
-        "Required and not empty for `scoped`; empty or absent for `none`.",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/auth/token_admin_scopes.go (tokenAdminScopesRequest, TokenSetAdminScopes).\n",
-  );
 
-export type PersonalAccessTokenAdminScopesRequest = zod.input<
-  typeof PersonalAccessTokenAdminScopesRequest
->;
-export type PersonalAccessTokenAdminScopesRequestOutput = zod.output<
-  typeof PersonalAccessTokenAdminScopesRequest
->;
+
+export const PersonalAccessTokenAdminScopesRequest = zod.object({
+  "admin_access": zod.string().describe('`none` drops every scope (no recent sign-in needed); `scoped` sets exactly `admin_scopes`. `inherit` is a 400.\n'),
+  "admin_scopes": zod.array(zod.string().min(1).max(personalAccessTokenAdminScopesRequestAdminScopesItemMax)).max(personalAccessTokenAdminScopesRequestAdminScopesMax).optional().describe('Required and not empty for `scoped`; empty or absent for `none`.')
+}).describe('NOTE(W2): internal/api/v2/auth/token_admin_scopes.go (tokenAdminScopesRequest, TokenSetAdminScopes).\n');
+
+export type PersonalAccessTokenAdminScopesRequest = zod.input<typeof PersonalAccessTokenAdminScopesRequest>;
+export type PersonalAccessTokenAdminScopesRequestOutput = zod.output<typeof PersonalAccessTokenAdminScopesRequest>;

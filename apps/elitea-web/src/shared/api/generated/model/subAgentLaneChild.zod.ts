@@ -40,8 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SubAgentLaneItem } from "./subAgentLaneItem.zod";
+import * as zod from 'zod';
+import { SubAgentLaneItem } from './subAgentLaneItem.zod';
+
 
 export const subAgentLaneChildLabelMax = 120;
 
@@ -53,62 +54,25 @@ export const subAgentLaneChildItemsMax = 96;
 
 export const subAgentLaneChildResultMax = 2000;
 
-export const SubAgentLaneChild = zod
-  .object({
-    agent_id: zod.string(),
-    parent_call_id: zod
-      .string()
-      .describe("The `tool_run_id` of the `spawn_agent` call that started it."),
-    ordinal: zod.int().min(1),
-    depth: zod
-      .union([zod.literal(1), zod.literal(2)])
-      .optional()
-      .describe(
-        "Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).",
-      ),
-    parent_agent_id: zod
-      .string()
-      .optional()
-      .describe(
-        "Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`.",
-      ),
-    label: zod.string().max(subAgentLaneChildLabelMax).optional(),
-    display_name: zod
-      .string()
-      .max(subAgentLaneChildDisplayNameMax)
-      .optional()
-      .describe(
-        "The profile's display name; absent when the spawn named none.",
-      ),
-    avatar: zod
-      .string()
-      .max(subAgentLaneChildAvatarMax)
-      .optional()
-      .describe("The profile's avatar key (`default:<name>`); display only."),
-    status: zod
-      .enum(["running", "completed", "failed", "budget_exhausted", "cancelled"])
-      .describe(
-        "`running` on a lane whose answer is still streaming; a settled answer's children are settled (a child the run's end stopped is `cancelled`).",
-      ),
-    items: zod.array(SubAgentLaneItem).max(subAgentLaneChildItemsMax),
-    steps: zod.int().optional(),
-    input_tokens: zod.int().optional(),
-    output_tokens: zod.int().optional(),
-    result: zod
-      .string()
-      .max(subAgentLaneChildResultMax)
-      .optional()
-      .describe("Its final text (or the text it had when it stopped)."),
-    error: zod
-      .string()
-      .optional()
-      .describe(
-        "Why it stopped short (`subagent_failed`, `subagent_cancelled`, ...).",
-      ),
-  })
-  .describe(
-    "Client contract 1.50 (issue 1872). A depth-2 sub-agent lane under its parent's `children`: a `SubAgentLane` without `children` of its own.",
-  );
+
+
+export const SubAgentLaneChild = zod.object({
+  "agent_id": zod.string(),
+  "parent_call_id": zod.string().describe('The `tool_run_id` of the `spawn_agent` call that started it.'),
+  "ordinal": zod.int().min(1),
+  "depth": zod.union([zod.literal(1),zod.literal(2)]).optional().describe('Client contract 1.50. 1 for a child of the run\'s agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).'),
+  "parent_agent_id": zod.string().optional().describe('Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent\'s `children`, not at the top level of `metadata.subagents_v1`.'),
+  "label": zod.string().max(subAgentLaneChildLabelMax).optional(),
+  "display_name": zod.string().max(subAgentLaneChildDisplayNameMax).optional().describe('The profile\'s display name; absent when the spawn named none.'),
+  "avatar": zod.string().max(subAgentLaneChildAvatarMax).optional().describe('The profile\'s avatar key (`default:<name>`); display only.'),
+  "status": zod.enum(['running', 'completed', 'failed', 'budget_exhausted', 'cancelled']).describe('`running` on a lane whose answer is still streaming; a settled answer\'s children are settled (a child the run\'s end stopped is `cancelled`).'),
+  "items": zod.array(SubAgentLaneItem).max(subAgentLaneChildItemsMax),
+  "steps": zod.int().optional(),
+  "input_tokens": zod.int().optional(),
+  "output_tokens": zod.int().optional(),
+  "result": zod.string().max(subAgentLaneChildResultMax).optional().describe('Its final text (or the text it had when it stopped).'),
+  "error": zod.string().optional().describe('Why it stopped short (`subagent_failed`, `subagent_cancelled`, ...).')
+}).describe('Client contract 1.50 (issue 1872). A depth-2 sub-agent lane under its parent\'s `children`: a `SubAgentLane` without `children` of its own.');
 
 export type SubAgentLaneChild = zod.input<typeof SubAgentLaneChild>;
 export type SubAgentLaneChildOutput = zod.output<typeof SubAgentLaneChild>;

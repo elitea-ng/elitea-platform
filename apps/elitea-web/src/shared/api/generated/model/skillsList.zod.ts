@@ -40,20 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { Skill } from "./skill.zod";
+import * as zod from 'zod';
+import { Skill } from './skill.zod';
 
-export const SkillsList = zod
-  .object({
-    items: zod.array(Skill),
-    total: zod.int(),
-    page: zod.int(),
-    page_size: zod.int(),
-    total_pages: zod.int(),
-  })
-  .describe(
-    "Returned whole by List (internal/api/v2/skills/handler.go). Pagination comes from ?page/?page_size; ?query does an ILIKE search over name/description, and ?sort_by (name|created_at)/?sort_order (asc|desc) drive ORDER BY (repos/skills.go List — sort_by is whitelisted, never interpolated raw).\n",
-  );
+export const SkillsList = zod.object({
+  "items": zod.array(Skill),
+  "total": zod.int(),
+  "page": zod.int(),
+  "page_size": zod.int(),
+  "total_pages": zod.int()
+}).describe('Returned whole by List (internal/api/v2/skills/handler.go). Pagination comes from ?page/?page_size; ?query does an ILIKE search over name/description, and ?sort_by (name|created_at)/?sort_order (asc|desc) drive ORDER BY (repos/skills.go List — sort_by is whitelisted, never interpolated raw).\n');
 
 export type SkillsList = zod.input<typeof SkillsList>;
 export type SkillsListOutput = zod.output<typeof SkillsList>;

@@ -40,17 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ProjectSecurityContentUpdate = zod.object({
-  excerpt_enabled: zod
-    .boolean()
-    .describe("true turns the switch on; false turns it off."),
+  "excerpt_enabled": zod.boolean().describe('true turns the switch on; false turns it off.')
 });
 
-export type ProjectSecurityContentUpdate = zod.input<
-  typeof ProjectSecurityContentUpdate
->;
-export type ProjectSecurityContentUpdateOutput = zod.output<
-  typeof ProjectSecurityContentUpdate
->;
+export type ProjectSecurityContentUpdate = zod.input<typeof ProjectSecurityContentUpdate>;
+export type ProjectSecurityContentUpdateOutput = zod.output<typeof ProjectSecurityContentUpdate>;

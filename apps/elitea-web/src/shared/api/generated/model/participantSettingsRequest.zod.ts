@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LlmSettings } from "./llmSettings.zod";
+import * as zod from 'zod';
+import { LlmSettings } from './llmSettings.zod';
 
 export const ParticipantSettingsRequest = zod.object({
-  llm_settings: LlmSettings.optional(),
-  version_id: zod.union([zod.string(), zod.int()]).optional(),
+  "llm_settings": LlmSettings.optional(),
+  "version_id": zod.union([zod.string(),zod.int()]).optional()
 });
 
-export type ParticipantSettingsRequest = zod.input<
-  typeof ParticipantSettingsRequest
->;
-export type ParticipantSettingsRequestOutput = zod.output<
-  typeof ParticipantSettingsRequest
->;
+export type ParticipantSettingsRequest = zod.input<typeof ParticipantSettingsRequest>;
+export type ParticipantSettingsRequestOutput = zod.output<typeof ParticipantSettingsRequest>;

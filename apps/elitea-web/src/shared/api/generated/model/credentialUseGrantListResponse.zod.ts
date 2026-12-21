@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CredentialUseGrant } from "./credentialUseGrant.zod";
+import * as zod from 'zod';
+import { CredentialUseGrant } from './credentialUseGrant.zod';
 
 export const CredentialUseGrantListResponse = zod.object({
-  rows: zod.array(CredentialUseGrant),
+  "rows": zod.array(CredentialUseGrant)
 });
 
-export type CredentialUseGrantListResponse = zod.input<
-  typeof CredentialUseGrantListResponse
->;
-export type CredentialUseGrantListResponseOutput = zod.output<
-  typeof CredentialUseGrantListResponse
->;
+export type CredentialUseGrantListResponse = zod.input<typeof CredentialUseGrantListResponse>;
+export type CredentialUseGrantListResponseOutput = zod.output<typeof CredentialUseGrantListResponse>;

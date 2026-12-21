@@ -40,22 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PushConfig = zod
-  .object({
-    enabled: zod
-      .boolean()
-      .describe("True when a browser can opt in to web push on this install."),
-    public_key: zod
-      .string()
-      .describe(
-        "The VAPID public key, base64url without padding (an uncompressed P-256 point). Empty without a key.",
-      ),
-  })
-  .describe(
-    "Client contract 1.32. NOTE(W2): internal/api/v2/notifications/push.go (`pushConfig`).\n",
-  );
+export const PushConfig = zod.object({
+  "enabled": zod.boolean().describe('True when a browser can opt in to web push on this install.'),
+  "public_key": zod.string().describe('The VAPID public key, base64url without padding (an uncompressed P-256 point). Empty without a key.')
+}).describe('Client contract 1.32. NOTE(W2): internal/api/v2/notifications/push.go (`pushConfig`).\n');
 
 export type PushConfig = zod.input<typeof PushConfig>;
 export type PushConfigOutput = zod.output<typeof PushConfig>;

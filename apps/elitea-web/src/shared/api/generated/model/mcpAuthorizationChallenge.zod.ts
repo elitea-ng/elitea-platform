@@ -40,45 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const McpAuthorizationChallenge = zod
-  .object({
-    server_url: zod
-      .string()
-      .describe("The stored toolkit's canonical https endpoint."),
-    resource_metadata_url: zod.string(),
-    resource_metadata: zod.object({
-      resource: zod.string(),
-      authorization_servers: zod.array(zod.string()),
-      scopes_supported: zod.array(zod.string()).optional(),
-      oauth_authorization_server: zod
-        .object({
-          issuer: zod.string(),
-          authorization_endpoint: zod.string(),
-          token_endpoint: zod.string(),
-          registration_endpoint: zod.string().optional(),
-          revocation_endpoint: zod.string().optional(),
-          scopes_supported: zod.array(zod.string()).optional(),
-          grant_types_supported: zod.array(zod.string()).optional(),
-          response_types_supported: zod.array(zod.string()).optional(),
-          code_challenge_methods_supported: zod.array(zod.string()).optional(),
-          token_endpoint_auth_methods_supported: zod
-            .array(zod.string())
-            .optional(),
-        })
-        .describe(
-          "The first authorization server's metadata, projected to the RFC 8414 fields the consent flow uses\n(mcpoauth.Fetcher.project). No other field crosses back to the browser.\n",
-        ),
-    }),
-  })
-  .describe(
-    "Public consent metadata only. No token, client secret or stored setting appears.",
-  );
+export const McpAuthorizationChallenge = zod.object({
+  "server_url": zod.string().describe('The stored toolkit\'s canonical https endpoint.'),
+  "resource_metadata_url": zod.string(),
+  "resource_metadata": zod.object({
+  "resource": zod.string(),
+  "authorization_servers": zod.array(zod.string()),
+  "scopes_supported": zod.array(zod.string()).optional(),
+  "oauth_authorization_server": zod.object({
+  "issuer": zod.string(),
+  "authorization_endpoint": zod.string(),
+  "token_endpoint": zod.string(),
+  "registration_endpoint": zod.string().optional(),
+  "revocation_endpoint": zod.string().optional(),
+  "scopes_supported": zod.array(zod.string()).optional(),
+  "grant_types_supported": zod.array(zod.string()).optional(),
+  "response_types_supported": zod.array(zod.string()).optional(),
+  "code_challenge_methods_supported": zod.array(zod.string()).optional(),
+  "token_endpoint_auth_methods_supported": zod.array(zod.string()).optional()
+}).describe('The first authorization server\'s metadata, projected to the RFC 8414 fields the consent flow uses\n(mcpoauth.Fetcher.project). No other field crosses back to the browser.\n')
+})
+}).describe('Public consent metadata only. No token, client secret or stored setting appears.');
 
-export type McpAuthorizationChallenge = zod.input<
-  typeof McpAuthorizationChallenge
->;
-export type McpAuthorizationChallengeOutput = zod.output<
-  typeof McpAuthorizationChallenge
->;
+export type McpAuthorizationChallenge = zod.input<typeof McpAuthorizationChallenge>;
+export type McpAuthorizationChallengeOutput = zod.output<typeof McpAuthorizationChallenge>;

@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const GetRunBriefHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
 export type GetRunBriefHeaders = zod.input<typeof GetRunBriefHeaders>;
 export type GetRunBriefHeadersOutput = zod.output<typeof GetRunBriefHeaders>;

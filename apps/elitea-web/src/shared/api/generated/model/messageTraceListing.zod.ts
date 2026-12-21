@@ -40,15 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MessageTraceStep } from "./messageTraceStep.zod";
+import * as zod from 'zod';
+import { MessageTraceStep } from './messageTraceStep.zod';
 
 export const MessageTraceListing = zod.object({
-  total: zod
-    .int()
-    .nullable()
-    .describe("Null unless include_total=true was requested."),
-  rows: zod.array(MessageTraceStep),
+  "total": zod.int().nullable().describe('Null unless include_total=true was requested.'),
+  "rows": zod.array(MessageTraceStep)
 });
 
 export type MessageTraceListing = zod.input<typeof MessageTraceListing>;

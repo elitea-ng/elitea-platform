@@ -40,24 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ConversationAttachmentUploaded = zod
-  .object({
-    filepath: zod
-      .string()
-      .describe(
-        "`/{bucket}/{conversation_uuid}/{file name}`. The file name is the uploaded one, numbered (`name (1).ext`) when the conversation already holds that name (client contract 1.13).",
-      ),
-    file_size: zod.int(),
-  })
-  .describe(
-    "One stored file. Send `filepath` back verbatim in the chat send's `payload.attachments`. NOTE(W2): internal/api/v2/conversations/attachments.go:234 (`attachmentCreated`).\n",
-  );
+export const ConversationAttachmentUploaded = zod.object({
+  "filepath": zod.string().describe('`/{bucket}/{conversation_uuid}/{file name}`. The file name is the uploaded one, numbered (`name (1).ext`) when the conversation already holds that name (client contract 1.13).'),
+  "file_size": zod.int()
+}).describe('One stored file. Send `filepath` back verbatim in the chat send\'s `payload.attachments`. NOTE(W2): internal/api/v2/conversations/attachments.go:234 (`attachmentCreated`).\n');
 
-export type ConversationAttachmentUploaded = zod.input<
-  typeof ConversationAttachmentUploaded
->;
-export type ConversationAttachmentUploadedOutput = zod.output<
-  typeof ConversationAttachmentUploaded
->;
+export type ConversationAttachmentUploaded = zod.input<typeof ConversationAttachmentUploaded>;
+export type ConversationAttachmentUploadedOutput = zod.output<typeof ConversationAttachmentUploaded>;

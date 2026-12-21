@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ApproveDelegationGrantHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type ApproveDelegationGrantHeaders = zod.input<
-  typeof ApproveDelegationGrantHeaders
->;
-export type ApproveDelegationGrantHeadersOutput = zod.output<
-  typeof ApproveDelegationGrantHeaders
->;
+export type ApproveDelegationGrantHeaders = zod.input<typeof ApproveDelegationGrantHeaders>;
+export type ApproveDelegationGrantHeadersOutput = zod.output<typeof ApproveDelegationGrantHeaders>;

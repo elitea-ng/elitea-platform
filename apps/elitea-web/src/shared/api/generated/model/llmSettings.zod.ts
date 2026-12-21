@@ -40,25 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const LlmSettings = zod.object({
-  model_name: zod.string().optional(),
-  model_project_id: zod
-    .union([zod.string(), zod.int()])
-    .optional()
-    .describe(
-      "Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597).\n",
-    ),
-  temperature: zod.number().optional(),
-  max_tokens: zod.int().optional(),
-  top_p: zod.number().optional(),
-  reasoning_effort: zod
-    .string()
-    .optional()
-    .describe(
-      "One of auto, off, low, medium, high, xhigh or max (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model's reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both.\n",
-    ),
+  "model_name": zod.string().optional(),
+  "model_project_id": zod.union([zod.string(),zod.int()]).optional().describe('Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597).\n'),
+  "temperature": zod.number().optional(),
+  "max_tokens": zod.int().optional(),
+  "top_p": zod.number().optional(),
+  "reasoning_effort": zod.string().optional().describe('One of auto, off, low, medium, high, xhigh or max (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model\'s reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both.\n')
 });
 
 export type LlmSettings = zod.input<typeof LlmSettings>;

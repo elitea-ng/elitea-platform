@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ListChatExecutionSteeringHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type ListChatExecutionSteeringHeaders = zod.input<
-  typeof ListChatExecutionSteeringHeaders
->;
-export type ListChatExecutionSteeringHeadersOutput = zod.output<
-  typeof ListChatExecutionSteeringHeaders
->;
+export type ListChatExecutionSteeringHeaders = zod.input<typeof ListChatExecutionSteeringHeaders>;
+export type ListChatExecutionSteeringHeadersOutput = zod.output<typeof ListChatExecutionSteeringHeaders>;

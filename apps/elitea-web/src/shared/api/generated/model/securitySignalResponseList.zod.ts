@@ -40,20 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { SecuritySignalResponse } from "./securitySignalResponse.zod";
+import * as zod from 'zod';
+import { SecuritySignalResponse } from './securitySignalResponse.zod';
 
 export const securitySignalResponseListResponsesMax = 200;
 
+
+
 export const SecuritySignalResponseList = zod.object({
-  responses: zod
-    .array(SecuritySignalResponse)
-    .max(securitySignalResponseListResponsesMax),
+  "responses": zod.array(SecuritySignalResponse).max(securitySignalResponseListResponsesMax)
 });
 
-export type SecuritySignalResponseList = zod.input<
-  typeof SecuritySignalResponseList
->;
-export type SecuritySignalResponseListOutput = zod.output<
-  typeof SecuritySignalResponseList
->;
+export type SecuritySignalResponseList = zod.input<typeof SecuritySignalResponseList>;
+export type SecuritySignalResponseListOutput = zod.output<typeof SecuritySignalResponseList>;

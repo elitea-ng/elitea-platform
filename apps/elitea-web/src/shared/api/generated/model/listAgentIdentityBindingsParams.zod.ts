@@ -40,26 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
 
 export const listAgentIdentityBindingsParamsLimitMax = 200;
 
 export const listAgentIdentityBindingsParamsOffsetMin = 0;
 
-export const ListAgentIdentityBindingsParams = zod.object({
-  tenant_project_id: zod.int().min(1).optional(),
-  state: zod.string().optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listAgentIdentityBindingsParamsLimitMax)
-    .optional(),
-  offset: zod.int().min(listAgentIdentityBindingsParamsOffsetMin).optional(),
-});
 
-export type ListAgentIdentityBindingsParams = zod.input<
-  typeof ListAgentIdentityBindingsParams
->;
-export type ListAgentIdentityBindingsParamsOutput = zod.output<
-  typeof ListAgentIdentityBindingsParams
->;
+export const ListAgentIdentityBindingsParams = zod.object({
+  "tenant_project_id": zod.int().min(1).optional(),
+  "state": zod.string().optional(),
+  "limit": zod.int().min(1).max(listAgentIdentityBindingsParamsLimitMax).optional(),
+  "offset": zod.int().min(listAgentIdentityBindingsParamsOffsetMin).optional()
+})
+
+export type ListAgentIdentityBindingsParams = zod.input<typeof ListAgentIdentityBindingsParams>;
+export type ListAgentIdentityBindingsParamsOutput = zod.output<typeof ListAgentIdentityBindingsParams>;

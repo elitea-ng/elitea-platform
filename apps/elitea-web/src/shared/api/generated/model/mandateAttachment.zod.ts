@@ -40,20 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MandateAttachment = zod.object({
-  origin: zod.enum(["pipeline_schedule", "pipeline_trigger", "index_schedule"]),
-  project_id: zod.int(),
-  resource_id: zod
-    .string()
-    .describe(
-      "The schedule or trigger id, or `toolkit_id:index_name` for an index schedule.\n",
-    ),
-  mandate_id: zod
-    .string()
-    .optional()
-    .describe("The attached mandate; absent after a detach."),
+  "origin": zod.enum(['pipeline_schedule', 'pipeline_trigger', 'index_schedule']),
+  "project_id": zod.int(),
+  "resource_id": zod.string().describe('The schedule or trigger id, or `toolkit_id:index_name` for an index schedule.\n'),
+  "mandate_id": zod.string().optional().describe('The attached mandate; absent after a detach.')
 });
 
 export type MandateAttachment = zod.input<typeof MandateAttachment>;

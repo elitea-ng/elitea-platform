@@ -40,21 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MessageFeedbackRequest = zod.object({
-  rating: zod
-    .union([zod.literal(-1), zod.literal(1)])
-    .describe("-1 = dislike, 1 = like. Any other value is a 400."),
-  comment: zod
-    .string()
-    .optional()
-    .describe(
-      "Optional. Refused with a 400 past 2000 characters (messageFeedbackCommentMaxLen).",
-    ),
+  "rating": zod.union([zod.literal(-1),zod.literal(1)]).describe('-1 = dislike, 1 = like. Any other value is a 400.'),
+  "comment": zod.string().optional().describe('Optional. Refused with a 400 past 2000 characters (messageFeedbackCommentMaxLen).')
 });
 
 export type MessageFeedbackRequest = zod.input<typeof MessageFeedbackRequest>;
-export type MessageFeedbackRequestOutput = zod.output<
-  typeof MessageFeedbackRequest
->;
+export type MessageFeedbackRequestOutput = zod.output<typeof MessageFeedbackRequest>;

@@ -40,19 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const importedMemorySeedContentMax = 2048;
 
-export const ImportedMemorySeed = zod
-  .object({
-    kind: zod.enum(["fact", "preference", "episode"]),
-    content: zod.string().max(importedMemorySeedContentMax),
-    pinned: zod.boolean().optional(),
-  })
-  .describe(
-    "One memory seed of an agent file (issue 3137): imported as a PENDING memory entry written by the importing person, which the owner reviews on the agent's Memory tab. Never exported. The content passes the rule of every memory write (2048 bytes, no credential-shaped text).\n",
-  );
+
+
+export const ImportedMemorySeed = zod.object({
+  "kind": zod.enum(['fact', 'preference', 'episode']),
+  "content": zod.string().max(importedMemorySeedContentMax),
+  "pinned": zod.boolean().optional()
+}).describe('One memory seed of an agent file (issue 3137): imported as a PENDING memory entry written by the importing person, which the owner reviews on the agent\'s Memory tab. Never exported. The content passes the rule of every memory write (2048 bytes, no credential-shaped text).\n');
 
 export type ImportedMemorySeed = zod.input<typeof ImportedMemorySeed>;
 export type ImportedMemorySeedOutput = zod.output<typeof ImportedMemorySeed>;

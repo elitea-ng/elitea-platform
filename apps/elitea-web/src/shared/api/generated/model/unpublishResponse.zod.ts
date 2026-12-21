@@ -40,13 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const UnpublishResponse = zod
-  .object({
-    status: zod.enum(["deleted"]),
-  })
-  .describe("NOTE(W2): internal/api/v2/eliteacore/handler.go:859.\n");
+export const UnpublishResponse = zod.object({
+  "status": zod.enum(['deleted'])
+}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:859.\n');
 
 export type UnpublishResponse = zod.input<typeof UnpublishResponse>;
 export type UnpublishResponseOutput = zod.output<typeof UnpublishResponse>;

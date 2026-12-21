@@ -40,18 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { StaticPipelineRootContinuation } from "./staticPipelineRootContinuation.zod";
-import { StaticPipelineToolsContinuation } from "./staticPipelineToolsContinuation.zod";
+import * as zod from 'zod';
+import { StaticPipelineRootContinuation } from './staticPipelineRootContinuation.zod';
+import { StaticPipelineToolsContinuation } from './staticPipelineToolsContinuation.zod';
 
-export const StaticPipelineContinuationBody = zod.union([
-  StaticPipelineRootContinuation,
-  StaticPipelineToolsContinuation,
-]);
+export const StaticPipelineContinuationBody = zod.union([StaticPipelineRootContinuation,StaticPipelineToolsContinuation]);
 
-export type StaticPipelineContinuationBody = zod.input<
-  typeof StaticPipelineContinuationBody
->;
-export type StaticPipelineContinuationBodyOutput = zod.output<
-  typeof StaticPipelineContinuationBody
->;
+export type StaticPipelineContinuationBody = zod.input<typeof StaticPipelineContinuationBody>;
+export type StaticPipelineContinuationBodyOutput = zod.output<typeof StaticPipelineContinuationBody>;

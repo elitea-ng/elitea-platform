@@ -40,24 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const editorTestInputReferenceContentDigestRegExp = new RegExp(
-  "^[a-f0-9]{64}$",
-);
+export const editorTestInputReferenceContentDigestRegExp = new RegExp('^[a-f0-9]{64}$');
+
 
 export const EditorTestInputReference = zod.object({
-  bundle_id: zod.string(),
-  entry_id: zod.string(),
-  immutable_version: zod.string(),
-  content_digest: zod
-    .string()
-    .regex(editorTestInputReferenceContentDigestRegExp),
+  "bundle_id": zod.string(),
+  "entry_id": zod.string(),
+  "immutable_version": zod.string(),
+  "content_digest": zod.string().regex(editorTestInputReferenceContentDigestRegExp)
 });
 
-export type EditorTestInputReference = zod.input<
-  typeof EditorTestInputReference
->;
-export type EditorTestInputReferenceOutput = zod.output<
-  typeof EditorTestInputReference
->;
+export type EditorTestInputReference = zod.input<typeof EditorTestInputReference>;
+export type EditorTestInputReferenceOutput = zod.output<typeof EditorTestInputReference>;

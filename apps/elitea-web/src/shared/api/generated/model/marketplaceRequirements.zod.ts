@@ -40,25 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceRequirement } from "./marketplaceRequirement.zod";
+import * as zod from 'zod';
+import { MarketplaceRequirement } from './marketplaceRequirement.zod';
 
-export const MarketplaceRequirements = zod
-  .object({
-    items: zod.array(MarketplaceRequirement),
-    model_class: zod
-      .string()
-      .describe(
-        "The model capability class the agent needs (`tool_calling` or `chat`).",
-      ),
-    tier: zod.string(),
-    has_write_tools: zod.boolean(),
-  })
-  .describe(
-    "The requirements of one listing version (internal/marketplace/snapshot.go).\n",
-  );
+export const MarketplaceRequirements = zod.object({
+  "items": zod.array(MarketplaceRequirement),
+  "model_class": zod.string().describe('The model capability class the agent needs (`tool_calling` or `chat`).'),
+  "tier": zod.string(),
+  "has_write_tools": zod.boolean()
+}).describe('The requirements of one listing version (internal/marketplace/snapshot.go).\n');
 
 export type MarketplaceRequirements = zod.input<typeof MarketplaceRequirements>;
-export type MarketplaceRequirementsOutput = zod.output<
-  typeof MarketplaceRequirements
->;
+export type MarketplaceRequirementsOutput = zod.output<typeof MarketplaceRequirements>;

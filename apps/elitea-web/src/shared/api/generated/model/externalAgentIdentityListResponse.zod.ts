@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ExternalAgentIdentity } from "./externalAgentIdentity.zod";
+import * as zod from 'zod';
+import { ExternalAgentIdentity } from './externalAgentIdentity.zod';
 
 export const ExternalAgentIdentityListResponse = zod.object({
-  rows: zod.array(ExternalAgentIdentity),
+  "rows": zod.array(ExternalAgentIdentity)
 });
 
-export type ExternalAgentIdentityListResponse = zod.input<
-  typeof ExternalAgentIdentityListResponse
->;
-export type ExternalAgentIdentityListResponseOutput = zod.output<
-  typeof ExternalAgentIdentityListResponse
->;
+export type ExternalAgentIdentityListResponse = zod.input<typeof ExternalAgentIdentityListResponse>;
+export type ExternalAgentIdentityListResponseOutput = zod.output<typeof ExternalAgentIdentityListResponse>;

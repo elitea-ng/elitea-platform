@@ -40,44 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ClientFrameHitlInterruptDetail = zod.object({
-  interrupt_id: zod
-    .string()
-    .nullish()
-    .describe("Echo it in `hitl_decisions[].interrupt_id`."),
-  tool_call_id: zod.string().nullish(),
-  message: zod.string().nullish(),
-  available_actions: zod
-    .array(zod.string())
-    .nullish()
-    .describe(
-      "Some of approve, reject, edit, block_with_comment, answer, authorize, skip.",
-    ),
-  guardrail_type: zod.string().nullish(),
-  action_label: zod.string().nullish(),
-  policy_message: zod.string().nullish(),
-  tool_name: zod.string().nullish(),
-  toolkit_name: zod.string().nullish(),
-  tool_args: zod
-    .unknown()
-    .nullish()
-    .describe(
-      "The arguments awaiting approval; `edit` sends a replacement object.",
-    ),
-  questions: zod
-    .array(zod.record(zod.string(), zod.unknown()))
-    .nullish()
-    .describe(
-      "An `ask_user` pause's questions; `answer` sends an object keyed by question id.",
-    ),
-  parent_agent_name: zod.string().nullish(),
+  "interrupt_id": zod.string().nullish().describe('Echo it in `hitl_decisions[].interrupt_id`.'),
+  "tool_call_id": zod.string().nullish(),
+  "message": zod.string().nullish(),
+  "available_actions": zod.array(zod.string()).nullish().describe('Some of approve, reject, edit, block_with_comment, answer, authorize, skip.'),
+  "guardrail_type": zod.string().nullish(),
+  "action_label": zod.string().nullish(),
+  "policy_message": zod.string().nullish(),
+  "tool_name": zod.string().nullish(),
+  "toolkit_name": zod.string().nullish(),
+  "tool_args": zod.unknown().nullish().describe('The arguments awaiting approval; `edit` sends a replacement object.'),
+  "questions": zod.array(zod.record(zod.string(), zod.unknown())).nullish().describe('An `ask_user` pause\'s questions; `answer` sends an object keyed by question id.'),
+  "parent_agent_name": zod.string().nullish()
 });
 
-export type ClientFrameHitlInterruptDetail = zod.input<
-  typeof ClientFrameHitlInterruptDetail
->;
-export type ClientFrameHitlInterruptDetailOutput = zod.output<
-  typeof ClientFrameHitlInterruptDetail
->;
+export type ClientFrameHitlInterruptDetail = zod.input<typeof ClientFrameHitlInterruptDetail>;
+export type ClientFrameHitlInterruptDetailOutput = zod.output<typeof ClientFrameHitlInterruptDetail>;

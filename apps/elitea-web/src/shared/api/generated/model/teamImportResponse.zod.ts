@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ImportWizardResponse } from "./importWizardResponse.zod";
-import { TeamImportCreated } from "./teamImportCreated.zod";
+import * as zod from 'zod';
+import { ImportWizardResponse } from './importWizardResponse.zod';
+import { TeamImportCreated } from './teamImportCreated.zod';
 
-export const TeamImportResponse = ImportWizardResponse.and(
-  zod.object({
-    team: TeamImportCreated,
-  }),
-).describe(
-  "The import envelope of every entity written, plus the team. NOTE(W2): internal/api/v2/eliteacore/team_import.go:278.\n",
-);
+export const TeamImportResponse = ImportWizardResponse.and(zod.object({
+  "team": TeamImportCreated
+})).describe('The import envelope of every entity written, plus the team. NOTE(W2): internal/api/v2/eliteacore/team_import.go:278.\n');
 
 export type TeamImportResponse = zod.input<typeof TeamImportResponse>;
 export type TeamImportResponseOutput = zod.output<typeof TeamImportResponse>;

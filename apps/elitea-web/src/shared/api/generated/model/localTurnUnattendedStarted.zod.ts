@@ -40,29 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { UnattendedChainLimits } from "./unattendedChainLimits.zod";
+import * as zod from 'zod';
+import { UnattendedChainLimits } from './unattendedChainLimits.zod';
 
-export const LocalTurnUnattendedStarted = zod
-  .object({
-    grant_id: zod.uuid(),
-    chain_root_execution_id: zod
-      .string()
-      .describe(
-        "The chain's first turn (this turn's `execution_id` on the first turn).",
-      ),
-    continuation_index: zod
-      .int()
-      .describe("0 on the first turn, then 1, 2 and so on."),
-    chain: UnattendedChainLimits,
-  })
-  .describe(
-    "Client contract 1.30. The chain of an unattended turn. NOTE(W2): internal/api/v2/localturns/unattended.go (`unattendedStarted`).",
-  );
+export const LocalTurnUnattendedStarted = zod.object({
+  "grant_id": zod.uuid(),
+  "chain_root_execution_id": zod.string().describe('The chain\'s first turn (this turn\'s `execution_id` on the first turn).'),
+  "continuation_index": zod.int().describe('0 on the first turn, then 1, 2 and so on.'),
+  "chain": UnattendedChainLimits
+}).describe('Client contract 1.30. The chain of an unattended turn. NOTE(W2): internal/api/v2/localturns/unattended.go (`unattendedStarted`).');
 
-export type LocalTurnUnattendedStarted = zod.input<
-  typeof LocalTurnUnattendedStarted
->;
-export type LocalTurnUnattendedStartedOutput = zod.output<
-  typeof LocalTurnUnattendedStarted
->;
+export type LocalTurnUnattendedStarted = zod.input<typeof LocalTurnUnattendedStarted>;
+export type LocalTurnUnattendedStartedOutput = zod.output<typeof LocalTurnUnattendedStarted>;

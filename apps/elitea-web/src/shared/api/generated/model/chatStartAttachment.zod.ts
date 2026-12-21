@@ -40,16 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ChatStartAttachment = zod.object({
-  filepath: zod
-    .string()
-    .describe("Exactly the `filepath` the attachment upload returned."),
-  name: zod
-    .string()
-    .optional()
-    .describe("Display name; ignored by the server."),
+  "filepath": zod.string().describe('Exactly the `filepath` the attachment upload returned.'),
+  "name": zod.string().optional().describe('Display name; ignored by the server.')
 });
 
 export type ChatStartAttachment = zod.input<typeof ChatStartAttachment>;

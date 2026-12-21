@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const runCapRefusalErrorMax = 512;
 
@@ -48,33 +48,16 @@ export const runCapRefusalCapMax = 64;
 
 export const runCapRefusalTierMax = 16;
 
-export const RunCapRefusal = zod
-  .object({
-    error: zod.string().max(runCapRefusalErrorMax),
-    code: zod.enum(["RUN_CAP_ABOVE_TIER", "RUN_CAP_INVALID"]),
-    cap: zod
-      .string()
-      .max(runCapRefusalCapMax)
-      .describe("The refused key of meta.run_caps."),
-    tier: zod
-      .string()
-      .max(runCapRefusalTierMax)
-      .optional()
-      .describe(
-        "The agent's risk tier, one of low, medium, high, critical (RUN_CAP_ABOVE_TIER only).",
-      ),
-    tier_cap: zod
-      .number()
-      .optional()
-      .describe("The platform's cap at that tier."),
-    requested: zod
-      .number()
-      .optional()
-      .describe("The value the save asked for."),
-  })
-  .describe(
-    "The 422 of an agent save whose meta.run_caps raises a platform cap (RUN_CAP_ABOVE_TIER) or is not a valid cap (RUN_CAP_INVALID).\n",
-  );
+
+
+export const RunCapRefusal = zod.object({
+  "error": zod.string().max(runCapRefusalErrorMax),
+  "code": zod.enum(['RUN_CAP_ABOVE_TIER', 'RUN_CAP_INVALID']),
+  "cap": zod.string().max(runCapRefusalCapMax).describe('The refused key of meta.run_caps.'),
+  "tier": zod.string().max(runCapRefusalTierMax).optional().describe('The agent\'s risk tier, one of low, medium, high, critical (RUN_CAP_ABOVE_TIER only).'),
+  "tier_cap": zod.number().optional().describe('The platform\'s cap at that tier.'),
+  "requested": zod.number().optional().describe('The value the save asked for.')
+}).describe('The 422 of an agent save whose meta.run_caps raises a platform cap (RUN_CAP_ABOVE_TIER) or is not a valid cap (RUN_CAP_INVALID).\n');
 
 export type RunCapRefusal = zod.input<typeof RunCapRefusal>;
 export type RunCapRefusalOutput = zod.output<typeof RunCapRefusal>;

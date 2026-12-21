@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const exportEntitlementsParamsFormatDefault = `json`;
 
@@ -50,21 +50,14 @@ export const exportEntitlementsParamsLimitMax = 500;
 
 export const exportEntitlementsParamsOffsetMin = 0;
 
-export const ExportEntitlementsParams = zod.object({
-  format: zod.string().default(exportEntitlementsParamsFormatDefault),
-  user_id: zod.int().min(1).optional(),
-  project_id: zod.int().min(1).optional(),
-  limit: zod
-    .int()
-    .min(exportEntitlementsParamsLimitMin)
-    .max(exportEntitlementsParamsLimitMax)
-    .default(exportEntitlementsParamsLimitDefault),
-  offset: zod.int().min(exportEntitlementsParamsOffsetMin).optional(),
-});
 
-export type ExportEntitlementsParams = zod.input<
-  typeof ExportEntitlementsParams
->;
-export type ExportEntitlementsParamsOutput = zod.output<
-  typeof ExportEntitlementsParams
->;
+export const ExportEntitlementsParams = zod.object({
+  "format": zod.string().default(exportEntitlementsParamsFormatDefault),
+  "user_id": zod.int().min(1).optional(),
+  "project_id": zod.int().min(1).optional(),
+  "limit": zod.int().min(exportEntitlementsParamsLimitMin).max(exportEntitlementsParamsLimitMax).default(exportEntitlementsParamsLimitDefault),
+  "offset": zod.int().min(exportEntitlementsParamsOffsetMin).optional()
+})
+
+export type ExportEntitlementsParams = zod.input<typeof ExportEntitlementsParams>;
+export type ExportEntitlementsParamsOutput = zod.output<typeof ExportEntitlementsParams>;

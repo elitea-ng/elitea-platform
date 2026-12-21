@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AdministrationAccessToken } from "./administrationAccessToken.zod";
+import * as zod from 'zod';
+import { AdministrationAccessToken } from './administrationAccessToken.zod';
 
-export const AdministrationAccessTokens = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(AdministrationAccessToken),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/admin/access_tokens.go (AccessTokens).\n",
-  );
+export const AdministrationAccessTokens = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(AdministrationAccessToken)
+}).describe('NOTE(W2): internal/api/v2/admin/access_tokens.go (AccessTokens).\n');
 
-export type AdministrationAccessTokens = zod.input<
-  typeof AdministrationAccessTokens
->;
-export type AdministrationAccessTokensOutput = zod.output<
-  typeof AdministrationAccessTokens
->;
+export type AdministrationAccessTokens = zod.input<typeof AdministrationAccessTokens>;
+export type AdministrationAccessTokensOutput = zod.output<typeof AdministrationAccessTokens>;

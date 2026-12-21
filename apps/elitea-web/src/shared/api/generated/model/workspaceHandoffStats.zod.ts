@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const workspaceHandoffStatsFilesMin = 0;
 
@@ -52,37 +52,16 @@ export const workspaceHandoffStatsExcludedCountMin = 0;
 
 export const workspaceHandoffStatsScanFindingsMin = 0;
 
-export const WorkspaceHandoffStats = zod
-  .object({
-    files: zod.int().min(workspaceHandoffStatsFilesMin).optional(),
-    bytes: zod.int().min(workspaceHandoffStatsBytesMin).optional(),
-    unpacked_bytes: zod
-      .int()
-      .min(workspaceHandoffStatsUnpackedBytesMin)
-      .optional(),
-    excluded: zod
-      .array(zod.string())
-      .optional()
-      .describe(
-        "Paths on the owner's computer. The state route returns them to the thread's owner only.",
-      ),
-    excluded_count: zod
-      .int()
-      .min(workspaceHandoffStatsExcludedCountMin)
-      .optional()
-      .describe(
-        "The number of excluded paths. Set by the state route for every reader; ignored on send.",
-      ),
-    scan_findings: zod
-      .int()
-      .min(workspaceHandoffStatsScanFindingsMin)
-      .optional(),
-  })
-  .describe(
-    "What the desktop declares at send. `excluded` lists `./path` strings left on the laptop. NOTE(W2): internal/application/workspacehandoff/types.go:119 (`Stats`).",
-  );
+
+
+export const WorkspaceHandoffStats = zod.object({
+  "files": zod.int().min(workspaceHandoffStatsFilesMin).optional(),
+  "bytes": zod.int().min(workspaceHandoffStatsBytesMin).optional(),
+  "unpacked_bytes": zod.int().min(workspaceHandoffStatsUnpackedBytesMin).optional(),
+  "excluded": zod.array(zod.string()).optional().describe('Paths on the owner\'s computer. The state route returns them to the thread\'s owner only.'),
+  "excluded_count": zod.int().min(workspaceHandoffStatsExcludedCountMin).optional().describe('The number of excluded paths. Set by the state route for every reader; ignored on send.'),
+  "scan_findings": zod.int().min(workspaceHandoffStatsScanFindingsMin).optional()
+}).describe('What the desktop declares at send. `excluded` lists `./path` strings left on the laptop. NOTE(W2): internal/application/workspacehandoff/types.go:119 (`Stats`).');
 
 export type WorkspaceHandoffStats = zod.input<typeof WorkspaceHandoffStats>;
-export type WorkspaceHandoffStatsOutput = zod.output<
-  typeof WorkspaceHandoffStats
->;
+export type WorkspaceHandoffStatsOutput = zod.output<typeof WorkspaceHandoffStats>;

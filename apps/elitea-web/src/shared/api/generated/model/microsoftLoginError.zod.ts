@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const MicrosoftLoginError = zod.object({
-  error: zod.string(),
-  code: zod
-    .string()
-    .describe(
-      "A stable word: invalid_request, unauthenticated, not_available, internal_error, handoff_invalid, credential_not_found, credential_id_invalid, client_kind_invalid, client_challenge_invalid, client_return_invalid, too_many_sign_ins, not_microsoft_credential, not_delegated, custom_apps_disabled, default_apps_unavailable, client_invalid, authority_invalid, scopes_invalid, or a Default app refusal (app_disabled, app_draft, app_needs_attention, app_type_not_served, app_project_not_served, app_tenant_mismatch, app_secret_unavailable, app_not_found, app_tenant_required).\n",
-    ),
+  "error": zod.string(),
+  "code": zod.string().describe('A stable word: invalid_request, unauthenticated, not_available, internal_error, handoff_invalid, credential_not_found, credential_id_invalid, client_kind_invalid, client_challenge_invalid, client_return_invalid, too_many_sign_ins, not_microsoft_credential, not_delegated, custom_apps_disabled, default_apps_unavailable, client_invalid, authority_invalid, scopes_invalid, or a Default app refusal (app_disabled, app_draft, app_needs_attention, app_type_not_served, app_project_not_served, app_tenant_mismatch, app_secret_unavailable, app_not_found, app_tenant_required).\n')
 });
 
 export type MicrosoftLoginError = zod.input<typeof MicrosoftLoginError>;

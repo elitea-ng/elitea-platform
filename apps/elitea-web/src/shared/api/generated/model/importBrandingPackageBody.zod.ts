@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ImportBrandingPackageBody = zod.object({
-  file: zod.instanceof(Blob),
-});
+  "file": zod.instanceof(Blob)
+})
 
-export type ImportBrandingPackageBody = zod.input<
-  typeof ImportBrandingPackageBody
->;
-export type ImportBrandingPackageBodyOutput = zod.output<
-  typeof ImportBrandingPackageBody
->;
+export type ImportBrandingPackageBody = zod.input<typeof ImportBrandingPackageBody>;
+export type ImportBrandingPackageBodyOutput = zod.output<typeof ImportBrandingPackageBody>;

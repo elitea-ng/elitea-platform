@@ -40,15 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentToolkitPin = zod.object({
-  agent_binding_id: zod.uuid(),
-  tenant_project_id: zod.int(),
-  toolkit_id: zod.int(),
-  toolkit_digest: zod
-    .string()
-    .describe("The pinned toolkit digest (SHA-256, hex)."),
+  "agent_binding_id": zod.uuid(),
+  "tenant_project_id": zod.int(),
+  "toolkit_id": zod.int(),
+  "toolkit_digest": zod.string().describe('The pinned toolkit digest (SHA-256, hex).')
 });
 
 export type AgentToolkitPin = zod.input<typeof AgentToolkitPin>;

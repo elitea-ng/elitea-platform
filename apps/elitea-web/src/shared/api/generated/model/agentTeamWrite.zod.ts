@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentTeamMember } from "./agentTeamMember.zod";
+import * as zod from 'zod';
+import { AgentTeamMember } from './agentTeamMember.zod';
 
 export const agentTeamWriteNameMax = 128;
 
@@ -51,27 +51,15 @@ export const agentTeamWriteLeadPositionMax = 16;
 
 export const agentTeamWriteMembersMax = 16;
 
-export const AgentTeamWrite = zod
-  .object({
-    name: zod.string().max(agentTeamWriteNameMax),
-    description: zod.string().max(agentTeamWriteDescriptionMax).optional(),
-    floor_policy: zod
-      .string()
-      .optional()
-      .describe("`addressed` (the default) or `lead`."),
-    lead_position: zod
-      .int()
-      .min(1)
-      .max(agentTeamWriteLeadPositionMax)
-      .nullish()
-      .describe(
-        "The lead member's 1-based position; required with `lead`, refused with `addressed`.",
-      ),
-    members: zod.array(AgentTeamMember).min(1).max(agentTeamWriteMembersMax),
-  })
-  .describe(
-    "The body of createAgentTeam and updateAgentTeam (a full-record replace). Unknown fields are refused (400). NOTE(W2): internal/api/v2/agentteams/handler.go:126 (`teamBody`).\n",
-  );
+
+
+export const AgentTeamWrite = zod.object({
+  "name": zod.string().max(agentTeamWriteNameMax),
+  "description": zod.string().max(agentTeamWriteDescriptionMax).optional(),
+  "floor_policy": zod.string().optional().describe('`addressed` (the default) or `lead`.'),
+  "lead_position": zod.int().min(1).max(agentTeamWriteLeadPositionMax).nullish().describe('The lead member\'s 1-based position; required with `lead`, refused with `addressed`.'),
+  "members": zod.array(AgentTeamMember).min(1).max(agentTeamWriteMembersMax)
+}).describe('The body of createAgentTeam and updateAgentTeam (a full-record replace). Unknown fields are refused (400). NOTE(W2): internal/api/v2/agentteams/handler.go:126 (`teamBody`).\n');
 
 export type AgentTeamWrite = zod.input<typeof AgentTeamWrite>;
 export type AgentTeamWriteOutput = zod.output<typeof AgentTeamWrite>;

@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ProjectBudgetRow } from "./projectBudgetRow.zod";
+import * as zod from 'zod';
+import { ProjectBudgetRow } from './projectBudgetRow.zod';
 
 export const ProjectBudgetListing = zod.object({
-  rows: zod.array(ProjectBudgetRow),
-  total: zod
-    .int()
-    .describe("The FILTERED total, which is what the pagination describes."),
-  counts: zod
-    .record(zod.string(), zod.int())
-    .describe(
-      "Unfiltered per-type counts, for the tab labels. Deliberately not\nnarrowed by the filters: a tab whose count moved with the search box\nwould be reporting how many rows the other tab currently shows.\n",
-    ),
+  "rows": zod.array(ProjectBudgetRow),
+  "total": zod.int().describe('The FILTERED total, which is what the pagination describes.'),
+  "counts": zod.record(zod.string(), zod.int()).describe('Unfiltered per-type counts, for the tab labels. Deliberately not\nnarrowed by the filters: a tab whose count moved with the search box\nwould be reporting how many rows the other tab currently shows.\n')
 });
 
 export type ProjectBudgetListing = zod.input<typeof ProjectBudgetListing>;
-export type ProjectBudgetListingOutput = zod.output<
-  typeof ProjectBudgetListing
->;
+export type ProjectBudgetListingOutput = zod.output<typeof ProjectBudgetListing>;

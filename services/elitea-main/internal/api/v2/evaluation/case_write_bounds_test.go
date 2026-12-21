@@ -18,6 +18,8 @@ import (
 // write path the handler took, because the point of the flag-only update is
 // that it does NOT go through the path that rewrites the case text.
 type caseRepo struct {
+	// The import and chat-turn methods; nil here, so a call to one panics.
+	evaluation.CaseSourceRepository
 	stored          evaluation.DatasetCase
 	updateCaseCalls int
 	setFlagCalls    int

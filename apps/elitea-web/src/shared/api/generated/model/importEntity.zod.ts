@@ -40,36 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ImportedEvaluation } from "./importedEvaluation.zod";
-import { ImportedMemorySeed } from "./importedMemorySeed.zod";
-import { VersionWriteRequest } from "./versionWriteRequest.zod";
+import * as zod from 'zod';
+import { ImportedEvaluation } from './importedEvaluation.zod';
+import { ImportedMemorySeed } from './importedMemorySeed.zod';
+import { VersionWriteRequest } from './versionWriteRequest.zod';
 
 export const importEntityMemorySeedsMax = 50;
 
+
+
 export const ImportEntity = zod.object({
-  entity: zod
-    .string()
-    .optional()
-    .describe(
-      '"toolkits" routes to the toolkit import and "skills" routes to the skill import. Every other value is an agent (internal/api/v2/eliteacore/handler.go:2439-2450). A "skills" entry had no branch of its own, so every skill entry the wizard sent became an agent named after the skill (#611).\n',
-    ),
-  import_uuid: zod.string().optional(),
-  name: zod.string().optional(),
-  description: zod.string().optional(),
-  type: zod.string().optional(),
-  settings: zod.record(zod.string(), zod.unknown()).optional(),
-  evaluation: ImportedEvaluation.optional(),
-  memory_seeds: zod
-    .array(ImportedMemorySeed)
-    .max(importEntityMemorySeedsMax)
-    .optional(),
-  versions: zod
-    .array(VersionWriteRequest)
-    .optional()
-    .describe(
-      "On THIS route `versions[].agent_type` accepts `openai`, `pipeline`, `agent` and the empty string, and nothing else (a stored agent is `openai` or `pipeline`; omit it for a plain agent); `versions[0]` decides, and any other value is refused on the agents error channel with \"invalid agent_type\" (internal/api/v2/eliteacore/handler.go, storedAgentType).\n`agent` and the empty string are both STORED as `openai`. `agent` is accepted because the platform's own markdown export writes it for a stored `openai` agent (export_markdown.go, markdownAgentType, mirroring the legacy runtime's _application_to_md), so without the mapping an exported `.agent.md` file was not importable through this API — only through a web client, which renames the value in its own file parser (issue 845).\n",
-    ),
+  "entity": zod.string().optional().describe('"toolkits" routes to the toolkit import and "skills" routes to the skill import. Every other value is an agent (internal/api/v2/eliteacore/handler.go:2439-2450). A "skills" entry had no branch of its own, so every skill entry the wizard sent became an agent named after the skill (#611).\n'),
+  "import_uuid": zod.string().optional(),
+  "name": zod.string().optional(),
+  "description": zod.string().optional(),
+  "type": zod.string().optional(),
+  "settings": zod.record(zod.string(), zod.unknown()).optional(),
+  "evaluation": ImportedEvaluation.optional(),
+  "memory_seeds": zod.array(ImportedMemorySeed).max(importEntityMemorySeedsMax).optional(),
+  "versions": zod.array(VersionWriteRequest).optional().describe('On THIS route `versions[].agent_type` accepts `openai`, `pipeline`, `agent` and the empty string, and nothing else (a stored agent is `openai` or `pipeline`; omit it for a plain agent); `versions[0]` decides, and any other value is refused on the agents error channel with "invalid agent_type" (internal/api/v2/eliteacore/handler.go, storedAgentType).\n`agent` and the empty string are both STORED as `openai`. `agent` is accepted because the platform\'s own markdown export writes it for a stored `openai` agent (export_markdown.go, markdownAgentType, mirroring the legacy runtime\'s _application_to_md), so without the mapping an exported `.agent.md` file was not importable through this API — only through a web client, which renames the value in its own file parser (issue 845).\n')
 });
 
 export type ImportEntity = zod.input<typeof ImportEntity>;

@@ -40,21 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const LocalTurnHandSkipped = zod
-  .object({
-    skipped: zod
-      .array(zod.uuid())
-      .describe(
-        "The named hand-offs that were still queued and are now skipped.",
-      ),
-  })
-  .describe(
-    "Client contract 1.68. NOTE(W2): internal/api/v2/localturns/handfloor.go:130.",
-  );
+export const LocalTurnHandSkipped = zod.object({
+  "skipped": zod.array(zod.uuid()).describe('The named hand-offs that were still queued and are now skipped.')
+}).describe('Client contract 1.68. NOTE(W2): internal/api/v2/localturns/handfloor.go:130.');
 
 export type LocalTurnHandSkipped = zod.input<typeof LocalTurnHandSkipped>;
-export type LocalTurnHandSkippedOutput = zod.output<
-  typeof LocalTurnHandSkipped
->;
+export type LocalTurnHandSkippedOutput = zod.output<typeof LocalTurnHandSkipped>;

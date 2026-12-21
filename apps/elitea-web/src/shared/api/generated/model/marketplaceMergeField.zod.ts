@@ -40,27 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceMergeField = zod
-  .object({
-    key: zod.string(),
-    label: zod.string(),
-    status: zod
-      .string()
-      .describe(
-        "`conflict`, `theirs_only`, `ours_only`, `same`, or `differs` in a two-way review. Conflicts are listed first.",
-      ),
-    default: zod.string().describe("`theirs` or `ours`."),
-    base: zod.unknown(),
-    theirs: zod.unknown(),
-    ours: zod.unknown(),
-  })
-  .describe(
-    "One field of the three-way view (internal/api/v2/eliteacore/marketplace_upstream.go).\n",
-  );
+export const MarketplaceMergeField = zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "status": zod.string().describe('`conflict`, `theirs_only`, `ours_only`, `same`, or `differs` in a two-way review. Conflicts are listed first.'),
+  "default": zod.string().describe('`theirs` or `ours`.'),
+  "base": zod.unknown(),
+  "theirs": zod.unknown(),
+  "ours": zod.unknown()
+}).describe('One field of the three-way view (internal/api/v2/eliteacore/marketplace_upstream.go).\n');
 
 export type MarketplaceMergeField = zod.input<typeof MarketplaceMergeField>;
-export type MarketplaceMergeFieldOutput = zod.output<
-  typeof MarketplaceMergeField
->;
+export type MarketplaceMergeFieldOutput = zod.output<typeof MarketplaceMergeField>;

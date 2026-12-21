@@ -40,40 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LocalTurnHandFloorConsult } from "./localTurnHandFloorConsult.zod";
+import * as zod from 'zod';
+import { LocalTurnHandFloorConsult } from './localTurnHandFloorConsult.zod';
+
 
 export const localTurnHandFloorRequestParticipantIdsMax = 4;
 
 export const localTurnHandFloorRequestConsultsMax = 8;
 
-export const LocalTurnHandFloorRequest = zod
-  .object({
-    participant_ids: zod
-      .array(zod.int().min(1))
-      .min(1)
-      .max(localTurnHandFloorRequestParticipantIdsMax)
-      .describe("The agents of the thread to hand the floor to, in order."),
-    message: zod
-      .string()
-      .describe(
-        "What the handing agent wants from them, at most 4,000 bytes after trimming. A longer or empty message is answered in `message`, not refused.",
-      ),
-    consults: zod
-      .array(LocalTurnHandFloorConsult)
-      .max(localTurnHandFloorRequestConsultsMax)
-      .optional()
-      .describe(
-        "The consults the person's message ran so far on the desktop (ADR-0061 decision 3e), each one hop toward the message's limit and one exchange of its pair. Main counts the longer of this list and the consults already committed for the message.",
-      ),
-  })
-  .describe(
-    "Client contract 1.68 (ADR-0061 decision 3c). The worker's hand_floor body. NOTE(W2): internal/api/v2/localturns/handfloor.go:47 (`handBody`). One JSON value of at most 16 KiB.",
-  );
 
-export type LocalTurnHandFloorRequest = zod.input<
-  typeof LocalTurnHandFloorRequest
->;
-export type LocalTurnHandFloorRequestOutput = zod.output<
-  typeof LocalTurnHandFloorRequest
->;
+
+export const LocalTurnHandFloorRequest = zod.object({
+  "participant_ids": zod.array(zod.int().min(1)).min(1).max(localTurnHandFloorRequestParticipantIdsMax).describe('The agents of the thread to hand the floor to, in order.'),
+  "message": zod.string().describe('What the handing agent wants from them, at most 4,000 bytes after trimming. A longer or empty message is answered in `message`, not refused.'),
+  "consults": zod.array(LocalTurnHandFloorConsult).max(localTurnHandFloorRequestConsultsMax).optional().describe('The consults the person\'s message ran so far on the desktop (ADR-0061 decision 3e), each one hop toward the message\'s limit and one exchange of its pair. Main counts the longer of this list and the consults already committed for the message.')
+}).describe('Client contract 1.68 (ADR-0061 decision 3c). The worker\'s hand_floor body. NOTE(W2): internal/api/v2/localturns/handfloor.go:47 (`handBody`). One JSON value of at most 16 KiB.');
+
+export type LocalTurnHandFloorRequest = zod.input<typeof LocalTurnHandFloorRequest>;
+export type LocalTurnHandFloorRequestOutput = zod.output<typeof LocalTurnHandFloorRequest>;

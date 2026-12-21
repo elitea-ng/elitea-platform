@@ -40,38 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PlatformRoutine = zod
-  .object({
-    id: zod.string(),
-    owner: zod
-      .string()
-      .describe(
-        "`main` (elitea-main's scheduler) or `scheduler` (elitea-scheduler).",
-      ),
-    description: zod.string(),
-    default_schedule: zod
-      .string()
-      .describe("A Go duration (`30m`) or a five-field cron expression."),
-    schedule_override: zod.string().nullish(),
-    schedule: zod.string(),
-    min_interval_seconds: zod
-      .int()
-      .describe("The shortest gap an override may set. Zero means no bound."),
-    enabled: zod.boolean(),
-    last_run_at: zod.iso.datetime({ offset: true }).nullish(),
-    last_outcome: zod
-      .string()
-      .nullish()
-      .describe("`ok`, `error` or `maintenance`."),
-    next_run_at: zod.iso.datetime({ offset: true }).nullish(),
-    updated_by: zod.string().nullish(),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One recurring routine the platform runs: a scheduled job of elitea-main or a worker of elitea-scheduler. `schedule` is what is in force now - the operator's override when there is one, else the default the code or chart supplies.\n",
-  );
+export const PlatformRoutine = zod.object({
+  "id": zod.string(),
+  "owner": zod.string().describe('`main` (elitea-main\'s scheduler) or `scheduler` (elitea-scheduler).'),
+  "description": zod.string(),
+  "default_schedule": zod.string().describe('A Go duration (`30m`) or a five-field cron expression.'),
+  "schedule_override": zod.string().nullish(),
+  "schedule": zod.string(),
+  "min_interval_seconds": zod.int().describe('The shortest gap an override may set. Zero means no bound.'),
+  "enabled": zod.boolean(),
+  "last_run_at": zod.iso.datetime({"offset":true}).nullish(),
+  "last_outcome": zod.string().nullish().describe('`ok`, `error` or `maintenance`.'),
+  "next_run_at": zod.iso.datetime({"offset":true}).nullish(),
+  "updated_by": zod.string().nullish(),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('One recurring routine the platform runs: a scheduled job of elitea-main or a worker of elitea-scheduler. `schedule` is what is in force now - the operator\'s override when there is one, else the default the code or chart supplies.\n');
 
 export type PlatformRoutine = zod.input<typeof PlatformRoutine>;
 export type PlatformRoutineOutput = zod.output<typeof PlatformRoutine>;

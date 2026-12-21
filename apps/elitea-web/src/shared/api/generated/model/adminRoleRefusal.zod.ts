@@ -40,49 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AdminRoleRefusal = zod
-  .object({
-    error: zod.string(),
-    code: zod
-      .string()
-      .optional()
-      .describe(
-        "`role_permission_not_held`, `role_own_set_locked`, `role_permission_reserved`, `role_super_admin_required`, `role_self_escalation`, `role_caller_unresolved`, `role_self_assignment` or `role_set_locked` (403), or `permission_deprecated` (400: the save names a retired legacy permission, `runtime.plugins` or `configuration.governance`, that a restored backup made known; ADR-0059 R0.14a, removed in R4.7). `reserved_account` (403, ADR-0059 R2.6b): the target is the reserved break-glass account `break-glass@centry.user`, which holds no role, belongs to no project and creates no token. `elevation_restricted` (403, ADR-0059 R2.8a): the caller's active elevation may not do the action, which needs the permission by a standing role, or only a sealed break-glass elevation at the super_admin level. `token_critical_action_refused` (403, ADR-0059 R1.2b): a personal access token may not call the action, which says `token: never` in the action table. Absent on a 403 of the route gate.\n",
-      ),
-    role: zod
-      .string()
-      .optional()
-      .describe("The role the refusal is about, when there is one."),
-    roles: zod
-      .array(zod.string())
-      .optional()
-      .describe("Every role the refusal is about, when there are several."),
-    permissions: zod
-      .array(zod.string())
-      .optional()
-      .describe("The permissions the caller lacks, or would gain."),
-    project_id: zod
-      .int()
-      .optional()
-      .describe("The project of a `role_self_escalation` refusal."),
-    ways_in: zod
-      .array(zod.string())
-      .optional()
-      .describe(
-        "How a `role_self_escalation` caller can be given the permissions instead (ADR-0059 R0.6a): `project_member` (a member of the project who manages its members) and `operator_command` (an operator of the deployment).\n",
-      ),
-    operator_command: zod
-      .string()
-      .optional()
-      .describe(
-        "The operator command named by `ways_in` (`elitea-main admin-role`), when `operator_command` is one of them.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/adminaccess/refusal.go:13-47 — a role change refused by a role rule (403). `error` is the message every admin client already shows; a client keys a translated message on `code`.\n",
-  );
+export const AdminRoleRefusal = zod.object({
+  "error": zod.string(),
+  "code": zod.string().optional().describe('`role_permission_not_held`, `role_own_set_locked`, `role_permission_reserved`, `role_super_admin_required`, `role_self_escalation`, `role_caller_unresolved`, `role_self_assignment` or `role_set_locked` (403), or `permission_deprecated` (400: the save names a retired legacy permission, `runtime.plugins` or `configuration.governance`, that a restored backup made known; ADR-0059 R0.14a, removed in R4.7). `reserved_account` (403, ADR-0059 R2.6b): the target is the reserved break-glass account `break-glass@centry.user`, which holds no role, belongs to no project and creates no token. `elevation_restricted` (403, ADR-0059 R2.8a): the caller\'s active elevation may not do the action, which needs the permission by a standing role, or only a sealed break-glass elevation at the super_admin level. `token_critical_action_refused` (403, ADR-0059 R1.2b): a personal access token may not call the action, which says `token: never` in the action table. Absent on a 403 of the route gate.\n'),
+  "role": zod.string().optional().describe('The role the refusal is about, when there is one.'),
+  "roles": zod.array(zod.string()).optional().describe('Every role the refusal is about, when there are several.'),
+  "permissions": zod.array(zod.string()).optional().describe('The permissions the caller lacks, or would gain.'),
+  "project_id": zod.int().optional().describe('The project of a `role_self_escalation` refusal.'),
+  "ways_in": zod.array(zod.string()).optional().describe('How a `role_self_escalation` caller can be given the permissions instead (ADR-0059 R0.6a): `project_member` (a member of the project who manages its members) and `operator_command` (an operator of the deployment).\n'),
+  "operator_command": zod.string().optional().describe('The operator command named by `ways_in` (`elitea-main admin-role`), when `operator_command` is one of them.\n')
+}).describe('NOTE(W2): internal/adminaccess/refusal.go:13-47 — a role change refused by a role rule (403). `error` is the message every admin client already shows; a client keys a translated message on `code`.\n');
 
 export type AdminRoleRefusal = zod.input<typeof AdminRoleRefusal>;
 export type AdminRoleRefusalOutput = zod.output<typeof AdminRoleRefusal>;

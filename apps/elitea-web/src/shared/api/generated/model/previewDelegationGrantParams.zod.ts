@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const PreviewDelegationGrantParams = zod.object({
-  callee_application_id: zod.int(),
-  callee_version_id: zod.int(),
-  edge_kind: zod.string(),
-});
+  "callee_application_id": zod.int(),
+  "callee_version_id": zod.int(),
+  "edge_kind": zod.string()
+})
 
-export type PreviewDelegationGrantParams = zod.input<
-  typeof PreviewDelegationGrantParams
->;
-export type PreviewDelegationGrantParamsOutput = zod.output<
-  typeof PreviewDelegationGrantParams
->;
+export type PreviewDelegationGrantParams = zod.input<typeof PreviewDelegationGrantParams>;
+export type PreviewDelegationGrantParamsOutput = zod.output<typeof PreviewDelegationGrantParams>;

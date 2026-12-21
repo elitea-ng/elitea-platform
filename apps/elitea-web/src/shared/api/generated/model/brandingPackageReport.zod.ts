@@ -40,25 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BrandingPackageChange } from "./brandingPackageChange.zod";
-import { BrandingPackageManifest } from "./brandingPackageManifest.zod";
-import { BrandingPackageProblem } from "./brandingPackageProblem.zod";
-import { BrandingPackageVersion } from "./brandingPackageVersion.zod";
+import * as zod from 'zod';
+import { BrandingPackageChange } from './brandingPackageChange.zod';
+import { BrandingPackageManifest } from './brandingPackageManifest.zod';
+import { BrandingPackageProblem } from './brandingPackageProblem.zod';
+import { BrandingPackageVersion } from './brandingPackageVersion.zod';
 
 export const BrandingPackageReport = zod.object({
-  ok: zod.boolean(),
-  dry_run: zod.boolean(),
-  applied: zod.boolean(),
-  problems: zod.array(BrandingPackageProblem),
-  warnings: zod.array(zod.string()),
-  diff: zod.array(BrandingPackageChange),
-  manifest: BrandingPackageManifest.optional(),
-  version: BrandingPackageVersion.optional(),
-  error: zod.string().optional(),
+  "ok": zod.boolean(),
+  "dry_run": zod.boolean(),
+  "applied": zod.boolean(),
+  "problems": zod.array(BrandingPackageProblem),
+  "warnings": zod.array(zod.string()),
+  "diff": zod.array(BrandingPackageChange),
+  "manifest": BrandingPackageManifest.optional(),
+  "version": BrandingPackageVersion.optional(),
+  "error": zod.string().optional()
 });
 
 export type BrandingPackageReport = zod.input<typeof BrandingPackageReport>;
-export type BrandingPackageReportOutput = zod.output<
-  typeof BrandingPackageReport
->;
+export type BrandingPackageReportOutput = zod.output<typeof BrandingPackageReport>;

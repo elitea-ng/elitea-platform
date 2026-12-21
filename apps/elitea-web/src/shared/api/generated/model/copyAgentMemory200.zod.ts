@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CopyAgentMemory200 = zod.object({
-  copied: zod.int(),
-});
+  "copied": zod.int()
+})
 
 export type CopyAgentMemory200 = zod.input<typeof CopyAgentMemory200>;
 export type CopyAgentMemory200Output = zod.output<typeof CopyAgentMemory200>;

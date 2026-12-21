@@ -40,14 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AgentTeamStart = zod.object({
-  name: zod
-    .string()
-    .optional()
-    .describe("The conversation's name; the team's name when blank."),
-  is_private: zod.boolean().optional(),
+  "name": zod.string().optional().describe('The conversation\'s name; the team\'s name when blank.'),
+  "is_private": zod.boolean().optional()
 });
 
 export type AgentTeamStart = zod.input<typeof AgentTeamStart>;

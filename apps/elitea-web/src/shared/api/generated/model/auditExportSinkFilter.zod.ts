@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AuditExportSinkFilter = zod
-  .object({
-    sources: zod.array(zod.string()).optional(),
-    min_severity: zod
-      .enum(["info", "low", "medium", "high", "critical"])
-      .optional(),
-    categories: zod.array(zod.string()).optional(),
-    projects: zod.array(zod.int()).optional(),
-    types: zod.array(zod.string()).optional(),
-  })
-  .describe(
-    "The sink's filter (ADR-0058 E4.1b). An empty list admits every value.",
-  );
+export const AuditExportSinkFilter = zod.object({
+  "sources": zod.array(zod.string()).optional(),
+  "min_severity": zod.enum(['info', 'low', 'medium', 'high', 'critical']).optional(),
+  "categories": zod.array(zod.string()).optional(),
+  "projects": zod.array(zod.int()).optional(),
+  "types": zod.array(zod.string()).optional()
+}).describe('The sink\'s filter (ADR-0058 E4.1b). An empty list admits every value.');
 
 export type AuditExportSinkFilter = zod.input<typeof AuditExportSinkFilter>;
-export type AuditExportSinkFilterOutput = zod.output<
-  typeof AuditExportSinkFilter
->;
+export type AuditExportSinkFilterOutput = zod.output<typeof AuditExportSinkFilter>;

@@ -40,25 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DbActionRule = zod
-  .object({
-    id: zod.int(),
-    revision: zod.int(),
-    name: zod.string(),
-    configuration_id: zod.int(),
-    dialect: zod.enum(["postgres", "mysql"]),
-    database_name: zod.string(),
-    mode: zod.enum(["read", "write"]),
-    marker_table: zod.string().optional(),
-    enabled: zod.boolean(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One project DB action rule (internal/application/dbaction.Rule). `configuration_id` names a project `sql` configuration whose host, port, username and password live only in the configuration vault (never in pipeline YAML or rule rows).\n",
-  );
+export const DbActionRule = zod.object({
+  "id": zod.int(),
+  "revision": zod.int(),
+  "name": zod.string(),
+  "configuration_id": zod.int(),
+  "dialect": zod.enum(['postgres', 'mysql']),
+  "database_name": zod.string(),
+  "mode": zod.enum(['read', 'write']),
+  "marker_table": zod.string().optional(),
+  "enabled": zod.boolean(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('One project DB action rule (internal/application/dbaction.Rule). `configuration_id` names a project `sql` configuration whose host, port, username and password live only in the configuration vault (never in pipeline YAML or rule rows).\n');
 
 export type DbActionRule = zod.input<typeof DbActionRule>;
 export type DbActionRuleOutput = zod.output<typeof DbActionRule>;

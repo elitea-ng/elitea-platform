@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DeleteAgentMemoryEntryHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type DeleteAgentMemoryEntryHeaders = zod.input<
-  typeof DeleteAgentMemoryEntryHeaders
->;
-export type DeleteAgentMemoryEntryHeadersOutput = zod.output<
-  typeof DeleteAgentMemoryEntryHeaders
->;
+export type DeleteAgentMemoryEntryHeaders = zod.input<typeof DeleteAgentMemoryEntryHeaders>;
+export type DeleteAgentMemoryEntryHeadersOutput = zod.output<typeof DeleteAgentMemoryEntryHeaders>;

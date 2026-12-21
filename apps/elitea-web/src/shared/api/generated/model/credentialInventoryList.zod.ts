@@ -40,17 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CredentialInventoryCredential } from "./credentialInventoryCredential.zod";
+import * as zod from 'zod';
+import { CredentialInventoryCredential } from './credentialInventoryCredential.zod';
 
 export const CredentialInventoryList = zod.object({
-  total: zod.int(),
-  rows: zod.array(CredentialInventoryCredential),
-  stale_after_days: zod.int(),
-  stale_action: zod.enum(["flag", "revoke"]),
+  "total": zod.int(),
+  "rows": zod.array(CredentialInventoryCredential),
+  "stale_after_days": zod.int(),
+  "stale_action": zod.enum(['flag', 'revoke'])
 });
 
 export type CredentialInventoryList = zod.input<typeof CredentialInventoryList>;
-export type CredentialInventoryListOutput = zod.output<
-  typeof CredentialInventoryList
->;
+export type CredentialInventoryListOutput = zod.output<typeof CredentialInventoryList>;

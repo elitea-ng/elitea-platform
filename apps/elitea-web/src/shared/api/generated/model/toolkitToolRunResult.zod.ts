@@ -40,75 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const toolkitToolRunResultAuthorizationRetryToolNameMax = 256;
 
-export const ToolkitToolRunResult = zod
-  .object({
-    authorization_retry: zod
-      .object({
-        tool_name: zod
-          .string()
-          .min(1)
-          .max(toolkitToolRunResultAuthorizationRetryToolNameMax),
-        tool_params: zod.record(zod.string(), zod.unknown()),
-      })
-      .optional()
-      .describe(
-        "Original caller arguments returned only to the initiating user for a recovered authorization challenge.",
-      ),
-    ok: zod
-      .boolean()
-      .describe(
-        "True only on the 200 branch where the tool returned a result. Every other branch, including a tool that raised, is `false`.\n",
-      ),
-    task_id: zod
-      .string()
-      .optional()
-      .describe(
-        "The execution this run wrote. On 504 it is the handle to poll, which is why that branch is 504 and not the legacy runtime's 400: the request gave up, the run did not (response.go:205-215). Absent on a refusal that happened before admission, because nothing was written and nothing ran.\n",
-      ),
-    tool_name: zod
-      .string()
-      .optional()
-      .describe("The tool the run resolved, echoed back."),
-    toolkit_type: zod
-      .string()
-      .optional()
-      .describe(
-        "Present once the run resolved the toolkit far enough to know its type. Absent on a refusal that happened before that point.\n",
-      ),
-    result: zod
-      .unknown()
-      .optional()
-      .describe(
-        "Whatever the tool returned, verbatim. Present only on the 200 `ok: true` branch, and absent there when `truncated` is true.\n",
-      ),
-    truncated: zod
-      .boolean()
-      .optional()
-      .describe(
-        "The worker DROPPED an oversized result rather than cutting it, so there is no `result` key at all (response.go:155-163). Half a JSON document reads as a corrupt result, and an absent one does not.\n",
-      ),
-    error: zod
-      .string()
-      .optional()
-      .describe(
-        "The tool's own sentence on the 200 `ok: false` branch, and the refusal's own sentence on every other branch. The 500 branch never relays an internal message: it is a server fault, not the caller's.\n",
-      ),
-    reason: zod
-      .string()
-      .optional()
-      .describe(
-        "Why the run did not answer with a result. Absent on both 200 branches, present on every other. The values are `unsupported_toolkit`, `unknown_tool`, `timeout` and `runtime_failure`, written verbatim by response.go:176-197 and :205-215. It is not modelled as an enum: a caller must treat an unknown value as a plain failure rather than as a shape it can switch on.\n",
-      ),
-  })
-  .describe(
-    'NOTE(W2): the one body `toolkitrun.WriteOutcome` and `toolkitrun.WriteError` write for every settled and every refused run (internal/api/v2/toolkitrun/response.go:145-241). THE STATUS CODE CARRIES THE OUTCOME; there is no status string to read:\n200 with `ok: true` — the run reached the tool and the tool returned. 200 with `ok: false` — the run reached the tool and the tool RAISED. 422 with `reason: unsupported_toolkit` — this image cannot build that toolkit type. 422 with `reason: unknown_tool` — the toolkit has no tool by that name. 504 with `reason: timeout` — the bounded wait passed. The run is STILL GOING and durable; `task_id` names it. 500 with `reason: runtime_failure` — a server fault, reported with a safe message and no cause.\nA TOOL THAT RAISED IS 200 ON PURPOSE. The run completed, and "it raised, and here is why" is the answer to "does this tool work against my saved settings". The legacy runtime could not tell these conditions apart, because the SDK handed it one dict.\n',
-  );
+
+
+export const ToolkitToolRunResult = zod.object({
+  "authorization_retry": zod.object({
+  "tool_name": zod.string().min(1).max(toolkitToolRunResultAuthorizationRetryToolNameMax),
+  "tool_params": zod.record(zod.string(), zod.unknown())
+}).optional().describe('Original caller arguments returned only to the initiating user for a recovered authorization challenge.'),
+  "ok": zod.boolean().describe('True only on the 200 branch where the tool returned a result. Every other branch, including a tool that raised, is `false`.\n'),
+  "task_id": zod.string().optional().describe('The execution this run wrote. On 504 it is the handle to poll, which is why that branch is 504 and not the legacy runtime\'s 400: the request gave up, the run did not (response.go:205-215). Absent on a refusal that happened before admission, because nothing was written and nothing ran.\n'),
+  "tool_name": zod.string().optional().describe('The tool the run resolved, echoed back.'),
+  "toolkit_type": zod.string().optional().describe('Present once the run resolved the toolkit far enough to know its type. Absent on a refusal that happened before that point.\n'),
+  "result": zod.unknown().optional().describe('Whatever the tool returned, verbatim. Present only on the 200 `ok: true` branch, and absent there when `truncated` is true.\n'),
+  "truncated": zod.boolean().optional().describe('The worker DROPPED an oversized result rather than cutting it, so there is no `result` key at all (response.go:155-163). Half a JSON document reads as a corrupt result, and an absent one does not.\n'),
+  "error": zod.string().optional().describe('The tool\'s own sentence on the 200 `ok: false` branch, and the refusal\'s own sentence on every other branch. The 500 branch never relays an internal message: it is a server fault, not the caller\'s.\n'),
+  "reason": zod.string().optional().describe('Why the run did not answer with a result. Absent on both 200 branches, present on every other. The values are `unsupported_toolkit`, `unknown_tool`, `timeout` and `runtime_failure`, written verbatim by response.go:176-197 and :205-215. It is not modelled as an enum: a caller must treat an unknown value as a plain failure rather than as a shape it can switch on.\n')
+}).describe('NOTE(W2): the one body `toolkitrun.WriteOutcome` and `toolkitrun.WriteError` write for every settled and every refused run (internal/api/v2/toolkitrun/response.go:145-241). THE STATUS CODE CARRIES THE OUTCOME; there is no status string to read:\n200 with `ok: true` — the run reached the tool and the tool returned. 200 with `ok: false` — the run reached the tool and the tool RAISED. 422 with `reason: unsupported_toolkit` — this image cannot build that toolkit type. 422 with `reason: unknown_tool` — the toolkit has no tool by that name. 504 with `reason: timeout` — the bounded wait passed. The run is STILL GOING and durable; `task_id` names it. 500 with `reason: runtime_failure` — a server fault, reported with a safe message and no cause.\nA TOOL THAT RAISED IS 200 ON PURPOSE. The run completed, and "it raised, and here is why" is the answer to "does this tool work against my saved settings". The legacy runtime could not tell these conditions apart, because the SDK handed it one dict.\n');
 
 export type ToolkitToolRunResult = zod.input<typeof ToolkitToolRunResult>;
-export type ToolkitToolRunResultOutput = zod.output<
-  typeof ToolkitToolRunResult
->;
+export type ToolkitToolRunResultOutput = zod.output<typeof ToolkitToolRunResult>;

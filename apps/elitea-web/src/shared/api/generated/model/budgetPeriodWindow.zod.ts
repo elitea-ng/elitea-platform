@@ -40,20 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const BudgetPeriodWindow = zod
-  .object({
-    period: zod.string().describe("The period tag, YYYYMM."),
-    period_start: zod.string().describe("First day of the period, YYYY-MM-DD."),
-    period_end: zod.string().describe("Last day of the period, YYYY-MM-DD."),
-    resets_at: zod.iso
-      .datetime({ offset: true })
-      .describe("When the accumulator rolls over to a new period row."),
-  })
-  .describe(
-    "The calendar month a budget accrues over. Derived exactly as the LLM\ngateway derives it (first instant of the current month, UTC) — the\naccumulator's key includes the period start, so a period computed any\nother way would look up a row that does not exist and report zero spend\nagainst a real limit.\n",
-  );
+export const BudgetPeriodWindow = zod.object({
+  "period": zod.string().describe('The period tag, YYYYMM.'),
+  "period_start": zod.string().describe('First day of the period, YYYY-MM-DD.'),
+  "period_end": zod.string().describe('Last day of the period, YYYY-MM-DD.'),
+  "resets_at": zod.iso.datetime({"offset":true}).describe('When the accumulator rolls over to a new period row.')
+}).describe('The calendar month a budget accrues over. Derived exactly as the LLM\ngateway derives it (first instant of the current month, UTC) — the\naccumulator\'s key includes the period start, so a period computed any\nother way would look up a row that does not exist and report zero spend\nagainst a real limit.\n');
 
 export type BudgetPeriodWindow = zod.input<typeof BudgetPeriodWindow>;
 export type BudgetPeriodWindowOutput = zod.output<typeof BudgetPeriodWindow>;

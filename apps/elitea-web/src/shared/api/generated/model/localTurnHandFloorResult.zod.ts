@@ -40,33 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { LocalTurnHandedAgent } from "./localTurnHandedAgent.zod";
+import * as zod from 'zod';
+import { LocalTurnHandedAgent } from './localTurnHandedAgent.zod';
 
-export const LocalTurnHandFloorResult = zod
-  .object({
-    schema_version: zod
-      .string()
-      .describe("Always `elitea.runtime.hand-floor.v1`."),
-    handed_to: zod
-      .array(LocalTurnHandedAgent)
-      .describe(
-        "The agents queued, in the order they answer; empty when none is.",
-      ),
-    stopped: zod
-      .string()
-      .describe(
-        "The loop guard that stopped the exchange (`agent_hops`, `consecutive_turns` or `pair_exchanges`), now or earlier; empty when none did. On a new stop Main posts the guard's system message in the thread and skips every queued hand-off.",
-      ),
-    message: zod.string().describe("The text the model reads."),
-  })
-  .describe(
-    "Client contract 1.68. The worker's hand_floor answer (`elitea.runtime.hand-floor.v1`) with each queued turn's `hand_id`; the desktop gives it to the model as the tool result. NOTE(W2): internal/api/v2/localturns/handfloor.go:61 (`handFloor`).",
-  );
+export const LocalTurnHandFloorResult = zod.object({
+  "schema_version": zod.string().describe('Always `elitea.runtime.hand-floor.v1`.'),
+  "handed_to": zod.array(LocalTurnHandedAgent).describe('The agents queued, in the order they answer; empty when none is.'),
+  "stopped": zod.string().describe('The loop guard that stopped the exchange (`agent_hops`, `consecutive_turns` or `pair_exchanges`), now or earlier; empty when none did. On a new stop Main posts the guard\'s system message in the thread and skips every queued hand-off.'),
+  "message": zod.string().describe('The text the model reads.')
+}).describe('Client contract 1.68. The worker\'s hand_floor answer (`elitea.runtime.hand-floor.v1`) with each queued turn\'s `hand_id`; the desktop gives it to the model as the tool result. NOTE(W2): internal/api/v2/localturns/handfloor.go:61 (`handFloor`).');
 
-export type LocalTurnHandFloorResult = zod.input<
-  typeof LocalTurnHandFloorResult
->;
-export type LocalTurnHandFloorResultOutput = zod.output<
-  typeof LocalTurnHandFloorResult
->;
+export type LocalTurnHandFloorResult = zod.input<typeof LocalTurnHandFloorResult>;
+export type LocalTurnHandFloorResultOutput = zod.output<typeof LocalTurnHandFloorResult>;

@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const DownloadConversationAttachmentHeaders = zod.object({
   "X-Client-Version": zod.string().optional(),
-  Range: zod.string().optional(),
-  "If-None-Match": zod.string().optional(),
-});
+  "Range": zod.string().optional(),
+  "If-None-Match": zod.string().optional()
+})
 
-export type DownloadConversationAttachmentHeaders = zod.input<
-  typeof DownloadConversationAttachmentHeaders
->;
-export type DownloadConversationAttachmentHeadersOutput = zod.output<
-  typeof DownloadConversationAttachmentHeaders
->;
+export type DownloadConversationAttachmentHeaders = zod.input<typeof DownloadConversationAttachmentHeaders>;
+export type DownloadConversationAttachmentHeadersOutput = zod.output<typeof DownloadConversationAttachmentHeaders>;

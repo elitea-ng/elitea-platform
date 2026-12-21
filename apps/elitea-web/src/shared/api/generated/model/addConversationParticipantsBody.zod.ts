@@ -40,21 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConversationParticipantCreate } from "./conversationParticipantCreate.zod";
+import * as zod from 'zod';
+import { ConversationParticipantCreate } from './conversationParticipantCreate.zod';
 
 export const addConversationParticipantsBodyTwoMax = 100;
 
-export const AddConversationParticipantsBody = zod.union([
-  ConversationParticipantCreate,
-  zod
-    .array(ConversationParticipantCreate)
-    .max(addConversationParticipantsBodyTwoMax),
-]);
 
-export type AddConversationParticipantsBody = zod.input<
-  typeof AddConversationParticipantsBody
->;
-export type AddConversationParticipantsBodyOutput = zod.output<
-  typeof AddConversationParticipantsBody
->;
+export const AddConversationParticipantsBody = zod.union([ConversationParticipantCreate,zod.array(ConversationParticipantCreate).max(addConversationParticipantsBodyTwoMax)])
+
+export type AddConversationParticipantsBody = zod.input<typeof AddConversationParticipantsBody>;
+export type AddConversationParticipantsBodyOutput = zod.output<typeof AddConversationParticipantsBody>;

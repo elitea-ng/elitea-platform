@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentIdentityBinding } from "./agentIdentityBinding.zod";
+import * as zod from 'zod';
+import { AgentIdentityBinding } from './agentIdentityBinding.zod';
 
 export const AgentIdentityBindingListResponse = zod.object({
-  rows: zod.array(AgentIdentityBinding),
+  "rows": zod.array(AgentIdentityBinding)
 });
 
-export type AgentIdentityBindingListResponse = zod.input<
-  typeof AgentIdentityBindingListResponse
->;
-export type AgentIdentityBindingListResponseOutput = zod.output<
-  typeof AgentIdentityBindingListResponse
->;
+export type AgentIdentityBindingListResponse = zod.input<typeof AgentIdentityBindingListResponse>;
+export type AgentIdentityBindingListResponseOutput = zod.output<typeof AgentIdentityBindingListResponse>;

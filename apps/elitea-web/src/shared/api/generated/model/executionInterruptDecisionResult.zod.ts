@@ -40,36 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const executionInterruptDecisionResultInterruptKeyRegExp = new RegExp(
-  "^[0-9a-f]{64}$",
-);
+export const executionInterruptDecisionResultInterruptKeyRegExp = new RegExp('^[0-9a-f]{64}$');
 
-export const executionInterruptDecisionResultRequestIdRegExp = new RegExp(
-  "^[0-9a-f]{64}$",
-);
+export const executionInterruptDecisionResultRequestIdRegExp = new RegExp('^[0-9a-f]{64}$');
+
 
 export const ExecutionInterruptDecisionResult = zod.object({
-  schema: zod.enum(["elitea.pipeline.fanout-interrupt-decision-result.v1"]),
-  interrupt_key: zod
-    .string()
-    .regex(executionInterruptDecisionResultInterruptKeyRegExp),
-  state: zod.enum(["DECIDED", "CONSUMED"]),
-  revision: zod.int().min(1),
-  request_id: zod
-    .string()
-    .regex(executionInterruptDecisionResultRequestIdRegExp),
-  replay: zod
-    .boolean()
-    .describe(
-      "True when the same request_id with the same bytes was already recorded.",
-    ),
+  "schema": zod.enum(['elitea.pipeline.fanout-interrupt-decision-result.v1']),
+  "interrupt_key": zod.string().regex(executionInterruptDecisionResultInterruptKeyRegExp),
+  "state": zod.enum(['DECIDED', 'CONSUMED']),
+  "revision": zod.int().min(1),
+  "request_id": zod.string().regex(executionInterruptDecisionResultRequestIdRegExp),
+  "replay": zod.boolean().describe('True when the same request_id with the same bytes was already recorded.')
 });
 
-export type ExecutionInterruptDecisionResult = zod.input<
-  typeof ExecutionInterruptDecisionResult
->;
-export type ExecutionInterruptDecisionResultOutput = zod.output<
-  typeof ExecutionInterruptDecisionResult
->;
+export type ExecutionInterruptDecisionResult = zod.input<typeof ExecutionInterruptDecisionResult>;
+export type ExecutionInterruptDecisionResultOutput = zod.output<typeof ExecutionInterruptDecisionResult>;

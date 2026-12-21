@@ -40,37 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const unattendedChainLimitsMaxContinuationsMin = 0;
 
 export const unattendedChainLimitsMaxSpendMin = 0;
 
-export const UnattendedChainLimits = zod
-  .object({
-    max_continuations: zod
-      .int()
-      .min(unattendedChainLimitsMaxContinuationsMin)
-      .optional()
-      .describe("The most continuations of the chain."),
-    max_spend: zod
-      .number()
-      .min(unattendedChainLimitsMaxSpendMin)
-      .optional()
-      .describe(
-        "The most the chain spends, in USD. 0 means no limit when the platform has none.",
-      ),
-    deadline_seconds: zod
-      .int()
-      .min(1)
-      .optional()
-      .describe("How long the chain may run after its first turn."),
-  })
-  .describe(
-    "Client contract 1.30. The chain limits. An absent value takes the platform default; a value above the platform maximum answers 422 `unattended_grant_refused` (reason `over_maximum`). A continuation's limits are the chain's stored ones.",
-  );
+
+
+
+export const UnattendedChainLimits = zod.object({
+  "max_continuations": zod.int().min(unattendedChainLimitsMaxContinuationsMin).optional().describe('The most continuations of the chain.'),
+  "max_spend": zod.number().min(unattendedChainLimitsMaxSpendMin).optional().describe('The most the chain spends, in USD. 0 means no limit when the platform has none.'),
+  "deadline_seconds": zod.int().min(1).optional().describe('How long the chain may run after its first turn.')
+}).describe('Client contract 1.30. The chain limits. An absent value takes the platform default; a value above the platform maximum answers 422 `unattended_grant_refused` (reason `over_maximum`). A continuation\'s limits are the chain\'s stored ones.');
 
 export type UnattendedChainLimits = zod.input<typeof UnattendedChainLimits>;
-export type UnattendedChainLimitsOutput = zod.output<
-  typeof UnattendedChainLimits
->;
+export type UnattendedChainLimitsOutput = zod.output<typeof UnattendedChainLimits>;

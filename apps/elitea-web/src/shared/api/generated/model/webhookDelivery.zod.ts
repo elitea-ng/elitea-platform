@@ -40,54 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WebhookDelivery = zod
-  .object({
-    id: zod.string(),
-    webhook_id: zod.string(),
-    project_id: zod.string(),
-    event: zod
-      .string()
-      .describe(
-        "The event type this delivery carried, e.g. `conversation.created`.",
-      ),
-    status: zod
-      .enum(["pending", "success", "failed", "blocked"])
-      .describe(
-        "NOTE(issue 876, SSRF hardening): `blocked` is a delivery the platform's destination guard refused to dial — the destination resolved to a loopback, private, link-local or metadata address this deployment does not permit. It is never retried and cannot be redelivered until the webhook's `url` is corrected.\n",
-      ),
-    attempts: zod
-      .int()
-      .describe("How many HTTP attempts this sequence made (1-3)."),
-    response_code: zod
-      .int()
-      .nullish()
-      .describe(
-        "The destination's HTTP status on the last attempt, absent on a transport-level failure (DNS, refused connection, timeout).",
-      ),
-    last_error: zod
-      .string()
-      .optional()
-      .describe("Empty on a successful delivery."),
-    payload: zod
-      .unknown()
-      .optional()
-      .describe(
-        "The exact JSON body that was (or will be, on redeliver) signed and POSTed.",
-      ),
-    redelivery_of: zod
-      .string()
-      .optional()
-      .describe(
-        "The id of the delivery this one resent, empty for an original, automatic delivery.",
-      ),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "NOTE(issue 876, second half): internal/api/webhook/dispatcher.go's `Delivery` — one COMPLETED attempt sequence (not one row per HTTP try; `attempts` counts how many tries the sequence made, 1 to 3). `payload` is the exact signed body that was sent, so Redeliver can resend it byte-identical.\n",
-  );
+export const WebhookDelivery = zod.object({
+  "id": zod.string(),
+  "webhook_id": zod.string(),
+  "project_id": zod.string(),
+  "event": zod.string().describe('The event type this delivery carried, e.g. `conversation.created`.'),
+  "status": zod.enum(['pending', 'success', 'failed', 'blocked']).describe('NOTE(issue 876, SSRF hardening): `blocked` is a delivery the platform\'s destination guard refused to dial — the destination resolved to a loopback, private, link-local or metadata address this deployment does not permit. It is never retried and cannot be redelivered until the webhook\'s `url` is corrected.\n'),
+  "attempts": zod.int().describe('How many HTTP attempts this sequence made (1-3).'),
+  "response_code": zod.int().nullish().describe('The destination\'s HTTP status on the last attempt, absent on a transport-level failure (DNS, refused connection, timeout).'),
+  "last_error": zod.string().optional().describe('Empty on a successful delivery.'),
+  "payload": zod.unknown().optional().describe('The exact JSON body that was (or will be, on redeliver) signed and POSTed.'),
+  "redelivery_of": zod.string().optional().describe('The id of the delivery this one resent, empty for an original, automatic delivery.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('NOTE(issue 876, second half): internal/api/webhook/dispatcher.go\'s `Delivery` — one COMPLETED attempt sequence (not one row per HTTP try; `attempts` counts how many tries the sequence made, 1 to 3). `payload` is the exact signed body that was sent, so Redeliver can resend it byte-identical.\n');
 
 export type WebhookDelivery = zod.input<typeof WebhookDelivery>;
 export type WebhookDeliveryOutput = zod.output<typeof WebhookDelivery>;

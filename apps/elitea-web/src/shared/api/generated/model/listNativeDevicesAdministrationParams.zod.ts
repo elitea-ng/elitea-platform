@@ -40,19 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ListNativeDevicesAdministrationParams = zod.object({
-  user_id: zod.int().optional(),
-  client_id: zod.string().optional(),
-  state: zod.string().optional(),
-  limit: zod.int().optional(),
-  offset: zod.int().optional(),
-});
+  "user_id": zod.int().optional(),
+  "client_id": zod.string().optional(),
+  "state": zod.string().optional(),
+  "limit": zod.int().optional(),
+  "offset": zod.int().optional()
+})
 
-export type ListNativeDevicesAdministrationParams = zod.input<
-  typeof ListNativeDevicesAdministrationParams
->;
-export type ListNativeDevicesAdministrationParamsOutput = zod.output<
-  typeof ListNativeDevicesAdministrationParams
->;
+export type ListNativeDevicesAdministrationParams = zod.input<typeof ListNativeDevicesAdministrationParams>;
+export type ListNativeDevicesAdministrationParamsOutput = zod.output<typeof ListNativeDevicesAdministrationParams>;

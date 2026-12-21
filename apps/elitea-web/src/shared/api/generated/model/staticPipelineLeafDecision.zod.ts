@@ -40,34 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const staticPipelineLeafDecisionPauseIdRegExp = new RegExp(
-  "^pipeline-static:sha256:[0-9a-f]{64}$",
-);
+export const staticPipelineLeafDecisionPauseIdRegExp = new RegExp('^pipeline-static:sha256:[0-9a-f]{64}$');
 export const staticPipelineLeafDecisionChildThreadIdMax = 256;
 
 export const staticPipelineLeafDecisionToolCallIdMax = 512;
 
 export const staticPipelineLeafDecisionValueMax = 8192;
 
+
+
 export const StaticPipelineLeafDecision = zod.object({
-  pause_id: zod.string().regex(staticPipelineLeafDecisionPauseIdRegExp),
-  child_thread_id: zod
-    .string()
-    .min(1)
-    .max(staticPipelineLeafDecisionChildThreadIdMax),
-  tool_call_id: zod
-    .string()
-    .min(1)
-    .max(staticPipelineLeafDecisionToolCallIdMax),
-  action: zod.enum(["continue"]),
-  value: zod.string().min(1).max(staticPipelineLeafDecisionValueMax),
+  "pause_id": zod.string().regex(staticPipelineLeafDecisionPauseIdRegExp),
+  "child_thread_id": zod.string().min(1).max(staticPipelineLeafDecisionChildThreadIdMax),
+  "tool_call_id": zod.string().min(1).max(staticPipelineLeafDecisionToolCallIdMax),
+  "action": zod.enum(['continue']),
+  "value": zod.string().min(1).max(staticPipelineLeafDecisionValueMax)
 });
 
-export type StaticPipelineLeafDecision = zod.input<
-  typeof StaticPipelineLeafDecision
->;
-export type StaticPipelineLeafDecisionOutput = zod.output<
-  typeof StaticPipelineLeafDecision
->;
+export type StaticPipelineLeafDecision = zod.input<typeof StaticPipelineLeafDecision>;
+export type StaticPipelineLeafDecisionOutput = zod.output<typeof StaticPipelineLeafDecision>;

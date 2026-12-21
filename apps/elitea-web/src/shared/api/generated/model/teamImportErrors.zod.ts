@@ -40,16 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ImportError } from "./importError.zod";
+import * as zod from 'zod';
+import { ImportError } from './importError.zod';
 
-export const TeamImportErrors = zod
-  .object({
-    agents: zod.array(ImportError),
-    toolkits: zod.array(ImportError),
-    skills: zod.array(ImportError),
-  })
-  .describe("The per-entity errors of a refused team import, by channel.");
+export const TeamImportErrors = zod.object({
+  "agents": zod.array(ImportError),
+  "toolkits": zod.array(ImportError),
+  "skills": zod.array(ImportError)
+}).describe('The per-entity errors of a refused team import, by channel.');
 
 export type TeamImportErrors = zod.input<typeof TeamImportErrors>;
 export type TeamImportErrorsOutput = zod.output<typeof TeamImportErrors>;

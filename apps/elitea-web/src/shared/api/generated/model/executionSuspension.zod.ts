@@ -40,68 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ExecutionSuspensionBreaker } from "./executionSuspensionBreaker.zod";
+import * as zod from 'zod';
+import { ExecutionSuspensionBreaker } from './executionSuspensionBreaker.zod';
 
-export const ExecutionSuspension = zod
-  .object({
-    id: zod.int(),
-    scope: zod
-      .string()
-      .describe("One of platform, project, agent, toolkit_type."),
-    project_id: zod
-      .int()
-      .nullable()
-      .describe("Set for the project and agent scopes."),
-    application_id: zod
-      .int()
-      .nullable()
-      .describe(
-        "The agent (its application id in its project). Set for the agent scope.",
-      ),
-    toolkit_type: zod
-      .string()
-      .nullable()
-      .describe("The canonical toolkit type. Set for the toolkit_type scope."),
-    reason: zod.string(),
-    actor_id: zod
-      .int()
-      .describe(
-        "The user who suspended. 0 is the system (the scheduled self-test or the circuit breaker).",
-      ),
-    source: zod
-      .string()
-      .describe("One of manual, breaker, certification, self_test, dismissal."),
-    resume_requires: zod
-      .string()
-      .describe("One of any_admin, governance_role, two_person."),
-    created_at: zod.iso.datetime({ offset: true }),
-    cancelled_runs: zod
-      .int()
-      .describe(
-        "The in-flight run generations the suspension cancelled when it was created, for every scope (for toolkit_type, the runs whose recorded toolkit types contain the type).\n",
-      ),
-    active: zod.boolean(),
-    resumed_at: zod.iso.datetime({ offset: true }).nullable(),
-    resumed_by: zod.int().nullable(),
-    resume_reason: zod.string().nullable(),
-    breaker: zod
-      .union([ExecutionSuspensionBreaker, zod.null()])
-      .optional()
-      .describe(
-        "The circuit breaker's record of the trip. Set for the source breaker only.",
-      ),
-    resume_approved_by: zod
-      .int()
-      .nullish()
-      .describe(
-        "The first platform administrator who approved the resume of a two_person suspension the system wrote. A different administrator must complete the resume.\n",
-      ),
-    resume_approved_at: zod.iso.datetime({ offset: true }).nullish(),
-  })
-  .describe(
-    "A kill-switch suspension (ADR-0041 decision 1). It is active while resumed_at is null.\n",
-  );
+export const ExecutionSuspension = zod.object({
+  "id": zod.int(),
+  "scope": zod.string().describe('One of platform, project, agent, toolkit_type.'),
+  "project_id": zod.int().nullable().describe('Set for the project and agent scopes.'),
+  "application_id": zod.int().nullable().describe('The agent (its application id in its project). Set for the agent scope.'),
+  "toolkit_type": zod.string().nullable().describe('The canonical toolkit type. Set for the toolkit_type scope.'),
+  "reason": zod.string(),
+  "actor_id": zod.int().describe('The user who suspended. 0 is the system (the scheduled self-test or the circuit breaker).'),
+  "source": zod.string().describe('One of manual, breaker, certification, self_test, dismissal.'),
+  "resume_requires": zod.string().describe('One of any_admin, governance_role, two_person.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "cancelled_runs": zod.int().describe('The in-flight run generations the suspension cancelled when it was created, for every scope (for toolkit_type, the runs whose recorded toolkit types contain the type).\n'),
+  "active": zod.boolean(),
+  "resumed_at": zod.iso.datetime({"offset":true}).nullable(),
+  "resumed_by": zod.int().nullable(),
+  "resume_reason": zod.string().nullable(),
+  "breaker": zod.union([ExecutionSuspensionBreaker,zod.null()]).optional().describe('The circuit breaker\'s record of the trip. Set for the source breaker only.'),
+  "resume_approved_by": zod.int().nullish().describe('The first platform administrator who approved the resume of a two_person suspension the system wrote. A different administrator must complete the resume.\n'),
+  "resume_approved_at": zod.iso.datetime({"offset":true}).nullish()
+}).describe('A kill-switch suspension (ADR-0041 decision 1). It is active while resumed_at is null.\n');
 
 export type ExecutionSuspension = zod.input<typeof ExecutionSuspension>;
 export type ExecutionSuspensionOutput = zod.output<typeof ExecutionSuspension>;

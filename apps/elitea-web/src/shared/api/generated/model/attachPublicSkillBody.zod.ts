@@ -40,32 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const attachPublicSkillBodyForkOnlyDefault = false;
 export const attachPublicSkillBodyEntityTypeDefault = `agent`;
 export const AttachPublicSkillBody = zod.object({
-  public_skill_id: zod.int(),
-  public_version_id: zod.int(),
-  agent_version_ids: zod
-    .array(zod.int())
-    .optional()
-    .describe("Required unless `fork_only` is true."),
-  fork_only: zod
-    .boolean()
-    .default(attachPublicSkillBodyForkOnlyDefault)
-    .describe(
-      "Fork the published version into the project and attach it to no agent.",
-    ),
-  entity_type: zod
-    .string()
-    .default(attachPublicSkillBodyEntityTypeDefault)
-    .describe(
-      'Only "agent" is accepted; the legacy runtime\'s SkillEntityTypes enum has no other member (internal/api/v2/skillpublish/attach.go:66-72).',
-    ),
-});
+  "public_skill_id": zod.int(),
+  "public_version_id": zod.int(),
+  "agent_version_ids": zod.array(zod.int()).optional().describe('Required unless `fork_only` is true.'),
+  "fork_only": zod.boolean().default(attachPublicSkillBodyForkOnlyDefault).describe('Fork the published version into the project and attach it to no agent.'),
+  "entity_type": zod.string().default(attachPublicSkillBodyEntityTypeDefault).describe('Only "agent" is accepted; the legacy runtime\'s SkillEntityTypes enum has no other member (internal/api/v2/skillpublish/attach.go:66-72).')
+})
 
 export type AttachPublicSkillBody = zod.input<typeof AttachPublicSkillBody>;
-export type AttachPublicSkillBodyOutput = zod.output<
-  typeof AttachPublicSkillBody
->;
+export type AttachPublicSkillBodyOutput = zod.output<typeof AttachPublicSkillBody>;

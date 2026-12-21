@@ -40,16 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const CheckStoredConfigurationConnection404 = zod.object({
-  success: zod.boolean().describe("Always false on this response."),
-  message: zod.string(),
-});
+  "success": zod.boolean().describe('Always false on this response.'),
+  "message": zod.string()
+})
 
-export type CheckStoredConfigurationConnection404 = zod.input<
-  typeof CheckStoredConfigurationConnection404
->;
-export type CheckStoredConfigurationConnection404Output = zod.output<
-  typeof CheckStoredConfigurationConnection404
->;
+export type CheckStoredConfigurationConnection404 = zod.input<typeof CheckStoredConfigurationConnection404>;
+export type CheckStoredConfigurationConnection404Output = zod.output<typeof CheckStoredConfigurationConnection404>;

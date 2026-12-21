@@ -40,19 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ApplicationRelease } from "./applicationRelease.zod";
+import * as zod from 'zod';
+import { ApplicationRelease } from './applicationRelease.zod';
 
-export const ApplicationReleaseList = zod
-  .object({
-    total: zod.int(),
-    rows: zod.array(ApplicationRelease),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.List.\n",
-  );
+export const ApplicationReleaseList = zod.object({
+  "total": zod.int(),
+  "rows": zod.array(ApplicationRelease)
+}).describe('NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.List.\n');
 
 export type ApplicationReleaseList = zod.input<typeof ApplicationReleaseList>;
-export type ApplicationReleaseListOutput = zod.output<
-  typeof ApplicationReleaseList
->;
+export type ApplicationReleaseListOutput = zod.output<typeof ApplicationReleaseList>;

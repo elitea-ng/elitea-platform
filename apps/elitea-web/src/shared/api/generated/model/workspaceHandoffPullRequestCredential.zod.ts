@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceForgeCredential } from "./workspaceForgeCredential.zod";
+import * as zod from 'zod';
+import { WorkspaceForgeCredential } from './workspaceForgeCredential.zod';
 
-export const WorkspaceHandoffPullRequestCredential = zod
-  .object({
-    pull_request_credential: zod.union([WorkspaceForgeCredential, zod.null()]),
-  })
-  .describe(
-    "Contract 1.29. NOTE(W2): internal/api/v2/workspacehandoff/route.go:832 (`setPullRequestCredential`).",
-  );
+export const WorkspaceHandoffPullRequestCredential = zod.object({
+  "pull_request_credential": zod.union([WorkspaceForgeCredential,zod.null()])
+}).describe('Contract 1.29. NOTE(W2): internal/api/v2/workspacehandoff/route.go:832 (`setPullRequestCredential`).');
 
-export type WorkspaceHandoffPullRequestCredential = zod.input<
-  typeof WorkspaceHandoffPullRequestCredential
->;
-export type WorkspaceHandoffPullRequestCredentialOutput = zod.output<
-  typeof WorkspaceHandoffPullRequestCredential
->;
+export type WorkspaceHandoffPullRequestCredential = zod.input<typeof WorkspaceHandoffPullRequestCredential>;
+export type WorkspaceHandoffPullRequestCredentialOutput = zod.output<typeof WorkspaceHandoffPullRequestCredential>;

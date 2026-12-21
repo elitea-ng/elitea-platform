@@ -40,13 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const httpActionRuleWriteRequestNameMax = 128;
 
-export const httpActionRuleWriteRequestNameRegExp = new RegExp(
-  "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
-);
+
+export const httpActionRuleWriteRequestNameRegExp = new RegExp('^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$');
 export const httpActionRuleWriteRequestOriginMax = 262;
 
 export const httpActionRuleWriteRequestPathTemplateMax = 2048;
@@ -63,54 +62,22 @@ export const httpActionRuleWriteRequestToolMax = 128;
 
 export const httpActionRuleWriteRequestOutputBucketMax = 128;
 
-export const HttpActionRuleWriteRequest = zod
-  .object({
-    name: zod
-      .string()
-      .max(httpActionRuleWriteRequestNameMax)
-      .regex(httpActionRuleWriteRequestNameRegExp),
-    origin: zod
-      .string()
-      .max(httpActionRuleWriteRequestOriginMax)
-      .describe("https://host or https://host:port, no path."),
-    path_template: zod
-      .string()
-      .max(httpActionRuleWriteRequestPathTemplateMax)
-      .describe(
-        "/-separated literal segments or whole-segment {name} placeholders.",
-      ),
-    method: zod.enum([
-      "GET",
-      "HEAD",
-      "OPTIONS",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE",
-    ]),
-    query_names: zod
-      .array(zod.string().max(httpActionRuleWriteRequestQueryNamesItemMax))
-      .max(httpActionRuleWriteRequestQueryNamesMax),
-    configuration_id: zod
-      .int()
-      .min(httpActionRuleWriteRequestConfigurationIdMin),
-    toolkit: zod.string().max(httpActionRuleWriteRequestToolkitMax),
-    tool: zod.string().max(httpActionRuleWriteRequestToolMax),
-    output_bucket: zod
-      .string()
-      .max(httpActionRuleWriteRequestOutputBucketMax)
-      .optional(),
-    replay: zod.enum(["never", "idempotency_key"]).optional(),
-    enabled: zod.boolean(),
-    revision: zod.int().optional(),
-  })
-  .describe(
-    "Create/update body. `revision` is required on update and ignored on create. `replay` defaults to `never`: an unknown outcome of a non-safe method is reconciled by an operator, never repeated; `idempotency_key` attests the remote honours Idempotency-Key.\n",
-  );
 
-export type HttpActionRuleWriteRequest = zod.input<
-  typeof HttpActionRuleWriteRequest
->;
-export type HttpActionRuleWriteRequestOutput = zod.output<
-  typeof HttpActionRuleWriteRequest
->;
+
+export const HttpActionRuleWriteRequest = zod.object({
+  "name": zod.string().max(httpActionRuleWriteRequestNameMax).regex(httpActionRuleWriteRequestNameRegExp),
+  "origin": zod.string().max(httpActionRuleWriteRequestOriginMax).describe('https://host or https://host:port, no path.'),
+  "path_template": zod.string().max(httpActionRuleWriteRequestPathTemplateMax).describe('/-separated literal segments or whole-segment {name} placeholders.'),
+  "method": zod.enum(['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  "query_names": zod.array(zod.string().max(httpActionRuleWriteRequestQueryNamesItemMax)).max(httpActionRuleWriteRequestQueryNamesMax),
+  "configuration_id": zod.int().min(httpActionRuleWriteRequestConfigurationIdMin),
+  "toolkit": zod.string().max(httpActionRuleWriteRequestToolkitMax),
+  "tool": zod.string().max(httpActionRuleWriteRequestToolMax),
+  "output_bucket": zod.string().max(httpActionRuleWriteRequestOutputBucketMax).optional(),
+  "replay": zod.enum(['never', 'idempotency_key']).optional(),
+  "enabled": zod.boolean(),
+  "revision": zod.int().optional()
+}).describe('Create/update body. `revision` is required on update and ignored on create. `replay` defaults to `never`: an unknown outcome of a non-safe method is reconciled by an operator, never repeated; `idempotency_key` attests the remote honours Idempotency-Key.\n');
+
+export type HttpActionRuleWriteRequest = zod.input<typeof HttpActionRuleWriteRequest>;
+export type HttpActionRuleWriteRequestOutput = zod.output<typeof HttpActionRuleWriteRequest>;

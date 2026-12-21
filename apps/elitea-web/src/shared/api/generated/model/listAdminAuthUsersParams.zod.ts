@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listAdminAuthUsersParamsLimitDefault = 20;
 export const listAdminAuthUsersParamsLimitMax = 100;
@@ -48,25 +48,15 @@ export const listAdminAuthUsersParamsLimitMax = 100;
 export const listAdminAuthUsersParamsOffsetDefault = 0;
 export const listAdminAuthUsersParamsOffsetMin = 0;
 
-export const ListAdminAuthUsersParams = zod.object({
-  limit: zod
-    .int()
-    .min(1)
-    .max(listAdminAuthUsersParamsLimitMax)
-    .default(listAdminAuthUsersParamsLimitDefault),
-  offset: zod
-    .int()
-    .min(listAdminAuthUsersParamsOffsetMin)
-    .default(listAdminAuthUsersParamsOffsetDefault),
-  search: zod.string().optional(),
-  user_type: zod.string().optional(),
-  sort_by: zod.string().optional(),
-  sort_order: zod.string().optional(),
-});
 
-export type ListAdminAuthUsersParams = zod.input<
-  typeof ListAdminAuthUsersParams
->;
-export type ListAdminAuthUsersParamsOutput = zod.output<
-  typeof ListAdminAuthUsersParams
->;
+export const ListAdminAuthUsersParams = zod.object({
+  "limit": zod.int().min(1).max(listAdminAuthUsersParamsLimitMax).default(listAdminAuthUsersParamsLimitDefault),
+  "offset": zod.int().min(listAdminAuthUsersParamsOffsetMin).default(listAdminAuthUsersParamsOffsetDefault),
+  "search": zod.string().optional(),
+  "user_type": zod.string().optional(),
+  "sort_by": zod.string().optional(),
+  "sort_order": zod.string().optional()
+})
+
+export type ListAdminAuthUsersParams = zod.input<typeof ListAdminAuthUsersParams>;
+export type ListAdminAuthUsersParamsOutput = zod.output<typeof ListAdminAuthUsersParams>;

@@ -40,32 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { PredictLLMMessage } from "./predictLLMMessage.zod";
-import { PredictLLMSettings } from "./predictLLMSettings.zod";
+import * as zod from 'zod';
+import { PredictLLMMessage } from './predictLLMMessage.zod';
+import { PredictLLMSettings } from './predictLLMSettings.zod';
 
 export const PredictLLMRequest = zod.object({
-  user_input: zod
-    .string()
-    .describe("The message to send. Required and non-blank."),
-  instructions: zod
-    .string()
-    .optional()
-    .describe("Optional system message, placed before the history."),
-  chat_history: zod.array(PredictLLMMessage).optional(),
-  llm_settings: PredictLLMSettings.optional(),
-  await_task_timeout: zod
-    .int()
-    .optional()
-    .describe(
-      "This request's deadline in seconds, clamped to 5..180. Absent, zero or negative takes the 60 second default. It does NOT select an asynchronous mode here; see the operation description.\n",
-    ),
-  return_chat_history: zod
-    .boolean()
-    .optional()
-    .describe(
-      "When true, the response repeats the full turn list with the assistant reply appended.\n",
-    ),
+  "user_input": zod.string().describe('The message to send. Required and non-blank.'),
+  "instructions": zod.string().optional().describe('Optional system message, placed before the history.'),
+  "chat_history": zod.array(PredictLLMMessage).optional(),
+  "llm_settings": PredictLLMSettings.optional(),
+  "await_task_timeout": zod.int().optional().describe('This request\'s deadline in seconds, clamped to 5..180. Absent, zero or negative takes the 60 second default. It does NOT select an asynchronous mode here; see the operation description.\n'),
+  "return_chat_history": zod.boolean().optional().describe('When true, the response repeats the full turn list with the assistant reply appended.\n')
 });
 
 export type PredictLLMRequest = zod.input<typeof PredictLLMRequest>;

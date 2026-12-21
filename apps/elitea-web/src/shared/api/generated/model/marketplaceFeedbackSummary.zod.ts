@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceFeedbackSummary = zod
-  .object({
-    rating_avg: zod.number().nullish(),
-    rating_count: zod.int(),
-  })
-  .describe(
-    "The listing's rating (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",
-  );
+export const MarketplaceFeedbackSummary = zod.object({
+  "rating_avg": zod.number().nullish(),
+  "rating_count": zod.int()
+}).describe('The listing\'s rating (internal/api/v2/eliteacore/marketplace_upgrade.go).\n');
 
-export type MarketplaceFeedbackSummary = zod.input<
-  typeof MarketplaceFeedbackSummary
->;
-export type MarketplaceFeedbackSummaryOutput = zod.output<
-  typeof MarketplaceFeedbackSummary
->;
+export type MarketplaceFeedbackSummary = zod.input<typeof MarketplaceFeedbackSummary>;
+export type MarketplaceFeedbackSummaryOutput = zod.output<typeof MarketplaceFeedbackSummary>;

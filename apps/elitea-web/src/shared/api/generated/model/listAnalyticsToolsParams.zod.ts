@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listAnalyticsToolsParamsLimitDefault = 20;
 export const listAnalyticsToolsParamsLimitMax = 1000;
@@ -48,26 +48,16 @@ export const listAnalyticsToolsParamsLimitMax = 1000;
 export const listAnalyticsToolsParamsOffsetDefault = 0;
 export const listAnalyticsToolsParamsOffsetMin = 0;
 
-export const ListAnalyticsToolsParams = zod.object({
-  date_from: zod.iso.date().optional(),
-  date_to: zod.iso.date().optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listAnalyticsToolsParamsLimitMax)
-    .default(listAnalyticsToolsParamsLimitDefault),
-  offset: zod
-    .int()
-    .min(listAnalyticsToolsParamsOffsetMin)
-    .default(listAnalyticsToolsParamsOffsetDefault),
-  search: zod.string().optional(),
-  sort_by: zod.string().optional(),
-  sort_order: zod.enum(["asc", "desc"]).optional(),
-});
 
-export type ListAnalyticsToolsParams = zod.input<
-  typeof ListAnalyticsToolsParams
->;
-export type ListAnalyticsToolsParamsOutput = zod.output<
-  typeof ListAnalyticsToolsParams
->;
+export const ListAnalyticsToolsParams = zod.object({
+  "date_from": zod.iso.date().optional(),
+  "date_to": zod.iso.date().optional(),
+  "limit": zod.int().min(1).max(listAnalyticsToolsParamsLimitMax).default(listAnalyticsToolsParamsLimitDefault),
+  "offset": zod.int().min(listAnalyticsToolsParamsOffsetMin).default(listAnalyticsToolsParamsOffsetDefault),
+  "search": zod.string().optional(),
+  "sort_by": zod.string().optional(),
+  "sort_order": zod.enum(['asc', 'desc']).optional()
+})
+
+export type ListAnalyticsToolsParams = zod.input<typeof ListAnalyticsToolsParams>;
+export type ListAnalyticsToolsParamsOutput = zod.output<typeof ListAnalyticsToolsParams>;

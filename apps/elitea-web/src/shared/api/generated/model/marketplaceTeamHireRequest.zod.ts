@@ -40,35 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceTeamHireMemberRequest } from "./marketplaceTeamHireMemberRequest.zod";
+import * as zod from 'zod';
+import { MarketplaceTeamHireMemberRequest } from './marketplaceTeamHireMemberRequest.zod';
 
 export const marketplaceTeamHireRequestNameMax = 128;
 
 export const marketplaceTeamHireRequestMembersMax = 16;
 
-export const MarketplaceTeamHireRequest = zod
-  .object({
-    listing_id: zod.string(),
-    version_id: zod.string(),
-    mode: zod.string().describe("`install` or `fork`."),
-    name: zod
-      .string()
-      .max(marketplaceTeamHireRequestNameMax)
-      .optional()
-      .describe("The saved team's name; the listing's when absent."),
-    members: zod
-      .array(MarketplaceTeamHireMemberRequest)
-      .max(marketplaceTeamHireRequestMembersMax)
-      .optional(),
-  })
-  .describe(
-    "Hire a team listing (internal/api/v2/eliteacore/marketplace_team.go).\n",
-  );
 
-export type MarketplaceTeamHireRequest = zod.input<
-  typeof MarketplaceTeamHireRequest
->;
-export type MarketplaceTeamHireRequestOutput = zod.output<
-  typeof MarketplaceTeamHireRequest
->;
+
+export const MarketplaceTeamHireRequest = zod.object({
+  "listing_id": zod.string(),
+  "version_id": zod.string(),
+  "mode": zod.string().describe('`install` or `fork`.'),
+  "name": zod.string().max(marketplaceTeamHireRequestNameMax).optional().describe('The saved team\'s name; the listing\'s when absent.'),
+  "members": zod.array(MarketplaceTeamHireMemberRequest).max(marketplaceTeamHireRequestMembersMax).optional()
+}).describe('Hire a team listing (internal/api/v2/eliteacore/marketplace_team.go).\n');
+
+export type MarketplaceTeamHireRequest = zod.input<typeof MarketplaceTeamHireRequest>;
+export type MarketplaceTeamHireRequestOutput = zod.output<typeof MarketplaceTeamHireRequest>;

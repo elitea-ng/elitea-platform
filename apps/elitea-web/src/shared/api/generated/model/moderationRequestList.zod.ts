@@ -40,25 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ModerationRequestRow } from "./moderationRequestRow.zod";
+import * as zod from 'zod';
+import { ModerationRequestRow } from './moderationRequestRow.zod';
 
-export const ModerationRequestList = zod
-  .object({
-    total: zod
-      .int()
-      .describe(
-        "On the per-entity route this is `len(rows)`, not a page total — the route answers with the caller's own rows for one entity and takes no paging parameters (internal/api/v2/moderation/requests.go:594).\n",
-      ),
-    rows: zod
-      .array(ModerationRequestRow)
-      .describe("Newest first, so the current state is `rows[0]`."),
-  })
-  .describe(
-    'NOTE(W2): internal/api/v2/moderation/requests.go:594 — `{"total": len(rows), "rows": rows}`.\n',
-  );
+export const ModerationRequestList = zod.object({
+  "total": zod.int().describe('On the per-entity route this is `len(rows)`, not a page total — the route answers with the caller\'s own rows for one entity and takes no paging parameters (internal/api/v2/moderation/requests.go:594).\n'),
+  "rows": zod.array(ModerationRequestRow).describe('Newest first, so the current state is `rows[0]`.')
+}).describe('NOTE(W2): internal/api/v2/moderation/requests.go:594 — `{"total": len(rows), "rows": rows}`.\n');
 
 export type ModerationRequestList = zod.input<typeof ModerationRequestList>;
-export type ModerationRequestListOutput = zod.output<
-  typeof ModerationRequestList
->;
+export type ModerationRequestListOutput = zod.output<typeof ModerationRequestList>;

@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MicrosoftAppOffer } from "./microsoftAppOffer.zod";
+import * as zod from 'zod';
+import { MicrosoftAppOffer } from './microsoftAppOffer.zod';
 
 export const MicrosoftAppOffers = zod.object({
-  credential_type: zod.string(),
-  apps: zod.array(MicrosoftAppOffer),
-  custom_app_allowed: zod
-    .boolean()
-    .describe(
-      "Whether Custom app mode may be offered next to the apps (microsoft.custom_apps).",
-    ),
+  "credential_type": zod.string(),
+  "apps": zod.array(MicrosoftAppOffer),
+  "custom_app_allowed": zod.boolean().describe('Whether Custom app mode may be offered next to the apps (microsoft.custom_apps).')
 });
 
 export type MicrosoftAppOffers = zod.input<typeof MicrosoftAppOffers>;

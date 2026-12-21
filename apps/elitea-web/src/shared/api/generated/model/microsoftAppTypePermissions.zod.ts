@@ -40,25 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MicrosoftAppPermission } from "./microsoftAppPermission.zod";
+import * as zod from 'zod';
+import { MicrosoftAppPermission } from './microsoftAppPermission.zod';
 
-export const MicrosoftAppTypePermissions = zod
-  .object({
-    type: zod.string(),
-    api: zod.string(),
-    offered: zod
-      .array(MicrosoftAppPermission)
-      .describe(
-        "The fixed list the ceiling is picked from; empty for the free-text types.",
-      ),
-    default: zod.array(zod.string()),
-  })
-  .describe("What one credential type offers an app, for the form.");
+export const MicrosoftAppTypePermissions = zod.object({
+  "type": zod.string(),
+  "api": zod.string(),
+  "offered": zod.array(MicrosoftAppPermission).describe('The fixed list the ceiling is picked from; empty for the free-text types.'),
+  "default": zod.array(zod.string())
+}).describe('What one credential type offers an app, for the form.');
 
-export type MicrosoftAppTypePermissions = zod.input<
-  typeof MicrosoftAppTypePermissions
->;
-export type MicrosoftAppTypePermissionsOutput = zod.output<
-  typeof MicrosoftAppTypePermissions
->;
+export type MicrosoftAppTypePermissions = zod.input<typeof MicrosoftAppTypePermissions>;
+export type MicrosoftAppTypePermissionsOutput = zod.output<typeof MicrosoftAppTypePermissions>;

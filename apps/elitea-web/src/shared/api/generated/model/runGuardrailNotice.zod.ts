@@ -40,38 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const RunGuardrailNotice = zod
-  .object({
-    kind: zod
-      .string()
-      .describe(
-        "What happened: `blocked` (the request or the answer was refused), `redacted` (a match was masked), `warned` (a warn guardrail found a match and changed nothing) or `unavailable` (a guardrail with fail mode closed could not run, so the request was refused).\n",
-      ),
-    stage: zod
-      .string()
-      .describe("`input` (the request to the model) or `output` (the answer)."),
-    action: zod
-      .string()
-      .describe(
-        "The detector's configured action, `block`, `mask`, `flag` or `warn`.",
-      ),
-    guardrail: zod
-      .string()
-      .describe("The name of the guardrail governance entry."),
-    detector: zod.string(),
-    labels: zod
-      .array(zod.string())
-      .describe("The finding labels, for example `email`. Never a value."),
-    requests: zod
-      .int()
-      .describe("The number of the run's LLM requests the notice covers."),
-    first_seen_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One guardrail's effect on a run, merged over the run's LLM requests. It never holds the inspected text or the matched value.\n",
-  );
+export const RunGuardrailNotice = zod.object({
+  "kind": zod.string().describe('What happened: `blocked` (the request or the answer was refused), `redacted` (a match was masked), `warned` (a warn guardrail found a match and changed nothing) or `unavailable` (a guardrail with fail mode closed could not run, so the request was refused).\n'),
+  "stage": zod.string().describe('`input` (the request to the model) or `output` (the answer).'),
+  "action": zod.string().describe('The detector\'s configured action, `block`, `mask`, `flag` or `warn`.'),
+  "guardrail": zod.string().describe('The name of the guardrail governance entry.'),
+  "detector": zod.string(),
+  "labels": zod.array(zod.string()).describe('The finding labels, for example `email`. Never a value.'),
+  "requests": zod.int().describe('The number of the run\'s LLM requests the notice covers.'),
+  "first_seen_at": zod.iso.datetime({"offset":true})
+}).describe('One guardrail\'s effect on a run, merged over the run\'s LLM requests. It never holds the inspected text or the matched value.\n');
 
 export type RunGuardrailNotice = zod.input<typeof RunGuardrailNotice>;
 export type RunGuardrailNoticeOutput = zod.output<typeof RunGuardrailNotice>;

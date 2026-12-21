@@ -40,35 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const GlobalUserInviteResult = zod
-  .object({
-    ok: zod.boolean(),
-    id: zod
-      .int()
-      .describe(
-        "The platform user id, whether it was created now or already existed.",
-      ),
-    email: zod.string().describe("The address, lower-cased and trimmed."),
-    name: zod.string(),
-    created: zod
-      .boolean()
-      .describe(
-        "False when the address already had an account. The existing account is never renamed.\n",
-      ),
-    invitation_delivered: zod
-      .boolean()
-      .describe(
-        'True when an invitation e-mail was sent (ADR-0024 WP7: outbound e-mail configured through SMTP_HOST and the relay accepted the message). False on a deployment without SMTP, on a shadow deployment, or when the relay refused — `invitation_delivery` says which. A bare `{"ok": true}` would be rendered as "invitation sent", so the field is always present.\n',
-      ),
-    invitation_delivery: zod
-      .string()
-      .describe("What happened to the e-mail, in full."),
-  })
-  .describe("NOTE(W2): internal/api/v2/admin/user_invite.go:112-120.\n");
+export const GlobalUserInviteResult = zod.object({
+  "ok": zod.boolean(),
+  "id": zod.int().describe('The platform user id, whether it was created now or already existed.'),
+  "email": zod.string().describe('The address, lower-cased and trimmed.'),
+  "name": zod.string(),
+  "created": zod.boolean().describe('False when the address already had an account. The existing account is never renamed.\n'),
+  "invitation_delivered": zod.boolean().describe('True when an invitation e-mail was sent (ADR-0024 WP7: outbound e-mail configured through SMTP_HOST and the relay accepted the message). False on a deployment without SMTP, on a shadow deployment, or when the relay refused — `invitation_delivery` says which. A bare `{"ok": true}` would be rendered as "invitation sent", so the field is always present.\n'),
+  "invitation_delivery": zod.string().describe('What happened to the e-mail, in full.')
+}).describe('NOTE(W2): internal/api/v2/admin/user_invite.go:112-120.\n');
 
 export type GlobalUserInviteResult = zod.input<typeof GlobalUserInviteResult>;
-export type GlobalUserInviteResultOutput = zod.output<
-  typeof GlobalUserInviteResult
->;
+export type GlobalUserInviteResultOutput = zod.output<typeof GlobalUserInviteResult>;

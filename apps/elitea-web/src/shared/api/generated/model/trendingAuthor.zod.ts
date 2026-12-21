@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const TrendingAuthor = zod
-  .looseObject({})
-  .describe("Trending-author element — never emitted today (stub).");
+export const TrendingAuthor = zod.looseObject({
+
+}).describe('Trending-author element — never emitted today (stub).');
 
 export type TrendingAuthor = zod.input<typeof TrendingAuthor>;
 export type TrendingAuthorOutput = zod.output<typeof TrendingAuthor>;

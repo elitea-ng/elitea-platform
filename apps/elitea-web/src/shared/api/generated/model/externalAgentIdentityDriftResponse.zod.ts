@@ -40,18 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentIdentityProviderReconcileHealth } from "./agentIdentityProviderReconcileHealth.zod";
-import { ExternalAgentIdentityDriftFinding } from "./externalAgentIdentityDriftFinding.zod";
+import * as zod from 'zod';
+import { AgentIdentityProviderReconcileHealth } from './agentIdentityProviderReconcileHealth.zod';
+import { ExternalAgentIdentityDriftFinding } from './externalAgentIdentityDriftFinding.zod';
 
 export const ExternalAgentIdentityDriftResponse = zod.object({
-  rows: zod.array(ExternalAgentIdentityDriftFinding),
-  providers: zod.array(AgentIdentityProviderReconcileHealth),
+  "rows": zod.array(ExternalAgentIdentityDriftFinding),
+  "providers": zod.array(AgentIdentityProviderReconcileHealth)
 });
 
-export type ExternalAgentIdentityDriftResponse = zod.input<
-  typeof ExternalAgentIdentityDriftResponse
->;
-export type ExternalAgentIdentityDriftResponseOutput = zod.output<
-  typeof ExternalAgentIdentityDriftResponse
->;
+export type ExternalAgentIdentityDriftResponse = zod.input<typeof ExternalAgentIdentityDriftResponse>;
+export type ExternalAgentIdentityDriftResponseOutput = zod.output<typeof ExternalAgentIdentityDriftResponse>;

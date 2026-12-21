@@ -40,30 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessReviewRoleHolder = zod
-  .object({
-    user_id: zod.int(),
-    user_name: zod.string(),
-    user_email: zod.string(),
-    user_active: zod.boolean(),
-    role_name: zod.string(),
-    since: zod.iso.datetime({ offset: true }).nullable(),
-    granted_by_user_id: zod.int().nullable(),
-    granted_by_email: zod.string().nullable(),
-    source: zod
-      .string()
-      .nullable()
-      .describe(
-        "console, api, scim, migration, bootstrap, operator or review.",
-      ),
-  })
-  .describe(
-    "One standing assignment of an administration role at the time of the export (ADR-0059 R4.3). `since`, `granted_by_*` and `source` come from the latest `granted` row of the grant history for the assignment, and are null for an assignment older than the history.\n",
-  );
+export const AccessReviewRoleHolder = zod.object({
+  "user_id": zod.int(),
+  "user_name": zod.string(),
+  "user_email": zod.string(),
+  "user_active": zod.boolean(),
+  "role_name": zod.string(),
+  "since": zod.iso.datetime({"offset":true}).nullable(),
+  "granted_by_user_id": zod.int().nullable(),
+  "granted_by_email": zod.string().nullable(),
+  "source": zod.string().nullable().describe('console, api, scim, migration, bootstrap, operator or review.')
+}).describe('One standing assignment of an administration role at the time of the export (ADR-0059 R4.3). `since`, `granted_by_*` and `source` come from the latest `granted` row of the grant history for the assignment, and are null for an assignment older than the history.\n');
 
 export type AccessReviewRoleHolder = zod.input<typeof AccessReviewRoleHolder>;
-export type AccessReviewRoleHolderOutput = zod.output<
-  typeof AccessReviewRoleHolder
->;
+export type AccessReviewRoleHolderOutput = zod.output<typeof AccessReviewRoleHolder>;

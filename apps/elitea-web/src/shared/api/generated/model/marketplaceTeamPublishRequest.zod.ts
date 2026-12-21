@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const marketplaceTeamPublishRequestVersionNameMax = 128;
 
@@ -50,33 +50,14 @@ export const marketplaceTeamPublishRequestCategoryMax = 64;
 
 export const marketplaceTeamPublishRequestTagsMax = 64;
 
-export const MarketplaceTeamPublishRequest = zod
-  .object({
-    version_name: zod
-      .string()
-      .max(marketplaceTeamPublishRequestVersionNameMax)
-      .optional()
-      .describe("The version label; `v<N>` when absent."),
-    release_notes: zod
-      .string()
-      .max(marketplaceTeamPublishRequestReleaseNotesMax)
-      .optional(),
-    category: zod
-      .string()
-      .max(marketplaceTeamPublishRequestCategoryMax)
-      .optional(),
-    tags: zod
-      .array(zod.string())
-      .max(marketplaceTeamPublishRequestTagsMax)
-      .optional(),
-  })
-  .describe(
-    "Publish a saved team to the Marketplace (internal/api/v2/eliteacore/marketplace_team.go).\n",
-  );
 
-export type MarketplaceTeamPublishRequest = zod.input<
-  typeof MarketplaceTeamPublishRequest
->;
-export type MarketplaceTeamPublishRequestOutput = zod.output<
-  typeof MarketplaceTeamPublishRequest
->;
+
+export const MarketplaceTeamPublishRequest = zod.object({
+  "version_name": zod.string().max(marketplaceTeamPublishRequestVersionNameMax).optional().describe('The version label; `v<N>` when absent.'),
+  "release_notes": zod.string().max(marketplaceTeamPublishRequestReleaseNotesMax).optional(),
+  "category": zod.string().max(marketplaceTeamPublishRequestCategoryMax).optional(),
+  "tags": zod.array(zod.string()).max(marketplaceTeamPublishRequestTagsMax).optional()
+}).describe('Publish a saved team to the Marketplace (internal/api/v2/eliteacore/marketplace_team.go).\n');
+
+export type MarketplaceTeamPublishRequest = zod.input<typeof MarketplaceTeamPublishRequest>;
+export type MarketplaceTeamPublishRequestOutput = zod.output<typeof MarketplaceTeamPublishRequest>;

@@ -40,23 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ConversationAttachmentChunkReceived = zod
-  .object({
-    status: zod.string().describe("Always `chunk_received`."),
-    file_id: zod.string(),
-    chunk_index: zod.int(),
-    total_chunks: zod.int(),
-    message: zod.string(),
-  })
-  .describe(
-    "A chunk of a chunked upload was stored; the file is assembled when the last chunk arrives, and that request answers 201. NOTE(W2): internal/api/v2/conversations/attachments.go:425.\n",
-  );
+export const ConversationAttachmentChunkReceived = zod.object({
+  "status": zod.string().describe('Always `chunk_received`.'),
+  "file_id": zod.string(),
+  "chunk_index": zod.int(),
+  "total_chunks": zod.int(),
+  "message": zod.string()
+}).describe('A chunk of a chunked upload was stored; the file is assembled when the last chunk arrives, and that request answers 201. NOTE(W2): internal/api/v2/conversations/attachments.go:425.\n');
 
-export type ConversationAttachmentChunkReceived = zod.input<
-  typeof ConversationAttachmentChunkReceived
->;
-export type ConversationAttachmentChunkReceivedOutput = zod.output<
-  typeof ConversationAttachmentChunkReceived
->;
+export type ConversationAttachmentChunkReceived = zod.input<typeof ConversationAttachmentChunkReceived>;
+export type ConversationAttachmentChunkReceivedOutput = zod.output<typeof ConversationAttachmentChunkReceived>;

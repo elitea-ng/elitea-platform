@@ -40,18 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AdminSecretValue = zod
-  .object({
-    secret: zod
-      .string()
-      .nullable()
-      .describe("The plaintext value, or null when the name is unknown."),
-  })
-  .describe(
-    'NOTE(issue 151): internal/api/v2/secrets/admin.go:190-209 — the administration single-secret GET. An unknown name is `{"secret": null}` with 200, as in the legacy runtime.\n',
-  );
+export const AdminSecretValue = zod.object({
+  "secret": zod.string().nullable().describe('The plaintext value, or null when the name is unknown.')
+}).describe('NOTE(issue 151): internal/api/v2/secrets/admin.go:190-209 — the administration single-secret GET. An unknown name is `{"secret": null}` with 200, as in the legacy runtime.\n');
 
 export type AdminSecretValue = zod.input<typeof AdminSecretValue>;
 export type AdminSecretValueOutput = zod.output<typeof AdminSecretValue>;

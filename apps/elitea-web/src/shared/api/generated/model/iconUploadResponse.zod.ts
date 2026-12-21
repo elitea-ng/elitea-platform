@@ -40,24 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const IconUploadResponse = zod
-  .object({
-    ok: zod.boolean(),
-    url: zod.string().describe("Empty string when no file field was supplied."),
-    icon_meta: zod
-      .object({
-        url: zod.string(),
-        width: zod.int(),
-        height: zod.int(),
-      })
-      .optional()
-      .describe("Present only when a file was stored."),
-  })
-  .describe(
-    "NOTE(W2): UploadIcon, internal/api/v2/eliteacore/handler.go:1797-1837 (no-file fast path :1802-1805; success :1828-1836 with fixed 64x64).\n",
-  );
+export const IconUploadResponse = zod.object({
+  "ok": zod.boolean(),
+  "url": zod.string().describe('Empty string when no file field was supplied.'),
+  "icon_meta": zod.object({
+  "url": zod.string(),
+  "width": zod.int(),
+  "height": zod.int()
+}).optional().describe('Present only when a file was stored.')
+}).describe('NOTE(W2): UploadIcon, internal/api/v2/eliteacore/handler.go:1797-1837 (no-file fast path :1802-1805; success :1828-1836 with fixed 64x64).\n');
 
 export type IconUploadResponse = zod.input<typeof IconUploadResponse>;
 export type IconUploadResponseOutput = zod.output<typeof IconUploadResponse>;

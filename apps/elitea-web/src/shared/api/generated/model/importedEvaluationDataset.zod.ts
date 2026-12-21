@@ -40,25 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ImportedEvaluationCase } from "./importedEvaluationCase.zod";
+import * as zod from 'zod';
+import { ImportedEvaluationCase } from './importedEvaluationCase.zod';
 
 export const importedEvaluationDatasetNameMax = 128;
 
 export const importedEvaluationDatasetCasesMax = 10;
 
+
+
 export const ImportedEvaluationDataset = zod.object({
-  name: zod.string().max(importedEvaluationDatasetNameMax),
-  description: zod.string().optional(),
-  cases: zod
-    .array(ImportedEvaluationCase)
-    .max(importedEvaluationDatasetCasesMax)
-    .optional(),
+  "name": zod.string().max(importedEvaluationDatasetNameMax),
+  "description": zod.string().optional(),
+  "cases": zod.array(ImportedEvaluationCase).max(importedEvaluationDatasetCasesMax).optional()
 });
 
-export type ImportedEvaluationDataset = zod.input<
-  typeof ImportedEvaluationDataset
->;
-export type ImportedEvaluationDatasetOutput = zod.output<
-  typeof ImportedEvaluationDataset
->;
+export type ImportedEvaluationDataset = zod.input<typeof ImportedEvaluationDataset>;
+export type ImportedEvaluationDatasetOutput = zod.output<typeof ImportedEvaluationDataset>;

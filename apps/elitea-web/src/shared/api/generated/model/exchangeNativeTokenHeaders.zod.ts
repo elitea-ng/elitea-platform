@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const ExchangeNativeTokenHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type ExchangeNativeTokenHeaders = zod.input<
-  typeof ExchangeNativeTokenHeaders
->;
-export type ExchangeNativeTokenHeadersOutput = zod.output<
-  typeof ExchangeNativeTokenHeaders
->;
+export type ExchangeNativeTokenHeaders = zod.input<typeof ExchangeNativeTokenHeaders>;
+export type ExchangeNativeTokenHeadersOutput = zod.output<typeof ExchangeNativeTokenHeaders>;

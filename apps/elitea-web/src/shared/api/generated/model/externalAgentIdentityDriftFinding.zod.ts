@@ -40,40 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ExternalAgentIdentityDriftFinding = zod
-  .object({
-    id: zod.uuid(),
-    kind: zod
-      .string()
-      .describe("One of disabled, missing, replaced, changed, orphan."),
-    provider: zod.string(),
-    provider_tenant: zod.string(),
-    external_id: zod.string().describe("The provider object's immutable id."),
-    external_agent_identity_id: zod
-      .uuid()
-      .nullable()
-      .describe(
-        "The record the finding suspended or replaced; null for an orphan.",
-      ),
-    tenant_project_id: zod.int().nullable(),
-    application_id: zod.int().nullable(),
-    revocation_epoch: zod
-      .int()
-      .describe(
-        "The record's epoch the drift transition wrote; 0 for an orphan.",
-      ),
-    detected_at: zod.iso.datetime({ offset: true }),
-    last_seen_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "One open finding of the agent identity reconcile loop: an out-of-band identity provider change to a record (kind disabled, missing, replaced or changed) or an Elitea-tagged provider object with no record (kind orphan). Ids and epochs only.\n",
-  );
+export const ExternalAgentIdentityDriftFinding = zod.object({
+  "id": zod.uuid(),
+  "kind": zod.string().describe('One of disabled, missing, replaced, changed, orphan.'),
+  "provider": zod.string(),
+  "provider_tenant": zod.string(),
+  "external_id": zod.string().describe('The provider object\'s immutable id.'),
+  "external_agent_identity_id": zod.uuid().nullable().describe('The record the finding suspended or replaced; null for an orphan.'),
+  "tenant_project_id": zod.int().nullable(),
+  "application_id": zod.int().nullable(),
+  "revocation_epoch": zod.int().describe('The record\'s epoch the drift transition wrote; 0 for an orphan.'),
+  "detected_at": zod.iso.datetime({"offset":true}),
+  "last_seen_at": zod.iso.datetime({"offset":true})
+}).describe('One open finding of the agent identity reconcile loop: an out-of-band identity provider change to a record (kind disabled, missing, replaced or changed) or an Elitea-tagged provider object with no record (kind orphan). Ids and epochs only.\n');
 
-export type ExternalAgentIdentityDriftFinding = zod.input<
-  typeof ExternalAgentIdentityDriftFinding
->;
-export type ExternalAgentIdentityDriftFindingOutput = zod.output<
-  typeof ExternalAgentIdentityDriftFinding
->;
+export type ExternalAgentIdentityDriftFinding = zod.input<typeof ExternalAgentIdentityDriftFinding>;
+export type ExternalAgentIdentityDriftFindingOutput = zod.output<typeof ExternalAgentIdentityDriftFinding>;

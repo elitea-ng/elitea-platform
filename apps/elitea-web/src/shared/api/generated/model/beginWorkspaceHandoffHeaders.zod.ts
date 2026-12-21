@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const BeginWorkspaceHandoffHeaders = zod.object({
-  "X-Client-Version": zod.string().optional(),
-});
+  "X-Client-Version": zod.string().optional()
+})
 
-export type BeginWorkspaceHandoffHeaders = zod.input<
-  typeof BeginWorkspaceHandoffHeaders
->;
-export type BeginWorkspaceHandoffHeadersOutput = zod.output<
-  typeof BeginWorkspaceHandoffHeaders
->;
+export type BeginWorkspaceHandoffHeaders = zod.input<typeof BeginWorkspaceHandoffHeaders>;
+export type BeginWorkspaceHandoffHeadersOutput = zod.output<typeof BeginWorkspaceHandoffHeaders>;

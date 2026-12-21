@@ -40,18 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ConversationArchivedBy = zod
-  .object({
-    id: zod.int().describe("The user id."),
-    name: zod.string(),
-  })
-  .describe(
-    "Client contract 1.10. The member who archived the conversation. Present on a list row only when `is_archived` is true. `name` is the user's display name, or an empty string when the server cannot resolve one.\n",
-  );
+export const ConversationArchivedBy = zod.object({
+  "id": zod.int().describe('The user id.'),
+  "name": zod.string()
+}).describe('Client contract 1.10. The member who archived the conversation. Present on a list row only when `is_archived` is true. `name` is the user\'s display name, or an empty string when the server cannot resolve one.\n');
 
 export type ConversationArchivedBy = zod.input<typeof ConversationArchivedBy>;
-export type ConversationArchivedByOutput = zod.output<
-  typeof ConversationArchivedBy
->;
+export type ConversationArchivedByOutput = zod.output<typeof ConversationArchivedBy>;

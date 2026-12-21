@@ -40,32 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AuditEventTypeEntry = zod.object({
-  event_type: zod
-    .string()
-    .describe(
-      "The stored `event_type` value, as the trail's reads filter on it.",
-    ),
-  tab: zod
-    .enum({
-      AuditEventTypeTabUser: "user",
-      AuditEventTypeTabSystem: "system",
-    })
-    .describe(
-      "The Audit Trail tab that shows the type: `user` or `system`. A legacy type is on `user`.",
-    ),
-  label_key: zod
-    .string()
-    .describe(
-      "The web's translation key of the type's name (`pages.admin.audit.type.<name in lower camel case>`).",
-    ),
-  legacy: zod
-    .boolean()
-    .describe(
-      "True for a type an earlier runtime stored and no writer of this service emits. Its rows still show on the user tab.",
-    ),
+  "event_type": zod.string().describe('The stored `event_type` value, as the trail\'s reads filter on it.'),
+  "tab": zod.enum({
+  AuditEventTypeTabUser: 'user',
+  AuditEventTypeTabSystem: 'system',
+}).describe('The Audit Trail tab that shows the type: `user` or `system`. A legacy type is on `user`.'),
+  "label_key": zod.string().describe('The web\'s translation key of the type\'s name (`pages.admin.audit.type.<name in lower camel case>`).'),
+  "legacy": zod.boolean().describe('True for a type an earlier runtime stored and no writer of this service emits. Its rows still show on the user tab.')
 });
 
 export type AuditEventTypeEntry = zod.input<typeof AuditEventTypeEntry>;

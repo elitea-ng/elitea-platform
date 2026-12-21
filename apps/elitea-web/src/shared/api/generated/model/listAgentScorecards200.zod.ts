@@ -40,15 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentScorecard } from "./agentScorecard.zod";
+import * as zod from 'zod';
+import { AgentScorecard } from './agentScorecard.zod';
 
 export const ListAgentScorecards200 = zod.object({
-  rows: zod.array(AgentScorecard),
-  total: zod.int(),
-});
+  "rows": zod.array(AgentScorecard),
+  "total": zod.int()
+})
 
 export type ListAgentScorecards200 = zod.input<typeof ListAgentScorecards200>;
-export type ListAgentScorecards200Output = zod.output<
-  typeof ListAgentScorecards200
->;
+export type ListAgentScorecards200Output = zod.output<typeof ListAgentScorecards200>;

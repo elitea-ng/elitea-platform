@@ -40,18 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { CredentialKind } from "./credentialKind.zod";
+import * as zod from 'zod';
+import { CredentialKind } from './credentialKind.zod';
 
 export const CredentialRevokeResult = zod.object({
-  kind: CredentialKind,
-  credential_id: zod.string(),
-  project_id: zod.int().nullish(),
-  owner_id: zod.int().nullish(),
-  revoked_at: zod.iso.datetime({ offset: true }),
+  "kind": CredentialKind,
+  "credential_id": zod.string(),
+  "project_id": zod.int().nullish(),
+  "owner_id": zod.int().nullish(),
+  "revoked_at": zod.iso.datetime({"offset":true})
 });
 
 export type CredentialRevokeResult = zod.input<typeof CredentialRevokeResult>;
-export type CredentialRevokeResultOutput = zod.output<
-  typeof CredentialRevokeResult
->;
+export type CredentialRevokeResultOutput = zod.output<typeof CredentialRevokeResult>;

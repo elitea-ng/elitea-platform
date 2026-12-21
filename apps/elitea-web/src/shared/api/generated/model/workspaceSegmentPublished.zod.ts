@@ -40,22 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { WorkspaceRefMap } from "./workspaceRefMap.zod";
+import * as zod from 'zod';
+import { WorkspaceRefMap } from './workspaceRefMap.zod';
 
-export const WorkspaceSegmentPublished = zod
-  .object({
-    seq: zod.int(),
-    refs: WorkspaceRefMap,
-    superseded: zod.array(zod.int()),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:568 (`publish`).",
-  );
+export const WorkspaceSegmentPublished = zod.object({
+  "seq": zod.int(),
+  "refs": WorkspaceRefMap,
+  "superseded": zod.array(zod.int())
+}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:568 (`publish`).');
 
-export type WorkspaceSegmentPublished = zod.input<
-  typeof WorkspaceSegmentPublished
->;
-export type WorkspaceSegmentPublishedOutput = zod.output<
-  typeof WorkspaceSegmentPublished
->;
+export type WorkspaceSegmentPublished = zod.input<typeof WorkspaceSegmentPublished>;
+export type WorkspaceSegmentPublishedOutput = zod.output<typeof WorkspaceSegmentPublished>;

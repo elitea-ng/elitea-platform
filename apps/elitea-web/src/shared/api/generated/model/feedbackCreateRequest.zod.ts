@@ -40,24 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const feedbackCreateRequestRatingMin = 0;
 export const feedbackCreateRequestRatingMax = 5;
 
-export const FeedbackCreateRequest = zod
-  .object({
-    description: zod.string(),
-    rating: zod
-      .int()
-      .min(feedbackCreateRequestRatingMin)
-      .max(feedbackCreateRequestRatingMax),
-  })
-  .describe(
-    "Unknown fields are ignored. The author, project, referrer and user agent are taken from the credential, the path and the request headers, never from the body.\n",
-  );
+
+
+export const FeedbackCreateRequest = zod.object({
+  "description": zod.string(),
+  "rating": zod.int().min(feedbackCreateRequestRatingMin).max(feedbackCreateRequestRatingMax)
+}).describe('Unknown fields are ignored. The author, project, referrer and user agent are taken from the credential, the path and the request headers, never from the body.\n');
 
 export type FeedbackCreateRequest = zod.input<typeof FeedbackCreateRequest>;
-export type FeedbackCreateRequestOutput = zod.output<
-  typeof FeedbackCreateRequest
->;
+export type FeedbackCreateRequestOutput = zod.output<typeof FeedbackCreateRequest>;

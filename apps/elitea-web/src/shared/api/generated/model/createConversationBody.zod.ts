@@ -40,14 +40,10 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { ConversationCreateRequest } from "./conversationCreateRequest.zod";
+import * as zod from 'zod';
+import { ConversationCreateRequest } from './conversationCreateRequest.zod';
 
-export const CreateConversationBody = ConversationCreateRequest.describe(
-  "editor_test requires exactly one saved application participant in this project. Main derives actor/project, validates the exact version, and forces private hidden visibility. Clients must not supply reserved editor_test metadata.\n",
-);
+export const CreateConversationBody = ConversationCreateRequest.describe('editor_test requires exactly one saved application participant in this project. Main derives actor/project, validates the exact version, and forces private hidden visibility. Clients must not supply reserved editor_test metadata.\n')
 
 export type CreateConversationBody = zod.input<typeof CreateConversationBody>;
-export type CreateConversationBodyOutput = zod.output<
-  typeof CreateConversationBody
->;
+export type CreateConversationBodyOutput = zod.output<typeof CreateConversationBody>;

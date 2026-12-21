@@ -40,27 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
 
 export const listExternalAgentIdentitiesParamsLimitMax = 200;
 
 export const listExternalAgentIdentitiesParamsOffsetMin = 0;
 
-export const ListExternalAgentIdentitiesParams = zod.object({
-  tenant_project_id: zod.int().min(1).optional(),
-  application_id: zod.int().min(1).optional(),
-  state: zod.string().optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listExternalAgentIdentitiesParamsLimitMax)
-    .optional(),
-  offset: zod.int().min(listExternalAgentIdentitiesParamsOffsetMin).optional(),
-});
 
-export type ListExternalAgentIdentitiesParams = zod.input<
-  typeof ListExternalAgentIdentitiesParams
->;
-export type ListExternalAgentIdentitiesParamsOutput = zod.output<
-  typeof ListExternalAgentIdentitiesParams
->;
+export const ListExternalAgentIdentitiesParams = zod.object({
+  "tenant_project_id": zod.int().min(1).optional(),
+  "application_id": zod.int().min(1).optional(),
+  "state": zod.string().optional(),
+  "limit": zod.int().min(1).max(listExternalAgentIdentitiesParamsLimitMax).optional(),
+  "offset": zod.int().min(listExternalAgentIdentitiesParamsOffsetMin).optional()
+})
+
+export type ListExternalAgentIdentitiesParams = zod.input<typeof ListExternalAgentIdentitiesParams>;
+export type ListExternalAgentIdentitiesParamsOutput = zod.output<typeof ListExternalAgentIdentitiesParams>;

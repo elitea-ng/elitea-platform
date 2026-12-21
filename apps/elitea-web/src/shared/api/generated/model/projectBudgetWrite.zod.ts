@@ -40,27 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BudgetWrite } from "./budgetWrite.zod";
+import * as zod from 'zod';
+import { BudgetWrite } from './budgetWrite.zod';
 
-export const ProjectBudgetWrite = BudgetWrite.and(
-  zod.object({
-    budget_period: zod
-      .enum(["monthly"])
-      .optional()
-      .describe(
-        "Omitted leaves the stored period untouched. `monthly` is the\nonly accepted value — see the response schema for why.\n",
-      ),
-    nats_fail_mode: zod
-      .enum(["tiered_hybrid", "fail_open", "fail_closed"])
-      .nullish()
-      .describe(
-        "The per-project NATS-failure policy override.\n\nThis field has THREE inputs, not two. Omitted leaves the stored\nmode untouched, so an edit that changes only the limit does not\nsilently reset a policy chosen earlier. An explicit `null`\nclears the override back to the platform baseline. A named mode\nsets it.\n",
-      ),
-  }),
-).describe(
-  "The project budget PUT payload: the shared fields plus the two policy\ncolumns that exist only at project scope.\n\nNeither extra field is accepted by the member PUT, which answers 400\nrather than storing it: `gateway.user_budget` has neither column, and\nthe gateway reads a project's fail mode from the OWNING project's row on\nthe member path too. A member accrues over the same calendar window for\nthe same reason.\n",
-);
+export const ProjectBudgetWrite = BudgetWrite.and(zod.object({
+  "budget_period": zod.enum(['monthly']).optional().describe('Omitted leaves the stored period untouched. `monthly` is the\nonly accepted value — see the response schema for why.\n'),
+  "nats_fail_mode": zod.enum(['tiered_hybrid', 'fail_open', 'fail_closed']).nullish().describe('The per-project NATS-failure policy override.\n\nThis field has THREE inputs, not two. Omitted leaves the stored\nmode untouched, so an edit that changes only the limit does not\nsilently reset a policy chosen earlier. An explicit `null`\nclears the override back to the platform baseline. A named mode\nsets it.\n')
+})).describe('The project budget PUT payload: the shared fields plus the two policy\ncolumns that exist only at project scope.\n\nNeither extra field is accepted by the member PUT, which answers 400\nrather than storing it: `gateway.user_budget` has neither column, and\nthe gateway reads a project\'s fail mode from the OWNING project\'s row on\nthe member path too. A member accrues over the same calendar window for\nthe same reason.\n');
 
 export type ProjectBudgetWrite = zod.input<typeof ProjectBudgetWrite>;
 export type ProjectBudgetWriteOutput = zod.output<typeof ProjectBudgetWrite>;

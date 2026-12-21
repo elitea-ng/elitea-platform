@@ -40,50 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const auditExportChainReanchorRequestPartitionMax = 200;
 
 export const auditExportChainReanchorRequestAcknowledgedEpochMin = 0;
 
+
 export const auditExportChainReanchorRequestReasonMax = 500;
 
+
+
 export const AuditExportChainReanchorRequest = zod.object({
-  stream: zod
-    .string()
-    .describe(
-      "The export stream, one of admin_audit, run_steps, security_audit and security_signal.",
-    ),
-  partition: zod
-    .string()
-    .min(1)
-    .max(auditExportChainReanchorRequestPartitionMax)
-    .describe(
-      'The chain partition, as the chain state lists it ("0" on admin_audit, "run:<run id>" on run_steps).',
-    ),
-  acknowledged_epoch: zod
-    .int()
-    .min(auditExportChainReanchorRequestAcknowledgedEpochMin)
-    .optional()
-    .describe(
-      "The signal ledger epoch of the acknowledged position (security_signal only; absent or 0 takes the break's epoch).",
-    ),
-  acknowledged_at_sequence: zod
-    .int()
-    .min(1)
-    .describe("The last chain sequence that keeps the broken_since mark."),
-  reason: zod
-    .string()
-    .min(1)
-    .max(auditExportChainReanchorRequestReasonMax)
-    .describe(
-      "Why the break is accepted. It is recorded in the admin audit trail and signed into the link; write no personal data.",
-    ),
+  "stream": zod.string().describe('The export stream, one of admin_audit, run_steps, security_audit and security_signal.'),
+  "partition": zod.string().min(1).max(auditExportChainReanchorRequestPartitionMax).describe('The chain partition, as the chain state lists it ("0" on admin_audit, "run:<run id>" on run_steps).'),
+  "acknowledged_epoch": zod.int().min(auditExportChainReanchorRequestAcknowledgedEpochMin).optional().describe('The signal ledger epoch of the acknowledged position (security_signal only; absent or 0 takes the break\'s epoch).'),
+  "acknowledged_at_sequence": zod.int().min(1).describe('The last chain sequence that keeps the broken_since mark.'),
+  "reason": zod.string().min(1).max(auditExportChainReanchorRequestReasonMax).describe('Why the break is accepted. It is recorded in the admin audit trail and signed into the link; write no personal data.')
 });
 
-export type AuditExportChainReanchorRequest = zod.input<
-  typeof AuditExportChainReanchorRequest
->;
-export type AuditExportChainReanchorRequestOutput = zod.output<
-  typeof AuditExportChainReanchorRequest
->;
+export type AuditExportChainReanchorRequest = zod.input<typeof AuditExportChainReanchorRequest>;
+export type AuditExportChainReanchorRequestOutput = zod.output<typeof AuditExportChainReanchorRequest>;

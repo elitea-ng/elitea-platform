@@ -40,22 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const SecuritySignalRuleBounds = zod
-  .object({
-    min_threshold: zod.int(),
-    max_threshold: zod.int(),
-    min_window_seconds: zod.int(),
-    max_window_seconds: zod.int(),
-    min_multiple: zod.number(),
-    max_multiple: zod.number(),
-  })
-  .describe("The bounds an override value must be within.");
+export const SecuritySignalRuleBounds = zod.object({
+  "min_threshold": zod.int(),
+  "max_threshold": zod.int(),
+  "min_window_seconds": zod.int(),
+  "max_window_seconds": zod.int(),
+  "min_multiple": zod.number(),
+  "max_multiple": zod.number()
+}).describe('The bounds an override value must be within.');
 
-export type SecuritySignalRuleBounds = zod.input<
-  typeof SecuritySignalRuleBounds
->;
-export type SecuritySignalRuleBoundsOutput = zod.output<
-  typeof SecuritySignalRuleBounds
->;
+export type SecuritySignalRuleBounds = zod.input<typeof SecuritySignalRuleBounds>;
+export type SecuritySignalRuleBoundsOutput = zod.output<typeof SecuritySignalRuleBounds>;

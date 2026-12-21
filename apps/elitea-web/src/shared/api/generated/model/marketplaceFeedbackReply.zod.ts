@@ -40,20 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const MarketplaceFeedbackReply = zod
-  .object({
-    body: zod.string(),
-    created_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "The publisher's one reply to an item (internal/marketplace/feedback.go).\n",
-  );
+export const MarketplaceFeedbackReply = zod.object({
+  "body": zod.string(),
+  "created_at": zod.iso.datetime({"offset":true})
+}).describe('The publisher\'s one reply to an item (internal/marketplace/feedback.go).\n');
 
-export type MarketplaceFeedbackReply = zod.input<
-  typeof MarketplaceFeedbackReply
->;
-export type MarketplaceFeedbackReplyOutput = zod.output<
-  typeof MarketplaceFeedbackReply
->;
+export type MarketplaceFeedbackReply = zod.input<typeof MarketplaceFeedbackReply>;
+export type MarketplaceFeedbackReplyOutput = zod.output<typeof MarketplaceFeedbackReply>;

@@ -40,28 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PublishedAgentVersion = zod
-  .object({
-    version_id: zod.int(),
-    version_name: zod.string(),
-    published_at: zod
-      .string()
-      .nullable()
-      .describe("The version's creation timestamp, `YYYY-MM-DDTHH:MM:SS`."),
-    published_by: zod
-      .unknown()
-      .nullable()
-      .describe(
-        "`meta.published_by` of the version, verbatim. Unconstrained because it is whatever the publishing path stored there.\n",
-      ),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/eliteacore/admin_published_agents.go:40-45.\n",
-  );
+export const PublishedAgentVersion = zod.object({
+  "version_id": zod.int(),
+  "version_name": zod.string(),
+  "published_at": zod.string().nullable().describe('The version\'s creation timestamp, `YYYY-MM-DDTHH:MM:SS`.'),
+  "published_by": zod.unknown().nullable().describe('`meta.published_by` of the version, verbatim. Unconstrained because it is whatever the publishing path stored there.\n')
+}).describe('NOTE(W2): internal/api/v2/eliteacore/admin_published_agents.go:40-45.\n');
 
 export type PublishedAgentVersion = zod.input<typeof PublishedAgentVersion>;
-export type PublishedAgentVersionOutput = zod.output<
-  typeof PublishedAgentVersion
->;
+export type PublishedAgentVersionOutput = zod.output<typeof PublishedAgentVersion>;

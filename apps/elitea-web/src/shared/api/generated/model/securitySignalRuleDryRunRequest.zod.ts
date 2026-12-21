@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const securitySignalRuleDryRunRequestThresholdMax = 10000;
 
@@ -49,42 +49,19 @@ export const securitySignalRuleDryRunRequestWindowSecondsMax = 604800;
 
 export const securitySignalRuleDryRunRequestParamsMultipleMax = 100;
 
-export const SecuritySignalRuleDryRunRequest = zod
-  .object({
-    enabled: zod.boolean(),
-    threshold: zod
-      .int()
-      .min(1)
-      .max(securitySignalRuleDryRunRequestThresholdMax)
-      .nullish(),
-    window_seconds: zod
-      .int()
-      .min(securitySignalRuleDryRunRequestWindowSecondsMin)
-      .max(securitySignalRuleDryRunRequestWindowSecondsMax)
-      .nullish(),
-    min_confidence: zod
-      .string()
-      .nullish()
-      .describe("One of low, medium, high."),
-    params: zod
-      .object({
-        multiple: zod
-          .number()
-          .min(1)
-          .max(securitySignalRuleDryRunRequestParamsMultipleMax)
-          .nullish(),
-      })
-      .nullish(),
-    since: zod.iso.datetime({ offset: true }).nullish(),
-    until: zod.iso.datetime({ offset: true }).nullish(),
-  })
-  .describe(
-    "A draft of one rule's settings, as an update would send it (enabled is required; an absent or null value is the code default), and the range of signal times (default the last 7 days, at most 30).\n",
-  );
 
-export type SecuritySignalRuleDryRunRequest = zod.input<
-  typeof SecuritySignalRuleDryRunRequest
->;
-export type SecuritySignalRuleDryRunRequestOutput = zod.output<
-  typeof SecuritySignalRuleDryRunRequest
->;
+
+export const SecuritySignalRuleDryRunRequest = zod.object({
+  "enabled": zod.boolean(),
+  "threshold": zod.int().min(1).max(securitySignalRuleDryRunRequestThresholdMax).nullish(),
+  "window_seconds": zod.int().min(securitySignalRuleDryRunRequestWindowSecondsMin).max(securitySignalRuleDryRunRequestWindowSecondsMax).nullish(),
+  "min_confidence": zod.string().nullish().describe('One of low, medium, high.'),
+  "params": zod.object({
+  "multiple": zod.number().min(1).max(securitySignalRuleDryRunRequestParamsMultipleMax).nullish()
+}).nullish(),
+  "since": zod.iso.datetime({"offset":true}).nullish(),
+  "until": zod.iso.datetime({"offset":true}).nullish()
+}).describe('A draft of one rule\'s settings, as an update would send it (enabled is required; an absent or null value is the code default), and the range of signal times (default the last 7 days, at most 30).\n');
+
+export type SecuritySignalRuleDryRunRequest = zod.input<typeof SecuritySignalRuleDryRunRequest>;
+export type SecuritySignalRuleDryRunRequestOutput = zod.output<typeof SecuritySignalRuleDryRunRequest>;

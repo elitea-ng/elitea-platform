@@ -40,21 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AttachmentMessageItemDetails } from "./attachmentMessageItemDetails.zod";
+import * as zod from 'zod';
+import { AttachmentMessageItemDetails } from './attachmentMessageItemDetails.zod';
 
-export const AttachmentMessageItem = zod
-  .object({
-    id: zod.int(),
-    item_type: zod.string().describe("`attachment_message`."),
-    order_index: zod.int(),
-    item_details: AttachmentMessageItemDetails,
-  })
-  .describe(
-    "One file sent with a message (`item_type` `attachment_message`). `item_details.filepath` is `/{bucket}/{conversation_uuid}/{name}`; download it with downloadConversationAttachment using the last segment as the name.",
-  );
+export const AttachmentMessageItem = zod.object({
+  "id": zod.int(),
+  "item_type": zod.string().describe('`attachment_message`.'),
+  "order_index": zod.int(),
+  "item_details": AttachmentMessageItemDetails
+}).describe('One file sent with a message (`item_type` `attachment_message`). `item_details.filepath` is `/{bucket}/{conversation_uuid}/{name}`; download it with downloadConversationAttachment using the last segment as the name.');
 
 export type AttachmentMessageItem = zod.input<typeof AttachmentMessageItem>;
-export type AttachmentMessageItemOutput = zod.output<
-  typeof AttachmentMessageItem
->;
+export type AttachmentMessageItemOutput = zod.output<typeof AttachmentMessageItem>;

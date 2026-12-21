@@ -40,30 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const ChainAcknowledgedBreak = zod
-  .object({
-    break_sequence: zod
-      .int()
-      .describe("The chain position the link names as the break."),
-    acknowledged_at_sequence: zod
-      .int()
-      .describe("The acknowledged position; the walk continues after it."),
-    link_id: zod
-      .int()
-      .describe(
-        "The id of the chain link (the re-anchor's link in the chain state).",
-      ),
-    key_id: zod
-      .string()
-      .describe("The checkpoint key id that signed the link."),
-  })
-  .describe(
-    "One chain break a re-anchor acknowledged: the signed chain link that names it verified with the checkpoint public keys, so the verifier took the row at the acknowledged position as its anchor.",
-  );
+export const ChainAcknowledgedBreak = zod.object({
+  "break_sequence": zod.int().describe('The chain position the link names as the break.'),
+  "acknowledged_at_sequence": zod.int().describe('The acknowledged position; the walk continues after it.'),
+  "link_id": zod.int().describe('The id of the chain link (the re-anchor\'s link in the chain state).'),
+  "key_id": zod.string().describe('The checkpoint key id that signed the link.')
+}).describe('One chain break a re-anchor acknowledged: the signed chain link that names it verified with the checkpoint public keys, so the verifier took the row at the acknowledged position as its anchor.');
 
 export type ChainAcknowledgedBreak = zod.input<typeof ChainAcknowledgedBreak>;
-export type ChainAcknowledgedBreakOutput = zod.output<
-  typeof ChainAcknowledgedBreak
->;
+export type ChainAcknowledgedBreakOutput = zod.output<typeof ChainAcknowledgedBreak>;

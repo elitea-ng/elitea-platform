@@ -40,25 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AccessReviewToken = zod
-  .object({
-    id: zod.int(),
-    name: zod.string().nullable(),
-    owner_id: zod.int(),
-    owner_name: zod.string(),
-    owner_email: zod.string(),
-    owner_suspended: zod.boolean(),
-    admin_access: zod
-      .string()
-      .describe("Always `scoped`; `inherit` ended on 2026-12-20."),
-    admin_scopes: zod.array(zod.string()),
-    expires: zod.iso.datetime({ offset: true }).nullable(),
-  })
-  .describe(
-    "One personal access token with administration access at the time of the export (ADR-0059 R1.3a). No token value, no uuid and no digest.\n",
-  );
+export const AccessReviewToken = zod.object({
+  "id": zod.int(),
+  "name": zod.string().nullable(),
+  "owner_id": zod.int(),
+  "owner_name": zod.string(),
+  "owner_email": zod.string(),
+  "owner_suspended": zod.boolean(),
+  "admin_access": zod.string().describe('Always `scoped`; `inherit` ended on 2026-12-20.'),
+  "admin_scopes": zod.array(zod.string()),
+  "expires": zod.iso.datetime({"offset":true}).nullable()
+}).describe('One personal access token with administration access at the time of the export (ADR-0059 R1.3a). No token value, no uuid and no digest.\n');
 
 export type AccessReviewToken = zod.input<typeof AccessReviewToken>;
 export type AccessReviewTokenOutput = zod.output<typeof AccessReviewToken>;

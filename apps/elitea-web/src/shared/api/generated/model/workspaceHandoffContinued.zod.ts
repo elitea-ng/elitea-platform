@@ -40,23 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const WorkspaceHandoffContinued = zod
-  .object({
-    execution_id: zod.string().describe("The cloud turn's execution."),
-    message_id: zod.uuid().describe("The turn's answer in the thread."),
-    question_id: zod
-      .uuid()
-      .describe("The person's message (the prompt) in the thread."),
-  })
-  .describe(
-    "Contract 1.33. The cloud turn a complete with `continue` started. NOTE(W2): internal/api/v2/workspacehandoff/route.go (`complete`).",
-  );
+export const WorkspaceHandoffContinued = zod.object({
+  "execution_id": zod.string().describe('The cloud turn\'s execution.'),
+  "message_id": zod.uuid().describe('The turn\'s answer in the thread.'),
+  "question_id": zod.uuid().describe('The person\'s message (the prompt) in the thread.')
+}).describe('Contract 1.33. The cloud turn a complete with `continue` started. NOTE(W2): internal/api/v2/workspacehandoff/route.go (`complete`).');
 
-export type WorkspaceHandoffContinued = zod.input<
-  typeof WorkspaceHandoffContinued
->;
-export type WorkspaceHandoffContinuedOutput = zod.output<
-  typeof WorkspaceHandoffContinued
->;
+export type WorkspaceHandoffContinued = zod.input<typeof WorkspaceHandoffContinued>;
+export type WorkspaceHandoffContinuedOutput = zod.output<typeof WorkspaceHandoffContinued>;

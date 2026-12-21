@@ -40,72 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BudgetPeriodWindow } from "./budgetPeriodWindow.zod";
+import * as zod from 'zod';
+import { BudgetPeriodWindow } from './budgetPeriodWindow.zod';
 
-export const BudgetState = BudgetPeriodWindow.and(
-  zod.object({
-    can_see_amounts: zod
-      .boolean()
-      .optional()
-      .describe(
-        "Present on the project-scoped reads only. False means the five\ncost fields were removed from this payload; percentages, the\nwarning threshold and the period remain.\n",
-      ),
-    monthly_limit: zod
-      .number()
-      .nullish()
-      .describe("The AUTHORED ceiling in USD. Null means none was set."),
-    effective_limit: zod
-      .number()
-      .nullish()
-      .describe(
-        "The ENFORCED ceiling. Null when the scope is unlimited — which\nincludes a scope that has a monthly_limit but is disabled.\n",
-      ),
-    limit_source: zod
-      .enum(["explicit", "unlimited"])
-      .describe(
-        "Where the enforced limit came from. The reference had a third\nvalue, `default`, for a platform-wide fallback; this platform\nhas none.\n",
-      ),
-    currency: zod
-      .enum(["USD"])
-      .optional()
-      .describe(
-        "Always USD. The gateway compares limits against a nano-USD\ncounter and nothing converts, so the write path rejects any\nother value rather than storing a label enforcement ignores.\n",
-      ),
-    enabled: zod
-      .boolean()
-      .describe(
-        "False marks the scope deliberately exempt: it stays unlimited\nwhatever monthly_limit says. Stored separately from the\nenforcement flag so `enabled with no ceiling yet` and\n`deliberately exempt` do not read back as the same thing.\n",
-      ),
-    warning_pct: zod
-      .int()
-      .describe("Percent-of-limit at which this scope warns."),
-    spend: zod
-      .number()
-      .optional()
-      .describe("USD accrued this period. Zero when nothing is recorded."),
-    remaining: zod
-      .number()
-      .nullish()
-      .describe("Null when the scope is unlimited. Never negative."),
-    percent_used: zod
-      .number()
-      .nullable()
-      .describe("Null when the scope is unlimited or the limit is zero."),
-    warning_active: zod
-      .boolean()
-      .describe(
-        "True when `percent_used` has reached `warning_pct` — the\nsoft-alert threshold this scope resolves, which is the\nproject's own value, else the platform value an operator set\nthrough `PUT /admin/gateway/budget-alerts`, else 80.\n\nThe server answers it rather than each client deriving it, so a\nwarning banner and the percentage beside it cannot disagree,\nand so the comparison is made once against the same resolved\nthreshold the gateway alerts on. False whenever there is\nnothing to warn about: an unlimited scope, a disabled one and a\nzero ceiling all report a null `percent_used`.\n\nIt is not a cost figure and is never redacted: a member who may\nnot see the amounts still learns the project is close to its\nlimit.\n",
-      ),
-    spend_available: zod
-      .boolean()
-      .describe(
-        'Whether an accumulator row exists for this period at all, which\nis what separates "nothing billed yet" from "no usage data".\n',
-      ),
-  }),
-).describe(
-  "The five COST fields — monthly_limit, effective_limit, spend, remaining\nand currency — are deliberately NOT in `required`. Both project-scoped\nreads (`getProjectBudget`, `getProjectUsage`) REMOVE them for a caller\nwhose `can_see_amounts` is false, so requiring them would make a\ncorrect redacted response fail its own schema. Everything that is not a\ncost figure — the percentage, the threshold, the period — is required,\nbecause redaction never removes those.\n",
-);
+export const BudgetState = BudgetPeriodWindow.and(zod.object({
+  "can_see_amounts": zod.boolean().optional().describe('Present on the project-scoped reads only. False means the five\ncost fields were removed from this payload; percentages, the\nwarning threshold and the period remain.\n'),
+  "monthly_limit": zod.number().nullish().describe('The AUTHORED ceiling in USD. Null means none was set.'),
+  "effective_limit": zod.number().nullish().describe('The ENFORCED ceiling. Null when the scope is unlimited — which\nincludes a scope that has a monthly_limit but is disabled.\n'),
+  "limit_source": zod.enum(['explicit', 'unlimited']).describe('Where the enforced limit came from. The reference had a third\nvalue, `default`, for a platform-wide fallback; this platform\nhas none.\n'),
+  "currency": zod.enum(['USD']).optional().describe('Always USD. The gateway compares limits against a nano-USD\ncounter and nothing converts, so the write path rejects any\nother value rather than storing a label enforcement ignores.\n'),
+  "enabled": zod.boolean().describe('False marks the scope deliberately exempt: it stays unlimited\nwhatever monthly_limit says. Stored separately from the\nenforcement flag so `enabled with no ceiling yet` and\n`deliberately exempt` do not read back as the same thing.\n'),
+  "warning_pct": zod.int().describe('Percent-of-limit at which this scope warns.'),
+  "spend": zod.number().optional().describe('USD accrued this period. Zero when nothing is recorded.'),
+  "remaining": zod.number().nullish().describe('Null when the scope is unlimited. Never negative.'),
+  "percent_used": zod.number().nullable().describe('Null when the scope is unlimited or the limit is zero.'),
+  "warning_active": zod.boolean().describe('True when `percent_used` has reached `warning_pct` — the\nsoft-alert threshold this scope resolves, which is the\nproject\'s own value, else the platform value an operator set\nthrough `PUT /admin/gateway/budget-alerts`, else 80.\n\nThe server answers it rather than each client deriving it, so a\nwarning banner and the percentage beside it cannot disagree,\nand so the comparison is made once against the same resolved\nthreshold the gateway alerts on. False whenever there is\nnothing to warn about: an unlimited scope, a disabled one and a\nzero ceiling all report a null `percent_used`.\n\nIt is not a cost figure and is never redacted: a member who may\nnot see the amounts still learns the project is close to its\nlimit.\n'),
+  "spend_available": zod.boolean().describe('Whether an accumulator row exists for this period at all, which\nis what separates "nothing billed yet" from "no usage data".\n')
+})).describe('The five COST fields — monthly_limit, effective_limit, spend, remaining\nand currency — are deliberately NOT in `required`. Both project-scoped\nreads (`getProjectBudget`, `getProjectUsage`) REMOVE them for a caller\nwhose `can_see_amounts` is false, so requiring them would make a\ncorrect redacted response fail its own schema. Everything that is not a\ncost figure — the percentage, the threshold, the period — is required,\nbecause redaction never removes those.\n');
 
 export type BudgetState = zod.input<typeof BudgetState>;
 export type BudgetStateOutput = zod.output<typeof BudgetState>;

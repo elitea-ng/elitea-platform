@@ -40,17 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const commentAgentWorkforceProposalBodyTextMax = 4000;
 
-export const CommentAgentWorkforceProposalBody = zod.object({
-  text: zod.string().min(1).max(commentAgentWorkforceProposalBodyTextMax),
-});
 
-export type CommentAgentWorkforceProposalBody = zod.input<
-  typeof CommentAgentWorkforceProposalBody
->;
-export type CommentAgentWorkforceProposalBodyOutput = zod.output<
-  typeof CommentAgentWorkforceProposalBody
->;
+export const CommentAgentWorkforceProposalBody = zod.object({
+  "text": zod.string().min(1).max(commentAgentWorkforceProposalBodyTextMax)
+})
+
+export type CommentAgentWorkforceProposalBody = zod.input<typeof CommentAgentWorkforceProposalBody>;
+export type CommentAgentWorkforceProposalBodyOutput = zod.output<typeof CommentAgentWorkforceProposalBody>;

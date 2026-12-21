@@ -40,19 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BudgetState } from "./budgetState.zod";
+import * as zod from 'zod';
+import { BudgetState } from './budgetState.zod';
 
-export const MemberBudgetRow = zod
-  .object({
-    project_id: zod.int(),
-    user_id: zod.int(),
-    name: zod.string(),
-    email: zod.string(),
-    roles: zod.array(zod.string()),
-    enforced: zod.boolean().describe("See MemberBudget.enforced."),
-  })
-  .and(BudgetState);
+export const MemberBudgetRow = zod.object({
+  "project_id": zod.int(),
+  "user_id": zod.int(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "roles": zod.array(zod.string()),
+  "enforced": zod.boolean().describe('See MemberBudget.enforced.')
+}).and(BudgetState);
 
 export type MemberBudgetRow = zod.input<typeof MemberBudgetRow>;
 export type MemberBudgetRowOutput = zod.output<typeof MemberBudgetRow>;

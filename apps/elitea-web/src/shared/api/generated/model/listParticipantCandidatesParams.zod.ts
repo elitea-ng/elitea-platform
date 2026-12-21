@@ -40,27 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listParticipantCandidatesParamsQMax = 100;
 
 export const listParticipantCandidatesParamsLimitDefault = 20;
 export const listParticipantCandidatesParamsLimitMax = 100;
 
-export const ListParticipantCandidatesParams = zod.object({
-  type: zod.string().optional(),
-  q: zod.string().max(listParticipantCandidatesParamsQMax).optional(),
-  limit: zod
-    .int()
-    .min(1)
-    .max(listParticipantCandidatesParamsLimitMax)
-    .default(listParticipantCandidatesParamsLimitDefault),
-  cursor: zod.string().optional(),
-});
 
-export type ListParticipantCandidatesParams = zod.input<
-  typeof ListParticipantCandidatesParams
->;
-export type ListParticipantCandidatesParamsOutput = zod.output<
-  typeof ListParticipantCandidatesParams
->;
+export const ListParticipantCandidatesParams = zod.object({
+  "type": zod.string().optional(),
+  "q": zod.string().max(listParticipantCandidatesParamsQMax).optional(),
+  "limit": zod.int().min(1).max(listParticipantCandidatesParamsLimitMax).default(listParticipantCandidatesParamsLimitDefault),
+  "cursor": zod.string().optional()
+})
+
+export type ListParticipantCandidatesParams = zod.input<typeof ListParticipantCandidatesParams>;
+export type ListParticipantCandidatesParamsOutput = zod.output<typeof ListParticipantCandidatesParams>;

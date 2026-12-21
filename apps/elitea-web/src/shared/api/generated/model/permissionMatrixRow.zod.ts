@@ -40,15 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const PermissionMatrixRow = zod
-  .object({
-    name: zod.string().describe("The permission name."),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/admin/roles.go:139-147 — one permission and one boolean column per role.\n",
-  );
+export const PermissionMatrixRow = zod.object({
+  "name": zod.string().describe('The permission name.')
+}).describe('NOTE(W2): internal/api/v2/admin/roles.go:139-147 — one permission and one boolean column per role.\n');
 
 export type PermissionMatrixRow = zod.input<typeof PermissionMatrixRow>;
 export type PermissionMatrixRowOutput = zod.output<typeof PermissionMatrixRow>;

@@ -40,45 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const CredentialUseGrant = zod
-  .object({
-    id: zod.uuid(),
-    tenant_project_id: zod.int(),
-    agent_binding_id: zod.uuid(),
-    toolkit_id: zod.int(),
-    credential_reference_id: zod.uuid(),
-    target_binding_id: zod.uuid(),
-    capabilities: zod
-      .array(zod.string())
-      .describe(
-        "Each one of use, reveal, manage, probe, approve. One never implies another.",
-      ),
-    operation_scopes: zod
-      .array(zod.string())
-      .describe("Canonical operation ids, provider.resource.verb."),
-    resource_scopes: zod
-      .array(zod.string())
-      .describe(
-        "Resource refs; empty means the grant does not narrow resources.",
-      ),
-    obligations: zod
-      .array(zod.string())
-      .describe("Each one of audit.sync, require.approval."),
-    state: zod
-      .string()
-      .describe("One of proposed, active, suspended, revoked."),
-    epoch: zod.int().describe("Increases by exactly one on every transition."),
-    expires_at: zod.iso.datetime({ offset: true }).nullable(),
-    proposed_by: zod.string(),
-    approved_by: zod.string().nullable(),
-    created_at: zod.iso.datetime({ offset: true }),
-    updated_at: zod.iso.datetime({ offset: true }),
-  })
-  .describe(
-    "ADR-0039 credential use grant: one agent binding, toolkit, credential reference and target, with the capabilities, operation scopes, resource scopes and obligations it allows. References only: no field holds a secret value or a token.\n",
-  );
+export const CredentialUseGrant = zod.object({
+  "id": zod.uuid(),
+  "tenant_project_id": zod.int(),
+  "agent_binding_id": zod.uuid(),
+  "toolkit_id": zod.int(),
+  "credential_reference_id": zod.uuid(),
+  "target_binding_id": zod.uuid(),
+  "capabilities": zod.array(zod.string()).describe('Each one of use, reveal, manage, probe, approve. One never implies another.'),
+  "operation_scopes": zod.array(zod.string()).describe('Canonical operation ids, provider.resource.verb.'),
+  "resource_scopes": zod.array(zod.string()).describe('Resource refs; empty means the grant does not narrow resources.'),
+  "obligations": zod.array(zod.string()).describe('Each one of audit.sync, require.approval.'),
+  "state": zod.string().describe('One of proposed, active, suspended, revoked.'),
+  "epoch": zod.int().describe('Increases by exactly one on every transition.'),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable(),
+  "proposed_by": zod.string(),
+  "approved_by": zod.string().nullable(),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "updated_at": zod.iso.datetime({"offset":true})
+}).describe('ADR-0039 credential use grant: one agent binding, toolkit, credential reference and target, with the capabilities, operation scopes, resource scopes and obligations it allows. References only: no field holds a secret value or a token.\n');
 
 export type CredentialUseGrant = zod.input<typeof CredentialUseGrant>;
 export type CredentialUseGrantOutput = zod.output<typeof CredentialUseGrant>;

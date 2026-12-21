@@ -40,20 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
+
+
+
 
 export const BatchDeleteObjectsRequest = zod.object({
-  keys: zod
-    .array(zod.string())
-    .min(1)
-    .describe(
-      'An empty array is 400 InvalidArgument — it never means "delete the bucket" (S9).\n',
-    ),
+  "keys": zod.array(zod.string()).min(1).describe('An empty array is 400 InvalidArgument — it never means "delete the bucket" (S9).\n')
 });
 
-export type BatchDeleteObjectsRequest = zod.input<
-  typeof BatchDeleteObjectsRequest
->;
-export type BatchDeleteObjectsRequestOutput = zod.output<
-  typeof BatchDeleteObjectsRequest
->;
+export type BatchDeleteObjectsRequest = zod.input<typeof BatchDeleteObjectsRequest>;
+export type BatchDeleteObjectsRequestOutput = zod.output<typeof BatchDeleteObjectsRequest>;

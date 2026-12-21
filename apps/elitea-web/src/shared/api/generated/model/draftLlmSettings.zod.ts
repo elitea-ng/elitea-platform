@@ -40,23 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const DraftLlmSettings = zod
-  .object({
-    model_name: zod.string().optional(),
-    temperature: zod.number().optional(),
-    max_tokens: zod.int().optional(),
-    reasoning_effort: zod
-      .string()
-      .optional()
-      .describe(
-        "The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.\n",
-      ),
-  })
-  .describe(
-    "The model override, the same subset predict_llm honours. When it is absent the gateway answers with its own model-resolution error rather than this service guessing a model on the caller's behalf.\n",
-  );
+export const DraftLlmSettings = zod.object({
+  "model_name": zod.string().optional(),
+  "temperature": zod.number().optional(),
+  "max_tokens": zod.int().optional(),
+  "reasoning_effort": zod.string().optional().describe('The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model\'s catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.\n')
+}).describe('The model override, the same subset predict_llm honours. When it is absent the gateway answers with its own model-resolution error rather than this service guessing a model on the caller\'s behalf.\n');
 
 export type DraftLlmSettings = zod.input<typeof DraftLlmSettings>;
 export type DraftLlmSettingsOutput = zod.output<typeof DraftLlmSettings>;

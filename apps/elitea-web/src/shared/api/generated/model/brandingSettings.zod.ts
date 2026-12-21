@@ -40,29 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { BrandPack } from "./brandPack.zod";
+import * as zod from 'zod';
+import { BrandPack } from './brandPack.zod';
 
 export const BrandingSettings = zod.object({
-  values: zod
-    .record(zod.string(), zod.unknown())
-    .describe("Declared keys with stored values overlaid on defaults."),
-  layers: zod.object({
-    file: zod.boolean().describe("BRAND_PACK_PATH names a pack that parsed."),
-    database: zod
-      .boolean()
-      .describe("The branding section holds at least one value."),
-  }),
-  effective: zod
-    .union([BrandPack, zod.null()])
-    .describe(
-      "The merged brand pack the bootstrap route serves (https://elitea.ai/schemas/brand-pack/1.json), or null when no pack is served and the UI renders its compiled default.",
-    ),
-  etag: zod
-    .string()
-    .optional()
-    .describe("Unquoted content hash of the served bootstrap body."),
-  saved: zod.boolean().optional(),
+  "values": zod.record(zod.string(), zod.unknown()).describe('Declared keys with stored values overlaid on defaults.'),
+  "layers": zod.object({
+  "file": zod.boolean().describe('BRAND_PACK_PATH names a pack that parsed.'),
+  "database": zod.boolean().describe('The branding section holds at least one value.')
+}),
+  "effective": zod.union([BrandPack,zod.null()]).describe('The merged brand pack the bootstrap route serves (https://elitea.ai/schemas/brand-pack/1.json), or null when no pack is served and the UI renders its compiled default.'),
+  "etag": zod.string().optional().describe('Unquoted content hash of the served bootstrap body.'),
+  "saved": zod.boolean().optional()
 });
 
 export type BrandingSettings = zod.input<typeof BrandingSettings>;

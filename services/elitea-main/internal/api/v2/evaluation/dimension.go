@@ -1,22 +1,15 @@
-// Package evaluation serves the Agent Evaluation DIMENSION LIBRARY, and only
-// that.
+// Package evaluation serves Agent Evaluation: the dimension library (this
+// file), the datasets and their cases, the runs and the scorecard, the suites,
+// the human scores and Enhance with AI.
 //
-// SCOPE, STATED UP FRONT BECAUSE IT IS THE POINT.
+// NOT SERVED, and not registered in the router: the platform dimension
+// catalogue, the binding family, and scoring with the Code engine. A route
+// that answers 200 with an empty body is indistinguishable, from the browser,
+// from a feature that works and has no data, so an unbuilt one answers 404.
 //
-// The baseline UI (frontends/EliteaUI, `src/[fsd]/widgets/evaluation/`) is 38
-// operations over 19 `eval_*` path families. This package implements FOUR of
-// them — the dimension list, create, update and delete. It has no suites, no
-// bindings, no datasets, no cases, no runs, no results, no human scores, no
-// platform catalogue and no `generate_eval_dimensions`. Those are not stubbed
-// and not registered: a route that answers 200 with an empty body is
-// indistinguishable, from the browser, from a feature that works and has no
-// data, and this repository has shipped that shape before.
-//
-// The reason this one slice can land alone is that a dimension is authored,
-// stored and read back with nothing behind it. A suite binds dimensions to an
-// agent, a dataset feeds cases to a run, and a run needs an orchestrator, a
-// judge model and a code sandbox — none of which exist in this service. The
-// library does not need them.
+// Build with AI (`generate_eval_dimensions`) is with the other draft routes, in
+// internal/api/v2/drafts; its drafts are checked with Dimension.Normalize and
+// Dimension.Validate from here.
 //
 // WHAT A DIMENSION IS. One reusable scoring criterion: a name, a rubric that
 // doubles as the AI grading prompt, the engines allowed to score it, the scale
@@ -303,6 +296,10 @@ func (d Dimension) Validate(isCreate bool) error {
 	}
 	if len(d.Name) > MaxNameLength {
 		return apierr.BadRequest(fmt.Sprintf("name must be at most %d characters", MaxNameLength))
+	}
+	// PostgreSQL text cannot hold a NUL character.
+	if strings.ContainsRune(d.Name+d.Description+d.Code, 0) {
+		return apierr.BadRequest("name, description and code must not contain a NUL character")
 	}
 	if len(d.Description) > MaxDimensionDescriptionBytes {
 		return apierr.BadRequest(fmt.Sprintf("description must be at most %d bytes", MaxDimensionDescriptionBytes))

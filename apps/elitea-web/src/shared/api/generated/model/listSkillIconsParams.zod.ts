@@ -40,16 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const listSkillIconsParamsSkipDefault = 0;
 export const listSkillIconsParamsLimitDefault = 200;
 export const ListSkillIconsParams = zod.object({
-  skip: zod.int().default(listSkillIconsParamsSkipDefault),
-  limit: zod.int().default(listSkillIconsParamsLimitDefault),
-});
+  "skip": zod.int().default(listSkillIconsParamsSkipDefault),
+  "limit": zod.int().default(listSkillIconsParamsLimitDefault)
+})
 
 export type ListSkillIconsParams = zod.input<typeof ListSkillIconsParams>;
-export type ListSkillIconsParamsOutput = zod.output<
-  typeof ListSkillIconsParams
->;
+export type ListSkillIconsParamsOutput = zod.output<typeof ListSkillIconsParams>;

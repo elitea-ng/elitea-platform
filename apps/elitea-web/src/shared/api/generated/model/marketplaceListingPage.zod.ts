@@ -40,23 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { MarketplaceFacets } from "./marketplaceFacets.zod";
-import { MarketplaceListingSummary } from "./marketplaceListingSummary.zod";
+import * as zod from 'zod';
+import { MarketplaceFacets } from './marketplaceFacets.zod';
+import { MarketplaceListingSummary } from './marketplaceListingSummary.zod';
 
 export const marketplaceListingPageTotalMin = 0;
 
-export const MarketplaceListingPage = zod
-  .object({
-    rows: zod.array(MarketplaceListingSummary),
-    total: zod.int().min(marketplaceListingPageTotalMin),
-    facets: MarketplaceFacets,
-  })
-  .describe(
-    "A page of listings with the facet counts (internal/marketplace/search.go Search).\n",
-  );
+
+
+export const MarketplaceListingPage = zod.object({
+  "rows": zod.array(MarketplaceListingSummary),
+  "total": zod.int().min(marketplaceListingPageTotalMin),
+  "facets": MarketplaceFacets
+}).describe('A page of listings with the facet counts (internal/marketplace/search.go Search).\n');
 
 export type MarketplaceListingPage = zod.input<typeof MarketplaceListingPage>;
-export type MarketplaceListingPageOutput = zod.output<
-  typeof MarketplaceListingPage
->;
+export type MarketplaceListingPageOutput = zod.output<typeof MarketplaceListingPage>;

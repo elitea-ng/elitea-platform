@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const teamImportTeamNameMax = 128;
 
@@ -48,23 +48,15 @@ export const teamImportTeamDescriptionMax = 2000;
 
 export const teamImportTeamMembersMax = 16;
 
-export const TeamImportTeam = zod
-  .object({
-    name: zod.string().max(teamImportTeamNameMax),
-    description: zod.string().max(teamImportTeamDescriptionMax).optional(),
-    floor_policy: zod
-      .string()
-      .optional()
-      .describe("`addressed` (the default without a lead) or `lead`."),
-    lead: zod
-      .string()
-      .optional()
-      .describe("The import_uuid of the lead member."),
-    members: zod.array(zod.string()).min(1).max(teamImportTeamMembersMax),
-  })
-  .describe(
-    "The team of a team import (issue 3010). `members` names the agent entries of the document by their `import_uuid`, in roster order; `lead`, when set, is one of them and makes the floor `lead`. NOTE(W2): internal/api/v2/eliteacore/team_import.go:147 (`teamImportBody`).\n",
-  );
+
+
+export const TeamImportTeam = zod.object({
+  "name": zod.string().max(teamImportTeamNameMax),
+  "description": zod.string().max(teamImportTeamDescriptionMax).optional(),
+  "floor_policy": zod.string().optional().describe('`addressed` (the default without a lead) or `lead`.'),
+  "lead": zod.string().optional().describe('The import_uuid of the lead member.'),
+  "members": zod.array(zod.string()).min(1).max(teamImportTeamMembersMax)
+}).describe('The team of a team import (issue 3010). `members` names the agent entries of the document by their `import_uuid`, in roster order; `lead`, when set, is one of them and makes the floor `lead`. NOTE(W2): internal/api/v2/eliteacore/team_import.go:147 (`teamImportBody`).\n');
 
 export type TeamImportTeam = zod.input<typeof TeamImportTeam>;
 export type TeamImportTeamOutput = zod.output<typeof TeamImportTeam>;

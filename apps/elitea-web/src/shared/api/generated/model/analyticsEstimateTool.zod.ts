@@ -40,33 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AnalyticsEstimateTool = zod
-  .object({
-    toolkit_id: zod
-      .string()
-      .describe("Empty when the producer did not know one. See ToolAnalytics."),
-    toolkit_name: zod.string(),
-    tool_name: zod.string(),
-    attributed_runs: zod
-      .int()
-      .describe(
-        "Distinct EXECUTIONS that called this tool and also correlate to at least one priceable request — not a tool_call_records row count. A tool called twice inside one execution and never elsewhere reads attributed_runs: 1 here and run_count: 2 on the Tools tab; both are correct measurements of different things.\n",
-      ),
-    prompt_tokens: zod.int(),
-    completion_tokens: zod.int(),
-    total_tokens: zod.int(),
-    priced: zod.boolean(),
-    input_cost: zod.number().optional(),
-    output_cost: zod.number().optional(),
-    total_cost: zod.number().optional(),
-  })
-  .describe(
-    "One (toolkit, tool)'s attributed LLM spend in the window (issue #875). See AnalyticsUsageEstimate.by_tool for the attribution rule.\n",
-  );
+export const AnalyticsEstimateTool = zod.object({
+  "toolkit_id": zod.string().describe('Empty when the producer did not know one. See ToolAnalytics.'),
+  "toolkit_name": zod.string(),
+  "tool_name": zod.string(),
+  "attributed_runs": zod.int().describe('Distinct EXECUTIONS that called this tool and also correlate to at least one priceable request — not a tool_call_records row count. A tool called twice inside one execution and never elsewhere reads attributed_runs: 1 here and run_count: 2 on the Tools tab; both are correct measurements of different things.\n'),
+  "prompt_tokens": zod.int(),
+  "completion_tokens": zod.int(),
+  "total_tokens": zod.int(),
+  "priced": zod.boolean(),
+  "input_cost": zod.number().optional(),
+  "output_cost": zod.number().optional(),
+  "total_cost": zod.number().optional()
+}).describe('One (toolkit, tool)\'s attributed LLM spend in the window (issue #875). See AnalyticsUsageEstimate.by_tool for the attribution rule.\n');
 
 export type AnalyticsEstimateTool = zod.input<typeof AnalyticsEstimateTool>;
-export type AnalyticsEstimateToolOutput = zod.output<
-  typeof AnalyticsEstimateTool
->;
+export type AnalyticsEstimateToolOutput = zod.output<typeof AnalyticsEstimateTool>;

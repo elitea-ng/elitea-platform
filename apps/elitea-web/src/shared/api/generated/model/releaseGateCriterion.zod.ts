@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const releaseGateCriterionMinScoreMin = 0;
 export const releaseGateCriterionMinScoreMax = 100;
@@ -48,32 +48,14 @@ export const releaseGateCriterionMinScoreMax = 100;
 export const releaseGateCriterionMaxDropMin = 0;
 export const releaseGateCriterionMaxDropMax = 100;
 
-export const ReleaseGateCriterion = zod
-  .object({
-    dimension_id: zod
-      .string()
-      .describe("The evaluation dimension the criterion scores."),
-    kind: zod
-      .enum(["threshold", "no_worse_than"])
-      .describe(
-        "threshold needs the mean normalised score (0-100) of the dimension to be at least min_score. no_worse_than needs it to be at most max_drop points below the current release's.\n",
-      ),
-    min_score: zod
-      .number()
-      .min(releaseGateCriterionMinScoreMin)
-      .max(releaseGateCriterionMinScoreMax)
-      .optional()
-      .describe("Set for threshold only."),
-    max_drop: zod
-      .number()
-      .min(releaseGateCriterionMaxDropMin)
-      .max(releaseGateCriterionMaxDropMax)
-      .optional()
-      .describe("Set for no_worse_than only."),
-  })
-  .describe("NOTE(W2): internal/releasegate/types.go, Criterion.\n");
+
+
+export const ReleaseGateCriterion = zod.object({
+  "dimension_id": zod.string().describe('The evaluation dimension the criterion scores.'),
+  "kind": zod.enum(['threshold', 'no_worse_than']).describe('threshold needs the mean normalised score (0-100) of the dimension to be at least min_score. no_worse_than needs it to be at most max_drop points below the current release\'s.\n'),
+  "min_score": zod.number().min(releaseGateCriterionMinScoreMin).max(releaseGateCriterionMinScoreMax).optional().describe('Set for threshold only.'),
+  "max_drop": zod.number().min(releaseGateCriterionMaxDropMin).max(releaseGateCriterionMaxDropMax).optional().describe('Set for no_worse_than only.')
+}).describe('NOTE(W2): internal/releasegate/types.go, Criterion.\n');
 
 export type ReleaseGateCriterion = zod.input<typeof ReleaseGateCriterion>;
-export type ReleaseGateCriterionOutput = zod.output<
-  typeof ReleaseGateCriterion
->;
+export type ReleaseGateCriterionOutput = zod.output<typeof ReleaseGateCriterion>;

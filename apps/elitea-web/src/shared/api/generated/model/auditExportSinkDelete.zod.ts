@@ -40,15 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const auditExportSinkDeleteReasonMax = 500;
 
+
+
 export const AuditExportSinkDelete = zod.object({
-  reason: zod.string().max(auditExportSinkDeleteReasonMax).optional(),
+  "reason": zod.string().max(auditExportSinkDeleteReasonMax).optional()
 });
 
 export type AuditExportSinkDelete = zod.input<typeof AuditExportSinkDelete>;
-export type AuditExportSinkDeleteOutput = zod.output<
-  typeof AuditExportSinkDelete
->;
+export type AuditExportSinkDeleteOutput = zod.output<typeof AuditExportSinkDelete>;

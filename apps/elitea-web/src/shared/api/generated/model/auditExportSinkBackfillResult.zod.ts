@@ -40,17 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const AuditExportSinkBackfillResult = zod.object({
-  sink_id: zod.uuid(),
-  from: zod.iso.datetime({ offset: true }),
-  positions: zod.int().describe("How many stream positions moved back."),
+  "sink_id": zod.uuid(),
+  "from": zod.iso.datetime({"offset":true}),
+  "positions": zod.int().describe('How many stream positions moved back.')
 });
 
-export type AuditExportSinkBackfillResult = zod.input<
-  typeof AuditExportSinkBackfillResult
->;
-export type AuditExportSinkBackfillResultOutput = zod.output<
-  typeof AuditExportSinkBackfillResult
->;
+export type AuditExportSinkBackfillResult = zod.input<typeof AuditExportSinkBackfillResult>;
+export type AuditExportSinkBackfillResultOutput = zod.output<typeof AuditExportSinkBackfillResult>;

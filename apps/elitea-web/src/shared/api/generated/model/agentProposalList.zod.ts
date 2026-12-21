@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentProposal } from "./agentProposal.zod";
+import * as zod from 'zod';
+import { AgentProposal } from './agentProposal.zod';
 
 export const AgentProposalList = zod.object({
-  rows: zod.array(AgentProposal),
-  total: zod.int(),
+  "rows": zod.array(AgentProposal),
+  "total": zod.int()
 });
 
 export type AgentProposalList = zod.input<typeof AgentProposalList>;

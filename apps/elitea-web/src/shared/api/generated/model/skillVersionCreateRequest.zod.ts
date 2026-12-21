@@ -40,39 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
 export const skillVersionCreateRequestNameMax = 128;
 
-export const SkillVersionCreateRequest = zod
-  .object({
-    name: zod
-      .string()
-      .max(skillVersionCreateRequestNameMax)
-      .describe(
-        'Must be non-empty and not "base" (400 otherwise); a duplicate name for this skill is a 409.',
-      ),
-    instructions: zod
-      .string()
-      .optional()
-      .describe(
-        "When omitted (or empty), the new version clones source_version_id's content instead of being created empty.",
-      ),
-    tags: zod.array(zod.string()).optional(),
-    source_version_id: zod
-      .string()
-      .optional()
-      .describe(
-        "The version to clone instructions/tags from when `instructions` is empty. Defaults to `base`.",
-      ),
-  })
-  .describe(
-    'createSkillVersion\'s body (internal/api/v2/skills/handler.go createVersionRequest) — "Save As Version". Posted to the SAME path as getSkill/updateSkill/deleteSkill (skill_id in the URL, no version_id): before issue 874 this exact URL was bound to createSkill, which ignored skill_id and created an unrelated new skill.\n',
-  );
 
-export type SkillVersionCreateRequest = zod.input<
-  typeof SkillVersionCreateRequest
->;
-export type SkillVersionCreateRequestOutput = zod.output<
-  typeof SkillVersionCreateRequest
->;
+
+export const SkillVersionCreateRequest = zod.object({
+  "name": zod.string().max(skillVersionCreateRequestNameMax).describe('Must be non-empty and not "base" (400 otherwise); a duplicate name for this skill is a 409.'),
+  "instructions": zod.string().optional().describe('When omitted (or empty), the new version clones source_version_id\'s content instead of being created empty.'),
+  "tags": zod.array(zod.string()).optional(),
+  "source_version_id": zod.string().optional().describe('The version to clone instructions/tags from when `instructions` is empty. Defaults to `base`.')
+}).describe('createSkillVersion\'s body (internal/api/v2/skills/handler.go createVersionRequest) — "Save As Version". Posted to the SAME path as getSkill/updateSkill/deleteSkill (skill_id in the URL, no version_id): before issue 874 this exact URL was bound to createSkill, which ignored skill_id and created an unrelated new skill.\n');
+
+export type SkillVersionCreateRequest = zod.input<typeof SkillVersionCreateRequest>;
+export type SkillVersionCreateRequestOutput = zod.output<typeof SkillVersionCreateRequest>;

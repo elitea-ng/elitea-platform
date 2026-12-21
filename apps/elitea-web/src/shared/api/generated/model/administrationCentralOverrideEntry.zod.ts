@@ -40,41 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
+import * as zod from 'zod';
 
-export const AdministrationCentralOverrideEntry = zod
-  .object({
-    kind: zod.enum(["central_override"]),
-    id: zod.int().describe("The id of the admin audit row."),
-    occurred_at: zod.iso.datetime({ offset: true }),
-    actor_user_id: zod.int().nullable(),
-    actor_name: zod.string().nullable(),
-    actor_email: zod.string().nullable(),
-    source: zod
-      .string()
-      .nullable()
-      .describe(
-        "`console` for a browser session, `scim` for a SCIM client, `api` for any other credential; null when the credential was not recorded.\n",
-      ),
-    credential_kind: zod
-      .string()
-      .nullable()
-      .describe("The `credential_kind` of the audit row."),
-    action: zod.string(),
-    http_method: zod.string().nullable(),
-    http_route: zod.string().nullable(),
-    status_code: zod.int().nullable(),
-    project_id: zod.int().nullable().describe("The project written into."),
-    elevation_id: zod.uuid().nullable(),
-    reason_code: zod.string().nullable(),
-  })
-  .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/history_sources.go (centralOverrideEntry) — one admin audit row with central_override (centry.audit_events).\n",
-  );
+export const AdministrationCentralOverrideEntry = zod.object({
+  "kind": zod.enum(['central_override']),
+  "id": zod.int().describe('The id of the admin audit row.'),
+  "occurred_at": zod.iso.datetime({"offset":true}),
+  "actor_user_id": zod.int().nullable(),
+  "actor_name": zod.string().nullable(),
+  "actor_email": zod.string().nullable(),
+  "source": zod.string().nullable().describe('`console` for a browser session, `scim` for a SCIM client, `api` for any other credential; null when the credential was not recorded.\n'),
+  "credential_kind": zod.string().nullable().describe('The `credential_kind` of the audit row.'),
+  "action": zod.string(),
+  "http_method": zod.string().nullable(),
+  "http_route": zod.string().nullable(),
+  "status_code": zod.int().nullable(),
+  "project_id": zod.int().nullable().describe('The project written into.'),
+  "elevation_id": zod.uuid().nullable(),
+  "reason_code": zod.string().nullable()
+}).describe('NOTE(W2): internal/api/v2/adminaccess/history_sources.go (centralOverrideEntry) — one admin audit row with central_override (centry.audit_events).\n');
 
-export type AdministrationCentralOverrideEntry = zod.input<
-  typeof AdministrationCentralOverrideEntry
->;
-export type AdministrationCentralOverrideEntryOutput = zod.output<
-  typeof AdministrationCentralOverrideEntry
->;
+export type AdministrationCentralOverrideEntry = zod.input<typeof AdministrationCentralOverrideEntry>;
+export type AdministrationCentralOverrideEntryOutput = zod.output<typeof AdministrationCentralOverrideEntry>;

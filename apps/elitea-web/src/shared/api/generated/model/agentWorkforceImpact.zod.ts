@@ -40,34 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from "zod";
-import { AgentWorkforceNesting } from "./agentWorkforceNesting.zod";
+import * as zod from 'zod';
+import { AgentWorkforceNesting } from './agentWorkforceNesting.zod';
 
 export const AgentWorkforceImpact = zod.object({
-  conversations: zod.int(),
-  conversations_led: zod.int(),
-  teams: zod.array(
-    zod.object({
-      id: zod.int(),
-      name: zod.string(),
-      lead: zod.boolean(),
-    }),
-  ),
-  nested_by: zod.array(AgentWorkforceNesting),
-  schedules: zod.int(),
-  triggers: zod.int(),
-  published_versions: zod.int(),
-  suspension: zod
-    .object({
-      id: zod.int(),
-      source: zod.string(),
-    })
-    .nullable(),
-  legal_hold: zod.boolean(),
-  lifecycle_state: zod.string(),
+  "conversations": zod.int(),
+  "conversations_led": zod.int(),
+  "teams": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "lead": zod.boolean()
+})),
+  "nested_by": zod.array(AgentWorkforceNesting),
+  "schedules": zod.int(),
+  "triggers": zod.int(),
+  "published_versions": zod.int(),
+  "suspension": zod.object({
+  "id": zod.int(),
+  "source": zod.string()
+}).nullable(),
+  "legal_hold": zod.boolean(),
+  "lifecycle_state": zod.string()
 });
 
 export type AgentWorkforceImpact = zod.input<typeof AgentWorkforceImpact>;
-export type AgentWorkforceImpactOutput = zod.output<
-  typeof AgentWorkforceImpact
->;
+export type AgentWorkforceImpactOutput = zod.output<typeof AgentWorkforceImpact>;
