@@ -9818,5 +9818,6 @@
   "features.agentEvaluation.scorecard.headlineRuleWeighted": "Weighted by the dimension weights: each case is scored by its weighted mean, and the headline is the mean of the cases.",
   "features.agentEvaluation.scorecard.refusedByBudget": "the project budget is used up",
   "features.agentEvaluation.scorecard.targetMet": "Met",
-  "features.agentEvaluation.scorecard.targetMissed": "Missed"
+  "features.agentEvaluation.scorecard.targetMissed": "Missed",
+  "features.agentEvaluation.scorecard.refusedByEstimate": "refused: its estimated cost did not fit the budget"
 }
