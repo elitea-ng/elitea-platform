@@ -66,7 +66,7 @@ export const EvalRun = zod.object({
     .number()
     .nullable()
     .describe(
-      "The mean of the run's `ok` normalised scores, or `null` when nothing was scored. NOT zero — zero is a real and very bad score.\n",
+      "The run's headline over its `ok` normalised scores, or `null` when nothing was scored. NOT zero — zero is a real and very bad score. The rule is the run's own, named by `snapshot.headline_rule`: for `weighted_per_case` it is the weighted mean of each case's scores (the bindings' weights) and then the mean of the cases; for a run with no rule, started before issue 4146, it is the plain mean of every score, as it was stored. A stored headline is never recomputed under another rule, so two runs are comparable only when their rules are the same.\n",
     ),
   error: zod.string().optional(),
   limit_reached: zod
@@ -74,6 +74,12 @@ export const EvalRun = zod.object({
     .optional()
     .describe(
       "`tokens` or `cost` once the run reached its run limit, whether it stopped or only reported it. Absent when it did not.\n",
+    ),
+  limit_unchecked: zod
+    .string()
+    .optional()
+    .describe(
+      "`cost` when the run has a cost limit that could not be checked, because a model call of the run has no catalogue price: its cost is unknown, not zero, so the limit is neither within nor reached (issue 4143). Absent when every limit could be checked.\n",
     ),
   created_at: zod.string().optional(),
   started_at: zod.string().optional(),

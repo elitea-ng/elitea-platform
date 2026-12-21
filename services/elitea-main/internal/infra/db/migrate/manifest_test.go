@@ -2276,7 +2276,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 261: tenant/0261_pipeline_schedule_timezone.sql,
 	// pipeline_schedules.timezone: an IANA zone for the cron, NULL meaning
 	// UTC as before (issue 3782). No permission.
-	require.EqualValues(t, 261, Head(tenant))
+	//
+	// 262: tenant/0262_eval_runs_limit_unchecked.sql,
+	// eval_runs.limit_unchecked: 'cost' when a run's cost limit could not be
+	// checked because a model call has no catalogue price (issue 4143). No
+	// permission.
+	require.EqualValues(t, 262, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

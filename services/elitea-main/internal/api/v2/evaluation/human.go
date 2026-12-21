@@ -236,10 +236,91 @@ func checkHumanScale(dimension SnapshotDimension, score float64) error {
 	return nil
 }
 
-// HeadlineFromScores averages normalised scores into the run's headline, or
-// nil when there is none. It is the one definition: the orchestrator uses it
-// when a run finishes and the repository when a human score lands, so the two
-// cannot disagree.
+// HeadlineRuleWeighted is the headline rule of a run started after issue 4146:
+// the weighted mean of a case's scores, then the mean of the cases. A run
+// whose snapshot names no rule keeps the plain mean it was stored with.
+const HeadlineRuleWeighted = "weighted_per_case"
+
+// ScoredCell is one scored (case, dimension) cell: the normalised score of an
+// `ok` result.
+type ScoredCell struct {
+	CaseID      string
+	DimensionID string
+	Score       float64
+}
+
+// ScoredCells keeps the `ok` results that carry a normalised score, which are
+// the only ones a headline averages.
+func ScoredCells(results []RunResult) []ScoredCell {
+	cells := make([]ScoredCell, 0, len(results))
+	for _, result := range results {
+		if result.Status != ResultStatusOK || result.NormalizedScore == nil {
+			continue
+		}
+		cells = append(cells, ScoredCell{
+			CaseID: result.DatasetCaseID, DimensionID: result.DimensionID, Score: *result.NormalizedScore,
+		})
+	}
+	return cells
+}
+
+// ComputeHeadline is the one definition of a run's headline: the orchestrator
+// uses it when a run finishes and the repository when a human score lands, so
+// the two cannot disagree. The snapshot says which rule the run was started
+// under (RunSnapshot.HeadlineRule):
+//
+//   - HeadlineRuleWeighted: per case, the mean of its scores weighted by the
+//     bindings' weights; the headline is the mean of those case scores. A case
+//     with nothing scored yet has no case score and is left out, and a weight
+//     that is not positive counts as 0 (all-zero weights fall back to equal).
+//   - no rule: the plain mean of every score, which is what every run stored
+//     before the weighted rule carries. It is not recomputed (issue 4146).
+func ComputeHeadline(snapshot RunSnapshot, cells []ScoredCell) *float64 {
+	if snapshot.HeadlineRule != HeadlineRuleWeighted {
+		scores := make([]float64, 0, len(cells))
+		for _, cell := range cells {
+			scores = append(scores, cell.Score)
+		}
+		return HeadlineFromScores(scores)
+	}
+	weights := make(map[string]float64, len(snapshot.Bindings))
+	for _, binding := range snapshot.Bindings {
+		weights[binding.DimensionID] = math.Max(binding.Weight, 0)
+	}
+	type caseSum struct{ weighted, weight, plain, count float64 }
+	sums := map[string]*caseSum{}
+	order := []string{}
+	for _, cell := range cells {
+		weight, known := weights[cell.DimensionID]
+		if !known {
+			weight = 1
+		}
+		sum := sums[cell.CaseID]
+		if sum == nil {
+			sum = &caseSum{}
+			sums[cell.CaseID] = sum
+			order = append(order, cell.CaseID)
+		}
+		sum.weighted += weight * cell.Score
+		sum.weight += weight
+		sum.plain += cell.Score
+		sum.count++
+	}
+	caseScores := make([]float64, 0, len(order))
+	for _, caseID := range order {
+		sum := sums[caseID]
+		if sum.weight > 0 {
+			caseScores = append(caseScores, sum.weighted/sum.weight)
+		} else {
+			caseScores = append(caseScores, sum.plain/sum.count)
+		}
+	}
+	// HeadlineFromScores rounds once, at the end, like the plain mean.
+	return HeadlineFromScores(caseScores)
+}
+
+// HeadlineFromScores averages normalised scores into the plain headline, or
+// nil when there is none. It is the arithmetic ComputeHeadline ends in.
 func HeadlineFromScores(scores []float64) *float64 {
 	if len(scores) == 0 {
 		return nil

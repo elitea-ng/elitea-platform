@@ -10,7 +10,11 @@ import (
 //
 // The orchestrator enforces a run's token and cost limits from the usage the
 // gateway already attributed to the run (attribution.go): every model call of a
-// run carries `eval:<run>:...` and the gateway logs its tokens. Usage is read
+// run carries `eval:<run>:...` and the gateway logs its tokens. ONLY THE
+// AGENT'S calls count toward a limit (`eval:<run>:case:`; sub-agents included,
+// the judge excluded, as in v1): the judge is a separate attribution role that
+// the scorecard's Consumption card shows beside the agent, and a limit that
+// added it stopped a run at a number no card shows (issue 4156). Usage is read
 // BETWEEN calls, so a limit is reached by the call that crosses it, not
 // prevented before it, and a gateway log written a moment late is counted at
 // the next check.
@@ -25,15 +29,23 @@ import (
 //
 // A usage read that fails is logged and treated as "unknown, under the limit":
 // a missing request log must not fail every run, and the failure is visible.
-// The cost is the catalogue's estimate; a call the catalogue does not price
-// adds tokens and no cost, so a token limit is the exact one.
+// The cost is the catalogue's estimate. A call the catalogue does not price adds
+// tokens and no cost, so the cost is then only a lower bound: the usage says so
+// (Usage.CostUnknown), a cost limit that the known part has not reached cannot
+// be told "within", and the run records that it could not check it
+// (Run.LimitUnchecked) instead of reading "$0" as "under the limit"
+// (issue 4143). A limit the known part HAS reached is reached for certain,
+// since a cost only grows.
 
 // Usage is the spend attributed to a run or to one case of it.
 type Usage struct {
 	// Tokens are prompt plus completion tokens.
 	Tokens int64
-	// CostUSD is the estimated cost.
+	// CostUSD is the estimated cost of the calls the catalogue prices.
 	CostUSD float64
+	// CostUnknown is true when at least one call is not priced, so CostUSD is
+	// a lower bound and not the cost.
+	CostUnknown bool
 }
 
 // UsageReader reads the usage attributed to a run (caseID empty) or to one
@@ -47,6 +59,13 @@ type UsageReader interface {
 // not care is not forced to.
 type LimitMarker interface {
 	MarkLimitReached(ctx context.Context, projectID, runID, limit string) error
+}
+
+// LimitUncheckedMarker records which run limit a run could not check. The
+// repository implements it; the orchestrator type-asserts it, as it does
+// LimitMarker.
+type LimitUncheckedMarker interface {
+	MarkLimitUnchecked(ctx context.Context, projectID, runID, limit string) error
 }
 
 // WithUsage lets the orchestrator enforce run limits. Without a reader a run
@@ -63,6 +82,8 @@ func runLimitReached(limits RunLimits, usage Usage) (string, string) {
 		return LimitReachedTokens, fmt.Sprintf("the run's token limit was reached (%d of %d tokens)",
 			usage.Tokens, *limits.TokenLimitPerRun)
 	}
+	// An unpriced call leaves CostUSD a lower bound: reaching the limit with it
+	// is still reaching it, and staying under it proves nothing (costUnchecked).
 	if limits.CostLimitPerRun != nil && usage.CostUSD >= *limits.CostLimitPerRun {
 		return LimitReachedCost, fmt.Sprintf("the run's cost limit was reached (%.4f of %.4f USD)",
 			usage.CostUSD, *limits.CostLimitPerRun)
@@ -81,6 +102,12 @@ func caseLimitReason(limits RunLimits, usage Usage) string {
 	return ""
 }
 
+// costUnchecked reports whether a cost limit applies to usage and cannot be
+// decided: some call is not priced and the priced part is under the limit.
+func costUnchecked(limit *float64, usage Usage) bool {
+	return limit != nil && usage.CostUnknown && usage.CostUSD < *limit
+}
+
 // limitGuard is one run's limit state during a walk.
 type limitGuard struct {
 	o       *Orchestrator
@@ -89,7 +116,9 @@ type limitGuard struct {
 	enabled bool
 	// reached is the run limit already recorded, so it is written once.
 	reached string
-	warned  bool
+	// unchecked is the limit already recorded as not checkable.
+	unchecked string
+	warned    bool
 }
 
 func (o *Orchestrator) newLimitGuard(ref RunRef, run Run) *limitGuard {
@@ -132,6 +161,9 @@ func (g *limitGuard) beforeCase(ctx context.Context, done, total int) error {
 	}
 	which, reason := runLimitReached(g.limits, usage)
 	if which == "" {
+		if costUnchecked(g.limits.CostLimitPerRun, usage) {
+			g.recordUnchecked(ctx)
+		}
 		return nil
 	}
 	g.record(ctx, which)
@@ -150,6 +182,9 @@ func (g *limitGuard) caseBlocked(ctx context.Context, caseID string) string {
 	if !ok {
 		return ""
 	}
+	if costUnchecked(g.limits.CostLimitPerCase, usage) {
+		g.recordUnchecked(ctx)
+	}
 	return caseLimitReason(g.limits, usage)
 }
 
@@ -167,6 +202,23 @@ func (g *limitGuard) afterLastCase(ctx context.Context) {
 	}
 	if which, _ := runLimitReached(g.limits, usage); which != "" {
 		g.record(ctx, which)
+	} else if costUnchecked(g.limits.CostLimitPerRun, usage) {
+		g.recordUnchecked(ctx)
+	}
+}
+
+// recordUnchecked stores once that the run's cost limits could not be checked,
+// because a model call of the run has no catalogue price.
+func (g *limitGuard) recordUnchecked(ctx context.Context) {
+	if g.unchecked != "" {
+		return
+	}
+	g.unchecked = LimitReachedCost
+	if marker, ok := g.o.repo.(LimitUncheckedMarker); ok {
+		if err := marker.MarkLimitUnchecked(context.WithoutCancel(ctx), g.ref.ProjectID, g.ref.RunID, LimitReachedCost); err != nil {
+			g.o.logger.Error("evaluation: could not record the limit that could not be checked",
+				"project_id", g.ref.ProjectID, "run_id", g.ref.RunID, "error", err)
+		}
 	}
 }
 
