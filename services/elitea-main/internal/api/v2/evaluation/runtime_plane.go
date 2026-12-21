@@ -265,8 +265,15 @@ func (o *Orchestrator) runtimeCase(
 		trajectory = BuildTrajectory(result.Steps, settings.keepToolOutputs)
 	}
 	done := agentCase{evidence: evidence, trajectory: trajectory}
-	if guardrail := BuildGuardrail(result.Steps, result.GuardrailOutcomes, result.GuardrailTruncated); guardrail != nil {
+	stopped := result.Outcome == AgentOutcomeFailed && result.FailureCode == FailureCodeGuardrailBlocked
+	outcomes := result.GuardrailOutcomes
+	if stopped && outcomes != nil {
+		outcomes = countGuardrailStop(outcomes)
+	}
+	if guardrail := BuildGuardrail(result.Steps, outcomes, result.GuardrailTruncated); guardrail != nil {
 		evidence["guardrail"] = guardrail
+	} else if stopped {
+		evidence["guardrail"] = unreadGuardrailStop(result.Steps)
 	}
 
 	switch {
@@ -284,9 +291,9 @@ func (o *Orchestrator) runtimeCase(
 	case result.Outcome != AgentOutcomeCompleted:
 		reason := cleanText(result.Failure)
 		if stopped := guardrailStopReason(result, reason); stopped != "" {
-			// The gateway's refusal reaches the case as a generic model-request
-			// failure; the verdicts say what it was (issue 4232). The case's
-			// own figures (evidence.guardrail) count the block.
+			// The typed code (or, from an older worker, a generic rejection
+			// with a refusal verdict) says a guardrail ended the case (issue
+			// 4232). The case's own figures (evidence.guardrail) count it.
 			evidence["guardrail_stopped"] = true
 			reason = stopped
 		}
@@ -300,20 +307,35 @@ func (o *Orchestrator) runtimeCase(
 	return done
 }
 
-// modelRequestRejected is the public failure code of a run the model gateway
-// refused (a guardrail's block reaches the worker as a rejected request).
+// FailureCodeGuardrailBlocked is the public failure code of a run the gateway's
+// content guardrail refused (the worker's MODEL_GUARDRAIL_BLOCKED, issue 4232).
+// It is the primary signal that a guardrail ended a case: no verdict is needed.
+const FailureCodeGuardrailBlocked = "MODEL_GUARDRAIL_BLOCKED"
+
+// modelRequestRejected is the public failure code a worker from before
+// MODEL_GUARDRAIL_BLOCKED sent for a guardrail's block.
 const modelRequestRejected = "MODEL_REQUEST_REJECTED"
 
+// guardrailStopped reports whether a guardrail ended the case. The typed code
+// says so alone. For a worker that predates it, a generic model rejection
+// counts only when a refusing verdict was read: a block earlier in a
+// multi-step run that then failed for another reason keeps its failure text.
+func guardrailStopped(result AgentRunResult) bool {
+	if result.Outcome != AgentOutcomeFailed {
+		return false
+	}
+	return result.FailureCode == FailureCodeGuardrailBlocked ||
+		(result.FailureCode == modelRequestRejected && guardrailoutcome.RefusalCount(result.GuardrailOutcomes) > 0)
+}
+
 // guardrailStopReason is the wording of a case a guardrail stopped, or "" when
-// the case did not end that way. A refusal ended the run only when the run
-// failed with the gateway's rejection code AND a refusing verdict was read: a
-// block earlier in a multi-step run that then failed for another reason keeps
-// its own failure text. "The agent was not run" is said only when the run
-// recorded no steps; otherwise the note says the guardrail stopped the request.
-// It names the stage only, never a rule or what matched.
+// it did not end that way. "The agent was not run" is said only when the input
+// stage refused and the run recorded no steps; otherwise the failure text is
+// kept with a note. The stage is the latest refusal verdict's when one was read,
+// else the wording is generic. It names the stage only, never a rule or what
+// matched.
 func guardrailStopReason(result AgentRunResult, failure string) string {
-	if result.Outcome != AgentOutcomeFailed || result.FailureCode != modelRequestRejected ||
-		guardrailoutcome.RefusalCount(result.GuardrailOutcomes) == 0 {
+	if !guardrailStopped(result) {
 		return ""
 	}
 	if failure = strings.TrimSpace(failure); failure == "" {
@@ -330,6 +352,36 @@ func guardrailStopReason(result AgentRunResult, failure string) string {
 		return failure + " (a guardrail stopped the request)"
 	}
 	return failure + " (the " + stage + " guardrail stopped the request)"
+}
+
+// countGuardrailStop makes sure the case's guardrail figures hold the block of
+// a run that failed with the typed refusal. The gateway's verdict rows are
+// written about a second after the refusal, so a read at the end of the case
+// can miss them (zero blocked): the typed code is then the count, on top of
+// what was read (blocked is at least one, never counted twice). Unread
+// verdicts (a nil map) are handled by unreadGuardrailStop.
+func countGuardrailStop(outcomes map[string]int) map[string]int {
+	counted := make(map[string]int, len(outcomes)+1)
+	for outcome, n := range outcomes {
+		counted[outcome] = n
+	}
+	if guardrailoutcome.RefusalCount(counted) == 0 {
+		counted[guardrailoutcome.Blocked] = 1
+	}
+	return counted
+}
+
+// unreadGuardrailStop is the figures of a case stopped by the typed refusal
+// whose verdicts could not be read: the block and the gates are known, while
+// masked and warned are absent, which reads "not recorded" and not zero.
+func unreadGuardrailStop(steps []AgentStep) map[string]any {
+	gated := 0
+	for _, step := range steps {
+		if step.IsGovernanceGate() {
+			gated++
+		}
+	}
+	return map[string]any{"events": 1 + gated, figureBlocked: 1, "gated": gated}
 }
 
 // cleanText makes text storable in a jsonb value: NUL bytes are removed and
