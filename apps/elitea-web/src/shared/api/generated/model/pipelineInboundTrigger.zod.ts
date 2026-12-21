@@ -113,7 +113,7 @@ export const PipelineInboundTrigger = zod
       .string()
       .optional()
       .describe(
-        "`pipeline` or `agent`: the kind of version the credential was issued for. An inbound call is refused with the one 401 when the version is now of the other kind, because a version update can change `agent_type`. A create or a rotation records the current kind. Client contract 1.34: `workspace_thread` when each call starts a cloud turn on a handed-off Local work thread (`conversation_uuid`) in place of a run of the version. The version stays the anchor of the setting and of its mandate.\n",
+        "`pipeline` or `agent`: the kind of version the credential was issued for. An inbound call is refused with the one 401 when the version is now of the other kind, because a version update can change `agent_type`. A create or a rotation records the current kind. Client contract 1.138: `external_condition_recheck` for the optional re-check webhook of a wait for CI. Client contract 1.34: `workspace_thread` when each call starts a cloud turn on a handed-off Local work thread (`conversation_uuid`) in place of a run of the version. The version stays the anchor of the setting and of its mandate.\n",
       ),
     conversation_uuid: zod
       .uuid()

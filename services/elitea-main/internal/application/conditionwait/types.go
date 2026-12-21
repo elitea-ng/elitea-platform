@@ -186,6 +186,9 @@ type Target struct {
 	LastPolledAt     time.Time
 	Budget           externalwait.Budget
 	Waits            []TargetWait
+	// Manual is a poll a person asked for (Check now): it is not charged to
+	// the credential's share and skips the reserve, but a block holds it.
+	Manual bool
 }
 
 // PollRecord is what one poll of a target writes back.

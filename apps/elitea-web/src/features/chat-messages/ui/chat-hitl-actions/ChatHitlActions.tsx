@@ -22,7 +22,9 @@ import { CheckedIcon } from '@/shared/ui/icons/checked-icon';
 import { RejectIcon } from '@/shared/ui/icons/reject-icon';
 import { Markdown } from '@/shared/ui/Markdown';
 
+import { isWaitingLedgerKind, NO_WAIT_STATE } from '../../lib/externalWait';
 import type { HitlQuestion } from '../../lib/hitlInterrupts';
+import { ExternalWaitCard } from '../chat-box/ExternalWaitCard';
 
 import { AnswerQuestionsControl } from './AnswerQuestionsControl';
 import { BlockWithCommentControl } from './BlockWithCommentControl';
@@ -91,6 +93,9 @@ export interface HitlInterrupt {
   readonly node_name?: string;
   /** Per-interrupt ledger cards only (`lib/fanoutFrames.ts`): the card kind and an auth card's server. */
   readonly ledger_kind?: string;
+  /** The ledger card's key, and the agent tiers above it: a "wait for CI" card is matched to its wait by them. */
+  readonly interrupt_key?: string;
+  readonly parent_agent_path?: readonly { readonly name: string }[];
   readonly server_url?: string;
   /** FU-250: a delegated-auth ledger card's frozen toolkit. */
   readonly toolkit_id?: number;
@@ -289,6 +294,10 @@ export function ChatHitlActions({
   disabled = false,
 }: ChatHitlActionsProps): ReactNode {
   if (!hitlInterrupt) return null;
+  // A wait for something outside the chat (CI) or a kind this build does not know: never an answer button.
+  if (isWaitingLedgerKind(hitlInterrupt.ledger_kind)) {
+    return <ExternalWaitCard message={hitlInterrupt.message ?? ''} state={NO_WAIT_STATE} />;
+  }
 
   const actions = hitlInterrupt.available_actions ?? ['approve', 'reject'];
   const resume = (action: HitlResumePayload['action'], value?: string): void =>
