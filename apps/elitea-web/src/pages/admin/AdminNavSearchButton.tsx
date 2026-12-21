@@ -29,10 +29,11 @@ export function AdminNavSearchButton({ collapsed, onOpen }: AdminNavSearchButton
     <Tooltip title={collapsed ? `${label} ${shortcut}` : ''} placement="right" enterDelay={500} enterNextDelay={500}>
       <ButtonBase
         data-testid="admin-nav-search"
-        // The accessible name holds the visible text (WCAG 2.5.3, axe
-        // label-content-name-mismatch): "Search" and the shortcut when the row
-        // shows them, the label alone when the collapsed rail shows only the icon.
-        aria-label={collapsed ? label : `${label} ${shortcut}`}
+        // The accessible name is the visible text (WCAG 2.5.3, axe
+        // label-content-name-mismatch): the expanded row names itself from its
+        // own content, "Search" and the shortcut; only the collapsed rail, which
+        // shows the icon alone, carries a label.
+        aria-label={collapsed ? label : undefined}
         aria-keyshortcuts="Control+K Meta+K"
         aria-haspopup="dialog"
         onClick={onOpen}
@@ -60,7 +61,7 @@ export function AdminNavSearchButton({ collapsed, onOpen }: AdminNavSearchButton
             <Typography variant="labelSmall" sx={{ color: 'inherit', flex: 1, whiteSpace: 'nowrap' }}>
               {label}
             </Typography>
-            <Typography variant="labelSmall" sx={{ color: 'role.textMuted', whiteSpace: 'nowrap' }} aria-hidden>
+            <Typography variant="labelSmall" sx={{ color: 'role.textMuted', whiteSpace: 'nowrap' }}>
               {shortcut}
             </Typography>
           </>
