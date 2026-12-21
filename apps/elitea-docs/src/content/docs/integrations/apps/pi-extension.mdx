@@ -1,0 +1,68 @@
+---
+title: "Pi extension"
+description: "Use Elitea from the Pi coding agent: browser sign-in, model discovery from the gateway, and read access to toolkits, agents, pipelines, usage and budgets, plus asking an agent a question."
+---
+
+The Pi extension (`pi-elitea-ng`) connects the [Pi](https://pi.dev) coding agent to an Elitea deployment. It signs you in with the browser (a personal access token also works), lists the gateway's models in Pi, gives the agent read tools over your project, and can ask one of your Elitea agents or pipelines a question and bring the answer back.
+
+<Note>
+Browser sign-in needs an admin to register the `pi-extension` native client once on the deployment. Without it, use a personal access token.
+</Note>
+
+## For admins: register the client
+
+Register one native client with these values (the same place the desktop and mobile clients are registered):
+
+| Field | Value |
+| --- | --- |
+| Client id | `pi-extension` |
+| Display name | `Pi` |
+| Redirect URI | `http://127.0.0.1/oauth/callback` |
+| Enabled | yes |
+
+The redirect URI has no port: the extension picks a free local port for each sign-in. The deployment needs client contract 1.2 or newer.
+
+## Install and sign in
+
+<Steps>
+<Step title="Install the extension">
+Run `pi install npm:pi-elitea-ng`.
+</Step>
+<Step title="Point it at your deployment">
+Set `ELITEA_ORIGIN`, or add an `elitea` provider with your gateway `baseUrl` to `~/.pi/agent/models.json`.
+</Step>
+<Step title="Sign in">
+In Pi run `/login elitea` and finish in the browser. If the browser is on another machine, paste the full redirect URL back into Pi.
+</Step>
+</Steps>
+
+To use a personal access token instead, set `ELITEA_API_KEY`, or set `apiKey` on the `elitea` provider in `models.json`. The value can be the token itself, `$NAME` / `${NAME}` to read an environment variable, or `!command` to have Pi run a command (for example a password manager) whenever it needs the key.
+
+## What you get
+
+- **Models.** The gateway's model list appears in Pi automatically.
+- **Tools.** Read-only tools for the discovery document, toolkits, agents, pipelines, usage and the project budget. `elitea_ask` asks an agent or pipeline a question and returns the answer; if it takes too long you get the part that arrived plus a cursor, and `elitea_ask_resume` continues from there.
+- **Footer.** The project the tools act on is shown in Pi's footer.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/elitea-status` | Deployment, sign-in state, client version check and current project |
+| `/elitea-project [switch <id>]` | List projects or switch the one the tools use |
+| `/elitea-ask <agent-id> <question>` | Ask an agent or pipeline |
+| `/elitea-devices [revoke <id>]` | List the devices signed in to your account, or sign one out |
+| `/elitea-logout` | Revoke this device's sign-in on the server |
+| `/elitea-whats-new` | What changed in the extension |
+
+Pi's own `/logout` only removes the stored credential on your machine. `/elitea-logout` also ends the sign-in on the server; run both to leave nothing behind.
+
+## Troubleshooting
+
+**The browser says "This app is not registered", or sign-in times out after five minutes.** The deployment does not know the `pi-extension` client. Ask an admin to register it (see above), or use a personal access token.
+
+**"This device's Elitea sign-in was revoked", or "has expired".** The sign-in ended (you or an admin revoked the device, or it was unused for too long). Run `/login elitea`.
+
+**"Too old for this deployment" (an update message naming a version).** The deployment requires a newer extension. Run `pi update`.
+
+**"Try again shortly; your sign-in is kept".** The deployment did not answer or is rate limiting. Nothing is lost; retry in a moment.
