@@ -167,10 +167,10 @@ A run is refused when it starts if the project has an enforced monthly budget (a
 Before you start a run, the form shows what the run is likely to use and what is left of the project's monthly budget.
 
 - **Estimated cost and tokens** come from an earlier run, not from a guess. The form takes the newest finished run of this agent with the same dataset, the same **How a case runs** and the same AI dimensions, and scales its recorded usage to the number of cases that are not excluded. The line under the figures names that run, and says when it used another version of the agent.
-- **Range** is the lowest and the highest figure over up to five such runs. With one run there is no range.
+- **Range** is the lowest and the highest figure over up to five such runs, with the number of runs it covers. A run with an unknown cost is left out of the cost range. With one run there is no range.
 - With no such run among the agent's recent runs, the form says that no estimate is available. It says the same when the usage was not recorded, or when you do not have the analytics permission.
 - When a model call of the earlier run has no price, the cost is **Unknown**, not zero. The tokens are still shown.
-- **Remaining project budget** is the enforced monthly limit less the spend recorded this month. It is read again when a run ends and once a minute. It is **Unknown** when no spend is recorded for the month or the budget cannot be read. If you may not see the budget amounts, the line is not shown.
+- **Remaining project budget** is the enforced monthly limit less the spend recorded this month. It is read again when a run ends and once a minute. It is **Unknown** when no spend is recorded for the month or the budget cannot be read. If the project has no limit, or its limit is saved with **Enforce this budget** off, the form says that no monthly project budget is enforced. If you may not see the budget amounts, the line is not shown.
 
 The form says when the estimate is over the remaining budget; you can still start the run. When the budget is used up, it says that a new run is refused.
 

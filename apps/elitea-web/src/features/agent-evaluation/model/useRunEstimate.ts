@@ -46,6 +46,9 @@ export function useBudgetRoom(projectId: string | undefined, runs: readonly Eval
     queryKey: ['evalRuns', projectId ?? '', 'projectBudget', settled],
     queryFn: async () => unwrapBody(await getProjectBudget(projectId ?? '')) as ProjectBudget,
     enabled: projectId !== undefined && projectId !== '' && runs !== undefined,
+    // The last figure of the SAME project stays while the next one is read, so
+    // a warning does not blink off. A read that fails drops it.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === projectId ? previous : undefined),
     refetchInterval: BUDGET_REFRESH_MS,
     retry: false,
   });

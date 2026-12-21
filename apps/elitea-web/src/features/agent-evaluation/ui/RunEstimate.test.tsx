@@ -3,9 +3,11 @@
  * a person fills in. The rule under test in every case: a figure is shown only
  * when something measured it, and what is unknown is said, never printed as 0.
  */
+import { useState, type ReactNode } from 'react';
+
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, delay, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -15,6 +17,7 @@ import { server } from '@/test/setup';
 
 import { renderWithEvaluationProviders } from '../__tests__/testUtils';
 import type { EvalDimension } from '../model/types';
+import { RunEstimatePanel } from './RunEstimatePanel';
 import { RunStartForm } from './RunStartForm';
 
 const BASE = '/api/v2';
@@ -157,12 +160,21 @@ describe('the run estimate', () => {
     await fillForm();
 
     // 2 cases cost $0.06, so the 3 active cases (of 5) cost $0.09; the older run gives the low end.
-    expect(await screen.findByTestId('run-estimate-cost')).toHaveTextContent(`Estimated ${usd(0.09)} · Range ${usd(0.06)}–${usd(0.09)}`);
-    expect(screen.getByTestId('run-estimate-tokens')).toHaveTextContent(/Estimated 1,500 tokens · Range 1,200–1,500/);
+    expect(await screen.findByTestId('run-estimate-cost')).toHaveTextContent(`Estimated ${usd(0.09)} · Range ${usd(0.06)}–${usd(0.09)} over 2 runs`);
+    expect(screen.getByTestId('run-estimate-tokens')).toHaveTextContent(/Estimated 1,500 tokens · Range 1,200–1,500 over 2 runs/);
     expect(screen.getByTestId('run-estimate-basis')).toHaveTextContent(
-      '3 case(s) · based on run 114 · agent + judge · range over 2 runs',
+      '3 case(s) · based on run 114 · agent + judge',
     );
     expect(screen.queryByTestId('run-budget-over')).toBeNull();
+  });
+
+  it('leaves a run with an unknown cost out of the cost range and its count', async () => {
+    mockUsage({ '114': usage(), '113': usage({ total_cost: 0.04 }), '112': usage({ total_cost: 0.01, unpriced_calls: 1 }) });
+    renderForm([run('114'), run('113'), run('112')]);
+    await fillForm();
+    expect(await screen.findByTestId('run-estimate-cost')).toHaveTextContent(
+      `Range ${usd(0.06)}–${usd(0.09)} over 2 runs`,
+    );
   });
 
   it('shows no range from one run', async () => {
@@ -265,6 +277,34 @@ describe('the remaining project budget', () => {
     mockBudget({ ...BUDGET, limit_source: 'unlimited', enabled: false, effective_limit: null, remaining: null });
     renderForm([]);
     expect(await screen.findByTestId('run-budget-remaining')).toHaveTextContent('No monthly project budget is enforced');
+  });
+
+  // The count of ended runs is part of the query key: the line must not blink off with it.
+  it('keeps the warning while the budget is read again after a run ends', async () => {
+    let reads = 0;
+    server.use(
+      http.get(`${BASE}/elitea_core/project_budget/prompt_lib/:projectId/budget`, async () => {
+        reads += 1;
+        if (reads > 1) await delay('infinite');
+        return HttpResponse.json({ ...BUDGET, remaining: 0 });
+      }),
+    );
+    function Harness(): ReactNode {
+      const [runs, setRuns] = useState([run('114', { status: 'running' })]);
+      return (
+        <>
+          <button type="button" onClick={() => setRuns([run('114')])}>
+            end
+          </button>
+          <RunEstimatePanel projectId="1" runs={runs} request={undefined} />
+        </>
+      );
+    }
+    renderWithEvaluationProviders(<Harness />);
+    await screen.findByTestId('run-budget-over');
+    await userEvent.click(screen.getByRole('button', { name: 'end' }));
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByTestId('run-budget-over')).toHaveTextContent('used up');
   });
 
   it('says when the budget could not be read', async () => {

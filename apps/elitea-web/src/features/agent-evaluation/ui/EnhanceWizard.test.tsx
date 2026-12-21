@@ -461,6 +461,19 @@ describe('EnhanceWizard', () => {
     expect(screen.getByTestId('enhance-dimension-cases-3')).toHaveTextContent(/target: 11$/);
   });
 
+  it('claims no cases for a dimension that no result missed', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    const onlyEnglish = { ...scorecard, results: scorecard.results.filter((entry) => entry.dimension_id === '4') };
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={onlyEnglish} />);
+    await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-next'));
+    await user.click(screen.getByTestId('enhance-next'));
+    expect(screen.getByTestId('enhance-dimension-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('enhance-dimension-cases-3')).toBeNull();
+  });
+
   // The figures are the run's own: a model that fails does not take them away.
   it('keeps the figures and the cases when the model fails', async () => {
     server.use(

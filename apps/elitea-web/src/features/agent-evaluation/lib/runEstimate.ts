@@ -35,6 +35,8 @@ export interface EstimateRequest {
 export interface EstimateRange {
   readonly low: number;
   readonly high: number;
+  /** How many runs it covers: a run with an unknown cost is not in the cost range. */
+  readonly runs: number;
 }
 
 export interface RunEstimate {
@@ -43,8 +45,6 @@ export interface RunEstimate {
   /** The basis run scored a version other than the one the form would run. */
   readonly otherVersion: boolean;
   readonly judged: boolean;
-  /** Comparable runs with recorded usage, the basis included. */
-  readonly measuredRuns: number;
   readonly tokens: number;
   readonly tokenRange: EstimateRange | undefined;
   /** `undefined` when a call of the basis run has no price: unknown, not free. */
@@ -137,7 +137,7 @@ function measure(run: EvalRun, analytics: AnalyticsEvaluationRun | undefined, ca
 
 function rangeOf(values: readonly number[]): EstimateRange | undefined {
   if (values.length < 2) return undefined;
-  const range = { low: Math.min(...values), high: Math.max(...values) };
+  const range = { low: Math.min(...values), high: Math.max(...values), runs: values.length };
   return range.low === range.high ? undefined : range;
 }
 
@@ -159,7 +159,6 @@ export function estimateFrom(
       basisRunId: basis.run.id,
       otherVersion: (basis.run.application_version_id ?? undefined) !== request.versionId,
       judged: request.judgedDimensionIds.length > 0,
-      measuredRuns: measured.length,
       tokens: basis.tokens,
       tokenRange: rangeOf(measured.map((entry) => entry.tokens)),
       cost: basis.cost,

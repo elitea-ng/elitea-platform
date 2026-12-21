@@ -30,9 +30,10 @@ const mutedSx: SxProps<Theme> = { color: 'role.textMuted' };
 
 function withRange(text: string, range: EstimateRange | undefined, format: (value: number) => string): string {
   if (range === undefined) return text;
-  return `${text} · ${t('features.agentEvaluation.estimate.range', 'Range {{low}}–{{high}}', {
+  return `${text} · ${t('features.agentEvaluation.estimate.range', 'Range {{low}}–{{high}} over {{runs}} runs', {
     low: format(range.low),
     high: format(range.high),
+    runs: range.runs,
   })}`;
 }
 
@@ -59,11 +60,6 @@ function basisText(estimate: RunEstimate): string {
       ? t('features.agentEvaluation.estimate.agentAndJudge', 'agent + judge')
       : t('features.agentEvaluation.estimate.agentOnly', 'agent only'),
   ];
-  if (estimate.measuredRuns > 1) {
-    parts.push(
-      t('features.agentEvaluation.estimate.rangeRuns', 'range over {{runs}} runs', { runs: estimate.measuredRuns }),
-    );
-  }
   if (estimate.otherVersion) {
     parts.push(t('features.agentEvaluation.estimate.otherVersion', 'that run used another version of the agent'));
   }

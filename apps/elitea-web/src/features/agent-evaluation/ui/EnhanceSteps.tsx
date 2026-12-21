@@ -114,6 +114,18 @@ function describeDimension(change: EvalEnhanceDimensionChange): string {
   return parts.join(' · ');
 }
 
+/** The cases behind a dimension change; nothing when no stored result missed it. */
+function MissedCases({ dimensionId, cases }: { readonly dimensionId: string; readonly cases: readonly string[] }): ReactNode {
+  if (cases.length === 0) return null;
+  return (
+    <Typography variant="bodySmall" data-testid={`enhance-dimension-cases-${dimensionId}`}>
+      {t('features.agentEvaluation.enhance.dimensionCases', 'Cases that missed this dimension’s target: {{cases}}', {
+        cases: cases.join(', '),
+      })}
+    </Typography>
+  );
+}
+
 export interface DimensionStepProps {
   readonly changes: readonly EvalEnhanceDimensionChange[];
   /** The run's own missed results: they name the cases behind each change. */
@@ -144,11 +156,7 @@ export function DimensionStep({ changes, analysis, accepted, onToggle }: Dimensi
           <Typography variant="bodySmall" color="text.secondary">
             {change.rationale}
           </Typography>
-          <Typography variant="bodySmall" data-testid={`enhance-dimension-cases-${change.dimension_id}`}>
-            {t('features.agentEvaluation.enhance.dimensionCases', 'Cases that missed this dimension’s target: {{cases}}', {
-              cases: casesMissing(analysis, change.dimension_id).join(', '),
-            })}
-          </Typography>
+          <MissedCases dimensionId={change.dimension_id} cases={casesMissing(analysis, change.dimension_id)} />
           <Accept
             checked={accepted.has(change.dimension_id)}
             label={t('features.agentEvaluation.enhance.acceptChange', 'Apply this change')}

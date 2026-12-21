@@ -13,7 +13,7 @@ import { RunScorecard } from './RunScorecard';
 const BASE = '/api/v2';
 const VERSIONS_GET = 'models.applications.versions.get';
 
-function mock(options: { readonly permissions: readonly string[]; readonly status: string; readonly targetMet: boolean }): void {
+function mock(options: { readonly permissions: readonly string[]; readonly status: string; readonly targetMet: boolean; readonly resultStatus?: string }): void {
   const run = { id: '9', dataset_id: '5', application_id: 42, status: options.status, execution_mode: 'predict_blocking', progress: { done: 1, total: 1 }, headline_score: 40, snapshot: { dimensions: { '3': { name: 'Helpfulness' } } } };
   server.use(
     http.get(`${BASE}/auth/permissions/prompt_lib/:projectId`, () =>
@@ -23,7 +23,7 @@ function mock(options: { readonly permissions: readonly string[]; readonly statu
     http.get(`${BASE}/elitea_core/eval_results/prompt_lib/:projectId/:runId`, () =>
       HttpResponse.json({
         run, headline_score: 40, total: 1, offset: 0, unavailable: [],
-        results: [{ id: 'r1', run_id: '9', dataset_case_id: '11', dimension_id: '3', status: 'ok', native_score: 2, normalized_score: 25, target_met: options.targetMet, evidence: {} }],
+        results: [{ id: 'r1', run_id: '9', dataset_case_id: '11', dimension_id: '3', status: options.resultStatus ?? 'ok', native_score: 2, normalized_score: 25, target_met: options.targetMet, evidence: {} }],
       }),
     ),
     http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
@@ -41,6 +41,16 @@ describe('RunScorecard — Enhance with AI entry point', () => {
     expect(await screen.findByTestId('run-enhance')).toBeInTheDocument();
     // The insights render in the same dialog.
     expect(await screen.findByTestId('run-efficiency')).toBeInTheDocument();
+  });
+
+  // The server enhances only scored misses, and the Analysis step lists only those.
+  it('does not offer it for a miss on a result that was not scored', async () => {
+    mock({ permissions: [PERMISSIONS.evaluation.runRead, PERMISSIONS.evaluation.runCreate, VERSIONS_GET], status: 'finished', targetMet: false, resultStatus: 'error' });
+    renderWithEvaluationProviders(<RunScorecard projectId="1" runId="9" onClose={() => undefined} />);
+    await screen.findByTestId('scorecard-headline');
+    // The insights settle after the permissions, so the button had its chance to appear.
+    await screen.findByTestId('run-consumption-gap');
+    expect(screen.queryByTestId('run-enhance')).toBeNull();
   });
 
   it('does not offer it when every target was met', async () => {

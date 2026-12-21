@@ -22,7 +22,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { isRunTerminal, useEvalRun, useEvalScorecard } from '../model/useEvalRuns';
 import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
-import { summarizeDimensions } from '../lib/scorecardSummary';
+import { summarizeDimensions, targetVerdict } from '../lib/scorecardSummary';
 import { EnhanceWithAi } from './EnhanceWizard';
 import { RunInsights } from './RunInsights';
 import { HeadlineRuleNote, RunLimitNotes, RunTriggerBadge } from './RunProvenance';
@@ -72,7 +72,7 @@ function canEnhanceRun(
   if (!permissions.canStartRuns || !permissions.canReadVersions || run?.status !== 'finished') return false;
   // Results read while the run was still going are not the whole run: wait for the finished ones.
   if (scorecard?.run.status !== 'finished') return false;
-  return scorecard.results.some((result) => result.target_met === false);
+  return scorecard.results.some((result) => targetVerdict(result) === 'missed');
 }
 
 /**
