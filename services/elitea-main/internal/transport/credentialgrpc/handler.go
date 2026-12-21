@@ -326,13 +326,17 @@ func (s *Server) verifyGrant(ctx context.Context, encoded, scope string) (gatewa
 		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", gatewaygrant.Reason(err))
 		return gatewaygrant.Claims{}, false
 	}
-	// A token that is present must verify for this grant: a forged or
-	// swapped one refuses the grant rather than widening it. An absent one
-	// (a gateway of the release before) keeps the project scope.
+	// The token must be present and verify for this grant: a missing, forged
+	// or swapped one refuses the grant rather than widening it to the project
+	// scope (issue #3558).
 	scoped, err := s.grants.ApplyScope(claims, encoded, scope)
 	if err != nil {
 		s.count(ctx, OutcomeGrantRefused)
-		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", "scope")
+		reason := "scope"
+		if errors.Is(err, gatewaygrant.ErrScopeMissing) {
+			reason = "scope_missing"
+		}
+		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", reason)
 		return gatewaygrant.Claims{}, false
 	}
 	return scoped, true

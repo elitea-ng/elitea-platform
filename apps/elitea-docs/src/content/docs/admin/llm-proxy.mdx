@@ -90,7 +90,7 @@ One credential that is refused on a busy route does not flood the signal stream:
 
 ### Provider credentials in plain text
 
-A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. With `ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` (`llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. The default, `accept`, uses the value as it is. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
+A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. By default (`ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` in `llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. Setting `accept` uses the value as it is; it is an explicit opt-out for one release. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
 
 ### Keyless credentials (workload identity)
 

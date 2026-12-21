@@ -95,13 +95,21 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 -- ── The credential `verify` authenticates with ───────────────────────────────
 -- A personal access token for the dev user 001_initial.sql seeds. The row is
--- the credential; the bearer is a HS512 JWT over {"uuid": …} signed with
--- APPLICATION_SECRET_KEY, which is what authsvc.LocalValidator — the API
--- group's token validator on an OIDC-only stack — verifies and then looks up
--- here. `expires` NULL means no expiry, which the validator's query accepts.
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-SELECT '4b1d0000-0000-4000-8000-00000000d0c5', NULL, 1, 'kind-verify'
+-- the credential, in the v2 format (issue 3523): the bearer is
+-- `elitea_pat_<id>_<secret>` and the row stores only the SHA-256 of the 32
+-- secret bytes, which authsvc.LocalValidator looks up and compares. The secret
+-- is the fixed 32-byte fixture below, which kind-stack.sh `verify` rebuilds;
+-- this throwaway cluster is the only place it authenticates. `expires` NULL
+-- means no expiry, which the validator's query accepts.
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
+SELECT '4b1d0000-0000-4000-8000-00000000d0c5', NULL, 1, 'kind-verify',
+       sha256('kind-verify-fixture-secret-00001'::bytea)
 WHERE NOT EXISTS (
     SELECT 1 FROM public.auth_core__token
     WHERE uuid = '4b1d0000-0000-4000-8000-00000000d0c5'
 );
+-- A cluster seeded by an earlier script holds this row in the legacy format;
+-- give it the secret hash.
+UPDATE public.auth_core__token
+SET secret_hash = sha256('kind-verify-fixture-secret-00001'::bytea)
+WHERE uuid = '4b1d0000-0000-4000-8000-00000000d0c5' AND secret_hash IS NULL;

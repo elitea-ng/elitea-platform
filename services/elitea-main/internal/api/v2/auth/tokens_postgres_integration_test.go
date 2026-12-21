@@ -113,7 +113,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, err := authsvc.NewLocalValidator(pool, signingKey).ValidateToken(ctx, encoded)
+	principal, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ RETURNING id`).Scan(&deviceAnchorID); err != nil {
 	if err := repository.DeleteOwned(ctx, 7, *created.UUID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := authsvc.NewLocalValidator(pool, signingKey).ValidateToken(ctx, encoded); err == nil {
+	if _, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded); err == nil {
 		t.Fatal("deleted PAT remained valid")
 	}
 	if _, err := repository.GetOwned(ctx, 7, *created.UUID); !errors.Is(err, errTokenNotFound) {
@@ -359,7 +359,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, err := authsvc.NewLocalValidator(pool, signingKey).ValidateToken(ctx, encoded)
+	principal, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = true WHERE id = 5`); err != nil {
 		t.Fatal(err)
 	}
-	suspended, err := authsvc.NewLocalValidator(pool, signingKey).ValidateToken(ctx, encoded)
+	suspended, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded)
 	if err != nil {
 		t.Fatalf("a bound token must still authenticate after its project is suspended: %v", err)
 	}
@@ -402,7 +402,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if _, err := pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = 5`); err != nil {
 		t.Fatal(err)
 	}
-	restored, err := authsvc.NewLocalValidator(pool, signingKey).ValidateToken(ctx, encoded)
+	restored, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if err != nil {
 		t.Fatal(err)
 	}
-	unboundPrincipal, err := authsvc.NewLocalValidator(pool, signingKey).ValidateToken(ctx, unboundEncoded)
+	unboundPrincipal, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, unboundEncoded)
 	if err != nil {
 		t.Fatalf("an unbound token must still authenticate: %v", err)
 	}
@@ -841,7 +841,7 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	defer cancel()
 	pool := newV2TokenDatabase(ctx, t, adminURL)
 	const signingKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	validator := authsvc.NewLocalValidator(pool, signingKey)
+	validator := legacyAcceptingValidator(pool, signingKey)
 
 	// A legacy row, written as the previous release wrote it.
 	legacy, err := newPostgresTokenRepository(pool).Create(ctx, tokenCreateInput{OwnerID: 7, Name: stringAddress("legacy")})
@@ -1024,3 +1024,10 @@ func newV2TokenDatabase(ctx context.Context, t *testing.T, adminURL string) *pgx
 }
 
 func timeAddress(value time.Time) *time.Time { return &value }
+
+// legacyAcceptingValidator validates the legacy signed tokens these tests
+// mint on purpose. The default policy refuses that format since #3523, so the
+// tests that exercise the legacy row lifecycle opt in to it explicitly.
+func legacyAcceptingValidator(pool *pgxpool.Pool, signingKey string) *authsvc.LocalValidator {
+	return authsvc.NewLocalValidator(pool, signingKey).WithLegacyFormatPolicy(authsvc.LegacyFormatAccept)
+}
