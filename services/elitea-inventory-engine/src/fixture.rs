@@ -483,6 +483,20 @@ fn list_ingested_sources(graph: &FixtureGraph, params: &Map<String, Value>) -> V
     )
 }
 
+/// `get_index_status`: the fixture graph was built from no commit.
+fn get_index_status(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+    let mut rows = Vec::new();
+    let mut lines = vec!["# Index status".to_owned(), String::new()];
+    for name in graph.source_names() {
+        lines.push(format!("- **{name}**: completed, no commit recorded"));
+        rows.push(json!({
+            "source": name, "status": "completed",
+            "commit_sha": null, "indexed_at": null, "indexed_branch": null
+        }));
+    }
+    answer(params, &json!({"sources": rows}), bulleted(&lines))
+}
+
 fn get_sources_status(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let mut rows = Vec::new();
     let mut lines = vec!["# Sources".to_owned(), String::new()];
@@ -1209,6 +1223,7 @@ pub fn handler(tool: &str) -> Option<Handler> {
         "cleanup_cache" => cleanup_cache,
         "get_ingestion_status" => get_ingestion_status,
         "get_sources_status" => get_sources_status,
+        "get_index_status" => get_index_status,
         "normalize_types" | "smart_normalize_types" => normalize_types,
         "rebuild_indices" => rebuild_indices,
         "import_graph" => import_graph,

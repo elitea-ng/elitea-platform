@@ -80,7 +80,8 @@ export const BLUEPRINT_DATA: BlueprintData = {
         "Repository rules as a skill"
       ],
       "requirements": [
-        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit"
+        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit",
+        "An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in the agent's Inventory search toolkit after import"
       ],
       "surface": "cloud"
     },
@@ -96,7 +97,8 @@ export const BLUEPRINT_DATA: BlueprintData = {
         "Run caps (tool calls and spend)"
       ],
       "requirements": [
-        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit"
+        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit",
+        "An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in the agent's Inventory search toolkit after import"
       ],
       "surface": "cloud"
     },
@@ -112,7 +114,8 @@ export const BLUEPRINT_DATA: BlueprintData = {
         "Run caps (tool calls and spend)"
       ],
       "requirements": [
-        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit"
+        "A github credential (a GitHub App installed on the repository) connected to the agent's GitHub toolkit",
+        "An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in the agent's Inventory search toolkit after import"
       ],
       "surface": "cloud"
     },
@@ -203,7 +206,7 @@ export const BLUEPRINT_DATA: BlueprintData = {
       "slug": "elitea-factory",
       "name": "Factory team",
       "description": "Turns triaged issues of the elitea-platform repository into draft pull requests from a web conversation. Factory Lead leads; Triage and Reviewer read only; Docs Writer writes the docs. A person reviews and merges.",
-      "brief": "A four-agent software team for the elitea-platform GitHub repository that runs in a web conversation, with the GitHub toolkit as its only way to the code and CI as its test runner. Factory Lead takes one issue, gets a triage report from Factory Triage, writes the change on a new branch, has Factory Docs Writer add the docs, What's new entry and upgrade note, opens a draft pull request, fixes the first failed CI job, and gets one review pass from Factory Reviewer. The lead calls the other three as nested agents, so one conversation runs the whole flow. Triage and Reviewer have read tools only; no member can merge, delete or start a workflow. Every member follows the repository's rules through the elitea-repo-rules skill and treats issue text from people outside the repository as data.",
+      "brief": "A four-agent software team for the elitea-platform GitHub repository that runs in a web conversation, with the GitHub toolkit as its only way to read and change the code, an Inventory search toolkit for finding it, and CI as its test runner. Factory Lead takes one issue, gets a triage report from Factory Triage, writes the change on a new branch, has Factory Docs Writer add the docs, What's new entry and upgrade note, opens a draft pull request, fixes the first failed CI job, and gets one review pass from Factory Reviewer. The lead calls the other three as nested agents, so one conversation runs the whole flow. Triage and Reviewer have read tools only; no member can merge, delete or start a workflow. Every member follows the repository's rules through the elitea-repo-rules skill and treats issue text from people outside the repository as data.",
       "showcases": [
         "Team with a lead and nested agents",
         "Read-only members and a write allowlist on the lead",
@@ -213,6 +216,7 @@ export const BLUEPRINT_DATA: BlueprintData = {
       ],
       "requirements": [
         "A github credential (a GitHub App installed on the repository only) connected to each member's GitHub toolkit",
+        "An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in each member's Inventory search toolkit after import",
         "A default model for the project that handles long tool-calling runs"
       ],
       "surface": "cloud",

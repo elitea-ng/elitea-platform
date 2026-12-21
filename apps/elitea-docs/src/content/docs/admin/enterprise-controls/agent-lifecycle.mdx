@@ -240,7 +240,7 @@ An approval is a statement about one point in time. Models are retired, toolkits
 
 **Recertifying.** Open the agent, select **⋮ › Governance › Change requests**, and select **Start recertification**. This is a change request of kind `recertification` for the agent's current release, with no definition change. It runs the gate again and collects the approvals and attestations the tier requires. Its approval certifies the agent again, sets a new recertify-by date and lifts a certification suspension. A `due`, `lapsed` or `suspended` agent can always be recertified, whatever its tier. At a tier that needs no approval, a recertification still needs one approval from someone other than its author.
 
-The routine `main.agent_recertification` runs every hour (**Admin › Platform › Schedules & Tasks**). It checks drift and scheduled evaluations for up to 50 agents per pass, the oldest checked first.
+The routine `main.agent_recertification` runs every hour (**Admin › Platform › Schedules and tasks**). It checks drift and scheduled evaluations for up to 50 agents per pass, the oldest checked first.
 
 #### Limits
 
@@ -283,7 +283,7 @@ An upgrade of an installed agent is a change request of kind `upgrade`, and a me
 
 ## Configure the tier policy
 
-A platform administrator sets the tier policy in **Admin › Configuration › Agent Lifecycle** (permission `agents.governance.manage`), or with `PUT /api/v2/admin/plugin_config_values/administration/agent_lifecycle`.
+A platform administrator sets the tier policy in **Admin › Agents and governance › Agent policies › Agent Lifecycle** (permission `agents.governance.manage`), or with `PUT /api/v2/admin/plugin_config_values/administration/agent_lifecycle`.
 
 | Setting | Default | Range |
 | --- | --- | --- |

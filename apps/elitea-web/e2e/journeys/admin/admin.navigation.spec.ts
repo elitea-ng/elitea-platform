@@ -38,7 +38,7 @@
  * ## Six labelled areas (ADR-0059 decision 6, R3.2, issue 2532)
  *
  * The navigation is six labelled areas, each listing the items the capability
- * document opens, and "Tasks" and "Schedules & Tasks" are one item whose page
+ * document opens, and "Tasks" and "Schedules and tasks" are one item whose page
  * links both. The two unlabelled groups an upgrade kept for one release, and
  * the switch that kept them, are gone (R4.9, issue 2623).
  */
@@ -69,7 +69,7 @@ const ITEMS = [
   },
   { area: 'people_access', id: 'scim', heading: 'SCIM', path: '/admin/app/scim' },
   { area: 'projects', id: 'projects', heading: 'Projects', path: '/admin/app/projects' },
-  { area: 'projects', id: 'app-requests', heading: 'App Requests', path: '/admin/app/app-requests' },
+  { area: 'projects', id: 'app-requests', heading: 'Access requests', path: '/admin/app/app-requests' },
   { area: 'models_spend', id: 'providers-models', heading: 'Providers and models', path: '/admin/app/models/providers' },
   { area: 'models_spend', id: 'models-pricing', heading: 'Models and pricing', path: '/admin/app/models/pricing' },
   { area: 'models_spend', id: 'tool-prices', heading: 'Tool prices', path: '/admin/app/models/tool-prices' },
@@ -98,22 +98,22 @@ const ITEMS = [
     path: '/admin/app/credential-inventory',
   },
   { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/admin/app/kill-switch' },
+  { area: 'agents_governance', id: 'agent-policies', heading: 'Agent policies', path: '/admin/app/agent-policies' },
   { area: 'security', id: 'security-signals', heading: 'Security signals', path: '/admin/app/security/signals' },
   { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/admin/app/audit' },
   { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/admin/app/security/break-glass' },
   { area: 'security', id: 'data-retention', heading: 'Data retention', path: '/admin/app/retention' },
   { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/admin/app/configuration' },
-  { area: 'platform', id: 'features', heading: 'Features', path: '/admin/app/features' },
   { area: 'platform', id: 'branding', heading: 'Branding', path: '/admin/app/branding' },
   { area: 'platform', id: 'email', heading: 'E-mail', path: '/admin/app/email' },
-  { area: 'platform', id: 'schedules-tasks', heading: 'Schedules & Tasks', path: '/admin/app/schedules' },
+  { area: 'platform', id: 'schedules-tasks', heading: 'Schedules and tasks', path: '/admin/app/schedules' },
   {
     area: 'platform',
     id: 'service-descriptors',
     heading: 'Service Descriptors',
     path: '/admin/app/service-descriptors',
   },
-  { area: 'platform', id: 'secrets', heading: 'Secrets', path: '/admin/app/secrets' },
+  { area: 'platform', id: 'secrets', heading: 'Platform secrets', path: '/admin/app/secrets' },
   {
     area: 'platform',
     id: 'client-applications',
@@ -124,7 +124,7 @@ const ITEMS = [
 
 const AREAS = [
   { id: 'people_access', label: 'People and access' },
-  { id: 'projects', label: 'Projects' },
+  { id: 'projects', label: 'Projects and requests' },
   { id: 'models_spend', label: 'Models and spend' },
   { id: 'agents_governance', label: 'Agents and governance' },
   { id: 'security', label: 'Security' },

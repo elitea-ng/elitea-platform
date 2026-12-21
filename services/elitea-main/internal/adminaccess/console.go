@@ -154,6 +154,15 @@ var consoleItems = []ConsoleItem{
 	consoleItem("credential-inventory", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("permission-trimming", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("kill-switch", AreaAgentsGovernance, SafetySuspend),
+	// The Agent policies page (#4201): the small agent sections of the
+	// Configuration list, each still opened by its own permission pair. The
+	// item maps the narrow agent governance pair only, as agent-registry does
+	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it), so no persona's
+	// reach moves with the placement (the circuit breaker's LLM policy pair
+	// opens no page here, as before). Features is not an item any more: its
+	// sections are Configuration sections.
+	consoleItem("agent-policies", AreaAgentsGovernance,
+		AgentsGovernanceView, AgentsGovernanceManage),
 
 	// Security, the auditor's home (R3.12): the five items of decision 6.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
@@ -186,7 +195,6 @@ var consoleItems = []ConsoleItem{
 	consoleItem("configuration", AreaPlatform,
 		PlatformConfigView, PlatformConfigManage, PlatformMaintenanceManage,
 		AccessBreakglassManage, EntitlementsExport, EntitlementsExportManage),
-	consoleItem("features", AreaPlatform, PlatformConfigView, PlatformConfigManage),
 	consoleItem("branding", AreaPlatform, ConfigurationBranding),
 	consoleItem("email", AreaPlatform, PlatformEmailManage),
 	// "Tasks" and "Schedules & Tasks" are one item.

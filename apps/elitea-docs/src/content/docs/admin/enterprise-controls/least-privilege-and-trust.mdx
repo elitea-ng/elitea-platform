@@ -40,7 +40,7 @@ A connector request records the requester, the target (toolkit type, prebuilt MC
     A custom MCP server whose tools were never loaded gets a request with no tools: approving it pins nothing, so all its tools stay hidden. Run **Load tools** on it first. Hosts are read from URL fields in the toolkit's own settings; add hosts that come from a referenced configuration to the request by hand. A connector used in more than 64 uncovered projects is requested platform-wide.
   </Step>
   <Step title="Switch the mode">
-    Open **Configuration › Connector Catalogue** and set **Mode** to `approved_only`. The page warns you how many connectors in use still have no approved request; each of them stops working at once. (The warning needs `connector.approve` to read the count; without it the save goes through with no warning.)
+    Open **Agent policies › Connector Catalogue** and set **Mode** to `approved_only`. The page warns you how many connectors in use still have no approved request; each of them stops working at once. (The warning needs `connector.approve` to read the count; without it the save goes through with no warning.)
   </Step>
   <Step title="Request a connector (project members)">
     When a toolkit or MCP server is refused, select **Request connector**. For MCP, **Load tools** prefills the discovered tools and their schemas. Enter the projects, hosts, data classes and justification, and submit. Follow the request on the toolkit page.
@@ -83,7 +83,7 @@ A run uses `allowlist` mode when the platform's mode is `allowlist`, or when the
 
 The main service builds the allowlist for each run when it sends the run to a worker. The allowlist is the union of:
 
-- the **platform entries**, set under **Configuration › Worker Egress**;
+- the **platform entries**, set under **Agent policies › Worker Egress**;
 - the **project entries**, from the project's `worker_egress` setting;
 - the host of every URL that the run's toolkits, MCP servers and configurations are configured with (for example, a Jira toolkit's base URL);
 - the fixed API hosts that a toolkit type always calls, even when its settings do not name them (for example, `api.figma.com` for Figma, `graph.microsoft.com` for SharePoint, Outlook, Teams and Microsoft Graph toolkits, and `*.googleapis.com` for Google Cloud toolkits);
@@ -145,7 +145,7 @@ A chat answer shows this as `error_code: egress_policy_invalid`. A synchronous t
 
 <Steps>
   <Step title="See which hosts your agents reach">
-    Open **Configuration › Worker Egress** in the admin console. The panel under the form lists the hosts that runs reached and the hosts that were refused, per project and agent, for the last 7, 30 or 90 days. It reads the worker's summaries, which are kept 30 days by default. Sandbox runs go through the egress proxy, which has its own per-project allowlists, so their hosts are not listed here; the API's `source=proxy` returns them.
+    Open **Agent policies › Worker Egress** in the admin console. The panel under the form lists the hosts that runs reached and the hosts that were refused, per project and agent, for the last 7, 30 or 90 days. It reads the worker's summaries, which are kept 30 days by default. Sandbox runs go through the egress proxy, which has its own per-project allowlists, so their hosts are not listed here; the API's `source=proxy` returns them.
   </Step>
   <Step title="Seed the platform allowlist">
     Select **Copy as allowlist**. This copies the reached hosts as entries, one per line: a bare host (any port) where only ports 80 and 443 were used, and one `host:port` entry for each port otherwise. Remove the hosts that you do not approve, and paste the rest into the **Platform Allowlist** field. Toolkit base URLs, the base URL of each configuration that a toolkit uses, and the fixed API hosts of each toolkit type are added to each run automatically, governed runs included, so you do not need to list them.
@@ -202,7 +202,7 @@ An agent can delegate work: it calls a saved agent or a saved pipeline as a tool
   - **Toolkits.** A toolkit is one configured toolkit, by its id. A built-in toolkit with no configuration is identified by its type.
   - **Tools.** When the callee selects all tools of a toolkit and the caller selects only some, the callee gets only the caller's tools. When the callee selects a specific tool that the caller does not hold, the delegation is refused.
   - **Credentials.** A callee toolkit that uses a credential reference (ADR-0039) can use it only when the caller holds the same reference. The governed credential checks still apply to each use.
-  - **Data classes.** The callee can declare only the data classes that its caller declares. A callee that declares no data classes gets the caller's data classes. This check starts when an administrator saves **Configuration › Delegation**, as described in **Configure and use** below.
+  - **Data classes.** The callee can declare only the data classes that its caller declares. A callee that declares no data classes gets the caller's data classes. This check starts when an administrator saves **Agent policies › Delegation**, as described in **Configure and use** below.
   - **Egress hosts.** Each host that a callee toolkit is configured to reach must be on the run's [worker egress allowlist](#worker-egress-allowlist). The refusal names the host.
 - **A missing grant refuses the delegation.** The callee does not run. The call returns a tool result with the code `DELEGATION_GRANT_MISSING`, the kind of grant (`toolkit`, `tool`, `credential`, `data_class` or `egress_host`) and its name. The model reads the result and can tell the user. The run does not fail.
 - **The depth is limited.** The root agent is depth 0. Each delegation adds 1. Saved agents, saved pipelines, pipeline nodes and sub-agents count together. A delegation deeper than the maximum is refused with `DELEGATION_DEPTH_EXCEEDED`. The existing limits on agent nesting and on the number of pipeline participants still apply.
@@ -238,7 +238,7 @@ A depth refusal carries `{"code": "DELEGATION_DEPTH_EXCEEDED", "depth": 5, "max_
 
 ### Configure and use
 
-Open **Configuration › Delegation** in the admin console (permission `agents.governance.manage`).
+Open **Agent policies › Delegation** in the admin console (permission `agents.governance.manage`).
 
 | Setting | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -417,7 +417,7 @@ Each row shows the owner, project, scope, creation, expiry, **last used**, the a
 
 ### Configure and use
 
-Open **Configuration › Credential Review** (permission `credentials.inventory.manage`):
+Open **Agent policies › Credential Review** (permission `credentials.inventory.manage`):
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -712,7 +712,7 @@ An inbound assertion that is refused answers HTTP `401` with `{"error": "agent_a
     Outbound assertions need the agent assertion key ring. Set `main.env.ELITEA_AGENT_ASSERTION_CONFIG` with at least one key (see [Elitea-native agent assertions](/deployment/credential-governance#elitea-native-agent-assertions)). Relying parties are not necessary for delegation assertions. Without the key ring, no assertion is signed: a governed run then refuses its remote MCP calls, and any other run calls without an assertion, as before.
   </Step>
   <Step title="Set the outbound switch">
-    Open **Configuration › Remote Agents** (permission `agents.governance.manage`). **Outbound Assertions** (`outbound_assertions`) is `off` by default. To send assertions to the remote MCP servers that verify them (for example, another Elitea deployment), set it to `allowlist` and add each server's origin (`https://host` or `https://host:port`, at most 256) to **Assertion Audiences** (`assertion_audiences`). Use `on` only when every remote MCP server that your agents call may receive the claims. A governed run always sends an assertion, whatever this setting is.
+    Open **Agent policies › Remote Agents** (permission `agents.governance.manage`). **Outbound Assertions** (`outbound_assertions`) is `off` by default. To send assertions to the remote MCP servers that verify them (for example, another Elitea deployment), set it to `allowlist` and add each server's origin (`https://host` or `https://host:port`, at most 256) to **Assertion Audiences** (`assertion_audiences`). Use `on` only when every remote MCP server that your agents call may receive the claims. A governed run always sends an assertion, whatever this setting is.
   </Step>
   <Step title="Allowlist the issuers that you trust">
     Add one entry to **Trusted Issuers** (`trusted_issuers`) for each deployment whose agents may call this platform's MCP endpoint. Each entry is `<issuer>` for an Elitea deployment (its keys are at the issuer host's `/.well-known/elitea-agent-jwks.json`), or `<issuer> <jwks_url>` for another issuer. Both must be `https` URLs. The list holds at most 32 entries and is empty by default, so no assertion is accepted until you add an issuer. To bootstrap the list at install time, set `main.env.ELITEA_REMOTE_AGENT_TRUSTED_ISSUERS` (entries separated by a comma or a new line). These entries are added to the stored list, and a malformed entry stops the main service from starting.
@@ -727,7 +727,7 @@ An inbound assertion that is refused answers HTTP `401` with `{"error": "agent_a
 - **Security audit events.** Each mint and each inbound decision is written to the tamper-evident security audit log with the event type `ai.elitea.security.v1.remote_agent.assertion`. The actions are `remote_agent.assertion.minted`, `remote_agent.assertion.mint_refused`, `remote_agent.assertion.accepted`, `remote_agent.assertion.refused` and `remote_agent.invocation.refused`. A mint event names the run, the agent, the mandate, the remote host and the `jti`. An inbound event names the issuer, the calling agent (`sub`), the `jti`, the presenting user and token, and the refusal code. The events are exported with the rest of the [audit evidence](/reference/audit-event-schema).
 - **Fail closed on evidence.** If the mint event cannot be written, no assertion is issued. If the acceptance event cannot be written, the inbound call is refused with `503`.
 - **The replay record.** `elitea_identity.remote_agent_assertion_replays` keeps the issuer, the `jti` and a digest of the presenting credential of each accepted assertion until it expires.
-- **The configuration history.** Every save of **Configuration › Remote Agents** is recorded as an `api` audit event with the user, the route and the result.
+- **The configuration history.** Every save of **Agent policies › Remote Agents** is recorded as an `api` audit event with the user, the route and the result.
 
 ### Customer responsibility
 

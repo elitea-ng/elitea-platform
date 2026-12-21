@@ -893,78 +893,66 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	}
 }
 
-// TestEverySectionDeclaresWhichPageItBelongsTo — the placement the reference
-// keeps in two client-side lists that must stay each other's complement
-// (`FeaturesPage.jsx`'s six-section array and `ConfigurationPage.jsx`'s
-// `MOVED_TO_FEATURES` plus three path prefixes). Here the server says it, so a
-// section cannot end up on both pages or on neither.
+// TestEverySectionDeclaresWhichPageItBelongsTo - the placement the reference
+// keeps in two client-side lists that must stay each other's complement. Here
+// the server says it, so a section cannot end up on both pages or on neither:
+// the Configuration page (no `page`) or the Agent policies page (#4201). The
+// Features page is gone; its sections are ordinary Configuration sections.
 func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	_, router := newConfigEnvironment(t)
 	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
 	var schema struct {
 		Sections []struct {
-			ID   string `json:"id"`
-			Page string `json:"page"`
+			ID    string `json:"id"`
+			Page  string `json:"page"`
+			Group string `json:"group"`
 		} `json:"sections"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &schema); err != nil {
 		t.Fatalf("decode schema: %v", err)
 	}
 
-	features := map[string]bool{}
+	policies := map[string]bool{}
 	for _, section := range schema.Sections {
 		switch section.Page {
-		case "features":
-			features[section.ID] = true
+		case "agent_policies":
+			policies[section.ID] = true
+			if section.Group == "" {
+				t.Errorf("agent policy section %q declares no group", section.ID)
+			}
 		case "":
-			// Configuration, by omission.
+			if section.Group != "" {
+				t.Errorf("section %q declares a group but no page", section.ID)
+			}
 		default:
 			t.Errorf("section %q declares unknown page %q", section.ID, section.Page)
 		}
 	}
 
-	// The reference's five (was six — `resources` moved back to Configuration,
-	// see below), in the reference's own order.
-	for _, id := range []string{
-		"mcp_configuration", "agent_publishing", "skill_publishing",
-		"support_assistant", "voice_features",
-	} {
-		if !features[id] {
-			t.Errorf("section %q is not on the Features page", id)
+	want := []string{
+		"run_caps", "delegation", "agents", "proactivity",
+		"approvals", "approval_policy", "notifications", "ai_disclosure",
+		"platform_preamble", "agent_lifecycle", "credential_review",
+		"code_packages", "browser", "remote_agents", "catalogue", "worker_egress",
+	}
+	for _, id := range want {
+		if !policies[id] {
+			t.Errorf("section %q is not on the Agent policies page", id)
 		}
 	}
-	// `analytics` is the reference's five PLUS one: it did not exist as a
-	// Features section in the reference at all, and arrives here as a field
-	// ported off the withheld Configuration `observability` section (see
-	// config_schemas.go's "Observability, Runtime and Admin Panel are GONE
-	// too" note), not as something the reference ever offered on this page.
-	if !features["analytics"] {
-		t.Error("analytics is not on the Features page")
+	if len(policies) != len(want) {
+		t.Errorf("Agent policies page has %d sections, want %d", len(policies), len(want))
 	}
-	// `admin_console` was the second addition, the console's six-area
-	// navigation switch (ADR-0059 R3.2); R4.9 (issue 2623) removed it with
-	// the old navigation.
-	if features["admin_console"] {
-		t.Error("admin_console is still on the Features page")
-	}
-	// `share_links` is the third addition: the longest share-link lifetime
-	// (issue 3749), a platform switch of the same kind as analytics.
-	if !features["share_links"] {
-		t.Error("share_links is not on the Features page")
-	}
-	if len(features) != 7 {
-		t.Errorf("Features page has %d sections, want the reference's 5 plus analytics and share_links (7)", len(features))
-	}
-	// A2 (ELITEA-0032, onetest "Resources Section Appears in Admin
-	// Configuration Before Banner"): `resources` is back on Configuration.
-	// #217 originally put it there ("that is where the server's schema had
-	// it"); a later unit moved it to Features, reasoning from the reference's
-	// CLIENT-SIDE routing (`FeaturesPage.jsx`/`ConfigurationPage.jsx`); the
-	// onetest suite — a behavioural record of the reference, not an inference
-	// from its source — puts it on Configuration instead, before Banner. This
-	// assertion is what stops it drifting back to Features.
-	if features["resources"] {
-		t.Error("resources must be on the Configuration page, not Features")
+	// The Features sections are Configuration sections now, and the sections
+	// that stay on Configuration for their own reasons stay.
+	for _, section := range schema.Sections {
+		switch section.ID {
+		case "mcp_configuration", "agent_publishing", "skill_publishing", "support_assistant",
+			"voice_features", "analytics", "share_links", "resources", "web_search", "email", "branding", "circuit_breaker":
+			if section.Page != "" {
+				t.Errorf("section %q must be on Configuration, got page %q", section.ID, section.Page)
+			}
+		}
 	}
 }
 

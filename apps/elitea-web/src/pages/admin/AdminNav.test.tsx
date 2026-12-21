@@ -527,11 +527,11 @@ const EVERYTHING = {
     'toolkits',
     'credential-inventory',
     'kill-switch',
+    'agent-policies',
   ],
   security: ['security-signals', 'audit-trail', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
-    'features',
     'branding',
     'email',
     'schedules-tasks',
@@ -699,6 +699,14 @@ describe('the six labelled areas', () => {
     await mountAdmin('/roles');
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();
     expect(await screen.findByTestId('admin-nav-item-access')).toHaveAttribute('aria-current', 'page');
+  }, testTimeout(30_000));
+
+  // Features is merged into Configuration (#4201); its old address opens it.
+  it('redirects /features to Configuration, replacing the history entry', async () => {
+    await mountAdmin('/features');
+    expect(await screen.findByTestId('admin-nav-item-configuration')).toHaveAttribute('aria-current', 'page');
+    expect(window.location.pathname).toBe('/admin/app/configuration');
+    expect(screen.queryByTestId('admin-nav-item-features')).toBeNull();
   }, testTimeout(30_000));
 
   it('shows the access-denied page for a moved page the document does not open', async () => {

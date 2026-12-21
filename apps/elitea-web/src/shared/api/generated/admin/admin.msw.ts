@@ -520,6 +520,11 @@ export const getGetAdminConsoleDocumentResponseMock =
             label_key: "pages.admin.console.item.kill-switch",
             level: "write",
           },
+          {
+            id: "agent-policies",
+            label_key: "pages.admin.console.item.agent-policies",
+            level: "write",
+          },
         ],
       },
       {
@@ -560,11 +565,6 @@ export const getGetAdminConsoleDocumentResponseMock =
           {
             id: "configuration",
             label_key: "pages.admin.console.item.configuration",
-            level: "write",
-          },
-          {
-            id: "features",
-            label_key: "pages.admin.console.item.features",
             level: "write",
           },
           {
