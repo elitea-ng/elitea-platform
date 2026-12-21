@@ -154,6 +154,23 @@ func upgrade(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
+// upgradeThrough0265 applies the shared corpus up to, and not including, shared
+// 0396, which ends every `inherit` row: the tests of the 0265 backfill read
+// the state 0265 leaves. inherit_sunset_upgrade_postgres_integration_test.go
+// holds what 0396 does to it.
+func upgradeThrough0265(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	corpus := beforeFile{FS: platformmigrations.Files, first: inheritSunsetFile}
+	if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
+		t.Fatalf("upgrade the shared corpus: %v", err)
+	}
+	if !hasColumn(t, pool, "admin_access") || !hasColumn(t, pool, "admin_scopes") {
+		t.Fatal("the upgrade did not add admin_access and admin_scopes")
+	}
+}
+
 func hasColumn(t *testing.T, pool *pgxpool.Pool, column string) bool {
 	t.Helper()
 	var present bool
@@ -344,7 +361,7 @@ func resolvePreviousRelease(t *testing.T, pool *pgxpool.Pool, userID int32) []st
 
 // After the upgrade every existing personal access token resolves the same
 // administration set as before, over an owner with and an owner without an
-// administration role; only the first is `inherit`.
+// administration role; only the first is `inherit` after 0265 (0396 ends it).
 func TestTokenAdminAccessBackfillKeepsWhatEveryTokenResolves(t *testing.T) {
 	pool := newDatabaseBefore0265(t)
 
@@ -377,27 +394,18 @@ func TestTokenAdminAccessBackfillKeepsWhatEveryTokenResolves(t *testing.T) {
 		t.Fatal("premise: a token of an owner without administration permissions resolves some before the upgrade")
 	}
 
-	upgrade(t, pool)
+	upgradeThrough0265(t, pool)
 
 	for _, tok := range tokens {
 		got := readAdminAccess(t, pool, tok.id)
 		if got.access != tok.want || len(got.scopes) != 0 {
 			t.Errorf("%s: admin_access %q, admin_scopes %v; want %q and empty", tok.what, got.access, got.scopes, tok.want)
 		}
-		// The token resolves what its owner's session resolves after the
-		// upgrade, and loses nothing it resolved before. A later migration of
-		// the corpus may grant the owner's role a new permission (0274 gives
-		// admin entitlements.export.manage), which an `inherit` token then
-		// resolves too, so the sets before and after are not compared for
-		// equality.
-		after := resolveAdministration(t, pool, tok.id, tok.owner)
-		if owner := resolvePreviousRelease(t, pool, tok.owner); !slices.Equal(after, owner) {
-			t.Errorf("%s resolves %v after the upgrade; its owner's session resolves %v", tok.what, after, owner)
-		}
-		for _, name := range before[tok.id] {
-			if !slices.Contains(after, name) {
-				t.Errorf("%s resolved %s before the upgrade and not after", tok.what, name)
-			}
+		// Shared 0396 ended `inherit` after this backfill: a row that still says
+		// it (this database stops before 0396) resolves nothing, so the
+		// backfill's token never carries its owner's set any more.
+		if after := resolveAdministration(t, pool, tok.id, tok.owner); len(after) != 0 {
+			t.Errorf("%s resolves %v; a token resolves no administration permission without scopes", tok.what, after)
 		}
 	}
 

@@ -8,31 +8,43 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 )
 
+// retiredCapabilities are what the retired legacy names reported to an access
+// review while they existed (ADR-0059 decision 2; removed by story R4.7).
+var retiredCapabilities = map[string][]entitlements.Capability{
+	"configuration.governance": {entitlements.OverrideCaps},
+	"runtime.plugins":          {entitlements.AdministerPlatform},
+}
+
 // TestNarrowWritesCarryTheirLegacyCapabilities pins that a narrow write or
-// approve permission (ADR-0059 decision 2) is reported by the entitlement
-// export with at least every capability of each legacy name it narrows. A
-// role that moves from the broad name to the narrow one then shows no less
-// in an access review. Reads are exempt: a read of a mapped legacy name is
-// not governance-relevant by itself.
+// approve permission that replaced a retired legacy name (ADR-0059 decision 2)
+// is reported by the entitlement export with at least every capability the
+// retired name carried. A role that moved from the broad name to the narrow
+// set through the removal migration then shows no less in an access review.
+// Reads are exempt: a read of a mapped legacy name was not governance-relevant
+// by itself.
 func TestNarrowWritesCarryTheirLegacyCapabilities(t *testing.T) {
 	t.Parallel()
 	checked := 0
-	for _, row := range adminaccess.Registry().Rows() {
-		if len(row.Narrows) == 0 || row.Class == adminaccess.ClassRead {
-			continue
-		}
-		checked++
-		have := entitlements.Capabilities[row.Name]
-		for _, legacy := range row.Narrows {
-			for _, capability := range entitlements.Capabilities[legacy] {
+	for _, legacy := range adminaccess.LegacyNames() {
+		for _, name := range adminaccess.LegacyReplacement(legacy) {
+			row, ok := adminaccess.Lookup(name)
+			if !ok {
+				t.Errorf("%s is in the replacement of %s but is not registered", name, legacy)
+				continue
+			}
+			if row.Class == adminaccess.ClassRead {
+				continue
+			}
+			checked++
+			have := entitlements.Capabilities[name]
+			for _, capability := range retiredCapabilities[legacy] {
 				if !slices.Contains(have, capability) {
-					t.Errorf("%s narrows %s, which carries %s, but maps to %v",
-						row.Name, legacy, capability, have)
+					t.Errorf("%s replaces %s, which carried %s, but maps to %v", name, legacy, capability, have)
 				}
 			}
 		}
 	}
 	if checked == 0 {
-		t.Fatal("no narrow write row in the registry; this test checks nothing")
+		t.Fatal("no narrow write row replaces a retired name; this test checks nothing")
 	}
 }

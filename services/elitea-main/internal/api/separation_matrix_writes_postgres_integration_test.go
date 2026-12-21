@@ -599,6 +599,9 @@ func serveWrite(router http.Handler, method, path, body string) *httptest.Respon
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
+	// A marked dangerous action answers 400 reason_required before its gate
+	// decides; the matrix measures the gates, so every write carries a reason.
+	request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

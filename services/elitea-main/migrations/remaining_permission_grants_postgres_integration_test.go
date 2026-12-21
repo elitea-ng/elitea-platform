@@ -187,10 +187,8 @@ var (
 
 	// shared/0082_admin_panel_permissions.sql, in the ADMINISTRATION mode.
 	//
-	// `configuration.governance` has no matrix entry. It takes the holders every
-	// other central administration grant takes, for the reasons 0082 records.
-	// Its gate also needed a code change: router.go used `RequirePermissions`,
-	// which reads the never-populated `auth.User.Permissions`.
+	// 0082 also granted `configuration.governance` to both administrator
+	// roles; shared 0397 (ADR-0059 R4.7) removed it, so it is not listed.
 	adminPanelGrants = []surfaceGrant{
 		{"configuration.users.users.create", []string{"admin", "super_admin"}},
 		{"configuration.users.users.edit", []string{"admin", "super_admin"}},
@@ -210,7 +208,6 @@ var (
 		// two holders, and no editor: activation is a fact about the
 		// deployment.
 		{"provider_hub.descriptor.activate", []string{"admin", "super_admin"}},
-		{"configuration.governance", []string{"admin", "super_admin"}},
 		// shared/0114_toolkit_type_policy.sql. A CHOSEN string with no legacy
 		// original — the legacy platform has no add-or-remove-a-type surface,
 		// only the guardrails deny-list — kept separate from `runtime.plugins`
@@ -248,13 +245,14 @@ var defaultModeSurfaces = map[string][]surfaceGrant{
 // shared/0114_toolkit_type_policy.sql for the five routes of the new
 // `Admin › Toolkits` surface.
 //
+// 44 → 43 with shared 0397 (configuration.governance removed).
 // 41 → 42: `provider_hub.descriptor.activate`, granted by
 // shared/0109_provider_policy_overlay.sql. This ledger is the holder test for
 // every string it lists, so a new central grant belongs in it or the grant is
 // unmeasured on a clean database — which is the whole failure class #386 exists
 // for. The number moves with the table on purpose: a count derived with len()
 // would agree with any table, including one somebody deleted rows from.
-const remainingPermissionCount = 44
+const remainingPermissionCount = 43
 
 /* ── the ledger: what a clean database grants ──────────────────────────── */
 

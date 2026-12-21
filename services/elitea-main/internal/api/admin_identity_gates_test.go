@@ -3,7 +3,7 @@ package api
 // The identity routes of ADR-0059 R0.4c: identity providers, SCIM clients and
 // SCIM group bindings, split by action.
 //
-//   - Reads accept identity.sso.view or their legacy name.
+//   - Reads accept identity.sso.view or their legacy name (never the retired runtime.plugins).
 //   - Settings writes accept identity.sso.settings.manage or their legacy name.
 //   - Trust actions pass a route gate that also admits the settings name and
 //     the legacy name, and are then refused in the handler unless the caller
@@ -54,8 +54,8 @@ const identityOIDCBody = `{"kind":"oidc","display_name":"Fixture","oidc":{"issue
 	`"client_id":"elitea","redirect_uri":"https://elitea.example.com/auth/oidc/callback"}}`
 
 var (
-	identityProviderRead   = []string{adminaccess.IdentitySSOView, adminaccess.RuntimePlugins}
-	identityProviderWrite  = []string{adminaccess.IdentitySSOSettingsManage, adminaccess.IdentitySSOTrustManage, adminaccess.RuntimePlugins}
+	identityProviderRead   = []string{adminaccess.IdentitySSOView}
+	identityProviderWrite  = []string{adminaccess.IdentitySSOSettingsManage, adminaccess.IdentitySSOTrustManage}
 	identitySCIMClientRead = []string{adminaccess.IdentitySSOView, adminaccess.AdminAuthUsers}
 	identitySCIMClientEdit = []string{adminaccess.IdentitySSOSettingsManage, adminaccess.IdentitySSOTrustManage, adminaccess.AdminAuthUsers}
 	identityBindingRead    = []string{adminaccess.IdentitySSOView, adminaccess.ConfigurationRolesUserProjectPermsView}
@@ -84,9 +84,10 @@ var identityGateRoutes = []identityGateRoute{
 	{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/1", "", identityBindingEdit, false},
 }
 
-// identityLegacyNames are the names the routes accepted before R0.4c.
+// identityLegacyNames are the names the routes accepted before R0.4c that
+// remain: runtime.plugins, the fifth, is retired and refused
+// (TestIdentityRoutesRefuseTheRetiredName).
 var identityLegacyNames = []string{
-	adminaccess.RuntimePlugins,
 	adminaccess.AdminAuthUsers,
 	adminaccess.ConfigurationRolesUserProjectPermsView,
 	adminaccess.ConfigurationRolesUserProjectPermsEdit,
@@ -152,9 +153,7 @@ func identityAnswer(t *testing.T, router http.Handler, route identityGateRoute) 
 // identityLegacyClosed are the rows of the golden file whose answer changes
 // on purpose, with the answer they have now. It is empty: without a database
 // every trust action a legacy holder can reach answers as it did on main.
-// The one trust action R0.4c closes (a runtime.plugins holder deleting a
-// provider) reads the stored row first, which answers 503 here as it did on
-// main; identity_split_test.go proves the refusal behind it.
+// The retired runtime.plugins rows left the golden file with the removal.
 var identityLegacyClosed = map[string]string{}
 
 // TestIdentityRoutesAnswerTheLegacyHoldersAsBefore holds every route's answer
@@ -190,6 +189,17 @@ func TestIdentityRoutesAnswerTheLegacyHoldersAsBefore(t *testing.T) {
 	}
 	if rows != len(want) {
 		t.Errorf("drove %d rows, the golden file has %d", rows, len(want))
+	}
+}
+
+// TestIdentityRoutesRefuseTheRetiredName: a holder of runtime.plugins alone is
+// refused by the route gate on every identity route.
+func TestIdentityRoutesRefuseTheRetiredName(t *testing.T) {
+	router := newIdentityGateRouter(t, "runtime.plugins")
+	for _, route := range identityGateRoutes {
+		if got := identityAnswer(t, router, route); got != "403 gate" {
+			t.Errorf("%s %s = %s for the retired name, want the route gate's 403", route.method, route.path, got)
+		}
 	}
 }
 

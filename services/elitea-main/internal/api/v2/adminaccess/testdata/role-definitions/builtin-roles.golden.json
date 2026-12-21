@@ -6,7 +6,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 87,
+      "permission_count": 85,
       "areas": [
         {
           "id": "people_access",
@@ -77,12 +77,12 @@
             {
               "id": "usage",
               "label_key": "pages.admin.console.item.usage",
-              "level": "write"
+              "level": "read"
             },
             {
               "id": "logs",
               "label_key": "pages.admin.console.item.logs",
-              "level": "write"
+              "level": "read"
             },
             {
               "id": "llm-governance",
@@ -226,7 +226,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 85,
+      "permission_count": 83,
       "areas": [
         {
           "id": "people_access",
@@ -292,12 +292,12 @@
             {
               "id": "usage",
               "label_key": "pages.admin.console.item.usage",
-              "level": "write"
+              "level": "read"
             },
             {
               "id": "logs",
               "label_key": "pages.admin.console.item.logs",
-              "level": "write"
+              "level": "read"
             },
             {
               "id": "llm-governance",

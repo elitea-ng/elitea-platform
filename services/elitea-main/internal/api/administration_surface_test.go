@@ -172,13 +172,13 @@ func fixtureRouter(resolver *adminsurface.Resolver) (http.Handler, []adminsurfac
 		})
 	})
 	// A route gate under /admin, and one built by another gate constructor.
-	r.With(central(adminaccess.RuntimePlugins)).Get("/api/v2/admin/gated", ok)
+	r.With(central(adminaccess.PlatformConfigManage)).Get("/api/v2/admin/gated", ok)
 	r.With(apimw.RequireResolvedMembershipPermissions(resolver, auth.PermissionModeAdministration,
 		adminaccess.AdminAuthUsers)).Get("/api/v2/admin/membership_gated", ok)
 	// An in-handler check on a route outside /admin, behind a gate that is not
 	// in the administration mode.
 	r.With(apimw.RequireResolvedPermissions(resolver, auth.PermissionModeDefault, "models.fixture.view")).
-		Put("/api/v2/elitea_core/budget/{projectID}", inHandler(adminaccess.ConfigurationGovernance))
+		Put("/api/v2/elitea_core/budget/{projectID}", inHandler(adminaccess.AgentsGovernanceManage))
 	// A check, gate and in-handler, that names a permission outside the registry.
 	r.With(central(unregisteredFixturePermission)).Get("/api/v2/admin/unregistered_gate", ok)
 	r.Get("/api/v2/tracing/unregistered_check", inHandler(unregisteredFixturePermission))
@@ -221,14 +221,14 @@ func TestAdministrationSurfaceNamesOnlyRegisteredPermissions(t *testing.T) {
 		}
 		check := budget[0].Checks[0]
 		if check.Gate || check.Kind != adminsurface.KindAnyOf ||
-			!slices.Equal(check.Permissions, []string{adminaccess.ConfigurationGovernance}) ||
+			!slices.Equal(check.Permissions, []string{adminaccess.AgentsGovernanceManage}) ||
 			!strings.HasSuffix(check.Caller, "fixtureRouter") || budget[0].Prefix != "/elitea_core" {
 			t.Errorf("the in-handler check outside /admin: got %+v under %q, "+
 				"want an in-handler any_of check for %q under /elitea_core",
-				check, budget[0].Prefix, adminaccess.ConfigurationGovernance)
+				check, budget[0].Prefix, adminaccess.AgentsGovernanceManage)
 		}
 		for route, permission := range map[string]string{
-			"/api/v2/admin/gated":            adminaccess.RuntimePlugins,
+			"/api/v2/admin/gated":            adminaccess.PlatformConfigManage,
 			"/api/v2/admin/membership_gated": adminaccess.AdminAuthUsers,
 		} {
 			gated := result.Find(http.MethodGet, route)
@@ -298,18 +298,21 @@ func TestAdministrationSurfaceSpansEveryMount(t *testing.T) {
 					continue
 				}
 				for _, check := range entry.Checks {
-					if !check.Gate && strings.HasSuffix(check.Caller, ".hasAdministrationPermission") {
+					if !check.Gate && strings.HasSuffix(check.Caller, ".holdsNarrowSectionPermission") {
 						named = append(named, check.Permissions...)
 					}
 				}
 			}
-			if !slices.Equal(named, []string{section.RequiredPermission}) {
-				t.Errorf("%s %s, section %s: the in-handler section check named %v; want [%s]",
-					method, adminsurface.ConfigurationValues, section.ID, named, section.RequiredPermission)
+			// The check names the section's narrow names: its read half (and
+			// write half) for a GET, its write half for a PUT. They need not
+			// be the required_permission the schema serves.
+			if len(named) == 0 || (method == http.MethodGet && !slices.Contains(named, section.RequiredPermission)) {
+				t.Errorf("%s %s, section %s: the in-handler section check named %v; want the section's narrow names",
+					method, adminsurface.ConfigurationValues, section.ID, named)
 			}
 		}
 	}
-	// 17 of today's sections declare one; the floor only guards the schema
+	// A handful of today's sections declare one; the floor only guards the schema
 	// read itself.
 	if declaring < 3 {
 		t.Errorf("%d Configuration sections declare a required_permission; the schema read found too few", declaring)
@@ -381,7 +384,7 @@ func TestEveryWriteRouteOfTheSurfaceHasAnActionEntry(t *testing.T) {
 			})
 		})
 		ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
-		gate := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, adminaccess.RuntimePlugins)
+		gate := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, adminaccess.PlatformConfigManage)
 		r.With(gate).Get("/api/v2/admin/fixture", ok)
 		r.With(gate).Post("/api/v2/admin/fixture", ok)
 		r.With(gate).Put("/api/v2/admin/fixture", ok)
@@ -396,7 +399,7 @@ func TestEveryWriteRouteOfTheSurfaceHasAnActionEntry(t *testing.T) {
 			// The PUT has an entry, with a permission the gate does not name.
 			{Method: http.MethodPut, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.ConfigurationBranding},
 			// An entry whose route is not mounted.
-			{Method: http.MethodDelete, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.RuntimePlugins},
+			{Method: http.MethodDelete, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.PlatformConfigManage},
 		}, adminaccess.Registry())
 		if err != nil {
 			t.Fatal(err)

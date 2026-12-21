@@ -171,7 +171,7 @@ A chat answer shows this as `error_code: egress_policy_invalid`. A synchronous t
   </Step>
 </Steps>
 
-To find the same data with the API, call `GET /api/v2/admin/worker_egress/hosts` (permission `configuration.governance`). The parameters are `days` (1 to 90, default 30), `source` (`worker`, `proxy` or `all`) and `project_id`.
+To find the same data with the API, call `GET /api/v2/admin/worker_egress/hosts` (permission `agents.governance.manage`). The parameters are `days` (1 to 90, default 30), `source` (`worker`, `proxy` or `all`) and `project_id`.
 
 ### Evidence
 
@@ -238,7 +238,7 @@ A depth refusal carries `{"code": "DELEGATION_DEPTH_EXCEEDED", "depth": 5, "max_
 
 ### Configure and use
 
-Open **Agent policies › Delegation** in the admin console (permission `configuration.governance`).
+Open **Agent policies › Delegation** in the admin console (permission `agents.governance.manage`).
 
 | Setting | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -346,7 +346,7 @@ What people see:
 
 - **One notification per calling agent.** The agent's business and technical owners and the authors of its recent versions get one notification, `delegation_legacy_pending`, that lists the agents it calls and need approval. It is not repeated.
 - **A banner on the calling agent.** The Tools panel of the calling agent (web and desktop) and the delegations screen of the agent (mobile) count the delegations from before this release that await review. Each row shows **Delegation not approved** with **Review delegation**, where an editor approves what the attached agent will be able to use.
-- **The page Delegations awaiting review.** In the admin console (permission `configuration.governance`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Configuration** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
+- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Configuration** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
 
 What the mode does while owners review:
 
@@ -476,7 +476,6 @@ The platform resolves administration permissions from the credential that sent t
 |---|---|
 | Browser session (OIDC, SAML or Form sign-in) | All of the owner's. |
 | Personal access token, `none` (every new token) | None. |
-| Personal access token, `inherit` (an administrator's token that existed at the upgrade) | All of the owner's, until the sunset date. |
 | Personal access token, `scoped` | The scopes the owner still holds, checked on every request. |
 | Desktop or mobile device session | Only the maintenance bypass and Marketplace moderation. No administration API answers it. |
 | Agent run token | None. |
@@ -494,7 +493,7 @@ The `admin_access` column of `public.auth_core__token` records each token's valu
 
 ### Customer responsibility
 
-- Review the `inherit` tokens and replace them before the sunset date.
+- `inherit` tokens ended on 2026-12-20: replace any that your automation still used with `scoped` tokens.
 - Do not give automation an administrator's browser session; once scopes can be chosen, give it a `scoped` token.
 
 ## Entitlement export for access reviews
@@ -713,7 +712,7 @@ An inbound assertion that is refused answers HTTP `401` with `{"error": "agent_a
     Outbound assertions need the agent assertion key ring. Set `main.env.ELITEA_AGENT_ASSERTION_CONFIG` with at least one key (see [Elitea-native agent assertions](/deployment/credential-governance#elitea-native-agent-assertions)). Relying parties are not necessary for delegation assertions. Without the key ring, no assertion is signed: a governed run then refuses its remote MCP calls, and any other run calls without an assertion, as before.
   </Step>
   <Step title="Set the outbound switch">
-    Open **Agent policies › Remote Agents** (permission `configuration.governance`). **Outbound Assertions** (`outbound_assertions`) is `off` by default. To send assertions to the remote MCP servers that verify them (for example, another Elitea deployment), set it to `allowlist` and add each server's origin (`https://host` or `https://host:port`, at most 256) to **Assertion Audiences** (`assertion_audiences`). Use `on` only when every remote MCP server that your agents call may receive the claims. A governed run always sends an assertion, whatever this setting is.
+    Open **Agent policies › Remote Agents** (permission `agents.governance.manage`). **Outbound Assertions** (`outbound_assertions`) is `off` by default. To send assertions to the remote MCP servers that verify them (for example, another Elitea deployment), set it to `allowlist` and add each server's origin (`https://host` or `https://host:port`, at most 256) to **Assertion Audiences** (`assertion_audiences`). Use `on` only when every remote MCP server that your agents call may receive the claims. A governed run always sends an assertion, whatever this setting is.
   </Step>
   <Step title="Allowlist the issuers that you trust">
     Add one entry to **Trusted Issuers** (`trusted_issuers`) for each deployment whose agents may call this platform's MCP endpoint. Each entry is `<issuer>` for an Elitea deployment (its keys are at the issuer host's `/.well-known/elitea-agent-jwks.json`), or `<issuer> <jwks_url>` for another issuer. Both must be `https` URLs. The list holds at most 32 entries and is empty by default, so no assertion is accepted until you add an issuer. To bootstrap the list at install time, set `main.env.ELITEA_REMOTE_AGENT_TRUSTED_ISSUERS` (entries separated by a comma or a new line). These entries are added to the stored list, and a malformed entry stops the main service from starting.

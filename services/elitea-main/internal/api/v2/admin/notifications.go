@@ -1,7 +1,6 @@
 package admin
 
 import (
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -17,10 +16,9 @@ func notificationsSection() map[string]any {
 		"title":  "Notifications",
 		"description": "How the platform tells people that a run ended or waits for them. The bell and the " +
 			"desktop app always show these notices. Web push sends them to the browsers that people opted in.",
-		"order":               9,
-		"icon":                "notifications",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          9,
+		"icon":           "notifications",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeyNotificationsWebPush,

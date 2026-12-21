@@ -303,7 +303,9 @@ func applySharedCorpus(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
+	// 0397 removes the legacy names these tests are about: it is tested on
+	// its own (legacy_names_removal_postgres_integration_test.go).
+	if err := migrate.New(pool, withoutFile{FS: migrations.Files, hidden: legacyRemovalFile}).ApplyShared(ctx); err != nil {
 		t.Fatalf("apply 0261: %v", err)
 	}
 }

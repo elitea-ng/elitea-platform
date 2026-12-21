@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "Cette connexion ne peut pas donner d'autorisations d'administration à un jeton. Retirez-les, ou reconnectez-vous et réessayez.",
   "entities.token.form.scopeRefused": "Ce jeton ne peut pas avoir ces autorisations d'administration : {{scopes}}. Retirez-les et créez à nouveau le jeton.",
   "entities.token.table.adminAccess": "Administration",
-  "entities.token.table.adminInherit": "Toutes vos autorisations d'administration",
-  "entities.token.table.adminInheritEnds": "Toutes vos autorisations d'administration, jusqu'au {{date}}",
   "entities.token.table.adminNone": "Aucune",
   "agents.deleteApplicationButton.failed": "L'agent n'a pas pu être supprimé.",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{count}} {{noun}} n'ont pas pu être supprimés.",

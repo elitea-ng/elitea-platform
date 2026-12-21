@@ -8,12 +8,14 @@ package admin
 // withheld from the generic value endpoints precisely because those endpoints
 // refuse a credential, and a change that relaxed either half alone would move
 // the SMTP password into `centry.platform_config`, readable by every holder of
-// `runtime.plugins`.
+// `platform.config.view`.
 
 import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
 func TestEmailSectionShape(t *testing.T) {
@@ -49,9 +51,9 @@ func TestEmailSectionShape(t *testing.T) {
 	// The permission is one this platform already issues. A new string here
 	// would need a new grant, and an ungranted gate is a page that disappears
 	// silently — see adminNavItems.ts's header.
-	if found["required_permission"] != "runtime.plugins" {
-		t.Errorf("required_permission = %v, want the permission the Configuration page already carried",
-			found["required_permission"])
+	if found["required_permission"] != nil || found[sectionAccessKey] != singleAccess(adminaccess.AreaPlatform, adminaccess.PlatformEmailManage) {
+		t.Errorf("access = %v, required_permission = %v, want the platform.email.manage pair and no retired name",
+			found[sectionAccessKey], found["required_permission"])
 	}
 	if _, err := json.Marshal(found); err != nil {
 		t.Errorf("section is not JSON-encodable: %v", err)

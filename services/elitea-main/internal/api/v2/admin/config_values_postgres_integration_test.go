@@ -38,6 +38,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,14 +150,14 @@ func saveResources(t *testing.T, router chi.Router, values map[string]any) *http
 		map[string]any{"values": values})
 }
 
-// legacyAdministrator is the set an administrator holds on the legacy path:
-// runtime.plugins, which the route gate used to guarantee, and every
-// section's required_permission. The handler checks runtime.plugins itself
-// since ADR-0059 R0.5, so a fixture that calls it directly grants it.
-var legacyAdministrator = []string{
-	"runtime.plugins", "configuration.governance", "configuration.branding",
-	"configuration.native_clients", "configuration.microsoft_apps",
-	"configuration.service_descriptors", "entitlements.export",
+// fullAdministrator is the set an administrator holds: every registered
+// permission but access.breakglass.manage, which a fixture grants on purpose
+// (the break_glass section has its own tests), so each other section's narrow
+// pair is held.
+func fullAdministrator() []string {
+	return slices.DeleteFunc(fullAdministratorNames(), func(name string) bool {
+		return name == "access.breakglass.manage"
+	})
 }
 
 func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
@@ -164,7 +165,7 @@ func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	return pool, configRouter(admin.NewHandler(pool,
-		admin.WithPermissionResolver(grantingResolver(legacyAdministrator...))), &principal)
+		admin.WithPermissionResolver(grantingResolver(fullAdministrator()...))), &principal)
 }
 
 /* ── the read ──────────────────────────────────────────────────────────── */
@@ -467,7 +468,7 @@ func TestSaveRefusesTheWrongType(t *testing.T) {
 // TestSaveRefusesACredentialSection — every `format: password` field in the
 // schema is a real secret (an OIDC client secret, a LiteLLM master key, a
 // Postgres URL carrying a password). This service has a vault for those; a
-// plaintext JSONB column readable by every holder of `runtime.plugins` is not
+// plaintext JSONB column readable by every holder of `platform.config.view` is not
 // it. The outer guard is that the sections carrying them are unavailable; the
 // validator itself is exercised directly in config_values_internal_test.go,
 // because no AVAILABLE section declares such a field to route one through.
@@ -566,7 +567,7 @@ func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"),
+		grantingResolver("llm.policy.view"),
 	))
 	router := configRouter(handler, &principal)
 
@@ -624,14 +625,14 @@ func TestSectionPermissionRefusesACallerWithoutIt(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins"),
+		grantingResolver("platform.config.manage"),
 	))
 	router := configRouter(handler, &principal)
 
 	recorder := configDo(t, router, http.MethodGet,
 		"/admin/plugin_config_values/administration/governance", nil)
 	if recorder.Code != http.StatusForbidden {
-		t.Fatalf("governance status = %d, want 403 for a caller without configuration.governance (body %s)",
+		t.Fatalf("governance status = %d, want 403 for a caller without llm.policy.view (body %s)",
 			recorder.Code, recorder.Body.String())
 	}
 }
@@ -714,7 +715,7 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	//	                    control on
 	//	maintenance       → platformconfig.LoadMaintenance, ENFORCED by
 	//	                    internal/api/middleware's Maintenance gate (503 for
-	//	                    every caller without runtime.plugins) and published
+	//	                    every caller without a narrow permission) and published
 	//	                    on PlatformSettings so the SPA paints the splash
 	//	                    rather than a wall of failed requests
 	//	support_assistant → platformconfig.LoadSupportAssistant, read by
@@ -1135,14 +1136,14 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	const target = "/admin/plugin_config_values/administration/entitlement_export"
 
 	denied := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"))), &principal)
+		grantingResolver("platform.config.manage"))), &principal)
 	if recorder := configDo(t, denied, http.MethodPut, target,
 		map[string]any{"values": map[string]any{"scim_client_ids": []any{3}}}); recorder.Code != http.StatusForbidden {
 		t.Fatalf("PUT without entitlements.export = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "entitlements.export"))), &principal)
+		grantingResolver("entitlements.export", "entitlements.export.manage"))), &principal)
 	settings, err := platformconfig.LoadEntitlementExportSettings(context.Background(), pool)
 	if err != nil || len(settings.SCIMClientIDs) != 0 {
 		t.Fatalf("default = %v, %v; want no client", settings, err)
@@ -1171,7 +1172,7 @@ func TestDelegationSectionIsStoredOnlyOnceSaved(t *testing.T) {
 	principal := auth.User{ID: "7", Email: "operator@example.com"}
 	const target = "/admin/plugin_config_values/administration/delegation"
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"))), &principal)
+		grantingResolver("agents.governance.manage"))), &principal)
 
 	settings, err := platformconfig.LoadDelegationSettings(context.Background(), pool)
 	if err != nil || settings.Stored || settings != platformconfig.DefaultDelegationSettings() {
@@ -1214,7 +1215,7 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
 	}
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"))), &principal)
+		grantingResolver("agents.governance.manage"))), &principal)
 	if recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/worker_egress",
 		map[string]any{"values": map[string]any{"allowlist": []any{"kept.example"}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())

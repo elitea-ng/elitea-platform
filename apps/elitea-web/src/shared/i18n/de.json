@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "Mit dieser Anmeldung können Sie einem Token keine Administrationsberechtigungen geben. Entfernen Sie sie, oder melden Sie sich erneut an und versuchen Sie es noch einmal.",
   "entities.token.form.scopeRefused": "Dieses Token kann diese Administrationsberechtigungen nicht haben: {{scopes}}. Entfernen Sie sie und erstellen Sie das Token erneut.",
   "entities.token.table.adminAccess": "Administration",
-  "entities.token.table.adminInherit": "Alle Ihre Administrationsberechtigungen",
-  "entities.token.table.adminInheritEnds": "Alle Ihre Administrationsberechtigungen, bis {{date}}",
   "entities.token.table.adminNone": "Keine",
   "agents.deleteApplicationButton.failed": "Der Agent konnte nicht gelöscht werden.",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{count}} {{noun}} konnten nicht gelöscht werden.",

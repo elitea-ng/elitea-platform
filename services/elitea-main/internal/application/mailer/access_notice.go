@@ -21,7 +21,6 @@ import (
 // The console links of the notices that are not a request.
 const (
 	consoleHomePath    = "/admin/app/"
-	tokenSettingsPath  = "/settings/tokens"
 	accessTemplateStem = "access_"
 )
 
@@ -39,12 +38,11 @@ var accessNoticeCopies = map[adminaccess.NoticeKind]accessNoticeCopy{
 	adminaccess.NoticeReviewOverdue:        {"break-glass review overdue", "Open the console"},
 	adminaccess.NoticeUnreviewedNoReviewer: {"break-glass elevation left without a reviewer", "Open the console"},
 	adminaccess.NoticeReviewUnauthorized:   {"break-glass use reviewed as unauthorized", "Open the console"},
-	adminaccess.NoticeInheritToken:         {"administration access of your tokens ends", "Manage your tokens"},
 }
 
 // AccessNoticeKinds are the notice kinds SendAccessNotice renders.
 func AccessNoticeKinds() []adminaccess.NoticeKind {
-	return append(append([]adminaccess.NoticeKind{}, adminaccess.ElevationNoticeKinds...), adminaccess.NoticeInheritToken)
+	return append([]adminaccess.NoticeKind{}, adminaccess.ElevationNoticeKinds...)
 }
 
 // SendAccessNotice renders and sends one access notice
@@ -75,8 +73,6 @@ func (c *Composer) accessNoticeView(view View, baseURL string, notice adminacces
 		if view.ActionURL == "" {
 			view.ActionURL = absolute(baseURL, notice.ApprovalPath)
 		}
-	case adminaccess.NoticeInheritToken:
-		view.ActionURL = absolute(baseURL, tokenSettingsPath)
 	default:
 		view.ActionURL = absolute(baseURL, consoleHomePath)
 	}

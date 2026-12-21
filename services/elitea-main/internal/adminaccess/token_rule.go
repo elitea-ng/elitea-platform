@@ -2,13 +2,13 @@ package adminaccess
 
 // # The token rule of the action table (ADR-0059 decision 7, story R1.2b)
 //
-// A personal access token with administration access (`scoped` or
-// `inherit`, shared 0265) is refused on an action whose entry says
-// `token: never`, which is the default of every critical action. A critical
-// action that says `token: allowed` (the identity trust repair path of
-// decision 5, until the sunset) is open only to an `inherit` token whose
-// owner is a STANDING global administrator. The level and the rule come from
-// the action table only, never from the permission.
+// A personal access token with administration access (`scoped`, shared 0265)
+// is refused on an action whose entry says `token: never`, which is the
+// default of every critical action, and on every critical action: the one
+// exception of decision 5 (an `inherit` token of a standing global
+// administrator repairing an identity provider) ended with `inherit` itself
+// (story R4.2). The level and the rule come from the action table only, never
+// from the permission.
 //
 // A token with `none` resolves no administration permission, so the route
 // gate refuses it; the rule leaves it to the gate. Every other credential
@@ -27,7 +27,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"slices"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -40,30 +39,26 @@ const CodeTokenCriticalAction = "token_critical_action_refused"
 // not a new type.
 const TokenRefusedAuditAction = "admin.token_refused"
 
-// The admin_access values of a personal access token (shared 0265), as the
-// administration-mode resolution reports them.
+// The admin_access values a personal access token can hold (shared 0265), as
+// the administration-mode resolution reports them. A row that still carries
+// the value `inherit` that shared 0396 ended is neither: it holds nothing.
 const (
-	TokenAccessNone    = "none"
-	TokenAccessScoped  = "scoped"
-	TokenAccessInherit = "inherit"
+	TokenAccessNone   = "none"
+	TokenAccessScoped = "scoped"
 )
 
 // TokenCaller is what the rule needs to know of a personal access token.
 type TokenCaller struct {
 	// Access is the token row's admin_access.
 	Access string
-	// StandingGlobalAdmin: the owner is a global administrator by the
-	// owner's standing roles, not by an elevation.
-	StandingGlobalAdmin bool
 }
 
 // TokenRefusal answers the refusal of caller on entry, nil when the token may
 // call it.
 func TokenRefusal(entry Action, caller TokenCaller) *Refusal {
-	switch caller.Access {
-	case TokenAccessScoped, TokenAccessInherit:
-	default:
-		// none (or no row): the token holds no administration permission and
+	if caller.Access != TokenAccessScoped {
+		// none, or any value that is not scoped (a row an older release
+		// wrote, or no row): the token holds no administration permission and
 		// the route gate refuses it.
 		return nil
 	}
@@ -72,17 +67,7 @@ func TokenRefusal(entry Action, caller TokenCaller) *Refusal {
 		Message: "a personal access token cannot call this administration action: " +
 			"sign in to the console to do it",
 	}
-	if entry.Token == TokenNever {
-		return refused
-	}
-	if entry.Danger == DangerCritical {
-		// token: allowed on a critical action is the written exception: an
-		// inherit token of a standing global administrator only.
-		if caller.Access == TokenAccessInherit && caller.StandingGlobalAdmin {
-			return nil
-		}
-		refused.Message = "only a personal access token with inherit access, of a global administrator, " +
-			"can call this administration action: sign in to the console to do it"
+	if entry.Token == TokenNever || entry.Danger == DangerCritical {
 		return refused
 	}
 	return nil
@@ -140,10 +125,7 @@ func TokenGate(entries []Action, caller TokenCaller) TokenVerdict {
 // `mcp`, ADR-0064 decision 4) on entry, nil when the session may call it.
 //
 // An `mcp` session is refused on every critical entry whatever the entry's
-// token value, the identity trust repair entries that say `token: allowed`
-// included: that exception exists for `inherit` personal access tokens of
-// standing global administrators and never applies here. It is refused on an
-// entry that says `token: never` too. The one way in to a critical entry is
+// token value. It is refused on an entry that says `token: never` too. The one way in to a critical entry is
 // applying a plan with a valid approval: approvalConsumed is the single
 // exception point, and nothing sets it yet (M3.3 adds the approval path).
 func MCPRefusal(entry Action, approvalConsumed bool) *Refusal {
@@ -196,15 +178,6 @@ func MCPPlanGate(entries []Action) *Refusal {
 		}
 	}
 	return nil
-}
-
-// StandingGlobalAdmin answers whether a STANDING administration set makes its
-// owner a global administrator. The caller passes the standing set: the
-// resolution's StandingPermissions, which leaves out what an elevation adds
-// (ADR-0059 R2.1b), so an elevation never satisfies the check. A personal
-// access token never holds an elevation in the first place.
-var StandingGlobalAdmin = func(_ context.Context, ownerSet []string) bool {
-	return slices.Contains(ownerSet, SuperAdminPermission)
 }
 
 // TokenRuleInHandler lists the classifiers whose handler applies the token

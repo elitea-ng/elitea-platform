@@ -18,6 +18,7 @@
 import { expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 
 import { API_BASE } from './api';
+import { API_REASON_HEADERS } from './dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 
 const SAML_PORT = process.env['E2E_SAML_PORT'] ?? '9410';
@@ -77,6 +78,7 @@ export async function registerSamlProvider(): Promise<RegisteredSamlProvider> {
   try {
     status = await readSamlIdpStatus(owner);
     const saved = await owner.put(PROVIDER_URL, {
+      headers: API_REASON_HEADERS,
       data: {
         kind: 'saml',
         display_name: 'E2E SAML',
@@ -100,7 +102,7 @@ export async function registerSamlProvider(): Promise<RegisteredSamlProvider> {
     status,
     remove: async () => {
       try {
-        const removed = await owner.delete(PROVIDER_URL);
+        const removed = await owner.delete(PROVIDER_URL, { headers: API_REASON_HEADERS });
         expect([200, 204, 404], `remove the SAML provider: ${await removed.text()}`).toContain(removed.status());
       } finally {
         await owner.dispose();

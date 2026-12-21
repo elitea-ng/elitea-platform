@@ -30,10 +30,9 @@
 // and adding one would need a new seeded migration (the admin-rbac-seeding
 // pattern .../migrations/shared/0062_budgets_quota_statistics.sql follows)
 // for a surface with no data-exposure risk. The `status/administration` read
-// accepts "platform.operations.view" (ADR-0059 R0.4a, shared 0261) or the
-// already-seeded "runtime.plugins" central permission — the same pair
-// router.go applies to the other operations reads (system information,
-// background jobs) — rather than seeding the legacy
+// accepts "platform.operations.view" (ADR-0059 R0.4a, shared 0261), the same
+// permission router.go applies to the other operations reads (system
+// information, background jobs), rather than seeding the legacy
 // "models.admin.tracing.view" permission fresh.
 package tracing
 

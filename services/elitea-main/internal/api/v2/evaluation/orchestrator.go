@@ -335,7 +335,7 @@ func (o *Orchestrator) execute(parent context.Context, ref RunRef) {
 		return
 	}
 
-	headline, scored := o.headline(ctx, ref)
+	headline, scored := o.headline(ctx, ref, run.Snapshot)
 	status := RunStatusFinished
 	reason := ""
 	if failure != nil {
@@ -595,6 +595,8 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 
 		var output string
 		var agentErr error
+		refusedByBudget := false
+		budgetStopReason := BudgetExhaustedMessage
 		var turnEvidence map[string]any
 		// The case's trajectory is stored ONCE, on the first result row this
 		// pass writes for the case; the other rows carry `trajectory_ref`
@@ -649,10 +651,22 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 			}
 			attachTrajectory(&scored, binding.DimensionID, trajectory, &trajectoryHolder)
 			save(scored)
+			if scored.Verdict["limit"] == CaseRefusedByBudget {
+				// The gateway refuses every later call too: do not send the
+				// case's remaining judge calls just to be refused.
+				refusedByBudget = true
+				budgetStopReason, _ = scored.Verdict["error"].(string)
+				break
+			}
 		}
 
 		done++
 		progress.set(done, true)
+		if refusedByBudget {
+			// Every later call is refused too: stop, and end the run with the
+			// budget as the reason, not "No score" with a status code.
+			return fmt.Errorf("%s: the run stopped after %d of %d cases", budgetStopReason, done, len(cases))
+		}
 	}
 	// A resume whose LAST cases were all scored before the interruption
 	// stamped no progress for them in the loop. Stamp the final count, so the
@@ -745,6 +759,12 @@ func (o *Orchestrator) scoreOne(
 		result.Status = ResultStatusError
 		result.Evidence["status"] = ResultStatusError
 		result.Evidence["error"] = agentErr.Error()
+		// A case cut off at a limit, or refused for the budget, did not FAIL:
+		// the verdict says what happened and what the run did about it.
+		if verdict := failedCaseVerdict(agentErr); verdict != nil {
+			result.Verdict = verdict
+			return result
+		}
 		result.Verdict = map[string]any{"error": "the agent turn failed: " + agentErr.Error()}
 		return result
 	}
@@ -790,6 +810,9 @@ func (o *Orchestrator) scoreOne(
 	if err != nil {
 		result.Status = ResultStatusError
 		result.Verdict = map[string]any{"error": err.Error()}
+		if isBudgetRefusal(err) {
+			result.Verdict = failedCaseVerdict(err)
+		}
 		if verdict.Raw != "" {
 			result.Verdict["raw"] = verdict.Raw
 		}
@@ -927,11 +950,11 @@ func (o *Orchestrator) saveResult(ctx context.Context, ref RunRef, result RunRes
 	return o.store(ctx, ref, fallback) == nil
 }
 
-// headline is the plain mean of the NORMALISED scores of the run's `ok`
-// results. The bindings' weights are NOT applied: the headline has been an
-// unweighted mean since it was written, the weight is stored for a scorecard
-// that does not read it yet, and changing the semantics here would move every
-// stored headline.
+// headline is the run's headline over the NORMALISED scores of its `ok`
+// results, by the rule the run was started under (ComputeHeadline): the
+// weighted mean per case and then the mean of the cases for a run started
+// after issue 4146, the plain mean of every score for an earlier one. The
+// rule is on the snapshot, so changing it never moves a stored headline.
 //
 // Only `ok` rows count (a `pending_human` row has no score yet, and the
 // headline is recomputed when a reviewer scores it). An `error` row is not a zero — that is the whole
@@ -942,7 +965,7 @@ func (o *Orchestrator) saveResult(ctx context.Context, ref RunRef, result RunRes
 //
 // The second return value is false when nothing was scored at all, which keeps
 // `headline_score` NULL rather than 0.
-func (o *Orchestrator) headline(ctx context.Context, ref RunRef) (*float64, bool) {
+func (o *Orchestrator) headline(ctx context.Context, ref RunRef, snapshot RunSnapshot) (*float64, bool) {
 	results, _, err := o.repo.ListResults(context.WithoutCancel(ctx), ref.ProjectID, ref.RunID,
 		ResultPage{Limit: MaxResultPageLimit})
 	if err != nil {
@@ -950,16 +973,9 @@ func (o *Orchestrator) headline(ctx context.Context, ref RunRef) (*float64, bool
 			"project_id", ref.ProjectID, "run_id", ref.RunID, "error", err)
 		return nil, false
 	}
-	scores := make([]float64, 0, len(results))
-	for _, result := range results {
-		if result.Status != ResultStatusOK || result.NormalizedScore == nil {
-			continue
-		}
-		scores = append(scores, *result.NormalizedScore)
-	}
 	// The same 2dp rounding NormalizeScore applies, so the headline and the
 	// cells it averages are printed on one scale.
-	headline := HeadlineFromScores(scores)
+	headline := ComputeHeadline(snapshot, ScoredCells(results))
 	return headline, headline != nil
 }
 

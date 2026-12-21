@@ -174,10 +174,10 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 
 // TestBranding_GenericPathRequiresTheBrandingPermission pins that the
 // Configuration page's door is gated on `configuration.branding` too — a
-// holder of `runtime.plugins` alone cannot rebrand through it.
+// holder of `platform.config.manage` alone cannot rebrand through it.
 func TestBranding_GenericPathRequiresTheBrandingPermission(t *testing.T) {
 	pool := newConfigPool(t)
-	handler := admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver("runtime.plugins")))
+	handler := admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver("platform.config.manage")))
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {

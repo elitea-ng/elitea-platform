@@ -67,6 +67,10 @@ type RunEvidence struct {
 	Status  string
 	Error   string
 	Results []evaluation.RunResult
+	// DimensionNames maps a dimension id to its name, from the run's own
+	// snapshot, so a failure names the dimension a person reads in the library
+	// and not its id (issue 4164).
+	DimensionNames map[string]string
 }
 
 // SuiteEvidence is everything Evaluate needs for one suite.
@@ -84,6 +88,34 @@ type SuiteEvidence struct {
 	Baseline *RunEvidence
 	// CaseNames maps a case id to its name (the start of its input).
 	CaseNames map[string]string
+}
+
+// dimensionLabel names a dimension for a failure text: its name in quotes, from
+// the candidate's run (else the baseline's), or "dimension <id>" when no run
+// carries the name.
+func (e SuiteEvidence) dimensionLabel(id string) string {
+	for _, run := range []*RunEvidence{e.Candidate, e.Baseline} {
+		if run == nil {
+			continue
+		}
+		if name := run.DimensionNames[id]; name != "" {
+			return `"` + name + `"`
+		}
+	}
+	return "dimension " + id
+}
+
+// dimensionName is the bare name, or the id when no run carries it.
+func (e SuiteEvidence) dimensionName(id string) string {
+	for _, run := range []*RunEvidence{e.Candidate, e.Baseline} {
+		if run == nil {
+			continue
+		}
+		if name := run.DimensionNames[id]; name != "" {
+			return name
+		}
+	}
+	return id
 }
 
 // Evaluate decides a gate from the evidence of its suites. It answers the
@@ -251,14 +283,15 @@ func evaluateCriterion(
 		}
 	}
 
+	label := evidence.dimensionLabel(criterion.DimensionID)
 	scores := candidate[criterion.DimensionID]
 	result.Score = scores.mean
 	if scores.mean == nil {
-		return fail(FailureDimensionUnscored, "the candidate has no score on dimension "+criterion.DimensionID)
+		return fail(FailureDimensionUnscored, "the candidate has no score on "+label)
 	}
 	if scores.incomplete > 0 {
 		return fail(FailureDimensionIncomplete, fmt.Sprintf(
-			"%d case(s) could not be scored on dimension %s on the candidate", scores.incomplete, criterion.DimensionID))
+			"%d case(s) could not be scored on %s on the candidate", scores.incomplete, label))
 	}
 
 	switch criterion.Kind {
@@ -267,7 +300,7 @@ func evaluateCriterion(
 		result.Required = &required
 		if *scores.mean < required {
 			return fail(FailureThresholdNotMet, fmt.Sprintf(
-				"dimension %s scored %.2f, below the threshold %.2f", criterion.DimensionID, *scores.mean, required))
+				"%s scored %.2f, below the threshold %.2f", label, *scores.mean, required))
 		}
 	case CriterionNoWorseThan:
 		if baseline == nil {
@@ -279,7 +312,7 @@ func evaluateCriterion(
 		result.Baseline = reference.mean
 		if reference.mean == nil {
 			result.Status = CriterionFailed
-			result.Note = "the current release has no score on dimension " + criterion.DimensionID
+			result.Note = "the current release has no score on " + label
 			return result, &GateFailure{
 				Code: FailureDimensionUnscored, DatasetID: datasetID, Role: RoleBaseline,
 				EvalRunID: evidence.Baseline.EvalRunID, DimensionID: criterion.DimensionID, Message: result.Note,
@@ -289,8 +322,8 @@ func evaluateCriterion(
 		result.Required = &required
 		if *scores.mean < required {
 			return fail(FailureScoreRegressed, fmt.Sprintf(
-				"dimension %s scored %.2f, more than %.2f points below the current release's %.2f",
-				criterion.DimensionID, *scores.mean, *criterion.MaxDrop, *reference.mean))
+				"%s scored %.2f, more than %.2f points below the current release's %.2f",
+				label, *scores.mean, *criterion.MaxDrop, *reference.mean))
 		}
 	default:
 		return fail(FailureDimensionUnscored, "unknown criterion kind "+criterion.Kind)
@@ -332,6 +365,7 @@ func regressedCases(suite SuiteConfig, evidence SuiteEvidence) []RegressedCase {
 	candidate := index(evidence.Candidate.Results)
 
 	regressed := map[string][]string{}
+	names := map[string]string{}
 	for _, criterion := range suite.Criteria {
 		for cell, before := range baseline {
 			if cell.dimensionID != criterion.DimensionID {
@@ -355,13 +389,20 @@ func regressedCases(suite SuiteConfig, evidence SuiteEvidence) []RegressedCase {
 				continue
 			}
 			regressed[cell.caseID] = append(regressed[cell.caseID], criterion.DimensionID)
+			names[criterion.DimensionID] = evidence.dimensionName(criterion.DimensionID)
 		}
 	}
 
 	out := make([]RegressedCase, 0, len(regressed))
 	for caseID, dimensions := range regressed {
 		sort.Strings(dimensions)
-		out = append(out, RegressedCase{CaseID: caseID, Name: evidence.CaseNames[caseID], DimensionIDs: dimensions})
+		labels := make([]string, len(dimensions))
+		for index, id := range dimensions {
+			labels[index] = names[id]
+		}
+		out = append(out, RegressedCase{
+			CaseID: caseID, Name: evidence.CaseNames[caseID], DimensionIDs: dimensions, DimensionNames: labels,
+		})
 	}
 	sort.Slice(out, func(i, j int) bool { return lessID(out[i].CaseID, out[j].CaseID) })
 	return out

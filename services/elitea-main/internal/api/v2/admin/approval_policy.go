@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
@@ -90,11 +89,10 @@ func approvalPolicySection() map[string]any {
 			"delete, external_send and payment tools at the high and critical tiers. Save this section only " +
 			"after every worker runs this release: until the first save, the category rules are off and only " +
 			"the Sensitive Action Tools list applies.",
-		"order":               7,
-		"icon":                "rule",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
-		"fields":              fields,
+		"order":          7,
+		"icon":           "rule",
+		"always_visible": true,
+		"fields":         fields,
 	}
 }
 

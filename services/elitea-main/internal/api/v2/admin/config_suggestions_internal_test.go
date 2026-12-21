@@ -61,9 +61,9 @@ func suggestionsGet(t *testing.T, handler *Handler, path string) (*httptest.Resp
 	return recorder, body
 }
 
-// suggestionsReader holds runtime.plugins, so it reads the guardrails
+// suggestionsReader holds llm.guardrails.manage, so it reads the guardrails
 // section, which declares both toolkit sources.
-var suggestionsReader = fixedResolver{adminaccess.RuntimePlugins}
+var suggestionsReader = fixedResolver{adminaccess.LLMGuardrailsManage}
 
 func registryHandler() *Handler {
 	return &Handler{resolver: suggestionsReader, suggestions: &toolkitRegistryStub{types: map[string][]string{

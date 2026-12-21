@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -25,10 +24,9 @@ func proactivitySection() map[string]any {
 			"do nothing, notify their owner or start a run. These settings are the platform maximums. An " +
 			"agent's own daily limits can only be lower. A run that an agent starts always uses its owner's " +
 			"mandate, waits for a person at every approval and never gets a sensitive tool grant.",
-		"order":               8,
-		"icon":                "alarm",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          8,
+		"icon":           "alarm",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeyProactivityEnabled,

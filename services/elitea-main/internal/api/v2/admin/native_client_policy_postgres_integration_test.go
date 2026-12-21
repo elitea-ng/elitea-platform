@@ -100,12 +100,12 @@ func TestNativeClientPolicyRefusesOutOfRangeAndStoresNothing(t *testing.T) {
 }
 
 // TestNativeClientPolicyRequiresTheNativeClientsPermission — decision 6: the
-// one `configuration.native_clients` grant guards it; runtime.plugins does not.
+// one `configuration.native_clients` grant guards it; platform.config.manage does not.
 func TestNativeClientPolicyRequiresTheNativeClientsPermission(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
-		admin.WithPermissionResolver(grantingResolver("runtime.plugins")),
+		admin.WithPermissionResolver(grantingResolver("platform.config.manage")),
 	), &principal)
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		var body any

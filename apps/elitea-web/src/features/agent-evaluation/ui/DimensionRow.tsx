@@ -23,11 +23,13 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { TypographyWithConditionalTooltip } from '@/shared/ui/TypographyWithConditionalTooltip';
 
+import { codeOnlyReason, isScorableByThisRelease } from '../lib/dimensionScoring';
 import { EVAL_ENGINE, EVAL_POLARITY, EVAL_TIER, type EvalDimension, type EvalEngine } from '../model/types';
 
 /** The tag tooltips wait this long, so a pointer that crosses the row does not open them. */
@@ -60,6 +62,7 @@ const nameSx: SxProps<Theme> = { flex: '1 1 10ch', minWidth: '10ch' };
 // full-name tooltip would never open. `display: block` makes it a box that
 // takes the name column's width, clips there and ellipsizes.
 const nameTextSx: SxProps<Theme> = { display: 'block' };
+const cannotScoreSx: SxProps<Theme> = { flexBasis: '100%', color: 'role.warning' };
 const tagsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem' };
 
 function engineLabel(engine: EvalEngine): string {
@@ -190,6 +193,11 @@ export function DimensionRow(props: DimensionRowProps): ReactNode {
           </TypographyWithConditionalTooltip>
         </Box>
         <DimensionTags dimension={dimension} />
+        {!isScorableByThisRelease(dimension) && (
+          <Typography variant="bodySmall" sx={cannotScoreSx} data-testid={`evaluation-dimension-unscorable-${dimension.id}`}>
+            {codeOnlyReason()}
+          </Typography>
+        )}
       </Box>
       {canEdit && !isReadOnly && (
         <IconButton

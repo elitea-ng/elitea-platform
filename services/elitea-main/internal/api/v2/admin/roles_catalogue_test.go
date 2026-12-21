@@ -2,7 +2,6 @@ package admin
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,10 +15,12 @@ import (
 // preRegistryDeclared is the hand-kept declaration declaredPermissions()
 // returned before the permission registry (ADR-0059 R0.1a): the five governed
 // credential permissions and the `required_permission` of every Configuration
-// section. It is a golden list on purpose; do not derive it from code.
+// section. It is a golden list on purpose; do not derive it from code. The
+// two retired names (runtime.plugins, configuration.governance) left it with
+// the sunset removal: nothing declares them any more, so only a database that
+// still holds a grant (a restored backup) offers the row.
 var preRegistryDeclared = []string{
 	"configuration.branding",
-	"configuration.governance",
 	"configuration.microsoft_apps",
 	"configuration.native_clients",
 	"configuration.service_descriptors",
@@ -29,7 +30,6 @@ var preRegistryDeclared = []string{
 	"models.credentials.governed.probe",
 	"models.credentials.governed.reveal",
 	"models.credentials.governed.use",
-	"runtime.plugins",
 }
 
 // grantedToNoRole are registry names that no migration grants, added after
@@ -170,21 +170,21 @@ func seededGrants(t *testing.T) []string {
 	return names
 }
 
-const goldenCatalogueDeprecated = "testdata/roles_catalogue_deprecated.golden"
-
-// TestRolesCatalogueMarksExactlyTheLegacyNamesDeprecated is the golden test of
-// the `catalogue` the matrix read serves beside its rows (ADR-0059 R0.14a):
-// on a seeded database, and on one where no role holds a legacy name, the
-// entries marked `deprecated: true` are exactly runtime.plugins and
-// configuration.governance, and every row has its entry. Regenerate with
-// UPDATE_GOLDEN=1 only for a change that means to deprecate another name.
-func TestRolesCatalogueMarksExactlyTheLegacyNamesDeprecated(t *testing.T) {
+// TestRolesCatalogueMarksExactlyTheRetiredNamesDeprecated is the test of the
+// `catalogue` the matrix read serves beside its rows (ADR-0059 R0.14a): on a
+// clean database (no role holds a retired name, as after shared migration
+// 0397) no entry is deprecated and no row is a retired name; on a database a
+// restored backup brought the grants back to, the entries marked
+// `deprecated: true` are exactly runtime.plugins and configuration.governance,
+// and every row has its entry.
+func TestRolesCatalogueMarksExactlyTheRetiredNamesDeprecated(t *testing.T) {
 	t.Parallel()
-	var b strings.Builder
+	retired := adminaccess.LegacyNames()
 	for _, database := range []struct {
 		name    string
 		granted []string
-	}{{"seeded", seededGrants(t)}, {"clean", nil}} {
+		want    []string
+	}{{"clean", nil, nil}, {"restored", retired, retired}} {
 		matrix := permissionMatrix{catalogue: catalogueFrom(database.granted)}
 		encoded, err := json.Marshal(matrix.response())
 		if err != nil {
@@ -203,28 +203,19 @@ func TestRolesCatalogueMarksExactlyTheLegacyNamesDeprecated(t *testing.T) {
 		if len(body.Catalogue) != len(body.Rows) {
 			t.Fatalf("%s: %d catalogue entries for %d rows", database.name, len(body.Catalogue), len(body.Rows))
 		}
-		fmt.Fprintf(&b, "# %s database\n", database.name)
+		var deprecated []string
 		for i, entry := range body.Catalogue {
 			if entry.Name != body.Rows[i]["name"] || entry.Deprecated == nil {
 				t.Fatalf("%s: catalogue entry %d = %+v, want the name of row %v and a deprecated flag",
 					database.name, i, entry, body.Rows[i]["name"])
 			}
 			if *entry.Deprecated {
-				fmt.Fprintf(&b, "%s deprecated\n", entry.Name)
+				deprecated = append(deprecated, entry.Name)
 			}
 		}
-	}
-	got := b.String()
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(goldenCatalogueDeprecated, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
+		slices.Sort(deprecated)
+		if !slices.Equal(deprecated, database.want) {
+			t.Errorf("%s database: deprecated entries %v, want %v", database.name, deprecated, database.want)
 		}
-	}
-	want, err := os.ReadFile(goldenCatalogueDeprecated)
-	if err != nil {
-		t.Fatalf("read %s: %v (regenerate with UPDATE_GOLDEN=1)", goldenCatalogueDeprecated, err)
-	}
-	if got != string(want) {
-		t.Errorf("the deprecated names of the catalogue changed:\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
