@@ -771,6 +771,23 @@ test('@visual admin-account-menu', async ({ page }) => {
 });
 
 /*
+ * The command palette (issue 4202), open over the Users page with a query that
+ * only the pages, tabs and settings answer: "audit" has no seeded user, project
+ * or model, so no entity group draws. The status line is empty once the lists
+ * have answered, which is what the shot waits for.
+ */
+test('@visual admin-command-palette', async ({ page }) => {
+  await openUsers(page);
+  await page.getByTestId('admin-nav-search').click();
+  const dialog = page.getByRole('dialog', { name: 'Search the console' });
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await dialog.getByTestId('admin-palette-input').fill('audit');
+  await expect(dialog.getByTestId('admin-palette-results').getByRole('button', { name: /Access history/ })).toBeVisible();
+  await expect(dialog.getByTestId('admin-palette-status')).toHaveText('', { timeout: 15_000 });
+  await shootAdmin(page, 'admin-command-palette');
+});
+
+/*
  * Break-glass (ADR-0059 R3.10a/R3.10b, issues 2541 and 2617): the page of one
  * request, as the request e-mail links it, and the banner of an elevated
  * session in both schemes.

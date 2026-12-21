@@ -22,7 +22,7 @@ depends on it.
   with `Retry-After`.
 - **Tenant migration 0263** (numbered at merge) widens
   `pipeline_triggers.target_kind` from `varchar(16)` to `varchar(32)` and admits
-  the new target. It rewrites no row. Shared migration 0399 (see the #4122 note)
+  the new target. It rewrites no row. Shared migration 0398 (see the #4122 note)
   holds the 30-second timestamp.
 
 **Who is affected.** Operators whose Elitea is reachable from GitHub and who want

@@ -116,9 +116,12 @@ const adminToolkitTypeKeys = {
 };
 
 /** `GET /admin/toolkit_types/administration`. */
-export function useAdminToolkitTypes(): UseQueryResult<AdminToolkitTypeListing, Error> {
+export function useAdminToolkitTypes(
+  options: { enabled?: boolean } = {},
+): UseQueryResult<AdminToolkitTypeListing, Error> {
   return useQuery({
     queryKey: adminToolkitTypeKeys.list(),
+    enabled: options.enabled ?? true,
     retry: false,
     queryFn: async (): Promise<AdminToolkitTypeListing> => {
       const body = unwrapBody(await eliteaFetch<unknown>(TOOLKIT_TYPES_URL)) as

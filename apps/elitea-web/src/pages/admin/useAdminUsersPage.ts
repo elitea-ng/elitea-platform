@@ -18,6 +18,7 @@ import { t } from '@/shared/i18n';
 
 import type { AdminUserRowActions } from './AdminUsersTable';
 import type { AdminReason } from './adminDangerousAction';
+import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
@@ -247,6 +248,11 @@ export function useAdminUsersPage(): AdminUsersPageState {
     setPage(0);
     setSelectedIds([]);
   }, []);
+
+  // A hit of the command palette opens the list already searched (issue 4202).
+  useAdminDeepLink(({ q }) => {
+    if (q !== '') onSearchChange(q);
+  });
 
   const onSort = useCallback((field: string, direction: 'asc' | 'desc') => {
     setSortField(field);

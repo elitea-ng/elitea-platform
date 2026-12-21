@@ -324,9 +324,11 @@ function normaliseCatalogue(
 export function useAdminLlmModels(
   usageWindow: UsageWindow,
   search: string,
+  options: { enabled?: boolean } = {},
 ): UseQueryResult<LlmModelCatalogue, Error> {
   return useQuery({
     queryKey: llmProxyKeys.modelList(usageWindow, search),
+    enabled: options.enabled ?? true,
     queryFn: async (): Promise<LlmModelCatalogue> => {
       const query = new URLSearchParams({ window: usageWindow });
       if (search !== '') query.set('q', search);
