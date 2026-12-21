@@ -25,6 +25,7 @@ export const adminTab: NavTab = {
         { kind: 'page', slug: 'admin/app-requests-and-toolkit-types', title: 'App requests and toolkit types' },
         { kind: 'page', slug: 'admin/audit-trail', title: 'Audit trail' },
         { kind: 'page', slug: 'admin/break-glass', title: 'Break-glass access' },
+        { kind: 'page', slug: 'admin/agentic-administration', title: 'Agentic administration' },
       ],
     },
     {

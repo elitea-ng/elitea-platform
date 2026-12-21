@@ -117,6 +117,19 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 		}
 		reason, problem := readReason(r, fields)
 		verdict := adminaccess.ReasonGate(entries, adminaccess.ReasonInput{Code: reason.Code, Text: reason.Text, Problem: problem})
+		if verdict.Refusal != nil && verdict.Refusal.Code == adminaccess.CodeReasonRequired &&
+			adminaccess.ReasonInHandler[entries[0].Classifier] {
+			// The handler classifies from the stored row and asks for the
+			// reason of a save that widens (adminaccess.ReasonInHandler); a
+			// caller without the permission is refused by the route's gates
+			// before the handler runs, so 403 still comes first.
+			r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
+			if reason.Text != "" {
+				audit.Annotate(r.Context(), audit.Annotation{Reason: reason.Text})
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if verdict.Refusal != nil {
 			if c.holds != nil && !c.holds(r, entries) {
 				// A caller who may not do the action is refused for that by

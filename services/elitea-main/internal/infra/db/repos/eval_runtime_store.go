@@ -33,8 +33,8 @@ type EvalCaseTurn struct {
 	// Failed is the projected runtime failure, with its safe message.
 	Failed  bool
 	Failure string
-	// FailureCode is the failure's public code (the response message's
-	// error_code), empty when none was stored.
+	// FailureCode is the public failure code stored with it (error_code, for
+	// example MODEL_REQUEST_REJECTED); empty when none was stored.
 	FailureCode string
 	// Paused is a human-approval, authorization or output-limit pause.
 	Paused string

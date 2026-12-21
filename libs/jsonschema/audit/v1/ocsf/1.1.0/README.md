@@ -10,7 +10,7 @@ recorded source, not line by line.
 | --- | --- |
 | Source | `https://schema.ocsf.io/1.1.0/export/schema` (the server's own JSON shape, not JSON Schema) |
 | Version | `1.1.0` (the export's `version`; `https://schema.ocsf.io/api/1.1.0/version` answers the same) |
-| Exported | 2026-12-03 |
+| Exported | 2026-12-03; Authorize Session (3003) added 2026-12-20 from a new export |
 | Export SHA-256 | `664dce9fe1882409b68ad9d15d8b42f138ceff310d9942557b70bb81cab70449` (1,313,538 bytes) |
 | `schema.json` SHA-256 | `f3fc6701b48b90574df26241622c629eed6b6ffc33ee0631758f647f917c173b` |
 | Licence | Apache-2.0, `https://github.com/ocsf/ocsf-schema` (tag `v1.1.0`). The upstream `NOTICE` is copied beside this file, byte for byte, and the repository's root `NOTICE` names this directory. |
@@ -20,9 +20,10 @@ recorded source, not line by line.
 `prune.mjs` makes `schema.json` from the export. It keeps:
 
 - the export's `version` and its scalar `types`;
-- the six classes of the class table: Detection Finding (2004),
-  Authentication (3002), Entity Management (3004), User Access Management
-  (3005), Network Activity (4001) and API Activity (6003);
+- the seven classes of the class table: Detection Finding (2004),
+  Authentication (3002), Authorize Session (3003), Entity Management (3004),
+  User Access Management (3005), Network Activity (4001) and API Activity
+  (6003);
 - every object those classes reach, at any depth (70 of 106).
 
 It drops the base event, the dictionary, the other classes and objects, and

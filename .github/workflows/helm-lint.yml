@@ -366,6 +366,7 @@ jobs:
           python3 -c "import yaml" 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-default-on.sh
+          bash deploy/helm/tests/render-agentic-admin.sh
 
       # ADR-0034 decision 9: elitea-egress-proxy. Off by default; on, the
       # Deployment, its key Secret and its NetworkPolicy must agree, and the

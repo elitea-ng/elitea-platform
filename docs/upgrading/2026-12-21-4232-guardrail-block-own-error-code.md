@@ -20,6 +20,13 @@
   `MODEL_REQUEST_REJECTED`. That code stays for every other rejection of the
   model service.
 
+**Follow-up to the 4240 note.** The 4240 upgrade note and What's new entry say
+a block that settles before the gateway's verdict is written still reads as a
+rejected model request "until a follow-up lands". This is that follow-up: with
+a worker that sends `MODEL_GUARDRAIL_BLOCKED`, the case reads as a guardrail
+stop and counts one blocked event whether or not the verdict was written. With
+an older worker, the 4240 behaviour (verdict needed) remains.
+
 **Mixed-version rollout.** Roll out Main first, then the worker. The
 fallback depends on one behaviour of a Main from before this change: it has no
 policy for code 38, so it answers the terminal frame with a `PROTOCOL_VIOLATION`

@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -484,11 +485,12 @@ func TestRunCaseCancelsAtATokenOrCostLimit(t *testing.T) {
 type fakeGuardrails struct {
 	outcomes  map[string]int
 	truncated bool
+	stage     string
 	err       error
 }
 
-func (f fakeGuardrails) GuardrailOutcomes(context.Context, int64, string) (map[string]int, bool, error) {
-	return f.outcomes, f.truncated, f.err
+func (f fakeGuardrails) ReadGuardrails(context.Context, int64, string) (evaluation.GuardrailReading, error) {
+	return evaluation.GuardrailReading{Outcomes: f.outcomes, Truncated: f.truncated, LastRefusalStage: f.stage}, f.err
 }
 
 // Issue 2192: the case carries the gateway's guardrail verdicts and the
@@ -535,16 +537,52 @@ func TestRunCaseReadsTheTypedGuardrailFailureCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !blocked.GuardrailStopped || blocked.Outcome != evaluation.AgentOutcomeFailed || blocked.GuardrailOutcomes != nil {
-		t.Errorf("typed refusal: stopped=%v outcome=%q outcomes=%v", blocked.GuardrailStopped, blocked.Outcome, blocked.GuardrailOutcomes)
+	if blocked.FailureCode != evaluation.FailureCodeGuardrailBlocked || blocked.Outcome != evaluation.AgentOutcomeFailed || blocked.GuardrailOutcomes != nil {
+		t.Errorf("typed refusal: code=%q outcome=%q outcomes=%v", blocked.FailureCode, blocked.Outcome, blocked.GuardrailOutcomes)
+	}
+	if evaluation.FailureCodeGuardrailBlocked != outputapp.FailureCodeModelGuardrailBlocked {
+		t.Error("the evaluation's guardrail failure code drifted from the output plane's")
 	}
 	for _, code := range []string{"MODEL_REQUEST_REJECTED", ""} {
 		generic, err := newRunner(turn(code), &fakeStarter{}, &fakeCanceller{}, nil, nil).RunCase(context.Background(), caseRequest())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if generic.GuardrailStopped {
-			t.Errorf("code %q marked the case as stopped by a guardrail", code)
+		if generic.FailureCode != code {
+			t.Errorf("code %q was read as %q", code, generic.FailureCode)
 		}
+	}
+}
+
+// countingGuardrails counts its reads.
+type countingGuardrails struct {
+	fakeGuardrails
+	reads int
+}
+
+func (g *countingGuardrails) ReadGuardrails(ctx context.Context, project int64, run string) (evaluation.GuardrailReading, error) {
+	g.reads++
+	return g.fakeGuardrails.ReadGuardrails(ctx, project, run)
+}
+
+// Issue 4232: a failed case carries the failure code and, when a refusal verdict
+// is present, its stage, from ONE read; the verdicts are never polled (the
+// gateway's write can still be pending, a known limit named in collectGuardrails).
+func TestRunCaseCarriesTheFailureCodeAndTheRefusalStageFromOneRead(t *testing.T) {
+	t.Parallel()
+
+	failed := func() *fakeStore {
+		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "The model service rejected this request.", FailureCode: "MODEL_REQUEST_REJECTED"}}}
+	}
+	held := &countingGuardrails{fakeGuardrails: fakeGuardrails{outcomes: map[string]int{"blocked": 1}, stage: "input"}}
+	result, err := newRunner(failed(), &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(held).RunCase(context.Background(), caseRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.FailureCode != "MODEL_REQUEST_REJECTED" || result.GuardrailOutcomes["blocked"] != 1 || result.GuardrailRefusalStage != "input" {
+		t.Fatalf("code %q outcomes %v stage %q", result.FailureCode, result.GuardrailOutcomes, result.GuardrailRefusalStage)
+	}
+	if held.reads != 1 {
+		t.Errorf("the verdicts were read %d times, want exactly 1: no polling", held.reads)
 	}
 }

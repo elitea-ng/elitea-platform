@@ -105,10 +105,24 @@ type AgentRunResult struct {
 	// GuardrailTruncated: the verdicts were more than the read's bound, so the
 	// outcomes count the oldest ones only.
 	GuardrailTruncated bool
-	// GuardrailStopped: the run failed with the typed content-guardrail
-	// refusal (MODEL_GUARDRAIL_BLOCKED). Read from the run's own failure code,
-	// so it holds whether or not the gateway's verdict rows were flushed yet.
-	GuardrailStopped bool
+	// FailureCode is the public failure code the run ended with (for example
+	// MODEL_REQUEST_REJECTED); empty when it did not fail or none was stored.
+	FailureCode string
+	// GuardrailRefusalStage is the stage ("input", "output") of the LATEST
+	// verdict that refused a request of the run. Stage only: no rule name,
+	// label or matched text. Empty when no refusal was read.
+	GuardrailRefusalStage string
+}
+
+// GuardrailReading is one read of a run's guardrail verdicts: the counts and
+// the refusal stage come from the same rows, so they cannot disagree.
+type GuardrailReading struct {
+	// Outcomes counts the verdicts by outcome.
+	Outcomes map[string]int
+	// Truncated: the run had more verdicts than one read returns.
+	Truncated bool
+	// LastRefusalStage is the stage of the latest refusing verdict, or "".
+	LastRefusalStage string
 }
 
 // Step kinds, as the run evidence records them (ADR-0042).
@@ -251,7 +265,7 @@ func (o *Orchestrator) runtimeCase(
 		trajectory = BuildTrajectory(result.Steps, settings.keepToolOutputs)
 	}
 	done := agentCase{evidence: evidence, trajectory: trajectory}
-	stopped := result.GuardrailStopped && result.Outcome == AgentOutcomeFailed
+	stopped := result.Outcome == AgentOutcomeFailed && result.FailureCode == FailureCodeGuardrailBlocked
 	outcomes := result.GuardrailOutcomes
 	if stopped && outcomes != nil {
 		outcomes = countGuardrailStop(outcomes)
@@ -276,11 +290,12 @@ func (o *Orchestrator) runtimeCase(
 		done.err = endedAtUsage(cleanText(result.Failure))
 	case result.Outcome != AgentOutcomeCompleted:
 		reason := cleanText(result.Failure)
-		if result.GuardrailStopped {
-			// The refusal is typed, not inferred: the case was stopped by a
-			// content guardrail and no model answer exists to score.
+		if stopped := guardrailStopReason(result, reason); stopped != "" {
+			// The typed code (or, from an older worker, a generic rejection
+			// with a refusal verdict) says a guardrail ended the case (issue
+			// 4232). The case's own figures (evidence.guardrail) count it.
 			evidence["guardrail_stopped"] = true
-			reason = guardrailStoppedReason
+			reason = stopped
 		}
 		if reason == "" {
 			reason = "the agent run did not complete"
@@ -292,10 +307,52 @@ func (o *Orchestrator) runtimeCase(
 	return done
 }
 
-// guardrailStoppedReason is what a case stopped by a content guardrail reads.
-// It names no stage: the failure code carries none, and the case's guardrail
-// figures and the run's signals say which control and stage.
-const guardrailStoppedReason = "the case was stopped by a guardrail; the request was refused"
+// FailureCodeGuardrailBlocked is the public failure code of a run the gateway's
+// content guardrail refused (the worker's MODEL_GUARDRAIL_BLOCKED, issue 4232).
+// It is the primary signal that a guardrail ended a case: no verdict is needed.
+const FailureCodeGuardrailBlocked = "MODEL_GUARDRAIL_BLOCKED"
+
+// modelRequestRejected is the public failure code a worker from before
+// MODEL_GUARDRAIL_BLOCKED sent for a guardrail's block.
+const modelRequestRejected = "MODEL_REQUEST_REJECTED"
+
+// guardrailStopped reports whether a guardrail ended the case. The typed code
+// says so alone. For a worker that predates it, a generic model rejection
+// counts only when a refusing verdict was read: a block earlier in a
+// multi-step run that then failed for another reason keeps its failure text.
+func guardrailStopped(result AgentRunResult) bool {
+	if result.Outcome != AgentOutcomeFailed {
+		return false
+	}
+	return result.FailureCode == FailureCodeGuardrailBlocked ||
+		(result.FailureCode == modelRequestRejected && guardrailoutcome.RefusalCount(result.GuardrailOutcomes) > 0)
+}
+
+// guardrailStopReason is the wording of a case a guardrail stopped, or "" when
+// it did not end that way. "The agent was not run" is said only when the input
+// stage refused and the run recorded no steps; otherwise the failure text is
+// kept with a note. The stage is the latest refusal verdict's when one was read,
+// else the wording is generic. It names the stage only, never a rule or what
+// matched.
+func guardrailStopReason(result AgentRunResult, failure string) string {
+	if !guardrailStopped(result) {
+		return ""
+	}
+	if failure = strings.TrimSpace(failure); failure == "" {
+		failure = "the agent run failed"
+	}
+	stage := result.GuardrailRefusalStage
+	if stage != guardrailoutcome.StageInput && stage != guardrailoutcome.StageOutput {
+		stage = ""
+	}
+	switch {
+	case stage == guardrailoutcome.StageInput && len(result.Steps) == 0:
+		return "the case was stopped by the input guardrail; the agent was not run"
+	case stage == "":
+		return failure + " (a guardrail stopped the request)"
+	}
+	return failure + " (the " + stage + " guardrail stopped the request)"
+}
 
 // countGuardrailStop makes sure the case's guardrail figures hold the block of
 // a run that failed with the typed refusal. The gateway's verdict rows are
@@ -308,11 +365,7 @@ func countGuardrailStop(outcomes map[string]int) map[string]int {
 	for outcome, n := range outcomes {
 		counted[outcome] = n
 	}
-	refused := 0
-	for _, outcome := range guardrailoutcome.RefusalOutcomes() {
-		refused += counted[outcome]
-	}
-	if refused == 0 {
+	if guardrailoutcome.RefusalCount(counted) == 0 {
 		counted[guardrailoutcome.Blocked] = 1
 	}
 	return counted
@@ -490,7 +543,7 @@ func BuildGuardrail(steps []AgentStep, outcomes map[string]int, truncated bool) 
 		}
 		return n
 	}
-	blocked := sum(guardrailoutcome.RefusalOutcomes())
+	blocked := guardrailoutcome.RefusalCount(outcomes)
 	masked := outcomes[guardrailoutcome.Masked]
 	warned := sum(guardrailoutcome.WarningOutcomes())
 	figures := map[string]any{

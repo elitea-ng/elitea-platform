@@ -304,6 +304,9 @@ services:
       # The pre-0117 signed cookie is refused by default (issue 2962). Set to
       # "false" to accept it for one more release.
       ELITEA_SESSION_REJECT_LEGACY_COOKIES: "${ELITEA_SESSION_REJECT_LEGACY_COOKIES-}"
+      # Forces agentic administration (ADR-0064) off whatever the
+      # Configuration section says. Empty leaves the section in charge.
+      ELITEA_AGENTIC_ADMIN_FORCE_OFF: "${ELITEA_AGENTIC_ADMIN_FORCE_OFF-}"
       # Tracing ingest (issue #250): both elitea-main's own OTLP span export
       # (libs/go/observability) and internal/api/v2/tracing's otlp proxy
       # target point at the collector below.
