@@ -871,7 +871,7 @@ func TestAReanchoredMissingRangeVerifies(t *testing.T) {
 	}
 }
 
-// shared 0398 (ADR-0064 F.3): the recorder writes the fields of an agent's
+// shared 0399 (ADR-0064 F.3): the recorder writes the fields of an agent's
 // step; the chain hashes them in form v4 and verifies; a step of another
 // kind alongside it writes with the statement that names no new column.
 func TestTheRecorderWritesAnAgentsStepAndTheChainHashesIt(t *testing.T) {

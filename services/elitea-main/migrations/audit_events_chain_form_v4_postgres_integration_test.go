@@ -28,7 +28,7 @@ const (
 	auditChain0206     = "shared/0206_audit_events_chain.sql"
 	auditChain0276     = "shared/0276_audit_events_chain_form_v2.sql"
 	auditChain0336     = "shared/0336_audit_events_chain_form_v3.sql"
-	auditChainFormV4   = "shared/0398_audit_events_chain_form_v4.sql"
+	auditChainFormV4   = "shared/0399_audit_events_chain_form_v4.sql"
 	auditV4ColumnsList = "via, mcp_client, tool, plan_id, approval_id, critical_apply, conversation_id, turn_id"
 )
 
