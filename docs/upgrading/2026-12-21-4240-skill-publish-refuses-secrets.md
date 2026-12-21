@@ -6,6 +6,6 @@ What changed: publishing a skill (`/publish_skill_validate` and the publish call
 
 Who is affected: authors and API clients that publish skills to the Catalog. A draft whose instructions carry a key cannot be published until the key is removed. Skills already in the Catalog are not changed. An administrator's in-place publish in the public project is not validated, as before.
 
-Also in this release: an Agent Evaluation case that the input guardrail stopped now reads "the case was stopped by the input guardrail; the agent was not run" and is counted as a blocked guardrail event in the case and the run (`evidence.guardrail`, plus `evidence.guardrail_stopped`). A case that fails now reads the run's guardrail verdicts again for up to about two seconds before it is stored.
+Also in this release: an Agent Evaluation case that the input guardrail stopped, when its verdict was already written as the case settled, now reads "the case was stopped by the input guardrail; the agent was not run" and is counted as a blocked guardrail event in the case and the run (`evidence.guardrail`, plus `evidence.guardrail_stopped`).
 
 What to do: remove the secret from the skill's instructions (use a credential or the vault) and publish again. Rotate a key that was already published.
