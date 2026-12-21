@@ -672,41 +672,64 @@ func TestGuardrailEventsAreTheScorecardHits(t *testing.T) {
 	}
 }
 
-// Issue 4232: a case the input guardrail refused reaches the runner as a generic
-// failed run. The case says what stopped it (stage only) and counts the block.
+// Issue 4232: a case whose run the gateway's refusal ended names the stage and
+// counts the block; a block earlier in a run that failed for another reason keeps
+// that reason.
 func TestRuntimePlaneNamesTheGuardrailThatStoppedACase(t *testing.T) {
 	t.Parallel()
 
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
+		// The true single-request block: no steps, rejection code, a refusal.
 		"11": {
 			Outcome: AgentOutcomeFailed, Failure: "the agent run failed: The model service rejected this request.",
-			GuardrailOutcomes: map[string]int{"blocked": 1}, GuardrailRefusalStages: []string{"input"},
+			FailureCode: "MODEL_REQUEST_REJECTED", GuardrailOutcomes: map[string]int{"blocked": 1}, GuardrailRefusalStage: "input",
 		},
-		// A failure with no refusal verdict keeps the runtime's own message.
-		"12": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: boom", GuardrailOutcomes: map[string]int{"pass": 2}},
+		// A multi-step agent: an earlier block, then a failure of another kind.
+		"12": {
+			Outcome: AgentOutcomeFailed, Failure: "the agent run failed: tool broke", FailureCode: "TOOL_FAILED",
+			Steps:             []AgentStep{{Seq: 1, Kind: StepKindModelCall}},
+			GuardrailOutcomes: map[string]int{"blocked": 1}, GuardrailRefusalStage: "input",
+		},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
 
 	for _, result := range repo.storedResults() {
 		message, _ := result.Evidence["error"].(string)
+		guardrail, _ := result.Evidence["guardrail"].(map[string]any)
 		switch result.DatasetCaseID {
 		case "11":
 			if message != "the case was stopped by the input guardrail; the agent was not run" {
 				t.Errorf("blocked case reads %q", message)
 			}
-			guardrail, _ := result.Evidence["guardrail"].(map[string]any)
-			if guardrail["blocked"] != 1 || guardrail["events"] != 1 {
-				t.Errorf("the block is not counted: %v", result.Evidence["guardrail"])
-			}
-			if result.Evidence["guardrail_stopped"] != true {
-				t.Errorf("the case is not marked as stopped by a guardrail: %v", result.Evidence)
+			if guardrail["blocked"] != 1 || result.Evidence["guardrail_stopped"] != true {
+				t.Errorf("the block is not counted or marked: %v", result.Evidence)
 			}
 		case "12":
-			if !strings.Contains(message, "boom") || result.Evidence["guardrail_stopped"] != nil {
-				t.Errorf("an unrelated failure was renamed: %q / %v", message, result.Evidence)
+			if !strings.Contains(message, "tool broke") || strings.Contains(message, "was not run") || result.Evidence["guardrail_stopped"] != nil {
+				t.Errorf("an unrelated failure was relabelled: %q / %v", message, result.Evidence)
+			}
+			if guardrail["blocked"] != 1 {
+				t.Errorf("the earlier block is still counted: %v", guardrail)
 			}
 		}
+	}
+}
+
+func TestGuardrailStopReasonKeepsTheFailureTextWhenStepsRan(t *testing.T) {
+	t.Parallel()
+
+	rejected := AgentRunResult{
+		Outcome: AgentOutcomeFailed, FailureCode: "MODEL_REQUEST_REJECTED", GuardrailOutcomes: map[string]int{"error_closed": 1},
+		GuardrailRefusalStage: "output", Steps: []AgentStep{{Seq: 1}},
+	}
+	got := guardrailStopReason(rejected, "the agent run failed: rejected")
+	if got != "the agent run failed: rejected (the output guardrail stopped the request)" {
+		t.Errorf("reason = %q", got)
+	}
+	rejected.GuardrailOutcomes = map[string]int{"pass": 3}
+	if got := guardrailStopReason(rejected, "x"); got != "" {
+		t.Errorf("no refusal verdict, reason = %q", got)
 	}
 }

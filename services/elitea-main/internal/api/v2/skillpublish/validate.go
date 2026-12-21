@@ -157,14 +157,10 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		if publishcontent.HasPlaceholder(instructions) {
 			addCritical("instructions", "Instructions contain placeholder text", "Replace placeholder text with actual instructions")
 		}
-		if publishcontent.HasSecret(instructions) {
-			// Critical, as for an agent's instructions (issue 3534): a key in a
-			// Catalog skill cannot be taken back. The finding names the field,
-			// never the matched text.
-			addCritical("instructions", "Instructions contain a value that looks like a secret or an API key",
-				"Remove the secret from the instructions — keep credentials in a credential or the vault")
-		}
 	}
+
+	// A secret in what the Catalog shows (issue 4240): see secretFindings.
+	critical = append(critical, secretFindings(row)...)
 
 	// Version name
 	trimmedVersion := strings.TrimSpace(versionName)
@@ -242,6 +238,26 @@ func (h *Handler) versionNameTaken(ctx context.Context, schema string, skillID i
 		return false
 	}
 	return exists
+}
+
+// secretFindings are the critical findings for a value that looks like a
+// secret or an API key in the skill's name, description or instructions, the
+// text the validation token's content hash covers. Critical, as for an agent
+// (issue 3534): a key in a Catalog skill cannot be taken back. A finding names
+// the field and never the matched text.
+func secretFindings(row skillVersionRow) []issue {
+	var found []issue
+	for _, field := range []struct{ name, text string }{
+		{"name", row.SkillName},
+		{"description", row.SkillDescription},
+		{"instructions", row.Instructions},
+	} {
+		if publishcontent.HasSecret(field.text) {
+			found = append(found, issue{field.name, "A value that looks like a secret or an API key is in the skill's " + field.name,
+				"Remove the secret — keep credentials in a credential or the vault"})
+		}
+	}
+	return found
 }
 
 // validate runs the gate and mints a token when it passes.

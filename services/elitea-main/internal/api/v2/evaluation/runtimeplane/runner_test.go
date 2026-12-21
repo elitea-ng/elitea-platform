@@ -484,11 +484,12 @@ func TestRunCaseCancelsAtATokenOrCostLimit(t *testing.T) {
 type fakeGuardrails struct {
 	outcomes  map[string]int
 	truncated bool
+	stage     string
 	err       error
 }
 
-func (f fakeGuardrails) GuardrailOutcomes(context.Context, int64, string) (map[string]int, bool, error) {
-	return f.outcomes, f.truncated, f.err
+func (f fakeGuardrails) ReadGuardrails(context.Context, int64, string) (evaluation.GuardrailReading, error) {
+	return evaluation.GuardrailReading{Outcomes: f.outcomes, Truncated: f.truncated, LastRefusalStage: f.stage}, f.err
 }
 
 // Issue 2192: the case carries the gateway's guardrail verdicts and the
@@ -523,45 +524,35 @@ func TestRunCaseCollectsGuardrailOutcomesAndGateSteps(t *testing.T) {
 	}
 }
 
-// stagedGuardrails is a verdict source that holds a refusal, or none.
-type stagedGuardrails struct {
-	outcomes map[string]int
-	stages   []string
-	reads    int
+// countingGuardrails counts its reads.
+type countingGuardrails struct {
+	fakeGuardrails
+	reads int
 }
 
-func (g *stagedGuardrails) GuardrailOutcomes(context.Context, int64, string) (map[string]int, bool, error) {
+func (g *countingGuardrails) ReadGuardrails(ctx context.Context, project int64, run string) (evaluation.GuardrailReading, error) {
 	g.reads++
-	return g.outcomes, false, nil
+	return g.fakeGuardrails.ReadGuardrails(ctx, project, run)
 }
 
-func (g *stagedGuardrails) GuardrailRefusalStages(context.Context, int64, string) ([]string, error) {
-	return g.stages, nil
-}
-
-// Issue 4232: a failed case whose refusal verdict is present carries the
-// refusal's stage; the verdicts are read once and never polled (the gateway's
-// write can still be pending, which is a known limit named in collectGuardrails).
-func TestRunCaseNamesTheStageOfARefusalItFinds(t *testing.T) {
+// Issue 4232: a failed case carries the failure code and, when a refusal verdict
+// is present, its stage, from ONE read; the verdicts are never polled (the
+// gateway's write can still be pending, a known limit named in collectGuardrails).
+func TestRunCaseCarriesTheFailureCodeAndTheRefusalStageFromOneRead(t *testing.T) {
 	t.Parallel()
 
 	failed := func() *fakeStore {
-		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "The model service rejected this request."}}}
+		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "The model service rejected this request.", FailureCode: "MODEL_REQUEST_REJECTED"}}}
 	}
-	held := &stagedGuardrails{outcomes: map[string]int{"blocked": 1}, stages: []string{"input"}}
+	held := &countingGuardrails{fakeGuardrails: fakeGuardrails{outcomes: map[string]int{"blocked": 1}, stage: "input"}}
 	result, err := newRunner(failed(), &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(held).RunCase(context.Background(), caseRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.GuardrailOutcomes["blocked"] != 1 || len(result.GuardrailRefusalStages) != 1 || result.GuardrailRefusalStages[0] != "input" {
-		t.Fatalf("refusal not carried: %v / %v", result.GuardrailOutcomes, result.GuardrailRefusalStages)
+	if result.FailureCode != "MODEL_REQUEST_REJECTED" || result.GuardrailOutcomes["blocked"] != 1 || result.GuardrailRefusalStage != "input" {
+		t.Fatalf("code %q outcomes %v stage %q", result.FailureCode, result.GuardrailOutcomes, result.GuardrailRefusalStage)
 	}
-
-	none := &stagedGuardrails{}
-	if _, err := newRunner(failed(), &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(none).RunCase(context.Background(), caseRequest()); err != nil {
-		t.Fatal(err)
-	}
-	if none.reads != 1 {
-		t.Errorf("the verdicts were read %d times, want exactly 1: no polling", none.reads)
+	if held.reads != 1 {
+		t.Errorf("the verdicts were read %d times, want exactly 1: no polling", held.reads)
 	}
 }

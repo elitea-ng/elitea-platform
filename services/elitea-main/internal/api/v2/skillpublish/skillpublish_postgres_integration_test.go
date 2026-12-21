@@ -399,6 +399,34 @@ func TestPublishRefusesASecretInInstructions(t *testing.T) {
 	}
 }
 
+// TestPublishRefusesATokenMintedBeforeTheSecretBlocked — a token signs the
+// version and the content hash only, so one issued while a secret was a warning
+// still verifies; the publish call checks the secret again.
+func TestPublishRefusesATokenMintedBeforeTheSecretBlocked(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	handler := skillpublish.NewHandler(pool)
+	router := newRouter(handler)
+	const key = "sk-abcdefghijklmnopqrstuvwxyz012345"
+	instructions := "Review every pull request carefully and report findings. Use api_key: " + key + " when calling the service."
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer",
+		"Reviews pull requests for style and correctness issues.", instructions, []string{"review"})
+	token := handler.IssueValidationTokenForTest(fmt.Sprint(versionID), "pr-reviewer",
+		"Reviews pull requests for style and correctness issues.", instructions)
+
+	recorder := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "validation_token": token})
+	if recorder.Code != http.StatusBadRequest || refusalField(t, recorder) == "" {
+		t.Fatalf("publish with an old token: status %d body %s, want a 400 refusal", recorder.Code, recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), key) {
+		t.Error("the refusal repeats the secret")
+	}
+	if count := countRows(t, pool, `SELECT COUNT(*) FROM p_1.skills`); count != 0 {
+		t.Errorf("public skills rows = %d, want 0", count)
+	}
+}
+
 // TestValidateTokenSkipsRevalidationAndDiesOnEdit — the token must pin the
 // content it approved, or it is a way to publish something the gate never saw.
 func TestValidateTokenSkipsRevalidationAndDiesOnEdit(t *testing.T) {

@@ -136,6 +136,26 @@ func TestSecretInInstructionsBlocks(t *testing.T) {
 
 // A provider key with hyphens after the prefix (`sk-proj-...`) is a secret
 // too; the pattern shared with agent publish validation matches it (issue 3534).
+// The name and the description go to the same Catalog under the same content
+// hash, so a key there blocks too, and the finding names the field.
+func TestSecretInNameOrDescriptionBlocks(t *testing.T) {
+	for field, mutate := range map[string]func(*skillVersionRow){
+		"name":        func(r *skillVersionRow) { r.SkillName = "reviewer sk-abcdefghijklmnopqrstuvwxyz012345" },
+		"description": func(r *skillVersionRow) { r.SkillDescription += " Key is sk-abcdefghijklmnopqrstuvwxyz012345 ok." },
+	} {
+		row := passingRow()
+		mutate(&row)
+		result := runDeterministicChecks(row, "v1.0-initial", "", defaultSkillCategories, false)
+		found := false
+		for _, item := range result.CriticalIssues {
+			found = found || item.Field == field
+		}
+		if result.Status != "FAIL" || !found {
+			t.Errorf("%s: status %s, critical %v", field, result.Status, result.CriticalIssues)
+		}
+	}
+}
+
 func TestHyphenatedKeyInInstructionsBlocks(t *testing.T) {
 	row := passingRow()
 	row.Instructions += " The demo key is sk-proj-abcdefghij-0123456789abcdef."

@@ -75,38 +75,25 @@ type guardrailCounts struct{ steps *dbrepos.RunSteps }
 
 const maxGuardrailVerdictsPerCase = 1000
 
-func (g guardrailCounts) GuardrailOutcomes(ctx context.Context, projectID int64, runID string) (map[string]int, bool, error) {
+func (g guardrailCounts) ReadGuardrails(ctx context.Context, projectID int64, runID string) (v2evaluation.GuardrailReading, error) {
 	verdicts, err := g.steps.GuardrailVerdicts(ctx, projectID, runID, maxGuardrailVerdictsPerCase+1)
 	if err != nil {
-		return nil, false, err
+		return v2evaluation.GuardrailReading{}, err
 	}
-	truncated := len(verdicts) > maxGuardrailVerdictsPerCase
-	if truncated {
+	reading := v2evaluation.GuardrailReading{Truncated: len(verdicts) > maxGuardrailVerdictsPerCase}
+	if reading.Truncated {
 		verdicts = verdicts[:maxGuardrailVerdictsPerCase]
 	}
-	counts := make(map[string]int, len(verdicts))
-	for _, verdict := range verdicts {
-		counts[verdict.Outcome]++
-	}
-	return counts, truncated, nil
-}
-
-// GuardrailRefusalStages names the stages of the verdicts that refused a
-// request of the run: a stage only, never the rule or what matched.
-func (g guardrailCounts) GuardrailRefusalStages(ctx context.Context, projectID int64, runID string) ([]string, error) {
-	verdicts, err := g.steps.GuardrailVerdicts(ctx, projectID, runID, maxGuardrailVerdictsPerCase)
-	if err != nil {
-		return nil, err
-	}
+	reading.Outcomes = make(map[string]int, len(verdicts))
 	refusing := guardrailoutcome.RefusalOutcomes()
-	var stages []string
 	for _, verdict := range verdicts {
-		if slices.Contains(refusing, verdict.Outcome) && !slices.Contains(stages, verdict.Stage) {
-			stages = append(stages, verdict.Stage)
+		reading.Outcomes[verdict.Outcome]++
+		// Oldest first, so the last refusing verdict is the latest.
+		if slices.Contains(refusing, verdict.Outcome) {
+			reading.LastRefusalStage = verdict.Stage
 		}
 	}
-	slices.Sort(stages)
-	return stages, nil
+	return reading, nil
 }
 
 // evidencePermission answers whether the author of an evaluation run holds

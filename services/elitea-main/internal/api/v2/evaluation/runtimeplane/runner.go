@@ -38,8 +38,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
@@ -88,20 +86,12 @@ type Evidence interface {
 	RecordContentRead(ctx context.Context, userID, projectID int64, runID, stepID string, side runevidence.Side, route string) error
 }
 
-// Guardrails counts the guardrail verdicts the LLM gateway recorded for a run
-// (ADR-0043), by outcome. The verdicts are not in the run's step chain: the
-// gateway writes its own table, keyed by the run id. truncated says the run had
-// more verdicts than one read returns, so the counts are a lower bound.
+// Guardrails reads the guardrail verdicts the LLM gateway recorded for a run
+// (ADR-0043). The verdicts are not in the run's step chain: the gateway writes
+// its own table, keyed by the run id. One read yields the counts and the
+// refusal stage together.
 type Guardrails interface {
-	GuardrailOutcomes(ctx context.Context, projectID int64, runID string) (outcomes map[string]int, truncated bool, err error)
-}
-
-// GuardrailRefusals names the stage of the gateway's guardrail verdicts that
-// refused a request of the run ("input" or "output"), distinct and sorted. A
-// stage only: never the rule name, a label or the matched text. It is read only
-// when a refusal is counted, so a Guardrails source without it still counts.
-type GuardrailRefusals interface {
-	GuardrailRefusalStages(ctx context.Context, projectID int64, runID string) ([]string, error)
+	ReadGuardrails(ctx context.Context, projectID int64, runID string) (evaluation.GuardrailReading, error)
 }
 
 // Content reads a step's stored content.
@@ -354,6 +344,7 @@ func (r *Runner) finish(result *evaluation.AgentRunResult, turn Turn, outcome, r
 		result.Outcome, result.Failure = evaluation.AgentOutcomePaused, pauseReason(turn.Paused)
 	case turn.Failed:
 		result.Outcome, result.Failure = evaluation.AgentOutcomeFailed, failureText(turn.Failure)
+		result.FailureCode = turn.FailureCode
 	case turn.Text == "":
 		result.Outcome, result.Failure = evaluation.AgentOutcomeFailed, "the agent run finished without producing any text"
 	default:
@@ -418,53 +409,25 @@ func (r *Runner) collectSteps(ctx context.Context, project int64, request evalua
 // KNOWN LIMIT (issue 4232): the gateway writes a verdict with the request's log
 // record, flushed once per requestlog.FlushInterval (1 s), after the handler
 // returns. A refused request fails the case at once, so this read can run before
-// the refusal's verdict exists. The case is then reported with the runtime's
-// generic failure and no block counted. The read is NOT repeated here: waiting
-// for the write is a race, not a fix. The typed refusal (gateway code
-// guardrail_blocked, stage, reference) is flattened to MODEL_REQUEST_REJECTED
-// in the worker (protocol/output.rs) because RuntimeErrorV1 carries only a code
-// and a safe message; carrying it needs that contract to grow.
+// the refusal's verdict exists; the case then reads as a rejected model request
+// and no block is counted. The read is not repeated: waiting for the write is a
+// race, not a fix. The follow-up carries the typed refusal in the runtime error
+// code, which does not depend on the verdict store.
 func (r *Runner) collectGuardrails(ctx context.Context, project int64, result *evaluation.AgentRunResult) {
 	if r.guardrails == nil {
 		return
 	}
-	outcomes, truncated, err := r.guardrails.GuardrailOutcomes(context.WithoutCancel(ctx), project, result.ExecutionID)
+	reading, err := r.guardrails.ReadGuardrails(context.WithoutCancel(ctx), project, result.ExecutionID)
 	if err != nil {
 		r.logger.Warn("evaluation: could not read a case's guardrail verdicts",
 			"project_id", project, "execution_id", result.ExecutionID, "error", err)
 		return
 	}
-	if outcomes == nil {
-		outcomes = map[string]int{}
+	if reading.Outcomes == nil {
+		reading.Outcomes = map[string]int{}
 	}
-	result.GuardrailOutcomes, result.GuardrailTruncated = outcomes, truncated
-	if refusals(outcomes) > 0 {
-		r.collectRefusalStages(ctx, project, result)
-	}
-}
-
-func refusals(outcomes map[string]int) int {
-	n := 0
-	for _, outcome := range guardrailoutcome.RefusalOutcomes() {
-		n += outcomes[outcome]
-	}
-	return n
-}
-
-// collectRefusalStages names the stage the case's refusal came from. A failed
-// read leaves it empty: the count stands, the wording stays generic.
-func (r *Runner) collectRefusalStages(ctx context.Context, project int64, result *evaluation.AgentRunResult) {
-	source, ok := r.guardrails.(GuardrailRefusals)
-	if !ok {
-		return
-	}
-	stages, err := source.GuardrailRefusalStages(context.WithoutCancel(ctx), project, result.ExecutionID)
-	if err != nil {
-		r.logger.Warn("evaluation: could not read the stage of a case's guardrail refusal",
-			"project_id", project, "execution_id", result.ExecutionID, "error", err)
-		return
-	}
-	result.GuardrailRefusalStages = stages
+	result.GuardrailOutcomes, result.GuardrailTruncated = reading.Outcomes, reading.Truncated
+	result.GuardrailRefusalStage = reading.LastRefusalStage
 }
 
 // mayCopyOutputs decides once per case whether tool outputs may be copied into

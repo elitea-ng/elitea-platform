@@ -105,11 +105,24 @@ type AgentRunResult struct {
 	// GuardrailTruncated: the verdicts were more than the read's bound, so the
 	// outcomes count the oldest ones only.
 	GuardrailTruncated bool
-	// GuardrailRefusalStages are the stages ("input", "output") of the
-	// verdicts that refused a request of the run, sorted. Stage only: no rule
-	// name, label or matched text. Empty when no refusal was found or its
-	// stage could not be read.
-	GuardrailRefusalStages []string
+	// FailureCode is the public failure code the run ended with (for example
+	// MODEL_REQUEST_REJECTED); empty when it did not fail or none was stored.
+	FailureCode string
+	// GuardrailRefusalStage is the stage ("input", "output") of the LATEST
+	// verdict that refused a request of the run. Stage only: no rule name,
+	// label or matched text. Empty when no refusal was read.
+	GuardrailRefusalStage string
+}
+
+// GuardrailReading is one read of a run's guardrail verdicts: the counts and
+// the refusal stage come from the same rows, so they cannot disagree.
+type GuardrailReading struct {
+	// Outcomes counts the verdicts by outcome.
+	Outcomes map[string]int
+	// Truncated: the run had more verdicts than one read returns.
+	Truncated bool
+	// LastRefusalStage is the stage of the latest refusing verdict, or "".
+	LastRefusalStage string
 }
 
 // Step kinds, as the run evidence records them (ADR-0042).
@@ -270,7 +283,7 @@ func (o *Orchestrator) runtimeCase(
 		done.err = endedAtUsage(cleanText(result.Failure))
 	case result.Outcome != AgentOutcomeCompleted:
 		reason := cleanText(result.Failure)
-		if stopped := guardrailStopReason(result); stopped != "" {
+		if stopped := guardrailStopReason(result, reason); stopped != "" {
 			// The gateway's refusal reaches the case as a generic model-request
 			// failure; the verdicts say what it was (issue 4232). The case's
 			// own figures (evidence.guardrail) count the block.
@@ -287,36 +300,36 @@ func (o *Orchestrator) runtimeCase(
 	return done
 }
 
+// modelRequestRejected is the public failure code of a run the model gateway
+// refused (a guardrail's block reaches the worker as a rejected request).
+const modelRequestRejected = "MODEL_REQUEST_REJECTED"
+
 // guardrailStopReason is the wording of a case a guardrail stopped, or "" when
-// the run's verdicts hold no refusal or the case did not fail. The input stage
-// wins: a request it refuses never reached the model, so the agent did not run.
+// the case did not end that way. A refusal ended the run only when the run
+// failed with the gateway's rejection code AND a refusing verdict was read: a
+// block earlier in a multi-step run that then failed for another reason keeps
+// its own failure text. "The agent was not run" is said only when the run
+// recorded no steps; otherwise the note says the guardrail stopped the request.
 // It names the stage only, never a rule or what matched.
-func guardrailStopReason(result AgentRunResult) string {
-	if result.Outcome != AgentOutcomeFailed {
+func guardrailStopReason(result AgentRunResult, failure string) string {
+	if result.Outcome != AgentOutcomeFailed || result.FailureCode != modelRequestRejected ||
+		guardrailoutcome.RefusalCount(result.GuardrailOutcomes) == 0 {
 		return ""
 	}
-	input, output := false, false
-	for _, stage := range result.GuardrailRefusalStages {
-		input = input || stage == "input"
-		output = output || stage == "output"
+	if failure = strings.TrimSpace(failure); failure == "" {
+		failure = "the agent run failed"
+	}
+	stage := result.GuardrailRefusalStage
+	if stage != guardrailoutcome.StageInput && stage != guardrailoutcome.StageOutput {
+		stage = ""
 	}
 	switch {
-	case input:
+	case stage == guardrailoutcome.StageInput && len(result.Steps) == 0:
 		return "the case was stopped by the input guardrail; the agent was not run"
-	case output:
-		return "the case was stopped by the output guardrail; the agent's answer was withheld"
-	case result.GuardrailOutcomes != nil && refusalCount(result.GuardrailOutcomes) > 0:
-		return "the case was stopped by a guardrail"
+	case stage == "":
+		return failure + " (a guardrail stopped the request)"
 	}
-	return ""
-}
-
-func refusalCount(outcomes map[string]int) int {
-	n := 0
-	for _, outcome := range guardrailoutcome.RefusalOutcomes() {
-		n += outcomes[outcome]
-	}
-	return n
+	return failure + " (the " + stage + " guardrail stopped the request)"
 }
 
 // cleanText makes text storable in a jsonb value: NUL bytes are removed and
@@ -478,7 +491,7 @@ func BuildGuardrail(steps []AgentStep, outcomes map[string]int, truncated bool) 
 		}
 		return n
 	}
-	blocked := sum(guardrailoutcome.RefusalOutcomes())
+	blocked := guardrailoutcome.RefusalCount(outcomes)
 	masked := outcomes[guardrailoutcome.Masked]
 	warned := sum(guardrailoutcome.WarningOutcomes())
 	figures := map[string]any{
