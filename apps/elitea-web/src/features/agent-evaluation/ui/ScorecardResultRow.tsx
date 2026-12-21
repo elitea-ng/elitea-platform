@@ -18,10 +18,18 @@ import type { EvalRun, EvalRunResult } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import { endedAtLimit, targetVerdict } from '../lib/scorecardSummary';
+import { endedAtLimit, scorecardResultAnchor, targetVerdict } from '../lib/scorecardSummary';
 import { HumanScoreCell } from './HumanScoreCell';
 
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: 1.5, py: 0.5 };
+const rowSx: SxProps<Theme> = {
+  display: 'flex',
+  alignItems: 'flex-start',
+  flexWrap: 'wrap',
+  gap: 1.5,
+  py: 0.5,
+  // Focused only from the Enhance with AI list, to show which result it opened.
+  '&:focus': { outline: (theme) => `0.125rem solid ${theme.vars.palette.focus.ring}` },
+};
 const mutedSx: SxProps<Theme> = { color: 'role.textMuted' };
 
 /**
@@ -85,7 +93,7 @@ export function ScorecardResultRow(props: ScorecardResultRowProps): ReactNode {
   const verdict = targetVerdict(result);
   const reason = resultReason(result);
   return (
-    <Box sx={rowSx} data-testid={`scorecard-result-${result.id}`}>
+    <Box id={scorecardResultAnchor(result.id)} tabIndex={-1} sx={rowSx} data-testid={`scorecard-result-${result.id}`}>
       <Typography variant="bodySmall">
         {t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: result.dataset_case_id })}
       </Typography>
