@@ -187,7 +187,7 @@ export function checkWaiver(waiver, shipped, sunset) {
 
 /**
  * The verdict. `state` is what the commit holds:
- *   { replacementShippedOn, sunsetAfter, noticeWaivedBy, commitDay,
+ *   { replacementShippedOn, sunsetAfter, noticeWaivedBy, waiverRecorded, commitDay,
  *     legacyPresent: [ids found], legacyRemoved: [landed ids not found],
  *     replacementsPresent: [ids],
  *     minorsAfterReplacement: number | null (null: no stable tag ships both) }
@@ -210,6 +210,9 @@ export function decide(state) {
     const waiver = state.noticeWaivedBy ?? '';
     if (waiver && gap >= 0) {
       for (const problem of checkWaiver(waiver, shipped, sunset)) problems.push(`case 1: ${problem}`);
+      if (state.waiverRecorded === false) {
+        problems.push(`case 1: NoticeWaivedBy "${waiver}" is named by no upgrade note under docs/upgrading/; the waiver is announced to operators there, so a bare constant does not waive the notice`);
+      }
     } else if (waiver) {
       problems.push(`case 1: SunsetAfter ${sunset} is before ReplacementShippedOn ${shipped}; a waiver shortens the notice, it does not move the date before the replacements`);
     } else {
@@ -292,6 +295,17 @@ export function found(root, rev, { dir, pattern }) {
   }
 }
 
+/** Whether a file under docs/upgrading/ at `rev` contains the waiver text. */
+export function waiverInNotes(root, rev, waiver) {
+  try {
+    execFileSync('git', ['grep', '-q', '-F', '-e', waiver, rev, '--', ':(glob)docs/upgrading/*.md'], { cwd: root, stdio: 'ignore' });
+    return true;
+  } catch (err) {
+    if (err.status === 1) return false;
+    throw new Error(`git grep at ${rev} failed (exit ${err.status})`);
+  }
+}
+
 /** Everything decide() needs, read from `rev`; null when the rule predates it. */
 export function inspect(root, rev = 'HEAD', { minorsAfterReplacement: injectedMinors } = {}) {
   const sha = git(root, ['rev-parse', '--verify', `${rev}^{commit}`]).trim();
@@ -319,7 +333,9 @@ export function inspect(root, rev = 'HEAD', { minorsAfterReplacement: injectedMi
       .map((tag) => ({ tag, hasReplacements: REPLACEMENTS.every((item) => found(root, `refs/tags/${tag}^{commit}`, item)) }));
     minorsAfterReplacement = minorsAfter(tags);
   }
-  return { sha, ...constants, commitDay, legacyPresent, legacyRemoved, replacementsPresent, minorsAfterReplacement };
+  // The waiver is also announced: an upgrade note of the commit names it.
+  const waiverRecorded = constants.noticeWaivedBy ? waiverInNotes(root, sha, constants.noticeWaivedBy) : undefined;
+  return { sha, ...constants, waiverRecorded, commitDay, legacyPresent, legacyRemoved, replacementsPresent, minorsAfterReplacement };
 }
 
 /**

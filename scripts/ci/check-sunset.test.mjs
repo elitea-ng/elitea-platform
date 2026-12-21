@@ -242,6 +242,9 @@ test('inspect reads the commit, not the working tree, and the tags reachable fro
     assert.equal(gone.minorsAfterReplacement, 2);
     assert.deepEqual(decide(gone), []);
 
+    // The real tree records its waiver in an upgrade note.
+    assert.equal(inspect(REPO, 'HEAD', { minorsAfterReplacement: MIN_STABLE_MINORS }).waiverRecorded, true);
+
     // The same removal on a branch from v7.8.0 sees one minor only.
     r.remove(PERMISSIONS);
     execFileSync('git', ['checkout', '-q', '-b', 'early', 'v7.8.0'], { cwd: r.root });
@@ -300,6 +303,9 @@ test('the registry dates pass; a copy with a short notice fails unless the owner
   assert.match(decide(state({ ...waived, noticeWaivedBy: 'ADR-0059 amendment 2026-02-30' })).join(), /case 1: .*not a date/);
   assert.match(decide(state({ ...waived, sunsetAfter: '2026-11-30' })).join(), /case 1: .*before ReplacementShippedOn/);
   assert.deepEqual(checkWaiver(real.noticeWaivedBy, real.replacementShippedOn, real.sunsetAfter), []);
+  // A well-formed waiver that no upgrade note announces does not waive.
+  assert.match(decide(state({ ...waived, waiverRecorded: false })).join(), /case 1: .*named by no upgrade note/);
+  assert.deepEqual(decide(state({ ...waived, waiverRecorded: true })), []);
   // A waiver with no ReplacementShippedOn shortens nothing.
   assert.match(decide(state({ noticeWaivedBy: 'ADR-0059 amendment 2026-12-20' })).join(), /NoticeWaivedBy is set and ReplacementShippedOn is empty/);
 });

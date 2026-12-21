@@ -6851,9 +6851,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// Port of legacy/plugins/tracing/api/v2/{collect,otlp,status}.py —
 			// see internal/api/v2/tracing's package doc for the option-(a)
 			// architecture decision. The admin-status gate accepts
-			// "platform.operations.view" (ADR-0059 R0.4a) or "runtime.plugins",
-			// the permission system_info.py/plugin_config_*.py/maintenance.py/
-			// runtime_*.py already declare, rather than seeding the legacy
+			// "platform.operations.view" (ADR-0059 R0.4a), rather than seeding the legacy
 			// runtime's unseeded "models.admin.tracing.view" fresh.
 			requireTracingAdminStatus := apimw.RequireCentralPermissions(
 				permissionResolver, platformauth.PermissionModeAdministration,

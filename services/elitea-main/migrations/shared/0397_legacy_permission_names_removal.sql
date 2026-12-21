@@ -12,8 +12,12 @@
 -- grant, in every role (an inert legacy grant in a project-mode role is
 -- deleted without a replacement). A holder of both names gets the union. It
 -- covers the seeded administrator roles, the legacy editor, viewer and system
--- roles, and custom roles alike: every route a holder could reach before
--- answers the same after.
+-- roles, and custom roles alike. A holder keeps every route it could reach
+-- before. It can gain routes: the full set of a name is wider than what the
+-- name alone reached (a holder of runtime.plugins alone did not reach the
+-- gateway policy or agent governance routes, which also took
+-- configuration.governance or a narrow name), and that widening is what the
+-- ADR calls "the full narrow set". The upgrade note of #2553 says so.
 --
 -- DELETES ON PURPOSE. "Delete nothing" is the rule of the three seeding
 -- migrations (0261, 0263, 0279); this is the removal ADR-0059 decision 4
