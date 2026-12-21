@@ -6,7 +6,7 @@
  * Elitea up must not see it). A first run shows the three setup steps. It
  * never blocks startup and never hits the network.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { CLIENT_VERSION, readEliteaConfig } from "./extension.ts";
@@ -31,8 +31,9 @@ async function lastSeenVersion(getAgentDir: () => string): Promise<string | null
 
 async function markSeen(getAgentDir: () => string): Promise<void> {
   try {
-    await mkdir(join(getAgentDir(), "extensions", "pi-elitea"), { recursive: true });
+    await mkdir(join(getAgentDir(), "extensions", "pi-elitea"), { recursive: true, mode: 0o700 });
     await writeFile(stateFile(getAgentDir), JSON.stringify({ lastSeenVersion: CLIENT_VERSION }), { encoding: "utf8", mode: 0o600 });
+    await chmod(stateFile(getAgentDir), 0o600);
   } catch {
     // Best effort: worst case the greeting shows again.
   }

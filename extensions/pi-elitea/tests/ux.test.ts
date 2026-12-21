@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerAccount, formatDevices } from "../src/account.ts";
@@ -42,6 +42,15 @@ async function agentDir(models: unknown, auth?: unknown) {
   await writeFile(join(dir, "models.json"), JSON.stringify(models));
   if (auth) await writeFile(join(dir, "auth.json"), JSON.stringify(auth));
   return dir;
+}
+
+/** Poll a condition against a deadline (no fixed sleeps). */
+async function until(condition: () => boolean, deadlineMs = 5_000): Promise<void> {
+  const end = Date.now() + deadlineMs;
+  while (!condition()) {
+    if (Date.now() > end) throw new Error("condition not met before the deadline");
+    await new Promise((r) => setImmediate(r));
+  }
 }
 
 const clean = () => { delete process.env.ELITEA_ORIGIN; delete process.env.ELITEA_API_KEY; };
@@ -337,8 +346,165 @@ test("footer: the session shows the resolved project in the status line", async 
     const h = makePi();
     registerTools(h.pi, () => dir);
     await h.handlers.get("session_start")!({}, h.ctx);
-    await new Promise((r) => setTimeout(r, 100));
+    await until(() => h.status.length > 0);
     assert.deepEqual(h.status, ["Elitea: Personal"]);
+  } finally {
+    await stub.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("projects: an answer with no project is not cached, so a just-provisioned personal project shows at once", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-ux-test-"));
+  try {
+    let provisioned = false;
+    const client = {
+      async get<T>(path: string): Promise<T> {
+        if (path === "/social/author") return { id: "42", personal_project_id: provisioned ? "7" : "" } as T;
+        return (provisioned ? [{ id: 7, name: "Personal", suspended: false }] : []) as T;
+      },
+    } as never;
+    const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000, retryDelayMs: 1 });
+    assert.equal((await resolver.current()).project, null);
+    provisioned = true;
+    assert.equal((await resolver.current()).project?.id, 7);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("projects: a resolution that began before a switch does not put the old project back", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-ux-test-"));
+  try {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let first = true;
+    const client = {
+      async get<T>(path: string): Promise<T> {
+        if (path === "/social/author") {
+          if (first) { first = false; await gate; }
+          return { id: "42", personal_project_id: "7" } as T;
+        }
+        return [{ id: 7, name: "Personal", suspended: false }, { id: 9, name: "Work", suspended: false }] as T;
+      },
+    } as never;
+    const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000 });
+    const inFlight = resolver.current(); // blocked on the profile read
+    await resolver.switch(9);
+    release();
+    await inFlight;
+    assert.equal((await resolver.current()).project?.id, 9);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("projects: a failed profile read is not cached", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-ux-test-"));
+  try {
+    let authorUp = false;
+    const counts = { author: 0 };
+    const client = {
+      async get<T>(path: string): Promise<T> {
+        if (path === "/social/author") {
+          counts.author++;
+          if (!authorUp) throw new ApiError("server", "503", 503);
+          return { id: "42", personal_project_id: "7" } as T;
+        }
+        return [{ id: 7, name: "Personal", suspended: false }] as T;
+      },
+    } as never;
+    const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000 });
+    await resolver.resolve(); // caches `cached`, profile failed so nothing fresh
+    await resolver.current();
+    const before = counts.author;
+    authorUp = true;
+    const again = await resolver.current();
+    assert.ok(counts.author > before, "re-read after the failed profile read");
+    assert.equal(again.personalProjectId, 7);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("state files: an existing file is tightened to 0600 and the directory is 0700", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-ux-test-"));
+  try {
+    const stateDir = join(dir, "state");
+    const resolver = new ProjectResolver(() => resolverClient({}), stateDir, "https://e.example.com");
+    await resolver.resolve();
+    await chmod(join(stateDir, "projects.json"), 0o644);
+    resolver.resetCache();
+    await resolver.switch(7);
+    assert.equal((await stat(join(stateDir, "projects.json"))).mode & 0o777, 0o600);
+    assert.equal((await stat(stateDir)).mode & 0o777, 0o700);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("devices: a revoked row is not listed as signed in", () => {
+  const text = formatDevices([
+    { id: "a", device_name: "Live" },
+    { id: "b", device_name: "Gone", revoked_at: "2026-12-01T00:00:00Z" },
+  ]);
+  assert.match(text, /Live/);
+  assert.ok(!text.includes("Gone"));
+  assert.equal(formatDevices([{ id: "b", revoked_at: "2026-12-01T00:00:00Z" }]), "No signed-in devices.");
+});
+
+test("devices: revoking the current device asks a stronger question; no confirm means no revoke", async () => {
+  clean();
+  const stub = await startStub((req, res) => {
+    if (req.method === "GET") return json(res, 200, { devices: [{ id: "me", current: true, device_name: "Pi" }] });
+    res.writeHead(204).end();
+  });
+  const dir = await agentDir({ providers: { elitea: { baseUrl: `${stub.origin}/llm/v1` } } });
+  try {
+    const h = makePi();
+    const asked: string[] = [];
+    (h.ctx.ui as { confirm: unknown }).confirm = async (title: string) => { asked.push(title); return false; };
+    registerAccount(h.pi, () => dir);
+    await h.commands.get("elitea-devices")!.handler("revoke me", h.ctx);
+    assert.deepEqual(asked, ["Revoke THIS device"]);
+    assert.equal(stub.requests.filter((r) => r.method === "DELETE").length, 0);
+
+    const noUi = makePi();
+    (noUi.ctx as { hasUI?: boolean }).hasUI = false;
+    registerAccount(noUi.pi, () => dir);
+    await noUi.commands.get("elitea-devices")!.handler("revoke me", noUi.ctx);
+    assert.match(noUi.notes.at(-1) ?? "", /interactive confirmation/);
+    assert.equal(stub.requests.filter((r) => r.method === "DELETE").length, 0);
+  } finally {
+    await stub.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("footer: a transient failure leaves the footer alone; a 401 says signed out", async () => {
+  clean();
+  let mode: "ok" | "503" | "401" = "ok";
+  const stub = await startStub((req, res) => {
+    const url = req.url.split("?")[0];
+    if (mode === "503") return res.writeHead(503).end();
+    if (mode === "401") return json(res, 401, { error: "x" });
+    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: "7" });
+    if (url.endsWith("/projects/project/default/1")) return json(res, 200, [{ id: 7, name: "Personal", suspended: false }]);
+    res.writeHead(404).end();
+  });
+  const dir = await agentDir({ providers: { elitea: { baseUrl: `${stub.origin}/llm/v1` } } });
+  try {
+    const h = makePi();
+    registerTools(h.pi, () => dir);
+    await h.handlers.get("session_start")!({}, h.ctx);
+    await until(() => h.status.length === 1);
+    mode = "503";
+    await h.handlers.get("session_start")!({}, h.ctx);
+    await until(() => stub.requests.length > 2);
+    mode = "401";
+    await h.handlers.get("session_start")!({}, h.ctx);
+    await until(() => h.status.some((t) => /signed out/.test(t ?? "")));
+    assert.ok(!h.status.includes(undefined), "the footer was never blanked");
   } finally {
     await stub.close();
     await rm(dir, { recursive: true, force: true });

@@ -27,6 +27,8 @@ interface DeviceRow {
 }
 
 export function formatDevices(devices: DeviceRow[]): string {
+  // The server omits revoked devices unless asked; a row that says otherwise is not listed as signed in.
+  devices = devices.filter((d) => !d.revoked_at);
   if (devices.length === 0) return "No signed-in devices.";
   const lines = devices.map((d) => {
     const bits = [d.device_name ?? d.client_name ?? d.client_id ?? "device", d.platform, d.client_version].filter(Boolean).join(" · ");
@@ -87,7 +89,18 @@ export function registerAccount(pi: ExtensionAPI, getAgentDir: () => string): vo
             ctx.ui.notify("Usage: /elitea-devices revoke <device-id>", "warning");
             return;
           }
-          const ok = await ctx.ui.confirm("Revoke device", `Sign out device ${id}? Its next request will ask to sign in again.`);
+          if (typeof ctx.ui.confirm !== "function" || (ctx as { hasUI?: boolean }).hasUI === false) {
+            ctx.ui.notify("Revoking a device needs an interactive confirmation; run this command in the Pi UI.", "warning");
+            return;
+          }
+          const listing = await client.get<{ devices?: DeviceRow[] }>("/auth/native/devices", { signal: ctx.signal });
+          const isCurrent = (listing?.devices ?? []).some((d) => d.id === id && d.current);
+          const ok = await ctx.ui.confirm(
+            isCurrent ? "Revoke THIS device" : "Revoke device",
+            isCurrent
+              ? `Device ${id} is the one this Pi is signed in with. Revoking it signs this Pi out; the next request will ask you to run /login elitea. Continue?`
+              : `Sign out device ${id}? Its next request will ask to sign in again.`,
+          );
           if (!ok) return;
           await client.delete(`/auth/native/devices/${encodeURIComponent(id)}`, { signal: ctx.signal });
           ctx.ui.notify(`Device ${id} revoked.`, "info");

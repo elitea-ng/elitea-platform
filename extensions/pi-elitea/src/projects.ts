@@ -8,7 +8,7 @@
  * The selection persists in an extension state file scoped by deployment and
  * identity, and is re-validated when the session starts.
  */
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, chmod } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ApiClient, ApiError } from "./api.ts";
 
@@ -69,8 +69,10 @@ async function loadStateFile(stateDir: string): Promise<ProjectState | null> {
 
 async function saveStateFile(stateDir: string, state: ProjectState): Promise<void> {
   try {
-    await mkdir(dirname(stateFilePath(stateDir)), { recursive: true });
+    await mkdir(dirname(stateFilePath(stateDir)), { recursive: true, mode: 0o700 });
     await writeFile(stateFilePath(stateDir), JSON.stringify(state, null, 2), { encoding: "utf8", mode: 0o600 });
+    // `mode` applies only when the file is created; tighten an existing one.
+    await chmod(stateFilePath(stateDir), 0o600);
   } catch {
     // Persistence is best-effort; the in-process resolution still works.
   }
@@ -101,6 +103,8 @@ function isAuthFailure(error: unknown): boolean {
 export class ProjectResolver {
   private cached: ProjectInfo | null = null;
   private fresh: { at: number; value: Resolution } | null = null;
+  /** Bumped by every reset or switch; a resolution that started before it is stale and not remembered. */
+  private generation = 0;
   private readonly ttlMs: number;
   private readonly now: () => number;
   private readonly retryDelayMs: number;
@@ -120,14 +124,23 @@ export class ProjectResolver {
   resetCache(): void {
     this.cached = null;
     this.fresh = null;
+    this.generation++;
   }
 
-  private remember(value: Resolution): Resolution {
-    this.fresh = { at: this.now(), value };
+  /**
+   * Keep a resolution for the TTL. Not remembered: one with no project (a
+   * personal project may be provisioned any moment), and one that began before
+   * a switch or reset (it would put the old project back).
+   */
+  private remember(value: Resolution, startedAt: number, profileKnown = true): Resolution {
+    if (value.project !== null && profileKnown && startedAt === this.generation) {
+      this.fresh = { at: this.now(), value };
+    }
     return value;
   }
 
   async resolve(signal?: AbortSignal): Promise<Resolution> {
+    const startedAt = this.generation;
     const client = this.clientFor();
     const list = await this.listProjects(client, signal);
     const profile = await this.waitForPersonalProject(client, signal);
@@ -146,21 +159,22 @@ export class ProjectResolver {
       : null;
     if (selected) {
       this.cached = selected;
-      return this.remember({ project: selected, projects: list, personalProjectId, selected: true });
+      return this.remember({ project: selected, projects: list, personalProjectId, selected: true }, startedAt, profile !== null);
     }
     const personal = list.find((p) => p.id === personalProjectId && !p.suspended) ?? null;
     if (personal) {
       this.cached = personal;
       await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: personal.id });
-      return this.remember({ project: personal, projects: list, personalProjectId, selected: false });
+      return this.remember({ project: personal, projects: list, personalProjectId, selected: false }, startedAt, profile !== null);
     }
     const first = list.find((p) => !p.suspended) ?? null;
     this.cached = first;
     if (first) await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: first.id });
-    return this.remember({ project: first, projects: list, personalProjectId, selected: false });
+    return this.remember({ project: first, projects: list, personalProjectId, selected: false }, startedAt, profile !== null);
   }
 
   async current(signal?: AbortSignal): Promise<Resolution> {
+    const startedAt = this.generation;
     // Within the TTL a tool call costs no request at all; a suspended or lost
     // project is noticed at the next refresh (or a switch / session start).
     if (this.fresh && this.now() - this.fresh.at < this.ttlMs) return this.fresh.value;
@@ -169,7 +183,9 @@ export class ProjectResolver {
       const list = await this.listProjects(client, signal);
       if (list.some((p) => p.id === this.cached?.id && !p.suspended)) {
         const profile = await this.fetchProfile(client, signal);
-        return this.remember({ project: this.cached, projects: list, personalProjectId: personalIdOf(profile), selected: true });
+        const value = { project: this.cached, projects: list, personalProjectId: personalIdOf(profile), selected: true };
+        // A failed profile read says nothing: show the answer, do not keep it.
+        return this.remember(value, startedAt, profile !== null);
       }
       this.cached = null;
     }
@@ -186,6 +202,7 @@ export class ProjectResolver {
     await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: match.id });
     this.cached = match;
     this.fresh = null;
+    this.generation++;
     return match;
   }
 

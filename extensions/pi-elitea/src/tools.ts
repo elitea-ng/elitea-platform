@@ -103,7 +103,10 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
       // A broken MCP registration must never block the session — the tools
       // keep working on REST regardless. A 401 is worth a footer hint.
       state.mcpUrl = null;
-      ctx?.ui.setStatus?.("elitea", error instanceof ApiError && error.status === 401 ? "Elitea: signed out — /login elitea" : undefined);
+      // A transient failure leaves the footer as it was; only an auth failure changes it.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        ctx?.ui.setStatus?.("elitea", error.status === 401 ? "Elitea: signed out — /login elitea" : "Elitea: no access — check your project role");
+      }
     }
   };
 

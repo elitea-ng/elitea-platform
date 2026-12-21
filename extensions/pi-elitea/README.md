@@ -61,7 +61,7 @@ The footer shows `Elitea: <project>` for the project the tools act on (or `signe
 
 ## Project binding
 
-Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file (mode 0600); the resolution is reused for 45 s and then revalidated (re-listed, suspended check) with a single `/social/author` call, a switch applies at once, and a 401 or 403 is reported as such rather than as "no usable project". Tools never send a project-scoped request without one.
+Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file (mode 0600); the resolution is reused for 45 s and then revalidated (re-listed, suspended check) with a single `/social/author` call, a switch in this session applies at once (a switch made in another Pi session is seen after the 45 s), and a 401 or 403 is reported as such rather than as "no usable project". Tools never send a project-scoped request without one.
 
 ## Execution resume
 
