@@ -175,6 +175,17 @@ func ControlDisabledChangesForTest(t *testing.T, pool *pgxpool.Pool) []string {
 	return out
 }
 
+// ControlDisabledSeveritiesForTest answers the severity of every stored
+// platform.control_disabled signal, in ledger order.
+func ControlDisabledSeveritiesForTest(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	var out []string
+	for _, s := range signalsOf(t, pool, TypeControlDisabled) {
+		out = append(out, string(s.Severity))
+	}
+	return out
+}
+
 // SinkChangedChangesForTest answers the change label of every stored
 // platform.sink_changed signal, in ledger order.
 func SinkChangedChangesForTest(t *testing.T, pool *pgxpool.Pool) []string {

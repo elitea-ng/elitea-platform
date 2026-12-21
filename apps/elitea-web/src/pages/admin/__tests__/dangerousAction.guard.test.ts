@@ -41,6 +41,10 @@ const API_DIR = join(ADMIN_DIR, 'api');
 const NOT_CONVERTED: Readonly<Record<string, string>> = {
   'PUT /api/v2/admin/plugin_config_values/administration/{plugin} break_glass':
     'no console control saves it yet: its editor ships with the break-glass console of R3.10a (issue 2541), which sends this reason',
+  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen':
+    'the generic section form saves it with no reason dialog yet (ADR-0064 F.5, issue 3809); the server serves it without one during the warning period, and the dialog follows before R4.8 ends that period',
+  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical':
+    'the generic section form saves it with no reason dialog yet (ADR-0064 F.5, issue 3809); the server serves it without one during the warning period, and the dialog follows before R4.8 ends that period',
   'POST /api/v2/admin/modes/administration': 'no console control creates a mode',
   'DELETE /api/v2/admin/modes/administration': 'no console control deletes a mode',
   'PUT /api/v2/admin/user_project_permissions/administration': 'no console control writes it',

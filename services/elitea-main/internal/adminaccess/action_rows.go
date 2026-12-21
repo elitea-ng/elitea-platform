@@ -492,9 +492,16 @@ func actionRows() []Action {
 	// The Configuration sections. The agent governance sections are saved
 	// with agents.governance.manage (R0.15) or on the legacy path.
 	maintenance := section("maintenance", RuntimePlugins)
+	// The agentic administration switchboard (ADR-0064 section 9): the global
+	// administrator's permission, `deny` under an elevation (rule 7), no token
+	// whatever the outcome (seeded_only names are never a token scope).
+	agentic := section("agentic_administration", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
 	rows = append(rows,
 		section("agent_lifecycle", AgentsGovernanceManage),
 		section("agent_publishing", RuntimePlugins),
+		agentic.outcome(ClassifyAgenticAdministration, OutcomeWidenCritical).critical(deny),
+		agentic.outcome(ClassifyAgenticAdministration, OutcomeWiden).dangerous(),
+		agentic.outcome(ClassifyAgenticAdministration, OutcomeNarrow),
 		section("agents", AgentsGovernanceManage),
 		section("ai_disclosure", AgentsGovernanceManage),
 		section("analytics", RuntimePlugins),

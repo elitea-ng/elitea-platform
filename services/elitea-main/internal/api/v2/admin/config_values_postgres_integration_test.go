@@ -157,6 +157,7 @@ var legacyAdministrator = []string{
 	"runtime.plugins", "configuration.governance", "configuration.branding",
 	"configuration.native_clients", "configuration.microsoft_apps",
 	"configuration.service_descriptors", "entitlements.export",
+	"admin.auth.users.super_admin",
 }
 
 func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
@@ -879,6 +880,10 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// share_links: the share-link create route enforces it and the
 		// platform settings route publishes it (issue 3749).
 		"share_links": true,
+		// agentic_administration: the switchboard of the admin endpoint and
+		// assistant of ADR-0064; every later story reads it on each call
+		// (agenticadmin.Settings, issue 3809).
+		"agentic_administration": true,
 	}
 	for id := range want {
 		if !available[id] {

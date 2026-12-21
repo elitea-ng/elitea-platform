@@ -94,6 +94,8 @@ GET	/api/v2/admin/plugin_config_values/administration/email	403
 PUT	/api/v2/admin/plugin_config_values/administration/email	403
 GET	/api/v2/admin/plugin_config_values/administration/microsoft_apps	403
 PUT	/api/v2/admin/plugin_config_values/administration/microsoft_apps	403
+GET	/api/v2/admin/plugin_config_values/administration/agentic_administration	403
+PUT	/api/v2/admin/plugin_config_values/administration/agentic_administration	403
 GET	/api/v2/admin/plugin_config_suggestions/administration/toolkit_names	403
 GET	/api/v2/admin/plugin_config_suggestions/administration/toolkit_tools?toolkit=fixture	403
 GET	/api/v2/admin/plugin_config_suggestions/administration/projects	403
@@ -195,6 +197,8 @@ GET	/api/v2/admin/plugin_config_values/administration/email	501
 PUT	/api/v2/admin/plugin_config_values/administration/email	501
 GET	/api/v2/admin/plugin_config_values/administration/microsoft_apps	403
 PUT	/api/v2/admin/plugin_config_values/administration/microsoft_apps	403
+GET	/api/v2/admin/plugin_config_values/administration/agentic_administration	403
+PUT	/api/v2/admin/plugin_config_values/administration/agentic_administration	403
 GET	/api/v2/admin/plugin_config_suggestions/administration/toolkit_names	501
 GET	/api/v2/admin/plugin_config_suggestions/administration/toolkit_tools?toolkit=fixture	501
 GET	/api/v2/admin/plugin_config_suggestions/administration/projects	501

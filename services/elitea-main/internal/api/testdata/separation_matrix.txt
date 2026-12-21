@@ -234,6 +234,7 @@ allowed allowed allowed refused refused refused allowed    allowed    read    GE
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_suggestions/{mode}/{key} -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
+allowed refused refused refused refused refused refused    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agentic_administration
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agents
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section ai_disclosure
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section analytics
@@ -281,6 +282,7 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section worker_egress
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
+allowed refused refused refused refused refused restricted restricted write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agentic_administration
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agents
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section ai_disclosure
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section analytics

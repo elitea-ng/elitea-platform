@@ -3783,6 +3783,16 @@ main:
     # after that. Any other value stops the boot.
     ELITEA_SESSION_REJECT_LEGACY_COOKIES: ""
 
+    # ELITEA_AGENTIC_ADMIN_FORCE_OFF (ADR-0064 section 9) forces agentic
+    # administration off whatever the Configuration section
+    # `agentic_administration` says: the administration endpoint answers 404,
+    # the assistant panel is hidden and no plan is applied. Use it for a
+    # deployment that never wants the surface. Empty, "false", "0", "no" and
+    # "off" leave the section in charge (it is off on a new install); any
+    # other value, "true" included, forces the surface off, so a typo errs
+    # toward off. A change takes effect at the next start of Main.
+    ELITEA_AGENTIC_ADMIN_FORCE_OFF: ""
+
     # --- SCIM 2.0 provisioning (shared migration 0135) -------------------------
     # BREAKING CHANGE: SCIM no longer accepts personal access tokens. Create a
     # SCIM client under Admin > Configuration > Authentication > SCIM
