@@ -71,12 +71,12 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
     'credential-inventory',
     'permission-trimming',
     'kill-switch',
+    'agent-policies',
   ],
   // security.signals.view opens Security signals (ADR-0058 E5.3).
   security: ['security-signals', 'audit-trail', 'access-history', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
-    'features',
     'branding',
     'email',
     'schedules-tasks',

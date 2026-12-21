@@ -500,12 +500,12 @@ adminTest('J38c: the Configuration page points at the Branding page instead of a
   const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status()).toBeLessThan(400);
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-  await sections.getByRole('button', { name: /Branding/ }).click();
-  await expect(page.getByTestId('admin-configuration-branding-card')).toBeVisible({ timeout: 20_000 });
-  // No generic Save over the same rows.
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
-  await page.getByTestId('admin-configuration-branding-link').click();
+  // The row is a link to the page for a caller whose roles open it (#4201): one
+  // editor, in one place, and no second form over the same rows.
+  const row = sections.getByRole('link', { name: /Branding/ });
+  await expect(row).toHaveAttribute('href', '/admin/app/branding', { timeout: 20_000 });
+  await row.click();
   await page.waitForURL((url) => url.pathname === '/admin/app/branding', { timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: 'Branding' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Branding' })).toBeVisible({ timeout: 20_000 });
   await checkA11y(page);
 });

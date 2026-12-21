@@ -124,9 +124,9 @@ async function attemptPublish(
 }
 
 async function openFeatures(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
-  expect(response?.status(), 'the admin SPA must serve the features route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('switch', { name: 'Enable MCP' })).toBeVisible({ timeout: 20_000 });
+  // Features is merged into Configuration (#4201): the section is a row there.
+  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
   await page.getByRole('button', { name: /Agent Publishing/ }).click();
   await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeVisible({ timeout: 15_000 });
 }

@@ -158,7 +158,7 @@ Each step of a break-glass elevation is a chained security audit event of type `
 
 ## Scheduled chain verification
 
-Elitea keeps three tamper-evident chains: the admin audit trail chain (above), the security audit chain (`elitea_identity.security_audit_events`, one chain per tenant) and the security signal ledger (below, one chain per partition and epoch). A chain proves its integrity only when someone checks it, so elitea-main checks all three on a schedule. The routine `main.security_chain_verifier` runs every 15 minutes by default (its schedule is on the admin [Schedules & Tasks](/admin/schedules-and-tasks#security-chain-verifier) page, at least one minute apart), one replica per pass, and it skips its pass while maintenance mode is on.
+Elitea keeps three tamper-evident chains: the admin audit trail chain (above), the security audit chain (`elitea_identity.security_audit_events`, one chain per tenant) and the security signal ledger (below, one chain per partition and epoch). A chain proves its integrity only when someone checks it, so elitea-main checks all three on a schedule. The routine `main.security_chain_verifier` runs every 15 minutes by default (its schedule is on the admin [Schedules and tasks](/admin/schedules-and-tasks#security-chain-verifier) page, at least one minute apart), one replica per pass, and it skips its pass while maintenance mode is on.
 
 What each pass verifies:
 
@@ -1120,7 +1120,7 @@ Each deletion writes a sync tombstone, so the web, desktop and mobile apps remov
     Turn on **Allow project override** for `conversation`, `step_content` or `step_record`. A project override must be at least the platform minimum and at most the platform maximum. A value outside the bounds is refused.
   </Step>
   <Step title="Watch the sweep">
-    Open **Schedules & Tasks** to see `main.conversation_retention` and the scheduler sweepers, their last run and outcome. You can pause a sweep there.
+    Open **Schedules and tasks** to see `main.conversation_retention` and the scheduler sweepers, their last run and outcome. You can pause a sweep there.
   </Step>
 </Steps>
 

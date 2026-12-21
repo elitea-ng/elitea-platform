@@ -92,7 +92,7 @@ adminTest('J-budgets-gap: no configurable budget warning threshold field exists'
     '#6012: product gap — no per-scope (Team/Personal/Member) configurable budget warning threshold exists anywhere in Admin > Features or Configuration; #6011 (threshold/limit notifications) and #6014 (warning banner above the chat input) are unimplemented for the same reason — there is no threshold config to drive them',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/features`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Features' })).toBeVisible({ timeout: 20_000 });
+  await page.goto(`${BASE_URL}/admin/app/configuration`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel(/budget warning threshold/i)).toBeVisible({ timeout: 2_000 });
 });

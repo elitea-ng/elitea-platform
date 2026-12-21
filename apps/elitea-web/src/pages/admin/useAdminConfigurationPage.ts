@@ -29,7 +29,6 @@ import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
 import { withoutBlankListEntries } from './ConfigurationListEditor';
 import { listItemTypeFor } from './ConfigurationSectionForm';
 import {
-  ADMIN_CONFIG_PAGE_FEATURES,
   configFailureReason,
   configFailureStatus,
   useAdminConfigSections,
@@ -117,7 +116,7 @@ function writeFlags(
  * the way `_links` is keyed, would have made the behaviour depend on what the
  * schema happened to call the field.
  */
-function cleanForSave(
+export function cleanForSave(
   draft: Record<string, unknown>,
   fields: readonly AdminConfigField[],
 ): Record<string, unknown> {
@@ -139,32 +138,20 @@ function cleanForSave(
 }
 
 /**
- * The shared machinery behind BOTH admin schema-driven pages.
+ * Admin › Configuration: every section that declares no page.
  *
- * Configuration and Features differ in exactly one thing — which sections they
- * show — and that difference is a server-declared `page` on the section. So this
- * takes the page id and everything else is common: the same section list query,
- * the same per-section values query, the same delta-only save, the same
- * server-declared unavailability.
- *
- * This is the one place in the admin port where a whole page's behaviour was
- * genuinely reusable, and it is reused rather than copied. The reference has two
- * files of ~500 lines each that share their state machine by duplication, and
- * their `MOVED_TO_FEATURES`/`FEATURES_SECTIONS` lists have to stay each other's
- * complement by hand.
- *
- * NOT exported. Its only two callers are the wrappers directly below it, and an
- * export with no importer is what the dead-code gate exists to catch — the page
- * id is not a knob a call site should be choosing, precisely because the two
- * pages partitioning the sections between them is the invariant this whole
- * mechanism protects.
+ * Configuration is the default home of a section: a section added on the
+ * server without thinking about placement lands here. The Agent policies page
+ * takes the sections the server tags `agent_policies`
+ * (`./useAgentPolicyGroup.ts`); the Features page is gone (#4201), and its
+ * sections are ordinary sections of this page, grouped by console area.
  */
-function useAdminConfigSectionsPage(page: string | undefined, itemId: string): AdminConfigurationPageState {
-  const access = useAdminWritable(itemId);
+export function useAdminConfigurationPage(): AdminConfigurationPageState {
+  const access = useAdminWritable(ADMIN_ITEM.configuration);
   const sectionsQuery = useAdminConfigSections();
   const sections = useMemo(
-    () => (sectionsQuery.data ?? []).filter((section) => (section.page ?? '') === (page ?? '')),
-    [sectionsQuery.data, page],
+    () => (sectionsQuery.data ?? []).filter((section) => (section.page ?? '') === ''),
+    [sectionsQuery.data],
   );
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -293,25 +280,4 @@ function useAdminConfigSectionsPage(page: string | undefined, itemId: string): A
       setSaveError(undefined);
     }, []),
   };
-}
-
-/**
- * Admin › Configuration: the sections that declare no page.
- *
- * The default — absence of `page` — belongs to Configuration rather than to
- * Features so that a section added on the server without thinking about
- * placement lands on the general page, not on the one that is about product
- * feature switches.
- */
-export function useAdminConfigurationPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(undefined, ADMIN_ITEM.configuration);
-}
-
-/**
- * Admin › Features: five sections (was six — `resources`/"Help Center"
- * moved back to Configuration, A2/ELITEA-0032, `config_schemas.go`'s
- * `resourcesSection` own doc comment has the full history).
- */
-export function useAdminFeaturesPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(ADMIN_CONFIG_PAGE_FEATURES, ADMIN_ITEM.features);
 }

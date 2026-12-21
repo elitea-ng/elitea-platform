@@ -1,5 +1,5 @@
 /**
- * Journey 36: A feature flag set on Admin › Features is a flag the platform
+ * Journey 36: A feature flag set on Admin › Configuration (the sections of the retired Features page) is a flag the platform
  *             actually obeys (JRNY-036)
  *
  * ## Why this journey needs to exist at all
@@ -150,15 +150,28 @@ function probeLink(projectName: string): { title: string; url: string } {
   };
 }
 
+/**
+ * The sections the retired Features page held (merged into Configuration,
+ * #4201). The page's `page` tag is gone, so the journeys name them.
+ */
+const FEATURE_SECTION_IDS = [
+  'mcp_configuration',
+  'agent_publishing',
+  'skill_publishing',
+  'support_assistant',
+  'voice_features',
+];
+
 async function openFeatures(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/features', {
+  const response = await page.goto(BASE_URL + '/admin/app/configuration', {
     waitUntil: 'domcontentloaded',
   });
-  expect(response?.status(), 'the admin SPA must serve the features route, not 404').toBeLessThan(
+  expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(
     400,
   );
-  // MCP Configuration is the first available section, so it is what the page
-  // opens on — and its presence proves the SCHEMA read was authorised.
+  // Configuration opens on its first available section, not MCP: open it. The
+  // switch's presence proves the SCHEMA read was authorised.
+  await page.getByRole('button', { name: /MCP Configuration/ }).click();
   await expect(page.getByRole('switch', { name: 'Enable MCP' })).toBeVisible({
     timeout: 20_000,
   });
@@ -373,7 +386,7 @@ adminTest(
   async ({ page }) => {
     await openFeatures(page);
 
-    await expect(page.getByText('Failed to load the feature sections.')).toHaveCount(0);
+    await expect(page.getByText('Failed to load the configuration sections.')).toHaveCount(0);
     // All five of the reference's sections are offered, live or not (was six —
     // 'Help Center' moved back to Configuration, A2/ELITEA-0032; see
     // `config_schemas.go`'s `resourcesSection` own doc comment for the full
@@ -408,18 +421,34 @@ adminTest(
      * assertion, not a vacuous one — it would catch the page marking a live
      * section as unavailable.
      */
-    const withheldCount = await page.evaluate(async () => {
+    const withheldIds = await page.evaluate(async () => {
       const response = await fetch('/api/v2/admin/plugin_config_schemas/administration', {
         credentials: 'include',
       });
       const body = (await response.json()) as {
-        sections?: { page?: string; unavailable_reason?: string }[];
+        sections?: { id: string; unavailable_reason?: string }[];
       };
-      return (body.sections ?? []).filter(
-        (section) => section.page === 'features' && Boolean(section.unavailable_reason),
-      ).length;
+      return (body.sections ?? [])
+        .filter((section) => Boolean(section.unavailable_reason))
+        .map((section) => section.id);
     });
-    await expect(page.getByText('Not available here')).toHaveCount(withheldCount);
+    // Per row, not a page-wide count: Configuration carries other withheld
+    // sections of its own.
+    const rows: [string, string][] = [
+      ['MCP Configuration', 'mcp_configuration'],
+      ['Agent Publishing', 'agent_publishing'],
+      ['Skill Publishing', 'skill_publishing'],
+      ['Support Assistant', 'support_assistant'],
+      ['Voice Features', 'voice_features'],
+    ];
+    for (const [title, id] of rows) {
+      const row = page.getByRole('button', { name: new RegExp(title) });
+      if (withheldIds.includes(id)) {
+        await expect(row).toContainText('Not available here');
+      } else {
+        await expect(row).not.toContainText('Not available here');
+      }
+    }
 
     await checkA11y(page);
   },
@@ -471,9 +500,7 @@ adminTest(
         // A FULL RELOAD, not a cache read: the assertion a PUT that answers 200 and
         // writes nothing cannot pass.
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.goto(BASE_URL + '/admin/app/features', {
-          waitUntil: 'domcontentloaded',
-        });
+        await openFeatures(page);
         await expect(page.getByRole('switch', { name: 'Enable MCP' })).not.toBeChecked();
 
         // …and the platform reads it. This is the flag apps/elitea-web's four
@@ -997,17 +1024,17 @@ adminTest(
      * withheld, including none. Against a real server there is no fixture to
      * stand one in, so zero is reported rather than passed over in silence.
      */
-    const withheld = await page.evaluate(async () => {
+    const withheld = await page.evaluate(async (featureIds) => {
       const response = await fetch('/api/v2/admin/plugin_config_schemas/administration', {
         credentials: 'include',
       });
       const body = (await response.json()) as {
-        sections?: { id: string; title: string; page?: string; unavailable_reason?: string }[];
+        sections?: { id: string; title: string; unavailable_reason?: string }[];
       };
       return (body.sections ?? [])
-        .filter((section) => section.page === 'features' && Boolean(section.unavailable_reason))
+        .filter((section) => featureIds.includes(section.id) && Boolean(section.unavailable_reason))
         .map((section) => ({ id: section.id, title: section.title }));
-    });
+    }, FEATURE_SECTION_IDS);
 
     if (withheld.length === 0) {
       // Not a failure: every Features section having a consumer is the goal.
@@ -1019,7 +1046,7 @@ adminTest(
 
     for (const section of withheld) {
       await openSection(page, section.title);
-      const notice = page.getByTestId('admin-features-unavailable');
+      const notice = page.getByTestId('admin-configuration-unavailable');
       await expect(notice).toBeVisible();
       // The reason must name the actual obstacle, so an operator can tell
       // "this platform cannot do that" from "that is switched off".
@@ -1040,7 +1067,7 @@ adminTest(
     // that matters is the opposite one: the section renders a form, and its
     // write is accepted rather than refused.
     await openSection(page, 'Skill Publishing');
-    await expect(page.getByTestId('admin-features-unavailable')).toHaveCount(0);
+    await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
     const accepted = await putValues(page, 'skill_publishing', {
       is_skill_publish_blocked: false,

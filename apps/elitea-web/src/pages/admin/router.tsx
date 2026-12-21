@@ -74,7 +74,8 @@ const AdminRetention = lazyRouteComponent(() => import('./Retention'), 'AdminRet
 const AdminProjects = lazyRouteComponent(() => import('./Projects'), 'AdminProjects');
 const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets');
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
-const AdminFeatures = lazyRouteComponent(() => import('./Features'), 'AdminFeatures');
+const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
+const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
 const AdminSchedulesTasks = lazyRouteComponent(
   () => import('./SchedulesTasks'),
   'AdminSchedulesTasks',
@@ -166,7 +167,10 @@ const secretsRoute = pageRoute('/secrets', AdminSecrets);
 
 const configurationRoute = pageRoute('/configuration', AdminConfiguration);
 
-const featuresRoute = pageRoute('/features', AdminFeatures);
+const agentPoliciesRoute = pageRoute('/agent-policies', AdminAgentPolicies);
+
+/** `/features` redirects to Configuration, which holds the Features sections (#4201). */
+const featuresRoute = pageRoute('/features', AdminFeaturesRedirect);
 
 const schedulesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -347,6 +351,7 @@ const adminRouteTree = rootRoute.addChildren([
   serviceDescriptorsRoute,
   toolkitTypesRoute,
   featuresRoute,
+  agentPoliciesRoute,
   governanceRoute,
   agentRegistryRoute,
   connectorRequestsRoute,

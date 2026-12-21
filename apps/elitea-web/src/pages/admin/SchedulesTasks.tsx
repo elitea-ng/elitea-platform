@@ -101,7 +101,7 @@ function SchedulesTasksPage() {
         }}
       >
         <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.schedules.title', 'Schedules & Tasks')}
+          {t('pages.admin.console.item.schedules-tasks', 'Schedules and tasks')}
         </Typography>
         <SimpleSearchBar
           value={state.search}

@@ -43,7 +43,7 @@ export function typeLabel(type: string): string {
     case 'rate_limit':
       return t('pages.admin.governance.type.rateLimit', 'Rate limit');
     case 'model_config':
-      return t('pages.admin.governance.type.modelConfig', 'Model & provider allowlist');
+      return t('pages.admin.governance.type.modelProviderAllowlist', 'Model and provider allowlist');
     case 'mcp_allowlist':
       return t('pages.admin.governance.type.mcpAllowlist', 'MCP server allowlist');
     case 'credential_policy':

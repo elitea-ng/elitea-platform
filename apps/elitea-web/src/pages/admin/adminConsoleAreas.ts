@@ -46,6 +46,7 @@ import ManageHistoryOutlinedIcon from '@mui/icons-material/ManageHistoryOutlined
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlineOutlined';
 import PolicyOutlinedIcon from '@mui/icons-material/PolicyOutlined';
+import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined';
 import PriceChangeOutlinedIcon from '@mui/icons-material/PriceChangeOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
@@ -54,7 +55,6 @@ import SensorsOutlinedIcon from '@mui/icons-material/SensorsOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import SyncAltOutlinedIcon from '@mui/icons-material/SyncAltOutlined';
-import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined';
 
 import type { ComponentType } from 'react';
@@ -101,7 +101,7 @@ export type ConsoleItemLevel = (itemId: string) => 'read' | 'write' | null | und
 function areaLabels(): Record<AdminConsoleAreaId, string> {
   return {
     people_access: t('pages.admin.console.area.people_access', 'People and access'),
-    projects: t('pages.admin.console.area.projects', 'Projects'),
+    projects: t('pages.admin.console.area.projectsRequests', 'Projects and requests'),
     models_spend: t('pages.admin.console.area.models_spend', 'Models and spend'),
     agents_governance: t('pages.admin.console.area.agents_governance', 'Agents and governance'),
     security: t('pages.admin.console.area.security', 'Security'),
@@ -146,7 +146,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     ),
     item('scim', 'people_access', '/scim', t('pages.admin.nav.scim', 'SCIM'), SyncAltOutlinedIcon),
     item('projects', 'projects', '/projects', t('pages.admin.nav.projects', 'Projects'), FolderOutlinedIcon),
-    item('app-requests', 'projects', '/app-requests', t('pages.admin.nav.appRequests', 'App Requests'), AssignmentOutlinedIcon),
+    item('app-requests', 'projects', '/app-requests', t('pages.admin.nav.accessRequests', 'Access requests'), AssignmentOutlinedIcon),
     // The seven of decision 6 (R3.5a, issue 2535). Status is a tab of Usage,
     // Budget alerts a tab of Budgets and alerts (`./AdminItemTabs.tsx`).
     item(
@@ -208,6 +208,14 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       ContentCutOutlinedIcon,
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
+    // The small agent controls that were rows of Configuration (#4201).
+    item(
+      'agent-policies',
+      'agents_governance',
+      '/agent-policies',
+      t('pages.admin.nav.agentPolicies', 'Agent policies'),
+      RuleOutlinedIcon,
+    ),
     // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,
     // Rules, Responses and Export pages of ADR-0058 are tabs of the one signals item: its
     // path is the parent route `/security/signals` (`./securityRoutes.tsx`), so
@@ -253,8 +261,10 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       { alsoOn: ['/break-glass/requests/$requestId', '/break-glass/reviews/$elevationId'] },
     ),
     item('data-retention', 'security', '/retention', t('pages.admin.nav.retention', 'Data retention'), GavelOutlinedIcon),
-    item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon),
-    item('features', 'platform', '/features', t('pages.admin.nav.features', 'Features'), TuneOutlinedIcon),
+    item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon, {
+      // Features is merged into Configuration (#4201): its address redirects here.
+      alsoOn: ['/features'],
+    }),
     item('branding', 'platform', '/branding', t('pages.admin.nav.branding', 'Branding'), PaletteOutlinedIcon),
     item('email', 'platform', '/email', t('pages.admin.nav.email', 'E-mail'), MailOutlineIcon),
     item(
@@ -272,7 +282,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.nav.serviceDescriptors', 'Service Descriptors'),
       HubOutlinedIcon,
     ),
-    item('secrets', 'platform', '/secrets', t('pages.admin.nav.secrets', 'Secrets'), VpnKeyOutlinedIcon),
+    item('secrets', 'platform', '/secrets', t('pages.admin.nav.platformSecrets', 'Platform secrets'), VpnKeyOutlinedIcon),
     item(
       'client-applications',
       'platform',

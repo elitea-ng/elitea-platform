@@ -184,6 +184,7 @@ describe('the Configuration sections whose editors moved', () => {
     ['microsoft_apps', 'Client applications'],
     ['llm_governance', 'LLM Governance'],
     ['service_descriptors', 'Service Descriptors'],
+    ['email', 'E-mail'],
   ] as const) {
     it(`mounts no editor for ${surface}, only the card to ${page}`, async () => {
       server.use(
@@ -197,9 +198,26 @@ describe('the Configuration sections whose editors moved', () => {
 
       expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent(page);
       expect(screen.queryByTestId('llm-proxy-tabs')).toBeNull();
+      expect(screen.queryByTestId('admin-email-loading')).toBeNull();
       expect(screen.queryByTestId('admin-configuration-unavailable')).toBeNull();
     }, testTimeout(30_000));
   }
+
+  // Branding declares no managed surface (its section is live), so its row is
+  // keyed on the section id: the same card, no second editor (#4201).
+  it('mounts no editor for branding, only the card to Branding', async () => {
+    server.use(
+      http.get('*/admin/plugin_config_schemas/administration', () =>
+        HttpResponse.json({
+          sections: [{ id: 'branding', title: 'Branding', fields: [{ key: 'brand_hue', type: 'integer', title: 'Hue' }] }],
+        }),
+      ),
+    );
+    await mountAdmin('/configuration');
+
+    expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent('Branding');
+    expect(screen.queryByLabelText('Hue')).toBeNull();
+  }, testTimeout(30_000));
 
   // The same for the two page-backed sections: a document without the page's
   // item leaves the row a plain row and the card says why.
