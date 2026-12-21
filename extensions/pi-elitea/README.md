@@ -12,7 +12,7 @@ pi install npm:pi-elitea-ng
 
 The package is published from this repository on every stable release, to two registries (a version already on a registry is skipped, so a release that does not bump the extension's version publishes nothing new):
 
-- **npmjs** as `pi-elitea-ng`, built by CI with a provenance attestation (`npm audit signatures` verifies it).
+- **npmjs** as `pi-elitea-ng`, built by CI with a provenance attestation from the first version this pipeline publishes (0.1.0 was published by hand and has none; `npm audit signatures` verifies later ones).
 - **GitHub Packages** as `@elitea-ng/pi-elitea-ng` (GitHub's npm registry only accepts a name scoped to the owning organisation). Point the scope at it and install:
 
   ```bash

@@ -45,8 +45,18 @@ jobs:
           cache-dependency-path: extensions/pi-elitea/package-lock.json
           # A small lockfile: restore its own cache only, never another app's.
           prefix-fallback: "false"
-      - name: Version, lockfile and changelog agree
-        run: node scripts/ci/check-pi-elitea-release.mjs
+      # On a pull request the check also needs the base branch: a change to the
+      # extension must raise the version (the merge commit is checked out, so
+      # a two-dot diff against the base tip is the pull request's change).
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "refs/heads/${BASE}:refs/remotes/origin/${BASE}"
+      - name: Version, lockfile and changelog agree; a change raises the version
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/ci/check-pi-elitea-release.mjs ${BASE:+--base "$BASE"}
       - name: Release check script tests
         run: node --test scripts/ci/check-pi-elitea-release.test.mjs
       - name: Install (locked)

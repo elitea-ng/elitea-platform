@@ -2,7 +2,11 @@
 
 Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
-pull request otherwise). The same entries, shorter, are in `whats-new.json`.
+pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
+
+## 0.1.1 - 2026-12-21
+
+- The package is now published by CI on each stable release, to npmjs (with a provenance attestation) and to GitHub Packages as `@elitea-ng/pi-elitea-ng`; this changelog ships in it.
 
 ## 0.1.0 - 2026-12-20
 

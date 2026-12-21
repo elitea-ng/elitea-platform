@@ -1591,8 +1591,12 @@ jobs:
           package-manager-cache: false
       - name: Version, lockfile and changelog agree
         run: node scripts/ci/check-pi-elitea-release.mjs
-      - name: Install (locked)
+      - name: Install (locked, with registry retries)
         working-directory: extensions/pi-elitea
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
         run: npm ci --no-audit --no-fund
       - name: Typecheck, tests and package contents
         working-directory: extensions/pi-elitea
@@ -1624,7 +1628,7 @@ jobs:
           set -euo pipefail
           pkg=$(node -p "require('./package.json').version")
           echo "package version: $pkg"
-          published=$(npm view pi-elitea-ng version 2>/dev/null || true)
+          published=$(npm view "pi-elitea-ng@${pkg}" version 2>/dev/null || true)
           echo "published version: ${published:-<none>}"
           if [ "$pkg" = "$published" ]; then
             echo "same-version=true" >> "$GITHUB_OUTPUT"
