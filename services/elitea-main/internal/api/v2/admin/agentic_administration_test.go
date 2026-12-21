@@ -151,3 +151,28 @@ func TestTheAgenticSectionRefusesAValueAboveItsCeiling(t *testing.T) {
 		}
 	}
 }
+
+// The switchboard is a platform switch of the global administrator, so it
+// stays on the Configuration page: it declares no `page` and has no row in
+// the Agent policies table, whose items are gated by agents.governance.*.
+func TestTheAgenticSectionIsOnConfigurationNotAgentPolicies(t *testing.T) {
+	rec := serveConfig(t, newConfigRouter(adminaccess.Names()...), http.MethodGet, configSchemasPath, "")
+	var list struct {
+		Sections []map[string]any `json:"sections"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list.Sections {
+		if s["id"] == agenticadmin.Section {
+			if page, set := s["page"]; set {
+				t.Errorf("page = %v, want none (the Configuration page)", page)
+			}
+			if group, set := s["group"]; set {
+				t.Errorf("group = %v, want none", group)
+			}
+			return
+		}
+	}
+	t.Fatal("the section is not listed")
+}
