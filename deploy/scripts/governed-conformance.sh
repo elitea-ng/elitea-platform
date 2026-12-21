@@ -244,14 +244,36 @@ SQL
   # PATs for the new personas (the same idempotent block `seed-runtime` runs).
   stack seed-runtime
   # The suite drives administration routes (the guardrails policy, the
-  # credential approvals) with each admin persona's PAT. A token resolves no
+  # agent identities, mandates, credential references, the credential
+  # approvals) with each admin persona's PAT. A token resolves no
   # administration permission unless its row says so (ADR-0059 R1.2a, shared
-  # 0265: a new token is `none`), so the admin personas' tokens are
-  # `inherit`, the value an upgrade gives an administrator's existing token.
-  echo "→ Marking the admin personas' PATs inherit…"
+  # 0265: a new token is `none`), and `inherit` ended with shared 0396 (R4.2):
+  # a row that still says it reads as `none`. So each persona's token is
+  # `scoped` to exactly the permissions the routes it calls need (the action
+  # table, internal/adminaccess/action_rows.go), intersected at every request
+  # with what the persona's roles hold. Setting scopes through the API needs
+  # a browser session and a recent sign-in, so this seeded stack writes the
+  # row, as shared 0396 itself does for a migrated token. The split is the
+  # separation of duties the suite asserts: the admin stages and manages but
+  # holds no approve scope (its approve attempts are 403), the approver holds
+  # the approve scopes and the one manage name an external activation also
+  # needs.
+  echo "→ Scoping the admin personas' PATs…"
   stack compose exec -T postgres psql -v ON_ERROR_STOP=1 -U elitea -d elitea <<'SQL'
 UPDATE public.auth_core__token AS t
-SET admin_access = 'inherit', admin_scopes = '{}'
+SET admin_access = 'scoped',
+    admin_scopes = CASE u.email
+      WHEN 'e2e-admin@autotest.local' THEN ARRAY[
+        'llm.guardrails.manage',
+        'models.agent_identity.bindings.manage',
+        'models.agent_identity.mandates.manage',
+        'models.agent_identity.external.manage']
+      ELSE ARRAY[
+        'connector.approve',
+        'models.agent_identity.bindings.approve',
+        'models.agent_identity.mandates.approve',
+        'models.agent_identity.external.manage']
+    END
 FROM public.auth_core__user AS u
 WHERE t.user_id = u.id AND t.uuid IS NOT NULL
   AND u.email IN ('e2e-admin@autotest.local', 'e2e-gov-approver@autotest.local');
