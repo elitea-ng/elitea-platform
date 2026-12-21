@@ -1,4 +1,4 @@
-import type { ChangeEvent, KeyboardEvent, ReactNode, Ref } from 'react';
+import type { ChangeEvent, InputHTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import SearchIcon from '@mui/icons-material/Search';
@@ -29,6 +29,8 @@ export interface SimpleSearchBarProps {
   'aria-label'?: string;
   /** The input element, for a caller that owns a reason to focus it (a command palette). */
   inputRef?: Ref<HTMLInputElement>;
+  /** Extra attributes of the input element: the role and ARIA of a combobox (the admin command palette). */
+  inputAttributes?: InputHTMLAttributes<HTMLInputElement>;
 }
 
 const containerSx = (theme: Theme) => ({
@@ -108,6 +110,7 @@ export function SimpleSearchBar({
   'data-testid': dataTestId,
   'aria-label': ariaLabel,
   inputRef,
+  inputAttributes,
 }: SimpleSearchBarProps): ReactNode {
   const [draft, setDraft] = useState(value);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -192,6 +195,7 @@ export function SimpleSearchBar({
         sx={inputSx}
         {...(inputRef === undefined ? {} : { inputRef })}
         inputProps={{
+          ...inputAttributes,
           ...(dataTestId !== undefined ? { 'data-testid': dataTestId } : {}),
           ...(ariaLabel !== undefined ? { 'aria-label': ariaLabel } : {}),
         }}

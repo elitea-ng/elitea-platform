@@ -117,7 +117,7 @@ export function AgentPolicyGroup({ id, label, sections }: AgentPolicyGroupProps)
         </Alert>
       )}
       {state.blocks.map((block) => (
-        <Box key={block.section.id} data-testid={`admin-agent-policy-${block.section.id}`}>
+        <Box key={block.section.id} id={`admin-agent-policy-${block.section.id}`} data-testid={`admin-agent-policy-${block.section.id}`}>
           <Typography variant="headingSmall" component="h3" sx={{ marginBottom: 1 }}>
             {block.section.title}
           </Typography>
