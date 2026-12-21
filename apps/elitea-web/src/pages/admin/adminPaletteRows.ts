@@ -56,7 +56,8 @@ function entitySection(result: EntityGroupResult, query: string): PaletteSection
     group: result.group,
     label: t('pages.admin.palette.allResults', 'All {{group}} results for “{{query}}”', {
       group: paletteGroupLabel(result.group).toLowerCase(),
-      query,
+      // The term the list was asked for, so the label and the link agree.
+      query: result.all.search?.['q'] ?? query,
     }),
     target: result.all,
   };

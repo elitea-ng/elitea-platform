@@ -20,10 +20,24 @@ export interface AdminDeepLink {
   readonly hash: string;
 }
 
+/**
+ * The router writes a search value that reads as JSON (`2024`, `true`) wrapped
+ * in double quotes, so a project named 2024 must not prefill as `"2024"`.
+ */
+function unquoted(value: string): string {
+  if (value.length < 2 || !value.startsWith('"') || !value.endsWith('"')) return value;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return typeof parsed === 'string' ? parsed : value;
+  } catch {
+    return value;
+  }
+}
+
 /** The deep link in the current address. */
 export function readAdminDeepLink(): AdminDeepLink {
   if (typeof window === 'undefined') return { q: '', hash: '' };
-  const q = new URLSearchParams(window.location.search).get('q') ?? '';
+  const q = unquoted(new URLSearchParams(window.location.search).get('q') ?? '');
   return { q, hash: window.location.hash.replace(/^#/u, '') };
 }
 

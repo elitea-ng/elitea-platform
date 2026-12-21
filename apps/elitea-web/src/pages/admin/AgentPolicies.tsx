@@ -14,7 +14,7 @@
  * holds no list of section ids. A section whose group this build has no
  * heading for is listed under "Other policies" rather than dropped.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -79,8 +79,11 @@ function AgentPoliciesPage() {
   // A hit of the command palette scrolls to its section (issue 4202), once the list is drawn.
   const [anchor, setAnchor] = useState('');
   useAdminDeepLink(({ hash }) => setAnchor(hash));
+  // Once per link: a refetch that redraws the groups must not pull the page back mid-edit.
+  const scrolledTo = useRef('');
   useEffect(() => {
-    if (anchor === '' || groups.length === 0) return;
+    if (anchor === '' || groups.length === 0 || scrolledTo.current === anchor) return;
+    scrolledTo.current = anchor;
     document.getElementById(`admin-agent-policy-${anchor}`)?.scrollIntoView({ block: 'start' });
   }, [anchor, groups]);
   const failure = query.error == null ? undefined : (configFailureReason(query.error) ?? 'load');

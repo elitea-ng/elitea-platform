@@ -39,6 +39,8 @@ export function paletteKeyAction(event: PaletteKey, count: number, active: numbe
     case 'ArrowUp':
       return { type: 'move', index: (active - 1 + count) % count };
     case 'Tab':
+      // One group: Tab keeps its normal job, leaving the field for the dialog's controls.
+      if (starts.length <= 1) return null;
       return { type: 'move', index: groupStep(starts, active, event.shiftKey) };
     case 'Enter':
       return { type: 'open', index: active, newTab: event.metaKey || event.ctrlKey };

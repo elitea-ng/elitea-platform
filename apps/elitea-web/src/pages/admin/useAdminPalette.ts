@@ -16,12 +16,13 @@ import { useDebounce } from '@/shared/lib/useDebounce';
 import { announceAdminDeepLink } from './adminDeepLink';
 import { adminUiUserId } from './adminUiConfig';
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
+import { visibleAccessTabs } from './accessTabs';
 import { ADMIN_ITEM } from './adminItemIds';
 import { paletteKeyAction } from './adminPaletteKeys';
 import { readRecent, rememberRecent } from './adminPaletteRecent';
 import { buildSections, flatRows, groupStarts, type PaletteRow, type PaletteSection } from './adminPaletteRows';
 import { itemIsOpen, pageEntries, settingEntries, tabEntries } from './adminPaletteStatic';
-import type { PaletteTarget } from './adminPaletteTypes';
+import { ENTITY_GROUPS, type PaletteTarget } from './adminPaletteTypes';
 import { useAdminConfigSections } from './api/adminConfigurationApi';
 import type { HoldsAction } from './breakGlassPermissions';
 import { useAdminPaletteEntities } from './useAdminPaletteEntities';
@@ -102,13 +103,24 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
   const entities = useAdminPaletteEntities({ open, term, itemLevel, holds });
   // Read again each time the palette opens: another tab may have chosen since.
   const stored = useMemo(() => (open ? readRecent(userId) : []), [open, userId]);
-  const recent = stored.filter((entry) => itemIsOpen(itemLevel, entry.gate));
+  const pages = pageEntries(areas);
+  const tabs = tabEntries(areas, itemLevel, holds);
+  const settings = wantsSections ? settingEntries(sectionsQuery.data, itemLevel) : [];
+  const live = new Set([...pages, ...tabs, ...settings].map((entry) => entry.key));
+  const accessTabs = visibleAccessTabs(holds);
+  // A recent row is offered only while what opened it still does: a page, tab or
+  // setting must be among today's entries, an entity needs its page (and Access tab).
+  const recent = stored.filter((entry) => {
+    if (!itemIsOpen(itemLevel, entry.gate)) return false;
+    if (entry.group === 'roles' || entry.group === 'tokens') return accessTabs.includes(entry.group);
+    return (ENTITY_GROUPS as readonly string[]).includes(entry.group) || live.has(entry.key);
+  });
 
   const sections = buildSections({
     query: trimmed,
-    pages: pageEntries(areas),
-    tabs: tabEntries(areas, itemLevel, holds),
-    settings: wantsSections ? settingEntries(sectionsQuery.data, itemLevel) : [],
+    pages,
+    tabs,
+    settings,
     entities,
     recent,
   });
@@ -138,6 +150,10 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
     if (row !== undefined) choose(row, action.newTab);
   };
 
+  // Typing has paused on a term the lists have not been asked for yet.
+  const debouncing = trimmed.length >= ENTITY_MIN_CHARS && term !== trimmed;
+  const pending = debouncing || entities.some((group) => group.pending) || (wantsSections && sectionsQuery.isFetching);
+
   return {
     query,
     setQuery,
@@ -145,7 +161,7 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
     rowCount: rows.length,
     active,
     setActive,
-    pending: entities.some((group) => group.pending) || (wantsSections && sectionsQuery.isFetching),
+    pending,
     choose,
     onKeyDown,
   };

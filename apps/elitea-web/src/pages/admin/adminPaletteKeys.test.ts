@@ -28,6 +28,8 @@ describe('the palette keyboard', () => {
     expect(paletteKeyAction(key('Tab'), 6, 5, STARTS)).toEqual({ type: 'move', index: 0 });
     expect(paletteKeyAction(key('Tab', { shiftKey: true }), 6, 2, STARTS)).toEqual({ type: 'move', index: 0 });
     expect(paletteKeyAction(key('Tab', { shiftKey: true }), 6, 0, STARTS)).toEqual({ type: 'move', index: 5 });
+    // With one group Tab is left to the browser.
+    expect(paletteKeyAction(key('Tab'), 6, 0, [0])).toBeNull();
   });
 
   it('does nothing without rows, while an IME composes, or for another key', () => {

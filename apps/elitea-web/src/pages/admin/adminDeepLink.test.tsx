@@ -18,6 +18,13 @@ describe('the palette deep link', () => {
     expect(readAdminDeepLink()).toEqual({ q: 'ada', hash: 'chat_limits' });
   });
 
+  it('reads a value the router quoted because it reads as JSON as the plain text', () => {
+    window.history.replaceState(null, '', '/admin/app/projects?q=%222024%22');
+    expect(readAdminDeepLink().q).toBe('2024');
+    window.history.replaceState(null, '', '/admin/app/projects?q=%22half');
+    expect(readAdminDeepLink().q).toBe('"half');
+  });
+
   it('applies the address when a page mounts, and nothing for an address with no link', () => {
     const apply = vi.fn();
     render(<Probe apply={apply} />);
