@@ -114,6 +114,11 @@ service RuntimeContentService {
   // Code debug artifacts: admit a visit, then commit its snapshot.
   rpc AdmitCodeDebug(AdmitCodeDebugRequestV1) returns (AdmitCodeDebugResponseV1);
   rpc CommitCodeDebug(CommitCodeDebugRequestV1) returns (CommitCodeDebugResponseV1);
+  // A run asks to wait for an external condition (ADR-0045 Amendment 1,
+  // A1.1): Main checks the condition, the limits and the safety rules,
+  // resolves the commit and polls once. Finished or refused answers the tool
+  // at once; admitted returns the wait id, and the run ends PAUSED_HITL.
+  rpc AdmitExternalWait(AdmitExternalWaitRequestV1) returns (AdmitExternalWaitResponseV1);
   // The Code platform pump: one step, and the read-only effects question.
   rpc StepCodePlatform(StepCodePlatformRequestV1) returns (StepCodePlatformResponseV1);
   rpc ReadCodePlatformEffects(ReadCodePlatformEffectsRequestV1) returns (ReadCodePlatformEffectsResponseV1);
@@ -463,6 +468,44 @@ message AdmitCodeDebugRequestV1 {
 
 message AdmitCodeDebugResponseV1 {
   reserved 1 to 15;
+}
+
+// AdmitExternalWaitRequestV1 asks Main to admit one wait of the claimed
+// execution. condition_type is a member of Main's closed set
+// (ci_checks_completed); spec_json is the tool's arguments as one JSON object
+// (at most 4 KiB): repository, pr_number or ref, check_names, required_only,
+// timeout_minutes. toolkit_id names the toolkit configuration whose credential
+// polls; tool_call_id names the paused call.
+message AdmitExternalWaitRequestV1 {
+  RuntimeContentScopeV1 scope = 1;
+  uint64 toolkit_id = 2;
+  string tool_call_id = 3;
+  string condition_type = 4;
+  bytes spec_json = 5;
+  reserved 6 to 15;
+}
+
+// ExternalWaitAdmissionOutcomeV1 is Main's answer to one admission.
+enum ExternalWaitAdmissionOutcomeV1 {
+  EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_UNSPECIFIED = 0;
+  // The condition already holds: result_json is the tool result; no pause.
+  EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_FINISHED = 1;
+  // Main refused the wait: reason is a registered code and result_json the
+  // tool result that names it; the run goes on.
+  EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_REFUSED = 2;
+  // Main stored the wait: wait_id names it; the tool asks for a pause.
+  EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_ADMITTED = 3;
+}
+
+message AdmitExternalWaitResponseV1 {
+  ExternalWaitAdmissionOutcomeV1 outcome = 1;
+  // The wait's id (a UUID) when admitted, else empty.
+  string wait_id = 2;
+  // The tool result (one JSON object, at most 8 KiB) when finished or refused.
+  bytes result_json = 3;
+  // The refusal code when refused, else empty.
+  string reason = 4;
+  reserved 5 to 15;
 }
 
 message CommitCodeDebugRequestV1 {

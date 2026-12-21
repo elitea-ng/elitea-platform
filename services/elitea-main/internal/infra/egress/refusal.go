@@ -75,13 +75,17 @@ const (
 	SurfaceHTTPAction Surface = "http_action"
 	// SurfaceDBAction is a pipeline DB action target, checked on write.
 	SurfaceDBAction Surface = "db_action"
+	// SurfaceExternalCondition is the external-condition poller's GitHub
+	// reads (ADR-0045 Amendment 1, A1.4): the host must be on the allowlist
+	// the Code workspace copy uses.
+	SurfaceExternalCondition Surface = "external_condition"
 )
 
 // Surfaces lists every surface, in a fixed order.
 func Surfaces() []Surface {
 	return []Surface{SurfaceWebhook, SurfaceMCPOAuth, SurfaceMCP, SurfaceToolkitCheck, SurfaceWebPush,
 		SurfaceAuditExport, SurfaceCodeWorkspace, SurfaceGovernedMCP, SurfaceAccessNotice,
-		SurfaceIdentityProvider, SurfaceHTTPAction, SurfaceDBAction}
+		SurfaceIdentityProvider, SurfaceHTTPAction, SurfaceDBAction, SurfaceExternalCondition}
 }
 
 // Valid reports a surface of the closed set.

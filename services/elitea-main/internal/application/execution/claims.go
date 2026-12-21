@@ -31,6 +31,10 @@ type ClaimRequest struct {
 	// continuation (issue 1610); an idle compaction job is granted only with
 	// it, so an older worker never runs its empty input as a fresh turn.
 	IdleCompaction bool
+	// ConditionResume is the worker's opt-in to the condition_resume
+	// continuation (ADR-0045 Amendment 1); a condition_resume job is granted
+	// only with it, so an older worker never receives one.
+	ConditionResume bool
 	// WorkerCapabilities carries the validated, domain-named capabilities the
 	// claiming worker advertised alongside legacy boolean opt-ins.
 	WorkerCapabilities   []string

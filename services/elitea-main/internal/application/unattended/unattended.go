@@ -61,6 +61,11 @@ const (
 	// conversation with several agents: another addressed agent, or one
 	// handed the floor (ADR-0050 decision 7c). Only Main starts one.
 	LinkAgentTurn = "agent_turn"
+	// LinkConditionResume is the resume of a run that waited for an
+	// external condition (ADR-0045 Amendment 1, A1.2). An automatic resume
+	// counts against max_continuations; a person's Continue now is a link
+	// that does not (owner decision (c)). Only Main starts one.
+	LinkConditionResume = "condition_resume"
 )
 
 // ValidDesktopContinuationKind reports whether kind is a link kind that a
@@ -558,4 +563,9 @@ type ChainContinue struct {
 	// Start is set on a LinkHandoff link only: how Main starts the chain's
 	// later cloud continuations. The link stores it in the chain's grant.
 	Start *CloudStart
+	// Uncounted is set on a LinkConditionResume link a person started
+	// (Continue now): it takes the next position but does not raise
+	// continuations or meet the max_continuations check. Spend and the
+	// deadline still apply.
+	Uncounted bool
 }

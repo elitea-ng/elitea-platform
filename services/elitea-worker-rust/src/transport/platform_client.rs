@@ -200,6 +200,18 @@ impl PlatformClient {
         self.runtime_context.hand_floor(authority, request).await
     }
 
+    /// Ask Main to admit one wait of the claimed run (`wait_for_ci`, ADR-0045
+    /// Amendment 1).
+    pub(crate) async fn admit_external_wait(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        request: &elitea_agent_runtime::host::ExternalWaitRequest,
+    ) -> Result<elitea_agent_runtime::host::ExternalWaitOutcome, RuntimeContextError> {
+        self.runtime_context
+            .admit_external_wait(authority, request)
+            .await
+    }
+
     /// The `propose_agent` tool (ADR-0050 decision 5a, #1615), under the same
     /// non-fatal error contract as `hand_floor`.
     pub(crate) async fn propose_agent(

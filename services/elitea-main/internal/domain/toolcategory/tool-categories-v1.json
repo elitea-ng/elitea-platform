@@ -261,7 +261,8 @@
       "search_issues": "read",
       "search_project_issues": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "wait_for_ci": "read"
     },
     "gitlab": {
       "comment_on_issue": "external_send",

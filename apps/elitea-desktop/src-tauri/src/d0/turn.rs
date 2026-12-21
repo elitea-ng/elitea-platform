@@ -8058,6 +8058,7 @@ fn execution_request(
             // there is no mark tag (#1900) to carry.
             recalled_memory: Vec::new(),
             recalled_memory_tag: None,
+            run_caps_carried: None,
         },
     }
 }

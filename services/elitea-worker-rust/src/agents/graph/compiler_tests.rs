@@ -754,6 +754,7 @@ fn resume_payload(interrupt_id: &str, action: &str, value: &str) -> AgentExecuti
         context_view_binding: None,
         recalled_memory: Vec::new(),
         recalled_memory_tag: None,
+        run_caps_carried: None,
     }
 }
 

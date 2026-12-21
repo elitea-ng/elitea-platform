@@ -773,7 +773,10 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 	// A continuation is a new execution of the same response. The whole-run
 	// wall cap counts from the start of the run it continues (ADR-0041
 	// decision 3), so it copies that run's start.
-	if admission.CurrentContinueTurn != nil {
+	// A condition_resume run (ADR-0045 Amendment 1) is the exception: the
+	// hours it waited held no worker and ran nothing, so its wall cap counts
+	// from its own start; its counters carry (run_caps_carried).
+	if admission.CurrentContinueTurn != nil && admission.CurrentContinueTurn.ConditionResume == nil {
 		if err := inheritContinuedRunStart(ctx, pgxExecutor{queryer: tx}, admission.Record.Job.ID,
 			int64(admission.Record.Job.Generation), admission.Binding.ClientStreamID,
 			admission.Binding.ClientMessageID); err != nil {
@@ -1137,14 +1140,20 @@ func resumeCurrentContinueTurn(
 	triggerOrigin string,
 ) error {
 	var err error
-	switch turn.ContinuationKind {
-	case agentexecutionapp.CurrentContinuationStatic:
+	switch {
+	case turn.ConditionResume != nil:
+		// Main decided the condition card (ADR-0045 Amendment 1): no
+		// approval decision row; the wake and the wait move with the job.
+		if _, err = resumeCurrentAgentHITLRow(ctx, queries, executionID, turn); err == nil {
+			err = admitConditionResumeRows(ctx, pgxExecutor{queryer: tx}, executionID, turn)
+		}
+	case turn.ContinuationKind == agentexecutionapp.CurrentContinuationStatic:
 		// The decision rows of the continued waits commit with the
 		// resume (ADR-0041 decision 5).
 		err = resumeCurrentAgentStaticWithLedger(ctx, tx, queries, executionID, turn)
-	case agentexecutionapp.CurrentContinuationOutputLimit:
+	case turn.ContinuationKind == agentexecutionapp.CurrentContinuationOutputLimit:
 		err = resumeCurrentAgentOutputLimit(ctx, queries, executionID, turn)
-	case agentexecutionapp.CurrentContinuationAuthorization:
+	case turn.ContinuationKind == agentexecutionapp.CurrentContinuationAuthorization:
 		err = resumeCurrentAgentAuthorization(ctx, queries, executionID, turn)
 	default:
 		err = resumeCurrentAgentHITLWithLedger(ctx, tx, queries, executionID, turn, triggerOrigin)

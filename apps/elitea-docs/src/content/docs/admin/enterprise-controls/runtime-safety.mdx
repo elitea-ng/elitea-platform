@@ -708,8 +708,20 @@ Open **Agent policies › Approvals** (permission `configuration.governance`):
 | **Chain: Maximum Spend (USD)** | `approvals.chain_max_spend_usd` | 0 (none) | 0 to 1000000 |
 | **Chain: Default Deadline (hours)** | `approvals.chain_default_deadline_hours` | 12 | 1 to 720 |
 | **Chain: Maximum Deadline (hours)** | `approvals.chain_max_deadline_hours` | 168 | 1 to 720 |
+| **Waits for CI** | `approvals.external_waits` | on | on or off |
+| **Waits for CI: Maximum (minutes)** | `approvals.external_wait_max_minutes` | 360 | 1 to 2880 |
+| **Waits for CI: Default (minutes)** | `approvals.external_wait_default_minutes` | 180 | 1 to the maximum |
+| **Waits for CI: Open Waits per Project** | `approvals.external_wait_max_parked_per_project` | 25 | 1 to 1000 |
+| **Waits for CI: Webhook Re-check** | `approvals.external_wait_webhook_recheck` | off | on or off (reserved; nothing reads it yet) |
 
 A default above its maximum is refused with HTTP 400. Turn **Unattended Grants** off to refuse every new grant and to stop every running chain at its next continuation (the chain ends as `cancelled`). Chains that already started keep their stored limits.
+
+**Waits for CI.** A run can wait for a pull request's CI with the GitHub toolkit's `wait_for_ci` tool. While it waits it holds no worker and makes no model call: the run ends paused, and the main service polls GitHub with outbound calls only (see [GitHub toolkit](/integrations/toolkits/github_toolkit)). When CI finishes, the wait times out or the pull request gets a new commit, the run continues by itself in the same conversation. Turn **Waits for CI** off to refuse new waits; open waits run to their end. A `timeout_minutes` above the maximum is lowered to it, and the result says so. Over the project limit, the wait is refused with `too_many_waits` and the run goes on.
+
+- The wait counts toward the chain: the chain's deadline includes the wait, and a wait never outlives it. An automatic resume counts as one continuation; a person's Continue now does not.
+- The run's per-run counters (tool calls, model turns, records read) carry across the wait; a resumed run does not start from zero.
+- An emergency stop or a platform, project, agent or `github` toolkit-type suspension ends a wait for good: it never resumes, also not after the suspension is lifted. Stop, regenerate and a new message end it too.
+- Every wait writes security audit events of type `ai.elitea.security.v1.run.external.wait` (action `run.external_wait.admitted`, `.refused`, `.resumed`, `.timed_out` or `.cancelled`), with the repository, the commit and the result status, never a token or check text.
 
 The chain's spend uses the same price formula as the per-run spend cap and the agent circuit breaker: a metered tool call costs what the gateway billed, and a model call costs its tokens at the price catalogue rate.
 
