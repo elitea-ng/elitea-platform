@@ -355,6 +355,13 @@ RETURNING `+suspensionColumns,
 			return safety.Suspension{}, fmt.Errorf("record the cancelled runs: %w", err)
 		}
 	}
+	// A wait for an external condition that the suspension covers ends for
+	// good (ADR-0045 Amendment 1, A1.6): never resumed, also not after the
+	// suspension is lifted.
+	if _, err := cancelWaitsForSuspension(ctx, tx, string(s.Target.Scope), guardrails.CanonicalKey(s.Target.ToolkitType),
+		s.Target.ProjectID, s.Target.ApplicationID); err != nil {
+		return safety.Suspension{}, err
+	}
 	// resource.suspended, phase start (ADR-0058 E3.7c): after the insert and
 	// the cancel, in this transaction, under a savepoint. It covers every
 	// writer (the routes, the breaker, the recertification pass, the

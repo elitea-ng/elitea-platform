@@ -5,8 +5,9 @@ package api
 // adminaccess.TokenRefusal; this file finds the entry a request reaches and
 // applies it, before the route's own gate.
 //
-// It acts on personal access tokens only (auth.CredentialKindToken). For any
-// other credential it is a pass-through with no lookup. For a token, it finds
+// It acts on personal access tokens (auth.CredentialKindToken) and on admin MCP
+// sessions (auth.CredentialKindMCP, ADR-0064). For any other credential it is a
+// pass-through with no lookup. For a token, it finds
 // the route pattern with the finished router's own lookup (as the
 // maintenance gate does, maintenance_routes.go), picks the entry of the
 // action table, and, when the entry may refuse the token, reads the token's
@@ -43,8 +44,17 @@ func (g *tokenCriticalActions) mark(r chi.Routes) { g.routes = r }
 func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := auth.UserFromContext(r.Context())
-		if !ok || principal.CredentialKind != auth.CredentialKindToken || g.routes == nil {
+		if !ok || g.routes == nil ||
+			(principal.CredentialKind != auth.CredentialKindToken && principal.CredentialKind != auth.CredentialKindMCP) {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if principal.CredentialKind == auth.CredentialKindMCP {
+			// An admin MCP session reaches no route of this router: the
+			// endpoint of its own admits it and runs the gates through
+			// adminaccess.Admit, with the scope, elevation and console-only
+			// rules the router's gates do not know (ADR-0064 decision 4).
+			refuseMCPSession(w, r)
 			return
 		}
 		candidates, rctx := g.candidates(r)
@@ -53,7 +63,7 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			return
 		}
 		candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
-		if !anyMayRefuse(candidates) {
+		if !adminaccess.AnyTokenMayRefuse(candidates) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -65,46 +75,37 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			})
 			return
 		}
-		refusals := make([]*adminaccess.Refusal, len(candidates))
-		agree := true
-		for i, entry := range candidates {
-			refusals[i] = adminaccess.TokenRefusal(entry, caller)
-			if (refusals[i] == nil) != (refusals[0] == nil) {
-				agree = false
-			}
-		}
+		verdict := adminaccess.TokenGate(candidates, caller)
 		switch {
-		case agree && refusals[0] == nil:
-			next.ServeHTTP(w, r)
-		case agree:
-			refuseToken(w, r, candidates, refusals[0])
-		case adminaccess.TokenRuleInHandler[candidates[0].Classifier]:
+		case verdict.InHandler:
 			next.ServeHTTP(w, r.WithContext(adminaccess.ContextWithTokenCaller(r.Context(), caller)))
+		case verdict.Refusal != nil:
+			refuseToken(w, r, candidates, verdict.Refusal)
 		default:
-			refuseToken(w, r, candidates, &adminaccess.Refusal{
-				Code: adminaccess.CodeTokenCriticalAction,
-				Message: "a personal access token cannot call this administration route, whose danger depends " +
-					"on what the request changes: sign in to the console to do it",
-			})
+			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+// refuseMCPSession answers 403 to an admin MCP session on a route of this
+// router.
+func refuseMCPSession(w http.ResponseWriter, r *http.Request) {
+	refusal := &adminaccess.Refusal{
+		Code:    adminaccess.CodeTokenCriticalAction,
+		Message: "an admin MCP session cannot call this route: it opens the admin MCP endpoint only",
+	}
+	slog.WarnContext(r.Context(), "an admin MCP session was refused on a route of the REST router",
+		"code", refusal.Code, "method", r.Method, "path", r.URL.Path)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(refusal.Body())
 }
 
 // candidates answers the entries of the (method, pattern) the request routes
 // to, with the route context of the lookup (its path parameters).
 func (g *tokenCriticalActions) candidates(r *http.Request) ([]adminaccess.Action, *chi.Context) {
 	return apimw.AdminActionCandidates(g.routes, r)
-}
-
-// anyMayRefuse reports whether an entry can refuse a token at all: a critical
-// one, or one that says never.
-func anyMayRefuse(entries []adminaccess.Action) bool {
-	for _, entry := range entries {
-		if entry.Danger == adminaccess.DangerCritical || entry.Token == adminaccess.TokenNever {
-			return true
-		}
-	}
-	return false
 }
 
 // tokenCaller reads the token's admin_access through the administration-mode resolution

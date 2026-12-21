@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -229,6 +230,9 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 					writeTokenRefusal(w, r, sourceAPIKey, cfg, err)
 					return
 				}
+				if refuseMCPToken(w, r, user) {
+					return
+				}
 				kind := bearerCredentialKind(user)
 				claimed := user
 				user, err = validatePrincipal(r.Context(), cfg, user)
@@ -347,6 +351,9 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 				writeTokenRefusal(w, r, sourceToken, cfg, err)
 				return
 			}
+			if refuseMCPToken(w, r, user) {
+				return
+			}
 
 			kind := bearerCredentialKind(user)
 			claimed := user
@@ -359,6 +366,23 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 			serveAuthenticated(next, w, r, user, auth.AuthenticationSourceToken)
 		})
 	}
+}
+
+// refuseMCPToken refuses an admin MCP token on the general token paths, the
+// `X-API-Key` header and the bearer header alike (ADR-0064 decision 4): it
+// opens the admin MCP endpoint only, which authenticates it on its own. The
+// legacy header carries no audience, so without this a leaked token would act
+// as the person on every non-administration route. It answers true when it
+// wrote the refusal.
+func refuseMCPToken(w http.ResponseWriter, r *http.Request, user auth.User) bool {
+	if user.CredentialKind != auth.CredentialKindMCP {
+		return false
+	}
+	slog.WarnContext(r.Context(), "an admin MCP token was sent to a general API route",
+		"code", string(faults.AuthMcpTokenNotAccepted), "method", r.Method, "path", r.URL.Path)
+	writeJSONError(w, http.StatusForbidden, "forbidden", string(faults.AuthMcpTokenNotAccepted),
+		faults.AuthMcpTokenNotAccepted.Sentence())
+	return true
 }
 
 // jsonError is the OpenAI-shaped nested error envelope mandated by spec §2.5:

@@ -33,7 +33,7 @@ import { t } from '@/shared/i18n';
 /**
  * #891 (issues 890-891, ELITEA-0967/0972/0973/0975): every card's link list
  * was 100% admin-configured with no default, so a fresh deployment (or any
- * deployment whose admin never visited Admin > Features > Help Center)
+ * deployment whose admin never visited Admin › Configuration › Help Center)
  * showed "No links configured" everywhere. These defaults point at REAL,
  * shipped pages of the docs site (`apps/elitea-docs/src/content/docs/**`,
  * served under the brand pack's `product.docsUrl`, `/docs/` by default —
@@ -118,7 +118,7 @@ export const RESOURCE_CARD_CONFIGS: ReadonlyArray<ResourceCardConfig> = [
     emptyMessage: () =>
       t(
         'pages.helpCenter.empty.videoLibrary',
-        'No videos yet. An administrator can add links in Admin › Features › Help Center.',
+        'No videos yet. An administrator can add links in Admin › Configuration › Help Center.',
       ),
     tourTargetId: RESOURCES_TOUR_TARGET_IDS.videoLibraryCard,
   },
@@ -144,7 +144,7 @@ export const RESOURCE_CARD_CONFIGS: ReadonlyArray<ResourceCardConfig> = [
     emptyMessage: () =>
       t(
         'pages.helpCenter.empty.interactiveTours',
-        'No tours yet. An administrator can add links in Admin › Features › Help Center.',
+        'No tours yet. An administrator can add links in Admin › Configuration › Help Center.',
       ),
     tourTargetId: RESOURCES_TOUR_TARGET_IDS.interactiveToursCard,
   },

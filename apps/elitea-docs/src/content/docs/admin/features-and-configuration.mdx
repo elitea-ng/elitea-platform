@@ -13,7 +13,6 @@ description: "Feature toggles and the platform configuration sections not covere
   <Card title="Skill Publishing" icon="upload">The same three controls, for skills, plus the projects whose skills every project trusts without a per-project review.</Card>
   <Card title="Analytics" icon="chart-line">Turn on the project Analytics tab (Settings › Analytics).</Card>
   <Card title="Share Links" icon="link">The longest lifetime a share link may be created with: 1 day, 7 days, 30 days (the default), 90 days, 1 year or never. The share dialog offers only expiries up to it, and the server refuses a longer one. Links already issued keep their dates.</Card>
-  <Card title="Help Center" icon="life-buoy">The links shown on the in-app Help Center page.</Card>
   <Card title="Support Assistant" icon="message-circle">Enable the assistant, and set which project and agent answer it.</Card>
   <Card title="Voice Features" icon="mic">Turn voice input and text-to-speech on, or keep the controls visible but disabled.</Card>
 </CardGroup>
@@ -32,6 +31,10 @@ description: "Feature toggles and the platform configuration sections not covere
 ## Configuration
 
 Configuration holds the sections Features does not: some editable directly here, some pointing to a dedicated page.
+
+**Help Center** is one of the sections editable here, not on Features: it sets the cards and links shown on the in-app Help Center page, and is listed under **Platform** before **Banner**.
+
+A section whose editor lives on a page of its own shows that page as its row: **LLM Governance** (Models and spend), **Service Descriptors** (Platform), **Authentication** (Identity providers), **LLM Proxy** (Models and spend), **Native clients** and **Microsoft apps** (Client applications). Opening the row takes you to that page.
 
 The section list shows only the sections your roles can open, grouped under the console area each one belongs to (**People and access**, **Models and spend**, **Agents and governance**, **Platform**, and so on, in the order of the sidebar). A section you cannot open is not listed at all. A section that is listed but cannot be served on this deployment is marked **Not available here** and explains why when you open it.
 

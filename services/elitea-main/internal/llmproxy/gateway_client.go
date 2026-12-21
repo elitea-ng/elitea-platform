@@ -392,8 +392,8 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity, binding ga
 // ids are not numbers gets none; the gateway resolves no credential for it.
 // A mint failure is logged by kind and the call goes without a grant, so the
 // gateway's resolution of that call is refused rather than the hop failing
-// here. A scope token that cannot be minted leaves the grant with the
-// project scope, the scope every grant had before #3501.
+// here. A scope token that cannot be minted likewise leaves the call without
+// a grant: a grant without its scope token is refused (issue #3558).
 func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, binding gatewaygrant.Binding) (string, string) {
 	// A call with no project (the governance status) resolves no
 	// credential, so it needs no grant and nothing is logged.
@@ -421,8 +421,7 @@ func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, bindin
 	}
 	scope, err := c.grants.MintScope(grant, binding)
 	if err != nil {
-		c.logger.WarnContext(ctx, "credential scope not minted; the grant keeps the project scope", "reason", "scope_mint_failed")
-		return grant, ""
+		return noGrant("scope_mint_failed")
 	}
 	return grant, scope
 }

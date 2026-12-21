@@ -1,4 +1,4 @@
-//! The effectful GitHub tools (15 of the SDK's 44): branches, files, pull
+//! The effectful GitHub tools (15 of the SDK's 44, and the family's own milestone writes): branches, files, pull
 //! requests, issues, comments, workflow dispatch and patches.
 //!
 //! Names, arguments, answer texts and refusal sentences are the SDK's
@@ -28,7 +28,11 @@
 //!   reports what was applied and what was not attempted (see `patch.rs` for
 //!   how the diff is read);
 //! * `update_issue` is one request, where the SDK edits labels and assignees
-//!   one by one before the edit.
+//!   one by one before the edit;
+//! * `create_issue` and `update_issue` take an optional `milestone` (a
+//!   milestone number; on `update_issue` `0` clears it and absent leaves it), and `create_milestone`
+//!   and `update_milestone` are this family's own tools, not the SDK's (the
+//!   read `list_milestones` is in `tools.rs`).
 
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -72,6 +76,8 @@ const APPLY_GIT_PATCH: &str = "apply_git_patch";
 const APPLY_GIT_PATCH_FROM_FILE: &str = "apply_git_patch_from_file";
 const CREATE_ISSUE_ON_PROJECT: &str = "create_issue_on_project";
 const UPDATE_ISSUE_ON_PROJECT: &str = "update_issue_on_project";
+const CREATE_MILESTONE: &str = "create_milestone";
+const UPDATE_MILESTONE: &str = "update_milestone";
 
 /// The effectful GitHub tools, in the SDK's order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -91,10 +97,12 @@ pub(super) enum WriteKind {
     TriggerWorkflow,
     CreateIssueOnProject,
     UpdateIssueOnProject,
+    CreateMilestone,
+    UpdateMilestone,
 }
 
 impl WriteKind {
-    pub(super) const ALL: [Self; 15] = [
+    pub(super) const ALL: [Self; 17] = [
         Self::CommentOnIssue,
         Self::CreatePullRequest,
         Self::CreateFile,
@@ -110,6 +118,8 @@ impl WriteKind {
         Self::TriggerWorkflow,
         Self::CreateIssueOnProject,
         Self::UpdateIssueOnProject,
+        Self::CreateMilestone,
+        Self::UpdateMilestone,
     ];
 
     pub(super) const fn name(self) -> &'static str {
@@ -129,6 +139,8 @@ impl WriteKind {
             Self::TriggerWorkflow => TRIGGER_WORKFLOW,
             Self::CreateIssueOnProject => CREATE_ISSUE_ON_PROJECT,
             Self::UpdateIssueOnProject => UPDATE_ISSUE_ON_PROJECT,
+            Self::CreateMilestone => CREATE_MILESTONE,
+            Self::UpdateMilestone => UPDATE_MILESTONE,
         }
     }
 
@@ -153,6 +165,8 @@ impl WriteKind {
             Self::TriggerWorkflow => "trigger the workflow",
             Self::CreateIssueOnProject => "create the issue on the project",
             Self::UpdateIssueOnProject => "update the issue on the project",
+            Self::CreateMilestone => "create the milestone",
+            Self::UpdateMilestone => "update the milestone",
         }
     }
 
@@ -183,10 +197,10 @@ impl WriteKind {
                 "Delete a branch. main, master and the toolkit's base branch are refused; deleting the active branch needs force=true and resets the active branch to the base branch. This is a remote destructive effect."
             }
             Self::CreateIssue => {
-                "Create an issue with title and optional Markdown body, labels and assignees. Returns the issue number and URL. This is a remote write."
+                "Create an issue with title and optional Markdown body, labels, assignees and milestone (a milestone number; see list_milestones). Returns the issue number and URL. This is a remote write."
             }
             Self::UpdateIssue => {
-                "Update an issue: title, body, state (open or closed). Labels and assignees REPLACE the current ones when given; pass an empty list [] to remove them all; leave them out to keep them. This is a remote write."
+                "Update an issue: title, body, state (open or closed). Labels and assignees REPLACE the current ones when given; pass an empty list [] to remove them all; leave them out to keep them. milestone is a milestone number; pass 0 to remove the issue from its milestone; leave it out to keep it. This is a remote write."
             }
             Self::ApplyGitPatch => {
                 "Apply a unified diff (git patch) to branch, one commit per file. Every file is checked against the branch first and nothing is written if any file does not match. The base branch is protected. This is a remote write."
@@ -202,6 +216,12 @@ impl WriteKind {
             }
             Self::UpdateIssueOnProject => {
                 "Update the title and body of issue issue_number on the board project_title in board_repo, and the board fields given in fields (an empty string clears a field; an empty Labels or Assignees list removes them all). This is a remote write."
+            }
+            Self::CreateMilestone => {
+                "Create an open milestone with title and an optional Markdown description and due_on (a date such as 2027-01-31, or an RFC 3339 date-time). Returns the milestone number and URL; give the number as milestone to create_issue or update_issue. This is a remote write."
+            }
+            Self::UpdateMilestone => {
+                "Update milestone milestone_number: title, description (an empty string clears it), due_on (a date or RFC 3339 date-time; an empty string clears it) and state (open or closed). Fields left out are kept. This is a remote write."
             }
         }
     }
@@ -300,7 +320,8 @@ impl WriteKind {
                     "body": {"type": ["string", "null"], "maxLength": MAX_WRITE_BYTES, "description": "The detailed description of the issue in Markdown format."},
                     "repo_name": repo,
                     "labels": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 100, "description": "Labels to attach to the issue. Example: ['bug', 'high-priority']. Must be existing labels in the repository."},
-                    "assignees": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 10, "description": "GitHub usernames to assign the issue to. Example: ['octocat', 'hubot']. Users must have repository access."}
+                    "assignees": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 10, "description": "GitHub usernames to assign the issue to. Example: ['octocat', 'hubot']. Users must have repository access."},
+                    "milestone": {"type": ["integer", "null"], "minimum": 1, "description": "Number of the milestone to put the issue in (see list_milestones). Must be an existing milestone of the repository."}
                 },
                 "required": ["title"],
                 "additionalProperties": false
@@ -314,6 +335,7 @@ impl WriteKind {
                     "labels": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 100, "description": "Replace all labels with this list. Example: ['bug', 'wontfix']. Pass empty list [] to remove all labels."},
                     "assignees": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 10, "description": "Replace all assignees with this list. Example: ['octocat']. Pass empty list [] to unassign everyone."},
                     "state": {"type": ["string", "null"], "description": "Set issue state. Must be 'open' or 'closed'. Example: 'closed' to close the issue."},
+                    "milestone": {"type": ["integer", "null"], "minimum": 0, "description": "Number of the milestone to put the issue in (see list_milestones). Pass 0 to remove the issue from its milestone; leave it out to keep it."},
                     "repo_name": repo
                 },
                 "required": ["issue_id"],
@@ -367,6 +389,30 @@ impl WriteKind {
                     "issue_repo": {"type": ["string", "null"], "maxLength": 512, "description": "The issue's organization and repository to link issue on the board. Example: 'org-name/repo-name-2'"}
                 },
                 "required": ["board_repo", "issue_number", "project_title", "title", "body"],
+                "additionalProperties": false
+            }),
+            Self::CreateMilestone => json!({
+                "type": "object",
+                "properties": {
+                    "title": text(256, "The title of the milestone. Example: 'Release 1.2'"),
+                    "description": {"type": ["string", "null"], "maxLength": MAX_WRITE_BYTES, "description": "The description of the milestone in Markdown format."},
+                    "due_on": {"type": ["string", "null"], "maxLength": 64, "description": "The due date: a date such as 2027-01-31, or an RFC 3339 date-time such as 2027-01-31T12:00:00Z."},
+                    "repo_name": repo
+                },
+                "required": ["title"],
+                "additionalProperties": false
+            }),
+            Self::UpdateMilestone => json!({
+                "type": "object",
+                "properties": {
+                    "milestone_number": {"type": "integer", "minimum": 1, "description": "Number of the milestone to update. Example: 3. This is the number shown in the milestone's URL (see list_milestones)."},
+                    "title": {"type": ["string", "null"], "maxLength": 256, "description": "New title for the milestone."},
+                    "description": {"type": ["string", "null"], "maxLength": MAX_WRITE_BYTES, "description": "New description in Markdown format. An empty string clears it."},
+                    "due_on": {"type": ["string", "null"], "maxLength": 64, "description": "New due date: a date such as 2027-01-31, or an RFC 3339 date-time. Pass an empty string to clear it."},
+                    "state": {"type": ["string", "null"], "description": "Set milestone state. Must be 'open' or 'closed'."},
+                    "repo_name": repo
+                },
+                "required": ["milestone_number"],
                 "additionalProperties": false
             }),
             Self::TriggerWorkflow => json!({
@@ -476,6 +522,8 @@ impl Tool for GitHubWriteTool {
             WriteKind::UpdateIssueOnProject => {
                 super::project_writes::update_issue_on_project(client, arguments).await
             }
+            WriteKind::CreateMilestone => create_milestone(client, arguments).await,
+            WriteKind::UpdateMilestone => update_milestone(client, arguments).await,
         };
         Ok(match result {
             Ok(value) => value,
@@ -1562,6 +1610,14 @@ async fn create_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> 
     {
         object.insert("body".to_owned(), json!(body));
     }
+    // Sent only when given, so an issue without a milestone is the exact
+    // request it always was.
+    if let (Milestone::Set(number), Some(object)) = (
+        milestone_argument(arguments, false)?,
+        request.as_object_mut(),
+    ) {
+        object.insert("milestone".to_owned(), json!(number));
+    }
     let reply = client
         .write(
             Method::POST,
@@ -1593,6 +1649,9 @@ async fn update_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> 
     // would silently turn into stripping an issue: owner decision).
     let labels = string_list(arguments, "labels")?;
     let assignees = string_list(arguments, "assignees")?;
+    // The same for the milestone: a number puts the issue in it, `0` takes it
+    // out (an explicit `null` never reaches the tool), absent leaves it.
+    let milestone = milestone_argument(arguments, true)?;
     let (owner, repo) = repository(client, arguments)?;
     let mut request = Map::new();
     if let Some(labels) = &labels {
@@ -1600,6 +1659,15 @@ async fn update_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> 
     }
     if let Some(assignees) = &assignees {
         request.insert("assignees".to_owned(), json!(assignees));
+    }
+    match milestone {
+        Milestone::Absent => {}
+        Milestone::Clear => {
+            request.insert("milestone".to_owned(), Value::Null);
+        }
+        Milestone::Set(number) => {
+            request.insert("milestone".to_owned(), json!(number));
+        }
     }
     if let Some(title) = title {
         request.insert("title".to_owned(), json!(title));
@@ -1612,7 +1680,7 @@ async fn update_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> 
     }
     if request.is_empty() {
         return Err(argument(
-            "Nothing to update: pass at least one of title, body, state, labels or assignees.",
+            "Nothing to update: pass at least one of title, body, state, labels, assignees or milestone.",
         ));
     }
     let number_text = number.to_string();
@@ -1640,7 +1708,145 @@ async fn update_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> 
             cleared.join(" and ")
         );
     }
+    if milestone == Milestone::Clear {
+        answer.push_str(" The issue was removed from its milestone.");
+    }
     text(answer)
+}
+
+/// What a call says about an issue's milestone.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Milestone {
+    Absent,
+    /// `0` on `update_issue`: take the issue out of its milestone.
+    Clear,
+    Set(u64),
+}
+
+/// `milestone`: a milestone number (read the way the SDK reads an integer),
+/// or nothing. The platform drops an explicit `null` of an optional argument
+/// before a tool runs (`invocation.rs`), so `null` cannot mean "clear": on
+/// `update_issue` (`allow_clear`) the number `0` does.
+fn milestone_argument(
+    arguments: &Map<String, Value>,
+    allow_clear: bool,
+) -> Result<Milestone, Fail> {
+    match arguments.get("milestone") {
+        None | Some(Value::Null) => Ok(Milestone::Absent),
+        Some(_) => {
+            let refused = || argument("`milestone` must be a milestone number (1 or more)");
+            match integer_like(arguments, "milestone").map_err(|_| refused())? {
+                Some(0) if allow_clear => Ok(Milestone::Clear),
+                Some(number) if number > 0 => Ok(Milestone::Set(number)),
+                _ => Err(refused()),
+            }
+        }
+    }
+}
+
+/// A due date as GitHub takes it: an RFC 3339 date-time, or a date (taken as
+/// noon UTC, so it shows as the same day in every time zone from -12 to +11). Anything else is refused before a request is sent.
+fn due_date(value: &str) -> Result<String, Fail> {
+    let value = value.trim();
+    let moment = chrono::DateTime::parse_from_rfc3339(value)
+        .map(|moment| moment.with_timezone(&chrono::Utc))
+        .or_else(|_| {
+            chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .ok()
+                .and_then(|date| date.and_hms_opt(12, 0, 0))
+                .map(|moment| moment.and_utc())
+                .ok_or(())
+        })
+        .map_err(|()| {
+            argument(
+                "`due_on` must be a date such as 2027-01-31 or an RFC 3339 date-time such as 2027-01-31T12:00:00Z",
+            )
+        })?;
+    Ok(moment.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+async fn create_milestone(client: &GitHubClient, arguments: &Map<String, Value>) -> Outcome {
+    let title = required_str(arguments, "title")?;
+    let description = optional_str(arguments, "description")?.filter(|value| !value.is_empty());
+    let due_on = optional_str(arguments, "due_on")?
+        .filter(|value| !value.trim().is_empty())
+        .map(due_date)
+        .transpose()?;
+    let (owner, repo) = repository(client, arguments)?;
+    let mut request = Map::new();
+    request.insert("title".to_owned(), json!(title));
+    if let Some(description) = description {
+        request.insert("description".to_owned(), json!(description));
+    }
+    if let Some(due_on) = due_on {
+        request.insert("due_on".to_owned(), json!(due_on));
+    }
+    let reply = client
+        .write(
+            Method::POST,
+            &["repos", &owner, &repo, "milestones"],
+            Some(&Value::Object(request)),
+        )
+        .await?;
+    let (number, url) = created(&reply, "number")?;
+    text(format!(
+        "Milestone created successfully! Number: {number}, URL: {url}"
+    ))
+}
+
+async fn update_milestone(client: &GitHubClient, arguments: &Map<String, Value>) -> Outcome {
+    let number = integer_like(arguments, "milestone_number")?
+        .filter(|number| *number > 0)
+        .ok_or_else(|| argument("Milestone number is required."))?;
+    let title = optional_str(arguments, "title")?.filter(|value| !value.is_empty());
+    // An empty description clears it; absent leaves it.
+    let description = optional_str(arguments, "description")?;
+    let state = optional_str(arguments, "state")?.filter(|value| !value.is_empty());
+    if let Some(state) = state
+        && !matches!(state, "open" | "closed")
+    {
+        return Err(argument("`state` must be 'open' or 'closed'"));
+    }
+    let due_on = match arguments.get("due_on") {
+        // An explicit `null` never reaches the tool; a blank string clears.
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) if value.trim().is_empty() => Some(Value::Null),
+        Some(_) => optional_str(arguments, "due_on")?
+            .filter(|value| !value.trim().is_empty())
+            .map(|value| due_date(value).map(Value::String))
+            .transpose()?,
+    };
+    let (owner, repo) = repository(client, arguments)?;
+    let mut request = Map::new();
+    if let Some(title) = title {
+        request.insert("title".to_owned(), json!(title));
+    }
+    if let Some(description) = description {
+        request.insert("description".to_owned(), json!(description));
+    }
+    if let Some(due_on) = due_on {
+        request.insert("due_on".to_owned(), due_on);
+    }
+    if let Some(state) = state {
+        request.insert("state".to_owned(), json!(state));
+    }
+    if request.is_empty() {
+        return Err(argument(
+            "Nothing to update: pass at least one of title, description, due_on or state.",
+        ));
+    }
+    let number_text = number.to_string();
+    let reply = client
+        .write(
+            Method::PATCH,
+            &["repos", &owner, &repo, "milestones", &number_text],
+            Some(&Value::Object(request)),
+        )
+        .await?;
+    let (number, url) = created(&reply, "number")?;
+    text(format!(
+        "Milestone updated successfully! Updated details: Number: {number}, URL: {url}"
+    ))
 }
 
 async fn comment_on_issue(client: &GitHubClient, arguments: &Map<String, Value>) -> Outcome {

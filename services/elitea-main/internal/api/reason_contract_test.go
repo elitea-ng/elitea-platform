@@ -1,10 +1,13 @@
 package api
 
 // v2.yaml documents the reason of a dangerous action on each marked route it
-// documents (ADR-0059 R3.8a, issue 2539): the two request headers, the
-// Elitea-Reason-Missing response header and a 400. Many marked routes are not
-// in the spec yet; a marked route that is must carry all of it, and no
-// unmarked operation may claim the headers.
+// documents (ADR-0059 R3.8a, issue 2539): the two request headers and a 400
+// that documents `reason_required` and `reason_invalid`. Since the sunset
+// removal (R4.8) the reason is required: an operation with no body field for
+// the code takes the REQUIRED header parameter, and no response carries
+// Elitea-Reason-Missing. Many marked routes are not in the spec yet; a marked
+// route that is must carry all of it, and no unmarked operation may claim the
+// headers.
 
 import (
 	"regexp"
@@ -34,6 +37,41 @@ func hasParameterRef(op *openapi3.Operation, name string) bool {
 	return false
 }
 
+// bodyDeclaresReasonCode reports whether the operation's JSON request body has
+// a `reason_code` property.
+func bodyDeclaresReasonCode(op *openapi3.Operation) bool {
+	if op.RequestBody == nil || op.RequestBody.Value == nil {
+		return false
+	}
+	media := op.RequestBody.Value.Content.Get("application/json")
+	if media == nil || media.Schema == nil || media.Schema.Value == nil {
+		return false
+	}
+	return media.Schema.Value.Properties["reason_code"] != nil
+}
+
+// documentsReasonRequired reports whether the 400 of op names reason_required:
+// through the shared ReasonInvalid response, or in an inline example.
+func documentsReasonRequired(spec *openapi3.T, op *openapi3.Operation) bool {
+	response := op.Responses.Value("400")
+	if response == nil {
+		return false
+	}
+	value := response.Value
+	if response.Ref != "" {
+		value = spec.Components.Responses[strings.TrimPrefix(response.Ref, "#/components/responses/")].Value
+	}
+	if value == nil {
+		return false
+	}
+	for _, media := range value.Content {
+		if _, ok := media.Examples["reason_required"]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 func TestTheSpecDocumentsTheReasonOnEveryMarkedOperation(t *testing.T) {
 	spec, err := generated.GetSpec()
 	if err != nil {
@@ -49,7 +87,13 @@ func TestTheSpecDocumentsTheReasonOnEveryMarkedOperation(t *testing.T) {
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
 			key := reasonSpecKey(method, path)
-			claims := hasParameterRef(op, "EliteaReasonCode") || hasParameterRef(op, "EliteaReason")
+			claims := hasParameterRef(op, "EliteaReasonCode") || hasParameterRef(op, "EliteaReasonCodeRequired") ||
+				hasParameterRef(op, "EliteaReason")
+			for code, response := range op.Responses.Map() {
+				if response.Value != nil && response.Value.Headers["Elitea-Reason-Missing"] != nil {
+					t.Errorf("%s (%s) %s still documents the Elitea-Reason-Missing header, which is no longer sent", key, op.OperationID, code)
+				}
+			}
 			if !marked[key] {
 				if claims {
 					t.Errorf("%s documents the reason headers and no entry of the action table asks for a reason", key)
@@ -57,14 +101,18 @@ func TestTheSpecDocumentsTheReasonOnEveryMarkedOperation(t *testing.T) {
 				continue
 			}
 			documented++
-			if !hasParameterRef(op, "EliteaReasonCode") || !hasParameterRef(op, "EliteaReason") {
-				t.Errorf("%s (%s) is marked and does not reference both reason header parameters", key, op.OperationID)
+			wantCode := "EliteaReasonCodeRequired"
+			if bodyDeclaresReasonCode(op) {
+				wantCode = "EliteaReasonCode"
+			}
+			if !hasParameterRef(op, wantCode) || !hasParameterRef(op, "EliteaReason") {
+				t.Errorf("%s (%s) is marked and must reference the %s and EliteaReason header parameters", key, op.OperationID, wantCode)
 			}
 			if op.Responses.Value("400") == nil {
-				t.Errorf("%s (%s) documents no 400 for reason_invalid", key, op.OperationID)
+				t.Errorf("%s (%s) documents no 400 for reason_invalid and reason_required", key, op.OperationID)
+			} else if !documentsReasonRequired(spec, op) {
+				t.Errorf("%s (%s) documents no reason_required example on its 400", key, op.OperationID)
 			}
-			// The contract marks of R4.8 (the Elitea-Reason-Missing header gone,
-			// 400 reason_required documented) follow in a later change to v2.yaml.
 		}
 	}
 	if documented < 12 {

@@ -265,7 +265,7 @@ const HelpCenterPage = memo((): ReactNode => {
                     {config.emptyMessage?.() ??
                       t(
                         'pages.helpCenter.empty.generic',
-                        'No links yet. An administrator can add links in Admin › Features › Help Center.',
+                        'No links yet. An administrator can add links in Admin › Configuration › Help Center.',
                       )}
                   </Typography>
                 )}

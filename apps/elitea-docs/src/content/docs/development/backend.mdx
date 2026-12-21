@@ -165,6 +165,7 @@ An entry is keyed by method, chi route pattern and action name, and `adminaccess
 | `Reason` | Whether the action asks for a reason. Every `dangerous` and `critical` action does, so the table sets it. |
 | `Elevation` | What an elevation may do (decision 5): `allow`, `flag` (allowed, marked for the review), `deny` or `sealed` (only a sealed elevation at the `super_admin` level). A `critical` action must declare one; any other defaults to `allow`. |
 | `Token` | `allowed` or `never`. A `critical` action defaults to `never`; `allowed` on a `critical` action needs a written `TokenReason` (the `.tokenAllowed(reason)` builder). |
+| `ConsoleOnly` | The action is done in the console and never by an agent (ADR-0064): it assigns or removes an administrator role, edits the role matrix or a role, binds a group to an administration role or changes identity trust. Set it with `.consoleOnly()`; `TestConsoleOnlyIsSetOnExactlyTheRoleMatrixBindingAndTrustEntries` fails on an entry of those kinds without it. |
 | `Selector` | On a route that takes several actions, the part of the request that picks one: a body field (`action` of `POST /admin/auth_users/{mode}`) or a path placeholder (`{plugin}`, the Configuration section). The surface test drives the route once per value. |
 | `Classifier` | When the danger depends on what the request changes, one entry per outcome of a classifier in `action_classifiers.go`: shortening or lengthening a retention policy, changing a global provider's endpoint, credential or keyless identity or only its settings, an identity provider trust change, turning it off or only its settings, a guardrail rule or another governance row, maintenance turned on, a platform-wide kill switch, suspending or unsuspending a user. Do not mark a whole route `critical` when only one outcome is. |
 
@@ -172,9 +173,33 @@ To add one:
 
 1. Add the entry next to its console area in `actionRows()`. A route with one action takes `post`, `put` or `del` with its permission, then `.dangerous()`, `.critical(elevation)`, `.elevation(value)` or `.tokenAllowed(reason)` where the defaults do not hold.
 2. If the route multiplexes actions on its body, give each action a `Selector` and list the handler in `multiplexed` (`internal/adminaccess/actions_test.go`): that test reads the action names from the handler's `switch` and fails when the two lists differ.
-3. Regenerate the golden file with `UPDATE_GOLDEN=1 go test ./internal/adminaccess/` and review `internal/adminaccess/testdata/actions.golden`. It lists method, route, action, danger, reason, elevation and token for every entry, so a change of danger shows in review.
+3. Regenerate the golden file with `UPDATE_GOLDEN=1 go test ./internal/adminaccess/` and review `internal/adminaccess/testdata/actions.golden`. It lists method, route, action, danger, reason, elevation, token and `console_only` for every entry, so a change of danger shows in review.
 
-Nothing enforces the table yet. The token refusal, the elevation restriction, the reason and recent authentication for a `critical` action read it in later ADR-0059 stories.
+The gates that read the table are one function, below.
+
+### The admission function
+
+The gates of ADR-0059 decide in one place, `adminaccess.Admit(ctx, AdmissionRequest)` (`internal/adminaccess/admission.go`), so a caller that does not come through the router, the admin step runner of the MCP endpoint (ADR-0064), cannot skip one. It runs the gates in this order and answers the first refusal, or nil:
+
+1. the administration set (the caller's permissions were read; an `mcp` session holds the scope of the action's area);
+2. the token rule (`TokenGate` for a personal access token, `MCPGate` for an `mcp` session);
+3. the elevation rule (`ElevationGate` for an elevated browser session; any person under an active elevation is refused to an `mcp` session or a run token, by `ActiveElevation`);
+4. the reason (`ReasonGate`);
+5. the recent sign-in of a browser session on a critical action (`RecentSignInGate`);
+6. the route's permission;
+7. the classifier, where the entry is split by one: the request carries the outcome of the handler's own classifier function (`RetentionInput`, `IdentityProviderInput` and the others), and an outcome that cannot be decided is refused.
+
+The router middleware are wrappers: `token_critical_actions.go`, `elevation_restrictions.go`, `critical_action_reauth.go` and `middleware/reason.go` each read what they need from the `*http.Request`, call the gate function that is theirs, and write the answer as before. The route's permission gate stays the router's own check.
+
+To add a gate, write it as a function of the entries and the request's inputs in `internal/adminaccess`, add it to `Admit` at its place in the order and to `AdmissionOrder()`, call it from a middleware wrapper, and add a case to `admission_test.go` in which only that gate fails. `TestAdmitRefusesWhenOneGateFailsWithTheCodeTheMiddlewareAnswers` fails when a gate in `AdmissionOrder()` has no such case.
+
+`adminaccess.ActiveElevation(ctx, q, userID, at)` answers whether a person holds an active elevation in any session. `AnswerElevationRequest` and every admin MCP path call it, so they cannot disagree about what elevated means.
+
+### The mcp credential kind and the area scopes
+
+`auth.CredentialKindMCP` is the admin MCP session (ADR-0064). Its administration set is `legacyrbac.AdministrationSet` for the kind: the owner's standing set kept only where a granted scope covers the permission (`adminaccess.AgentScopeCovers`). The scopes are in `internal/adminaccess/agent_scopes.go`: `admin:<area>:read` and `admin:<area>:write` for the six areas, and `admin:personal_data`. A permission is a scope member exactly when its registry row has `Token` set, so a new permission is a member without an edit, and a seeded-only or legacy one never is. `AgentScopeHints` names the narrow permission that would grant an area to a person who holds it only through a legacy name.
+
+An `mcp` session is refused on every `critical` entry, and on every entry that says `token: never`, whatever the entry's `token` value (`MCPRefusal`). The one way in to a critical entry is the `ApprovalConsumed` field of the admission request, which nothing sets yet. An entry marked `console_only` is refused to an `mcp` session in every phase, a consumed approval included. `Admit` reads the active elevation through `ElevationActive` and refuses when it is unset, fails or says yes. A step that is only planned (`Plan`) needs the read scope, may be critical and needs no reason yet. The REST router refuses an `mcp` session on every route it serves. The `X-API-Key` header refuses an `mcp` token with the code `auth.mcp_token_not_accepted`.
 
 The two sunset date constants of ADR-0059 decision 2, `adminaccess.ReplacementShippedOn` and `adminaccess.SunsetAfter`, are in the same package. R3.15 (#2579) set them to `2026-12-01` and `2027-03-01`; the owner brought `SunsetAfter` forward to `2026-12-20` on 2026-12-20 and `NoticeWaivedBy` names the amendment of ADR-0059 that waives the 90-day notice.
 
@@ -186,6 +211,8 @@ The two sunset date constants of ADR-0059 decision 2, `adminaccess.ReplacementSh
 - a role's class differs from the line, or the file is not in its generated form (`TestSeparationMatrixMatchesTheRouter`);
 - a `pending #N` line names an issue other than #2587, which owns the role write paths (`TestSeparationMatrixPendingRowsNameAnOwningIssue`);
 - a narrow role is admitted where ADR-0059 decision 3 says it cannot be (the `llm_manager`, `project_administrator` and `security_auditor` assertion tests).
+
+The `mcp` column (ADR-0064) is an admin MCP session: the standing set of `super_admin` cut to every area scope, then the token rule of the action table. It is computed from those rules, not read from the endpoint.
 
 When you add or change a route of the surface, regenerate the file and review the lines that changed:
 

@@ -99,15 +99,12 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		reason, problem := readReason(r, fields)
-		if problem != "" {
-			writeReasonRefusal(w, adminaccess.CodeReasonInvalid, problem)
+		verdict := adminaccess.ReasonGate(entries, adminaccess.ReasonInput{Code: reason.Code, Text: reason.Text, Problem: problem})
+		if verdict.Refusal != nil {
+			writeReasonRefusal(w, verdict.Refusal.Code, verdict.Refusal.Message)
 			return
 		}
 		r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
-		if reason.Code == "" {
-			writeReasonRefusal(w, adminaccess.CodeReasonRequired, "this administration action needs a reason_code")
-			return
-		}
 		audit.Annotate(r.Context(), audit.Annotation{ReasonCode: reason.Code, Reason: reason.Text})
 		next.ServeHTTP(w, r.WithContext(audit.ContextWithReasonCode(r.Context(), reason.Code)))
 	})

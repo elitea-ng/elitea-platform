@@ -1507,12 +1507,14 @@ ON CONFLICT (user_id) DO NOTHING;
 -- p_1.configuration: one mock model config so the personal-token create button is
 -- enabled (tokens.tsx: isAddButtonDisabled = configurations.length === 0). This
 -- row is the CREDENTIAL, section='models', which is what
--- /configurations/configurations/{id}?section=models lists.
+-- /configurations/configurations/{id}?section=models lists. The key is empty:
+-- nothing calls this mock, and a seeded row must hold no plain-text key
+-- (issue 3720).
 INSERT INTO p_1.configuration
     (project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
     (1, 'e2e-mock-model', 'azure_open_ai', 'models',
-     '{"api_key":"e2e-mock-key","api_base":"http://localhost/mock","api_version":"2024-02-01","model":"gpt-4o"}',
+     '{"api_key":"","api_base":"http://localhost/mock","api_version":"2024-02-01","model":"gpt-4o"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE SET section = EXCLUDED.section, updated_at = NOW();
 

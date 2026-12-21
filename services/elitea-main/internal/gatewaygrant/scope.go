@@ -17,9 +17,12 @@ package gatewaygrant
 //     old replica ignores the unknown request field; project scope.
 //   - new Main, new gateway: Main applies the scope.
 //
-// A gateway that drops the token gets the project scope, which is what every
-// call had before this change. Refusing a grant without a token is issue
-// #3558, once no gateway of the release before can run.
+// Issue #3558 closed that: every release since the one that introduced the
+// token carries it, so a model-route grant that arrives without its scope
+// token is refused (ErrScopeMissing), never widened to the project scope. The
+// notes above describe the rollout this change ended: a gateway or Main
+// replica of a release before the token can no longer be paired with this
+// Main.
 //
 // FORMAT. version (1), project (8), call id (16), scope (1), model length
 // (1), model, then HMAC-SHA256 under the grant key over scopeDomain and the
@@ -124,6 +127,11 @@ func (b Binding) valid() bool {
 // grant it travels with.
 var ErrScope = errors.New("credential grant: the scope token does not verify for this grant")
 
+// ErrScopeMissing is a grant that arrived without its scope token (issue
+// #3558). The grant alone no longer resolves anything: a component that
+// strips the token must not widen the call to the project scope.
+var ErrScopeMissing = errors.New("credential grant: the grant has no scope token")
+
 // MintScope returns the scope token that binds grant (Mint's first result)
 // to binding. The token copies the grant's project and call id bytes.
 func (m *Minter) MintScope(grant string, binding Binding) (string, error) {
@@ -146,16 +154,15 @@ func (m *Minter) MintScope(grant string, binding Binding) (string, error) {
 }
 
 // ApplyScope narrows claims, which Verify returned for grant, with the scope
-// token that came with the grant. An empty token keeps ScopeProject: the
-// gateway, or the Main replica that minted the grant, is of the release
-// before. A token that does not verify, or names another grant, is ErrScope.
+// token that came with the grant. An empty token is ErrScopeMissing (issue
+// #3558): it never keeps ScopeProject. A token that does not verify, or names
+// another grant, is ErrScope.
 func (v *Verifier) ApplyScope(claims Claims, grant, encoded string) (Claims, error) {
 	if v == nil || len(v.keys) == 0 {
 		return Claims{}, errors.New("credential grant: no verifier")
 	}
 	if encoded == "" {
-		claims.Scope, claims.Model = ScopeProject, ""
-		return claims, nil
+		return Claims{}, ErrScopeMissing
 	}
 	ref, ok := grantRef(grant)
 	if !ok || len(encoded) > MaxScopeEncodedBytes {

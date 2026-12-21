@@ -46,7 +46,7 @@ resolve_seeded_driver() {
    JOIN centry.project p ON p.name = 'project_user_' || t.user_id::text
    JOIN public.auth_core__project_user_role pur
      ON pur.project_id = p.id AND pur.user_id = t.user_id
-  WHERE t.uuid IS NOT NULL
+  WHERE t.uuid IS NOT NULL AND t.secret_hash IS NOT NULL
   ORDER BY t.user_id" </dev/null)"
 
     seeded_driver_row=""

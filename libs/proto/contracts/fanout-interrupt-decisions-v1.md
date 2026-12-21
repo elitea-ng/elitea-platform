@@ -18,7 +18,7 @@ Canonical fixtures live in `libs/jsonschema/runtime/v1/fixtures/fanout-*`. The G
 This contract replaces the complete-decision-set resume for every human interrupt. One card is one interrupt. Each
 card is decided, delivered, applied and consumed on its own. Siblings keep running. Nothing waits for a complete set.
 
-It covers four interrupt kinds:
+It covers five interrupt kinds:
 
 | `kind` | Today's guardrail (`display.guardrail_type`) | Actions |
 |---|---|---|
@@ -26,6 +26,14 @@ It covers four interrupt kinds:
 | `hitl_node` | `pipeline_hitl` (HITL node), `pipeline_static` (static pause) | `approve`, `reject`, `edit`; `continue` for a static pause |
 | `ask_user` | `clarifying_question` | `answer` |
 | `delegated_auth` | `mcp_auth` | `authorize`, `skip` |
+| `external_condition` | `external_condition` | `continue` (Main decides it; a person only through Continue now) |
+
+`external_condition` (ADR-0045 Amendment 1) is raised by Main, not by a Worker frame: a root run that called
+`wait_for_ci` and whose wait Main admitted ends `PAUSED_HITL`, and Main raises the card in the transaction that
+accepts that terminal, with the run's claim as the raiser. Main decides it (decider: the system actor of shared 0211)
+when the condition holds or the wait times out, and writes a `condition_resume` wake keyed
+`continue-condition/{response}/{wait_id}`. Every other decision on it is refused (409
+`interrupt_action_not_allowed`). It is consumed by the claim of the resumed run when that run settles.
 
 The action vocabulary is today's (`services/elitea-main/internal/application/agentexecution/continue.go:926-937`;
 `services/elitea-worker-rust/src/agents/direct_hitl.rs:132-142`). `continue` is new: a static pause today resumes

@@ -1919,7 +1919,8 @@
         "remove_index",
         "search_index",
         "stepback_search_index",
-        "stepback_summary_index"
+        "stepback_summary_index",
+        "wait_for_ci"
       ]
     },
     "name_required": true,

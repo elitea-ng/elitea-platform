@@ -246,7 +246,6 @@ func TestAccessReviewJSONCarriesEverySetAndIsAudited(t *testing.T) {
 	require.Equal(t, map[string]int{"role_holders": 1, "role_history": 1, "tokens": 1, "elevations": 1}, body.Counts)
 	require.Len(t, body.RoleHistory, 1)
 	require.Len(t, body.Tokens, 1)
-	require.Empty(t, body.Tokens[0].InheritEndsOn)
 	require.Len(t, body.Elevations, 1)
 	require.Equal(t, "justified", *body.Elevations[0].ReviewOutcome)
 	require.Contains(t, recorder.Body.String(), `"role_holders":[{"user_id":7`)

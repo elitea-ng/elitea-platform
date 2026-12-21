@@ -89,10 +89,6 @@ type AdminToken struct {
 	AdminAccess    string     `json:"admin_access"`
 	AdminScopes    []string   `json:"admin_scopes"`
 	Expires        *time.Time `json:"expires"`
-	// InheritEndsOn is the column of the export that stated the end date of
-	// an `inherit` token. `inherit` ended with shared 0396 and the value is
-	// no longer filled: the column stays, empty, so an export keeps its shape.
-	InheritEndsOn string `json:"inherit_ends_on"`
 }
 
 // Elevation is one elevation of the period with its review outcome.
@@ -130,7 +126,7 @@ var AccessReviewHeaders = map[string][]string{
 	SetRoleHistory: {"id", "occurred_at", "user_id", "user_name", "user_email", "role_name", "role_mode",
 		"action", "actor_user_id", "actor_email", "source", "source_ref"},
 	SetTokens: {"id", "name", "owner_id", "owner_name", "owner_email", "owner_suspended",
-		"admin_access", "admin_scopes", "expires", "inherit_ends_on"},
+		"admin_access", "admin_scopes", "expires"},
 	SetElevations: {"id", "user_id", "user_email", "requester_user_id", "approver_user_id", "approver_email",
 		"path", "level", "reason_code", "ticket", "requested_at", "decision", "denial_reason_code",
 		"decided_at", "started_at", "expires_at", "ended_at", "end_reason", "review_state",
@@ -167,7 +163,7 @@ func (t AdminToken) Record() []string {
 	return []string{
 		strconv.FormatInt(t.ID, 10), textCell(t.Name), strconv.FormatInt(t.OwnerID, 10),
 		formulaSafe(t.OwnerName), formulaSafe(t.OwnerEmail), strconv.FormatBool(t.OwnerSuspended),
-		t.AdminAccess, strings.Join(t.AdminScopes, " "), timeCell(t.Expires), t.InheritEndsOn,
+		t.AdminAccess, strings.Join(t.AdminScopes, " "), timeCell(t.Expires),
 	}
 }
 

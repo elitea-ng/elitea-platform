@@ -117,10 +117,10 @@ export const REPLACEMENT_MERGES = [
 
 // The first stable release (vX.Y.Z) whose tree holds both merges: the base of
 // the release backstop (case 3 needs MIN_STABLE_MINORS stable minors after
-// it). Empty until semantic-release cuts it; issue 3199 records it then. Case 3
+// it). Recorded by issue 3199: v7.11.0. Case 3
 // does not wait for it: it finds that release from the tags itself, and with
 // none it fails the removal.
-export const REPLACEMENT_RELEASE = '';
+export const REPLACEMENT_RELEASE = 'v7.11.0';
 
 // ── Dates (no clock) ─────────────────────────────────────────────────────────
 

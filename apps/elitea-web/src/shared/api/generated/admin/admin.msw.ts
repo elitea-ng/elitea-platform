@@ -846,8 +846,8 @@ export const getListAdministrationAccessTokensResponseMock =
         id: 31,
         name: "nightly-sync",
         expires: "2027-02-01T00:00:00Z",
-        admin_access: "inherit",
-        admin_scopes: [],
+        admin_access: "scoped",
+        admin_scopes: ["llm.usage.view"],
         owner_id: 11,
         owner_name: "Ada Admin",
         owner_email: "ada@example.com",
@@ -1072,11 +1072,11 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
     {
       id: "inherit_tokens",
       severity: "warn",
-      state: "attention",
+      state: "pass",
       text_key: "admin.access.posture.inherit_tokens",
-      text: "2 personal access tokens have inherit administration access: each acts with its owner's whole administration set. Give each the scopes it needs, or none.",
+      text: "No personal access token has inherit administration access.",
       facts: {
-        count: 2,
+        count: 0,
         roles: [],
         people: [],
         credentials: [],
@@ -2481,7 +2481,6 @@ export const getExportAccessReviewResponseMock = ():
           admin_access: "scoped",
           admin_scopes: ["access.roles.view"],
           expires: null,
-          inherit_ends_on: "",
         },
       ],
       elevations: [

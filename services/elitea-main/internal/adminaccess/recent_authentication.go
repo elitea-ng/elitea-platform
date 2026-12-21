@@ -80,3 +80,26 @@ func sealedRepairRoute(entries []Action) bool {
 	}
 	return true
 }
+
+// CodeReauthenticationRequired is the code of the refusal of a critical
+// action to a browser session whose sign-in is older than the limit. It is
+// the same string as apimw.CodeReauthenticationRequired, which the web client
+// reacts to.
+const CodeReauthenticationRequired = "reauthentication_required"
+
+// RecentSignInGate answers the refusal of a browser session on the entries a
+// request may be: nil when no entry asks for a recent sign-in, or the session
+// signed in recently (recent). The refusal carries no HTTP status: the router's
+// wrapper (critical_action_reauth.go) answers 401 through
+// RecentAuthentication.Refuse, which adds the limit and the sign-in that renews
+// the session and raises the refusal's security signal; the step runner maps
+// the refusal its own way.
+func RecentSignInGate(entries []Action, sealedSession, recent bool) *Refusal {
+	if recent || !AnyRecentAuthenticationRequired(entries, sealedSession) {
+		return nil
+	}
+	return &Refusal{
+		Code:    CodeReauthenticationRequired,
+		Message: "this administration action needs a recent sign-in",
+	}
+}

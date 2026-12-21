@@ -17,6 +17,7 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::checks::{
     CHECK_RUN_STATUSES, DEFAULT_CHECK_PAGE_ITEMS, MAX_CHECK_PAGE, MAX_CHECK_PAGE_ITEMS,
+    MILESTONE_STATES,
 };
 use super::client::{
     DEFAULT_WORKFLOW_RUNS, GitHubApi, GitHubCheckRunsQuery, GitHubClient, GitHubClientError,
@@ -56,7 +57,9 @@ const GET_CHECK_RUNS_FOR_REF: &str = "get_check_runs_for_ref";
 const GET_COMBINED_STATUS_FOR_REF: &str = "get_combined_status_for_ref";
 const LIST_PULL_REQUEST_REVIEWS: &str = "list_pull_request_reviews";
 const LIST_PULL_REQUEST_REVIEW_COMMENTS: &str = "list_pull_request_review_comments";
+const LIST_MILESTONES: &str = "list_milestones";
 const MAX_DESCRIPTION_BYTES: usize = 1_000;
+const WAIT_FOR_CI: &str = super::external_wait::WAIT_FOR_CI;
 
 /// Safe failure returned while constructing the first GitHub tool subset.
 pub(crate) struct GitHubToolsetError {
@@ -151,8 +154,9 @@ pub(crate) fn build_github_toolset(
     config: GitHubToolkitConfig,
     policy: &Arc<ToolAdmissionPolicy>,
     office: Option<SharedOfficeToolHost>,
+    waits: Option<&WaitBinding>,
 ) -> Result<BasicToolset, GitHubToolsetError> {
-    let (selected, omitted_count) = supported_selection(config.selected_tools())?;
+    let (selected, omitted_count) = supported_selection(config.selected_tools(), waits.is_some())?;
     if omitted_count > 0 {
         tracing::warn!(
             event = "agent_toolkit_tools_skipped",
@@ -175,26 +179,40 @@ pub(crate) fn build_github_toolset(
         policy,
         &api,
         Some(&WriteBinding { client, office }),
+        waits,
     )
 }
 
-/// The tool names this family serves, reads first, then the effects.
-fn served_names() -> Vec<String> {
+/// What a run lends the `wait_for_ci` tool (ADR-0045 Amendment 1): the
+/// toolkit configuration whose credential polls and the run's wait
+/// authority. Without it the tool is not offered at all.
+pub(crate) struct WaitBinding {
+    pub(crate) toolkit_id: u64,
+    pub(crate) authority: super::external_wait::ExternalWaitAuthority,
+}
+
+/// The tool names this family serves, reads first, then the effects, then
+/// `wait_for_ci` when the run lends the wait authority.
+fn served_names(waits: bool) -> Vec<String> {
     READ_NAMES
         .iter()
         .copied()
         .chain(WriteKind::ALL.iter().map(|kind| kind.name()))
+        .chain(waits.then_some(WAIT_FOR_CI))
         .map(str::to_owned)
         .collect()
 }
 
-fn supported_selection(selected: &[Box<str>]) -> Result<(Vec<String>, usize), GitHubToolsetError> {
+fn supported_selection(
+    selected: &[Box<str>],
+    waits: bool,
+) -> Result<(Vec<String>, usize), GitHubToolsetError> {
     if selected.is_empty() {
-        return Ok((served_names(), 0));
+        return Ok((served_names(waits), 0));
     }
     let supported = selected
         .iter()
-        .filter(|name| is_supported(name))
+        .filter(|name| is_supported(name) || (waits && name.as_ref() == WAIT_FOR_CI))
         .map(ToString::to_string)
         .collect::<Vec<_>>();
     if supported.is_empty() {
@@ -206,7 +224,7 @@ fn supported_selection(selected: &[Box<str>]) -> Result<(Vec<String>, usize), Gi
     Ok((supported, omitted_count))
 }
 
-const READ_NAMES: [&str; 27] = [
+const READ_NAMES: [&str; 28] = [
     GET_ME,
     LIST_BRANCHES,
     READ_FILE,
@@ -234,6 +252,7 @@ const READ_NAMES: [&str; 27] = [
     GET_COMBINED_STATUS_FOR_REF,
     LIST_PULL_REQUEST_REVIEWS,
     LIST_PULL_REQUEST_REVIEW_COMMENTS,
+    LIST_MILESTONES,
 ];
 
 /// The CI feedback reads (#3871): this family's own tools, not the SDK's.
@@ -255,9 +274,24 @@ fn build_with_api(
     policy: &Arc<ToolAdmissionPolicy>,
     client: &Arc<dyn GitHubApi>,
     writer: Option<&WriteBinding>,
+    waits: Option<&WaitBinding>,
 ) -> Result<BasicToolset, GitHubToolsetError> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::with_capacity(selected.len());
     for name in selected {
+        if name == WAIT_FOR_CI {
+            let Some(waits) = waits else {
+                return Err(GitHubToolsetError {
+                    code: GitHubToolsetErrorCode::UnsupportedSelection,
+                });
+            };
+            tools.push(Arc::new(super::external_wait::WaitForCiTool::new(
+                toolkit_name,
+                repository,
+                waits.toolkit_id,
+                waits.authority.clone(),
+            )));
+            continue;
+        }
         if let Some(kind) = WriteKind::from_name(name) {
             let Some(writer) = writer else {
                 return Err(GitHubToolsetError {
@@ -301,6 +335,7 @@ fn build_with_api(
             GET_COMBINED_STATUS_FOR_REF => GitHubReadToolKind::GetCombinedStatusForRef,
             LIST_PULL_REQUEST_REVIEWS => GitHubReadToolKind::ListPullRequestReviews,
             LIST_PULL_REQUEST_REVIEW_COMMENTS => GitHubReadToolKind::ListPullRequestReviewComments,
+            LIST_MILESTONES => GitHubReadToolKind::ListMilestones,
             _ => {
                 return Err(GitHubToolsetError {
                     code: GitHubToolsetErrorCode::UnsupportedSelection,
@@ -346,6 +381,7 @@ enum GitHubReadToolKind {
     GetCombinedStatusForRef,
     ListPullRequestReviews,
     ListPullRequestReviewComments,
+    ListMilestones,
 }
 
 struct GitHubReadTool {
@@ -436,6 +472,9 @@ impl GitHubReadTool {
             GitHubReadToolKind::ListPullRequestReviews => {
                 "List the reviews of a pull request: reviewer, state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING), body and commit. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
+            GitHubReadToolKind::ListMilestones => {
+                "List the milestones of a repository, by due date: number, title, state, due date, open and closed issue counts and URL. state is open (default), closed or all; one page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). The number is what create_issue and update_issue take as milestone. Read-only."
+            }
             GitHubReadToolKind::ListPullRequestReviewComments => {
                 "List the inline review comments on a pull request's diff: file path, line, the commented diff hunk, body, reviewer and the comment it replies to. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
@@ -482,6 +521,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetCombinedStatusForRef => GET_COMBINED_STATUS_FOR_REF,
             GitHubReadToolKind::ListPullRequestReviews => LIST_PULL_REQUEST_REVIEWS,
             GitHubReadToolKind::ListPullRequestReviewComments => LIST_PULL_REQUEST_REVIEW_COMMENTS,
+            GitHubReadToolKind::ListMilestones => LIST_MILESTONES,
         }
     }
 
@@ -528,6 +568,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetCombinedStatusForRef => combined_status_schema(),
             GitHubReadToolKind::ListPullRequestReviews
             | GitHubReadToolKind::ListPullRequestReviewComments => pull_request_page_schema(),
+            GitHubReadToolKind::ListMilestones => list_milestones_schema(),
         })
     }
 
@@ -626,6 +667,7 @@ impl Tool for GitHubReadTool {
             | GitHubReadToolKind::ListPullRequestReviewComments => {
                 self.execute_pull_request_page(arguments).await
             }
+            GitHubReadToolKind::ListMilestones => self.execute_list_milestones(arguments).await,
         }
     }
 }
@@ -1086,7 +1128,55 @@ pub(in crate::toolkits) fn ci_feedback_schemas() -> Vec<(&'static str, Value)> {
             LIST_PULL_REQUEST_REVIEW_COMMENTS,
             pull_request_page_schema(),
         ),
+        // The wait for the checks of a pull request or ref (ADR-0045
+        // Amendment 1). Only a run that lends the wait authority is offered
+        // it, but the catalogue lists it for the toolkit editor.
+        (WAIT_FOR_CI, super::external_wait::schema()),
     ]
+}
+
+/// The tools of the milestone support: the read and the two writes. Like
+/// the CI feedback reads they are this family's own, not the SDK's.
+#[cfg(test)]
+pub(in crate::toolkits) const MILESTONE_TOOLS: [&str; 3] = [
+    LIST_MILESTONES,
+    WriteKind::CreateMilestone.name(),
+    WriteKind::UpdateMilestone.name(),
+];
+
+/// The argument schemas of the milestone tools, by tool name: what the model
+/// is given, and what the toolkit editor lists.
+pub(in crate::toolkits) fn milestone_schemas() -> Vec<(&'static str, Value)> {
+    vec![
+        (LIST_MILESTONES, list_milestones_schema()),
+        (
+            WriteKind::CreateMilestone.name(),
+            WriteKind::CreateMilestone.schema(),
+        ),
+        (
+            WriteKind::UpdateMilestone.name(),
+            WriteKind::UpdateMilestone.schema(),
+        ),
+    ]
+}
+
+fn list_milestones_schema() -> Value {
+    let (max_count, page) = page_schemas();
+    json!({
+        "type": "object",
+        "properties": {
+            "state": {
+                "type": ["string", "null"],
+                "enum": [MILESTONE_STATES[0], MILESTONE_STATES[1], MILESTONE_STATES[2], null],
+                "default": "open",
+                "description": "Which milestones to list: open (default), closed or all."
+            },
+            "max_count": max_count,
+            "page": page,
+            "repo_name": optional_string_schema(512, "Name of the repository (e.g., 'owner/repo'). If None, uses the default repository.")
+        },
+        "additionalProperties": false
+    })
 }
 
 fn ref_schema() -> Value {
@@ -1662,6 +1752,22 @@ impl GitHubReadTool {
             .map_err(GitHubClientError::into_adk)
     }
 
+    async fn execute_list_milestones(
+        &self,
+        arguments: &Map<String, Value>,
+    ) -> adk_core::Result<Value> {
+        reject_unknown_keys(arguments, &["state", "max_count", "page", "repo_name"])?;
+        let state = optional_text(arguments, "state", 16)?.unwrap_or(MILESTONE_STATES[0]);
+        if !MILESTONE_STATES.contains(&state) {
+            return Err(invalid_arguments());
+        }
+        let repository = optional_text(arguments, "repo_name", 512)?;
+        self.client
+            .list_milestones(state, repository, page_arguments(arguments)?)
+            .await
+            .map_err(GitHubClientError::into_adk)
+    }
+
     async fn execute_combined_status(
         &self,
         arguments: &Map<String, Value>,
@@ -1956,7 +2062,7 @@ fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
     }
 }
 
-fn bounded_description(value: &str) -> Box<str> {
+pub(super) fn bounded_description(value: &str) -> Box<str> {
     if value.len() <= MAX_DESCRIPTION_BYTES {
         return value.to_owned().into_boxed_str();
     }
@@ -1994,7 +2100,36 @@ pub(in crate::toolkits) fn test_build_with_api(
     policy: &Arc<ToolAdmissionPolicy>,
     client: &Arc<dyn GitHubApi>,
 ) -> Result<BasicToolset, GitHubToolsetError> {
-    build_with_api(toolkit_name, repository, selected, policy, client, None)
+    build_with_api(
+        toolkit_name,
+        repository,
+        selected,
+        policy,
+        client,
+        None,
+        None,
+    )
+}
+
+/// The reads over `client` with the wait authority a cloud run lends.
+#[cfg(test)]
+pub(in crate::toolkits) fn test_build_with_waits(
+    toolkit_name: &str,
+    repository: &str,
+    selected: &[String],
+    policy: &Arc<ToolAdmissionPolicy>,
+    client: &Arc<dyn GitHubApi>,
+    waits: &WaitBinding,
+) -> Result<BasicToolset, GitHubToolsetError> {
+    build_with_api(
+        toolkit_name,
+        repository,
+        selected,
+        policy,
+        client,
+        None,
+        Some(waits),
+    )
 }
 
 /// The full toolset over `client` for the reads and `writer` for the effects.
@@ -2014,12 +2149,13 @@ pub(in crate::toolkits) fn test_build_with_writer(
         policy,
         client,
         Some(writer),
+        None,
     )
 }
 
 #[cfg(test)]
 pub(in crate::toolkits) fn test_served_names() -> Vec<String> {
-    served_names()
+    served_names(false)
 }
 
 /// Every tool this family serves, with whether it needs the run's file store
@@ -2029,6 +2165,7 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
         .iter()
         .copied()
         .chain(WriteKind::ALL.iter().map(|kind| kind.name()))
+        .chain(std::iter::once(WAIT_FOR_CI))
         .map(|name| (name, false))
         .collect()
 }

@@ -708,6 +708,13 @@ pub fn request_from(
                 .as_deref()
                 .map(recalled_memory_tag)
                 .transpose()?,
+            run_caps_carried: message.run_caps_carried.map(|carried| {
+                super::request::RunCapsCarried {
+                    tool_calls: carried.tool_calls,
+                    model_turns: carried.model_turns,
+                    records_read: carried.records_read,
+                }
+            }),
             project_context: message.project_context.map(|context| {
                 super::request::ProjectContextSnapshot {
                     id: context.id,

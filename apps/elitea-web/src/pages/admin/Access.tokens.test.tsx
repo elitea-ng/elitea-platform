@@ -2,9 +2,8 @@
  * Access › Tokens (ADR-0059 decision 7; R1.3a and R3.9c, issues 2507 and
  * 2616; R4.2, issue 2548): the tokens with administration access, from the
  * contract example, with owner, scopes and last use, and never a token
- * value. The example still holds an `inherit` row (the contract is changed
- * in a later change): the page shows it as None, with no scopes and no end
- * date.
+ * value. The contract no longer has an `inherit` row; a row a stale server
+ * still sends is shown as None, with no scopes and no end date.
  */
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,23 +43,22 @@ describe('Access › Tokens', () => {
       if (token.last_used_at === null) expect(used).toHaveTextContent('Not seen');
       else expect(used).not.toHaveTextContent('Not seen');
     }
-    expect([...kinds].sort()).toEqual(['inherit', 'scoped']);
+    expect([...kinds].sort()).toEqual(['scoped']);
     // No token value: the page carries nothing shaped like one.
     expect(screen.getByTestId('admin-access-page').textContent).not.toMatch(/elitea_pat|token_value|\b[0-9a-f]{8}-[0-9a-f]{4}-/i);
   }, T);
 
   it('shows an inherit token a stale server sends as None, with no end date', async () => {
     const example = getListAdministrationAccessTokensResponseMock();
-    const rows = example.rows.map((row) =>
-      row.admin_access === 'inherit' ? { ...row, inherit_ends_on: '2027-03-01' } : row,
-    );
+    // The contract has no `inherit` row since 2026-12-20: a stale server is simulated by hand.
+    const stale = { ...example.rows[0]!, id: 9001, admin_access: 'inherit', admin_scopes: [] };
+    const rows = [stale, ...example.rows];
     server.use(http.get('*/admin/access/tokens', () => HttpResponse.json({ ...example, rows })));
     await mountAdmin('/access?tab=tokens');
 
-    const inherit = rows.find((row) => row.admin_access === 'inherit');
-    const row = await screen.findByTestId(`admin-access-token-${inherit?.id ?? 0}`);
+    const row = await screen.findByTestId(`admin-access-token-${stale.id}`);
     expect(within(row).getByText('None')).toBeInTheDocument();
-    expect(screen.queryByTestId(`admin-access-token-ends-${inherit?.id ?? 0}`)).toBeNull();
+    expect(screen.queryByTestId(`admin-access-token-ends-${stale.id}`)).toBeNull();
     expect(row).not.toHaveTextContent('Ends on');
   }, T);
 
