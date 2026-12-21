@@ -221,7 +221,7 @@ func (q *wikiQuery) deleteWiki(ctx context.Context, arguments map[string]any, tc
 	// is still running: a generation that outlives the deletion publishes the
 	// wiki's index back, for artifacts that are gone.
 	// The stop fence lives until this deletion returns.
-	ctx, done := context.WithCancel(ctx)
+	ctx, done := spi.WithFenceScope(ctx)
 	defer done()
 	if q.deps.StopGenerations != nil {
 		if err := q.deps.StopGenerations(ctx, wikiID); err != nil {

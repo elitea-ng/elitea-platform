@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -53,10 +52,9 @@ func aiDisclosureSection() map[string]any {
 			"Slack message, an e-mail, a pull request comment) add this marker to the text they send. A project " +
 			"can change the text but cannot remove the marker. Save this section only after every worker runs " +
 			"this release. Until the first save, workers add the default text.",
-		"order":               8,
-		"icon":                "label",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          8,
+		"icon":           "label",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeyAIDisclosureMarkerText,
@@ -96,10 +94,9 @@ func platformPreambleSection() map[string]any {
 			"author cannot change or remove them. The worker always puts its built-in rule for untrusted " +
 			"content first. Each change makes a new revision and a security audit event. Save this section " +
 			"only after every worker runs this release.",
-		"order":               9,
-		"icon":                "article",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          9,
+		"icon":           "article",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":         platformconfig.KeyPlatformPreambleText,

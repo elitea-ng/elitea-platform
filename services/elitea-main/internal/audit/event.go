@@ -62,6 +62,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // Event is one `centry.audit_events` row.
@@ -206,10 +208,9 @@ const (
 	CredentialKindRun     = "run"
 	CredentialKindSystem  = "system"
 	CredentialKindSCIM    = "scim"
-	// CredentialKindMCP is an external client of the administration MCP
-	// endpoint (ADR-0064 section 11). Personal access tokens are refused
-	// there, so it is never `token`.
-	CredentialKindMCP = "mcp"
+	// CredentialKindMCP is an admin MCP session (ADR-0064 decision 4): the
+	// value of auth.CredentialKindMCP, so the two cannot drift.
+	CredentialKindMCP = string(auth.CredentialKindMCP)
 )
 
 // KnownCredentialKind reports whether kind is one of the credential_kind

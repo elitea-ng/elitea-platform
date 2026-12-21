@@ -50,6 +50,7 @@ export const ExecutionInterruptError = zod.object({
     "agent_interrupt_credential_refused",
     "agent_interrupt_invalid_decision",
     "agent_interrupt_not_found",
+    "interrupt_action_not_allowed",
   ]),
   message: zod.string().min(1).max(executionInterruptErrorMessageMax),
   retryable: zod

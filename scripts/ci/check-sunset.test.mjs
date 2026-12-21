@@ -9,10 +9,12 @@ import { fileURLToPath } from 'node:url';
 
 import {
   checkRecord,
+  checkWaiver,
   dayNumber,
   decide,
   inspect,
   LEGACY_ITEMS,
+  MIN_STABLE_MINORS,
   minorsAfter,
   parseConstants,
   REGISTRY,
@@ -32,6 +34,7 @@ const BOTH = REPLACEMENTS.map((i) => i.id);
 const state = (over) => ({
   replacementShippedOn: '',
   sunsetAfter: '',
+  noticeWaivedBy: '',
   commitDay: '2026-12-01',
   legacyPresent: LANDED,
   legacyRemoved: [],
@@ -183,7 +186,8 @@ test('dates: real days only, the committer day in UTC, constants parsed from Go'
   assert.equal(dayNumber('2027-04-01') - dayNumber('2027-01-01'), 90);
   assert.ok(Number.isNaN(dayNumber('2027-02-29')));
   assert.equal(utcDay('2027-03-01T23:30:00-05:00'), '2027-03-02');
-  assert.deepEqual(parseConstants(registry('2027-01-01', '2027-04-01')), { replacementShippedOn: '2027-01-01', sunsetAfter: '2027-04-01' });
+  assert.deepEqual(parseConstants(registry('2027-01-01', '2027-04-01')), { replacementShippedOn: '2027-01-01', sunsetAfter: '2027-04-01', noticeWaivedBy: '' });
+  assert.equal(parseConstants(`${registry('2026-12-01', '2026-12-20')}const NoticeWaivedBy = "ADR-0059 amendment 2026-12-20"\n`).noticeWaivedBy, 'ADR-0059 amendment 2026-12-20');
   assert.throws(() => parseConstants('package adminaccess\n'), /does not declare ReplacementShippedOn/);
 });
 
@@ -238,6 +242,9 @@ test('inspect reads the commit, not the working tree, and the tags reachable fro
     assert.equal(gone.minorsAfterReplacement, 2);
     assert.deepEqual(decide(gone), []);
 
+    // The real tree records its waiver in an upgrade note.
+    assert.equal(inspect(REPO, 'HEAD', { minorsAfterReplacement: MIN_STABLE_MINORS }).waiverRecorded, true);
+
     // The same removal on a branch from v7.8.0 sees one minor only.
     r.remove(PERMISSIONS);
     execFileSync('git', ['checkout', '-q', '-b', 'early', 'v7.8.0'], { cwd: r.root });
@@ -253,12 +260,15 @@ test('inspect reads the commit, not the working tree, and the tags reachable fro
 });
 
 test('the real tree at HEAD finds every landed row and passes', () => {
-  const head = inspect(REPO, 'HEAD');
+  // The release floor reads the tags of the clone, which the repository gates
+  // job does not fetch (shallow, no tags): state it here. The tag walk has its
+  // own fixture-repository test above.
+  const head = inspect(REPO, 'HEAD', { minorsAfterReplacement: MIN_STABLE_MINORS });
   assert.ok(head, `${REGISTRY} is in the tree`);
   assert.deepEqual(decide(head), []);
   // A replacement never leaves: a landed row that finds nothing is a pattern
   // that stopped matching.
-  for (const item of REPLACEMENTS.filter((i) => i.landed)) {
+  for (const item of REPLACEMENTS.filter((i) => i.landed && !i.removedWith)) {
     assert.ok(head.replacementsPresent.includes(item.id), `${item.id} (${item.story}) is landed and its pattern finds nothing`);
   }
   // Before the date no removal can be legitimate, so a landed legacy row
@@ -274,37 +284,53 @@ test('the real tree at HEAD finds every landed row and passes', () => {
 const realConstants = () => parseConstants(fs.readFileSync(path.join(REPO, REGISTRY), 'utf8'));
 const isoDay = (n) => new Date(n * 86_400_000).toISOString().slice(0, 10);
 
-test('the registry dates pass, and a copy with SunsetAfter 89 days after ReplacementShippedOn fails', () => {
+test('the registry dates pass; a copy with a short notice fails unless the owner waiver names the amendment', () => {
   const source = fs.readFileSync(path.join(REPO, REGISTRY), 'utf8');
   const real = parseConstants(source);
   assert.match(real.replacementShippedOn, /^\d{4}-\d{2}-\d{2}$/, 'R3.15 set ReplacementShippedOn');
-  assert.ok(dayNumber(real.sunsetAfter) - dayNumber(real.replacementShippedOn) >= 90);
-  const present = { replacementsPresent: BOTH, commitDay: real.replacementShippedOn };
+  const gap = dayNumber(real.sunsetAfter) - dayNumber(real.replacementShippedOn);
+  assert.ok(gap >= 90 || real.noticeWaivedBy, 'a notice under 90 days needs NoticeWaivedBy');
+  const present = { replacementsPresent: BOTH, commitDay: real.sunsetAfter };
   assert.deepEqual(decide(state({ ...real, ...present })), []);
 
-  const early = isoDay(dayNumber(real.replacementShippedOn) + 89);
-  const copy = source.replace(/(\bSunsetAfter\s*=\s*)"[^"]*"/, `$1"${early}"`);
-  assert.notEqual(copy, source);
-  assert.match(decide(state({ ...parseConstants(copy), ...present })).join(), /case 1: .*is 89 days after ReplacementShippedOn/);
+  // Without the waiver the same dates fail case 1, as for everyone else.
+  assert.match(decide(state({ ...real, noticeWaivedBy: '', ...present })).join(), new RegExp(`case 1: .*is ${gap} days after ReplacementShippedOn`));
+  // With a copy that shortens the notice further, the waiver does not help
+  // when it is malformed, dated outside the window, or SunsetAfter moves before the replacements.
+  const waived = { ...real, ...present };
+  assert.match(decide(state({ ...waived, noticeWaivedBy: 'owner said so' })).join(), /case 1: .*must read "ADR-0059 amendment/);
+  assert.match(decide(state({ ...waived, noticeWaivedBy: 'ADR-0059 amendment 2027-06-01' })).join(), /case 1: .*outside ReplacementShippedOn/);
+  assert.match(decide(state({ ...waived, noticeWaivedBy: 'ADR-0059 amendment 2026-02-30' })).join(), /case 1: .*not a date/);
+  assert.match(decide(state({ ...waived, sunsetAfter: '2026-11-30' })).join(), /case 1: .*before ReplacementShippedOn/);
+  assert.deepEqual(checkWaiver(real.noticeWaivedBy, real.replacementShippedOn, real.sunsetAfter), []);
+  // A well-formed waiver that no upgrade note announces does not waive.
+  assert.match(decide(state({ ...waived, waiverRecorded: false })).join(), /case 1: .*named by no upgrade note/);
+  assert.deepEqual(decide(state({ ...waived, waiverRecorded: true })), []);
+  // A waiver with no ReplacementShippedOn shortens nothing.
+  assert.match(decide(state({ noticeWaivedBy: 'ADR-0059 amendment 2026-12-20' })).join(), /NoticeWaivedBy is set and ReplacementShippedOn is empty/);
 });
 
-test('the upgrade note of #2579 and the upgrade page name the registry dates', () => {
-  const { replacementShippedOn, sunsetAfter } = realConstants();
+test('the three upgrade notes of the removal and the upgrade page name the registry dates and the waiver', () => {
+  const { replacementShippedOn, sunsetAfter, noticeWaivedBy } = realConstants();
   const dir = path.join(REPO, 'docs/upgrading');
-  const notes = fs.readdirSync(dir).filter((name) => /^\d{4}-\d{2}-\d{2}-2579-sunset-date\.md$/.test(name));
-  assert.equal(notes.length, 1, `one docs/upgrading/<date>-2579-sunset-date.md, found ${notes.join(', ') || 'none'}`);
-  const note = fs.readFileSync(path.join(dir, notes[0]), 'utf8');
-  assert.match(note.split('\n')[0], new RegExp(`^# .*${sunsetAfter}`), 'the title names SunsetAfter');
-  assert.ok(note.includes(replacementShippedOn), 'the note names ReplacementShippedOn');
-  // Every date in the note is one of the two constants or the 30-day reminder.
-  const reminder = isoDay(dayNumber(sunsetAfter) - 30);
-  for (const [day] of note.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)) {
-    assert.ok([replacementShippedOn, sunsetAfter, reminder].includes(day), `the note names ${day}, which is not a registry date`);
+  const pick = (issue) => fs.readdirSync(dir).filter((name) => new RegExp(`^${sunsetAfter}-${issue}-.+\\.md$`).test(name));
+  const notes = [];
+  for (const issue of ['2548', '2553', '2554']) {
+    const found = pick(issue);
+    assert.equal(found.length, 1, `one docs/upgrading/${sunsetAfter}-${issue}-<slug>.md, found ${found.join(', ') || 'none'}`);
+    notes.push(found[0]);
+    const note = fs.readFileSync(path.join(dir, found[0]), 'utf8');
+    assert.match(note, /BREAKING CHANGE|breaking/i, `${found[0]} says the change is breaking`);
+    assert.ok(note.includes(noticeWaivedBy), `${found[0]} names the waiver "${noticeWaivedBy}"`);
+    // Every date in a note is a registry date.
+    for (const [day] of note.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)) {
+      assert.ok([replacementShippedOn, sunsetAfter, '2027-03-01'].includes(day), `${found[0]} names ${day}, which is not a registry date or the original sunset date`);
+    }
   }
   const page = fs.readFileSync(path.join(REPO, 'apps/elitea-docs/src/content/docs/deployment/upgrade-administrative-roles.mdx'), 'utf8');
   const section = page.split(/^## /m).find((part) => part.startsWith('The sunset date\n')) ?? '';
   assert.ok(section.includes(sunsetAfter), 'the "The sunset date" section names SunsetAfter');
-  assert.ok(section.includes(notes[0]), 'the "The sunset date" section links the note');
+  for (const name of notes) assert.ok(section.includes(name), `the "The sunset date" section links ${name}`);
 });
 
 test('the record: real merge commits, and a release that is empty or a stable tag', () => {

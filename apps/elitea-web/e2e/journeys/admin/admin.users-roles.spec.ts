@@ -11,7 +11,7 @@
 import { test as adminTest, expect, type APIRequestContext } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
-import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { API_BASE } from '../../fixtures/api';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -40,6 +40,7 @@ async function listedUser(request: APIRequestContext, email: string): Promise<Li
 
 async function setRoles(request: APIRequestContext, userId: number, roleNames: readonly string[]): Promise<void> {
   const response = await request.post(USERS_URL, {
+    headers: API_REASON_HEADERS,
     data: { action: 'set_admin_role', user_id: userId, role_names: roleNames },
   });
   expect(response.status(), await response.text()).toBe(200);

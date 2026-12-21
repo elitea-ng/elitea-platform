@@ -1339,6 +1339,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// record and the posture check read them. An identity provider enabled
 	// in the database is read per request.
 	adminaccess.SetSignInPlanes(signInPlanesAtBoot(oidcCfg, oidcSessionHandler != nil, formGraph))
+	// The failing `no_emergency_path` check, once, at start (ADR-0059 R2.14b):
+	// the log only, never a reason to stop, so the deployment can still boot
+	// and have a sealed credential issued.
+	if pool != nil {
+		logEmergencyPathAtStart(ctx, pool, adminaccess.PostureSources{
+			BreakGlass: breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
+		}, logger)
+	}
 
 	// A deployment where nobody can sign in through a browser is legal (an
 	// API-only install), but it is never what a first install meant.

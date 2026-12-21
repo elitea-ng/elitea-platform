@@ -106,13 +106,10 @@ func lastEvent(t *testing.T, recorder *captureRecorder) audit.Event {
 	return events[len(events)-1]
 }
 
-// One case per marked entry: a request without a reason answers its normal
-// status with Elitea-Reason-Missing: 1, and the admin audit row has
-// reason_missing.
-func TestEveryMarkedActionWithoutAReasonIsServedAndFlagged(t *testing.T) {
-	if !adminaccess.ReasonOptionalUntilSunset {
-		t.Skip("the warning period is over (R4.8)")
-	}
+// One case per marked entry: a request without a reason answers 400
+// reason_required, the handler is not reached and no response carries the
+// retired Elitea-Reason-Missing header.
+func TestEveryMarkedActionWithoutAReasonIsRefused(t *testing.T) {
 	marked := 0
 	for _, entry := range adminaccess.ActionTable().Entries() {
 		// The handler asks for the reason of these (ReasonInHandler).
@@ -123,23 +120,10 @@ func TestEveryMarkedActionWithoutAReasonIsServedAndFlagged(t *testing.T) {
 		t.Run(entry.Key(), func(t *testing.T) {
 			recorder := &captureRecorder{}
 			router, seen := newReasonRouter(t, recorder)
-			body := entry.Selector.Body()
-			rec := serveReason(t, router, entry.Method, reasonRequestPath(entry), body, nil)
-			if rec.Code != reasonServedStatus {
-				t.Fatalf("status = %d %s, want the handler's %d", rec.Code, rec.Body, reasonServedStatus)
-			}
-			if got := rec.Header().Get(adminaccess.ReasonMissingHeader); got != "1" {
-				t.Errorf("%s = %q, want 1", adminaccess.ReasonMissingHeader, got)
-			}
-			if seen.body != body {
-				t.Errorf("the handler read %q, want the whole body %q", seen.body, body)
-			}
-			event := lastEvent(t, recorder)
-			if event.ReasonMissing == nil || !*event.ReasonMissing {
-				t.Errorf("reason_missing = %v, want true", event.ReasonMissing)
-			}
-			if event.ReasonCode != "" || event.Reason != "" {
-				t.Errorf("reason = %q %q, want none", event.ReasonCode, event.Reason)
+			rec := serveReason(t, router, entry.Method, reasonRequestPath(entry), entry.Selector.Body(), nil)
+			assertReasonRefusalCode(t, rec, adminaccess.CodeReasonRequired)
+			if seen.body != "" || retiredMissingHeader(rec) != "" {
+				t.Errorf("the handler read %q, retired header %q; want neither", seen.body, retiredMissingHeader(rec))
 			}
 		})
 	}
@@ -148,16 +132,22 @@ func TestEveryMarkedActionWithoutAReasonIsServedAndFlagged(t *testing.T) {
 	}
 }
 
+// retiredMissingHeader reads the header R3.8 sent during the warning period;
+// the constant is gone, the name stays here so a regression is caught.
+func retiredMissingHeader(rec *httptest.ResponseRecorder) string {
+	return rec.Header().Get("Elitea-Reason-Missing")
+}
+
 // A route with no reason, and the same project delete in the default mode,
-// get no header and no reason_missing.
+// are served as before: no header, no reason_missing.
 func TestAnUnmarkedActionIsLeftAlone(t *testing.T) {
 	recorder := &captureRecorder{}
 	router, _ := newReasonRouter(t, recorder)
 	for _, path := range []string{"/api/v2/projects/project/default/1", "/api/v2/admin/native_devices/administration/1"} {
 		rec := serveReason(t, router, http.MethodDelete, path, "", nil)
-		if rec.Code != reasonServedStatus || rec.Header().Get(adminaccess.ReasonMissingHeader) != "" {
+		if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" {
 			t.Errorf("DELETE %s = %d with %q, want %d and no header", path, rec.Code,
-				rec.Header().Get(adminaccess.ReasonMissingHeader), reasonServedStatus)
+				retiredMissingHeader(rec), reasonServedStatus)
 		}
 		if event := lastEvent(t, recorder); event.ReasonMissing != nil {
 			t.Errorf("DELETE %s: reason_missing = %v, want NULL", path, *event.ReasonMissing)
@@ -165,8 +155,8 @@ func TestAnUnmarkedActionIsLeftAlone(t *testing.T) {
 	}
 	// An unmarked action of a multiplexed route: the maintenance section off.
 	rec := serveReason(t, router, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/email", `{"values":{}}`, nil)
-	if rec.Header().Get(adminaccess.ReasonMissingHeader) != "" {
-		t.Errorf("PUT the email section answered %s", adminaccess.ReasonMissingHeader)
+	if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" {
+		t.Errorf("PUT the email section = %d with %q, want it served", rec.Code, retiredMissingHeader(rec))
 	}
 }
 
@@ -186,15 +176,12 @@ func TestADeleteCarriesItsReasonInHeaders(t *testing.T) {
 	if rec.Code != reasonServedStatus {
 		t.Fatalf("status = %d %s, want %d", rec.Code, rec.Body, reasonServedStatus)
 	}
-	if got := rec.Header().Get(adminaccess.ReasonMissingHeader); got != "" {
-		t.Errorf("%s = %q on a request with a reason", adminaccess.ReasonMissingHeader, got)
-	}
 	event := lastEvent(t, recorder)
 	if event.ReasonCode != adminaccess.ReasonRequest || event.Reason != text {
 		t.Errorf("audit reason = %q %q, want %q %q", event.ReasonCode, event.Reason, adminaccess.ReasonRequest, text)
 	}
-	if event.ReasonMissing == nil || *event.ReasonMissing {
-		t.Errorf("reason_missing = %v, want false", event.ReasonMissing)
+	if event.ReasonMissing != nil {
+		t.Errorf("reason_missing = %v, want NULL: new rows no longer set it", *event.ReasonMissing)
 	}
 	if seen.reasonCode != adminaccess.ReasonRequest {
 		t.Errorf("the handler's context carries the reason code %q, want %q", seen.reasonCode, adminaccess.ReasonRequest)
@@ -262,8 +249,8 @@ func TestTheBodyReasonWinsOverTheHeaders(t *testing.T) {
 		adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident},
 		adminaccess.ReasonHeader:     {"from%20the%20header"},
 	})
-	if rec.Code != reasonServedStatus || rec.Header().Get(adminaccess.ReasonMissingHeader) != "" {
-		t.Fatalf("status = %d, missing = %q", rec.Code, rec.Header().Get(adminaccess.ReasonMissingHeader))
+	if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" {
+		t.Fatalf("status = %d, missing = %q", rec.Code, retiredMissingHeader(rec))
 	}
 	event := lastEvent(t, recorder)
 	if event.ReasonCode != adminaccess.ReasonOffboarding || event.Reason != "left the team" {
@@ -292,7 +279,6 @@ func TestTheHandlerReadsItsOwnBody(t *testing.T) {
 			`{"max_age_days":30,"min_age_days":0,"allow_project_override":true,"reason_code":"request","Reason":"ticket 7"}`,
 			`{"allow_project_override":true,"max_age_days":30,"min_age_days":0}`},
 		{"/api/v2/admin/legal_holds/1/release", `{"reason_code":"correction","reason":"case closed"}`, `{"reason":"case closed"}`},
-		{"/api/v2/admin/legal_holds/1/release", `{"reason":"case closed"}`, `{"reason":"case closed"}`},
 	} {
 		method := http.MethodPut
 		if strings.HasSuffix(tc.path, "/release") {
@@ -307,28 +293,26 @@ func TestTheHandlerReadsItsOwnBody(t *testing.T) {
 	matrix := `{"reason":["models.view"],"reason_code":["x"]}`
 	rec := serveReason(t, router, http.MethodPut, "/api/v2/admin/user_project_permissions/administration", matrix,
 		http.Header{adminaccess.ReasonCodeHeader: {adminaccess.ReasonRequest}})
-	if rec.Code != reasonServedStatus || seen.body != matrix || rec.Header().Get(adminaccess.ReasonMissingHeader) != "" {
-		t.Errorf("the matrix save = %d, handler read %q, missing %q", rec.Code, seen.body, rec.Header().Get(adminaccess.ReasonMissingHeader))
+	if rec.Code != reasonServedStatus || seen.body != matrix || retiredMissingHeader(rec) != "" {
+		t.Errorf("the matrix save = %d, handler read %q, missing %q", rec.Code, seen.body, retiredMissingHeader(rec))
 	}
 	long := `{"reason_code":"other","reason":"` + strings.Repeat("x", adminaccess.MaxReasonBodyBytes+1) + `"}`
 	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/admin/legal_holds/1/release", long, nil))
 }
 
-// A text without a code is recorded and still counts as missing.
-func TestATextWithoutACodeIsMissing(t *testing.T) {
-	recorder := &captureRecorder{}
-	router, _ := newReasonRouter(t, recorder)
+// A text without a code is refused: the code is what a review groups by.
+func TestATextWithoutACodeIsRefused(t *testing.T) {
+	router, _ := newReasonRouter(t, &captureRecorder{})
 	rec := serveReason(t, router, http.MethodPost, "/api/v2/admin/legal_holds/1/release", `{"reason":"case closed"}`, nil)
-	if rec.Code != reasonServedStatus || rec.Header().Get(adminaccess.ReasonMissingHeader) != "1" {
-		t.Fatalf("status = %d, missing = %q, want %d and 1", rec.Code, rec.Header().Get(adminaccess.ReasonMissingHeader), reasonServedStatus)
-	}
-	event := lastEvent(t, recorder)
-	if event.Reason != "case closed" || event.ReasonMissing == nil || !*event.ReasonMissing {
-		t.Errorf("audit reason = %q, missing %v, want the text and true", event.Reason, event.ReasonMissing)
-	}
+	assertReasonRefusalCode(t, rec, adminaccess.CodeReasonRequired)
 }
 
 func assertReasonRefusal(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	assertReasonRefusalCode(t, rec, adminaccess.CodeReasonInvalid)
+}
+
+func assertReasonRefusalCode(t *testing.T, rec *httptest.ResponseRecorder, want string) {
 	t.Helper()
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d %s, want 400", rec.Code, rec.Body)
@@ -337,8 +321,8 @@ func assertReasonRefusal(t *testing.T, rec *httptest.ResponseRecorder) {
 		Error string `json:"error"`
 		Code  string `json:"code"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Code != adminaccess.CodeReasonInvalid || body.Error == "" {
-		t.Errorf("body = %s (%v), want code %s and a message", rec.Body, err, adminaccess.CodeReasonInvalid)
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Code != want || body.Error == "" {
+		t.Errorf("body = %s (%v), want code %s and a message", rec.Body, err, want)
 	}
 }
 
@@ -369,15 +353,15 @@ func TestAnEmptyBodyFieldFallsBackToTheHeader(t *testing.T) {
 		`{"action":"delete","users":[5],"reason_code":"","reason":" "}`,
 		http.Header{adminaccess.ReasonCodeHeader: {adminaccess.ReasonOffboarding}, adminaccess.ReasonHeader: {"left"}})
 	event := lastEvent(t, recorder)
-	if rec.Code != reasonServedStatus || rec.Header().Get(adminaccess.ReasonMissingHeader) != "" ||
+	if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" ||
 		event.ReasonCode != adminaccess.ReasonOffboarding || event.Reason != "left" {
 		t.Errorf("= %d, missing %q, audit %q %q, want the header's reason", rec.Code,
-			rec.Header().Get(adminaccess.ReasonMissingHeader), event.ReasonCode, event.Reason)
+			retiredMissingHeader(rec), event.ReasonCode, event.Reason)
 	}
 }
 
-// A request the gate or the handler refuses is not an action served without
-// a reason: no header, no reason_missing.
+// A request the gate or the handler refuses is left as it is: no header, no
+// reason_missing.
 func TestARefusedRequestIsNotFlagged(t *testing.T) {
 	recorder := &captureRecorder{}
 	check := NewReasonCheck()
@@ -386,9 +370,9 @@ func TestARefusedRequestIsNotFlagged(t *testing.T) {
 	r.Use(check.Middleware)
 	r.Delete(brandingResetPath, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
 	check.Mark(r)
-	rec := serveReason(t, r, http.MethodDelete, brandingResetPath, "", nil)
-	if rec.Code != http.StatusForbidden || rec.Header().Get(adminaccess.ReasonMissingHeader) != "" {
-		t.Errorf("= %d with %q, want 403 and no header", rec.Code, rec.Header().Get(adminaccess.ReasonMissingHeader))
+	rec := serveReason(t, r, http.MethodDelete, brandingResetPath, "", http.Header{adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident}})
+	if rec.Code != http.StatusForbidden || retiredMissingHeader(rec) != "" {
+		t.Errorf("= %d with %q, want 403 and no header", rec.Code, retiredMissingHeader(rec))
 	}
 	if event := lastEvent(t, recorder); event.ReasonMissing != nil {
 		t.Errorf("reason_missing = %v on a refused request, want NULL", *event.ReasonMissing)
@@ -402,7 +386,7 @@ func TestTheBodyDecidesTheOutcome(t *testing.T) {
 	router, _ := newReasonRouter(t, &captureRecorder{})
 	for _, tc := range []struct {
 		method, path, body string
-		flagged            bool
+		refused            bool
 	}{
 		{http.MethodPut, "/api/v2/admin/user_suspend/administration/7", `{"suspended":false}`, false},
 		{http.MethodPut, "/api/v2/admin/user_suspend/administration/7", `{"suspended":true}`, true},
@@ -412,8 +396,12 @@ func TestTheBodyDecidesTheOutcome(t *testing.T) {
 		{http.MethodPost, "/api/v2/admin/execution_suspensions", `{"scope":"platform","reason":"x"}`, true},
 	} {
 		rec := serveReason(t, router, tc.method, tc.path, tc.body, nil)
-		if got := rec.Header().Get(adminaccess.ReasonMissingHeader) == "1"; got != tc.flagged || rec.Code != reasonServedStatus {
-			t.Errorf("%s %s %s = %d flagged %v, want flagged %v", tc.method, tc.path, tc.body, rec.Code, got, tc.flagged)
+		want := reasonServedStatus
+		if tc.refused {
+			want = http.StatusBadRequest
+		}
+		if rec.Code != want || retiredMissingHeader(rec) != "" {
+			t.Errorf("%s %s %s = %d, want %d", tc.method, tc.path, tc.body, rec.Code, want)
 		}
 	}
 }
@@ -422,7 +410,7 @@ const agenticSectionPath = "/api/v2/admin/plugin_config_values/administration/ag
 
 // The agentic_administration section is classified from the stored row, so the
 // middleware leaves a request with no reason to the handler (which refuses a
-// widening save): it is served with no flag, whatever the warning period says.
+// widening save): it is served to the handler like any save, whatever the required-reason rule says of other actions.
 // A reason that is sent is read, recorded and handed on, and a malformed one
 // is refused here.
 func TestTheAgenticSectionLeavesAMissingReasonToTheHandler(t *testing.T) {
@@ -431,8 +419,8 @@ func TestTheAgenticSectionLeavesAMissingReasonToTheHandler(t *testing.T) {
 	router, seen := newReasonRouter(t, recorder)
 
 	rec := serveReason(t, router, http.MethodPut, agenticSectionPath, body, nil)
-	if rec.Code != reasonServedStatus || rec.Header().Get(adminaccess.ReasonMissingHeader) != "" {
-		t.Fatalf("no reason: %d with %q, want %d and no flag", rec.Code, rec.Header().Get(adminaccess.ReasonMissingHeader), reasonServedStatus)
+	if rec.Code != reasonServedStatus {
+		t.Fatalf("no reason: %d %s, want the handler's %d", rec.Code, rec.Body, reasonServedStatus)
 	}
 	if seen.body != body || seen.reasonCode != "" {
 		t.Fatalf("the handler saw %q with code %q", seen.body, seen.reasonCode)

@@ -139,7 +139,7 @@ Treat the view like the conversation itself: whoever may read the conversation s
 
 ## Egress
 
-The browser reaches the internet only through the platform's egress proxy, with a token signed for the run. An administrator sets the policy in **Admin › Configuration › Cloud Browser**:
+The browser reaches the internet only through the platform's egress proxy, with a token signed for the run. An administrator sets the policy in **Admin › Agents and governance › Agent policies › Cloud Browser**:
 
 | `browser_egress` | The browser may reach |
 |---|---|
@@ -152,7 +152,7 @@ One run token carries at most 128 allowed hosts: the platform worker egress allo
 
 ## Time limits and metering
 
-Browser time is metered per engine second, through the gateway (provider `browser`, operation `engine_seconds`, unit `second`). The price starts at $0 per second. Set your own in **Admin › LLM proxy › Tools**. If an administrator removes the price, a browser call answers `browser_unpriced`.
+Browser time is metered per engine second, through the gateway (provider `browser`, operation `engine_seconds`, unit `second`). The price starts at $0 per second. Set your own in **Admin › Models and spend › Tool prices**. If an administrator removes the price, a browser call answers `browser_unpriced`.
 
 | Limit | Where | Default | At the limit |
 |---|---|---|---|

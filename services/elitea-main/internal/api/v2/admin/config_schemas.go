@@ -60,8 +60,8 @@ const (
 	// accurate by the gateway catching up with it. Migration 0093 records that,
 	// because 0067 is checksum-immutable once applied
 	// (internal/infra/db/migrate/manifest.go) and cannot be edited.
-	governanceElsewhereUnavailable = "LLM governance is authored through /admin/gateway/governance, not through this " +
-		"page, because a governance corpus is a list of scoped rows and this page is a flat form over a single " +
+	governanceElsewhereUnavailable = "LLM governance is authored on the LLM Governance page (Admin › Models and " +
+		"spend › LLM Governance), not through this page, because a governance corpus is a list of scoped rows and this page is a flat form over a single " +
 		"value document. Definitions saved there ARE enforced: the LLM gateway reads gateway.governance_config and " +
 		"applies budgets, rate limits, model and MCP allowlists, credential rate policy and CEL routing rules on " +
 		"every /llm request."
@@ -87,7 +87,7 @@ const (
 	// when the admission plane is absent — no database, or 0107 unapplied — and
 	// it is still the sentence those endpoints return.
 	serviceDescriptorsElsewhereUnavailable = "provider registrations are administered on their own page " +
-		"(/admin/app/service-descriptors), not through this form: a registration is a descriptor plus an " +
+		"(Admin › Platform › Service Descriptors), not through this form: a registration is a descriptor plus an " +
 		"admission decision, and this page is a flat form over a single value document. Registrations recorded " +
 		"there are stored and listed; a recorded descriptor is NOT in force until an admission overlay is issued, " +
 		"and its page says which state each one is in."
@@ -147,7 +147,7 @@ const (
 	// startup after the deployment's own environment and vault resolution. It
 	// is not a row this service may rewrite, and an editor here would present
 	// a control whose saves the next restart discards.
-	authProvidersElsewhereUnavailable = "identity providers are authored on the Authentication editor on this page, " +
+	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and access), " +
 		"which writes typed OIDC and SAML definitions rather than plugin configuration. The plugin-config value " +
 		"endpoints cannot serve this section: two of its fields are credentials, and those are sealed in the " +
 		"platform vault instead of stored in a settings row. Form users stay in the deployment's mounted user file " +
@@ -176,8 +176,8 @@ const (
 	// and a save that revokes every device of a client it disables. A flat
 	// value list can express none of that, so the section points at its
 	// managed surface, as `auth` and `email` do.
-	nativeClientsElsewhereUnavailable = "native clients are registered on their own editor " +
-		"(/admin/native_clients/administration), which validates every redirect URI and revokes the devices " +
+	nativeClientsElsewhereUnavailable = "native clients are registered on their own page " +
+		"(Admin › Platform › Client applications), which validates every redirect URI and revokes the devices " +
 		"of a client it disables. The plugin-config value endpoints cannot serve this section. A deployment " +
 		"may also list clients in the NATIVE_CLIENTS_PATH file; a client saved here overrides a file entry " +
 		"with the same id."
@@ -186,8 +186,8 @@ const (
 	// client secret per app, sealed in the platform database and never returned,
 	// so it is served by its own routes (/admin/microsoft_oauth_apps) and not by
 	// the plugin-config value endpoints.
-	microsoftAppsElsewhereUnavailable = "Microsoft apps are registered on their own editor " +
-		"(/admin/microsoft_oauth_apps), which seals each app's client secret and generates the Microsoft Entra " +
+	microsoftAppsElsewhereUnavailable = "Microsoft apps are registered on their own page " +
+		"(Admin › Platform › Client applications), which seals each app's client secret and generates the Microsoft Entra " +
 		"setup checklist. The plugin-config value endpoints cannot serve this section."
 
 	emailElsewhereUnavailable = "outbound e-mail is configured on the E-mail editor, which stores the relay " +
@@ -213,17 +213,75 @@ const (
 //
 // The reference decides this IN THE CLIENT: `FeaturesPage.jsx` hardcodes a list
 // of six sections and `ConfigurationPage.jsx` hardcodes the complementary
-// `MOVED_TO_FEATURES` array plus three config-path prefixes to subtract from
-// Guardrails. Two client-side lists that must stay each other's complement is a
-// drift waiting to happen, and it is the same mistake #217 removed when it moved
-// `service_descriptors` out of the client's section list and onto the server.
+// `MOVED_TO_FEATURES` array. Two client-side lists that must stay each other's
+// complement is a drift waiting to happen, so placement is declared here, next
+// to the fields, and the pages filter on it.
 //
-// So placement is declared here, next to the fields, and both pages filter on
-// it. A section with no `page` belongs to Configuration — the default keeps the
-// eight sections that were already there exactly where they were.
+// There are two pages. A section with no `page` belongs to Configuration: the
+// default keeps a section added without thinking about placement on the general
+// page. The Features page is gone (#4201): its sections are ordinary
+// Configuration sections, grouped by console area like the rest, and `/features`
+// redirects. A section tagged `agent_policies` belongs to the Agent policies
+// page (Agents and governance), which groups the small agent controls under
+// headings and saves one group at a time.
+//
+// The tag is placement only. A section keeps its id, its keys, its storage and
+// its permission pair: the persona that reads it is decided by `access`, never
+// by the page it is shown on.
 const (
-	configPageFeatures = "features"
+	configPageAgentPolicies = "agent_policies"
+
+	// The headings of the Agent policies page. `group` is declared next to
+	// `page` so the client owns no list of section ids; a section with no
+	// group (or one this build does not know) is listed under "Other
+	// policies" rather than dropped. A new agent section joins the page by
+	// adding one line to agentPolicyGroups.
+	policyGroupLimits    = "limits"
+	policyGroupApprovals = "approvals"
+	policyGroupContent   = "content"
+	policyGroupRuntime   = "runtime"
 )
+
+// agentPolicyGroups places each Agent policies section in its group. The
+// order of configSections() is the order within a group. circuit_breaker is
+// deliberately absent: its pair is the LLM policy pair, which the Agent
+// policies item does not map, so moving it would close it to a caller who
+// reaches it through Configuration today.
+var agentPolicyGroups = map[string]string{
+	"run_caps":          policyGroupLimits,
+	"delegation":        policyGroupLimits,
+	"agents":            policyGroupLimits,
+	"proactivity":       policyGroupLimits,
+	"approvals":         policyGroupApprovals,
+	"approval_policy":   policyGroupApprovals,
+	"notifications":     policyGroupApprovals,
+	"ai_disclosure":     policyGroupApprovals,
+	"platform_preamble": policyGroupContent,
+	"agent_lifecycle":   policyGroupContent,
+	"credential_review": policyGroupContent,
+	"code_packages":     policyGroupRuntime,
+	"browser":           policyGroupRuntime,
+	"remote_agents":     policyGroupRuntime,
+	"catalogue":         policyGroupRuntime,
+	"worker_egress":     policyGroupRuntime,
+}
+
+// placeAgentPolicies tags the Agent policies sections with their page and
+// group. A section that already declares its own `page` keeps it.
+func placeAgentPolicies(sections []map[string]any) []map[string]any {
+	for _, section := range sections {
+		id, _ := section["id"].(string)
+		group, ok := agentPolicyGroups[id]
+		if !ok {
+			continue
+		}
+		if _, set := section["page"]; !set {
+			section["page"] = configPageAgentPolicies
+		}
+		section["group"] = group
+	}
+	return sections
+}
 
 // ## The Advanced section is GONE, not withheld
 //
@@ -279,11 +337,11 @@ const (
 // The one field worth keeping, `analytics_enabled`, was never actually
 // legacy-plugin-shaped: it is a `centry.platform_config` flag of exactly the
 // same kind as `mcp_in_menu` or the voice-feature switches, and this platform
-// already has the whole chain to serve it. It now lives on the Features page —
+// already has the whole chain to serve it. It now lives on the Configuration page —
 // see analyticsSection() below and platformconfig.KeyAnalyticsEnabled.
 
 func configSections() []map[string]any {
-	return []map[string]any{
+	return placeAgentPolicies([]map[string]any{
 		guardrailsSection(),
 		defaultSecretsSection(),
 		mcpConfigurationSection(),
@@ -332,7 +390,7 @@ func configSections() []map[string]any {
 		emailSection(),
 		microsoftAppsSection(),
 		agenticAdministrationSection(),
-	}
+	})
 }
 
 // serviceDescriptorsSection is declared HERE rather than appended by the page.
@@ -355,6 +413,7 @@ func serviceDescriptorsSection() map[string]any {
 		"id": "service_descriptors",
 		"access": narrowAccess(adminaccess.AreaPlatform,
 			adminaccess.RuntimeAirunServiceProviders, adminaccess.ConfigurationServiceDescriptors),
+		"managed_surface":     "service_descriptors",
 		"unavailable_reason":  serviceDescriptorsElsewhereUnavailable,
 		"title":               "Service Descriptors",
 		"description":         "Registered provider service descriptors.",
@@ -465,7 +524,7 @@ func guardrailsSection() map[string]any {
 	}
 }
 
-// mcpConfigurationSection — the Features page's MCP switches. LIVE.
+// mcpConfigurationSection — the Configuration page's MCP switches. LIVE.
 //
 // This is the master switch the legacy runtime exposes as
 // `mcp_exposure.enabled`, read into module state at plugin load and consulted
@@ -489,7 +548,6 @@ func mcpConfigurationSection() map[string]any {
 	return map[string]any{
 		"id":          "mcp_configuration",
 		"access":      platformConfigAccess(adminaccess.AreaAgentsGovernance),
-		"page":        configPageFeatures,
 		"title":       "MCP Configuration",
 		"description": "Control Model Context Protocol exposure across the platform.",
 		"order":       10,
@@ -528,7 +586,7 @@ func mcpConfigurationSection() map[string]any {
 	}
 }
 
-// agentPublishingSection — the Features page's publishing guardrail. LIVE,
+// agentPublishingSection — the Configuration page's publishing guardrail. LIVE,
 // except for one field that says why it is not.
 //
 // `is_publish_blocked` and `publish_whitelist_project_ids` are enforced in
@@ -543,7 +601,6 @@ func agentPublishingSection() map[string]any {
 	return map[string]any{
 		"id":          "agent_publishing",
 		"access":      platformConfigAccess(adminaccess.AreaAgentsGovernance),
-		"page":        configPageFeatures,
 		"title":       "Agent Publishing",
 		"description": "Control who may publish agents, and which categories they may publish into.",
 		"order":       11,
@@ -621,7 +678,6 @@ func skillPublishingSection() map[string]any {
 	return map[string]any{
 		"id":          "skill_publishing",
 		"access":      platformConfigAccess(adminaccess.AreaAgentsGovernance),
-		"page":        configPageFeatures,
 		"title":       "Skill Publishing",
 		"description": "Control who may publish skills, and which categories they may publish into.",
 		"order":       12,
@@ -705,8 +761,8 @@ func skillPublishingSection() map[string]any {
 // credential in clear text or accepting a save that silently drops it.
 const mcpServersUnavailable = "MCP server definitions are not stored as plugin configuration on this " +
 	"platform: an entry carries a client secret, and the values on this page are kept as plaintext " +
-	"rows readable by everyone who can open it. The catalogue lives at " +
-	"/api/v2/admin/mcp_prebuilt_servers/administration, which seals each client secret into the " +
+	"rows readable by everyone who can open it. The catalogue is edited on the MCP " +
+	"Servers editor on this page, which seals each client secret into the " +
 	"platform vault and never returns it. It takes effect on the next call rather than on the next " +
 	"restart, so no field here carries requires_restart."
 
@@ -744,7 +800,7 @@ func mcpServersSection() map[string]any {
 	}
 }
 
-// analyticsSection — the Features page's Analytics visibility switch. LIVE.
+// analyticsSection — the Configuration page's Analytics visibility switch. LIVE.
 //
 // This used to be a field on the withheld `observability` section
 // (`analytics.enabled`), which meant it inherited that section's blanket
@@ -765,7 +821,6 @@ func analyticsSection() map[string]any {
 	return map[string]any{
 		"id":          "analytics",
 		"access":      platformConfigAccess(adminaccess.AreaPlatform),
-		"page":        configPageFeatures,
 		"title":       "Analytics",
 		"description": "Control whether the Analytics tab is visible in project Settings.",
 		"order":       16,
@@ -798,8 +853,8 @@ func analyticsSection() map[string]any {
 // flat form over one value document cannot express any of them.
 const llmProxyUnavailable = "the LLM proxy is not configured as plugin values on this platform. Its runtime " +
 	"status is read from the gateway itself, its model prices are rows in gateway.gateway_models keyed on " +
-	"provider and model, and neither is a field in a settings document. The dedicated editor at " +
-	"/api/v2/admin/gateway serves all three; this page's value endpoints cannot."
+	"provider and model, and neither is a field in a settings document. The Models and spend pages " +
+	"(Admin › Models and spend) serve all three; this page's value endpoints cannot."
 
 // llmProxySection is the admin surface for Elitea's LLM gateway.
 //
@@ -913,14 +968,14 @@ func llmProxySection() map[string]any {
 // config_schemas_claims_internal_test.go. Keep all three true at once.
 func governanceSection() map[string]any {
 	return map[string]any{
-		"id":                  "governance",
-		"access":              llmPolicySectionAccess,
-		"unavailable_reason":  governanceElsewhereUnavailable,
-		"title":               "LLM Governance",
-		"description":         "Author LLM-gateway governance: budgets, rate limits, credential billing policy, per-model/provider scopes, MCP allowlists, egress allowlists, and CEL routing rules. Definitions are enforced by the LLM gateway on every request.",
-		"order":               5,
-		"icon":                "policy",
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"id":                 "governance",
+		"access":             llmPolicySectionAccess,
+		"managed_surface":    "llm_governance",
+		"unavailable_reason": governanceElsewhereUnavailable,
+		"title":              "LLM Governance",
+		"description":        "Author LLM-gateway governance: budgets, rate limits, credential billing policy, per-model/provider scopes, MCP allowlists, egress allowlists, and CEL routing rules. Definitions are enforced by the LLM gateway on every request.",
+		"order":              5,
+		"icon":               "policy",
 		"fields": []map[string]any{
 			// --- Budget (project/team/customer/global) ---
 			{
@@ -1204,16 +1259,15 @@ func nativeClientsSection() map[string]any {
 // and send nothing, because the relay would refuse the session at AUTH.
 func emailSection() map[string]any {
 	return map[string]any{
-		"id":                  "email",
-		"access":              singleAccess(adminaccess.AreaPlatform, adminaccess.PlatformEmailManage),
-		"managed_surface":     "email",
-		"unavailable_reason":  emailElsewhereUnavailable,
-		"title":               "E-mail",
-		"description":         "Configure the SMTP relay this deployment sends invitations and notices through.",
-		"order":               9,
-		"icon":                "mail_outline",
-		"required_permission": adminaccess.RuntimePlugins,
-		"fields":              []map[string]any{},
+		"id":                 "email",
+		"access":             singleAccess(adminaccess.AreaPlatform, adminaccess.PlatformEmailManage),
+		"managed_surface":    "email",
+		"unavailable_reason": emailElsewhereUnavailable,
+		"title":              "E-mail",
+		"description":        "Configure the SMTP relay this deployment sends invitations and notices through.",
+		"order":              9,
+		"icon":               "mail_outline",
+		"fields":             []map[string]any{},
 	}
 }
 
@@ -1539,7 +1593,6 @@ func supportAssistantSection() map[string]any {
 		// form and the server cannot disagree about field names or defaults.
 		"id":             "support_assistant",
 		"access":         platformConfigAccess(adminaccess.AreaPlatform),
-		"page":           configPageFeatures,
 		"title":          "Support Assistant",
 		"description":    "Enable the in-app support assistant widget for all users.",
 		"order":          14,
@@ -1653,7 +1706,6 @@ func voiceFeaturesSection() map[string]any {
 	return map[string]any{
 		"id":     "voice_features",
 		"access": platformConfigAccess(adminaccess.AreaPlatform),
-		"page":   configPageFeatures,
 		// LIVE. The first pass of this unit marked this section unavailable on
 		// the strength of `VoiceControlButton`/`VoiceMiniPlayer` in
 		// `features/chat-input` having no render site — which is true, and was
@@ -1747,7 +1799,6 @@ func maintenanceSection() map[string]any {
 		// The same permission the middleware bypasses on. A caller who cannot
 		// be admitted during a maintenance window must not be able to start one
 		// either.
-		"required_permission": adminaccess.RuntimePlugins,
 		"fields": []map[string]any{
 			{
 				"key":   "maintenance_enabled",

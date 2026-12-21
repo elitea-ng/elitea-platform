@@ -45,7 +45,6 @@ const (
 	ModelsAdminProjectBudgetsEdit = "models.admin.project_budgets.edit"
 
 	// Agents and governance.
-	ConfigurationGovernance      = "configuration.governance"
 	ConnectorApprove             = "connector.approve"
 	CredentialsInventoryRead     = "credentials.inventory.read"
 	CredentialsInventoryManage   = "credentials.inventory.manage"
@@ -92,7 +91,6 @@ const (
 	RunsEvidenceRead = "runs.evidence.read"
 
 	// Platform.
-	RuntimePlugins                       = "runtime.plugins"
 	ConfigurationBranding                = "configuration.branding"
 	ConfigurationNativeClients           = "configuration.native_clients"
 	ConfigurationMicrosoftApps           = "configuration.microsoft_apps"
@@ -166,22 +164,17 @@ func row(name string, area Area, class Class) Permission {
 
 // tokenScopeEligible is the opt-in of the token scopes (ADR-0059 decision 7,
 // "Token scopes", story R1.3a): which names a `scoped` personal access token
-// may carry. Two kinds of name are never a token scope (`token: never`):
-//
-//   - a seeded-only name: the global administrator's own permission
-//     admin.auth.users.super_admin, identity trust identity.sso.trust.manage
-//     ("the identity trust permission is never a token scope") and the four
-//     break-glass names, which belong to the elevation ledger and never to a
-//     standing credential;
-//   - a legacy name (runtime.plugins, configuration.governance): it ends on
-//     the sunset date, and a token scope would be a new grant of it, which
-//     R0.14a refuses to every role. A token names the narrow permission.
+// may carry. A seeded-only name is never a token scope (`token: never`): the
+// global administrator's own permission admin.auth.users.super_admin, identity
+// trust identity.sso.trust.manage ("the identity trust permission is never a
+// token scope") and the four break-glass names belong to the elevation ledger
+// and never to a standing credential.
 //
 // Every other administration permission may be a scope. What a scope then
 // opens is still decided per action: the token rule of the action table
 // refuses a token on every action whose entry says `token: never`.
 func tokenScopeEligible(p Permission) bool {
-	return p.Grantable == GrantableAny && !p.Legacy
+	return p.Grantable == GrantableAny
 }
 
 // rows is the permission table, with the token scopes opted in.
@@ -202,22 +195,6 @@ func tableRows() []Permission {
 	// migration grants it. It gates identity trust (#2558), which is never
 	// a token scope (ADR-0059 decision 7).
 	superAdmin.Grantable = GrantableSeededOnly
-
-	runtimePlugins := row(RuntimePlugins, AreaPlatform, ClassWrite)
-	// The maintenance bypass (middleware/maintenance.go and the
-	// platform_settings flag read), with its narrow name
-	// platform.maintenance.manage. A native session keeps it.
-	runtimePlugins.NativeClient = true
-	runtimePlugins.Maintenance = true
-	// Legacy: it ends on the sunset date (ADR-0059 decision 2). The Roles
-	// matrix adds it to no role that does not already hold it, and the gates
-	// that name it may only shrink (story R0.14a).
-	runtimePlugins.Legacy = true
-
-	governance := row(ConfigurationGovernance, AreaAgentsGovernance, ClassWrite)
-	// Legacy, like runtime.plugins: the llm.* names and agents.governance.*
-	// (R0.15) replace it.
-	governance.Legacy = true
 
 	publishedAgents := row(RuntimeAdminPublishedAgents, AreaProjects, ClassRead)
 	// Marketplace moderation (eliteacore/marketplace_read.go), the second
@@ -258,11 +235,9 @@ func tableRows() []Permission {
 		row(ModelsAdminProjectBudgetsEdit, AreaModelsSpend, ClassWrite),
 
 		// Agents and governance.
-		governance,
-		// The Configuration sections' legacy path is runtime.plugins with
-		// configuration.governance, so the pair narrows both.
-		narrow(AgentsGovernanceView, AreaAgentsGovernance, ClassRead, ConfigurationGovernance, RuntimePlugins),
-		narrow(AgentsGovernanceManage, AreaAgentsGovernance, ClassWrite, ConfigurationGovernance, RuntimePlugins),
+		// The agent governance pair (R0.15).
+		narrow(AgentsGovernanceView, AreaAgentsGovernance, ClassRead),
+		narrow(AgentsGovernanceManage, AreaAgentsGovernance, ClassWrite),
 		row(ConnectorApprove, AreaAgentsGovernance, ClassApprove),
 		row(CredentialsInventoryRead, AreaAgentsGovernance, ClassRead),
 		row(CredentialsInventoryManage, AreaAgentsGovernance, ClassWrite),
@@ -277,7 +252,7 @@ func tableRows() []Permission {
 		// Security.
 		row(ModelsAdminAuditTrailView, AreaSecurity, ClassRead),
 		row(EntitlementsExport, AreaSecurity, ClassRead),
-		narrow(EntitlementsExportManage, AreaSecurity, ClassWrite, RuntimePlugins, EntitlementsExport),
+		narrow(EntitlementsExportManage, AreaSecurity, ClassWrite, EntitlementsExport),
 		row(RetentionManage, AreaSecurity, ClassWrite),
 		row(LegalHoldManage, AreaSecurity, ClassWrite),
 		row(SecuritySignalsView, AreaSecurity, ClassRead),
@@ -289,7 +264,6 @@ func tableRows() []Permission {
 		row(RunsEvidenceRead, AreaSecurity, ClassRead),
 
 		// Platform.
-		runtimePlugins,
 		row(ConfigurationBranding, AreaPlatform, ClassWrite),
 		row(ConfigurationNativeClients, AreaPlatform, ClassWrite),
 		row(ConfigurationMicrosoftApps, AreaPlatform, ClassWrite),
@@ -328,39 +302,37 @@ func seeded(name string, area Area, class Class, narrows ...string) Permission {
 // Maintenance, and a native session keeps it (NativeClient) as it keeps
 // runtime.plugins.
 func narrowRows() []Permission {
-	maintenance := narrow(PlatformMaintenanceManage, AreaPlatform, ClassWrite, RuntimePlugins)
+	maintenance := narrow(PlatformMaintenanceManage, AreaPlatform, ClassWrite)
 	maintenance.NativeClient = true
 	maintenance.Maintenance = true
 	return []Permission{
 		// Models and spend.
-		narrow(LLMCatalogueView, AreaModelsSpend, ClassRead, ConfigurationGovernance),
-		narrow(LLMCatalogueManage, AreaModelsSpend, ClassWrite, ConfigurationGovernance),
-		narrow(LLMPolicyView, AreaModelsSpend, ClassRead, ConfigurationGovernance, RuntimePlugins),
-		narrow(LLMPolicyManage, AreaModelsSpend, ClassWrite, ConfigurationGovernance, RuntimePlugins),
+		narrow(LLMCatalogueView, AreaModelsSpend, ClassRead),
+		narrow(LLMCatalogueManage, AreaModelsSpend, ClassWrite),
+		narrow(LLMPolicyView, AreaModelsSpend, ClassRead),
+		narrow(LLMPolicyManage, AreaModelsSpend, ClassWrite),
 		// Guardrails are a safety control (ADR-0041), not a cost setting, but
 		// they are gateway policy and live in the same area.
-		narrow(LLMGuardrailsManage, AreaModelsSpend, ClassWrite, ConfigurationGovernance, RuntimePlugins),
-		narrow(LLMUsageView, AreaModelsSpend, ClassRead, ConfigurationGovernance),
-		narrow(LLMAlertsManage, AreaModelsSpend, ClassWrite, ConfigurationGovernance),
+		narrow(LLMGuardrailsManage, AreaModelsSpend, ClassWrite),
+		narrow(LLMUsageView, AreaModelsSpend, ClassRead),
+		narrow(LLMAlertsManage, AreaModelsSpend, ClassWrite),
 
 		// Platform.
-		narrow(PlatformConfigView, AreaPlatform, ClassRead, RuntimePlugins),
-		narrow(PlatformConfigManage, AreaPlatform, ClassWrite, RuntimePlugins),
-		narrow(PlatformEmailManage, AreaPlatform, ClassWrite, RuntimePlugins),
+		narrow(PlatformConfigView, AreaPlatform, ClassRead),
+		narrow(PlatformConfigManage, AreaPlatform, ClassWrite),
+		narrow(PlatformEmailManage, AreaPlatform, ClassWrite),
 		maintenance,
-		narrow(PlatformOperationsView, AreaPlatform, ClassRead, RuntimePlugins),
-		narrow(PlatformOperationsManage, AreaPlatform, ClassWrite, RuntimePlugins),
+		narrow(PlatformOperationsView, AreaPlatform, ClassRead),
+		narrow(PlatformOperationsManage, AreaPlatform, ClassWrite),
 		// Prebuilt MCP servers are connectors: the Agents and governance
 		// area, beside Toolkits and Connector requests (decision 6).
-		narrow(MCPCatalogueManage, AreaAgentsGovernance, ClassWrite, RuntimePlugins),
+		narrow(MCPCatalogueManage, AreaAgentsGovernance, ClassWrite),
 
 		// People and access: identity. Trust is equivalent to super_admin:
 		// seeded only, granted to super_admin alone (decision 3). It narrows
 		// nothing; it names the admin.auth.users.super_admin gate of #2558.
-		narrow(IdentitySSOView, AreaPeopleAccess, ClassRead,
-			RuntimePlugins, AdminAuthUsers, ConfigurationRolesUserProjectPermsView),
-		narrow(IdentitySSOSettingsManage, AreaPeopleAccess, ClassWrite,
-			RuntimePlugins, AdminAuthUsers, ConfigurationRolesUserProjectPermsEdit),
+		narrow(IdentitySSOView, AreaPeopleAccess, ClassRead, AdminAuthUsers, ConfigurationRolesUserProjectPermsView),
+		narrow(IdentitySSOSettingsManage, AreaPeopleAccess, ClassWrite, AdminAuthUsers, ConfigurationRolesUserProjectPermsEdit),
 		seeded(IdentitySSOTrustManage, AreaPeopleAccess, ClassWrite),
 
 		// Projects. projects.members.manage also narrows

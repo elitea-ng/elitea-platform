@@ -51,7 +51,7 @@ The profile digest includes the model, so a sub-agent on another model has a dif
 
 ## How deep sub-agents go
 
-The platform administrator sets **Sub-Agent Depth** under **Configuration › Agent tools** (see [Agent tools](/admin/enterprise-controls/runtime-safety/#agent-tools)):
+The platform administrator sets **Sub-Agent Depth** under **Agent policies › Agent tools** (see [Agent tools](/admin/enterprise-controls/runtime-safety/#agent-tools)):
 
 - **1** (the default): a sub-agent does not get the four sub-agent tools. A call from a sub-agent is refused with `subagent_depth_exceeded`.
 - **2**: a sub-agent gets the four tools too, and can start sub-agents of its own. Those do not get the tools and cannot start more.

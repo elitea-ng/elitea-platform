@@ -2832,6 +2832,7 @@ export const getListExecutionInterruptsResponseMock = (
         "hitl_node",
         "ask_user",
         "delegated_auth",
+        "external_condition",
       ] as const),
       available_actions: faker.helpers.arrayElements([
         "approve",
@@ -2852,6 +2853,7 @@ export const getListExecutionInterruptsResponseMock = (
           "pipeline_static",
           "clarifying_question",
           "mcp_auth",
+          "external_condition",
         ] as const),
         node_name: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 1, max: 128 } }),

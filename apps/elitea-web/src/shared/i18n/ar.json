@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "لا يمكن لتسجيل الدخول هذا منح رمز أذونات إدارية. أزلها، أو سجّل الدخول مرة أخرى وحاول مجددًا.",
   "entities.token.form.scopeRefused": "لا يمكن أن يملك هذا الرمز أذونات الإدارة هذه: {{scopes}}. أزلها وأنشئ الرمز مرة أخرى.",
   "entities.token.table.adminAccess": "الإدارة",
-  "entities.token.table.adminInherit": "جميع أذونات الإدارة الخاصة بك",
-  "entities.token.table.adminInheritEnds": "جميع أذونات الإدارة الخاصة بك، حتى {{date}}",
   "entities.token.table.adminNone": "لا شيء",
   "agents.deleteApplicationButton.failed": "تعذّر حذف الوكيل.",
   "features.agentLifecycle.bulk.deleteFailedCount": "تعذّر حذف {{count}} {{noun}}.",

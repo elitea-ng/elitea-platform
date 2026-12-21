@@ -5,10 +5,8 @@ package admin_test
 // composes: the route gate and the section check in the handler. The resolver
 // grants exactly the permissions a test names, in every mode.
 //
-// testdata/config_sections_legacy.golden pins the answers of the two legacy
-// holders over every section, captured on main before the narrow path was
-// added: a holder of configuration.governance alone, and a holder of
-// runtime.plugins and configuration.governance.
+// The retired runtime.plugins and configuration.governance are refused on
+// every route and section (TestConfigurationRoutesRefuseTheRetiredNames).
 
 import (
 	"bytes"
@@ -17,7 +15,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -31,8 +28,6 @@ import (
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
-
-const goldenConfigSectionsLegacy = "testdata/config_sections_legacy.golden"
 
 const (
 	configSchemasPath     = "/api/v2/admin/plugin_config_schemas/administration"
@@ -92,6 +87,11 @@ func serveConfig(t *testing.T, router http.Handler, method, path, body string) *
 	req.Header.Set("Authorization", "Bearer "+configTestToken)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if method == http.MethodPut {
+		// A marked section save answers 400 reason_required before its gate
+		// decides, so the gates are what these requests measure.
+		req.Header.Set("Elitea-Reason-Code", adminaccess.ActionReasonCodes()[0])
 	}
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -156,36 +156,22 @@ func configAnswers(t *testing.T, sections []string, granted ...string) string {
 	return b.String()
 }
 
-// TestConfigurationRoutesAnswerTheLegacyHoldersAsBefore pins the answers of
-// the two legacy holders over every section. Regenerate the file with
-// UPDATE_GOLDEN=1 only for a change that means to alter what a legacy holder
-// sees.
-func TestConfigurationRoutesAnswerTheLegacyHoldersAsBefore(t *testing.T) {
+// TestConfigurationRoutesRefuseTheRetiredNames pins the answer of the two
+// retired holders over every section: 403 on the schema list, on GET and PUT
+// of every section's values and on every suggestion source. The names are
+// plain strings now; nothing reads them.
+func TestConfigurationRoutesRefuseTheRetiredNames(t *testing.T) {
 	sections := everySection(t)
-	var b strings.Builder
 	for _, holder := range [][]string{
-		{adminaccess.ConfigurationGovernance},
-		{adminaccess.RuntimePlugins, adminaccess.ConfigurationGovernance},
+		{"configuration.governance"},
+		{"runtime.plugins"},
+		{"runtime.plugins", "configuration.governance"},
 	} {
-		fmt.Fprintf(&b, "# holder: %s\n", strings.Join(holder, " "))
-		b.WriteString(configAnswers(t, sections, holder...))
-	}
-	got := b.String()
-
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll("testdata", 0o755); err != nil {
-			t.Fatal(err)
+		for _, line := range strings.Split(strings.TrimSpace(configAnswers(t, sections, holder...)), "\n") {
+			if !strings.HasSuffix(line, "\t403") {
+				t.Errorf("holder %v: %q, want 403", holder, line)
+			}
 		}
-		if err := os.WriteFile(goldenConfigSectionsLegacy, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenConfigSectionsLegacy)
-	if err != nil {
-		t.Fatalf("read %s: %v (regenerate with UPDATE_GOLDEN=1)", goldenConfigSectionsLegacy, err)
-	}
-	if got != string(want) {
-		t.Errorf("a legacy holder gets different answers than before:\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -199,25 +185,21 @@ func sectionAnswer(t *testing.T, router http.Handler, method, id string) int {
 	return serveConfig(t, router, method, configValuesPath+id, body).Code
 }
 
-// legacyAdministratorNames hold every section on the legacy path.
-var legacyAdministratorNames = []string{
-	adminaccess.RuntimePlugins, adminaccess.ConfigurationGovernance, adminaccess.ConfigurationBranding,
-	adminaccess.ConfigurationNativeClients, adminaccess.ConfigurationMicrosoftApps,
-	adminaccess.ConfigurationServiceDescriptors, adminaccess.EntitlementsExport,
-}
+// fullAdministratorNames hold every section: every registered permission.
+func fullAdministratorNames() []string { return adminaccess.Names() }
 
 // A holder of only llm.guardrails.manage passes both gates on the guardrails
 // section, read and write, and gets 403 on the maintenance section. The
-// router has no store, so a passed request answers what the legacy
+// router has no store, so a passed request answers what the full
 // administrator gets (500 from the store); the save itself is proven against
 // a database by TestAGuardrailsManagerSavesTheGuardrailsSection.
 func TestAGuardrailsManagerReachesGuardrailsAndNotMaintenance(t *testing.T) {
-	legacy := newConfigRouter(legacyAdministratorNames...)
+	full := newConfigRouter(fullAdministratorNames()...)
 	router := newConfigRouter(adminaccess.LLMGuardrailsManage)
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		got, want := sectionAnswer(t, router, method, "guardrails"), sectionAnswer(t, legacy, method, "guardrails")
+		got, want := sectionAnswer(t, router, method, "guardrails"), sectionAnswer(t, full, method, "guardrails")
 		if got == http.StatusForbidden || got != want {
-			t.Errorf("%s guardrails = %d, want the legacy administrator's %d", method, got, want)
+			t.Errorf("%s guardrails = %d, want the full administrator's %d", method, got, want)
 		}
 		if got := sectionAnswer(t, router, method, "maintenance"); got != http.StatusForbidden {
 			t.Errorf("%s maintenance = %d, want 403", method, got)
@@ -282,7 +264,7 @@ func TestTheConfigurationRouteGateFailsClosedWithoutAResolver(t *testing.T) {
 
 // A holder of a view permission reads its sections and is refused their PUT.
 func TestAViewHolderReadsAndCannotSave(t *testing.T) {
-	legacy := newConfigRouter(legacyAdministratorNames...)
+	full := newConfigRouter(fullAdministratorNames()...)
 	for holder, sections := range map[string][]string{
 		adminaccess.LLMPolicyView:      {"guardrails", "circuit_breaker", "governance"},
 		adminaccess.PlatformConfigView: {"analytics", "resources", "dedicated_banner"},
@@ -292,9 +274,9 @@ func TestAViewHolderReadsAndCannotSave(t *testing.T) {
 	} {
 		router := newConfigRouter(holder)
 		for _, id := range sections {
-			got, want := sectionAnswer(t, router, http.MethodGet, id), sectionAnswer(t, legacy, http.MethodGet, id)
+			got, want := sectionAnswer(t, router, http.MethodGet, id), sectionAnswer(t, full, http.MethodGet, id)
 			if got == http.StatusForbidden || got != want {
-				t.Errorf("%s: GET %s = %d, want the legacy administrator's %d", holder, id, got, want)
+				t.Errorf("%s: GET %s = %d, want the full administrator's %d", holder, id, got, want)
 			}
 			if got := sectionAnswer(t, router, http.MethodPut, id); got != http.StatusForbidden {
 				t.Errorf("%s: PUT %s = %d, want 403", holder, id, got)
@@ -304,15 +286,15 @@ func TestAViewHolderReadsAndCannotSave(t *testing.T) {
 }
 
 // #3026: entitlements.export.manage saves the entitlement_export section, as
-// the legacy administrator does, and reaches no other section.
+// the full administrator does, and reaches no other section.
 func TestTheEntitlementExportManagerSavesOnlyItsSection(t *testing.T) {
-	legacy := newConfigRouter(legacyAdministratorNames...)
+	full := newConfigRouter(fullAdministratorNames()...)
 	router := newConfigRouter(adminaccess.EntitlementsExportManage)
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		got := sectionAnswer(t, router, method, "entitlement_export")
-		want := sectionAnswer(t, legacy, method, "entitlement_export")
+		want := sectionAnswer(t, full, method, "entitlement_export")
 		if got == http.StatusForbidden || got != want {
-			t.Errorf("%s entitlement_export = %d, want the legacy administrator's %d", method, got, want)
+			t.Errorf("%s entitlement_export = %d, want the full administrator's %d", method, got, want)
 		}
 		if got := sectionAnswer(t, router, method, "auth"); got != http.StatusForbidden {
 			t.Errorf("%s auth = %d, want 403", method, got)
@@ -322,7 +304,7 @@ func TestTheEntitlementExportManagerSavesOnlyItsSection(t *testing.T) {
 
 // The schema list for a holder of only llm.policy.view names exactly the
 // sections that permission reads, and the suggestions answer that holder,
-// as they answer the legacy administrator, for the sources those sections
+// as they answer the full administrator, for the sources those sections
 // declare.
 func TestThePolicyViewerListsItsSectionsOnly(t *testing.T) {
 	router := newConfigRouter(adminaccess.LLMPolicyView)
@@ -332,12 +314,12 @@ func TestThePolicyViewerListsItsSectionsOnly(t *testing.T) {
 	}
 	// guardrails declares the toolkit sources and governance declares
 	// projects (501 here: no registry and no store).
-	legacy := newConfigRouter(legacyAdministratorNames...)
+	full := newConfigRouter(fullAdministratorNames()...)
 	for _, key := range []string{"toolkit_names", "toolkit_tools?toolkit=fixture", "projects"} {
 		got := serveConfig(t, router, http.MethodGet, configSuggestionsPath+key, "")
-		want := serveConfig(t, legacy, http.MethodGet, configSuggestionsPath+key, "")
+		want := serveConfig(t, full, http.MethodGet, configSuggestionsPath+key, "")
 		if got.Code == http.StatusForbidden || got.Code != want.Code || got.Body.String() != want.Body.String() {
-			t.Errorf("suggestions %s = %d %s, want the legacy administrator's %d %s",
+			t.Errorf("suggestions %s = %d %s, want the full administrator's %d %s",
 				key, got.Code, got.Body, want.Code, want.Body)
 		}
 	}
@@ -385,16 +367,16 @@ func TestBothAdministratorRolesListEverySection(t *testing.T) {
 	}
 }
 
-// For every narrow name, the single-permission sections' names and the legacy
-// holders, the schema list names exactly the sections whose values the holder
+// For every narrow name, the single-permission sections' names and the retired
+// and full holders, the schema list names exactly the sections whose values the holder
 // can GET: a listed section never answers 403, and one that does not is
 // listed.
 func TestTheSchemaListNamesExactlyTheReadableSections(t *testing.T) {
 	sections := everySection(t)
 	holders := [][]string{
-		{adminaccess.RuntimePlugins},
-		{adminaccess.RuntimePlugins, adminaccess.ConfigurationGovernance},
-		legacyAdministratorNames,
+		{"runtime.plugins"},
+		{"runtime.plugins", "configuration.governance"},
+		fullAdministratorNames(),
 	}
 	single := []string{
 		adminaccess.ConfigurationBranding, adminaccess.ConfigurationNativeClients,
@@ -433,9 +415,9 @@ func TestTheSchemaListNamesExactlyTheReadableSections(t *testing.T) {
 // refused or withhold one that would pass.
 func TestTheSchemaListLevelIsTheSaveAnswer(t *testing.T) {
 	holders := [][]string{
-		{adminaccess.RuntimePlugins},
-		{adminaccess.RuntimePlugins, adminaccess.ConfigurationGovernance},
-		legacyAdministratorNames,
+		{"runtime.plugins"},
+		{"runtime.plugins", "configuration.governance"},
+		fullAdministratorNames(),
 	}
 	for _, name := range adminaccess.Names() {
 		if row, _ := adminaccess.Lookup(name); len(row.Narrows) > 0 {

@@ -81,6 +81,7 @@ const GovernedRefusalCode = "toolkit_not_governable"
 var governedProviderTools = map[string][]string{
 	"inventory_search": {
 		"search_knowledge_graph", "get_entity_details", "get_related_entities", "query_graph", "list_entity_types",
+		"get_index_status",
 	},
 	"wikis_query": {"search_wiki", "read_wiki_page", "search_code"},
 }

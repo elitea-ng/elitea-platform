@@ -28,7 +28,6 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
-import ContentCutOutlinedIcon from '@mui/icons-material/ContentCutOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import FingerprintOutlinedIcon from '@mui/icons-material/FingerprintOutlined';
@@ -42,10 +41,10 @@ import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import MailOutlineIcon from '@mui/icons-material/MailOutlined';
-import ManageHistoryOutlinedIcon from '@mui/icons-material/ManageHistoryOutlined';
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlineOutlined';
 import PolicyOutlinedIcon from '@mui/icons-material/PolicyOutlined';
+import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined';
 import PriceChangeOutlinedIcon from '@mui/icons-material/PriceChangeOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
@@ -54,7 +53,6 @@ import SensorsOutlinedIcon from '@mui/icons-material/SensorsOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import SyncAltOutlinedIcon from '@mui/icons-material/SyncAltOutlined';
-import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined';
 
 import type { ComponentType } from 'react';
@@ -85,6 +83,12 @@ export interface AdminConsoleNavItem {
   readonly alsoOn?: readonly string[];
   /** Document items whose page is still a tab of this one. */
   readonly standsFor?: readonly string[];
+  /**
+   * For an item whose tabs are gated one by one: the document item that opens
+   * each tab's route, in tab order. The route is open to a caller whose
+   * document opens that item, whatever the other tabs say.
+   */
+  readonly tabItems?: Readonly<Record<string, string>>;
   /** False while the server table leaves the item out of the document, and this build has no page for it. */
   readonly available: boolean;
 }
@@ -101,7 +105,7 @@ export type ConsoleItemLevel = (itemId: string) => 'read' | 'write' | null | und
 function areaLabels(): Record<AdminConsoleAreaId, string> {
   return {
     people_access: t('pages.admin.console.area.people_access', 'People and access'),
-    projects: t('pages.admin.console.area.projects', 'Projects'),
+    projects: t('pages.admin.console.area.projectsRequests', 'Projects and requests'),
     models_spend: t('pages.admin.console.area.models_spend', 'Models and spend'),
     agents_governance: t('pages.admin.console.area.agents_governance', 'Agents and governance'),
     security: t('pages.admin.console.area.security', 'Security'),
@@ -124,7 +128,7 @@ function item(
   path: string,
   label: string,
   icon: ComponentType<SvgIconProps>,
-  extra: Partial<Pick<AdminConsoleNavItem, 'alsoOn' | 'standsFor' | 'available'>> = {},
+  extra: Partial<Pick<AdminConsoleNavItem, 'alsoOn' | 'standsFor' | 'tabItems' | 'available'>> = {},
 ): AdminConsoleNavItem {
   return { id, area, path, label, icon, available: true, ...extra };
 }
@@ -146,7 +150,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     ),
     item('scim', 'people_access', '/scim', t('pages.admin.nav.scim', 'SCIM'), SyncAltOutlinedIcon),
     item('projects', 'projects', '/projects', t('pages.admin.nav.projects', 'Projects'), FolderOutlinedIcon),
-    item('app-requests', 'projects', '/app-requests', t('pages.admin.nav.appRequests', 'App Requests'), AssignmentOutlinedIcon),
+    item('app-requests', 'projects', '/app-requests', t('pages.admin.nav.accessRequests', 'Access requests'), AssignmentOutlinedIcon),
     // The seven of decision 6 (R3.5a, issue 2535). Status is a tab of Usage,
     // Budget alerts a tab of Budgets and alerts (`./AdminItemTabs.tsx`).
     item(
@@ -193,21 +197,30 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       AccountTreeOutlinedIcon,
     ),
     item('toolkits', 'agents_governance', '/toolkits', t('pages.admin.nav.toolkitTypes', 'Toolkits'), BuildOutlinedIcon),
+    // Credential inventory and Permission trimming are two tabs of one item
+    // (issue 4200, `./AdminItemTabs.tsx`). Each keeps its own document item, and
+    // so its own gate: a tab shows, and its route opens, for that item alone.
     item(
       'credential-inventory',
       'agents_governance',
       '/credential-inventory',
-      t('pages.admin.nav.credentialInventory', 'Credential inventory'),
+      t('pages.admin.console.item.credentials', 'Credentials'),
       KeyOutlinedIcon,
-    ),
-    item(
-      'permission-trimming',
-      'agents_governance',
-      '/permission-trimming',
-      t('pages.admin.nav.permissionTrimming', 'Permission trimming'),
-      ContentCutOutlinedIcon,
+      {
+        alsoOn: ['/permission-trimming'],
+        standsFor: ['permission-trimming'],
+        tabItems: { '/credential-inventory': 'credential-inventory', '/permission-trimming': 'permission-trimming' },
+      },
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
+    // The small agent controls that were rows of Configuration (#4201).
+    item(
+      'agent-policies',
+      'agents_governance',
+      '/agent-policies',
+      t('pages.admin.nav.agentPolicies', 'Agent policies'),
+      RuleOutlinedIcon,
+    ),
     // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,
     // Rules, Responses and Export pages of ADR-0058 are tabs of the one signals item: its
     // path is the parent route `/security/signals` (`./securityRoutes.tsx`), so
@@ -234,14 +247,13 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
         ],
       },
     ),
-    item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
-    item(
-      'access-history',
-      'security',
-      '/security/access-history',
-      t('pages.admin.console.item.access-history', 'Access history'),
-      ManageHistoryOutlinedIcon,
-    ),
+    // Audit trail and Access history are two tabs of one item (issue 4200); the
+    // routes and the two document items, and so the two gates, are unchanged.
+    item('audit-trail', 'security', '/audit', t('pages.admin.console.item.audit', 'Audit'), HistoryOutlinedIcon, {
+      alsoOn: ['/security/access-history'],
+      standsFor: ['access-history'],
+      tabItems: { '/audit': 'audit-trail', '/security/access-history': 'access-history' },
+    }),
     // The request e-mail links one request (`adminaccess.ElevationApprovalPath`);
     // one review after use is a page of its own (R3.11).
     item(
@@ -253,8 +265,10 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       { alsoOn: ['/break-glass/requests/$requestId', '/break-glass/reviews/$elevationId'] },
     ),
     item('data-retention', 'security', '/retention', t('pages.admin.nav.retention', 'Data retention'), GavelOutlinedIcon),
-    item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon),
-    item('features', 'platform', '/features', t('pages.admin.nav.features', 'Features'), TuneOutlinedIcon),
+    item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon, {
+      // Features is merged into Configuration (#4201): its address redirects here.
+      alsoOn: ['/features'],
+    }),
     item('branding', 'platform', '/branding', t('pages.admin.nav.branding', 'Branding'), PaletteOutlinedIcon),
     item('email', 'platform', '/email', t('pages.admin.nav.email', 'E-mail'), MailOutlineIcon),
     item(
@@ -272,7 +286,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.nav.serviceDescriptors', 'Service Descriptors'),
       HubOutlinedIcon,
     ),
-    item('secrets', 'platform', '/secrets', t('pages.admin.nav.secrets', 'Secrets'), VpnKeyOutlinedIcon),
+    item('secrets', 'platform', '/secrets', t('pages.admin.nav.platformSecrets', 'Platform secrets'), VpnKeyOutlinedIcon),
     item(
       'client-applications',
       'platform',
@@ -298,11 +312,38 @@ export function adminConsoleNavAreas(
  * that lists it (a tab left open through an upgrade), and its absence from the
  * document says nothing.
  */
-export function consoleItemOpen(entry: AdminConsoleNavItem, level: ConsoleItemLevel): boolean | undefined {
+function consoleItemOpen(entry: AdminConsoleNavItem, level: ConsoleItemLevel): boolean | undefined {
   if (!entry.available) return undefined;
   const levels = [entry.id, ...(entry.standsFor ?? [])].map((id) => level(id));
   if (levels.some((answer) => answer === 'read' || answer === 'write')) return true;
   return levels.some((answer) => answer === undefined) ? undefined : false;
+}
+
+/** The document's answer for the item that opens one tab's route: `undefined` for a route with no item of its own. */
+function tabLevel(entry: AdminConsoleNavItem, route: string, level: ConsoleItemLevel): ReturnType<ConsoleItemLevel> {
+  const itemId = entry.tabItems?.[route];
+  return itemId === undefined ? undefined : level(itemId);
+}
+
+/**
+ * Whether the document opens the page a route shows: the route's own item for
+ * a gated tab (a tab never opens on another tab's permission), else the item.
+ */
+export function consoleRouteOpen(entry: AdminConsoleNavItem, route: string | undefined, level: ConsoleItemLevel): boolean | undefined {
+  if (!entry.available) return undefined;
+  const itemId = route === undefined ? undefined : entry.tabItems?.[route];
+  if (itemId === undefined) return consoleItemOpen(entry, level);
+  const answer = level(itemId);
+  return answer === undefined ? undefined : answer !== null;
+}
+
+/** An item that opens at its first tab the document opens: the nav link is never to a denied page. */
+function atFirstOpenTab(entry: AdminConsoleNavItem, level: ConsoleItemLevel): AdminConsoleNavItem {
+  const open = Object.keys(entry.tabItems ?? {}).find((route) => {
+    const answer = tabLevel(entry, route, level);
+    return answer === 'read' || answer === 'write';
+  });
+  return open === undefined || open === entry.path ? entry : { ...entry, path: open };
 }
 
 /**
@@ -315,7 +356,7 @@ export function visibleConsoleNavAreas(
 ): readonly AdminConsoleNavArea[] {
   const shown = (entry: AdminConsoleNavItem): boolean => consoleItemOpen(entry, level) === true;
   return table
-    .map((area) => ({ ...area, items: area.items.filter(shown) }))
+    .map((area) => ({ ...area, items: area.items.filter(shown).map((entry) => atFirstOpenTab(entry, level)) }))
     .filter((area) => area.items.length > 0);
 }
 

@@ -22,14 +22,14 @@ Configuration no longer shows the seven tabs on any deployment.
 
 ## Permissions per page
 
-Each page accepts a narrow administration permission or `configuration.governance`, which still opens every tab. A read permission never shows a credential value.
+Each page accepts the narrow administration permission of its tab (`llm.catalogue.*`, `llm.policy.*`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`). A read permission never shows a credential value.
 
 | Page | Read | Change |
 |---|---|---|
 | Status, Usage, Logs | `llm.usage.view` | — |
 | Alerts | `llm.usage.view` | `llm.alerts.manage` |
 | Models (prices and metered prices) | `llm.catalogue.view` | `llm.catalogue.manage` |
-| Providers & models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
+| Providers and models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
 
 **Check connection**, **Revalidate** and **List provider models** on a platform provider need `llm.catalogue.manage`, not `llm.catalogue.view`. Each one calls the provider with the stored credential.
 
@@ -90,7 +90,7 @@ One credential that is refused on a busy route does not flood the signal stream:
 
 ### Provider credentials in plain text
 
-A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. With `ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` (`llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. The default, `accept`, uses the value as it is. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
+A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. By default (`ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` in `llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. Setting `accept` uses the value as it is; it is an explicit opt-out for one release. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
 
 ### Keyless credentials (workload identity)
 

@@ -302,3 +302,14 @@ func patExpiryNotificationMeta(candidate patexpiry.Candidate) ([]byte, error) {
 func intervalArgument(within time.Duration) string {
 	return fmt.Sprintf("%d seconds", int64(within/time.Second))
 }
+
+// NewPATNotifier builds the expiry notifier over one repository. The scheduled
+// sweep and the operator's "run now" route both use it, so they run the same
+// pass.
+func NewPATNotifier(pool *pgxpool.Pool) (*patexpiry.Notifier, error) {
+	store, err := NewPATExpiryNotificationRepository(pool)
+	if err != nil {
+		return nil, err
+	}
+	return patexpiry.New(store)
+}

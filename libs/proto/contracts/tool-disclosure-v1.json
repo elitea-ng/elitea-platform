@@ -31,8 +31,10 @@
     "github": {
       "create_issue": {"format": "markdown", "text_parameters": ["body"]},
       "create_issue_on_project": {"format": "markdown", "text_parameters": ["body"]},
+      "create_milestone": {"format": "markdown", "text_parameters": ["description"]},
       "create_pull_request": {"format": "markdown", "text_parameters": ["body"]},
       "update_issue": {"format": "markdown", "text_parameters": ["body"]},
+      "update_milestone": {"format": "markdown", "text_parameters": ["description"]},
       "update_issue_on_project": {"format": "markdown", "text_parameters": ["body"]},
       "comment_on_issue": {"format": "markdown", "text_parameters": ["comment"]}
     },

@@ -1047,12 +1047,22 @@
     {
       "file": null,
       "route": "/admin/app/features",
-      "targetComponent": "src/pages/admin/Features.tsx",
+      "targetComponent": "src/pages/admin/AdminFeaturesRedirect.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "MCP Configuration (the first AVAILABLE section, selected by default) with both switches on and Discard/Save disabled; sidebar shows Skill Publishing and Support Assistant unavailable. Requires BOTH the section-list and the section-values queries to have resolved.",
+      "notes": "Features is merged into Configuration (#4201): /admin/app/features redirects, so this shot is the Configuration page reached through the old address, the way /admin/app/roles keeps its Matrix shot.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-features-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/agent-policies",
+      "targetComponent": "src/pages/admin/AgentPolicies.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Agent policies (#4201): four headings, each with its sections stacked and one Save/Discard per group; Run Caps is the first section. The server's own section tags decide placement, so the shot follows the seeded deployment's sections.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-agent-policies-visual-linux.png"
     },
     {
       "file": null,

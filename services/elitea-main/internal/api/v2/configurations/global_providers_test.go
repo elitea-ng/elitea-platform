@@ -621,8 +621,8 @@ func sectionAdmitted(section string, allowed ...string) bool {
 // governanceResolver resolves the central permissions a caller holds, and
 // asserts the MODE the gate resolves in.
 //
-// `administration` is not decoration here: `configuration.governance` is
-// granted in that mode by shared migration 0082, so a gate that resolved in
+// `administration` is not decoration here: the llm.catalogue names are
+// granted in that mode by shared migrations, so a gate that resolved in
 // the default mode would reach nobody — which is the #386 shape, a route that
 // answers 403 to every caller on a clean database and looks like a permission
 // problem at the operator's end.
@@ -654,8 +654,8 @@ func (f governanceResolverFunc) ResolvePermissions(
 }
 
 // gatedProviderRouter mounts this surface the way router.go does: the
-// catalogue gates, each accepting its narrow name or configuration.governance
-// (ADR-0059 R0.3), passed to the sub-router.
+// catalogue gates, each accepting its narrow name only (ADR-0059 R0.3, the
+// retired configuration.governance removed), passed to the sub-router.
 func gatedProviderRouter(t *testing.T, handler *Handler, resolver auth.PermissionResolver) chi.Router {
 	t.Helper()
 	root := chi.NewRouter()
@@ -671,8 +671,8 @@ func gatedProviderRouter(t *testing.T, handler *Handler, resolver auth.Permissio
 	}
 	root.Route("/gateway", func(r chi.Router) {
 		r.Mount("/providers", handler.GlobalProviderRoutes(CatalogueGates{
-			View:   gate("llm.catalogue.view", "configuration.governance"),
-			Manage: gate("llm.catalogue.manage", "configuration.governance"),
+			View:   gate("llm.catalogue.view"),
+			Manage: gate("llm.catalogue.manage"),
 		}))
 	})
 	return root
@@ -700,9 +700,9 @@ func TestTheStoredProviderRoutesTakeTheManageGate(t *testing.T) {
 		}{
 			"no permission at all":       {want: http.StatusForbidden},
 			"another central permission": {granted: []string{"admin.moderation"}, want: http.StatusForbidden},
-			"configuration.governance": {
+			"retired configuration.governance": {
 				granted: []string{"configuration.governance"},
-				want:    http.StatusServiceUnavailable,
+				want:    http.StatusForbidden,
 			},
 			"llm.catalogue.view":   {granted: []string{"llm.catalogue.view"}, want: http.StatusForbidden},
 			"llm.catalogue.manage": {granted: []string{"llm.catalogue.manage"}, want: http.StatusServiceUnavailable},

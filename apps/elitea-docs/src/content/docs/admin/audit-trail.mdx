@@ -80,7 +80,7 @@ The button needs the same permission as the page, `models.admin.audit_trail.view
 
 ## Access history
 
-**Security › Access history** answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing.
+**Security › Audit › Access history** is the second tab of the **Audit** item, beside **Audit Trail**. It answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing. Each tab keeps its own permission: a role that opens only one of them sees that tab alone.
 
 To read it, you need `access.roles.view`. The broader permissions `admin.auth.users` and `modes.users` also open it. The [Security auditor](/admin/users-and-roles) holds `access.roles.view`.
 
@@ -153,7 +153,7 @@ Every row of a request to the administration surface also records the capacity t
 | Column | Meaning |
 |---|---|
 | `acting_roles` | The administration roles the person held when the request was made, by name. Empty for a credential that acts with no role, such as a personal access token with no administration access or an agent run token. |
-| `credential_kind` | The credential that sent the request: `session` (single sign-on), `form` (Form sign-in), `sealed` (a sealed break-glass session), `token` (a personal access token), `native` (the desktop or mobile app), `run` (an agent run token), `system` (a project system token) or `scim` (a SCIM client). Empty when the kind is unknown. |
+| `credential_kind` | The credential that sent the request: `session` (single sign-on), `form` (Form sign-in), `sealed` (a sealed break-glass session), `token` (a personal access token), `native` (the desktop or mobile app), `run` (an agent run token), `system` (a project system token), `scim` (a SCIM client) or `mcp` (an admin MCP session). Empty when the kind is unknown. |
 | `elevation_id` | The break-glass elevation the request was made under, when there was one. |
 | `central_override` | The write went through the central override of a platform administrator. |
 | `reason_code`, `reason`, `reason_missing` | The reason given for a dangerous or critical action, and whether a required reason was missing. |
@@ -178,7 +178,7 @@ A non-empty body field wins over its header. The permission matrix save reads th
 
 The admin audit row records `reason_code`, `reason` and `reason_missing`. The reason code is also recorded on the security event of an access change (`admin.access.changed`); the text is not, so it stays erasable.
 
-During the warning period, until the sunset date of the old permission names, an action without a reason code is still served. Its response carries the header `Elitea-Reason-Missing: 1` and its audit row has `reason_missing` set. A request that is refused, for example for a missing permission, is not flagged. After the sunset date such a request will be refused. Personal access tokens are treated like any other caller. Proxy and ingress access logs must not record the `Elitea-Reason` header: see the [hardening checklist](/deployment/hardening-checklist#identity-and-credentials).
+Since 2026-12-20 an action without a reason code is refused with `400 reason_required`. The warning period of earlier releases, when such a request was served with the header `Elitea-Reason-Missing: 1` and its audit row had `reason_missing` set, is over: the header is gone and new rows no longer set the flag, but rows written before keep it. Personal access tokens are treated like any other caller. Proxy and ingress access logs must not record the `Elitea-Reason` header: see the [hardening checklist](/deployment/hardening-checklist#identity-and-credentials).
 
 ## Export to your SIEM
 

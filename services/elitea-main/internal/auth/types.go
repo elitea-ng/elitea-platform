@@ -125,6 +125,11 @@ type User struct {
 	// authenticated the credential sets it. The zero value resolves the empty
 	// administration set. Never serialised.
 	CredentialKind CredentialKind `json:"-"`
+	// CredentialScopes are the scopes granted to an `mcp` session at consent
+	// (ADR-0064 decision 4). Only the code that authenticated the session
+	// sets them, from the session row; empty for every other credential.
+	// Never serialised.
+	CredentialScopes []string `json:"-"`
 	// CredentialFormat is the format of the personal access token that
 	// authenticated this request: `v2` (elitea_pat_, a stored hash) or
 	// `legacy` (the signed JWT), "" for every other credential (issue 2960).

@@ -1,7 +1,7 @@
 /**
- * Focused coverage for the Support Assistant section on `pages/admin/Features.tsx`.
+ * Focused coverage for the Support Assistant section on `pages/admin/Configuration.tsx`.
  *
- * `Features.test.tsx` proves the section RENDERS with its enable switch. This
+ * `ConfigurationFeatureSections.test.tsx` proves the section RENDERS with its enable switch. This
  * file proves the operator can actually configure the assistant: turn it on,
  * name it, and pick the agent that answers — the fields `config_schemas.go`'s
  * `supportAssistantSection()` declares beyond the one switch. The real server
@@ -17,7 +17,7 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminFeatures } from './Features';
+import { AdminConfiguration } from './Configuration';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 interface RecordedWrite {
@@ -29,7 +29,6 @@ interface RecordedWrite {
 const SECTIONS = [
   {
     id: 'support_assistant',
-    page: 'features',
     title: 'Support Assistant',
     description: 'Enable the in-app support assistant widget for all users.',
     always_visible: true,
@@ -81,7 +80,7 @@ function lastWrite(): Record<string, unknown> {
 }
 
 async function renderSection(): Promise<void> {
-  renderAdminRoute(<AdminFeatures />);
+  renderAdminRoute(<AdminConfiguration />);
   await screen.findByRole('switch', { name: 'Assistant Enabled' });
 }
 
@@ -100,7 +99,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('AdminFeatures — Support Assistant enable/disable', () => {
+describe('AdminConfiguration — Support Assistant enable/disable', () => {
   it('starts OFF when the server reports the flag off', async () => {
     await renderSection();
     expect(screen.getByRole('switch', { name: 'Assistant Enabled' })).not.toBeChecked();
@@ -131,7 +130,7 @@ describe('AdminFeatures — Support Assistant enable/disable', () => {
   });
 });
 
-describe('AdminFeatures — Support Assistant title and agent', () => {
+describe('AdminConfiguration — Support Assistant title and agent', () => {
   it('shows the configured assistant name', async () => {
     await renderSection();
     expect(screen.getByRole('textbox', { name: 'Assistant Name' })).toHaveValue('ELITEA Support');

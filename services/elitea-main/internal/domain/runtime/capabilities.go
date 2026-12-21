@@ -28,6 +28,12 @@ const (
 	CapabilityFanoutInterruptDecisions     = "runtime.fanout_interrupt_decisions.v1"
 	CapabilityFanoutDelegatedCredentials   = "runtime.fanout_delegated_credentials.v1"
 	CapabilityIdleCompaction               = "runtime.idle_compaction.v1"
+	// CapabilityConditionResume: the worker runs a condition_resume
+	// continuation (ADR-0045 Amendment 1): a hitl_resume whose continue
+	// decision answers the paused wait_for_ci call, starting its run caps
+	// from run_caps_carried. It has no legacy boolean; Main never grants a
+	// condition_resume job to a claim without it.
+	CapabilityConditionResume = "runtime.condition_resume.v1"
 	// CapabilityWorkerEgressProxy: the worker sends its toolkit, OpenAPI
 	// and remote MCP traffic to public hosts through the egress proxy when
 	// the receipt carries ClaimReceiptV1.egress_proxy (issue 2989). It has

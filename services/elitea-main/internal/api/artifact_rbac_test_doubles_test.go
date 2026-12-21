@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -58,6 +59,9 @@ func authenticatedTestUser() auth.User {
 // depend on exactly that.
 func testAuthHeader(r *http.Request) *http.Request {
 	r.Header.Set("Authorization", "Bearer "+testAuthToken)
+	// The router tests ask what the gates answer; a marked action asks for a
+	// reason first (ADR-0059 R4.8), so every request brings one.
+	r.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonMaintenance)
 	return r
 }
 

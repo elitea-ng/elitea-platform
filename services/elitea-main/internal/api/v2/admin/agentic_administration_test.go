@@ -91,22 +91,24 @@ func TestTheAgenticSectionIsOffByDefaultWithNoClientList(t *testing.T) {
 	}
 }
 
-// Only a global administrator may read or save the section: runtime.plugins
-// and platform.config.manage, which open other sections, do not.
+// Only a global administrator may read or save the section: platform.config
+// and the other administration permissions do not open it. A caller without
+// the permission is refused with 403 before the reason is asked, whatever the
+// save says (ADR-0059: a missing permission never surfaces as reason_required).
 func TestOnlyTheGlobalAdministratorOpensTheAgenticSection(t *testing.T) {
 	path := configValuesPath + agenticadmin.Section
 	aboveCeiling := `{"values":{"rate_limit_plans_per_hour":121}}`
+	widensWithoutReason := `{"values":{"enabled":true,"writes_enabled":true}}`
 	for name, c := range map[string]struct {
 		granted []string
 		want    int
 	}{
 		// The refusal of the value, 400, is only reached through the gate.
-		"super admin with the legacy path": {[]string{adminaccess.AdminAuthUsersSuperAdmin, adminaccess.RuntimePlugins}, http.StatusBadRequest},
-		"super admin alone":                {[]string{adminaccess.AdminAuthUsersSuperAdmin}, http.StatusBadRequest},
-		"plugins alone":                    {[]string{adminaccess.RuntimePlugins}, http.StatusForbidden},
-		"platform config manage":           {[]string{adminaccess.PlatformConfigManage, adminaccess.PlatformConfigView}, http.StatusForbidden},
-		"governance":                       {[]string{adminaccess.RuntimePlugins, adminaccess.ConfigurationGovernance}, http.StatusForbidden},
-		"nothing":                          {nil, http.StatusForbidden},
+		"super admin": {[]string{adminaccess.AdminAuthUsersSuperAdmin}, http.StatusBadRequest},
+		"platform config manage": {
+			[]string{adminaccess.PlatformConfigManage, adminaccess.PlatformConfigView}, http.StatusForbidden},
+		"agent governance": {[]string{adminaccess.AgentsGovernanceManage}, http.StatusForbidden},
+		"nothing":          {nil, http.StatusForbidden},
 	} {
 		router := newConfigRouter(c.granted...)
 		if got := serveConfig(t, router, http.MethodPut, path, aboveCeiling).Code; got != c.want {
@@ -116,13 +118,19 @@ func TestOnlyTheGlobalAdministratorOpensTheAgenticSection(t *testing.T) {
 			if got := serveConfig(t, router, http.MethodGet, path, "").Code; got != http.StatusForbidden {
 				t.Errorf("%s: GET answered %d, want 403", name, got)
 			}
+			// The 403 comes before the reason: a widening save with no reason
+			// is a 403 for this caller, never a 400 reason_required.
+			rec := serveConfig(t, router, http.MethodPut, path, widensWithoutReason)
+			if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "reason_required") {
+				t.Errorf("%s: a widening save with no reason answered %d %s, want 403", name, rec.Code, rec.Body)
+			}
 		}
 	}
 }
 
 // A value above a ceiling is refused with the key named, never clamped.
 func TestTheAgenticSectionRefusesAValueAboveItsCeiling(t *testing.T) {
-	router := newConfigRouter(adminaccess.AdminAuthUsersSuperAdmin, adminaccess.RuntimePlugins)
+	router := newConfigRouter(adminaccess.AdminAuthUsersSuperAdmin)
 	path := configValuesPath + agenticadmin.Section
 	for key, bad := range map[string]string{
 		agenticadmin.KeyPlansPerHour: "121", agenticadmin.KeyAppliesPerHour: "41", agenticadmin.KeyReadsPerHour: "2401",

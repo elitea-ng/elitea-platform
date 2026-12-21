@@ -146,6 +146,13 @@ grpc | content | /elitea.runtime.v1.RuntimeContentService/WriteArtifact | write 
 grpc | content | /elitea.runtime.v1.RuntimeContentService/DeleteArtifact | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ResolveCodeWorkspace | read | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/AdmitCodeDebug | write | claim | runtime worker execution claim
+# AdmitExternalWait (ADR-0045 Amendment 1, #4120): writes one wait of the
+# claimed run (elitea_runtime.external_waits, its shared poll target and the
+# credential's rate budget) and a run.external_wait audit event; no
+# administration data. The live claim names the run, its project and owner;
+# Main decides the condition, the limits and the safety rules. Called by the
+# worker's wait_for_ci tool only.
+grpc | content | /elitea.runtime.v1.RuntimeContentService/AdmitExternalWait | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/CommitCodeDebug | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/StepCodePlatform | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ReadCodePlatformEffects | read | claim | runtime worker execution claim

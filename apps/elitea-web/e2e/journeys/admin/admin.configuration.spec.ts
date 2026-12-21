@@ -84,30 +84,20 @@ adminTest('J34: the sidebar marks what this deployment cannot configure', async 
   // set on the server side, and the same reason: a section changing status has
   // to be written down next to what justifies it.
   //
-  // These two are marked because this platform genuinely cannot serve them
-  // HERE: both are authored on their own surfaces (LLM Governance at
-  // /admin/app/governance, Service Descriptors on its own page). Observability,
-  // Runtime and Admin Panel used to bring the count to five; they were REMOVED
-  // from the schema entirely rather than ported — see config_schemas.go's
-  // "Observability, Runtime and Admin Panel are GONE too" note — so there is no
-  // row left for them to mark.
-  // SCOPED to the section list, not the page. The admin NAV RAIL carries its
-  // own "Service Descriptors" and "LLM Governance" entries, so an unscoped
-  // `getByRole('button', {name: /LLM Governance/})` matches two elements and
-  // Playwright's strict mode refuses it. The list declares
-  // `aria-label="Configuration sections"` precisely so it can be addressed.
+  // LLM Governance and Service Descriptors are authored on pages of their own
+  // (/admin/app/governance, /admin/app/service-descriptors). Their rows declare a
+  // `managed_surface`, so each is a link to that page and is NOT marked: a row
+  // that read "Not available here" while its page worked sent operators away
+  // from the only place that edits it. SCOPED to the section list, because the
+  // admin NAV RAIL carries the same two names.
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-  const marks = sections.getByText('Not available here');
-  await expect(marks.first()).toBeVisible();
-  // `Native clients` (ADR-0025 WP2) used to be the third: it pointed at its
-  // managed surface and this build had no editor for it. It has one now
-  // (`AdminNativeClientsEditor`), so it moved to the live set below.
-  await expect(marks).toHaveCount(2);
-  for (const section of ['LLM Governance', 'Service Descriptors']) {
-    await expect(
-      sections.getByRole('button', { name: new RegExp(section) }).getByText('Not available here'),
-      `${section} is still not configurable here`,
-    ).toBeVisible();
+  for (const [section, path] of [
+    ['LLM Governance', '/admin/app/governance'],
+    ['Service Descriptors', '/admin/app/service-descriptors'],
+  ] as const) {
+    const row = sections.getByRole('link', { name: new RegExp(section) });
+    await expect(row, `${section} links to its page`).toHaveAttribute('href', path);
+    await expect(row.getByText('Not available here')).toHaveCount(0);
   }
 
   // And the sections that LEFT that group are not marked. Asserting only the
@@ -201,70 +191,6 @@ adminTest('J34a: Guardrails offers a real form, including its two tool maps', as
   await checkA11y(page);
 });
 
-adminTest('J34b: the sections with no backend say so instead of showing a form', async ({ page }) => {
-  await openConfiguration(page);
-
-  // Guardrails left this list when it gained consumers — see J34a;
-  // Authentication left it when it gained a typed store and a login path that
-  // reads it — see J34f; LiteLLM left it by ceasing to exist, replaced by the
-  // managed LLM Proxy section — see J34g; and Banner and Maintenance left it
-  // by gaining, respectively, a renderer in the app shell and an enforcing
-  // middleware — see J34i and J34j.
-  //
-  // Advanced did not leave this list, it left the PAGE: its subject is
-  // legacy-runtime plugin loading, which the target architecture removes
-  // deliberately, so the section is gone rather than permanently withheld.
-  // Observability, Runtime and Admin Panel followed it out the door for the
-  // same reason — see config_schemas.go's "Observability, Runtime and Admin
-  // Panel are GONE too" note — so this loop is repointed at the two names that
-  // are still genuinely unavailable: Service Descriptors and LLM Governance,
-  // each pointing an operator at a page of its own.
-  //
-  // Every name here has to be a section that is STILL unavailable, or this
-  // journey asserts a refusal that no longer happens and would pass only by
-  // never reaching the click.
-  //
-  // SCOPED to the section list, for the same reason J34's own click is: the
-  // admin NAV RAIL carries its own "Service Descriptors" and "LLM Governance"
-  // entries, so an unscoped `getByRole('button', {name: /LLM Governance/})`
-  // matches two elements and Playwright's strict mode refuses it.
-  //
-  // Each name carries its OWN expected phrase. One shared regex was wrong here:
-  // `/gateway|page of their own/` matched LLM Governance (whose reason names
-  // /admin/gateway/governance) and silently could not match Service
-  // Descriptors. A single alternation over two genuinely different reasons is
-  // an assertion that passes for the wrong section.
-  //
-  // Service Descriptors' phrase CHANGED with migration 0107. It used to be
-  // `/provider hub|ADR-0012|no descriptor store/` — the endpoints' own refusal,
-  // which the section borrowed while the page refused too. The page now lists
-  // registrations, so that sentence would claim this deployment has no
-  // descriptor store while the page it points at shows one. What is asserted
-  // instead is the PATH, which is the part an operator has to be able to
-  // follow; matching on prose would have to be rewritten again the next time
-  // the wording moves.
-  const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-  const stillUnavailable: ReadonlyArray<readonly [string, RegExp]> = [
-    ['Service Descriptors', /\/admin\/app\/service-descriptors/],
-    ['LLM Governance', /gateway/],
-  ];
-  for (const [section, reason] of stillUnavailable) {
-    await sections.getByRole('button', { name: new RegExp(section) }).click();
-    const notice = page.getByTestId('admin-configuration-unavailable');
-    await expect(notice).toBeVisible();
-    // The reason names the system, so an operator can tell "this platform
-    // cannot configure that" from "that is configured to its defaults". A form
-    // over defaults would say the second when the truth is the first.
-    //
-    // No legacy-runtime alternative any more: neither remaining name is a
-    // legacy plugin runtime, so that branch has no section left to match.
-    await expect(notice).toContainText(reason);
-    await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
-  }
-
-  await checkA11y(page);
-});
-
 adminTest('J34c: an unavailable section refuses its write rather than discarding it', async ({ page }) => {
   await openConfiguration(page);
 
@@ -311,20 +237,48 @@ adminTest('J34f: the Authentication row opens the Identity providers page, and S
   await checkA11y(page);
 });
 
-adminTest('J34d: the sections the Features page owns are not offered here', async ({ page }) => {
+adminTest('J34d: Features is merged into Configuration; the agent policies and the editors with pages are not offered here', async ({ page }) => {
   await openConfiguration(page);
+  const sections = page.getByRole('navigation', { name: 'Configuration sections' });
 
-  // One section editable from two pages would be two drafts of one row, and the
-  // two pages would disagree about whether it is dirty. The partition is
-  // server-declared (`page: "features"`); this asserts the client honours it.
-  //
-  // 'Help Center' ('resources') is NOT in this list — A2 (ELITEA-0032) moved
-  // it back to Configuration (`config_schemas.go`'s `resourcesSection` own
-  // doc comment has the full history); it belongs on THIS page now, asserted
-  // present by `admin.resources-help-center.spec.ts`'s own ELITEA-0032 test.
-  for (const moved of ['MCP Configuration', 'Agent Publishing', 'Voice Features']) {
-    await expect(page.getByRole('button', { name: new RegExp(moved) })).toHaveCount(0);
+  // The sections of the retired Features page are ordinary rows here (#4201).
+  for (const feature of ['MCP Configuration', 'Agent Publishing', 'Voice Features']) {
+    await expect(sections.getByRole('button', { name: new RegExp(`^${feature}`) })).toHaveCount(1);
   }
+
+  // One section editable from two pages would be two drafts of one row. The
+  // placement is server-declared (`page: "agent_policies"`); this asserts the
+  // client honours it. The titles are anchored: "Approvals" must not match
+  // "Approval Policy".
+  for (const policy of [
+    'Run Caps', 'Delegation', 'Agent tools', 'Proactive agents', 'Approvals', 'Approval Policy',
+    'Notifications', 'AI Disclosure', 'Platform Preamble', 'Agent Lifecycle', 'Credential Review',
+    'Code Packages', 'Cloud Browser', 'Remote Agents', 'Connector Catalogue', 'Worker Egress',
+  ]) {
+    await expect(sections.getByRole('button', { name: new RegExp(`^${policy}`) })).toHaveCount(0);
+  }
+
+  // E-mail and Branding keep a row, and the row is a link to the page that
+  // edits them, not a second editor.
+  for (const [section, path] of [
+    ['E-mail', '/admin/app/email'],
+    ['Branding', '/admin/app/branding'],
+  ] as const) {
+    await expect(sections.getByRole('link', { name: new RegExp(section) })).toHaveAttribute('href', path);
+  }
+});
+
+adminTest('J34d2: /features redirects to Configuration, and Agent policies has its own page', async ({ page }) => {
+  const response = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
+  expect(response?.status(), 'the admin SPA must serve the old Features address').toBeLessThan(400);
+  await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
+
+  await page.getByTestId('admin-nav-item-agent-policies').click();
+  await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Agent policies' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();
+  await checkA11y(page);
 });
 
 adminTest('J34e: the MCP Servers section renders its editor, not a refusal', async ({ page }) => {

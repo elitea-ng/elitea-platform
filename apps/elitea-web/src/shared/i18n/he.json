@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "הכניסה הזו לא יכולה לתת לאסימון הרשאות ניהול. הסירו אותן, או היכנסו שוב ונסו שוב.",
   "entities.token.form.scopeRefused": "לאסימון הזה לא יכולות להיות הרשאות הניהול האלה: {{scopes}}. הסירו אותן וצרו את האסימון שוב.",
   "entities.token.table.adminAccess": "ניהול",
-  "entities.token.table.adminInherit": "כל הרשאות הניהול שלכם",
-  "entities.token.table.adminInheritEnds": "כל הרשאות הניהול שלכם, עד {{date}}",
   "entities.token.table.adminNone": "ללא",
   "agents.deleteApplicationButton.failed": "לא ניתן היה למחוק את הסוכן.",
   "features.agentLifecycle.bulk.deleteFailedCount": "לא ניתן היה למחוק {{count}} {{noun}}.",

@@ -56,6 +56,7 @@ pub const GOVERNED_PROVIDER_TOOLS: [(&str, &[&str]); 2] = [
             "get_related_entities",
             "query_graph",
             "list_entity_types",
+            "get_index_status",
         ],
     ),
     (

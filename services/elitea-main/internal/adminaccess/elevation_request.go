@@ -416,17 +416,20 @@ SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations WHERE id = $1 FOR 
 			return request, fmt.Errorf("answer elevation request: %w", err)
 		}
 	}
-	var elevated, eligible, superAdmin bool
+	// The user-level question every administration path asks, answered by the
+	// one function (ActiveElevation).
+	elevated, err := ActiveElevation(ctx, tx, answer.ApproverUserID, at)
+	if err != nil {
+		return request, fmt.Errorf("answer elevation request: read the approver: %w", err)
+	}
+	var eligible, superAdmin bool
 	if err := tx.QueryRow(ctx, `
 SELECT
-    EXISTS (
-        SELECT 1 FROM elitea_auth.admin_elevations
-        WHERE user_id = $1 AND started_at IS NOT NULL AND ended_at IS NULL AND expires_at > $2),
     EXISTS (SELECT 1 FROM public.auth_core__user account
-            WHERE account.id = $1 AND account.suspended = false AND `+standingHolder("$3")+`),
+            WHERE account.id = $1 AND account.suspended = false AND `+standingHolder("$2")+`),
     EXISTS (SELECT 1 FROM public.auth_core__user account
-            WHERE account.id = $1 AND account.suspended = false AND `+standingHolder("$4")+`)`,
-		answer.ApproverUserID, at, AccessBreakglassApprove, SuperAdminPermission).Scan(&elevated, &eligible, &superAdmin); err != nil {
+            WHERE account.id = $1 AND account.suspended = false AND `+standingHolder("$3")+`)`,
+		answer.ApproverUserID, AccessBreakglassApprove, SuperAdminPermission).Scan(&eligible, &superAdmin); err != nil {
 		return request, fmt.Errorf("answer elevation request: read the approver: %w", err)
 	}
 	switch {
