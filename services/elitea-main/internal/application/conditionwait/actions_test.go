@@ -64,20 +64,20 @@ func (a *actionStore) ReadWait(context.Context, string) (WaitDetail, bool, error
 // current is the wait as the decisions and the cancellations so far left it.
 func (a *actionStore) current() WaitDetail {
 	detail := a.detail
-	a.memoryStore.mu.Lock()
-	defer a.memoryStore.mu.Unlock()
-	for _, decision := range a.memoryStore.decisions {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, decision := range a.decisions {
 		if decision.WaitID == detail.WaitID {
 			detail.State = string(externalwait.StateDecided)
 			detail.ResumedBy = decision.ResumedBy
 			detail.ResumedByUserID = decision.PersonID
 		}
 	}
-	if _, cancelled := a.memoryStore.cancelled[detail.WaitID]; cancelled {
+	if _, cancelled := a.cancelled[detail.WaitID]; cancelled {
 		detail.State = string(externalwait.StateCancelled)
 	}
-	if len(a.memoryStore.records) > 0 {
-		last := a.memoryStore.records[len(a.memoryStore.records)-1]
+	if len(a.records) > 0 {
+		last := a.records[len(a.records)-1]
 		if summary, ok := last.Summaries[detail.WaitID]; ok {
 			detail.Summary = summary
 		}
