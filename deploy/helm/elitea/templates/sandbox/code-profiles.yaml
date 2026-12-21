@@ -1,0 +1,14 @@
+{{- $profiles := include "elitea-sandbox.codeProfiles" . | fromJsonArray -}}
+{{- if $profiles }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elitea-sandbox-code-profiles
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/component: sandbox-supervisor
+data:
+  {{- range $profiles }}
+  {{ .file }}: {{ toJson .body | quote }}
+  {{- end }}
+{{- end }}

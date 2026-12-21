@@ -517,6 +517,7 @@ jobs:
           bash deploy/helm/tests/render-worker.sh
           bash deploy/helm/tests/render-worker-sandbox.sh
           bash deploy/helm/tests/render-sandbox-kubernetes.sh
+          bash deploy/helm/tests/render-sandbox-code.sh
           bash deploy/helm/tests/render-workspace-egress.sh
           bash deploy/helm/tests/render-cloud-executor.sh
           bash deploy/helm/tests/render-browser-sessions.sh
