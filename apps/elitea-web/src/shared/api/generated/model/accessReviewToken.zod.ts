@@ -50,14 +50,11 @@ export const AccessReviewToken = zod
     owner_name: zod.string(),
     owner_email: zod.string(),
     owner_suspended: zod.boolean(),
-    admin_access: zod.string().describe("scoped or inherit."),
+    admin_access: zod
+      .string()
+      .describe("Always `scoped`; `inherit` ended on 2026-12-20."),
     admin_scopes: zod.array(zod.string()),
     expires: zod.iso.datetime({ offset: true }).nullable(),
-    inherit_ends_on: zod
-      .string()
-      .describe(
-        "The end date of an `inherit` token once the sunset date is set; empty otherwise.",
-      ),
   })
   .describe(
     "One personal access token with administration access at the time of the export (ADR-0059 R1.3a). No token value, no uuid and no digest.\n",

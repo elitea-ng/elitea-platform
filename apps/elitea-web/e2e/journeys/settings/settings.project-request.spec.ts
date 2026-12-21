@@ -40,6 +40,7 @@ import { test, expect, request as apiRequest } from '@playwright/test';
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
+import { API_REASON_HEADERS } from '../../fixtures/dangerousAction';
 
 const MINE_URL = `${API_BASE}/admin/moderation_status/project_requests/mine`;
 
@@ -51,7 +52,9 @@ test.afterAll(async () => {
   const api = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   try {
     for (const id of createdProjectIds) {
-      const deleted = await api.delete(`${API_BASE}/projects/project/administration/${id}`);
+      const deleted = await api.delete(`${API_BASE}/projects/project/administration/${id}`, {
+        headers: API_REASON_HEADERS,
+      });
       if (!deleted.ok()) {
         // eslint-disable-next-line no-console -- a silent teardown is how a real tenant schema outlives its own test
         console.warn(`project-request teardown: could not delete project ${id} (${String(deleted.status())})`);

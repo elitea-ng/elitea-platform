@@ -42,7 +42,8 @@ import {
 } from './ConfigurationListEditor';
 import { ConfigurationToolMapEditor, useConfigToolMapRows } from './ConfigurationToolMapEditor';
 import { ProjectListEditor } from './ProjectListEditor';
-import { useConfigSuggestions, type AdminConfigField } from './api/adminConfigurationApi';
+import type { AdminConfigField } from './api/adminConfigurationApi';
+import { useConfigSuggestions } from './api/adminConfigurationSuggestionsApi';
 import { fieldLabel, isFieldVisible, listItemTypeFor, widgetFor, type ConfigWidget } from './configurationFields';
 
 // Re-exported so the spec-reading helpers keep ONE import path for their

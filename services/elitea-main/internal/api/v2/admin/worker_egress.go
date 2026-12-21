@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -27,10 +26,9 @@ func workerEgressSection() map[string]any {
 			"use the allowlist. Seed the list from Worker egress hosts before switching. In both modes a toolkit " +
 			"or MCP server on a private address (an on-premises Jira or GitLab) is refused unless the Private " +
 			"Permit names it; link-local and cloud metadata addresses are refused even then.",
-		"order":               6,
-		"icon":                "public",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          6,
+		"icon":           "public",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{"key": platformconfig.KeyWorkerEgressMode, "type": "string", "title": "Mode",
 				"description": "open (the default) or allowlist.", "section": section,

@@ -11,9 +11,9 @@
  *  3. The desktop build (a native device session) renders the page with NO
  *     scope control: the server answers `settable: false` to a native
  *     session (ADR-0059 decision 7: scopes only from a browser sign-in).
- *  4. The token list marks an `inherit` token with its end date when the
- *     server sends one, and with no date when it does not; a `scoped` token
- *     shows its scopes.
+ *  4. The token list shows a `scoped` token's scopes and never marks an
+ *     `inherit` token (ended by ADR-0059 R4.2): a stale server's value is
+ *     shown as None.
  *
  * The create's re-sign-in round trip is pinned at the page:
  * `routes/_shell/settings/create-personal-token.reauth.test.tsx`.
@@ -195,12 +195,11 @@ describe('the desktop build', () => {
 describe('the token list', () => {
   const token = { uuid: 'u-1', name: 'nightly', token: '...abc1234', expires: null, project_id: null };
 
-  it('marks an inherit token with its end date, and with no date before one is set', async () => {
+  it('shows the scopes of a scoped token and never marks an inherit one', async () => {
     server.use(
       http.get(TOKEN_PATH, () =>
         HttpResponse.json([
-          { ...token, uuid: 'u-1', name: 'dated', admin_access: 'inherit', admin_scopes: [], inherit_ends_on: '2027-03-01' },
-          { ...token, uuid: 'u-2', name: 'undated', admin_access: 'inherit', admin_scopes: [] },
+          { ...token, uuid: 'u-1', name: 'stale', admin_access: 'inherit', admin_scopes: [], inherit_ends_on: '2027-03-01' },
           { ...token, uuid: 'u-3', name: 'scoped', admin_access: 'scoped', admin_scopes: ['access.roles.view', 'llm.usage.view'] },
           { ...token, uuid: 'u-4', name: 'plain', admin_access: 'none', admin_scopes: [] },
         ]),
@@ -209,12 +208,11 @@ describe('the token list', () => {
     mount(() => <TokensSection search="" />);
 
     expect(await screen.findByRole('columnheader', { name: 'Administration' })).toBeInTheDocument();
-    const marks = screen.getAllByTestId('token-admin-inherit').map((mark) => mark.textContent);
-    expect(marks).toEqual(['All your administration permissions, until Mar 1, 2027', 'All your administration permissions']);
+    expect(screen.queryByTestId('token-admin-inherit')).not.toBeInTheDocument();
     const scoped = screen.getByTestId('token-admin-scopes-cell');
     expect(within(scoped).getByText('access.roles.view')).toBeInTheDocument();
     expect(within(scoped).getByText('llm.usage.view')).toBeInTheDocument();
-    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.getAllByText('None')).toHaveLength(2);
   });
 
   it('shows no administration column when no token has administration access', async () => {

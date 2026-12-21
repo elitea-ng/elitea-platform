@@ -16,7 +16,7 @@ type moderationCredentialResolver struct{}
 func (moderationCredentialResolver) ResolvePermissions(
 	_ context.Context, principal auth.User, _ string, _ string,
 ) (auth.PermissionResolution, error) {
-	owner := []string{adminaccess.AdminAuthUsers, adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins}
+	owner := []string{adminaccess.AdminAuthUsers, adminaccess.RuntimeAdminPublishedAgents, adminaccess.PlatformMaintenanceManage}
 	return auth.PermissionResolution{
 		UserID:      1,
 		Permissions: legacyrbac.AdministrationSet(principal.CredentialKind, legacyrbac.TokenAdminAccess{}, owner),

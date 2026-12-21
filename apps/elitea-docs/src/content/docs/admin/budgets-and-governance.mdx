@@ -87,9 +87,9 @@ Each editable row has **Edit** and **Delete** buttons in the **Actions** column,
 | Read the rules and validate a CEL expression | `llm.policy.view` |
 | Create, edit or delete a routing rule, rate limit, budget or model config rule | `llm.policy.manage` |
 | Create, edit or delete a content guardrail | `llm.guardrails.manage` |
-| Create, edit or delete an egress allowlist, MCP allowlist or credential policy | `configuration.governance` only |
+| Create, edit or delete an egress allowlist, MCP allowlist or credential policy | `agents.governance.manage`, beside `llm.policy.manage` or `llm.guardrails.manage` for the route |
 
-`configuration.governance` still does every action in this table. The check uses the kind of the rule. A holder of `llm.policy.manage` cannot create a guardrail, cannot change a guardrail into another kind, and cannot delete one. Guardrails are a safety control, so the LLM manager role can read them but cannot change them.
+The removed name `configuration.governance` was replaced in every role by the narrow set, which holds all of these. The check uses the kind of the rule. A holder of `llm.policy.manage` cannot create a guardrail, cannot change a guardrail into another kind, and cannot delete one. Guardrails are a safety control, so the LLM manager role can read them but cannot change them.
 
 Project and member budgets on the **Budgets** page keep their own permissions, `models.admin.project_budgets.view` and `models.admin.project_budgets.edit`.
 

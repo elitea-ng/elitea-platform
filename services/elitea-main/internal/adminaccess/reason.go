@@ -30,10 +30,6 @@ const (
 	// Proxy and ingress access logs must not record it: the text can hold
 	// personal data.
 	ReasonHeader = "Elitea-Reason"
-	// ReasonMissingHeader answers `1` on a marked action served without a
-	// reason during the warning period. It is the replacement marker the
-	// sunset check reads (scripts/ci/check-sunset.mjs).
-	ReasonMissingHeader = "Elitea-Reason-Missing"
 )
 
 // The JSON body fields of the reason.
@@ -42,16 +38,7 @@ const (
 	ReasonField     = "reason"
 )
 
-// ReasonOptionalUntilSunset is the warning period of ADR-0059 decision 6: until
-// the sunset date of decision 2 (SunsetAfter) a marked action without a reason
-// is served, answers ReasonMissingHeader and is audited as reason_missing.
-// The reason check branches on it: false answers 400 CodeReasonRequired.
-// Story R4.8 removes it in the removal pull request. It is the legacy marker
-// the sunset check reads (scripts/ci/check-sunset.mjs).
-const ReasonOptionalUntilSunset = true
-
-// CodeReasonRequired is the refusal of a marked action without a reason code
-// once the warning period is over.
+// CodeReasonRequired is the refusal of a marked action without a reason code.
 const CodeReasonRequired = "reason_required"
 
 // MaxReasonHeaderBytes bounds a reason header after percent-decoding. A
@@ -149,10 +136,6 @@ type ReasonInput struct {
 type ReasonVerdict struct {
 	// Refusal is set when the request is refused (HTTP 400).
 	Refusal *Refusal
-	// Missing: the action asks for a reason and has none, in the warning
-	// period (ReasonOptionalUntilSunset); the action is served and flagged
-	// reason_missing.
-	Missing bool
 }
 
 // ReasonGate applies the reason check to the entries a request may be. It is
@@ -165,13 +148,10 @@ func ReasonGate(entries []Action, reason ReasonInput) ReasonVerdict {
 		return ReasonVerdict{Refusal: &Refusal{Code: CodeReasonInvalid, Message: reason.Problem, Status: http.StatusBadRequest}}
 	}
 	if reason.Code == "" {
-		if !ReasonOptionalUntilSunset {
-			return ReasonVerdict{Refusal: &Refusal{
-				Code: CodeReasonRequired, Message: "this administration action needs a reason_code",
-				Status: http.StatusBadRequest,
-			}}
-		}
-		return ReasonVerdict{Missing: true}
+		return ReasonVerdict{Refusal: &Refusal{
+			Code: CodeReasonRequired, Message: "this administration action needs a reason_code",
+			Status: http.StatusBadRequest,
+		}}
 	}
 	return ReasonVerdict{}
 }

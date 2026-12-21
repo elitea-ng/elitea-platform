@@ -26,6 +26,7 @@ import { test, expect, request as playwrightRequest, type APIRequestContext, typ
 
 import { ADMIN_PERSONAS } from '../../fixtures/adminPersonas';
 import { API_BASE } from '../../fixtures/api';
+import { API_REASON_HEADERS } from '../../fixtures/dangerousAction';
 import { acquireNamedLock } from '../../fixtures/mutex';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
@@ -89,7 +90,10 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
     expect(section.status(), await section.text()).toBe(200);
     const values = ((await section.json()) as { values?: Record<string, unknown> }).values ?? {};
     restore = typeof values['reauthentication_minutes'] === 'number' ? values['reauthentication_minutes'] : 15;
-    const lowered = await owner.put(SECTION_URL, { data: { values: { reauthentication_minutes: WINDOW_MINUTES } } });
+    const lowered = await owner.put(SECTION_URL, {
+      headers: API_REASON_HEADERS,
+      data: { values: { reauthentication_minutes: WINDOW_MINUTES } },
+    });
     expect(lowered.status(), await lowered.text()).toBe(200);
 
     const page = await context.newPage();
@@ -154,7 +158,10 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
   } finally {
     await settle(approver, open).catch(() => undefined);
     if (restore !== undefined) {
-      await owner.put(SECTION_URL, { data: { values: { reauthentication_minutes: restore } } });
+      await owner.put(SECTION_URL, {
+        headers: API_REASON_HEADERS,
+        data: { values: { reauthentication_minutes: restore } },
+      });
     }
     await owner.dispose();
     await approver.dispose();

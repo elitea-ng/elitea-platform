@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.136
+
+| Area | What |
+|---|---|
+| Sunset removal of the legacy administration items (ADR-0059 R4.2, R4.7, R4.8, issues 2548, 2553 and 2554) | Admin surface only; the client subset and its lock are unchanged, so the app is untouched. The version moves so a deployment states that the removal shipped: `inherit` administration access on personal access tokens ended (the `admin_access` description, `inherit_ends_on` gone from the token responses and the access review), the legacy permission names `runtime.plugins` and `configuration.governance` were removed, and a dangerous administration action without a reason answers 400 `reason_required` (the `Elitea-Reason-Missing` header is gone; the reason header is required on the operations that have no body field for it). None of these is a native client operation. |
+
 ## Client contract 1.135
 
 | Area | What |

@@ -37,7 +37,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { useToolkitToolSuggestions } from './api/adminConfigurationApi';
+import { useToolkitToolSuggestions } from './api/adminConfigurationSuggestionsApi';
 
 /** One editable row. Order is the editor's, not the value's — see toConfigToolMapRows. */
 export interface ConfigToolMapRow {

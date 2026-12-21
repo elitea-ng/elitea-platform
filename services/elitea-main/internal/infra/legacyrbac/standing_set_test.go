@@ -148,7 +148,7 @@ func TestOnlyABrowserSessionReadsTheLedger(t *testing.T) {
 	}
 }
 
-// tokenAccessStore answers the token owner and an inherit token row.
+// tokenAccessStore answers the token owner and a scoped token row.
 type tokenAccessStore struct{ *elevatedStore }
 
 func (s *tokenAccessStore) QueryRow(_ context.Context, statement string, _ ...any) pgx.Row {
@@ -164,7 +164,7 @@ func (tokenRow) Scan(dest ...any) error {
 	if len(dest) != 2 {
 		return errors.New("unexpected scan")
 	}
-	*(dest[0].(*string)) = TokenAdminAccessInherit
+	*(dest[0].(*string)) = TokenAdminAccessScoped
 	*(dest[1].(*[]string)) = nil
 	return nil
 }

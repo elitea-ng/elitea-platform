@@ -1892,7 +1892,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// run_chain_links gains the kind condition_resume and `counted`; new
 	// tables external_condition_targets, external_condition_rate_budgets and
 	// external_waits. No permission.
-	require.EqualValues(t, 395, Head(shared))
+	//
+	// 396: shared/0396_end_of_inherit_tokens.sql, every personal access token
+	// with admin_access `inherit` becomes `none` (ADR-0059 R4.2, issue 2548).
+	// The CHECK constraint keeps admitting `inherit` so a replica of the
+	// previous release can still write during a rolling upgrade. No permission.
+	// 397: shared/0397_legacy_permission_names_removal.sql, replaces every grant
+	// of runtime.plugins and configuration.governance with the narrow set and
+	// deletes the two names (ADR-0059 R4.7).
+	require.EqualValues(t, 397, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

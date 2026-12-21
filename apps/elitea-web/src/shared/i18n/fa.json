@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "این ورود نمی‌تواند به توکن مجوز مدیریتی بدهد. آن‌ها را حذف کنید، یا دوباره وارد شوید و دوباره تلاش کنید.",
   "entities.token.form.scopeRefused": "این توکن نمی‌تواند این مجوزهای مدیریتی را داشته باشد: {{scopes}}. آن‌ها را حذف کنید و توکن را دوباره بسازید.",
   "entities.token.table.adminAccess": "مدیریت",
-  "entities.token.table.adminInherit": "همهٔ مجوزهای مدیریتی شما",
-  "entities.token.table.adminInheritEnds": "همهٔ مجوزهای مدیریتی شما، تا {{date}}",
   "entities.token.table.adminNone": "هیچ",
   "agents.deleteApplicationButton.failed": "حذف عامل ممکن نشد.",
   "features.agentLifecycle.bulk.deleteFailedCount": "حذف {{count}} {{noun}} ممکن نشد.",

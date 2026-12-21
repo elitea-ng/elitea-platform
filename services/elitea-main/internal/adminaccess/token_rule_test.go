@@ -32,15 +32,24 @@ func TestEveryCriticalEntryHasATokenRule(t *testing.T) {
 	}
 }
 
-// The exception is the identity trust repair path, and nothing else.
-func TestOnlyTheIdentityTrustActionsAllowAToken(t *testing.T) {
-	for _, entry := range adminaccess.CriticalEntries() {
-		if entry.Token != adminaccess.TokenAllowed {
-			continue
+// Token-based repair of an identity provider ended with `inherit` (ADR-0059
+// decision 5 and Consequences, story R4.2): no identity trust entry says
+// `token: allowed`, and no critical entry does either.
+func TestNoIdentityTrustEntryAllowsAToken(t *testing.T) {
+	trust := 0
+	for _, entry := range adminaccess.ActionTable().Entries() {
+		if entry.Permission == adminaccess.IdentitySSOTrustManage {
+			trust++
+			if entry.Token == adminaccess.TokenAllowed && entry.TokenReason != "" {
+				t.Errorf("%s is an identity trust action and says token: allowed", entry.Key())
+			}
 		}
-		if entry.Permission != adminaccess.IdentitySSOTrustManage {
-			t.Errorf("%s allows a token but is not an identity trust action (%s)", entry.Key(), entry.Permission)
+		if entry.Danger == adminaccess.DangerCritical && entry.Token == adminaccess.TokenAllowed {
+			t.Errorf("%s is critical and says token: allowed", entry.Key())
 		}
+	}
+	if trust == 0 {
+		t.Fatal("the action table has no identity trust entry")
 	}
 	entry, ok := adminaccess.ActionFor(http.MethodPost, adminaccess.AuthUsersActionPattern, "set_admin_role")
 	if !ok || entry.Token != adminaccess.TokenNever {
@@ -53,9 +62,10 @@ func TestTheTokenRule(t *testing.T) {
 	plain, _ := adminaccess.ActionFor(http.MethodPost, adminaccess.AuthUsersActionPattern, "delete")
 	trust, _ := adminaccess.ActionFor(http.MethodPut, adminaccess.IdentityProviderSavePattern, adminaccess.OutcomeTrust)
 	settings, _ := adminaccess.ActionFor(http.MethodPut, adminaccess.IdentityProviderSavePattern, adminaccess.OutcomeSettings)
-	inheritSuper := adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit, StandingGlobalAdmin: true}
-	inheritAdmin := adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit}
-	scopedSuper := adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped, StandingGlobalAdmin: true}
+	scoped := adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped}
+	// A row an older release wrote as `inherit` (shared 0396 ended them) is not
+	// a scoped token: it holds nothing and the rule leaves it to the gate.
+	stale := adminaccess.TokenCaller{Access: "inherit"}
 	none := adminaccess.TokenCaller{Access: adminaccess.TokenAccessNone}
 
 	for _, tc := range []struct {
@@ -64,14 +74,12 @@ func TestTheTokenRule(t *testing.T) {
 		caller  adminaccess.TokenCaller
 		refused bool
 	}{
-		{"never refuses inherit", never, inheritSuper, true},
-		{"never refuses scoped", never, scopedSuper, true},
+		{"never refuses scoped", never, scoped, true},
 		{"none is the gate's", never, none, false},
-		{"a dangerous action is open", plain, inheritAdmin, false},
-		{"trust: inherit of a standing global administrator", trust, inheritSuper, false},
-		{"trust: inherit of an admin", trust, inheritAdmin, true},
-		{"trust: scoped, even of a global administrator", trust, scopedSuper, true},
-		{"settings is open", settings, inheritAdmin, false},
+		{"a stale inherit row is the gate's", never, stale, false},
+		{"a dangerous action is open", plain, scoped, false},
+		{"trust: scoped is refused", trust, scoped, true},
+		{"settings is open", settings, scoped, false},
 	} {
 		refusal := adminaccess.TokenRefusal(tc.entry, tc.caller)
 		if (refusal != nil) != tc.refused {
@@ -89,10 +97,10 @@ func TestTheHandlerHalfReadsTheCallerTheMiddlewareRecorded(t *testing.T) {
 		adminaccess.OutcomeTrust); refusal != nil {
 		t.Fatalf("a request with no token caller was refused: %+v", refusal)
 	}
-	ctx = adminaccess.ContextWithTokenCaller(ctx, adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit})
+	ctx = adminaccess.ContextWithTokenCaller(ctx, adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped})
 	if adminaccess.CheckTokenRule(ctx, http.MethodPut, adminaccess.IdentityProviderSavePattern,
 		adminaccess.OutcomeTrust) == nil {
-		t.Fatal("an inherit token of an admin reached a trust action")
+		t.Fatal("a scoped token reached a trust action")
 	}
 	if refusal := adminaccess.CheckTokenRule(ctx, http.MethodPut, adminaccess.IdentityProviderSavePattern,
 		adminaccess.OutcomeSettings); refusal != nil {

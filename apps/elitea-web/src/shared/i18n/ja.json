@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "このサインインでは、トークンに管理権限を付与できません。権限を外すか、再度サインインしてやり直してください。",
   "entities.token.form.scopeRefused": "このトークンには次の管理権限を付与できません: {{scopes}}。それらを外して、トークンを作成し直してください。",
   "entities.token.table.adminAccess": "管理",
-  "entities.token.table.adminInherit": "あなたのすべての管理権限",
-  "entities.token.table.adminInheritEnds": "あなたのすべての管理権限 ({{date}} まで)",
   "entities.token.table.adminNone": "なし",
   "agents.deleteApplicationButton.failed": "エージェントを削除できませんでした。",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{count}} 件の{{noun}}を削除できませんでした。",
