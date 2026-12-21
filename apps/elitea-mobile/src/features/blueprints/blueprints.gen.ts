@@ -216,6 +216,7 @@ export const BLUEPRINT_DATA: BlueprintData = {
       ],
       "requirements": [
         "A github credential (a GitHub App installed on the repository only) connected to each member's GitHub toolkit",
+        "An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in each member's Inventory search toolkit after import",
         "A default model for the project that handles long tool-calling runs"
       ],
       "surface": "cloud",

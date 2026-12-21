@@ -32,11 +32,11 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Query graph | `read` |
 | List entity types | `read` |
 | Get index status | `read` |
-| Read file | `read` |
-| Search code | `read` |
-| Get entity content | `read` |
+| Read file | `write` |
+| Search code | `write` |
+| Get entity content | `write` |
 | Investigate | `write` |
 
 </Accordion>
 
-**Investigate** runs a model loop of its own and charges its spend to the project, so it keeps the default category for a tool the contract does not list. **Get index status** says which commit each source was last indexed at (see [See which commit a graph describes](/integrations/apps/inventory#see-which-commit-a-graph-describes)).
+**Investigate** runs a model loop of its own and charges its spend to the project. **Read file**, **Search code** and **Get entity content** read the repository with the source toolkit's credential. These four keep the default category for a tool the contract does not list, so an approval rule on `write` still asks about them. **Get index status** says which commit each source was last indexed at (see [See which commit a graph describes](/integrations/apps/inventory#see-which-commit-a-graph-describes)).

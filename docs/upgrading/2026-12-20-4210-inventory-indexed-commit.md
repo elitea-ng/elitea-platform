@@ -3,7 +3,7 @@
 **What changed.** Each Inventory source now records, in the same transaction
 that commits its graph, the branch it read (`indexed_branch`) and the time
 (`indexed_at`), beside the commit it already recorded (`commit_sha`).
-`get_sources_status` and `get_ingestion_status` return them on each source. The text of `get_sources_status` has an **Indexed commit**
+`get_sources_status` returns them on each source. The text of `get_sources_status` has an **Indexed commit**
 line. A run that starts, stops or fails leaves all three as the last completed
 run wrote them. They are null for a source that has not completed a run.
 

@@ -1265,7 +1265,7 @@ fn index_status_result(document: &Value) -> Value {
 fn index_status_text(result: &Value) -> String {
     let sources = result["sources"].as_array().map_or(&[][..], Vec::as_slice);
     if sources.is_empty() {
-        return "No sources have been indexed yet.\n".to_owned();
+        return "No sources have been indexed yet. If an agent's Inventory search toolkit was just imported, its Inventory Toolkit field may be empty: select one. Until then, use the GitHub tools.\n".to_owned();
     }
     let mut out = String::from("# Index status\n\n");
     for source in sources {
@@ -1273,13 +1273,20 @@ fn index_status_text(result: &Value) -> String {
         match source["commit_sha"].as_str().filter(|c| !c.is_empty()) {
             Some(commit) => {
                 let short: String = commit.chars().take(12).collect();
+                let branch = source["indexed_branch"]
+                    .as_str()
+                    .map_or_else(|| "branch not recorded".to_owned(), |b| format!("branch {b}"));
+                let time = source["indexed_at"]
+                    .as_str()
+                    .map_or_else(|| "time not recorded".to_owned(), |t| format!("{t} UTC"));
                 out.push_str(&format!(
-                    "- **{name}**: indexed at commit {short} (branch {}, {} UTC)\n",
-                    source["indexed_branch"].as_str().unwrap_or("unknown"),
-                    source["indexed_at"].as_str().unwrap_or("time unknown"),
+                    "- **{name}**: indexed at commit {short} ({branch}, {time})\n"
                 ));
                 out.push_str(&format!("  - Full commit: {commit}\n"));
             }
+            None if source["status"] == json!("completed") => out.push_str(&format!(
+                "- **{name}**: completed, but its commit was not recorded; treat the graph as of unknown age\n"
+            )),
             None => out.push_str(&format!(
                 "- **{name}**: no completed run yet; the graph holds nothing of it\n"
             )),
@@ -2096,7 +2103,21 @@ mod tests {
         assert!(text.contains("**web**: indexed at commit fedcba987654 (branch develop"));
         assert_eq!(
             index_status_text(&index_status_result(&json!({"sources": {}}))),
-            "No sources have been indexed yet.\n"
+            "No sources have been indexed yet. If an agent's Inventory search toolkit was just imported, its Inventory Toolkit field may be empty: select one. Until then, use the GitHub tools.\n"
+        );
+        let unrecorded = index_status_text(&index_status_result(&json!({"sources": {
+            "8": {"toolkit_id": "8", "toolkit_name": "old", "status": "completed",
+                  "commit_sha": null, "indexed_at": null, "indexed_branch": null},
+            "9": {"toolkit_id": "9", "toolkit_name": "failed", "status": "error",
+                  "commit_sha": "0123456789abcdef", "indexed_at": null, "indexed_branch": null}
+        }})));
+        assert!(
+            unrecorded.contains("**old**: completed, but its commit was not recorded"),
+            "{unrecorded}"
+        );
+        assert!(
+            unrecorded.contains("(branch not recorded, time not recorded)"),
+            "{unrecorded}"
         );
     }
 

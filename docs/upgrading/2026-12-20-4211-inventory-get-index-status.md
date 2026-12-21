@@ -20,9 +20,12 @@ the worker together. A host that serves `legacy-v4` with an older engine
 refuses the tool as not served.
 
 **Approval categories.** The tool categories contract
-(`libs/proto/contracts/tool-categories-v1.json`) now lists the
-`inventory_search` tools. All of them are `read`, except `investigate`, which
-keeps the default category `write` because it runs a model loop. Before, every
-`inventory_search` tool was `write` for the approval policy. A deployment that
-sets an approval rule for the `write` category sees these reads no longer
-asked about.
+(`libs/proto/contracts/tool-categories-v1.json`) now lists the `inventory_search`
+tools that read the stored graph: `search_knowledge_graph`,
+`get_entity_details`, `get_related_entities`, `query_graph`,
+`list_entity_types` and `get_index_status` are `read`. Before, they were
+`write` for the approval policy. `read_file`, `search_code`,
+`get_entity_content` (they read the repository with the source's credential)
+and `investigate` (a model loop) are not listed and stay `write`. A deployment
+that sets an approval rule for the `write` category no longer sees the six
+graph reads asked about.

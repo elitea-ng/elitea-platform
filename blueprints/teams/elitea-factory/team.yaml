@@ -32,6 +32,8 @@ blueprint:
   requirements:
     - type: github
       label: A github credential (a GitHub App installed on the repository only) connected to each member's GitHub toolkit
+    - type: inventory
+      label: An Inventory toolkit that has this repository ingested (a GitHub source on the main branch), picked in each member's Inventory search toolkit after import
     - type: models
       label: A default model for the project that handles long tool-calling runs
   surface: cloud
