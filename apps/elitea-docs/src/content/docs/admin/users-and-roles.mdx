@@ -364,6 +364,17 @@ The body also names the `role` and the `permissions`. The Matrix and Administrat
 Nobody can change the permissions of a built-in role through the console or the API, a super admin included (see [Built-in administration roles](#built-in-administration-roles)). The accounts in `identity.initial_global_admins` (`ELITEA_INITIAL_GLOBAL_ADMINS`) get `super_admin` on their first sign-in, but only while no active account holds `super_admin` (see [The first global administrator](/admin/authentication#the-first-global-administrator)).
 </Note>
 
+## Console-only actions
+
+Some actions are done in the console and never by an agent, whatever the approval says (ADR-0064). The action table marks them `console_only`:
+
+- assigning or removing an administrator role (`set_admin_role`, and `POST` or `DELETE /api/v2/admin/modes/administration`);
+- creating, editing or deleting a role, and editing the role matrix, including the project role matrices and the early replacement of legacy names;
+- creating, changing or deleting a SCIM group binding;
+- changing identity trust: creating, rotating or deleting a SCIM client, and saving, turning off, deleting or re-binding an identity provider in a way that changes trust.
+
+The mark changes nothing for a person in the console or for an API client: every one of these actions answers as before. It tells the admin MCP endpoint to refuse a plan step that contains one, and a test fails if an action of these kinds lacks the mark.
+
 ## The last administrator
 
 A deployment always keeps one administrator. The **last administrator** is the last active (unsuspended) account that holds `admin.auth.users.super_admin`, which in practice means the last `super_admin`. The legacy `system` role holds that permission too, but it is never assigned, so its holders (platform accounts) do not count. When nobody holds that permission, it is the last active account with the `admin` role. That second case is for a deployment upgraded from the legacy platform, where people can hold `admin` while nobody holds `super_admin`. On a new deployment nobody holds either role until the first administrator is added, and then there is nothing to protect.

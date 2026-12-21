@@ -8,18 +8,18 @@ import { test } from 'node:test';
 import { BEGIN, END, GOLDEN, NOTE, check, criticalEntries, renderBlock, write } from './check-critical-actions-note.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const HEADER = '# method\troute\taction\tdanger\treason\televation\ttoken\n';
+const HEADER = '# method\troute\taction\tdanger\treason\televation\ttoken\tconsole_only\n';
 const golden = (...lines) => HEADER + lines.join('\n') + '\n';
-const SET_ROLE = 'POST\t/api/v2/admin/auth_users/{mode}\tset_admin_role\tcritical\ttrue\tflag\tnever';
-const DELETE = 'POST\t/api/v2/admin/auth_users/{mode}\tdelete\tdangerous\ttrue\tflag\tallowed';
-const TRUST = 'DELETE\t/api/v2/admin/identity_providers/administration/{key}\t-\tcritical\ttrue\tsealed\tallowed';
+const SET_ROLE = 'POST\t/api/v2/admin/auth_users/{mode}\tset_admin_role\tcritical\ttrue\tflag\tnever\ttrue';
+const DELETE = 'POST\t/api/v2/admin/auth_users/{mode}\tdelete\tdangerous\ttrue\tflag\tallowed\tfalse';
+const TRUST = 'DELETE\t/api/v2/admin/identity_providers/administration/{key}\t-\tcritical\ttrue\tsealed\tallowed\ttrue';
 const note = (block) => `# A note\n\nText.\n\n${block}\n\nMore.\n`;
 
 test('only the critical entries are listed, with their token rule', () => {
   const entries = criticalEntries(golden(SET_ROLE, DELETE, TRUST));
   assert.deepEqual(entries.map((e) => e.action), ['set_admin_role', '-']);
   const block = renderBlock(entries);
-  assert.match(block, /`set_admin_role` \| refused \|/);
+  assert.match(block, /`set_admin_role` \| refused \| yes \|/);
   assert.match(block, /\/identity_providers\/administration\/\{key\}` \|  \| inherit token of a standing global administrator only \|/);
   assert.doesNotMatch(block, /delete/);
 });

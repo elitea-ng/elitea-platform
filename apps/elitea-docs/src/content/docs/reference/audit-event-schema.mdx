@@ -151,7 +151,7 @@ A request that checked administration permissions also says in which capacity it
 |---|---|---|
 | `acting_roles` | array of strings | The caller's standing administration roles at request time, by name. An empty array is a credential that acts with no administration role (a `none` token, a run token, a system token): it is a value, not an absence. |
 | `elevation_id` | UUID string | The break-glass elevation the request was made under. |
-| `credential_kind` | enum | `session`, `form`, `sealed`, `token`, `native`, `run`, `system` or `scim`. Omitted when unknown, never guessed. |
+| `credential_kind` | enum | `session`, `form`, `sealed`, `token`, `native`, `run`, `system`, `scim` or `mcp`. Omitted when unknown, never guessed. |
 | `central_override` | boolean | The write went through the central override: an administration permission reached a project the caller is not a member of. |
 | `reason_code` | string | The reason code the caller gave. The reason **text** is never exported. |
 | `reason_missing` | boolean | A reason was required and not given. |
