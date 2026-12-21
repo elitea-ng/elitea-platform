@@ -315,6 +315,25 @@ WHERE claim_id = $1 AND released_at IS NULL`, existing.ClaimID); err != nil {
 				return nil
 			}
 		}
+		// ADR-0045 Amendment 1: a condition_resume continuation answers a
+		// paused wait_for_ci call with a continue decision and carried caps;
+		// a worker without the opt-in would refuse or misread it. It is
+		// answered retry-later until an opted-in worker claims it.
+		if !request.ConditionResume && !request.NodeRecovery && !request.AgentModelCheckpointRecovery &&
+			!terminalRecoveryOnly && !runningRecoveryOnly && !nodeRecoveryOnly &&
+			(request.CapabilityID == executiondomain.AgentApplicationCapability || request.CapabilityID == executiondomain.AgentAdhocCapability) {
+			condition, err := isConditionResumeExecution(ctx, tx, request.ExecutionID)
+			if err != nil {
+				return err
+			}
+			if condition {
+				decision = executionapp.ClaimDecision{
+					Disposition:  executionapp.ClaimRetryLaterNoACK,
+					DesiredState: desired,
+				}
+				return nil
+			}
+		}
 		// Issue 1610: an idle compaction continuation (empty input, no user
 		// turn) run by a worker without the mode would answer an empty question
 		// into the transcript. It is answered retry-later until an opted-in

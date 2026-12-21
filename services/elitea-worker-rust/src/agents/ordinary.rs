@@ -898,6 +898,22 @@ impl OrdinaryNativeAgentAssembler {
             Arc::clone(&platform_writer),
             provider_host.clone(),
         );
+        // ADR-0045 Amendment 1: a cloud chat root may wait for CI
+        // (`wait_for_ci`): Main admits the wait for this claim, and an
+        // admitted wait ends the run paused. Pipeline nodes and the desktop
+        // lend no host, so the tool is not offered there.
+        let external_waits = elitea_agent_runtime::toolkits::ExternalWaitAuthority::new(Arc::new(
+            crate::transport::platform_writer::ClaimExternalWaitHost::new(
+                Arc::clone(&self.platform),
+                Arc::clone(runtime_context),
+            ),
+        ));
+        artifact_authority = artifact_authority.with_external_waits(external_waits.clone());
+        let nested_artifact_authority =
+            match super::provider_bridge::nested_external_wait_authority(Some(&external_waits)) {
+                Some(waits) => nested_artifact_authority.with_external_waits(waits),
+                None => nested_artifact_authority,
+            };
         // The Office host (ADR-0032) rides on the artifact authority, built
         // only when the snapshot has an Office toolkit: it mints a credential
         // and binds nothing until a tool calls the model.
@@ -1619,7 +1635,8 @@ impl OrdinaryNativeAgentAssembler {
         .with_renamed_tools(renamed_tools)
         .with_left_out_toolkits(left_out_toolkits)
         .with_toolkit_attribution(toolkit_attribution)
-        .with_egress(Arc::clone(tool_policy.egress()));
+        .with_egress(Arc::clone(tool_policy.egress()))
+        .with_external_waits(Some(external_waits.state()));
         let bindings = if let Some(catalog) = untrusted_skill_scripts {
             let unattended = profile.unattended_grant().is_some()
                 || profile

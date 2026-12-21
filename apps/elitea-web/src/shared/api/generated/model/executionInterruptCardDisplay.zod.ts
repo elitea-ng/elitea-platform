@@ -85,6 +85,7 @@ export const ExecutionInterruptCardDisplay = zod
       "pipeline_static",
       "clarifying_question",
       "mcp_auth",
+      "external_condition",
     ]),
     node_name: zod
       .string()

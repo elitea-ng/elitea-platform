@@ -1883,7 +1883,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 394, Head(shared))
+	//
+	// 395: shared/0395_external_condition_waits.sql, a run waits for an
+	// external condition (ADR-0045 Amendment 1, issues 4120 and 4121):
+	// execution_interrupts.kind gains external_condition (action continue
+	// only); execution_interrupt_wakes gains kind (fanout_wake or
+	// condition_resume) and wait_id with a per-kind derived key;
+	// run_chain_links gains the kind condition_resume and `counted`; new
+	// tables external_condition_targets, external_condition_rate_budgets and
+	// external_waits. No permission.
+	require.EqualValues(t, 395, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

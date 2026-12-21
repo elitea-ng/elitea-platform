@@ -282,6 +282,56 @@ const (
 	PipelineToolkitFailed Code = "pipeline.toolkit.failed"
 	// The Toolkit node exceeded its execution timeout.
 	PipelineToolkitTimeout Code = "pipeline.toolkit.timeout"
+	// The person who started the run can no longer continue it, so the run did not continue after CI.
+	RunExternalWaitActorNotAllowed Code = "run.external_wait.actor_not_allowed"
+	// The run could not continue after waiting for CI, so its wait was closed.
+	RunExternalWaitAdmissionRefused Code = "run.external_wait.admission_refused"
+	// The run's unattended deadline came before CI finished, so the wait ended and the run will not continue by itself.
+	RunExternalWaitChainDeadline Code = "run.external_wait.chain_deadline"
+	// The GitHub toolkit's credential cannot poll without a person present, so the run did not wait.
+	RunExternalWaitCredentialUnsupported Code = "run.external_wait.credential_unsupported"
+	// A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.
+	RunExternalWaitCredentialUseRefused Code = "run.external_wait.credential_use_refused"
+	// The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait.
+	RunExternalWaitEgressNotAllowed Code = "run.external_wait.egress_not_allowed"
+	// The GitHub host is not on the host allowlist the main service may call, so CI could not be checked.
+	RunExternalWaitEgressRefused Code = "run.external_wait.egress_refused"
+	// Waiting for CI is turned off for this platform, so the run did not wait.
+	RunExternalWaitExternalWaitsDisabled Code = "run.external_wait.external_waits_disabled"
+	// GitHub could not be reached to check CI, so the run did not wait.
+	RunExternalWaitGithubUnavailable Code = "run.external_wait.github_unavailable"
+	// The wait_for_ci call named no valid pull request or ref, or more check names than allowed, so the run did not wait.
+	RunExternalWaitInvalidSpec Code = "run.external_wait.invalid_spec"
+	// The toolkit's credential cannot read checks, commit statuses or pull requests of this repository.
+	RunExternalWaitLacksPermission Code = "run.external_wait.lacks_permission"
+	// No ruleset of the base branch requires a check, so there is nothing for required_only to wait for.
+	RunExternalWaitNoRequiredChecks Code = "run.external_wait.no_required_checks"
+	// GitHub could not find the repository, pull request or commit the wait names.
+	RunExternalWaitNotFound Code = "run.external_wait.not_found"
+	// GitHub refused the toolkit's credential for this repository: the GitHub App is not installed on it or the token is not valid.
+	RunExternalWaitNotInstalled Code = "run.external_wait.not_installed"
+	// The run ended before it paused on its wait for CI, so the wait was closed.
+	RunExternalWaitNotParked Code = "run.external_wait.not_parked"
+	// This answer is already waiting for CI, so a second wait was not started.
+	RunExternalWaitOneWaitPerResponse Code = "run.external_wait.one_wait_per_response"
+	// No CI poller runs in this deployment, or an operator switched it off, so the run did not wait.
+	RunExternalWaitPollerUnavailable Code = "run.external_wait.poller_unavailable"
+	// GitHub's rate limit for the toolkit's credential stopped the first check, so the run did not wait.
+	RunExternalWaitRateLimited Code = "run.external_wait.rate_limited"
+	// A governed run can wait only on its GitHub toolkit's saved repository, so this wait was refused.
+	RunExternalWaitRepositoryNotAllowed Code = "run.external_wait.repository_not_allowed"
+	// The wait for CI ended because the run was stopped, regenerated or a new message was sent.
+	RunExternalWaitStopped Code = "run.external_wait.stopped"
+	// The wait for CI ended because a newer message replaced this answer.
+	RunExternalWaitSuperseded Code = "run.external_wait.superseded"
+	// Only a chat run in the cloud can wait for CI; a pipeline node or a desktop local turn cannot, so the run did not wait.
+	RunExternalWaitSurfaceUnsupported Code = "run.external_wait.surface_unsupported"
+	// An emergency stop or a suspension covers this run, so its wait for CI ended and the run will not continue by itself.
+	RunExternalWaitSuspended Code = "run.external_wait.suspended"
+	// This project already has as many runs waiting for CI as the administrator allows, so this run did not wait.
+	RunExternalWaitTooManyWaits Code = "run.external_wait.too_many_waits"
+	// The toolkit named by the wait is not a GitHub toolkit this run can use, so the run did not wait.
+	RunExternalWaitToolkitUnsupported Code = "run.external_wait.toolkit_unsupported"
 	// A background runner failed its pass and will try again.
 	RunnerCycleFailed Code = "runner.cycle_failed"
 	// A background runner stopped on a dependency failure and is being restarted.
