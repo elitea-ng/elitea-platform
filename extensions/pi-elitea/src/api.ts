@@ -39,15 +39,87 @@ export function kindForStatus(status: number): ApiErrorKind {
   return "server";
 }
 
+/** Default per-attempt timeout for every HTTP call. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+/** Retries (after the first attempt) for idempotent GETs. */
+const DEFAULT_GET_RETRIES = 2;
+const DEFAULT_BACKOFF_MS = 400;
+/** A Retry-After longer than this is surfaced to the user, not slept on. */
+const MAX_RETRY_AFTER_MS = 5_000;
+/** Statuses a GET may be retried on: the server asked for it or never answered. */
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+/**
+ * Combine the caller's cancel signal with a timeout. The caller can tell the
+ * two apart afterwards: its own signal's `aborted` flag is the cancel.
+ */
+export function withTimeout(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function sleepFor(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
+
+function retryAfterMs(response: Response): number | undefined {
+  const raw = response.headers.get("retry-after");
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  return seconds * 1000;
+}
+
+export interface ApiClientOptions {
+  /** Per-attempt timeout (default 15 s). */
+  timeoutMs?: number;
+  /** Retries for GET on network errors, 429, 502, 503 and 504 (default 2). POST is never retried. */
+  getRetries?: number;
+  /** First backoff step; doubles per retry with jitter (default 400 ms). */
+  backoffMs?: number;
+}
+
+export interface RequestOptions {
+  method?: "GET" | "POST";
+  /** Query parameters; empty values are dropped. */
+  params?: Record<string, string | number | boolean | undefined>;
+  body?: unknown;
+  /** Attach a bearer token (the default). Discovery needs no credential. */
+  auth?: boolean;
+  signal?: AbortSignal;
+  /** Overrides the client's per-attempt timeout (a slow POST). */
+  timeoutMs?: number;
+  /** The path is relative to the origin, not to /api/v2 (the discovery document is root-mounted). */
+  root?: boolean;
+}
+
 export class ApiClient {
   /** The deployment origin (no trailing slash). */
   private readonly origin: string;
   /** The credential source for this instance (native or PAT). */
   private readonly getToken: () => Promise<string | null | undefined>;
+  private readonly options: Required<ApiClientOptions>;
 
-  constructor(origin: string, getToken: () => Promise<string | null | undefined>) {
+  constructor(origin: string, getToken: () => Promise<string | null | undefined>, options: ApiClientOptions = {}) {
     this.origin = origin.replace(/\/+$/, "");
     this.getToken = getToken;
+    this.options = {
+      timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
+      getRetries: options.getRetries ?? DEFAULT_GET_RETRIES,
+      backoffMs: options.backoffMs ?? DEFAULT_BACKOFF_MS,
+    };
   }
 
   /** The v2 base (origin + /api/v2) — every resource path lives under it. */
@@ -66,97 +138,96 @@ export class ApiClient {
     return headers;
   }
 
-  async get<T = unknown>(path: string, options: {
-    /** Query parameters; falsy values are dropped. */
-    params?: Record<string, string | number | boolean | undefined>;
-    /** Attach a bearer token (the default). Discovery needs no credential. */
-    auth?: boolean;
-    signal?: AbortSignal;
-  } = {}): Promise<T> {
+  /**
+   * One request path for every verb: a per-attempt timeout merged with the
+   * caller's signal, and bounded retries — for GET only, because a POST may
+   * have been applied by the server before the answer was lost.
+   */
+  async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
+    const method = options.method ?? "GET";
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(options.params ?? {})) {
       if (value === undefined || value === null || value === "") continue;
       query.set(key, String(value));
     }
-    const url = `${this.base()}${path}${query.size > 0 ? `?${query.toString()}` : ""}`;
-    let headers: Record<string, string>;
-    try {
-      headers = await this.headers(options.auth ?? true);
-    } catch (error) {
-      if (error instanceof ApiError) throw error;
-      throw error;
-    }
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        headers,
-        signal: options.signal,
-      });
-    } catch (error) {
-      if (options.signal?.aborted) throw new ApiError("transport", "Request cancelled");
-      throw new ApiError("transport", `Request failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      let description = text.slice(0, 500);
+    const url = `${options.root ? this.origin : this.base()}${path}${query.size > 0 ? `?${query.toString()}` : ""}`;
+    const timeoutMs = options.timeoutMs ?? this.options.timeoutMs;
+    const maxAttempts = method === "GET" ? this.options.getRetries + 1 : 1;
+
+    for (let attempt = 1; ; attempt++) {
+      const headers = await this.headers(
+        options.auth ?? true,
+        method === "POST" ? { "content-type": "application/json" } : {},
+      );
+      const last = attempt >= maxAttempts;
+      let response: Response;
       try {
-        const parsed = JSON.parse(text) as { error_description?: string; error?: string; message?: string };
-        description = parsed.error_description ?? parsed.error ?? parsed.message ?? description;
-      } catch { /* keep the raw text */ }
-      throw new ApiError(kindForStatus(response.status), `${response.status} ${description}`.trim(), response.status);
-    }
-    try {
-      return (await response.json()) as T;
-    } catch {
-      throw new ApiError("server", "Response is not valid JSON", response.status);
+        response = await fetch(url, {
+          method,
+          headers,
+          ...(method === "POST" ? { body: JSON.stringify(options.body) } : {}),
+          signal: withTimeout(options.signal, timeoutMs),
+        });
+      } catch (error) {
+        if (options.signal?.aborted) throw new ApiError("transport", "Request cancelled");
+        if (!last) {
+          await sleepFor(this.backoff(attempt), options.signal);
+          continue;
+        }
+        const reason = error instanceof Error && error.name === "TimeoutError"
+          ? `timed out after ${Math.round(timeoutMs / 1000)}s`
+          : error instanceof Error ? error.message : String(error);
+        throw new ApiError("transport", `Request failed: ${reason}`);
+      }
+      if (!response.ok) {
+        const wait = retryAfterMs(response);
+        if (!last && RETRYABLE_STATUSES.has(response.status) && (wait === undefined || wait <= MAX_RETRY_AFTER_MS)) {
+          await response.body?.cancel().catch(() => undefined);
+          await sleepFor(wait ?? this.backoff(attempt), options.signal);
+          continue;
+        }
+        const text = await response.text().catch(() => "");
+        let description = text.slice(0, 500);
+        try {
+          const parsed = JSON.parse(text) as { error_description?: string; error?: string; message?: string };
+          description = parsed.error_description ?? parsed.error ?? parsed.message ?? description;
+        } catch { /* keep the raw text */ }
+        throw new ApiError(kindForStatus(response.status), `${response.status} ${description}`.trim(), response.status);
+      }
+      const text = await response.text();
+      if (!text) {
+        if (method === "POST") return undefined as T;
+        throw new ApiError("server", "Response is not valid JSON", response.status);
+      }
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        throw new ApiError("server", "Response is not valid JSON", response.status);
+      }
     }
   }
 
-  async post<T = unknown>(path: string, body: unknown, options: {
+  /** Exponential backoff with jitter: base, 2x base, ... plus up to 25 %. */
+  private backoff(attempt: number): number {
+    const base = this.options.backoffMs * 2 ** (attempt - 1);
+    return base + Math.random() * base * 0.25;
+  }
+
+  get<T = unknown>(path: string, options: {
+    params?: Record<string, string | number | boolean | undefined>;
+    auth?: boolean;
+    signal?: AbortSignal;
+    root?: boolean;
+  } = {}): Promise<T> {
+    return this.request<T>(path, { ...options, method: "GET" });
+  }
+
+  post<T = unknown>(path: string, body: unknown, options: {
     params?: Record<string, string | number | boolean | undefined>;
     signal?: AbortSignal;
+    timeoutMs?: number;
   } = {}): Promise<T> {
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(options.params ?? {})) {
-      if (value === undefined || value === null || value === "") continue;
-      query.set(key, String(value));
-    }
-    const url = `${this.base()}${path}${query.size > 0 ? `?${query.toString()}` : ""}`;
-    let headers: Record<string, string>;
-    try {
-      headers = await this.headers(true, { "content-type": "application/json" });
-    } catch (error) {
-      if (error instanceof ApiError) throw error;
-      throw error;
-    }
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: options.signal,
-      });
-    } catch (error) {
-      if (options.signal?.aborted) throw new ApiError("transport", "Request cancelled");
-      throw new ApiError("transport", `Request failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      let description = text.slice(0, 500);
-      try {
-        const parsed = JSON.parse(text) as { error_description?: string; error?: string; message?: string };
-        description = parsed.error_description ?? parsed.error ?? parsed.message ?? description;
-      } catch { /* keep the raw text */ }
-      throw new ApiError(kindForStatus(response.status), `${response.status} ${description}`.trim(), response.status);
-    }
-    const text = await response.text();
-    if (!text) return undefined as T;
-    try {
-      return JSON.parse(text) as T;
-    } catch {
-      throw new ApiError("server", "Response is not valid JSON", response.status);
-    }
+    return this.request<T>(path, { ...options, method: "POST", body });
   }
 }
 

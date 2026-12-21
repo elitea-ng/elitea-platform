@@ -13,7 +13,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
 import { readEliteaConfig } from "./extension.ts";
-import { ask, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
+import { ask, resumeAsk, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
 import { loadWhatsNew, latestEntries, formatGreeting } from "./whatsnew.ts";
 import { join } from "node:path";
 
@@ -169,9 +169,9 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
       label: "Elitea discovery",
       description: "Read the deployment's discovery document: native auth endpoints, client contract and server version. Public — no credential needed.",
       parameters: Type.Object({}),
-      run: async (_ctx: ExtensionContext) => {
+      run: async (ctx: ExtensionContext) => {
         const { client } = await build(pi, getAgentDir);
-        return jsonOutput(await client().get<unknown>("/.well-known/elitea-client", { auth: false }));
+        return jsonOutput(await client().get<unknown>("/.well-known/elitea-client", { auth: false, root: true, signal: ctx.signal }));
       },
     },
     {
@@ -320,6 +320,30 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         agentId,
         projectId: project.id,
         question,
+        timeoutMs: params.timeoutMs as number | undefined,
+        signal: ctx.signal,
+      })));
+    },
+  });
+
+  listTools.push({
+    name: "elitea_ask_resume",
+    label: "Resume an Elitea ask",
+    description: "Continue reading the answer of an earlier elitea_ask that timed out or was cut off, from the cursor its result named. Returns the text that came after the cursor.",
+    parameters: Type.Object({
+      eventsUrl: Type.String({ description: "The events URL from the earlier elitea_ask result" }),
+      cursor: Type.Optional(Type.String({ description: "The cursor from the earlier result" })),
+      executionId: Type.Optional(Type.String({ description: "The execution id from the earlier result" })),
+      timeoutMs: Type.Optional(Type.Integer({ description: "Max time to wait (default 60s, max 10min)" })),
+    }),
+    run: async (ctx: ExtensionContext, params: Record<string, unknown>) => {
+      const eventsUrl = params.eventsUrl;
+      if (typeof eventsUrl !== "string" || eventsUrl.trim().length === 0) throw new ApiError("bad-input", "eventsUrl must be a non-empty string");
+      const { origin, getToken } = await build(pi, getAgentDir, ctx);
+      return jsonOutput(formatAskResult(await resumeAsk(origin, getToken, {
+        eventsUrl,
+        cursor: typeof params.cursor === "string" ? params.cursor : null,
+        executionId: typeof params.executionId === "string" ? params.executionId : undefined,
         timeoutMs: params.timeoutMs as number | undefined,
         signal: ctx.signal,
       })));

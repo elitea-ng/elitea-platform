@@ -6,7 +6,11 @@
  * registered native client serves `native_auth: null` — the caller falls
  * back to PAT mode and makes no further requests.
  */
+import { withTimeout } from "./api.ts";
 import { requestHeaders } from "./headers.ts";
+
+/** Discovery is one small document; a deployment that does not answer in this long is down. */
+const DISCOVERY_TIMEOUT_MS = 10_000;
 
 export interface NativeAuthEndpoints {
   issuer: string;
@@ -55,11 +59,11 @@ export async function fetchDiscovery(
   try {
     response = await fetch(url, {
       headers: requestHeaders({ accept: "application/json" }),
-      signal,
+      signal: withTimeout(signal, DISCOVERY_TIMEOUT_MS),
     });
-  } catch (cause) {
+  } catch {
     if (signal?.aborted) throw new Error("Discovery cancelled");
-    throw new DiscoveryError(`Discovery request failed for ${origin}`, undefined);
+    throw new DiscoveryError(`Discovery request failed for ${origin} (no answer within ${DISCOVERY_TIMEOUT_MS / 1000}s or unreachable)`, undefined);
   }
   if (!response.ok) {
     throw new DiscoveryError(`Discovery request failed (${response.status})`, response.status);
