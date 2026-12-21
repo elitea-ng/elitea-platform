@@ -16,7 +16,7 @@ export function identityModeLabel(mode: string): string {
     case 'runtime_domain_binding':
       return t('pages.admin.agentIdentities.mode.runtimeDomain', 'Runtime domain identity');
     case 'elitea_native':
-      return t('pages.admin.agentIdentities.mode.native', 'Elitea-issued identity');
+      return t('pages.admin.agentIdentities.mode.native', 'Platform-issued identity');
     default:
       return mode;
   }

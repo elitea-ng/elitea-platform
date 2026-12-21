@@ -9956,7 +9956,7 @@
   "pages.admin.agentIdentities.field.workloadHelp": "The SPIFFE id of the runtime, starting with spiffe://",
   "pages.admin.agentIdentities.forbidden": "Your roles do not let you read agent identities. You need the right to manage or approve them.",
   "pages.admin.agentIdentities.mode.dedicated": "Dedicated agent identity",
-  "pages.admin.agentIdentities.mode.native": "Elitea-issued identity",
+  "pages.admin.agentIdentities.mode.native": "Platform-issued identity",
   "pages.admin.agentIdentities.mode.runtimeDomain": "Runtime domain identity",
   "pages.admin.agentIdentities.name": "Agent {{agent}}, version {{version}}, project {{project}} ({{id}})",
   "pages.admin.agentIdentities.subtitle": "An agent identity lets one agent version act with its own authority in governed runs. A second administrator approves it.",
