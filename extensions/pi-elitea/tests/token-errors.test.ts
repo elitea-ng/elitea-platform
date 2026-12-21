@@ -31,9 +31,10 @@ test("refresh: revoked or reused family (401 device_revoked) says sign in again 
   assert.match(e.message, /\/login elitea/);
 });
 
-test("refresh: a 401 with a nested error envelope is still a lost device", async () => {
+test("refresh: a bare 401 (a proxy, not the server's device_revoked answer) is not proof of revocation", async () => {
   const e = await refreshAgainst((_r, res) => json(res, 401, { error: { code: "x" } }));
-  assert.equal(e.kind, "device_revoked");
+  assert.equal(e.kind, "rejected");
+  assert.equal(e.sessionLost, false);
 });
 
 test("refresh: 426 names the minimum version and the update command", async () => {

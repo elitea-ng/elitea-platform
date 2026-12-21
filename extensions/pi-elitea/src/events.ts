@@ -265,7 +265,7 @@ export async function consumeEventsStream(
     }
     // The connection broke mid-answer: keep what arrived, with the cursor, so
     // the caller can show it and resume. Nothing arrived yet is a plain error.
-    if (state.text.length > 0 || state.cursor !== null) {
+    if (state.text.length > 0 || state.cursor !== null || options.lastEventId) {
       return finish({ closed: false, interrupted: error instanceof Error ? error.message : String(error) });
     }
     throw error;

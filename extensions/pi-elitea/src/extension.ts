@@ -238,7 +238,11 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     // browser must not see the token; the caller below re-exchanges the code
     // when the manual-paste path wins.
     let loopback!: LoopbackCallback;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     loopback = await startLoopbackCallback({
+      // The deadline bounds waiting for the browser; once the callback has
+      // arrived the code exchange has its own request timeout.
+      onClaim: () => clearTimeout(deadline),
       path: CALLBACK_PATH,
       state: stateValue,
       issuer: nativeAuth.issuer,
@@ -286,16 +290,18 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
         (error): Winner => ({ kind: "error", error }),
       ),
     ];
+    // Pi gives no way to close its paste prompt from here; an input that
+    // arrives after another outcome is ignored.
+    let finished = false;
     if (callbacks.onManualCodeInput) {
       racers.push(
         callbacks.onManualCodeInput()
-          .then((input): Winner => ({ kind: "manual", input }))
+          .then((input): Winner => (finished ? { kind: "cancelled" } : { kind: "manual", input }))
           .catch((): Winner => ({ kind: "cancelled" })),
       );
     }
     // Nothing else ends a sign-in whose browser never reaches the loopback
     // (unregistered client, blocked browser): give up with the reason.
-    let deadline: ReturnType<typeof setTimeout> | undefined;
     racers.push(new Promise<Winner>((resolve) => {
       deadline = setTimeout(() => resolve({ kind: "error", error: new Error(LOGIN_TIMEOUT_MESSAGE) }), loginTimeoutMs);
     }));
@@ -304,6 +310,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     try {
       winner = await Promise.race(racers);
     } finally {
+      finished = true;
       clearTimeout(deadline);
       loopback.close();
     }
