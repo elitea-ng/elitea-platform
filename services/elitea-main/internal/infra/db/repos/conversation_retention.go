@@ -219,20 +219,32 @@ func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, proje
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Runs and answers before the conversation (see beginAnswerDelete). When
+	// the checks below keep the conversation, the rollback also undoes the
+	// cancellation, so no run stops for a conversation that stays.
+	if err := beginAnswerDelete(ctx, tx, project, "conversation_id", []int64{conversationID}); err != nil {
+		return "", 0, err
+	}
+
 	// The row lock fences a concurrent user delete and a second replica;
-	// SKIP LOCKED leaves a row someone else holds to them.
-	var expired bool
+	// SKIP LOCKED leaves a row someone else holds to them. The age is read by
+	// the next statement, not this one: it must see a message committed just
+	// before the lock. After the lock no message can be added.
+	var locked int64
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-		SELECT %[2]s < ($2::timestamptz AT TIME ZONE 'UTC')
-		  FROM %[1]s.chat_conversations c
-		 WHERE c.id = $1
-		   FOR UPDATE OF c SKIP LOCKED`, s, fmt.Sprintf(conversationActivitySQL, s)),
-		conversationID, cutoff.UTC()).Scan(&expired)
+		SELECT c.id FROM %s.chat_conversations c WHERE c.id = $1 FOR UPDATE OF c SKIP LOCKED`, s),
+		conversationID).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return retentionapp.Gone, 0, nil
 	}
 	if err != nil {
 		return "", 0, fmt.Errorf("conversation retention: lock: %w", err)
+	}
+	var expired bool
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`
+		SELECT %[2]s < ($2::timestamptz AT TIME ZONE 'UTC') FROM %[1]s.chat_conversations c WHERE c.id = $1`,
+		s, fmt.Sprintf(conversationActivitySQL, s)), conversationID, cutoff.UTC()).Scan(&expired); err != nil {
+		return "", 0, fmt.Errorf("conversation retention: age: %w", err)
 	}
 	if !expired {
 		return retentionapp.Active, 0, nil

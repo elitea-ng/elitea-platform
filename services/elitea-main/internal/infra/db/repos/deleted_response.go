@@ -26,11 +26,31 @@ var (
 	errAgentResponseUnavailable           = errors.New("current agent response message group is unavailable")
 )
 
+// beginAnswerDelete stops the live runs of the message groups and locks the
+// groups. Every delete of answers calls it before its first other lock or
+// write, so all writers of a turn take their locks in one order:
+//
+//	execution job, message groups (newest first), conversation
+//
+// Stop, a terminal projection and a node event take the job first and the
+// answer next; the sync trigger of the answer then updates the conversation
+// (tenant 0144). Stop locks the answer before its older question, hence
+// newest first. A lease claim locks the job and no chat row.
+func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
+	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, groupColumn, ids); err != nil {
+		return err
+	}
+	if _, err := transaction.Exec(ctx, fmt.Sprintf(
+		`SELECT id FROM %s.chat_message_group WHERE %s = ANY($1) ORDER BY id DESC FOR UPDATE`,
+		schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids); err != nil {
+		return fmt.Errorf("conversations: lock the deleted answers: %w", err)
+	}
+	return nil
+}
+
 // cancelRunsOfDeletedGroups asks every live run that writes one of the
-// message groups to stop. Call it before the first delete: jobs are locked
-// before message groups, as in the Stop and the terminal projections. The
-// join on the group's task_id leaves an idle compaction out; it writes no
-// message.
+// message groups to stop. The join on the group's task_id leaves an idle
+// compaction out; it writes no message.
 func cancelRunsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
 	project, err := strconv.ParseInt(projectID, 10, 64)
 	if err != nil {
