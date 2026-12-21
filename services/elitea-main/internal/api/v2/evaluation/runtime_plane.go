@@ -251,12 +251,15 @@ func (o *Orchestrator) runtimeCase(
 		trajectory = BuildTrajectory(result.Steps, settings.keepToolOutputs)
 	}
 	done := agentCase{evidence: evidence, trajectory: trajectory}
+	stopped := result.GuardrailStopped && result.Outcome == AgentOutcomeFailed
 	outcomes := result.GuardrailOutcomes
-	if result.GuardrailStopped && result.Outcome == AgentOutcomeFailed {
+	if stopped && outcomes != nil {
 		outcomes = countGuardrailStop(outcomes)
 	}
 	if guardrail := BuildGuardrail(result.Steps, outcomes, result.GuardrailTruncated); guardrail != nil {
 		evidence["guardrail"] = guardrail
+	} else if stopped {
+		evidence["guardrail"] = unreadGuardrailStop(result.Steps)
 	}
 
 	switch {
@@ -297,8 +300,9 @@ const guardrailStoppedReason = "the case was stopped by a guardrail; the request
 // countGuardrailStop makes sure the case's guardrail figures hold the block of
 // a run that failed with the typed refusal. The gateway's verdict rows are
 // written about a second after the refusal, so a read at the end of the case
-// can miss them (nil or zero blocked): the typed code is then the count. A
-// verdict that was read is never counted twice.
+// can miss them (zero blocked): the typed code is then the count, on top of
+// what was read (blocked is at least one, never counted twice). Unread
+// verdicts (a nil map) are handled by unreadGuardrailStop.
 func countGuardrailStop(outcomes map[string]int) map[string]int {
 	counted := make(map[string]int, len(outcomes)+1)
 	for outcome, n := range outcomes {
@@ -312,6 +316,19 @@ func countGuardrailStop(outcomes map[string]int) map[string]int {
 		counted[guardrailoutcome.Blocked] = 1
 	}
 	return counted
+}
+
+// unreadGuardrailStop is the figures of a case stopped by the typed refusal
+// whose verdicts could not be read: the block and the gates are known, while
+// masked and warned are absent, which reads "not recorded" and not zero.
+func unreadGuardrailStop(steps []AgentStep) map[string]any {
+	gated := 0
+	for _, step := range steps {
+		if step.IsGovernanceGate() {
+			gated++
+		}
+	}
+	return map[string]any{"events": 1 + gated, figureBlocked: 1, "gated": gated}
 }
 
 // cleanText makes text storable in a jsonb value: NUL bytes are removed and

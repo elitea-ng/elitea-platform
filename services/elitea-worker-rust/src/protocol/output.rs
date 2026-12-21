@@ -1094,10 +1094,14 @@ impl RuntimeFailureKind {
     }
 
     /// The kind table's fallback column (W3-1, C3). A kind added after the
-    /// FU-299 baseline names the baseline kind of the same wire code that a
-    /// Main without its text admits: a refused terminal of it is replaced once
-    /// by that kind (`refused_terminal_replacement`), so the run still ends
-    /// typed. Every baseline kind is `None`: every Main admits it.
+    /// FU-299 baseline names the baseline kind that a Main without it admits:
+    /// a refused terminal of it is replaced once by that kind
+    /// (`refused_terminal_replacement`), so the run still ends typed. The
+    /// fallback keeps the wire code, except for a kind that brings a wire code
+    /// of its own (`ModelGuardrailBlocked`, code 38): a Main before that code
+    /// refuses it as unknown, so the fallback is the older code it admits.
+    /// Those kinds are listed in the tests' `WIRE_CODE_CHANGING_FALLBACKS`.
+    /// Every baseline kind is `None`: every Main admits it.
     ///
     /// Exhaustive on purpose: a new kind does not compile until it is placed
     /// here, and `post_baseline_kinds_fall_back_to_a_baseline_kind_of_the_same_wire_code`
@@ -2738,6 +2742,14 @@ mod fault_registry_parity_tests {
 mod deadline_admission_failure_tests {
     use super::*;
 
+    /// The only (kind, fallback) pairs allowed to change the wire code: the kind
+    /// brought a wire code of its own, which a Main before it does not know.
+    /// A new entry needs a reason; a kind not listed keeps its wire code.
+    const WIRE_CODE_CHANGING_FALLBACKS: &[(RuntimeFailureKind, RuntimeFailureKind)] = &[(
+        RuntimeFailureKind::ModelGuardrailBlocked,
+        RuntimeFailureKind::ModelRequestRejected,
+    )];
+
     /// The kinds a Main of the FU-299 baseline (`1f799d714`) admits: that
     /// commit's `REGISTERED_RUNTIME_FAILURES`, plus `FanoutAgentCallsPipeline`,
     /// whose text Main has admitted since FU-291 (W3-1 D5 only added it to the
@@ -2830,7 +2842,7 @@ mod deadline_admission_failure_tests {
             );
             // A kind with a wire code of its own has none to keep: the
             // fallback is the older code a Main before it admits.
-            if *kind != RuntimeFailureKind::ModelGuardrailBlocked {
+            if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(*kind, fallback)) {
                 assert_eq!(
                     runtime_error(fallback).code,
                     runtime_error(*kind).code,
@@ -3021,7 +3033,7 @@ mod deadline_admission_failure_tests {
             ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
-            if kind != RuntimeFailureKind::ModelGuardrailBlocked {
+            if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(kind, older)) {
                 assert_eq!(
                     runtime_error(older).code,
                     runtime_error(kind).code,

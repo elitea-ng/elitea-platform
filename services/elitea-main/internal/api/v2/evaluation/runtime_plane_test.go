@@ -732,3 +732,38 @@ func TestRuntimePlaneKeepsAGenericFailureWithoutTheTypedCode(t *testing.T) {
 		}
 	}
 }
+
+// Issue 4232 review: the typed stop is added on top of what was read. A masked
+// verdict is kept with the block's row absent, and unread verdicts leave the
+// other figures "not recorded" (absent), never zero.
+func TestRuntimePlaneTypedStopKeepsWhatWasReadAndMarksTheRestUnread(t *testing.T) {
+	t.Parallel()
+
+	repo, ref := runtimeRun(nil)
+	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
+		"11": {Outcome: AgentOutcomeFailed, Failure: "x", GuardrailStopped: true, GuardrailOutcomes: map[string]int{"masked": 1}},
+		"12": {Outcome: AgentOutcomeFailed, Failure: "x", GuardrailStopped: true},
+	}}
+
+	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
+
+	for _, result := range repo.storedResults() {
+		guardrail, _ := result.Evidence["guardrail"].(map[string]any)
+		switch result.DatasetCaseID {
+		case "11":
+			if guardrail["masked"] != 1 || guardrail["blocked"] != 1 || guardrail["events"] != 2 {
+				t.Errorf("read masked verdict lost or block not added: %v", guardrail)
+			}
+		case "12":
+			if guardrail["blocked"] != 1 {
+				t.Errorf("block not counted: %v", guardrail)
+			}
+			if _, has := guardrail["masked"]; has {
+				t.Errorf("unread masked shown as measured: %v", guardrail)
+			}
+			if _, has := guardrail["warned"]; has {
+				t.Errorf("unread warned shown as measured: %v", guardrail)
+			}
+		}
+	}
+}

@@ -20,7 +20,15 @@
   `MODEL_REQUEST_REJECTED`. That code stays for every other rejection of the
   model service.
 
-**Mixed-version rollout.** Roll out Main first, then the worker.
+**Mixed-version rollout.** Roll out Main first, then the worker. The
+fallback depends on one behaviour of a Main from before this change: it has no
+policy for code 38, so it answers the terminal frame with a `PROTOCOL_VIOLATION`
+rejection ("The output frame is malformed.") and stores nothing. The worker
+keys on that refusal and replaces the terminal once with
+`MODEL_REQUEST_REJECTED` (a test in `runtimegrpc/output` pins the refusal). The
+only in-repo consumers of the runtime error enum are the worker, Main's output
+and control servers and the generated Go and Python stubs; all of them are
+updated here.
 
 - A worker from before this change keeps sending `MODEL_REQUEST_REJECTED`: the
   chat, the notices route and Agent Evaluation behave as before (the notices
