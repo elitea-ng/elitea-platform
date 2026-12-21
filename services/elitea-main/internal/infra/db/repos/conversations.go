@@ -1397,6 +1397,10 @@ func (r *ConversationsRepo) Delete(ctx context.Context, projectID, conversationI
 func deleteConversationInTx(ctx context.Context, transaction pgx.Tx, projectID string, id int64) ([]conversations.AttachmentRef, error) {
 	s := schema(projectID)
 
+	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, "conversation_id", []int64{id}); err != nil {
+		return nil, err
+	}
+
 	// Sync cascade (ADR-0025 WP6, tenant 0144): the conversation's own
 	// tombstone means "drop every message", so the per-message tombstones and
 	// parent bumps the triggers would write for the deletes below are
@@ -2766,6 +2770,9 @@ func (r *ConversationsRepo) DeleteMessages(ctx context.Context, projectID, conve
 	if err := refuseIfHeld(ctx, transaction, projectID, id); err != nil {
 		return err
 	}
+	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, "conversation_id", []int64{id}); err != nil {
+		return err
+	}
 
 	items := fmt.Sprintf(`DELETE FROM %s.chat_message_items
 		WHERE message_group_id IN (SELECT id FROM %s.chat_message_group WHERE conversation_id = $1)`, s, s)
@@ -2949,6 +2956,9 @@ func (r *ConversationsRepo) DeleteMessage(ctx context.Context, projectID, groupU
 	if pairedID != nil {
 		doomed = append(doomed, *pairedID)
 		deleted = append(deleted, pairedUUID)
+	}
+	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, "id", doomed); err != nil {
+		return result, err
 	}
 
 	// Read the attachments BEFORE anything is deleted. `chat_messages_attachment`

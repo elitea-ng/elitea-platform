@@ -214,6 +214,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 |---|---|---|---|---|---|
 | `output.authorization_failed` | Main refused a Worker output stream because its workload session could not be authorized. | Check the Worker workload identity and session state, then inspect Main logs around the run. | operator | no | elitea-main |
 | `output.frame_rejected` | Main rejected an execution output frame from a Worker. | Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions. | operator | n/a | elitea-main |
+| `output.response_missing` | A run ended after its chat answer was deleted, so Main settled the run and wrote no message. | No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref. | operator | n/a | elitea-main |
 | `output.runtime_failure_recorded` | A Worker reported a terminal runtime failure for an execution, and Main recorded it. | Read runtime_code and search Worker logs by support_ref to inspect the execution failure. | operator | n/a | elitea-main |
 
 ### pipeline
