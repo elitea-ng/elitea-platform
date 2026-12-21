@@ -3,9 +3,8 @@
  * who started it (issues 4132), which rule produced its headline (4146) and
  * which limit it reached or could not check (4143).
  *
- * The trigger, the headline rule and the unchecked limit are read defensively:
- * the contract does not describe the last two yet, and a field a server
- * predating them does not send must read as "not said", never as a default.
+ * A field a server predating them does not send reads as "not said", never as
+ * a default.
  */
 import type { ReactNode } from 'react';
 
@@ -73,7 +72,6 @@ export function HeadlineRuleNote(props: { readonly run: EvalRun }): ReactNode {
 /** The run limit a run reached, and the cost limit it could not check. */
 export function RunLimitNotes(props: { readonly run: EvalRun }): ReactNode {
   const { run } = props;
-  const unchecked: unknown = (run as { readonly limit_unchecked?: unknown }).limit_unchecked;
   const reached = run.limit_reached ?? '';
   return (
     <>
@@ -84,7 +82,7 @@ export function RunLimitNotes(props: { readonly run: EvalRun }): ReactNode {
             : t('features.agentEvaluation.runs.tokenLimitReached', 'Token limit reached')}
         </Typography>
       )}
-      {unchecked === 'cost' && (
+      {run.limit_unchecked === 'cost' && (
         <Typography variant="bodySmall" sx={warnSx} data-testid={`evaluation-run-limit-unchecked-${run.id}`}>
           {t(
             'features.agentEvaluation.runs.costLimitUnchecked',

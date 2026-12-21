@@ -21,12 +21,10 @@ const HEADLINE_RULE_WEIGHTED = 'weighted_per_case';
  * How the run's headline was computed: `weighted` for a run started under the
  * weighted rule (the weighted mean per case, then the mean of the cases), and
  * `plain` for a run stored before it, whose headline is the flat mean of every
- * score. The rule is a field the contract does not describe yet, so it is read
- * defensively from the snapshot.
+ * score.
  */
 export function headlineRuleOf(run: EvalRun): 'weighted' | 'plain' {
-  const snapshot: Record<string, unknown> | undefined = run.snapshot;
-  return snapshot?.['headline_rule'] === HEADLINE_RULE_WEIGHTED ? 'weighted' : 'plain';
+  return run.snapshot?.headline_rule === HEADLINE_RULE_WEIGHTED ? 'weighted' : 'plain';
 }
 
 /** Met or Missed against the dimension's target; `undefined` when there is no decision. */

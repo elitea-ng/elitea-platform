@@ -123,16 +123,12 @@ function GateDetail({ gate }: { readonly gate: ReleaseGate }): ReactNode {
 }
 
 /**
- * The dimensions a case regressed on, by NAME (issue 4164). The server sends
- * the names beside the ids; a server that does not yet sends only ids, which
- * then stand in for the names they cannot replace.
+ * The dimensions a case regressed on, by NAME (issue 4164). A gate stored
+ * before the names were sent has only ids, which then stand in for them.
  */
 function regressedDimensionLabels(item: ReleaseGateRegressedCase): readonly string[] {
-  const names: unknown = (item as { readonly dimension_names?: unknown }).dimension_names;
-  if (Array.isArray(names) && names.length === item.dimension_ids.length && names.every((name) => typeof name === 'string')) {
-    return names;
-  }
-  return item.dimension_ids;
+  const names = item.dimension_names;
+  return names !== undefined && names.length === item.dimension_ids.length ? names : item.dimension_ids;
 }
 
 /** The regressed cases of every suite, once each. */

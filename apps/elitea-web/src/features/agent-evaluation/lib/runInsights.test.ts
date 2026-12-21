@@ -108,8 +108,7 @@ describe('comparison with the previous run', () => {
   });
 
   it('gives no headline delta between runs made by different headline rules', () => {
-    // The contract does not describe headline_rule yet, so the fixture is cast.
-    const weighted = { snapshot: { headline_rule: 'weighted_per_case' } } as unknown as Partial<EvalRun>;
+    const weighted: Partial<EvalRun> = { snapshot: { headline_rule: 'weighted_per_case' } };
     const comparison = compareRuns(
       { run: run('2', { headline_score: 75, ...weighted }), results: [], efficiency: summarizeEfficiency([], undefined) },
       { run: run('1', { headline_score: 50 }), results: [], efficiency: summarizeEfficiency([], undefined) },
