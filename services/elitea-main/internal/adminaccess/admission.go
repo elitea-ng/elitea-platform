@@ -173,7 +173,7 @@ const (
 
 // AdmissionOrder lists the gates in the order Admit runs them.
 func AdmissionOrder() []string {
-	return []string{GateAdministrationSet, GateToken, GateElevation, GateReason, GateRecentSignIn, GatePermission, GateClassifier}
+	return []string{GateAdministrationSet, GateToken, GateElevation, GatePermission, GateReason, GateRecentSignIn, GateClassifier}
 }
 
 // The codes of the refusals only Admit raises. The others are the codes the
@@ -204,6 +204,14 @@ func Admit(ctx context.Context, req AdmissionRequest) *Refusal {
 	if refusal := req.elevationRule(ctx, entries); refusal != nil {
 		return refusal
 	}
+	// The route permission comes before the reason and the recent sign-in: a
+	// caller who may not do the action at all is refused for that, and is not
+	// told what the action wants (a missing permission never surfaces as
+	// reason_required). The ADR listed it after the reason; the sunset
+	// removal, which made the reason mandatory, moved it ahead.
+	if refusal := req.permission(entries); refusal != nil {
+		return refusal
+	}
 	if mutating(entries[0].Method) && !req.Plan {
 		verdict := ReasonGate(entries, req.Reason)
 		if verdict.Refusal != nil {
@@ -215,9 +223,6 @@ func Admit(ctx context.Context, req AdmissionRequest) *Refusal {
 		if refusal := RecentSignInGate(entries, req.Principal.Credential().IsSealed(), recent); refusal != nil {
 			return refusal
 		}
-	}
-	if refusal := req.permission(entries); refusal != nil {
-		return refusal
 	}
 	if len(entries) > 1 {
 		// The classifier, or the selector, did not name one entry: the closed
@@ -358,15 +363,30 @@ func (req AdmissionRequest) elevationRule(ctx context.Context, entries []Action)
 // permissions (the outcomes of a classifier the request did not name) are
 // admitted when any of them is held; the last step refuses the request.
 func (req AdmissionRequest) permission(entries []Action) *Refusal {
-	for _, entry := range entries {
-		if entry.Permission == "" || standingAdmits(req.Resolution.Permissions, entry.Permission) {
-			return nil
-		}
+	if HoldsEntryPermission(req.Resolution.Permissions, entries) {
+		return nil
 	}
 	return &Refusal{
 		Code:    CodeRoutePermissionNotHeld,
 		Message: "the caller does not hold the permission this action needs",
 	}
+}
+
+// HoldsEntryPermission reports whether permissions hold the route permission
+// of at least one of entries (the entries a request may be). An entry with no
+// permission admits anyone. The trust actions also admit the global
+// administrator's own permission, which their handler accepts beside the
+// trust permission (ADR-0059 #2558).
+func HoldsEntryPermission(permissions []string, entries []Action) bool {
+	for _, entry := range entries {
+		if entry.Permission == "" || standingAdmits(permissions, entry.Permission) {
+			return true
+		}
+		if entry.Permission == IdentitySSOTrustManage && slices.Contains(permissions, AdminAuthUsersSuperAdmin) {
+			return true
+		}
+	}
+	return false
 }
 
 func mutating(method string) bool {

@@ -251,10 +251,20 @@ func TestAdmitRunsTheGatesInTheDocumentedOrder(t *testing.T) {
 			t.Errorf("got %q", got)
 		}
 	})
-	t.Run("recent sign-in before permission", func(t *testing.T) {
+	// A caller who may not do the action is refused for that, not asked for
+	// a reason or a recent sign-in.
+	t.Run("permission before reason and recent sign-in", func(t *testing.T) {
 		req := admitted(t, criticalProj, browserCaller())
 		req.SignedInRecently = func() bool { return false }
+		req.Reason = adminaccess.ReasonInput{}
 		req.Resolution.Permissions = nil
+		if got := refusalCode(adminaccess.Admit(ctx, req)); got != adminaccess.CodeRoutePermissionNotHeld {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("recent sign-in before the classifier", func(t *testing.T) {
+		req := admitted(t, criticalProj, browserCaller())
+		req.SignedInRecently = func() bool { return false }
 		if got := refusalCode(adminaccess.Admit(ctx, req)); got != adminaccess.CodeReauthenticationRequired {
 			t.Errorf("got %q", got)
 		}

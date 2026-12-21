@@ -2527,7 +2527,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The sealed break-glass sign-in page (ADR-0059 R2.7b): behind the same
 	// controls as every route that starts an elevation.
 	mountSealedSignIn(r, cfg, elevationRule)
-	reasonRule := apimw.NewReasonCheck()
+	reasonRule := apimw.NewReasonCheck(func(r *http.Request, entries []adminaccess.Action) bool {
+		principal, ok := platformauth.UserFromContext(r.Context())
+		if !ok || permissionResolver == nil {
+			return true
+		}
+		resolution, err := permissionResolver.ResolvePermissions(r.Context(), principal, platformauth.PermissionModeAdministration, "")
+		if err != nil {
+			return true
+		}
+		return adminaccess.HoldsEntryPermission(resolution.Permissions, entries)
+	})
 	// Recent authentication for a critical action (ADR-0059 R4.1,
 	// critical_action_reauth.go): below the elevation rule and above the
 	// reason check, in the same place and for the same reasons, and marked

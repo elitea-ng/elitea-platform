@@ -93,3 +93,32 @@ func TestEveryMarkedActionRequiresAReasonThroughTheRouter(t *testing.T) {
 		t.Fatalf("found %d marked entries; the action table was not read", marked)
 	}
 }
+
+// A caller who may not do the action at all is refused for that (403), never
+// asked for a reason: a missing permission must not surface as
+// reason_required, which would tell an unauthorized caller what the action
+// wants. The person holds one unrelated read permission.
+func TestAMissingPermissionIsRefusedBeforeTheReasonIsAsked(t *testing.T) {
+	router := newElevationRouter(t)
+	scenario := elevationScenario{standing: []string{adminaccess.SecuritySignalsView}}
+	checked := 0
+	for _, entry := range adminaccess.ActionTable().Entries() {
+		if !entry.Reason || adminaccess.HoldsEntryPermission(scenario.standing, []adminaccess.Action{entry}) {
+			continue
+		}
+		checked++
+		t.Run(entry.Key(), func(t *testing.T) {
+			path, body := entryRequest(entry)
+			status, code, _ := sendWithReason(t, router, scenario, entry.Method, path, body, nil)
+			if code == adminaccess.CodeReasonRequired || code == adminaccess.CodeReasonInvalid {
+				t.Errorf("a caller without %s was asked for a reason: %d %q", entry.Permission, status, code)
+			}
+			if status != http.StatusForbidden {
+				t.Errorf("a caller without %s got %d %q, want 403", entry.Permission, status, code)
+			}
+		})
+	}
+	if checked < 30 {
+		t.Fatalf("checked %d marked entries; the action table was not read", checked)
+	}
+}

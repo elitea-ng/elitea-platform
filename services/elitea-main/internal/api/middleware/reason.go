@@ -34,9 +34,10 @@ package middleware
 // the request carry. A token caller is treated like any other credential.
 //
 // The check runs above the route gates, like the token and elevation rules,
-// so a malformed reason answers 400 before a caller without the permission
-// would get 403. That says nothing the docs do not: the marked routes and
-// their reason rules are published.
+// but a caller who lacks the permission of the action is not asked for a
+// reason: the request goes on to the route's gates, which answer 403 (the
+// permission gate comes before the reason in adminaccess.Admit too). An
+// unauthorized caller learns nothing about what the action wants.
 //
 // Classifier outcomes: an outcome the request body decides (a user suspend or
 // unsuspend, a platform or scoped suspension) is resolved here, so only the
@@ -66,10 +67,26 @@ import (
 // finished router before it serves; until then it passes every request.
 type ReasonCheck struct {
 	routes chi.Routes
+	// holds answers whether the caller holds the route permission of one of
+	// the entries. Nil: it is not asked.
+	holds ReasonCallerCheck
 }
 
-// NewReasonCheck returns an unmarked check.
-func NewReasonCheck() *ReasonCheck { return &ReasonCheck{} }
+// ReasonCallerCheck answers false only when the caller definitely lacks the
+// permission of every entry. An unreadable resolution answers true: the
+// reason is then asked for, the closed direction.
+type ReasonCallerCheck func(r *http.Request, entries []adminaccess.Action) bool
+
+// NewReasonCheck returns an unmarked check. holds, when set, lets a caller
+// who lacks the permission of the action reach the route's own gates, which
+// refuse it: a missing permission must never surface as reason_required.
+func NewReasonCheck(holds ...ReasonCallerCheck) *ReasonCheck {
+	c := &ReasonCheck{}
+	if len(holds) > 0 {
+		c.holds = holds[0]
+	}
+	return c
+}
 
 // Mark records the finished router; nothing writes it afterwards.
 func (c *ReasonCheck) Mark(routes chi.Routes) { c.routes = routes }
@@ -101,6 +118,12 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 		reason, problem := readReason(r, fields)
 		verdict := adminaccess.ReasonGate(entries, adminaccess.ReasonInput{Code: reason.Code, Text: reason.Text, Problem: problem})
 		if verdict.Refusal != nil {
+			if c.holds != nil && !c.holds(r, entries) {
+				// A caller who may not do the action is refused for that by
+				// the route's gates (403), not asked for a reason.
+				next.ServeHTTP(w, r)
+				return
+			}
 			writeReasonRefusal(w, verdict.Refusal.Code, verdict.Refusal.Message)
 			return
 		}
