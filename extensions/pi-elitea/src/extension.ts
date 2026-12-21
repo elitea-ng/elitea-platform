@@ -117,11 +117,24 @@ export function parsePastedCallback(input: string): { code?: string; state?: str
   return { code: value };
 }
 
+export interface EliteaChatModelConfig {
+  type: "chat";
+  id: string;
+  name: string;
+  api: string;
+  baseUrl?: string;
+  reasoning: boolean;
+  input: ("text" | "image")[];
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  contextWindow: number;
+  maxTokens: number;
+}
+
 interface ExtensionState {
   /** The discovery document the login used, cached across refresh calls. */
   discovery?: Discovery;
   /** In-process last-success model list (offline fallback). */
-  lastModels?: ProviderModelConfig[];
+  lastModels?: EliteaChatModelConfig[];
 }
 
 export function createExtension({ getAgentDir }: { getAgentDir: () => string }) {
@@ -326,12 +339,13 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     }
     const raw = (await response.json()) as { data?: unknown } | unknown[];
     const list = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown })?.data) ? (raw as { data: unknown[] }).data : [];
-    const models: ProviderModelConfig[] = list
+    const models: EliteaChatModelConfig[] = list
       .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-      .map((item) => {
+      .map((item): EliteaChatModelConfig => {
         const rawId = typeof item.id === "string" ? item.id : "";
         const rawName = typeof item.name === "string" ? item.name : typeof item.id === "string" ? item.id : "";
         return {
+          type: "chat",
           id: rawId,
           name: rawName,
           api: "openai-responses",
