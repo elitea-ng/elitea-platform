@@ -484,11 +484,12 @@ func TestRunCaseCancelsAtATokenOrCostLimit(t *testing.T) {
 type fakeGuardrails struct {
 	outcomes  map[string]int
 	truncated bool
+	stage     string
 	err       error
 }
 
-func (f fakeGuardrails) GuardrailOutcomes(context.Context, int64, string) (map[string]int, bool, error) {
-	return f.outcomes, f.truncated, f.err
+func (f fakeGuardrails) ReadGuardrails(context.Context, int64, string) (evaluation.GuardrailReading, error) {
+	return evaluation.GuardrailReading{Outcomes: f.outcomes, Truncated: f.truncated, LastRefusalStage: f.stage}, f.err
 }
 
 // Issue 2192: the case carries the gateway's guardrail verdicts and the
@@ -520,5 +521,38 @@ func TestRunCaseCollectsGuardrailOutcomesAndGateSteps(t *testing.T) {
 	unset, _ := copyRunner(evidence, nil, false).RunCase(context.Background(), caseRequest())
 	if unset.GuardrailOutcomes != nil {
 		t.Errorf("no guardrail source composed, outcomes = %v", unset.GuardrailOutcomes)
+	}
+}
+
+// countingGuardrails counts its reads.
+type countingGuardrails struct {
+	fakeGuardrails
+	reads int
+}
+
+func (g *countingGuardrails) ReadGuardrails(ctx context.Context, project int64, run string) (evaluation.GuardrailReading, error) {
+	g.reads++
+	return g.fakeGuardrails.ReadGuardrails(ctx, project, run)
+}
+
+// Issue 4232: a failed case carries the failure code and, when a refusal verdict
+// is present, its stage, from ONE read; the verdicts are never polled (the
+// gateway's write can still be pending, a known limit named in collectGuardrails).
+func TestRunCaseCarriesTheFailureCodeAndTheRefusalStageFromOneRead(t *testing.T) {
+	t.Parallel()
+
+	failed := func() *fakeStore {
+		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "The model service rejected this request.", FailureCode: "MODEL_REQUEST_REJECTED"}}}
+	}
+	held := &countingGuardrails{fakeGuardrails: fakeGuardrails{outcomes: map[string]int{"blocked": 1}, stage: "input"}}
+	result, err := newRunner(failed(), &fakeStarter{}, &fakeCanceller{}, nil, nil).WithGuardrails(held).RunCase(context.Background(), caseRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.FailureCode != "MODEL_REQUEST_REJECTED" || result.GuardrailOutcomes["blocked"] != 1 || result.GuardrailRefusalStage != "input" {
+		t.Fatalf("code %q outcomes %v stage %q", result.FailureCode, result.GuardrailOutcomes, result.GuardrailRefusalStage)
+	}
+	if held.reads != 1 {
+		t.Errorf("the verdicts were read %d times, want exactly 1: no polling", held.reads)
 	}
 }
