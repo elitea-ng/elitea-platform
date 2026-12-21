@@ -182,7 +182,7 @@ async fn database(name: &str) -> Option<PgPool> {
         applied,
         [
             "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
-            "0012"
+            "0012", "0013"
         ]
         .map(str::to_owned)
         .to_vec()
@@ -364,7 +364,7 @@ async fn migrating_twice_applies_nothing_the_second_time() {
         ledger,
         [
             "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
-            "0012"
+            "0012", "0013"
         ]
     );
     // 0010: the host's stop fences, in the engine's schema.
@@ -1061,7 +1061,8 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
@@ -1115,6 +1116,69 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
     assert_eq!(
         graphs.rank(key, &[1.0, 0.0, 0.0], 0.0).await.expect("rank"),
         Err("shapes (3,) and (4,) not aligned: 3 (dim 0) != 4 (dim 0)".to_owned())
+    );
+}
+
+/// `(toolkit_id, commit_sha, indexed_branch, indexed_at)` of one source row.
+type IndexedSourceRow = (String, Option<String>, Option<String>, Option<String>);
+
+/// 0013: a database on 0012 (a released chain) gets `indexed_at` and
+/// `indexed_branch` filled for each COMPLETED source that has a commit, from
+/// the row's own `last_updated` and `branch`. A source that is not completed,
+/// or that has no commit, keeps both NULL, and its `commit_sha` is untouched.
+#[tokio::test]
+async fn migration_0013_backfills_the_indexed_commit_of_completed_sources() {
+    let Some(pool) = database("indexed_commit_backfill").await else {
+        return;
+    };
+    // Back to the state of a database on 0012.
+    sqlx::raw_sql(
+        "ALTER TABLE inventory_graph.sources
+             DROP COLUMN indexed_at, DROP COLUMN indexed_branch;
+         DELETE FROM inventory_graph.schema_migrations WHERE version = '0013';
+         INSERT INTO inventory_graph.sources
+             (project_id, application_id, toolkit_id, toolkit_name, toolkit_type, status,
+              last_updated, branch, commit_sha)
+         VALUES
+             (1, 5, 'done', 'repo', 'github', 'completed', '2026-12-01 10:00:00+00', 'main', 'aaa111'),
+             (1, 5, 'nocommit', 'old', 'github', 'completed', '2026-12-01 10:00:00+00', 'main', NULL),
+             (1, 5, 'failed', 'bad', 'github', 'error', '2026-12-02 10:00:00+00', 'dev', 'bbb222'),
+             (1, 5, 'running', 'now', 'github', 'in_progress', '2026-12-03 10:00:00+00', 'dev', 'ccc333')",
+    )
+    .execute(&pool)
+    .await
+    .expect("a database on 0012");
+
+    assert_eq!(
+        store::migrate(&pool).await.expect("0013"),
+        ["0013".to_owned()]
+    );
+    let rows: Vec<IndexedSourceRow> = sqlx::query_as(
+        "SELECT toolkit_id, commit_sha, indexed_branch,
+                to_char(indexed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')
+           FROM inventory_graph.sources ORDER BY toolkit_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("sources");
+    let text = |value: &str| Some(value.to_owned());
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "done".to_owned(),
+                text("aaa111"),
+                text("main"),
+                text("2026-12-01 10:00")
+            ),
+            ("failed".to_owned(), text("bbb222"), None, None),
+            ("nocommit".to_owned(), None, None, None),
+            ("running".to_owned(), text("ccc333"), None, None),
+        ]
+    );
+    assert_eq!(
+        store::migrate(&pool).await.expect("again"),
+        Vec::<String>::new()
     );
 }
 
@@ -1179,7 +1243,8 @@ async fn the_extension_stays_while_something_else_uses_it() {
             "0009".to_owned(),
             "0010".to_owned(),
             "0011".to_owned(),
-            "0012".to_owned()
+            "0012".to_owned(),
+            "0013".to_owned()
         ]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
