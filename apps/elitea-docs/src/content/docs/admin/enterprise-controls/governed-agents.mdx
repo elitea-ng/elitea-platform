@@ -1,0 +1,65 @@
+---
+title: "Governed agents"
+description: "Manage the identities, credential grants and mandates of governed agents in the admin console: create, approve, suspend and revoke each record, and what each change does to runs."
+---
+
+A governed agent acts with its own identity, not with a shared credential. Three records give it authority:
+
+| Record | What it says |
+| --- | --- |
+| **Agent identity** | This version of this agent has an identity of its own |
+| **Grant** | This identity can use this credential, through this toolkit, for these operations |
+| **Mandate** | This identity can run unattended, for these operations, until this date |
+
+They are tabs of **Admin › Agents and governance › Agent registry**.
+
+## Before you start
+
+- **Credential governance must be on.** An operator turns it on, see [Credential governance](/deployment/credential-governance#turn-it-on). When it is off, the tabs show a notice.
+- **You need the right for each tab.** For **Agent identities** and **Mandates** the platform `super_admin` and `admin` roles have it. For **Grants** you need `models.credentials.governed.manage` or `models.credentials.governed.approve` in the project. No role has them by default.
+- **You need a second person.** The person who creates a record cannot approve it. For that person the **Approve** button is disabled, and its tooltip gives the reason.
+
+Each list shows the newest 200 records. Enter a project id and select **Show**, or choose a state, to see fewer.
+
+## Agent identities
+
+Each row shows the agent and its version, the kind of identity, the state, and the user ids of the person who proposed it and the person who approved it.
+
+To create one, select **Create agent identity**:
+
+1. Enter the project id, the agent id and the agent version id.
+2. Choose the kind of identity. The security policy decides which kinds are allowed.
+3. Choose the external identity. An approval needs one, and you cannot add it later. The external identity is created through the API, see [External agent identities](/deployment/credential-governance#external-agent-identities).
+4. Enter the definition digest: the SHA-256 of the version's definition. A run of the version records it as `source_definition_sha256`.
+5. Select **Send for approval**.
+
+### When the agent changes
+
+An identity is tied to the definition of the agent version. When someone edits the agent or one of its toolkits, the row says that the definition changed. Runs of the version then have no identity. Select **Re-pin** to use the current definition. You become the proposer, and a different administrator must approve it. If the identity is suspended, approve it first.
+
+## Grants
+
+Grants belong to a project, so enter the project id first. To create one, choose the agent identity and the credential, enter the toolkit id, and name the allowed operations as `provider.resource.verb`, one per line. A run needs the **Use** capability. You can also limit the resources and set an end date.
+
+The page shows a credential by its provider and target. It never shows the value or where the value is stored.
+
+A grant that asks for a person's approval at each use shows a warning in its row: this release refuses each use of such a grant. The form does not offer it.
+
+## Mandates
+
+A mandate lets a schedule or a trigger run with no person present. To create one, enter the project id, choose the agent identity, and choose if the agent acts on its own authority or for a user. Then name the operations and set the end date. The security policy limits how long a mandate can last.
+
+## Stop an agent
+
+| Change | What happens |
+| --- | --- |
+| **Suspend** an identity | New runs get no identity. Runs that use it stop at their next check. Its active mandates are suspended, and each needs a new approval. Its grants do not work until the identity is active again. |
+| **Revoke** an identity | The same, but final. Its mandates are revoked. Its grants keep their state but no longer work. |
+| **Suspend** a grant | The next use of the credential through the grant is refused. |
+| **Revoke** a grant | The same, but final. |
+| **Suspend** a mandate | New unattended runs are refused. Runs that use it stop at their next check. |
+| **Revoke** a mandate | The same, but final. |
+
+To start a suspended record again, approve it. A revoked record cannot come back: create a new one. To stop an agent at once, whatever its records say, use the [kill switch](/admin/enterprise-controls/runtime-safety#suspension-and-kill-switch).
+
+Every change writes an event to the security audit chain.

@@ -1,0 +1,219 @@
+/** Admin › Agent registry › Agent identities (ADR-0039, issue 4133). */
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+
+import { AdminAgentIdentities } from './AgentIdentities';
+import {
+  BINDING,
+  BINDING_ID,
+  DIGEST,
+  EXTERNAL_ID,
+  recordWrites,
+  refuseList,
+  serveList,
+  setField,
+  signInAs,
+} from './__tests__/agentGovernance';
+import { renderAdminRoute } from './__tests__/testRouter';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+
+const LIST = '*/admin/agent_identities';
+const EXTERNAL = '*/admin/external_agent_identities';
+const row = (): Promise<HTMLElement> => screen.findByTestId(`agent-identities-row-${BINDING_ID}`);
+const button = (action: string): HTMLElement => screen.getByTestId(`agent-identities-${action}-${BINDING_ID}`);
+
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: 'https://elitea.example/api/v2' });
+  serveConsoleLevel('write', 'agent-registry');
+  signInAs('99');
+});
+
+afterEach(() => {
+  resetGeneratedClient();
+  signInAs(undefined);
+});
+
+describe('AdminAgentIdentities', () => {
+  it('lists the identities with the agent, the state and the proposer', async () => {
+    const reads = serveList(LIST, [BINDING]);
+    renderAdminRoute(<AdminAgentIdentities />);
+    const line = await row();
+    expect(line).toHaveTextContent('Agent 31, version 4');
+    expect(line).toHaveTextContent('Awaiting approval');
+    expect(line).toHaveTextContent('Proposed by user 12');
+    expect(screen.getByTestId(`agent-identities-agent-${BINDING_ID}`)).toHaveAttribute('href', '/app/7/agents/all/31');
+    expect(reads[0]?.get('limit')).toBe('200');
+    expect(screen.queryByTestId('agent-identities-limit')).toBeNull();
+  });
+
+  it('narrows the list by project and state', async () => {
+    const reads = serveList(LIST, []);
+    renderAdminRoute(<AdminAgentIdentities />);
+    await screen.findByTestId('agent-identities-empty');
+    setField('agent-identities-filter-project', 'seven');
+    expect(screen.getByTestId('agent-identities-filter-show')).toBeDisabled();
+    setField('agent-identities-filter-project', '7');
+    await userEvent.click(screen.getByTestId('agent-identities-filter-show'));
+    setField('agent-identities-filter-state', 'active');
+    await waitFor(() => expect(reads.at(-1)?.get('state')).toBe('active'));
+    expect(reads.at(-1)?.get('tenant_project_id')).toBe('7');
+  });
+
+  it('says when the list is cut at the most rows one call returns', async () => {
+    serveList(LIST, Array.from({ length: 200 }, (_, index) => ({ ...BINDING, id: `${BINDING_ID}-${index}` })));
+    renderAdminRoute(<AdminAgentIdentities />);
+    expect(await screen.findByTestId('agent-identities-limit', undefined, { timeout: 15_000 })).toHaveTextContent('newest 200');
+  }, 30_000);
+
+  it('approves after a confirmation, and only then', async () => {
+    serveList(LIST, [BINDING]);
+    const writes = recordWrites('*/admin/agent_identities/*');
+    renderAdminRoute(<AdminAgentIdentities />);
+    await row();
+    await userEvent.click(button('approve'));
+    const dialog = await screen.findByTestId('agent-identities-confirm');
+    expect(writes).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.path).toBe(`/api/v2/admin/agent_identities/${BINDING_ID}:approve`);
+    await waitFor(() => expect(screen.queryByTestId('agent-identities-confirm')).toBeNull());
+  });
+
+  it('does not offer Approve to the person who proposed the identity', async () => {
+    signInAs('12');
+    serveList(LIST, [BINDING]);
+    renderAdminRoute(<AdminAgentIdentities />);
+    await row();
+    expect(button('approve')).toBeDisabled();
+    expect(screen.getByLabelText('You proposed this. A different administrator must approve it.')).toBeInTheDocument();
+    expect(button('revoke')).toBeEnabled();
+  });
+
+  it('confirms a revocation with its consequences, sends nothing on Cancel, and shows a refusal', async () => {
+    serveList(LIST, [{ ...BINDING, state: 'active' }]);
+    const writes = recordWrites('*/admin/agent_identities/*', { error: 'the binding is already revoked' }, 409);
+    renderAdminRoute(<AdminAgentIdentities />);
+    await row();
+    await userEvent.click(button('revoke'));
+    let dialog = await screen.findByTestId('agent-identities-confirm');
+    expect(dialog).toHaveTextContent('This is final.');
+    expect(dialog).toHaveTextContent('its mandates are revoked');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByTestId('agent-identities-confirm')).toBeNull());
+    expect(writes).toEqual([]);
+
+    await userEvent.click(button('revoke'));
+    dialog = await screen.findByTestId('agent-identities-confirm');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    expect(await screen.findByTestId('agent-identities-confirm-error')).toHaveTextContent('the binding is already revoked');
+    expect(writes[0]?.path).toBe(`/api/v2/admin/agent_identities/${BINDING_ID}:revoke`);
+  });
+
+  it('offers no action on a revoked identity, and Suspend on an active one', async () => {
+    serveList(LIST, [
+      { ...BINDING, state: 'revoked' },
+      { ...BINDING, id: `${BINDING_ID}-2`, state: 'active' },
+    ]);
+    renderAdminRoute(<AdminAgentIdentities />);
+    expect(within(await row()).queryAllByRole('button')).toEqual([]);
+    expect(screen.getByTestId(`agent-identities-suspend-${BINDING_ID}-2`)).toBeEnabled();
+    expect(screen.queryByTestId(`agent-identities-approve-${BINDING_ID}-2`)).toBeNull();
+    expect(screen.queryByTestId(`agent-identities-repin-${BINDING_ID}-2`)).toBeNull();
+  });
+
+  it('marks a changed definition and re-pins it after a confirmation', async () => {
+    serveList(LIST, [{ ...BINDING, state: 'active', computed_definition_digest: 'cd'.repeat(32) }]);
+    const writes = recordWrites('*/admin/agent_identities/*');
+    renderAdminRoute(<AdminAgentIdentities />);
+    await row();
+    expect(screen.getByTestId(`agent-identities-definition-${BINDING_ID}`)).toHaveAttribute('data-changed', 'true');
+    await userEvent.click(button('repin'));
+    const dialog = await screen.findByTestId('agent-identities-confirm');
+    expect(dialog).toHaveTextContent('a different administrator must approve it');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Re-pin' }));
+    await waitFor(() => expect(writes[0]?.path).toBe(`/api/v2/admin/agent_identities/${BINDING_ID}:repin`));
+  });
+
+  it('proposes an identity from the form, and holds the button until the form is valid', async () => {
+    serveList(LIST, []);
+    serveList(EXTERNAL, [
+      { id: EXTERNAL_ID, mode: 'dedicated_agent', provider: 'entra', external_id: 'object-1', state: 'active' },
+      { id: 'retired', mode: 'dedicated_agent', provider: 'entra', external_id: 'object-2', state: 'retired' },
+    ]);
+    const writes = recordWrites(LIST, BINDING as never, 201);
+    renderAdminRoute(<AdminAgentIdentities />);
+    await screen.findByTestId('agent-identities-empty');
+    await userEvent.click(screen.getByTestId('agent-identities-create'));
+    const dialog = await screen.findByTestId('agent-identity-create');
+    const send = within(dialog).getByRole('button', { name: 'Send for approval' });
+    setField('agent-identity-project', '7');
+    setField('agent-identity-agent', '31');
+    setField('agent-identity-version', '4');
+    setField('agent-identity-digest', '0'.repeat(64));
+    expect(send).toBeDisabled();
+    setField('agent-identity-digest', DIGEST.toUpperCase());
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'External identity' }));
+    expect(screen.queryByRole('option', { name: /object-2/ })).toBeNull();
+    await userEvent.click(await screen.findByRole('option', { name: /object-1/ }));
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.body).toEqual({
+      tenant_project_id: 7,
+      application_id: 31,
+      application_version_id: 4,
+      definition_digest: DIGEST,
+      mode: 'dedicated_agent',
+      external_agent_identity_id: EXTERNAL_ID,
+    });
+    await waitFor(() => expect(screen.queryByTestId('agent-identity-create')).toBeNull());
+  });
+
+  it('asks for a SPIFFE id for a runtime domain identity, and keeps the form open on a refusal', async () => {
+    serveList(LIST, []);
+    serveList(EXTERNAL, []);
+    const writes = recordWrites(LIST, { error: 'the policy does not allow this identity mode' }, 409);
+    renderAdminRoute(<AdminAgentIdentities />);
+    await screen.findByTestId('agent-identities-empty');
+    await userEvent.click(screen.getByTestId('agent-identities-create'));
+    const dialog = await screen.findByTestId('agent-identity-create');
+    const send = within(dialog).getByRole('button', { name: 'Send for approval' });
+    setField('agent-identity-project', '7');
+    setField('agent-identity-agent', '31');
+    setField('agent-identity-version', '4');
+    setField('agent-identity-digest', DIGEST);
+    setField('agent-identity-mode', 'runtime_domain_binding');
+    setField('agent-identity-workload', 'runtime');
+    expect(send).toBeDisabled();
+    setField('agent-identity-workload', 'spiffe://example.org/runtime');
+    await userEvent.click(send);
+    expect(await screen.findByTestId('agent-identity-create-error')).toHaveTextContent('does not allow this identity mode');
+    expect(writes[0]?.body).toMatchObject({ mode: 'runtime_domain_binding', workload_identity: 'spiffe://example.org/runtime' });
+  });
+
+  it('is view only at the read level', async () => {
+    serveConsoleLevel('read', 'agent-registry');
+    serveList(LIST, [{ ...BINDING, computed_definition_digest: 'cd'.repeat(32) }]);
+    renderAdminRoute(<AdminAgentIdentities />);
+    await row();
+    await findViewOnlyNotice();
+    expect(enabledWriteControls()).toEqual([]);
+    expect(button('repin')).toBeDisabled();
+    expect(screen.getByTestId('agent-identities-filter-show')).toBeEnabled();
+  });
+
+  it.each([
+    [404, 'off', 'not enabled on this deployment'],
+    [403, 'forbidden', 'do not let you read agent identities'],
+    [503, 'error', 'the policy is unavailable'],
+  ])('tells a %s answer apart, and offers no create', async (status, state, text) => {
+    refuseList(LIST, status, 'the policy is unavailable');
+    renderAdminRoute(<AdminAgentIdentities />);
+    expect(await screen.findByTestId(`agent-identities-${state}`)).toHaveTextContent(text);
+    expect(screen.queryByTestId('agent-identities-empty')).toBeNull();
+    expect(screen.getByTestId('agent-identities-create')).toBeDisabled();
+  });
+});
