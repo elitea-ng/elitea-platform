@@ -195,14 +195,13 @@ func NewCurrentExternalWaitRoute(useCase ExternalWaitUseCase, authConfig apimw.A
 		_, ok := positiveCanonicalID(id)
 		return id, ok
 	}
-	guard := func(permission string, next http.Handler) http.Handler {
-		return apimw.Auth(authConfig)(apimw.RequireResolvedPermissionsForProject(permissions,
-			auth.PermissionModeDefault, resolveProject, permission)(next))
-	}
 	router := chi.NewRouter()
-	router.Method(http.MethodGet, CurrentExternalWaitsPath, guard(domain.PermissionList, list))
-	router.Method(http.MethodPost, CurrentExternalWaitCheckPath, guard(domain.PermissionList, check))
-	router.Method(http.MethodPost, CurrentExternalWaitContinuePath, guard(domain.PermissionDecide, proceed))
+	router.Method(http.MethodGet, CurrentExternalWaitsPath, apimw.Auth(authConfig)(
+		apimw.RequireResolvedPermissionsForProject(permissions, auth.PermissionModeDefault, resolveProject, domain.PermissionList)(list)))
+	router.Method(http.MethodPost, CurrentExternalWaitCheckPath, apimw.Auth(authConfig)(
+		apimw.RequireResolvedPermissionsForProject(permissions, auth.PermissionModeDefault, resolveProject, domain.PermissionList)(check)))
+	router.Method(http.MethodPost, CurrentExternalWaitContinuePath, apimw.Auth(authConfig)(
+		apimw.RequireResolvedPermissionsForProject(permissions, auth.PermissionModeDefault, resolveProject, domain.PermissionDecide)(proceed)))
 	return router, nil
 }
 
