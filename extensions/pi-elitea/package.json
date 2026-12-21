@@ -11,6 +11,7 @@
     "index.ts",
     "src",
     "whats-new.json",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],

@@ -96,6 +96,16 @@
         "scripts/ci/check-client-feature-parity.mjs"
       ]
     },
+    "ci-pi-elitea": {
+      "tier": "fast",
+      "paths": [
+        "extensions/pi-elitea/**",
+        "scripts/ci/check-pi-elitea-release.mjs",
+        "scripts/ci/check-pi-elitea-release.test.mjs",
+        ".github/workflows/ci-pi-elitea.yml",
+        ".github/actions/npm-cache/**"
+      ]
+    },
     "ci-go": {
       "tier": "fast",
       "paths": [
