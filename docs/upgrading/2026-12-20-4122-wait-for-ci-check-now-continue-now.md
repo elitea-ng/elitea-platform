@@ -21,7 +21,7 @@ holds one entry for the line the transcript shows. Both actions are audited:
 `run.external_wait.check_requested` and `run.external_wait.resumed` with
 `resumed_by: person`.
 
-- **Shared migration 0398** (numbered at merge): two timestamps,
+- **Shared migration 0400** (numbered at merge): two timestamps,
   `external_waits.check_requested_at` and
   `external_condition_targets.recheck_requested_at`, the compare-and-set of the
   one-a-minute and the one-per-30-seconds limits. No backfill, no permission.

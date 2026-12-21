@@ -1,4 +1,4 @@
--- 0398_external_wait_check_requests.sql — Check now and the webhook re-check
+-- 0400_external_wait_check_requests.sql — Check now and the webhook re-check
 -- (ADR-0045 Amendment 1, A1.7 and A1.8; issues 4122 and 4123).
 --
 -- Two timestamps, and nothing else:
