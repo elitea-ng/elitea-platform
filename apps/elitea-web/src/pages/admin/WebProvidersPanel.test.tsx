@@ -230,6 +230,40 @@ describe('WebProvidersPanel', () => {
     expect(await screen.findByTestId('web-provider-status-tavily')).toHaveTextContent('Key set, not sealed');
   });
 
+  it('keeps every switch off until the saved policy is read back, so a second toggle cannot overwrite the first', async () => {
+    const stack = useStack();
+    renderPanel();
+    const tavily = await screen.findByRole('switch', { name: 'Enable Tavily' });
+    const firecrawl = screen.getByRole('switch', { name: 'Enable Firecrawl' });
+    await waitFor(() => expect(tavily).toBeEnabled());
+
+    // Hold the read that follows the first save: the window in which a second
+    // toggle would be built from the list the first one started from.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('*/admin/plugin_config_values/administration/web_search', async () => {
+        await held;
+        return HttpResponse.json({
+          values: { enabled_providers: stack.enabled, default_search_provider: stack.defaultProvider },
+        });
+      }),
+    );
+
+    await userEvent.click(tavily);
+    await waitFor(() => expect(stack.policyWrites).toHaveLength(1));
+    expect(firecrawl).toBeDisabled();
+    expect(tavily).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(firecrawl).toBeEnabled());
+    await userEvent.click(firecrawl);
+    await waitFor(() => expect(stack.policyWrites).toHaveLength(2));
+    expect(stack.policyWrites[1]).toEqual({ enabled_providers: ['tavily', 'firecrawl'] });
+  });
+
   it('says a sealed key that was not admitted is not admitted', async () => {
     useStack({ providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: true, status_ok: false })] });
     renderPanel();

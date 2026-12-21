@@ -82,6 +82,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -405,6 +406,36 @@ func (h *Handler) PutWebProviderKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The first write of a provider creates its row under a fixed title, which
+	// the table keeps UNIQUE (configuration_elitea_title_key): of two admins
+	// who save the first key together, one creates the row and the other's
+	// create is refused. The refused one is then an ordinary replace of the
+	// row the first created, so it is retried once as an update.
+	delegated, status := h.putWebProviderRow(w, request, surface, key, id, found)
+	if delegated == nil {
+		return
+	}
+	if delegated.status >= http.StatusMultipleChoices && !found {
+		if again, exists, err := h.platformWebProviderRow(r.Context(), surface.Type); err == nil && exists {
+			delegated, status = h.putWebProviderRow(w, request, surface, key, again, true)
+			if delegated == nil {
+				return
+			}
+		}
+	}
+	if delegated.status >= http.StatusMultipleChoices {
+		writeWebProviderRefusal(w, delegated, key)
+		return
+	}
+	h.writeWebProvider(w, r, surface, status)
+}
+
+// putWebProviderRow runs one delegated create (no row yet) or update of the
+// platform row and returns the buffered answer and the status the surface
+// reports on success. It returns nil when it already answered the caller.
+func (h *Handler) putWebProviderRow(
+	w http.ResponseWriter, request *http.Request, surface webProviderSurface, key string, id int, found bool,
+) (*bufferedResponse, int) {
 	// The data object holds the key alone: that is the whole row of these
 	// types, and the delegated update writes `data` whole.
 	delegatedBody := map[string]any{"shared": true, "data": map[string]any{"api_key": key}}
@@ -421,9 +452,8 @@ func (h *Handler) PutWebProviderKey(w http.ResponseWriter, r *http.Request) {
 	}
 	encoded, ok := encodeGlobalBody(w, request, delegatedBody)
 	if !ok {
-		return
+		return nil, 0
 	}
-	// The event names the data fields the write carried, never their values.
 	encoded = h.withGlobalProviderEvent(encoded, globalProviderFields(delegatedBody, operation))
 
 	delegated := newBufferedResponse()
@@ -432,15 +462,9 @@ func (h *Handler) PutWebProviderKey(w http.ResponseWriter, r *http.Request) {
 	} else {
 		h.Create(delegated, encoded)
 	}
-	if delegated.status >= http.StatusMultipleChoices {
-		writeWebProviderRefusal(w, delegated, key)
-		return
-	}
-	h.writeWebProvider(w, r, surface, status)
+	return delegated, status
 }
 
-// DeleteWebProviderKey serves DELETE /admin/web-providers/{provider}: withdraw
-// the platform key of one provider. A project's own credential is not touched.
 func (h *Handler) DeleteWebProviderKey(w http.ResponseWriter, r *http.Request) {
 	surface, ok := h.admitWebProviderType(w, r)
 	if !ok {
@@ -450,40 +474,95 @@ func (h *Handler) DeleteWebProviderKey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, found, err := h.platformWebProviderRow(r.Context(), surface.Type)
+	// A key set by hand before this surface existed can leave more than one
+	// shared row of the type. Withdrawing the platform key withdraws all of
+	// them, in ONE transaction: the listing shows the oldest remaining row, and
+	// a key that stays in force after "Remove key" is the one the operator
+	// meant to withdraw. Either every row and its vault secrets are gone and
+	// every audit event is written, or none is.
+	withEvent := h.withGlobalProviderEvent(request, []string{globalProviderDeleted})
+	rows, err := h.deleteSharedWebProviderRows(withEvent.Context(), surface.Type)
+	if errors.Is(err, errTooManyWebProviderRows) {
+		apierr.WriteStatus(w, http.StatusConflict, "too many shared rows for this provider")
+		return
+	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "web provider row read failed", "type", surface.Type, "err", err)
+		slog.ErrorContext(r.Context(), "web provider delete failed", "type", surface.Type, "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	if !found {
+	if len(rows) == 0 {
 		apierr.WriteStatus(w, http.StatusNotFound, "no platform key is set for this provider")
 		return
 	}
-	// A key set by hand before this surface existed can leave more than one
-	// shared row of the type. Withdrawing the platform key withdraws all of
-	// them: the listing shows the oldest remaining row, and a key that stays
-	// in force after "Remove key" is the one the operator meant to withdraw.
-	for removed := 0; found; removed++ {
-		if removed >= maxWebProviderRowsPerType {
-			apierr.WriteStatus(w, http.StatusConflict, "too many shared rows for this provider")
-			return
-		}
-		chi.RouteContext(request.Context()).URLParams.Add("configID", strconv.Itoa(id))
-		delegated := newBufferedResponse()
-		h.Delete(delegated, h.withGlobalProviderEvent(request, []string{globalProviderDeleted}))
-		if delegated.status >= http.StatusMultipleChoices {
-			writeWebProviderRefusal(w, delegated, "")
-			return
-		}
-		id, found, err = h.platformWebProviderRow(r.Context(), surface.Type)
-		if err != nil {
-			slog.ErrorContext(r.Context(), "web provider row read failed", "type", surface.Type, "err", err)
-			apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
-			return
-		}
+	for _, row := range rows {
+		h.announceCredentialRow(r.Context(), int64(h.publicProjectID), row.section, row.uuid, int(row.id))
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+var errTooManyWebProviderRows = errors.New("too many shared rows for one web provider")
+
+type deletedWebProviderRow struct {
+	id            int32
+	section, uuid string
+}
+
+// deleteSharedWebProviderRows deletes every shared row of one type in the
+// public project, with the vault secrets only those rows referenced and one
+// audit event per row, in a single transaction. It counts first and refuses a
+// type with more rows than maxWebProviderRowsPerType before deleting any.
+func (h *Handler) deleteSharedWebProviderRows(ctx context.Context, configurationType string) ([]deletedWebProviderRow, error) {
+	schema := h.publicSchemaIdentifier()
+	var deleted []deletedWebProviderRow
+	err := h.inConfigurationTx(ctx, func(tx pgx.Tx) error {
+		deleted = nil
+		var count int
+		if err := tx.QueryRow(ctx, fmt.Sprintf(
+			`SELECT count(*) FROM %s.configuration WHERE type = $1 AND shared = true`, schema), configurationType).Scan(&count); err != nil {
+			return err
+		}
+		if count > maxWebProviderRowsPerType {
+			return errTooManyWebProviderRows
+		}
+		rows, err := tx.Query(ctx, fmt.Sprintf(
+			`DELETE FROM %s.configuration WHERE type = $1 AND shared = true
+			 RETURNING id, section, COALESCE(data, '{}'::jsonb), COALESCE(uuid::text, '')`, schema), configurationType)
+		if err != nil {
+			return err
+		}
+		type removed struct {
+			row  deletedWebProviderRow
+			data []byte
+		}
+		var gone []removed
+		for rows.Next() {
+			var item removed
+			if err := rows.Scan(&item.row.id, &item.row.section, &item.data, &item.row.uuid); err != nil {
+				rows.Close()
+				return err
+			}
+			gone = append(gone, item)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, item := range gone {
+			if err := h.purgeOrphanedHiddenSecrets(ctx, tx, schema, int64(h.publicProjectID), hiddenSecretReferencesIn(item.data)); err != nil {
+				return err
+			}
+			if err := securityaudit.RunChangeHook(ctx, tx, strconv.Itoa(int(item.row.id))); err != nil {
+				return err
+			}
+			deleted = append(deleted, item.row)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return deleted, nil
 }
 
 // maxWebProviderRowsPerType bounds the rows one withdrawal removes: a type

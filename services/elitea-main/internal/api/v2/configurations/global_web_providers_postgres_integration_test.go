@@ -373,3 +373,147 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 		t.Fatalf("with its own credential the project resolves %v, want its own", own)
 	}
 }
+
+// seedSharedWebRow adds one shared row of a web provider type to the public
+// project, the way a hand-made platform credential looked before the facade.
+func seedSharedWebRow(t *testing.T, pool *pgxpool.Pool, configType, title string, shared bool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
+		INSERT INTO p_%d.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			status_ok, source, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $2, $3, 'credentials',
+			'{"api_key":"literal-hand-made"}'::jsonb, '{}'::jsonb, $4, true, 'user',
+			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, storedCheckProject),
+		storedCheckProject, title, configType, shared); err != nil {
+		t.Fatalf("seed %s: %v", title, err)
+	}
+}
+
+func TestRemovingAWebProviderKeyRemovesEveryDuplicateSharedRow(t *testing.T) {
+	pool := newStoredCheckPool(t)
+	router, _ := webProviderRouter(t, pool, &scriptedToolkitChecker{})
+
+	if recorder := webProviderDo(t, router, http.MethodPut, "/tavily", `{"api_key":"tvly-duplicate-0001"}`); recorder.Code != http.StatusCreated {
+		t.Fatalf("PUT = %d: %s", recorder.Code, recorder.Body.String())
+	}
+	seedSharedWebRow(t, pool, "tavily", "hand_tavily_1", true)
+	seedSharedWebRow(t, pool, "tavily", "hand_tavily_2", true)
+	// An unshared credential of the public project is a project's own, not the platform's.
+	seedSharedWebRow(t, pool, "tavily", "own_in_public", false)
+	if count, _, _ := sharedRows(t, pool, storedCheckProject, "tavily"); count != 4 {
+		t.Fatalf("seeded %d tavily rows, want 4", count)
+	}
+
+	if recorder := webProviderDo(t, router, http.MethodDelete, "/tavily", ""); recorder.Code != http.StatusNoContent {
+		t.Fatalf("DELETE = %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var shared, unshared int
+	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
+		`SELECT count(*) FILTER (WHERE shared), count(*) FILTER (WHERE NOT shared)
+		   FROM p_%d.configuration WHERE type = 'tavily'`, storedCheckProject)).Scan(&shared, &unshared); err != nil {
+		t.Fatal(err)
+	}
+	if shared != 0 || unshared != 1 {
+		t.Fatalf("after DELETE: %d shared rows and %d unshared, want 0 and 1", shared, unshared)
+	}
+	if got := webProviderList(t, router)["tavily"]; got.KeySet {
+		t.Fatalf("tavily after DELETE = %+v, want no key set", got)
+	}
+}
+
+func TestRemovingAWebProviderKeyRefusesATypeWithTooManyRowsAndDeletesNothing(t *testing.T) {
+	pool := newStoredCheckPool(t)
+	router, _ := webProviderRouter(t, pool, &scriptedToolkitChecker{})
+	const rows = 21 // one more than the cap
+	for i := 0; i < rows; i++ {
+		seedSharedWebRow(t, pool, "firecrawl", fmt.Sprintf("hand_firecrawl_%02d", i), true)
+	}
+
+	recorder := webProviderDo(t, router, http.MethodDelete, "/firecrawl", "")
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("DELETE = %d, want 409: %s", recorder.Code, recorder.Body.String())
+	}
+	if count, _, _ := sharedRows(t, pool, storedCheckProject, "firecrawl"); count != rows {
+		t.Fatalf("after the refusal %d rows remain, want all %d", count, rows)
+	}
+}
+
+// A failure on one row must not leave the others deleted: the page reports an
+// error, so the rows it still shows must be the rows that are still there.
+func TestRemovingAWebProviderKeyIsAllOrNothing(t *testing.T) {
+	pool := newStoredCheckPool(t)
+	router, _ := webProviderRouter(t, pool, &scriptedToolkitChecker{})
+	ctx := context.Background()
+	if recorder := webProviderDo(t, router, http.MethodPut, "/brave_search", `{"api_key":"brave-atomic-0001"}`); recorder.Code != http.StatusCreated {
+		t.Fatalf("PUT = %d: %s", recorder.Code, recorder.Body.String())
+	}
+	seedSharedWebRow(t, pool, "brave_search", "hand_brave_1", true)
+	seedSharedWebRow(t, pool, "brave_search", "hand_brave_fails", true)
+
+	for _, statement := range []string{
+		fmt.Sprintf(`CREATE FUNCTION p_%d.refuse_web_row_delete() RETURNS trigger LANGUAGE plpgsql AS
+			$$ BEGIN IF OLD.elitea_title = 'hand_brave_fails' THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN OLD; END $$`, storedCheckProject),
+		fmt.Sprintf(`CREATE TRIGGER refuse_web_row_delete BEFORE DELETE ON p_%d.configuration
+			FOR EACH ROW EXECUTE FUNCTION p_%d.refuse_web_row_delete()`, storedCheckProject, storedCheckProject),
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatalf("install the failing trigger: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER IF EXISTS refuse_web_row_delete ON p_%d.configuration`, storedCheckProject))
+		_, _ = pool.Exec(ctx, fmt.Sprintf(`DROP FUNCTION IF EXISTS p_%d.refuse_web_row_delete()`, storedCheckProject))
+	})
+
+	recorder := webProviderDo(t, router, http.MethodDelete, "/brave_search", "")
+	if recorder.Code < http.StatusInternalServerError {
+		t.Fatalf("DELETE = %d, want a server error: %s", recorder.Code, recorder.Body.String())
+	}
+	if count, _, _ := sharedRows(t, pool, storedCheckProject, "brave_search"); count != 3 {
+		t.Fatalf("after the failed DELETE %d rows remain, want all 3", count)
+	}
+	if got := webProviderList(t, router)["brave_search"]; !got.KeySet {
+		t.Fatalf("brave_search after the failed DELETE = %+v, want the key still set", got)
+	}
+}
+
+// Two administrators saving the first key of a provider together: the table
+// keeps the row title UNIQUE, so one create wins and the other becomes a
+// replace of the winner's row. Exactly one row remains and nobody gets a 5xx.
+func TestTwoFirstKeysSavedTogetherLeaveOneRow(t *testing.T) {
+	pool := newStoredCheckPool(t)
+	router, _ := webProviderRouter(t, pool, &scriptedToolkitChecker{})
+	const writers = 6
+
+	start := make(chan struct{})
+	codes := make([]int, writers)
+	var group sync.WaitGroup
+	for i := 0; i < writers; i++ {
+		group.Add(1)
+		go func(i int) {
+			defer group.Done()
+			<-start
+			body := fmt.Sprintf(`{"api_key":"tvly-concurrent-%04d"}`, i)
+			codes[i] = webProviderDo(t, router, http.MethodPut, "/tavily", body).Code
+		}(i)
+	}
+	close(start)
+	group.Wait()
+
+	created := 0
+	for i, code := range codes {
+		switch code {
+		case http.StatusCreated:
+			created++
+		case http.StatusOK:
+		default:
+			t.Fatalf("writer %d answered %d, want 201 or 200 (all: %v)", i, code, codes)
+		}
+	}
+	if created != 1 {
+		t.Fatalf("%d writers created the row, want exactly one (all: %v)", created, codes)
+	}
+	if count, shared, _ := sharedRows(t, pool, storedCheckProject, "tavily"); count != 1 || !shared {
+		t.Fatalf("public project holds %d tavily rows (shared %v), want one shared row", count, shared)
+	}
+}
