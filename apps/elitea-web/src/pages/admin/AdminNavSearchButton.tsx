@@ -29,7 +29,10 @@ export function AdminNavSearchButton({ collapsed, onOpen }: AdminNavSearchButton
     <Tooltip title={collapsed ? `${label} ${shortcut}` : ''} placement="right" enterDelay={500} enterNextDelay={500}>
       <ButtonBase
         data-testid="admin-nav-search"
-        aria-label={label}
+        // The accessible name holds the visible text (WCAG 2.5.3, axe
+        // label-content-name-mismatch): "Search" and the shortcut when the row
+        // shows them, the label alone when the collapsed rail shows only the icon.
+        aria-label={collapsed ? label : `${label} ${shortcut}`}
         aria-keyshortcuts="Control+K Meta+K"
         aria-haspopup="dialog"
         onClick={onOpen}
