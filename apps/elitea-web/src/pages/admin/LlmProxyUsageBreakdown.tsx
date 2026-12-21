@@ -34,8 +34,14 @@ export function countLabel(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-/** The tracks of `breakdownColumns`, shared by the header and the rows. */
-const GRID_TEMPLATE = 'minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)';
+/**
+ * The tracks of `breakdownColumns`, shared by the header and the rows. The
+ * figures have a least width, because a cell cuts what does not fit and a cut
+ * amount reads as another amount.
+ */
+const GRID_TEMPLATE = 'minmax(8rem, 2fr) minmax(5rem, 1.2fr) minmax(6rem, 1fr) minmax(8rem, 1.2fr) minmax(7rem, 1fr)';
+/** The least widths above, added up: narrower than this, the table scrolls sideways. */
+const TABLE_MIN_WIDTH = '34rem';
 
 /**
  * A metered tool row has no tokens: it is labelled as the tool and shows the
@@ -112,7 +118,7 @@ export function UsageBreakdown({
   useClampOffset(error === undefined, { offset, pageSize: LLM_USAGE_PAGE_SIZE, shown: rows.length, total }, onOffset);
   const columns = breakdownColumns(title, detailHeading);
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: '1 1 22rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: '1 1 34rem', minWidth: 0 }}>
       <Typography variant="headingSmall">
         {title}
       </Typography>
@@ -133,14 +139,18 @@ export function UsageBreakdown({
       ) : null}
 
       {rows.length > 0 ? (
-        <GridTable data-testid={testId}>
-          <GridTableHeader columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
-          <GridTableBody>
-            {rows.map((row) => (
-              <GridTableRow key={row.key} row={row} columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
-            ))}
-          </GridTableBody>
-        </GridTable>
+        <Box sx={{ overflowX: 'auto' }}>
+          <Box sx={{ minWidth: TABLE_MIN_WIDTH }}>
+            <GridTable data-testid={testId}>
+              <GridTableHeader columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
+              <GridTableBody>
+                {rows.map((row) => (
+                  <GridTableRow key={row.key} row={row} columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
+                ))}
+              </GridTableBody>
+            </GridTable>
+          </Box>
+        </Box>
       ) : null}
 
       <AdminPager
