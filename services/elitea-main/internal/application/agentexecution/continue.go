@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -270,8 +271,13 @@ type CurrentContinuationRequest struct {
 	// start route records it: a PAT/API caller is `api`, never `manual`.
 	TriggerOrigin executiondomain.TriggerOrigin
 	// UnattendedContinuation is set only when Main starts the output-limit
-	// continuation of a chain (ADR-0045); never from a request body.
+	// continuation of a chain (ADR-0045), or the condition_resume link of a
+	// chain's wait (Amendment 1); never from a request body.
 	UnattendedContinuation *UnattendedContinuation
+	// ConditionResume is set only by ConditionResumeAdmitter (ADR-0045
+	// Amendment 1): the one decision is the condition card's continue with
+	// the tool result. Never from a request body.
+	ConditionResume *ConditionResumeTurn
 }
 
 func (request CurrentContinuationRequest) Validate() error {
@@ -316,6 +322,15 @@ func (request CurrentContinuationRequest) Validate() error {
 }
 
 func (request CurrentContinuationRequest) normalizedHITLDecisions() ([]CurrentHITLDecision, error) {
+	if request.ConditionResume != nil {
+		// A condition resume carries exactly the card's continue; continue is
+		// never a root action a browser may send.
+		if request.Action != "" || request.Value != "" || !validConditionDecisions(request.HITLDecisions) ||
+			request.ConditionResume.Validate() != nil {
+			return nil, ErrInvalidCurrentAgentStart
+		}
+		return append([]CurrentHITLDecision(nil), request.HITLDecisions...), nil
+	}
 	if len(request.HITLDecisions) == 0 {
 		decision := CurrentHITLDecision{Action: request.Action, Value: request.Value}
 		if !validCurrentHITLDecision(decision, false) {
@@ -477,6 +492,10 @@ type CurrentContinueTurn struct {
 	// admission re-records the answer's view with the resume. nil (a static
 	// continuation, which reuses the original input) records nothing.
 	ContextView *ContextViewRecord
+	// ConditionResume marks a condition_resume continuation (ADR-0045
+	// Amendment 1): its admission moves the wake and the wait and writes no
+	// approval decision (Main, not a person, decided the card).
+	ConditionResume *ConditionResumeTurn
 }
 
 // PipelineDecisionID is stable for retries of one direct review occurrence.
@@ -533,7 +552,14 @@ func (turn CurrentContinueTurn) Validate() error {
 			return ErrInvalidCurrentAgentStart
 		}
 	}
-	if kind == CurrentContinuationHITL && !validCurrentHITLDecisionsJSON(turn.HITLDecisions) {
+	if condition := turn.ConditionResume; condition != nil {
+		var decisions []CurrentHITLDecision
+		if kind != CurrentContinuationHITL || turn.PipelineHITLReview != nil || condition.Validate() != nil ||
+			json.Unmarshal(turn.HITLDecisions, &decisions) != nil || !validConditionDecisions(decisions) ||
+			decisions[0].InterruptID != turn.InterruptID || turn.Action != ConditionResumeAction {
+			return ErrInvalidCurrentAgentStart
+		}
+	} else if kind == CurrentContinuationHITL && !validCurrentHITLDecisionsJSON(turn.HITLDecisions) {
 		return ErrInvalidCurrentAgentStart
 	}
 	if kind == CurrentContinuationAuthorization {
@@ -606,6 +632,7 @@ func (turn *CurrentContinueTurn) Clone() *CurrentContinueTurn {
 	clone.PipelineStaticPause = turn.PipelineStaticPause.clone()
 	clone.PipelineStaticTools = turn.PipelineStaticTools.clone()
 	clone.ContextView = turn.ContextView.Clone()
+	clone.ConditionResume = turn.ConditionResume.Clone()
 	return &clone
 }
 
@@ -705,9 +732,21 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 			target.OutputLimitSequence,
 		)
 	}
+	if condition := request.ConditionResume; condition != nil {
+		idempotencyKey = ConditionResumeIdempotencyKey(request.ResponseMessageID, condition.WaitID)
+		if input.Meta, err = conditionResumeMeta(input.GetMeta(), request.ResponseMessageID, condition.WaitID); err != nil {
+			return CurrentApplicationStartOutcome{}, ErrInvalidCurrentAgentStart
+		}
+		// The parked run's counters (A1.2): the worker's meter starts from
+		// them, for an automatic and a person's resume alike.
+		input.RunCapsCarried = condition.Clone().RunCaps
+		turn.ConditionResume = condition.Clone()
+	}
 	var chain *UnattendedAdmission
 	if request.UnattendedContinuation != nil {
-		if request.normalizedKind() != CurrentContinuationOutputLimit {
+		conditionLink := request.ConditionResume != nil &&
+			request.UnattendedContinuation.Kind == unattended.LinkConditionResume
+		if request.normalizedKind() != CurrentContinuationOutputLimit && !conditionLink {
 			return CurrentApplicationStartOutcome{}, ErrInvalidCurrentAgentStart
 		}
 		// A heartbeat chain's output-limit continuation keeps the heartbeat
@@ -724,6 +763,10 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 		})
 		if err != nil {
 			return CurrentApplicationStartOutcome{}, err
+		}
+		if conditionLink && chain != nil && chain.Continue != nil && !request.ConditionResume.Counted() {
+			// Continue now: a link, but not a counted continuation (A1.11).
+			chain.Continue.Uncounted = true
 		}
 		input.UnattendedGrant = grant
 	}

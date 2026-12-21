@@ -69,6 +69,14 @@ const (
 	// ChainLength its step count, at settlement. Written on every install,
 	// whatever the credential governance profile.
 	TypeRunStepsAnchored EventType = "ai.elitea.security.v1.run.steps.anchored"
+	// TypeRunExternalWait is one step of a run's wait for an external
+	// condition (ADR-0045 Amendment 1, A1.6): action
+	// run.external_wait.admitted, .refused, .check_requested, .resumed,
+	// .timed_out or .cancelled. ResourceID is the wait; Reasons carry the
+	// condition type, the repository, the commit, the result status and, for
+	// a resume, resumed_by. Never a token and never check text. Part of the
+	// ADR-0042 evidence export with every security_audit event.
+	TypeRunExternalWait EventType = "ai.elitea.security.v1.run.external.wait"
 	// TypeConnectorApproval is a connector request state change (ADR-0044
 	// decision 1, #1501): created, submitted, withdrawn, approved (with the
 	// grants and egress entries it wrote) or rejected (action
@@ -215,6 +223,7 @@ var ocsfClasses = map[EventType]int{
 	TypeProbe:                   OCSFClassAPIActivity,
 	TypeAgentLifecycle:          OCSFClassEntityManagement,
 	TypeRunStepsAnchored:        OCSFClassAPIActivity,
+	TypeRunExternalWait:         OCSFClassAPIActivity,
 	TypeConnectorApproval:       OCSFClassEntityManagement,
 	TypeCredentialReview:        OCSFClassUserAccessManagement,
 	TypeRemoteAgent:             OCSFClassAuthorizeSession,

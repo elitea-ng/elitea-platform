@@ -563,9 +563,22 @@ var _ storage.ExecutionInterruptControlStore = (*ExecutionInterruptRepository)(n
 // continuation (the job a wake row was admitted as).
 func isFanoutWakeExecution(ctx context.Context, tx sqlExecutor, executionID string) (bool, error) {
 	var wake bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_wakes WHERE wake_execution_id = $1)`, executionID).Scan(&wake)
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_wakes
+WHERE wake_execution_id = $1 AND kind = 'fanout_wake')`, executionID).Scan(&wake)
 	if err != nil {
 		return false, fmt.Errorf("load fanout wake binding: %w", err)
 	}
 	return wake, nil
+}
+
+// isConditionResumeExecution reports whether the execution is a
+// condition_resume continuation (ADR-0045 Amendment 1).
+func isConditionResumeExecution(ctx context.Context, tx sqlExecutor, executionID string) (bool, error) {
+	var resume bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_wakes
+WHERE wake_execution_id = $1 AND kind = 'condition_resume')`, executionID).Scan(&resume)
+	if err != nil {
+		return false, fmt.Errorf("load condition resume binding: %w", err)
+	}
+	return resume, nil
 }

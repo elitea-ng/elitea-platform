@@ -3,6 +3,8 @@ package unattendedchain
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -220,5 +222,28 @@ func TestSettleKeepsTheHeartbeatOnAContinuation(t *testing.T) {
 	}
 	if len(starter.applications) != 1 || !starter.applications[0].Heartbeat {
 		t.Fatalf("starts = %+v", starter.applications)
+	}
+}
+
+// TestSettleKeepsTheChainOpenOnAConditionWait: a run that paused on
+// wait_for_ci, with no other open card, keeps its chain open (ADR-0045
+// Amendment 1, A1.2); any other pause still ends it waiting.
+func TestSettleKeepsTheChainOpenOnAConditionWait(t *testing.T) {
+	chains := &chainsStub{view: cloudView()}
+	chains.view.Paused, chains.view.ConditionWait = true, true
+	starter := &starterStub{}
+	hook := New(chains, starter, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := hook.Settle(context.Background(), chains.view.Chain.ExecutionID, executionapp.SettlementSucceeded); err != nil {
+		t.Fatal(err)
+	}
+	if len(chains.ended) != 0 || len(starter.continues) != 0 || len(starter.applications) != 0 {
+		t.Fatalf("ended %v, continues %d", chains.ended, len(starter.continues))
+	}
+	chains.view.ConditionWait = false
+	if err := hook.Settle(context.Background(), chains.view.Chain.ExecutionID, executionapp.SettlementSucceeded); err != nil {
+		t.Fatal(err)
+	}
+	if len(chains.ended) != 1 || chains.ended[0] != unattended.EndWaiting {
+		t.Fatalf("ended %v", chains.ended)
 	}
 }

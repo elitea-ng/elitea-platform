@@ -42,6 +42,7 @@ const (
 	RuntimeContentService_ResolveCodeWorkspace_FullMethodName          = "/elitea.runtime.v1.RuntimeContentService/ResolveCodeWorkspace"
 	RuntimeContentService_AdmitCodeDebug_FullMethodName                = "/elitea.runtime.v1.RuntimeContentService/AdmitCodeDebug"
 	RuntimeContentService_CommitCodeDebug_FullMethodName               = "/elitea.runtime.v1.RuntimeContentService/CommitCodeDebug"
+	RuntimeContentService_AdmitExternalWait_FullMethodName             = "/elitea.runtime.v1.RuntimeContentService/AdmitExternalWait"
 	RuntimeContentService_StepCodePlatform_FullMethodName              = "/elitea.runtime.v1.RuntimeContentService/StepCodePlatform"
 	RuntimeContentService_ReadCodePlatformEffects_FullMethodName       = "/elitea.runtime.v1.RuntimeContentService/ReadCodePlatformEffects"
 	RuntimeContentService_PollNodeRecovery_FullMethodName              = "/elitea.runtime.v1.RuntimeContentService/PollNodeRecovery"
@@ -174,6 +175,11 @@ type RuntimeContentServiceClient interface {
 	// Code debug artifacts: admit a visit, then commit its snapshot.
 	AdmitCodeDebug(ctx context.Context, in *AdmitCodeDebugRequestV1, opts ...grpc.CallOption) (*AdmitCodeDebugResponseV1, error)
 	CommitCodeDebug(ctx context.Context, in *CommitCodeDebugRequestV1, opts ...grpc.CallOption) (*CommitCodeDebugResponseV1, error)
+	// A run asks to wait for an external condition (ADR-0045 Amendment 1,
+	// A1.1): Main checks the condition, the limits and the safety rules,
+	// resolves the commit and polls once. Finished or refused answers the tool
+	// at once; admitted returns the wait id, and the run ends PAUSED_HITL.
+	AdmitExternalWait(ctx context.Context, in *AdmitExternalWaitRequestV1, opts ...grpc.CallOption) (*AdmitExternalWaitResponseV1, error)
 	// The Code platform pump: one step, and the read-only effects question.
 	StepCodePlatform(ctx context.Context, in *StepCodePlatformRequestV1, opts ...grpc.CallOption) (*StepCodePlatformResponseV1, error)
 	ReadCodePlatformEffects(ctx context.Context, in *ReadCodePlatformEffectsRequestV1, opts ...grpc.CallOption) (*ReadCodePlatformEffectsResponseV1, error)
@@ -452,6 +458,16 @@ func (c *runtimeContentServiceClient) CommitCodeDebug(ctx context.Context, in *C
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CommitCodeDebugResponseV1)
 	err := c.cc.Invoke(ctx, RuntimeContentService_CommitCodeDebug_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeContentServiceClient) AdmitExternalWait(ctx context.Context, in *AdmitExternalWaitRequestV1, opts ...grpc.CallOption) (*AdmitExternalWaitResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdmitExternalWaitResponseV1)
+	err := c.cc.Invoke(ctx, RuntimeContentService_AdmitExternalWait_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -801,6 +817,11 @@ type RuntimeContentServiceServer interface {
 	// Code debug artifacts: admit a visit, then commit its snapshot.
 	AdmitCodeDebug(context.Context, *AdmitCodeDebugRequestV1) (*AdmitCodeDebugResponseV1, error)
 	CommitCodeDebug(context.Context, *CommitCodeDebugRequestV1) (*CommitCodeDebugResponseV1, error)
+	// A run asks to wait for an external condition (ADR-0045 Amendment 1,
+	// A1.1): Main checks the condition, the limits and the safety rules,
+	// resolves the commit and polls once. Finished or refused answers the tool
+	// at once; admitted returns the wait id, and the run ends PAUSED_HITL.
+	AdmitExternalWait(context.Context, *AdmitExternalWaitRequestV1) (*AdmitExternalWaitResponseV1, error)
 	// The Code platform pump: one step, and the read-only effects question.
 	StepCodePlatform(context.Context, *StepCodePlatformRequestV1) (*StepCodePlatformResponseV1, error)
 	ReadCodePlatformEffects(context.Context, *ReadCodePlatformEffectsRequestV1) (*ReadCodePlatformEffectsResponseV1, error)
@@ -914,6 +935,9 @@ func (UnimplementedRuntimeContentServiceServer) AdmitCodeDebug(context.Context, 
 }
 func (UnimplementedRuntimeContentServiceServer) CommitCodeDebug(context.Context, *CommitCodeDebugRequestV1) (*CommitCodeDebugResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CommitCodeDebug not implemented")
+}
+func (UnimplementedRuntimeContentServiceServer) AdmitExternalWait(context.Context, *AdmitExternalWaitRequestV1) (*AdmitExternalWaitResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdmitExternalWait not implemented")
 }
 func (UnimplementedRuntimeContentServiceServer) StepCodePlatform(context.Context, *StepCodePlatformRequestV1) (*StepCodePlatformResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StepCodePlatform not implemented")
@@ -1406,6 +1430,24 @@ func _RuntimeContentService_CommitCodeDebug_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeContentService_AdmitExternalWait_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdmitExternalWaitRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeContentServiceServer).AdmitExternalWait(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeContentService_AdmitExternalWait_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeContentServiceServer).AdmitExternalWait(ctx, req.(*AdmitExternalWaitRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RuntimeContentService_StepCodePlatform_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StepCodePlatformRequestV1)
 	if err := dec(in); err != nil {
@@ -1842,6 +1884,10 @@ var RuntimeContentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CommitCodeDebug",
 			Handler:    _RuntimeContentService_CommitCodeDebug_Handler,
+		},
+		{
+			MethodName: "AdmitExternalWait",
+			Handler:    _RuntimeContentService_AdmitExternalWait_Handler,
 		},
 		{
 			MethodName: "StepCodePlatform",

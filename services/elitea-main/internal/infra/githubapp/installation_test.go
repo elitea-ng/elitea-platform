@@ -80,7 +80,7 @@ func mintFixture(lookup, mint int, header http.Header) func(*http.Request) (int,
 func TestMintNarrowsTheTokenToTheNamedRepositoryWithTheAppJWT(t *testing.T) {
 	fake := &fakeGitHub{reply: mintFixture(http.StatusOK, http.StatusCreated, nil)}
 	base, _ := url.Parse("https://ghe.example/api/v3")
-	token, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, "7001", testKey(t), "owner", "repository", time.Now())
+	token, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, "7001", testKey(t), "owner", "repository", nil, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +103,40 @@ func TestMintNarrowsTheTokenToTheNamedRepositoryWithTheAppJWT(t *testing.T) {
 	}
 }
 
+// TestMintNarrowsTheTokenToReadPermissions: the external-condition poller's
+// token (ADR-0045 Amendment 1, A1.4) asks for checks, statuses, pull
+// requests and metadata read, and nothing else.
+func TestMintNarrowsTheTokenToReadPermissions(t *testing.T) {
+	fake := &fakeGitHub{reply: mintFixture(http.StatusOK, http.StatusCreated, nil)}
+	base, _ := url.Parse("https://ghe.example/api/v3")
+	if _, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, "7001", testKey(t),
+		"owner", "repository", ReadChecksPermissions(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		Repositories []string          `json:"repositories"`
+		Permissions  map[string]string `json:"permissions"`
+	}
+	if err := json.Unmarshal(fake.seen[1].body, &body); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"checks": "read", "statuses": "read", "pull_requests": "read", "metadata": "read"}
+	if len(body.Permissions) != len(want) || len(body.Repositories) != 1 {
+		t.Fatalf("mint body = %s", fake.seen[1].body)
+	}
+	for name, level := range want {
+		if body.Permissions[name] != level {
+			t.Fatalf("mint body = %s", fake.seen[1].body)
+		}
+	}
+	for _, bad := range []map[string]string{{}, {"checks": "admin"}, {"Checks": "read"}} {
+		if _, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, "7001", testKey(t),
+			"owner", "repository", bad, time.Now()); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("permissions %v: %v", bad, err)
+		}
+	}
+}
+
 func TestMintFailuresAreTypedAndEchoNothing(t *testing.T) {
 	limited := http.Header{"X-Ratelimit-Remaining": []string{"0"}}
 	for _, tc := range []struct {
@@ -122,7 +156,7 @@ func TestMintFailuresAreTypedAndEchoNothing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeGitHub{reply: mintFixture(tc.lookup, tc.mint, tc.header)}
 			base, _ := url.Parse("https://ghe.example/api/v3/")
-			_, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, "7001", testKey(t), "owner", "repository", time.Now())
+			_, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, "7001", testKey(t), "owner", "repository", nil, time.Now())
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
@@ -142,7 +176,7 @@ func TestMintRefusesBeforeAnyRequest(t *testing.T) {
 		{"7001", testKey(t), "..", "repository"},
 		{"7001", testKey(t), "owner", "a/b"},
 	} {
-		if _, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, tc.appID, tc.key, tc.owner, tc.repository, time.Now()); !errors.Is(err, ErrInvalid) {
+		if _, err := MintInstallationToken(context.Background(), &http.Client{Transport: fake}, base, tc.appID, tc.key, tc.owner, tc.repository, nil, time.Now()); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("got %v", err)
 		}
 	}

@@ -299,7 +299,11 @@ function stillPath(avatar, prefix) {
  * folder's name) and a `description`, then the instructions. Answers the
  * parts an agent file carries in its `skills` block.
  */
-export function readSkill(text, file, parseYaml) {
+export function readSkill(raw, file, parseYaml) {
+  // A Windows checkout gives the file CRLF line ends, while an agent's YAML
+  // block scalar always holds LF ones: compare the skill line-end-free, or
+  // checkEmbeddedSkills refuses every embedded copy on Windows.
+  const text = raw.replace(/\r\n?/g, '\n');
   const bytes = Buffer.byteLength(text);
   if (bytes > SKILL_MAX_BYTES) throw new Error(`${file}: ${bytes} bytes, over the ${SKILL_MAX_BYTES}-byte skill budget`);
   const front = frontMatter(text, file, parseYaml);

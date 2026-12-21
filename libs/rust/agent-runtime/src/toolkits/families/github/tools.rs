@@ -59,6 +59,7 @@ const LIST_PULL_REQUEST_REVIEWS: &str = "list_pull_request_reviews";
 const LIST_PULL_REQUEST_REVIEW_COMMENTS: &str = "list_pull_request_review_comments";
 const LIST_MILESTONES: &str = "list_milestones";
 const MAX_DESCRIPTION_BYTES: usize = 1_000;
+const WAIT_FOR_CI: &str = super::external_wait::WAIT_FOR_CI;
 
 /// Safe failure returned while constructing the first GitHub tool subset.
 pub(crate) struct GitHubToolsetError {
@@ -153,8 +154,9 @@ pub(crate) fn build_github_toolset(
     config: GitHubToolkitConfig,
     policy: &Arc<ToolAdmissionPolicy>,
     office: Option<SharedOfficeToolHost>,
+    waits: Option<&WaitBinding>,
 ) -> Result<BasicToolset, GitHubToolsetError> {
-    let (selected, omitted_count) = supported_selection(config.selected_tools())?;
+    let (selected, omitted_count) = supported_selection(config.selected_tools(), waits.is_some())?;
     if omitted_count > 0 {
         tracing::warn!(
             event = "agent_toolkit_tools_skipped",
@@ -177,26 +179,40 @@ pub(crate) fn build_github_toolset(
         policy,
         &api,
         Some(&WriteBinding { client, office }),
+        waits,
     )
 }
 
-/// The tool names this family serves, reads first, then the effects.
-fn served_names() -> Vec<String> {
+/// What a run lends the `wait_for_ci` tool (ADR-0045 Amendment 1): the
+/// toolkit configuration whose credential polls and the run's wait
+/// authority. Without it the tool is not offered at all.
+pub(crate) struct WaitBinding {
+    pub(crate) toolkit_id: u64,
+    pub(crate) authority: super::external_wait::ExternalWaitAuthority,
+}
+
+/// The tool names this family serves, reads first, then the effects, then
+/// `wait_for_ci` when the run lends the wait authority.
+fn served_names(waits: bool) -> Vec<String> {
     READ_NAMES
         .iter()
         .copied()
         .chain(WriteKind::ALL.iter().map(|kind| kind.name()))
+        .chain(waits.then_some(WAIT_FOR_CI))
         .map(str::to_owned)
         .collect()
 }
 
-fn supported_selection(selected: &[Box<str>]) -> Result<(Vec<String>, usize), GitHubToolsetError> {
+fn supported_selection(
+    selected: &[Box<str>],
+    waits: bool,
+) -> Result<(Vec<String>, usize), GitHubToolsetError> {
     if selected.is_empty() {
-        return Ok((served_names(), 0));
+        return Ok((served_names(waits), 0));
     }
     let supported = selected
         .iter()
-        .filter(|name| is_supported(name))
+        .filter(|name| is_supported(name) || (waits && name.as_ref() == WAIT_FOR_CI))
         .map(ToString::to_string)
         .collect::<Vec<_>>();
     if supported.is_empty() {
@@ -258,9 +274,24 @@ fn build_with_api(
     policy: &Arc<ToolAdmissionPolicy>,
     client: &Arc<dyn GitHubApi>,
     writer: Option<&WriteBinding>,
+    waits: Option<&WaitBinding>,
 ) -> Result<BasicToolset, GitHubToolsetError> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::with_capacity(selected.len());
     for name in selected {
+        if name == WAIT_FOR_CI {
+            let Some(waits) = waits else {
+                return Err(GitHubToolsetError {
+                    code: GitHubToolsetErrorCode::UnsupportedSelection,
+                });
+            };
+            tools.push(Arc::new(super::external_wait::WaitForCiTool::new(
+                toolkit_name,
+                repository,
+                waits.toolkit_id,
+                waits.authority.clone(),
+            )));
+            continue;
+        }
         if let Some(kind) = WriteKind::from_name(name) {
             let Some(writer) = writer else {
                 return Err(GitHubToolsetError {
@@ -1097,6 +1128,10 @@ pub(in crate::toolkits) fn ci_feedback_schemas() -> Vec<(&'static str, Value)> {
             LIST_PULL_REQUEST_REVIEW_COMMENTS,
             pull_request_page_schema(),
         ),
+        // The wait for the checks of a pull request or ref (ADR-0045
+        // Amendment 1). Only a run that lends the wait authority is offered
+        // it, but the catalogue lists it for the toolkit editor.
+        (WAIT_FOR_CI, super::external_wait::schema()),
     ]
 }
 
@@ -2027,7 +2062,7 @@ fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
     }
 }
 
-fn bounded_description(value: &str) -> Box<str> {
+pub(super) fn bounded_description(value: &str) -> Box<str> {
     if value.len() <= MAX_DESCRIPTION_BYTES {
         return value.to_owned().into_boxed_str();
     }
@@ -2065,7 +2100,36 @@ pub(in crate::toolkits) fn test_build_with_api(
     policy: &Arc<ToolAdmissionPolicy>,
     client: &Arc<dyn GitHubApi>,
 ) -> Result<BasicToolset, GitHubToolsetError> {
-    build_with_api(toolkit_name, repository, selected, policy, client, None)
+    build_with_api(
+        toolkit_name,
+        repository,
+        selected,
+        policy,
+        client,
+        None,
+        None,
+    )
+}
+
+/// The reads over `client` with the wait authority a cloud run lends.
+#[cfg(test)]
+pub(in crate::toolkits) fn test_build_with_waits(
+    toolkit_name: &str,
+    repository: &str,
+    selected: &[String],
+    policy: &Arc<ToolAdmissionPolicy>,
+    client: &Arc<dyn GitHubApi>,
+    waits: &WaitBinding,
+) -> Result<BasicToolset, GitHubToolsetError> {
+    build_with_api(
+        toolkit_name,
+        repository,
+        selected,
+        policy,
+        client,
+        None,
+        Some(waits),
+    )
 }
 
 /// The full toolset over `client` for the reads and `writer` for the effects.
@@ -2085,12 +2149,13 @@ pub(in crate::toolkits) fn test_build_with_writer(
         policy,
         client,
         Some(writer),
+        None,
     )
 }
 
 #[cfg(test)]
 pub(in crate::toolkits) fn test_served_names() -> Vec<String> {
-    served_names()
+    served_names(false)
 }
 
 /// Every tool this family serves, with whether it needs the run's file store
@@ -2100,6 +2165,7 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
         .iter()
         .copied()
         .chain(WriteKind::ALL.iter().map(|kind| kind.name()))
+        .chain(std::iter::once(WAIT_FOR_CI))
         .map(|name| (name, false))
         .collect()
 }

@@ -3680,6 +3680,8 @@ pub(crate) struct MaterializedApplicationTool {
     sensitive_tools: SensitiveToolCatalog,
     delegated_authorization: DelegatedAuthorizationCatalog,
     internal_tools: InternalToolCatalog,
+    /// ADR-0045 Amendment 1: the child's toolkits offer `wait_for_ci`.
+    waits_for_ci: bool,
     /// The delegation's evidence (ADR-0044 decision 3): its depth, the
     /// effective grant digest and any refusal, for its step record.
     delegation: Option<DelegationEvidence>,
@@ -3716,6 +3718,7 @@ impl MaterializedApplicationTool {
         )
         .with_delegation(self.delegation.clone())
         .with_tool_pipeline_refusal(self.tool_pipeline_refusal)
+        .with_external_wait(self.waits_for_ci)
     }
 }
 
@@ -3751,6 +3754,8 @@ struct BuiltApplication {
     sensitive_tools: SensitiveToolCatalog,
     delegated_authorization: DelegatedAuthorizationCatalog,
     internal_tools: InternalToolCatalog,
+    /// ADR-0045 Amendment 1: the agent's toolkits offer `wait_for_ci`.
+    waits_for_ci: bool,
     /// The delegation's evidence (ADR-0044 decision 3).
     delegation: DelegationEvidence,
     /// SEC-5E4-01: whether any nested pipeline tool of this agent uses HTTP/DB nodes.
@@ -4082,6 +4087,7 @@ async fn materialize_pipeline_children(
             sensitive_tools: SensitiveToolCatalog::default(),
             delegated_authorization: DelegatedAuthorizationCatalog::default(),
             internal_tools: InternalToolCatalog::default(),
+            waits_for_ci: false,
             delegation,
             tool,
             member: None,
@@ -4191,6 +4197,7 @@ pub(crate) async fn materialize_application_tools(
             sensitive_tools: application.sensitive_tools.clone(),
             delegated_authorization: application.delegated_authorization.clone(),
             internal_tools: application.internal_tools,
+            waits_for_ci: application.waits_for_ci,
             delegation: Some(application.delegation.clone()),
             member: Some(ScopedAgentMember(Arc::clone(&application), identity)),
             tool_pipeline_refusal: None,
@@ -4479,6 +4486,12 @@ impl ApplicationAssemblyState<'_> {
         let binding = bind_toolsets(toolsets, &reserved_toolsets, "elitea_nested_tool_binding")
             .await
             .map_err(tool_binding_error)?;
+        // ADR-0045 Amendment 1: the child's GitHub toolkits offer
+        // `wait_for_ci` when the run lends the wait host (C0 lets the wait of
+        // a nested agent park the whole run).
+        let waits_for_ci = binding
+            .bindings()
+            .any(|(_, tool, _)| tool == elitea_agent_runtime::toolkits::WAIT_FOR_CI);
         // ADR-0045 decision 2 (#1560): the run's unattended grant reaches a
         // nested agent too. `sensitive_tools` was built from `frozen`, the
         // child's grants after ADR-0044 narrowing, so the grant approves only
@@ -4544,6 +4557,14 @@ impl ApplicationAssemblyState<'_> {
             run_caps: Arc::clone(self.policy.run_caps()),
             preamble: Arc::clone(self.policy.content_controls().preamble()),
             steering_lease: self.steering_lease.clone(),
+            external_waits: waits_for_ci
+                .then(|| {
+                    self.artifacts
+                        .as_ref()
+                        .and_then(ArtifactToolAuthority::external_waits)
+                })
+                .flatten()
+                .map(elitea_agent_runtime::toolkits::ExternalWaitAuthority::state),
         });
         Ok(AssembledApplication::Built(Arc::new(BuiltApplication {
             saved_agent_fingerprint,
@@ -4563,6 +4584,7 @@ impl ApplicationAssemblyState<'_> {
             sensitive_tools,
             delegated_authorization,
             internal_tools,
+            waits_for_ci,
             delegation,
             has_http_nodes,
             has_db_nodes,
@@ -4736,7 +4758,8 @@ impl ApplicationAssemblyState<'_> {
                         application.delegated_authorization.clone(),
                         application.internal_tools,
                     )
-                    .with_delegation(Some(application.delegation.clone())),
+                    .with_delegation(Some(application.delegation.clone()))
+                    .with_external_wait(application.waits_for_ci),
                 )
                 .map_err(|_| invalid_configuration())?;
             tools.push(tool);
@@ -5010,6 +5033,7 @@ fn refused_application_tool(
         sensitive_tools: SensitiveToolCatalog::default(),
         delegated_authorization: DelegatedAuthorizationCatalog::default(),
         internal_tools: InternalToolCatalog::default(),
+        waits_for_ci: false,
         delegation: Some(refused.evidence.clone()),
         member: None,
         tool_pipeline_refusal: None,
@@ -5049,6 +5073,7 @@ fn refused_pipeline_tool(
         sensitive_tools: SensitiveToolCatalog::default(),
         delegated_authorization: DelegatedAuthorizationCatalog::default(),
         internal_tools: InternalToolCatalog::default(),
+        waits_for_ci: false,
         delegation: Some(refused.evidence),
         member: None,
         tool_pipeline_refusal: None,
@@ -5436,6 +5461,10 @@ struct LazyNestedAgent {
     /// like the root agent's.
     preamble: Arc<str>,
     steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    /// ADR-0045 Amendment 1: the run's wait state when this agent's GitHub
+    /// toolkits offer `wait_for_ci`. An admitted wait ends this agent's turn
+    /// paused, and its pause parks the whole run through its parent.
+    external_waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
 }
 
 #[async_trait]
@@ -5639,7 +5668,13 @@ impl LazyNestedAgent {
         );
         let agent = self.profile.instruction_plan().wrap(agent);
         let agent = delegated_authorization_agent(agent, authorization, Arc::clone(&self.egress));
-        Ok(clarifying_question_agent(agent, self.internal_tools))
+        // ADR-0045 Amendment 1: an admitted `wait_for_ci` of this nested agent
+        // ends its turn paused once its other calls finish; the pause is
+        // forwarded through its parent and parks the whole run.
+        Ok(super::external_wait::external_wait_pause_agent(
+            clarifying_question_agent(agent, self.internal_tools),
+            self.external_waits.clone(),
+        ))
     }
 
     fn prepare_resume(
@@ -5666,6 +5701,8 @@ impl LazyNestedAgent {
                     (*decision).into_delegated_authorization_replay(&mut authorization)
                 } else if decision.is_clarifying_question() {
                     (*decision).into_clarifying_question_replay()
+                } else if decision.is_external_condition() {
+                    (*decision).into_external_condition_replay()
                 } else {
                     (*decision).into_direct_replay(sensitive_tools)
                 }
