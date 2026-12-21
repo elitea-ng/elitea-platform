@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	interruptdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 )
 
 // A user can delete an answer (its message, all messages, or the whole
@@ -26,16 +28,21 @@ var (
 	errAgentResponseUnavailable           = errors.New("current agent response message group is unavailable")
 )
 
-// beginAnswerDelete stops the live runs of the message groups and locks the
-// groups. Every delete of answers calls it before its first other lock or
-// write, so all writers of a turn take their locks in one order:
+// beginAnswerDelete stops the live runs of the message groups, locks the
+// groups and ends what still waits on them. Every delete of answers calls it
+// before its first other lock or write. The lock order is
 //
-//	execution job, message groups (newest first), conversation
+//	execution job, message groups (newest first), ledger rows, conversation
 //
 // Stop, a terminal projection and a node event take the job first and the
 // answer next; the sync trigger of the answer then updates the conversation
 // (tenant 0144). Stop locks the answer before its older question, hence
 // newest first. A lease claim locks the job and no chat row.
+//
+// The interrupt ledger (execution_interrupts.go) starts at the answer. It
+// changes no existing job there, but its replay event and wake rows reference
+// one, which takes a KEY SHARE lock on the job. So a delete locks the job FOR
+// NO KEY UPDATE, which KEY SHARE does not conflict with.
 func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
 	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, groupColumn, ids); err != nil {
 		return err
@@ -44,6 +51,73 @@ func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, group
 		`SELECT id FROM %s.chat_message_group WHERE %s = ANY($1) ORDER BY id DESC FOR UPDATE`,
 		schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids); err != nil {
 		return fmt.Errorf("conversations: lock the deleted answers: %w", err)
+	}
+	return closeWaitsOfDeletedGroups(ctx, transaction, projectID, groupColumn, ids)
+}
+
+// closeWaitsOfDeletedGroups ends the open cards, approval pauses and external
+// waits of the locked message groups, as Stop does. A paused run is already
+// settled, so stopping live runs does not reach them, and the stranded-card
+// sweep leaves a parked answer alone. The closer of record is the answer's
+// last claim, as in that sweep. No live signal is sent: the delete itself
+// tells the readers.
+func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
+	project, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return nil // not a tenant id: no ledger row can name it
+	}
+	// Fixtures build tenant tables without the shared schema.
+	var present bool
+	if err := transaction.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.execution_interrupt_responses') IS NOT NULL
+   AND to_regclass('elitea_runtime.approval_ledger') IS NOT NULL`).Scan(&present); err != nil {
+		return fmt.Errorf("conversations: open wait lookup: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	rows, err := transaction.Query(ctx, fmt.Sprintf(`
+SELECT answer.uuid::text, COALESCE((
+         SELECT claim.claim_id
+         FROM elitea_runtime.agent_execution_jobs AS binding
+         JOIN elitea_runtime.execution_claims AS claim
+           ON claim.execution_id = binding.execution_id AND claim.generation = binding.generation
+         WHERE binding.client_message_id = answer.uuid::text
+         ORDER BY claim.claimed_at DESC, claim.claim_id DESC
+         LIMIT 1), '')
+FROM %s.chat_message_group AS answer
+WHERE answer.%s = ANY($1)
+  AND (EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_responses AS ledger
+               WHERE ledger.root_response_id = answer.uuid AND ledger.project_id = $2)
+    OR EXISTS (SELECT 1 FROM elitea_runtime.approval_ledger AS pause
+               WHERE pause.response_message_id = answer.uuid::text AND pause.project_id = $2))
+ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids, project)
+	if err != nil {
+		return fmt.Errorf("conversations: open waits of deleted answers: %w", err)
+	}
+	type waitingAnswer struct{ ResponseID, ClaimID string }
+	answers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[waitingAnswer])
+	if err != nil {
+		return fmt.Errorf("conversations: open waits of deleted answers: %w", err)
+	}
+	if len(answers) == 0 {
+		return nil
+	}
+	// The ledger reads the conversation's readers by unqualified name.
+	if err := tenant.BindProject(ctx, transaction, tenant.Project{ID: project}); err != nil {
+		return fmt.Errorf("conversations: open waits of deleted answers: %w", err)
+	}
+	tx := pgxExecutor{queryer: transaction}
+	for _, answer := range answers {
+		// A card is raised under a claim, so an answer without one has no card.
+		if answer.ClaimID != "" {
+			if _, _, err := closeOpenExecutionInterrupts(ctx, tx, answer.ResponseID, interruptdomain.StateCancelled,
+				interruptdomain.Closer{ClaimID: answer.ClaimID}); err != nil {
+				return fmt.Errorf("conversations: close the cards of a deleted answer: %w", err)
+			}
+		}
+		if err := closeApprovalPauses(ctx, tx, answer.ResponseID, ApprovalOutcomeCancelled, 0, approvalRunEndedReason); err != nil {
+			return fmt.Errorf("conversations: close the approvals of a deleted answer: %w", err)
+		}
 	}
 	return nil
 }
@@ -72,14 +146,16 @@ WITH live AS MATERIALIZED (
   JOIN elitea_runtime.agent_execution_jobs AS agent
     ON agent.execution_id = message_group.task_id
    AND agent.client_message_id = message_group.uuid::text
+   AND agent.client_execution_generation = message_group.meta ->> 'execution_generation'
   JOIN elitea_runtime.execution_jobs AS job
     ON job.execution_id = agent.execution_id AND job.generation = agent.generation
+   AND job.capability_id = agent.capability_id
   WHERE message_group.%s = ANY($2)
     AND job.projection_project_id = $1
     AND job.desired_state IN ('RUNNING', 'SUSPENDED')
     AND job.state IN `+nonTerminalJobStates+`
   ORDER BY job.execution_id
-  FOR UPDATE OF job
+  FOR NO KEY UPDATE OF job
 )
 UPDATE elitea_runtime.execution_jobs AS job
 SET desired_state = 'CANCELLED'

@@ -282,7 +282,9 @@ WHERE execution_id = $1`, execution).Scan(&state); err != nil {
 	otherRun := h.executions[other]
 	h.exec(`UPDATE p_1.chat_message_group SET created_at = created_at - interval '1 hour'
 WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_1.chat_message_group WHERE uuid = $1::uuid)`, h.response)
-	h.exec(`UPDATE p_1.chat_message_group SET task_id = $2 WHERE uuid = $1::uuid`, other, otherRun)
+	h.exec(`UPDATE p_1.chat_message_group AS answer SET task_id = binding.execution_id,
+meta = COALESCE(answer.meta, '{}'::jsonb) || jsonb_build_object('execution_generation', binding.client_execution_generation)
+FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid AND binding.execution_id = $2`, other, otherRun)
 	if _, err := h.conversations.DeleteMessage(t.Context(), "1", h.response, "7"); err != nil {
 		t.Fatal(err)
 	}
@@ -450,12 +452,42 @@ func TestARetentionSweepThatKeepsTheConversationKeepsItsRun(t *testing.T) {
 WHERE execution_id = $1 AND desired_state = 'RUNNING'`, h.execution)
 }
 
+// overlap runs first until its write of the table reaches a trigger that
+// waits for an advisory lock the test holds, starts second and waits until it
+// is blocked, then releases first. Both must finish. The wait conditions make
+// the overlap certain; nothing depends on timing.
+func (h *terminalHarness) overlap(table string, first, second func() error) {
+	h.t.Helper()
+	const gate = "4124"
+	h.openSyncThrottle()
+	h.exec(`CREATE FUNCTION p_1.test_gate() RETURNS trigger LANGUAGE plpgsql AS
+$$BEGIN PERFORM pg_advisory_xact_lock_shared(` + gate + `); RETURN NEW; END$$`)
+	h.exec(`CREATE TRIGGER a_test_gate BEFORE UPDATE ON ` + table + ` FOR EACH ROW EXECUTE FUNCTION p_1.test_gate()`)
+	holder, err := h.pool.Begin(h.t.Context())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	// The lock ends with the transaction, on a failure too.
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(h.t.Context(), `SELECT pg_advisory_xact_lock(`+gate+`)`); err != nil {
+		h.t.Fatal(err)
+	}
+	firstDone, secondDone := make(chan error, 1), make(chan error, 1)
+	go func() { firstDone <- first() }()
+	h.waitUntilBlocked("the first writer at the gate", `wait_event = 'advisory'`, firstDone)
+	go func() { secondDone <- second() }()
+	h.waitUntilBlocked("the second writer behind the first", `wait_event <> 'advisory'`, secondDone)
+	if err := holder.Rollback(h.t.Context()); err != nil {
+		h.t.Fatal(err)
+	}
+	if firstErr, secondErr := <-firstDone, <-secondDone; firstErr != nil || secondErr != nil {
+		h.t.Fatalf("first = %v, second = %v", firstErr, secondErr)
+	}
+}
+
 // A delete and a terminal frame that overlap both finish: they take the job,
-// the answer and the conversation in one order. The test holds an advisory
-// lock that a trigger on the answer waits for, so the frame stops between its
-// answer write and the conversation update while the delete runs into it.
+// the answer and the conversation in one order.
 func TestADeleteAndATerminalFrameThatOverlapBothFinish(t *testing.T) {
-	const gate = 4124
 	frames := map[string]func(*terminalHarness) func() error{
 		"error": func(h *terminalHarness) func() error {
 			frame := h.failure()
@@ -474,36 +506,79 @@ func TestADeleteAndATerminalFrameThatOverlapBothFinish(t *testing.T) {
 		for frameName, prepare := range frames {
 			t.Run(deleteName+"/"+frameName, func(t *testing.T) {
 				h := newTerminalHarness(t)
-				project := prepare(h)
-				h.openSyncThrottle()
-				h.exec(`CREATE FUNCTION p_1.test_gate() RETURNS trigger LANGUAGE plpgsql AS
-$$BEGIN PERFORM pg_advisory_xact_lock_shared(4124); RETURN NEW; END$$`)
-				h.exec(`CREATE TRIGGER a_test_gate BEFORE UPDATE ON p_1.chat_message_group
-FOR EACH ROW EXECUTE FUNCTION p_1.test_gate()`)
-				holder, err := h.pool.Acquire(t.Context())
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer holder.Release()
-				if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_lock($1)`, gate); err != nil {
-					t.Fatal(err)
-				}
-				projected, removed := make(chan error, 1), make(chan error, 1)
-				go func() { projected <- project() }()
-				h.waitForLockWaiters("the frame at the gate", `wait_event = 'advisory'`, projected)
-				go func() { removed <- remove(h) }()
-				h.waitForLockWaiters("the delete behind the frame", `wait_event <> 'advisory'`, removed)
-				if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_unlock($1)`, gate); err != nil {
-					t.Fatal(err)
-				}
-				projectErr, removeErr := <-projected, <-removed
-				if projectErr != nil || removeErr != nil {
-					t.Fatalf("frame = %v, delete = %v", projectErr, removeErr)
-				}
+				h.overlap("p_1.chat_message_group", prepare(h), func() error { return remove(h) })
 				h.inbox(1)
 				h.noAnswer()
 			})
 		}
+	}
+}
+
+// A decision on a card of a live run holds the answer and then references the
+// job; a delete that overlaps it holds the job and waits for the answer.
+func TestADeleteAndADecisionThatOverlapBothFinish(t *testing.T) {
+	for name, remove := range answerDeletes {
+		t.Run(name, func(t *testing.T) {
+			h := newTerminalHarness(t)
+			key := h.raise(h.response, "fanout-interrupt-card-v1.json")
+			h.overlap("elitea_runtime.execution_interrupts", func() error {
+				_, err := h.decide(interruptOwner, h.response, key, "overlap", "approve", "")
+				return err
+			}, func() error { return remove(h) })
+			h.noAnswer()
+			if got := h.cardState(h.response, key); got != "CANCELLED" {
+				t.Fatalf("the deleted answer's card = %s", got)
+			}
+		})
+	}
+}
+
+// The timeout of an unattended wait stops a live run after it locks the
+// answer, so it takes the job first too.
+func TestADeleteAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
+	h := newTerminalHarness(t)
+	h.makeUnattended(h.response, "webhook")
+	h.setRunPolicy("notify_and_wait")
+	h.raiseLedgered(h.response)
+	h.exec(`UPDATE elitea_runtime.unattended_approval_actions SET expires_at = clock_timestamp() - interval '1 second'
+WHERE execution_id = $1`, h.execution)
+	store, err := NewUnattendedApprovalsRepository(h.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.overlap("elitea_runtime.unattended_approval_actions", func() error {
+		_, err := store.ExpireUnattendedWaits(t.Context(), 16)
+		return err
+	}, func() error { return answerDeletes["conversation"](h) })
+	h.noAnswer()
+}
+
+// A paused run is settled, so only the delete can end what its answer still
+// waits for: the open cards with their park, and the root approval pause.
+func TestDeletingAPausedAnswerEndsItsWaits(t *testing.T) {
+	for name, remove := range answerDeletes {
+		t.Run(name, func(t *testing.T) {
+			h := newTerminalHarness(t)
+			key := h.raise(h.response, "fanout-interrupt-card-v1.json")
+			h.pauseRootResponse(h.response)
+			if _, err := h.park(h.response, 0); err != nil {
+				t.Fatal(err)
+			}
+			h.settleJob(h.response, "SUCCEEDED")
+			if err := remove(h); err != nil {
+				t.Fatal(err)
+			}
+			h.noAnswer()
+			if got := h.cardState(h.response, key); got != "CANCELLED" {
+				t.Fatalf("card = %s", got)
+			}
+			assertPostgresCount(t, t.Context(), h.pool, 0, `SELECT count(*) FROM elitea_runtime.execution_interrupt_responses
+WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, h.response)
+			assertPostgresCount(t, t.Context(), h.pool, 0, `SELECT count(*) FROM elitea_runtime.approval_ledger AS pause
+WHERE pause.response_message_id = $1 AND pause.phase = 'pause' AND NOT EXISTS (
+  SELECT 1 FROM elitea_runtime.approval_ledger AS decided WHERE decided.execution_id = pause.execution_id
+    AND decided.interrupt_id = pause.interrupt_id AND decided.phase = 'decision')`, h.response)
+		})
 	}
 }
 
@@ -530,9 +605,9 @@ func (h *terminalHarness) openSyncThrottle() {
 	}
 }
 
-// waitForLockWaiters returns once a session of this database waits for a
+// waitUntilBlocked returns once a session of this database waits for a
 // matching lock. It fails when the operation ends without waiting.
-func (h *terminalHarness) waitForLockWaiters(what, match string, ended chan error) {
+func (h *terminalHarness) waitUntilBlocked(what, match string, ended chan error) {
 	h.t.Helper()
 	ctx, cancel := context.WithTimeout(h.t.Context(), 30*time.Second)
 	defer cancel()

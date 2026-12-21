@@ -205,6 +205,33 @@ func (r *ConversationsRepo) HeldExpiredConversations(ctx context.Context, projec
 	return heldCount, nil
 }
 
+// retentionOutcome reports what the sweep does with a conversation now:
+// Deleted when it is expired and not held, otherwise why it stays.
+func retentionOutcome(ctx context.Context, tx pgx.Tx, project string, conversationID int64, cutoff time.Time) (retentionapp.Outcome, error) {
+	s := schema(project)
+	var expired bool
+	err := tx.QueryRow(ctx, fmt.Sprintf(`
+		SELECT %[2]s < ($2::timestamptz AT TIME ZONE 'UTC') FROM %[1]s.chat_conversations c WHERE c.id = $1`,
+		s, fmt.Sprintf(conversationActivitySQL, s)), conversationID, cutoff.UTC()).Scan(&expired)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return retentionapp.Gone, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("conversation retention: age: %w", err)
+	}
+	if !expired {
+		return retentionapp.Active, nil
+	}
+	held, err := conversationHeld(ctx, tx, project, conversationID)
+	if err != nil {
+		return "", err
+	}
+	if held {
+		return retentionapp.Held, nil
+	}
+	return retentionapp.Deleted, nil
+}
+
 // DeleteExpiredConversation deletes one conversation the sweep selected,
 // after re-checking under the row lock that it is still expired and still
 // not held, and journals its stored attachments in the same transaction.
@@ -218,6 +245,13 @@ func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, proje
 		return "", 0, fmt.Errorf("conversation retention: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// A conversation that is in use or held again since the sweep selected it
+	// is left without a lock on its runs. The checks repeat below, under the
+	// lock that decides.
+	if outcome, err := retentionOutcome(ctx, tx, project, conversationID, cutoff); err != nil || outcome != retentionapp.Deleted {
+		return outcome, 0, err
+	}
 
 	// Runs and answers before the conversation (see beginAnswerDelete). When
 	// the checks below keep the conversation, the rollback also undoes the
@@ -240,21 +274,8 @@ func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, proje
 	if err != nil {
 		return "", 0, fmt.Errorf("conversation retention: lock: %w", err)
 	}
-	var expired bool
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-		SELECT %[2]s < ($2::timestamptz AT TIME ZONE 'UTC') FROM %[1]s.chat_conversations c WHERE c.id = $1`,
-		s, fmt.Sprintf(conversationActivitySQL, s)), conversationID, cutoff.UTC()).Scan(&expired); err != nil {
-		return "", 0, fmt.Errorf("conversation retention: age: %w", err)
-	}
-	if !expired {
-		return retentionapp.Active, 0, nil
-	}
-	held, err := conversationHeld(ctx, tx, project, conversationID)
-	if err != nil {
-		return "", 0, err
-	}
-	if held {
-		return retentionapp.Held, 0, nil
+	if outcome, err := retentionOutcome(ctx, tx, project, conversationID, cutoff); err != nil || outcome != retentionapp.Deleted {
+		return outcome, 0, err
 	}
 
 	attachments, err := deleteConversationInTx(ctx, tx, project, conversationID)
