@@ -254,10 +254,12 @@ SQL
   # with what the persona's roles hold. Setting scopes through the API needs
   # a browser session and a recent sign-in, so this seeded stack writes the
   # row, as shared 0396 itself does for a migrated token. The split is the
-  # separation of duties the suite asserts: the admin stages and manages but
-  # holds no approve scope (its approve attempts are 403), the approver holds
-  # the approve scopes and the one manage name an external activation also
-  # needs.
+  # separation of duties the suite asserts: the admin stages and manages and
+  # also holds bindings.approve, so its attempts to approve or activate its own
+  # work pass the route gate and are refused by the store's proposer-is-not-
+  # approver rule (the suite asserts that refusal); the approver holds the
+  # approve scopes and the one manage name an external activation also needs.
+  # A persona not named here gets no scope.
   echo "→ Scoping the admin personas' PATs…"
   stack compose exec -T postgres psql -v ON_ERROR_STOP=1 -U elitea -d elitea <<'SQL'
 UPDATE public.auth_core__token AS t
@@ -267,12 +269,14 @@ SET admin_access = 'scoped',
         'llm.guardrails.manage',
         'models.agent_identity.bindings.manage',
         'models.agent_identity.mandates.manage',
-        'models.agent_identity.external.manage']
-      ELSE ARRAY[
+        'models.agent_identity.external.manage',
+        'models.agent_identity.bindings.approve']
+      WHEN 'e2e-gov-approver@autotest.local' THEN ARRAY[
         'connector.approve',
         'models.agent_identity.bindings.approve',
         'models.agent_identity.mandates.approve',
         'models.agent_identity.external.manage']
+      ELSE ARRAY[]::text[]
     END
 FROM public.auth_core__user AS u
 WHERE t.user_id = u.id AND t.uuid IS NOT NULL
