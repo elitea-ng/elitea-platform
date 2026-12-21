@@ -85,14 +85,11 @@
  *
  * ## What is left unavailable here is accurate
  *
- * #217 built this page with one live section, `resources`, and recorded that it
- * had put it here only because that is where the server's schema had it and
- * because leaving it out would have kept #26 open for another unit. Unit A14's
- * **Features** page has now taken it, which is where the reference puts it
- * (`ConfigurationPage.jsx` subtracts it via `MOVED_TO_FEATURES`;
- * `FeaturesPage.jsx` renders it as "Help Center"), together with the
+ * #217 built this page with one live section, `resources` ("Help Center"). Unit
+ * A14's **Features** page took it for a while, together with the
  * `mcp_exposure.*` and `publishing_guardrail.*` fields that used to sit inside
- * Guardrails.
+ * Guardrails; A2 (ELITEA-0032) put it back here, ordered before Banner, so it is
+ * a Configuration section again.
  *
  * What is left refusing is every section this platform cannot serve — a true
  * statement about this deployment, and a far more useful one than a form over

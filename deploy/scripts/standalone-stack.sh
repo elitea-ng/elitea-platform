@@ -158,6 +158,8 @@ OVERLAY="${STANDALONE_OVERLAY:-}"
 . "${REPO_ROOT}/apps/elitea-web/scripts/lib/compose-detect.sh"
 # shellcheck source=lib/seeded-driver.sh
 . "${REPO_ROOT}/deploy/scripts/lib/seeded-driver.sh"
+# shellcheck source=lib/seed-pat.sh
+. "${REPO_ROOT}/deploy/scripts/lib/seed-pat.sh"
 # shellcheck source=../../scripts/lib/assertion-floor.sh
 . "${REPO_ROOT}/scripts/lib/assertion-floor.sh"
 # E2E_STACK=compose (default) or native (the self-hosted pool, no container
@@ -745,7 +747,7 @@ seed_llm_main() {
   # project row whose tenant migrations have not run yet would fail rather than
   # be skipped.
   SEED_WRITERS="$(db_exception seed_llm_writer_identities -tAc \
-      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid
+      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.id
          FROM centry.project p
          JOIN public.auth_core__project_user_role pur ON pur.project_id = p.id
          JOIN public.auth_core__project_role pr
@@ -755,6 +757,7 @@ seed_llm_main() {
           AND prp.permission = 'configurations.configuration.create'
          JOIN public.auth_core__token t
            ON t.user_id = pur.user_id AND t.uuid IS NOT NULL
+          AND t.secret_hash IS NOT NULL
           AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
         WHERE (p.id = 1 OR p.name LIKE 'project\_user\_%'
                OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::int[]))
@@ -779,7 +782,8 @@ seed_llm_main() {
     [ -n "$writer_row" ] || continue
     TARGET="$(printf '%s' "$writer_row" | awk '{print $1}')"
     WRITER_PAT="$(printf '%s' "$writer_row" | awk '{print $2}')"
-    [ -n "$TARGET" ] && [ -n "$WRITER_PAT" ] || continue
+    WRITER_PAT_ID="$(printf '%s' "$writer_row" | awk '{print $3}')"
+    [ -n "$TARGET" ] && [ -n "$WRITER_PAT" ] && [ -n "$WRITER_PAT_ID" ] || continue
     TARGET_PROJECTS="${TARGET_PROJECTS} ${TARGET}"
 
     # The mock's key NAMES THE PROJECT (#470).
@@ -818,9 +822,13 @@ seed_llm_main() {
     # `configurations.configuration.create` in every target project, which a
     # per-user personal project by definition does not — so the minted form
     # stays the default.
-    SEED_AUTH_ARGS=(--pat-uuid "$WRITER_PAT" --signing-key "$PAT_SIGNING_KEY")
+    # The seeded row is a v2 token (issue 3523): its bearer is rebuilt from the
+    # row id and the secret `seed-runtime` derived from the signing key and the
+    # row's uuid (lib/seed-pat.sh).
     if [ -n "${STANDALONE_API_TOKEN:-}" ]; then
       SEED_AUTH_ARGS=(--token "$STANDALONE_API_TOKEN")
+    else
+      SEED_AUTH_ARGS=(--token "$(seed_pat_bearer_for "$WRITER_PAT_ID" "$PAT_SIGNING_KEY" "$WRITER_PAT")")
     fi
 
     echo "→ Seeding a $PROVIDER credential (type=$CRED_TYPE) + model rows into project ${TARGET} through the API…"
@@ -1259,48 +1267,51 @@ SQL
 
     # Give every seeded user an active PAT.
     #
-    # Not optional, and not obvious: when the worker claims an execution it POSTs
-    # to the content listener (RuntimeContentService.GetEliteaClientToken) for a
-    # client token, which resolves through
-    # ActorTokenIssuer → LocalIssuer.IssueToken. That issuer "never creates,
-    # rotates, or stores a PAT" — it re-signs an EXISTING active one
-    # (GetActivePATForUser). With no row the claim fails at stage
-    # `actor_pat_issuance` and the execution dies before any model call, with no
-    # hint that a database row is what was missing.
+    # This stack's users do not sign in: the E2E seeder INSERTs them, and
+    # `seed-llm` runs before any browser reaches the login page. It reads a PAT
+    # per personal-project owner to write that project's credential through the
+    # API (see SEED_LLM_SQL_EXCEPTIONS), and the probes of `check` call the API
+    # as that owner. Deleting this block makes `seed-llm` fail with "no project
+    # has both a tenant schema and a token that may write". A person who SIGNS
+    # IN needs nothing from this step: both browser planes issue their own
+    # token inside the transaction that provisions the account.
     #
-    # WHAT #620 CHANGED, AND WHY THIS STEP SURVIVED IT. Both browser planes now
-    # issue this row themselves, inside the transaction that provisions the
-    # account: internal/api/v2/auth for OIDC and SAML (#615), and
-    # internal/infra/identityrepo.PostgresRepository.Provision for Form (#620).
-    # A person who SIGNS IN therefore needs nothing from this step, and a
-    # form-only install no longer depends on it.
-    #
-    # This stack's users do not sign in. The E2E seeder INSERTs them, and
-    # `seed-llm` runs before any browser ever reaches the login page — it reads
-    # a PAT per personal-project owner to write that project's credential
-    # through the API (see SEED_LLM_SQL_EXCEPTIONS). Deleting this block makes
-    # `seed-llm` fail with "no project has both a tenant schema and a token that
-    # may write". So the block stays, and its scope is now exactly that: the
-    # accounts this stack manufactures without a login.
-    #
-    # The uuid is the credential the Go side re-signs with the PAT HS512 key
-    # from the runtime material; expires NULL means no expiry, which the
-    # issuer's query accepts. The name differs from the one a login issues
-    # (identityrepo.ActorPATName), which is what tells a seeded key from a
-    # signed-in one on /settings/tokens.
+    # THE ROW IS A v2 TOKEN (issue 3523). elitea-main refuses a legacy-format
+    # token by default, so each row carries secret_hash and the bearer is
+    # `elitea_pat_<id>_<secret>`. The secret is derived from the deployment's
+    # PAT signing key and the row's uuid (deploy/scripts/lib/seed-pat.sh), so
+    # every script of this stack rebuilds the bearer from the row without
+    # keeping a secret of its own. `expires` NULL means no expiry. The name
+    # differs from the one a login issues (identityrepo.ActorPATName), which
+    # is what tells a seeded key from a signed-in one on /settings/tokens.
     echo "→ Issuing PATs for users without one…"
-    stack_service_psql \
-      -v ON_ERROR_STOP=1 -U elitea -d elitea <<'SQL'
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-SELECT gen_random_uuid()::text, NULL, u.id, 'standalone-runtime'
-FROM public.auth_core__user AS u
-WHERE u.suspended = false
-  AND NOT EXISTS (
-      SELECT 1 FROM public.auth_core__token AS t
-      WHERE t.user_id = u.id AND t.uuid IS NOT NULL
-        AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
-  );
-SQL
+    SEED_PAT_KEY="${STANDALONE_PAT_SIGNING_KEY:-${REPO_ROOT}/deploy/certs/runtime/auth-pat-signing-key}"
+    if [ ! -r "$SEED_PAT_KEY" ]; then
+      echo "ERROR: no PAT signing key at '${SEED_PAT_KEY}'." >&2
+      echo "       Run '$0 certs', or point STANDALONE_PAT_SIGNING_KEY at the file." >&2
+      exit 1
+    fi
+    # A legacy-format 'standalone-runtime' row of an earlier seed has no
+    # secret and authenticates nothing under the default; replace it.
+    stack_service_psql -v ON_ERROR_STOP=1 -U elitea -d elitea -tAc \
+      "DELETE FROM public.auth_core__token
+        WHERE name = 'standalone-runtime' AND secret_hash IS NULL AND uuid IS NOT NULL" >/dev/null
+    SEED_PAT_USERS="$(stack_service_psql -U elitea -d elitea -tAc \
+      "SELECT u.id FROM public.auth_core__user AS u
+        WHERE u.suspended = false
+          AND NOT EXISTS (
+              SELECT 1 FROM public.auth_core__token AS t
+              WHERE t.user_id = u.id AND t.uuid IS NOT NULL AND t.secret_hash IS NOT NULL
+                AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC')))
+        ORDER BY u.id" </dev/null | tr -d '\r')"
+    for seed_pat_user in $SEED_PAT_USERS; do
+      seed_pat_uuid="$(stack_service_psql -U elitea -d elitea -tAc 'SELECT gen_random_uuid()' </dev/null | tr -d '[:space:]')"
+      seed_pat_hash="$(seed_pat_hash_hex "$SEED_PAT_KEY" "$seed_pat_uuid")"
+      stack_service_psql -v ON_ERROR_STOP=1 -U elitea -d elitea -tAc \
+        "INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
+         VALUES ('${seed_pat_uuid}', NULL, ${seed_pat_user}, 'standalone-runtime',
+                 decode('${seed_pat_hash}', 'hex'))" </dev/null >/dev/null
+    done
     ;;
 
   seed-llm)
@@ -1903,7 +1914,7 @@ SQL
     spoof_uuid="$(stack_service_psql \
         -U elitea -d elitea -tAc \
         "SELECT uuid FROM public.auth_core__token
-          WHERE uuid IS NOT NULL ORDER BY user_id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
+          WHERE uuid IS NOT NULL AND secret_hash IS NOT NULL ORDER BY user_id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
     spoof_user="$(stack_service_psql \
         -U elitea -d elitea -tAc \
         "SELECT user_id FROM public.auth_core__token
@@ -1913,15 +1924,7 @@ SQL
     else
       # Spelled out rather than $RUNTIME_CERTS: that variable is assigned below
       # this block, and under `set -u` reading it here aborts the whole check.
-      spoof_jwt="$(python3 - "$spoof_uuid" "${REPO_ROOT}/deploy/certs/runtime/auth-pat-signing-key" <<'PY'
-import base64, hashlib, hmac, json, pathlib, sys
-key = pathlib.Path(sys.argv[2]).read_bytes()
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-header = b64(json.dumps({"alg": "HS512", "typ": "JWT"}, separators=(",", ":")).encode())
-payload = b64(json.dumps({"uuid": sys.argv[1], "expires": None}, separators=(",", ":")).encode())
-print(f"{header}.{payload}." + b64(hmac.new(key, f"{header}.{payload}".encode(), hashlib.sha512).digest()))
-PY
-)"
+      spoof_jwt="$(seed_pat_bearer standalone_psql_read "${REPO_ROOT}/deploy/certs/runtime/auth-pat-signing-key" "$spoof_uuid")"
       # /social/author is the probe because it ECHOES the caller: a status code
       # alone cannot tell "authenticated as the right user" from
       # "authenticated as somebody else", which is the entire defect.
@@ -2377,15 +2380,7 @@ except Exception as error:
     if [ -z "$LLM_PROBE" ]; then
       skip "no PAT to authenticate with (run: $0 seed-runtime)"
     else
-      LLM_JWT="$(python3 - "$LLM_PROBE" "${RUNTIME_CERTS}/auth-pat-signing-key" <<'PY'
-import base64, hashlib, hmac, json, pathlib, sys
-key = pathlib.Path(sys.argv[2]).read_bytes()
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-header = b64(json.dumps({"alg": "HS512", "typ": "JWT"}, separators=(",", ":")).encode())
-payload = b64(json.dumps({"uuid": sys.argv[1], "expires": None}, separators=(",", ":")).encode())
-print(f"{header}.{payload}." + b64(hmac.new(key, f"{header}.{payload}".encode(), hashlib.sha512).digest()))
-PY
-)"
+      LLM_JWT="$(seed_pat_bearer standalone_psql_read "${RUNTIME_CERTS}/auth-pat-signing-key" "$LLM_PROBE")"
       # probe() runs postgres:18, which ships openssl but no python3; the mock
       # image is the only one in the stack with a python runtime, and it runs as
       # an unprivileged uid that cannot read the 0600 host material — so this
@@ -2848,7 +2843,7 @@ except Exception as error:
            JOIN public.auth_core__project_role_permission perm
              ON perm.role_id = pur.role_id AND perm.project_id = p.id
             AND perm.permission = 'models.chat.messages.create'
-          WHERE t.uuid IS NOT NULL
+          WHERE t.uuid IS NOT NULL AND t.secret_hash IS NOT NULL
           ORDER BY t.user_id
           LIMIT 1" 2>/dev/null | tr -d '\r')"
     CHAT_PROJECT="$(printf '%s' "$CHAT_ROW" | awk '{print $3}')"
@@ -2910,12 +2905,12 @@ except Exception as error:
         else
           echo "  · no chat model row in p_${CHAT_PROJECT}; using chat-smoke.py's default"
         fi
+        CHAT_TOKEN="$(seed_pat_bearer standalone_psql_read "${RUNTIME_CERTS}/auth-pat-signing-key" "$CHAT_PAT")"
         set +e
         if [ "$E2E_STACK" = native ]; then
           python3 "${REPO_ROOT}/deploy/scripts/chat-smoke.py" \
             --base-url "http://elitea-main:8080" \
-            --pat-uuid "$CHAT_PAT" \
-            --signing-key "${RUNTIME_CERTS}/auth-pat-signing-key" \
+            --token "$CHAT_TOKEN" \
             --user-id "$CHAT_USER" \
             --project "$CHAT_PROJECT" \
             ${CHAT_SMOKE_MODEL:+--model "$CHAT_SMOKE_MODEL"}
@@ -2926,8 +2921,7 @@ except Exception as error:
           --user 0:0 --entrypoint python3 \
           ghcr.io/elitea-ng/elitea-mock-llm:standalone /opt/chat-smoke.py \
           --base-url "http://elitea-main:8080" \
-          --pat-uuid "$CHAT_PAT" \
-          --signing-key /m/auth-pat-signing-key \
+          --token "$CHAT_TOKEN" \
           --user-id "$CHAT_USER" \
           --project "$CHAT_PROJECT" \
           ${CHAT_SMOKE_MODEL:+--model "$CHAT_SMOKE_MODEL"}

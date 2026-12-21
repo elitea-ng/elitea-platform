@@ -17,6 +17,7 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::checks::{
     CHECK_RUN_STATUSES, DEFAULT_CHECK_PAGE_ITEMS, MAX_CHECK_PAGE, MAX_CHECK_PAGE_ITEMS,
+    MILESTONE_STATES,
 };
 use super::client::{
     DEFAULT_WORKFLOW_RUNS, GitHubApi, GitHubCheckRunsQuery, GitHubClient, GitHubClientError,
@@ -56,6 +57,7 @@ const GET_CHECK_RUNS_FOR_REF: &str = "get_check_runs_for_ref";
 const GET_COMBINED_STATUS_FOR_REF: &str = "get_combined_status_for_ref";
 const LIST_PULL_REQUEST_REVIEWS: &str = "list_pull_request_reviews";
 const LIST_PULL_REQUEST_REVIEW_COMMENTS: &str = "list_pull_request_review_comments";
+const LIST_MILESTONES: &str = "list_milestones";
 const MAX_DESCRIPTION_BYTES: usize = 1_000;
 
 /// Safe failure returned while constructing the first GitHub tool subset.
@@ -206,7 +208,7 @@ fn supported_selection(selected: &[Box<str>]) -> Result<(Vec<String>, usize), Gi
     Ok((supported, omitted_count))
 }
 
-const READ_NAMES: [&str; 27] = [
+const READ_NAMES: [&str; 28] = [
     GET_ME,
     LIST_BRANCHES,
     READ_FILE,
@@ -234,6 +236,7 @@ const READ_NAMES: [&str; 27] = [
     GET_COMBINED_STATUS_FOR_REF,
     LIST_PULL_REQUEST_REVIEWS,
     LIST_PULL_REQUEST_REVIEW_COMMENTS,
+    LIST_MILESTONES,
 ];
 
 /// The CI feedback reads (#3871): this family's own tools, not the SDK's.
@@ -301,6 +304,7 @@ fn build_with_api(
             GET_COMBINED_STATUS_FOR_REF => GitHubReadToolKind::GetCombinedStatusForRef,
             LIST_PULL_REQUEST_REVIEWS => GitHubReadToolKind::ListPullRequestReviews,
             LIST_PULL_REQUEST_REVIEW_COMMENTS => GitHubReadToolKind::ListPullRequestReviewComments,
+            LIST_MILESTONES => GitHubReadToolKind::ListMilestones,
             _ => {
                 return Err(GitHubToolsetError {
                     code: GitHubToolsetErrorCode::UnsupportedSelection,
@@ -346,6 +350,7 @@ enum GitHubReadToolKind {
     GetCombinedStatusForRef,
     ListPullRequestReviews,
     ListPullRequestReviewComments,
+    ListMilestones,
 }
 
 struct GitHubReadTool {
@@ -436,6 +441,9 @@ impl GitHubReadTool {
             GitHubReadToolKind::ListPullRequestReviews => {
                 "List the reviews of a pull request: reviewer, state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING), body and commit. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
+            GitHubReadToolKind::ListMilestones => {
+                "List the milestones of a repository, by due date: number, title, state, due date, open and closed issue counts and URL. state is open (default), closed or all; one page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). The number is what create_issue and update_issue take as milestone. Read-only."
+            }
             GitHubReadToolKind::ListPullRequestReviewComments => {
                 "List the inline review comments on a pull request's diff: file path, line, the commented diff hunk, body, reviewer and the comment it replies to. One page of up to 100 (next_page says when there may be more; if entries were left out for size, resume gives the max_count and page to continue from). Read-only."
             }
@@ -482,6 +490,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetCombinedStatusForRef => GET_COMBINED_STATUS_FOR_REF,
             GitHubReadToolKind::ListPullRequestReviews => LIST_PULL_REQUEST_REVIEWS,
             GitHubReadToolKind::ListPullRequestReviewComments => LIST_PULL_REQUEST_REVIEW_COMMENTS,
+            GitHubReadToolKind::ListMilestones => LIST_MILESTONES,
         }
     }
 
@@ -528,6 +537,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::GetCombinedStatusForRef => combined_status_schema(),
             GitHubReadToolKind::ListPullRequestReviews
             | GitHubReadToolKind::ListPullRequestReviewComments => pull_request_page_schema(),
+            GitHubReadToolKind::ListMilestones => list_milestones_schema(),
         })
     }
 
@@ -626,6 +636,7 @@ impl Tool for GitHubReadTool {
             | GitHubReadToolKind::ListPullRequestReviewComments => {
                 self.execute_pull_request_page(arguments).await
             }
+            GitHubReadToolKind::ListMilestones => self.execute_list_milestones(arguments).await,
         }
     }
 }
@@ -1087,6 +1098,50 @@ pub(in crate::toolkits) fn ci_feedback_schemas() -> Vec<(&'static str, Value)> {
             pull_request_page_schema(),
         ),
     ]
+}
+
+/// The tools of the milestone support: the read and the two writes. Like
+/// the CI feedback reads they are this family's own, not the SDK's.
+#[cfg(test)]
+pub(in crate::toolkits) const MILESTONE_TOOLS: [&str; 3] = [
+    LIST_MILESTONES,
+    WriteKind::CreateMilestone.name(),
+    WriteKind::UpdateMilestone.name(),
+];
+
+/// The argument schemas of the milestone tools, by tool name: what the model
+/// is given, and what the toolkit editor lists.
+pub(in crate::toolkits) fn milestone_schemas() -> Vec<(&'static str, Value)> {
+    vec![
+        (LIST_MILESTONES, list_milestones_schema()),
+        (
+            WriteKind::CreateMilestone.name(),
+            WriteKind::CreateMilestone.schema(),
+        ),
+        (
+            WriteKind::UpdateMilestone.name(),
+            WriteKind::UpdateMilestone.schema(),
+        ),
+    ]
+}
+
+fn list_milestones_schema() -> Value {
+    let (max_count, page) = page_schemas();
+    json!({
+        "type": "object",
+        "properties": {
+            "state": {
+                "type": ["string", "null"],
+                "enum": [MILESTONE_STATES[0], MILESTONE_STATES[1], MILESTONE_STATES[2], null],
+                "default": "open",
+                "description": "Which milestones to list: open (default), closed or all."
+            },
+            "max_count": max_count,
+            "page": page,
+            "repo_name": optional_string_schema(512, "Name of the repository (e.g., 'owner/repo'). If None, uses the default repository.")
+        },
+        "additionalProperties": false
+    })
 }
 
 fn ref_schema() -> Value {
@@ -1658,6 +1713,22 @@ impl GitHubReadTool {
                 status,
                 page: page_arguments(arguments)?,
             })
+            .await
+            .map_err(GitHubClientError::into_adk)
+    }
+
+    async fn execute_list_milestones(
+        &self,
+        arguments: &Map<String, Value>,
+    ) -> adk_core::Result<Value> {
+        reject_unknown_keys(arguments, &["state", "max_count", "page", "repo_name"])?;
+        let state = optional_text(arguments, "state", 16)?.unwrap_or(MILESTONE_STATES[0]);
+        if !MILESTONE_STATES.contains(&state) {
+            return Err(invalid_arguments());
+        }
+        let repository = optional_text(arguments, "repo_name", 512)?;
+        self.client
+            .list_milestones(state, repository, page_arguments(arguments)?)
             .await
             .map_err(GitHubClientError::into_adk)
     }

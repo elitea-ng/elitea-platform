@@ -1036,8 +1036,67 @@ func (m *Manager) StopMatching(ctx context.Context, fence StopFence, wait time.D
 		release()
 		return remaining
 	}
-	context.AfterFunc(ctx, release)
+	// context.AfterFunc runs release on its own goroutine once ctx ends, which
+	// is after the deletion's caller may have returned. A caller that must not
+	// answer "deletion done" while the fence stands gives StopMatching a
+	// context from WithFenceScope and ends the scope before it returns: the
+	// release is then done before the answer.
+	scope, _ := ctx.Value(fenceScopeKey{}).(*fenceScope)
+	if scope != nil && !scope.register() {
+		// The deletion's scope has ended already: nothing waits for a late
+		// release, so it is done here, before the answer.
+		release()
+		return 0
+	}
+	context.AfterFunc(ctx, func() {
+		if scope != nil {
+			defer scope.pending.Done()
+		}
+		release()
+	})
 	return 0
+}
+
+type fenceScopeKey struct{}
+
+// fenceScope counts the fence releases of the StopMatching calls made under
+// one deletion's context.
+type fenceScope struct {
+	mu      sync.Mutex
+	ended   bool
+	pending sync.WaitGroup
+}
+
+// register counts one pending release, and answers false once the scope has
+// ended. It never runs against Wait on a zero counter: end marks the scope
+// ended under the same lock before it waits.
+func (f *fenceScope) register() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ended {
+		return false
+	}
+	f.pending.Add(1)
+	return true
+}
+
+// WithFenceScope is the context of one deletion: the stop fences that
+// StopMatching records under it live until end is called. end cancels the
+// context and returns only after every such fence has been removed, so a
+// deletion that returns after end has no fence left, and a run started at
+// once, on any replica, is admitted. Call it when the deletion ends, before
+// the answer goes out (`defer end()` in the deletion's function).
+func WithFenceScope(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	scope := &fenceScope{}
+	ctx = context.WithValue(ctx, fenceScopeKey{}, scope)
+	return ctx, func() {
+		scope.mu.Lock()
+		scope.ended = true
+		scope.mu.Unlock()
+		cancel()
+		scope.pending.Wait()
+	}
 }
 
 // matching selects the runs the fence matches.

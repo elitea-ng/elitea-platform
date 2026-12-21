@@ -8,7 +8,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -51,7 +50,7 @@ type config struct {
 	Stack string
 	// MocksAdmin is the governed mocks' admin listener (journal, token mint).
 	MocksAdmin string
-	// PATKey is the deployment's PAT signing key (raw bytes, HS512).
+	// PATKey is the deployment's PAT signing key (raw bytes).
 	PATKey string
 	// Project is the governed fixture project (seed-governed).
 	Project int64
@@ -225,34 +224,39 @@ type persona struct {
 func (cfg config) persona(ctx context.Context, t *testing.T, email string) *persona {
 	t.Helper()
 	row := cfg.psqlOne(ctx, t, `
-SELECT u.id || ' ' || t.uuid
+SELECT u.id || ' ' || t.uuid || ' ' || t.id
   FROM public.auth_core__user u
   JOIN public.auth_core__token t ON t.user_id = u.id AND t.uuid IS NOT NULL
+   AND t.secret_hash IS NOT NULL
    AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
  WHERE u.email = :'email'
  ORDER BY t.id
  LIMIT 1;`, map[string]string{"email": email})
-	idText, uuid, ok := strings.Cut(row, " ")
+	fields := strings.Fields(row)
+	if len(fields) != 3 {
+		t.Fatalf("persona %s: no user with an active PAT (row %q); run the script's seed-governed step", email, row)
+	}
+	idText, uuid, tokenID := fields[0], fields[1], fields[2]
 	id, err := strconv.ParseInt(idText, 10, 64)
-	if !ok || err != nil || uuid == "" {
+	if err != nil || uuid == "" {
 		t.Fatalf("persona %s: no user with an active PAT (row %q); run the script's seed-governed step", email, row)
 	}
 	key, err := os.ReadFile(cfg.PATKey)
 	if err != nil {
 		t.Fatalf("read the PAT signing key: %v", err)
 	}
-	return &persona{Email: email, UserID: id, token: mintPAT(key, uuid), origin: cfg.Origin,
+	return &persona{Email: email, UserID: id, token: mintPAT(key, tokenID, uuid), origin: cfg.Origin,
 		http: &http.Client{Timeout: 60 * time.Second}}
 }
 
-// mintPAT signs the deployment's PAT form: HS512 over {"uuid","expires":null}.
-func mintPAT(key []byte, uuid string) string {
-	enc := base64.RawURLEncoding
-	header := enc.EncodeToString([]byte(`{"alg":"HS512","typ":"JWT"}`))
-	payload := enc.EncodeToString([]byte(`{"uuid":"` + uuid + `","expires":null}`))
-	mac := hmac.New(sha512.New, key)
-	mac.Write([]byte(header + "." + payload))
-	return header + "." + payload + "." + enc.EncodeToString(mac.Sum(nil))
+// mintPAT rebuilds the v2 bearer (`elitea_pat_<id>_<secret>`) of a seeded token
+// row. The stack's seed derives the secret from the deployment's PAT signing
+// key and the row's uuid (deploy/scripts/lib/seed-pat.sh), so no secret is
+// kept anywhere besides the key.
+func mintPAT(key []byte, tokenID, uuid string) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("elitea/seed-pat/v1:" + uuid))
+	return "elitea_pat_" + tokenID + "_" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // response is one API answer.

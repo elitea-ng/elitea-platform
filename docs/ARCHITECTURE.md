@@ -203,13 +203,15 @@ the scope per route:
   past the edge, so `GatewayClient` cannot read the model first. They keep
   the project scope.
 
-A grant without a token reads as project scope; a token that does not
-verify for its grant refuses the grant. A model longer than 255 bytes, or
-with a control character, binds "none": the caller writes the model, so a
-model that cannot be bound never widens the call. This keeps a rolling upgrade safe in every order: an old
-gateway forwards no token (project scope); an old elitea-main mints none; an
-old Main replica that serves the resolution skips the unknown `grant_scope`
-field (project scope). An old gateway parses the unchanged version 1 grant.
+A grant without a token is refused (issue #3558; it read as project scope
+until then), and so is a token that does not verify for its grant. A model
+longer than 255 bytes, or with a control character, binds "none": the caller
+writes the model, so a model that cannot be bound never widens the call. A
+gateway that drops the token, or a hop that strips `grant_scope`, therefore
+gets the call refused. Every supported upgrade path starts from a release
+that carries the token (v7.11.0 and later), so the release that made the
+token mandatory needs no rollout window. An old gateway still parses the
+unchanged version 1 grant.
 The gateway keys its cache by the token's binding, read without the MAC
 (`credentialgrant.ParseBinding`); a token of another grant is refused before
 any call.

@@ -39,6 +39,14 @@ const (
 	CredentialKindNative CredentialKind = "native"
 	// CredentialKindRun is a governed run's run token. Always empty.
 	CredentialKindRun CredentialKind = "run"
+	// CredentialKindMCP is an admin MCP session (ADR-0064 decision 4, "New
+	// credential kind"): a native-client session registered as `mcp` kind.
+	// Its administration set is the person's STANDING set cut to the area
+	// scopes granted at consent, never a seeded-only or legacy permission and
+	// never an elevation. It is refused on every critical action of the
+	// action table, whatever the entry's token value, and it is refused on
+	// every route but the admin MCP endpoint.
+	CredentialKindMCP CredentialKind = "mcp"
 	// CredentialKindSystem is a project system token
 	// (`system_user_<project>@centry.user`). Empty: it is not a person.
 	CredentialKindSystem CredentialKind = "system"
@@ -54,11 +62,16 @@ type Credential struct {
 	// browser session row, 0 when there is none (a token, a native session,
 	// the legacy signed cookie).
 	BrowserSessionRef int64
+	// Scopes are the scopes granted to an `mcp` session at consent (the area
+	// read and write scopes and the personal data scope of
+	// adminaccess/agent_scopes.go). Empty for every other kind.
+	Scopes []string
 }
 
 // Credential returns the credential behind this principal.
 func (u User) Credential() Credential {
-	return Credential{Kind: u.CredentialKind, TokenID: u.TokenID, BrowserSessionRef: u.BrowserSessionRef}
+	return Credential{Kind: u.CredentialKind, TokenID: u.TokenID, BrowserSessionRef: u.BrowserSessionRef,
+		Scopes: u.CredentialScopes}
 }
 
 // ElevationSessionRef is the browser session an elevation (ADR-0059 decision

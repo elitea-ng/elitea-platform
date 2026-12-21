@@ -70,19 +70,17 @@ func TestTheFallbackKeepsEveryOtherConsumerKey(t *testing.T) {
 			t.Fatalf("%s: the fallback is not today's key", label)
 		}
 	}
-	// sso_session keeps signing with the raw secret in this release (a
-	// replica of the previous release verifies nothing else during the
-	// rolling update) and already verifies the derived key the next release
-	// signs with.
+	// sso_session signs with the derived key; the raw secret (the pat key)
+	// only verifies, until SSOSessionRawSecretUntil.
 	sso := registry.Purpose(keys.SSOSession)
-	if keys.SSOSessionSignsDerived || string(sso.Key(keys.RawKey)) != testSecret {
-		t.Fatal("sso_session no longer signs what a previous-release replica verifies")
-	}
 	mac := hmac.New(sha256.New, []byte(testSecret))
 	mac.Write([]byte("elitea/keys/sso_session/v1"))
 	derived := mac.Sum(nil)
-	if !sso.Verify(keys.RawKey, func(key []byte) bool { return bytes.Equal(key, derived) }) {
-		t.Fatal("sso_session does not verify the derived key the next release signs with")
+	if !keys.SSOSessionSignsDerived || !bytes.Equal(sso.Key(keys.RawKey), derived) {
+		t.Fatal("sso_session does not sign with its derived key")
+	}
+	if !sso.Verify(keys.RawKey, func(key []byte) bool { return string(key) == testSecret }) {
+		t.Fatal("sso_session no longer verifies the raw secret inside its window")
 	}
 }
 
@@ -108,11 +106,11 @@ func TestDistinctPurposesNeverShareAKey(t *testing.T) {
 			for _, label := range keys.Labels(purpose) {
 				for _, key := range registry.Purpose(purpose).VerificationKeys(label) {
 					if name == "fallback" && purpose == keys.SSOSession && key.ID == "app-raw" {
-						// The one documented overlap, for one release: the
-						// fallback sso_session signs with the raw secret
-						// (the pat key) until every replica verifies its
-						// derived key (keys.SSOSessionSignsDerived). A
-						// keys file entry separates them at once.
+						// The one documented overlap: the raw secret (the
+						// pat key) verifies sso_session cookies signed
+						// before the derived key signed them, until
+						// keys.SSOSessionRawSecretUntil. A keys file entry
+						// separates them at once.
 						continue
 					}
 					if other, dup := seen[string(key.Secret)]; dup && other != purpose {

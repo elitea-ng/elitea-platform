@@ -141,6 +141,13 @@ type Action struct {
 	// TokenReason is the written reason a critical action says
 	// `token: allowed`. Required then, refused otherwise.
 	TokenReason string
+	// ConsoleOnly marks an action that no agent ever applies, whatever the
+	// plan approval says (ADR-0064 decision 3, "`console_only` steps"): the
+	// assignment or removal of an administrator role, an edit of the role
+	// matrix or of a role, a binding of a group to an administration role and
+	// a change of identity trust. The person does it in the console. The
+	// admin step runner refuses a step on such an entry.
+	ConsoleOnly bool
 }
 
 // Key answers "METHOD pattern" or "METHOD pattern action".

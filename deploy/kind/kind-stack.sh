@@ -51,12 +51,11 @@ ENGINE_IMAGE="ghcr.io/elitea-ng/elitea-deepwiki-engine-native:${TAG}"
 INVENTORY_ENGINE_IMAGE="ghcr.io/elitea-ng/elitea-inventory-engine:${TAG}"
 VECTOR_IMAGE="ghcr.io/elitea-ng/elitea-vector:${TAG}"
 
-# The seeded credential. The row is written by seed.sql; the bearer is minted
-# from it below.
+# The seeded credential. The row is written by seed.sql in the v2 format
+# (issue 3523); the bearer is rebuilt from it below.
 PAT_UUID="4b1d0000-0000-4000-8000-00000000d0c5"
-# Under production Form authentication the API group's token validator is the
-# auth graph's, and it verifies HS512 over the PAT signing key file — NOT
-# APPLICATION_SECRET_KEY. Same file the pod mounts.
+# The 32-byte fixture secret seed.sql stores the SHA-256 of.
+PAT_SECRET="kind-verify-fixture-secret-00001"
 RUNTIME_MATERIAL_DIR="${REPO_ROOT}/deploy/certs/runtime"
 PROJECT_ID=1
 TOOLKIT_ID=9002
@@ -427,14 +426,10 @@ cmd_up() {
 # ── verify ───────────────────────────────────────────────────────────────────
 
 mint_pat() {
-  python3 - "$PAT_UUID" "${RUNTIME_MATERIAL_DIR}/auth-pat-signing-key" <<'PY'
-import base64, hashlib, hmac, json, pathlib, sys
-key = pathlib.Path(sys.argv[2]).read_bytes()
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-header = b64(json.dumps({"alg": "HS512", "typ": "JWT"}, separators=(",", ":")).encode())
-payload = b64(json.dumps({"uuid": sys.argv[1], "expires": None}, separators=(",", ":")).encode())
-print(f"{header}.{payload}." + b64(hmac.new(key, f"{header}.{payload}".encode(), hashlib.sha512).digest()))
-PY
+  local id
+  id="$(psql_exec -tAc "SELECT id FROM public.auth_core__token WHERE uuid = '${PAT_UUID}' AND secret_hash IS NOT NULL" </dev/null | tr -d '[:space:]')"
+  [ -n "$id" ] || { echo "kind-stack: the seeded token row is missing" >&2; return 1; }
+  printf 'elitea_pat_%s_%s' "$id" "$(printf '%s' "$PAT_SECRET" | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
 }
 
 PF_PID=""

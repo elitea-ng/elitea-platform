@@ -19,7 +19,7 @@ import (
 
 func TestParseLegacyFormatPolicy(t *testing.T) {
 	for value, want := range map[string]LegacyFormatPolicy{
-		"":         LegacyFormatAccept,
+		"":         LegacyFormatReject,
 		"accept":   LegacyFormatAccept,
 		" WARN ":   LegacyFormatWarn,
 		"Reject":   LegacyFormatReject,
@@ -105,12 +105,25 @@ func collectPATResults(t *testing.T) func() map[string]int64 {
 	}
 }
 
-func TestLegacyFormatAcceptIsTheDefault(t *testing.T) {
+func TestLegacyFormatRejectIsTheDefault(t *testing.T) {
 	results := collectPATResults(t)
 	validator, token := legacyPolicyValidator(t, "")
+	_, err := validator.ValidateToken(context.Background(), token)
+	if !errors.Is(err, auth.ErrLegacyPATFormat) {
+		t.Fatalf("the default error = %v, want ErrLegacyPATFormat", err)
+	}
+	if got := results(); got[patResultRejected] != 1 || len(got) != 1 {
+		t.Fatalf("legacy results = %v, want one rejected", got)
+	}
+}
+
+// accept stays as the explicit opt-out.
+func TestLegacyFormatAcceptIsAnExplicitOptOut(t *testing.T) {
+	results := collectPATResults(t)
+	validator, token := legacyPolicyValidator(t, LegacyFormatAccept)
 	user, err := validator.ValidateToken(context.Background(), token)
 	if err != nil {
-		t.Fatalf("the default refused a legacy token: %v", err)
+		t.Fatalf("accept refused a legacy token: %v", err)
 	}
 	if user.LegacyFormatWarned || user.CredentialFormat != PATFormatLegacy {
 		t.Fatalf("accept marked the principal: %+v", user)
