@@ -537,8 +537,9 @@ func (r *EvalRunsRepo) FinishRun(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var current string
+	var rawSnapshot []byte
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT status FROM %s.eval_runs WHERE id = $1 FOR UPDATE`, schema), id).Scan(&current); err != nil {
+		`SELECT status, snapshot FROM %s.eval_runs WHERE id = $1 FOR UPDATE`, schema), id).Scan(&current, &rawSnapshot); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -547,12 +548,36 @@ func (r *EvalRunsRepo) FinishRun(
 	if current != evaluation.RunStatusRunning {
 		return nil
 	}
-	var headline *float64
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-		SELECT round(avg(normalized_score)::numeric, 2)::float8 FROM %s.eval_results
-		WHERE run_id = $1 AND status = 'ok' AND normalized_score IS NOT NULL`, schema), id).Scan(&headline); err != nil {
+	// The headline follows the rule the run was started under (its snapshot's
+	// headline_rule): the weighted mean per case for a run started after issue
+	// 4146, the plain mean for an earlier one. RecordHumanScore uses the same
+	// ComputeHeadline, so the two cannot disagree.
+	var snapshot evaluation.RunSnapshot
+	if len(rawSnapshot) > 0 {
+		if err := json.Unmarshal(rawSnapshot, &snapshot); err != nil {
+			return fmt.Errorf("eval runs: finish: snapshot is not readable: %w", err)
+		}
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`
+		SELECT dataset_case_id::text, dimension_id::text, normalized_score FROM %s.eval_results
+		WHERE run_id = $1 AND status = 'ok' AND normalized_score IS NOT NULL`, schema), id)
+	if err != nil {
 		return fmt.Errorf("eval runs: finish headline: %w", err)
 	}
+	cells := []evaluation.ScoredCell{}
+	for rows.Next() {
+		var cell evaluation.ScoredCell
+		if scanErr := rows.Scan(&cell.CaseID, &cell.DimensionID, &cell.Score); scanErr != nil {
+			rows.Close()
+			return fmt.Errorf("eval runs: finish headline scan: %w", scanErr)
+		}
+		cells = append(cells, cell)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("eval runs: finish headline: %w", err)
+	}
+	headline := evaluation.ComputeHeadline(snapshot, cells)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		UPDATE %s.eval_runs
 		SET status = $1,

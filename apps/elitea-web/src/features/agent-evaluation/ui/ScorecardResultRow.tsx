@@ -44,6 +44,9 @@ function unscoredCause(result: EvalRunResult): string {
   if (limit === 'time') return t('features.agentEvaluation.scorecard.endedAtTime', 'ended at the time limit');
   if (limit === 'steps') return t('features.agentEvaluation.scorecard.endedAtSteps', 'ended at the step limit');
   if (limit === 'usage') return t('features.agentEvaluation.scorecard.endedAtUsage', 'ended at a token or cost limit');
+  if (limit === 'budget_estimate') {
+    return t('features.agentEvaluation.scorecard.refusedByEstimate', 'refused: its estimated cost did not fit the budget');
+  }
   if (limit === 'budget')
     return t('features.agentEvaluation.scorecard.refusedByBudget', 'the project budget is used up');
   return result.status;

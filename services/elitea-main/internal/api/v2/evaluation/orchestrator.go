@@ -596,6 +596,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		var output string
 		var agentErr error
 		refusedByBudget := false
+		budgetStopReason := BudgetExhaustedMessage
 		var turnEvidence map[string]any
 		// The case's trajectory is stored ONCE, on the first result row this
 		// pass writes for the case; the other rows carry `trajectory_ref`
@@ -654,6 +655,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 				// The gateway refuses every later call too: do not send the
 				// case's remaining judge calls just to be refused.
 				refusedByBudget = true
+				budgetStopReason, _ = scored.Verdict["error"].(string)
 				break
 			}
 		}
@@ -663,7 +665,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		if refusedByBudget {
 			// Every later call is refused too: stop, and end the run with the
 			// budget as the reason, not "No score" with a status code.
-			return fmt.Errorf("%s: the run stopped after %d of %d cases", BudgetExhaustedMessage, done, len(cases))
+			return fmt.Errorf("%s: the run stopped after %d of %d cases", budgetStopReason, done, len(cases))
 		}
 	}
 	// A resume whose LAST cases were all scored before the interruption

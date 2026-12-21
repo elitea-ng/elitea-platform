@@ -29,8 +29,13 @@ const (
 	CaseEndedAtTime  = "time"
 	CaseEndedAtSteps = "steps"
 	CaseEndedAtUsage = "usage"
-	// CaseRefusedByBudget is a model call the gateway refused for the budget.
+	// CaseRefusedByBudget is a model call the gateway refused for a budget that
+	// is used up: every later call is refused too, so the run stops.
 	CaseRefusedByBudget = "budget"
+	// CaseRefusedByEstimate is one call the gateway refused because its
+	// estimated cost did not fit the remaining budget; a cheaper call may
+	// still succeed, so the run goes on.
+	CaseRefusedByEstimate = "budget_estimate"
 )
 
 // caseLimitEnd is the error of a case that ended at one of its limits. It keeps
@@ -80,13 +85,33 @@ func isBudgetRefusal(err error) bool {
 	return errors.As(err, &gateway) && gateway.BudgetRefused()
 }
 
+// MemberBudgetExhaustedMessage is the reason when the caller's own cap in the
+// project is used up, which the project budget message would misname.
+const MemberBudgetExhaustedMessage = "your budget in this project is used up, so every model call of this run is refused until it resets or an administrator raises it"
+
+// EstimateRefusedMessage is the reason for one call refused on its estimate.
+const EstimateRefusedMessage = "the estimated cost of this call does not fit the remaining project budget"
+
 // failedCaseVerdict is the verdict of a case whose model call or agent run
 // ended without an answer, with the limit it ended at when it was one.
 func failedCaseVerdict(err error) map[string]any {
 	if limit, message := caseLimitOf(err); limit != "" {
-		return map[string]any{"error": message + "; the case was not scored, and the run went on", "limit": limit}
+		suffix := "; the case was not scored, and the run went on"
+		if limit == CaseEndedAtUsage {
+			// A case or RUN limit: with Stop the run ends at the next case, so
+			// the verdict does not say the run went on.
+			suffix = "; the case was not scored"
+		}
+		return map[string]any{"error": message + suffix, "limit": limit}
 	}
-	if isBudgetRefusal(err) {
+	var gateway *predict.GatewayStatusError
+	if errors.As(err, &gateway) && gateway.BudgetRefused() {
+		switch {
+		case gateway.EstimateOnly:
+			return map[string]any{"error": EstimateRefusedMessage + "; the case was not scored", "limit": CaseRefusedByEstimate}
+		case gateway.MemberBudget():
+			return map[string]any{"error": MemberBudgetExhaustedMessage, "limit": CaseRefusedByBudget}
+		}
 		return map[string]any{"error": BudgetExhaustedMessage, "limit": CaseRefusedByBudget}
 	}
 	return nil

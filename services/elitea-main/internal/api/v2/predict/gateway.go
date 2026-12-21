@@ -37,7 +37,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -139,7 +141,15 @@ type Completer interface {
 // GatewayStatusError is a non-200 answer from the gateway. It is typed so a
 // caller can tell a gateway timeout (504, 408) from other failures without
 // matching the message. The message is the same text as before.
-type GatewayStatusError struct{ Status int }
+type GatewayStatusError struct {
+	Status int
+	// Code is the `error.code` of the gateway's OpenAI-shaped refusal, kept
+	// only for a 402 (a budget refusal; its text is the gateway's own).
+	Code string
+	// EstimateOnly marks a 402 that refused ONE call because its estimated
+	// cost did not fit the remaining budget; a cheaper call may still succeed.
+	EstimateOnly bool
+}
 
 func (e *GatewayStatusError) Error() string {
 	return fmt.Sprintf("predict: gateway responded with status %d", e.Status)
@@ -149,6 +159,29 @@ func (e *GatewayStatusError) Error() string {
 // the member's) enforced budget for the billing period is used up. A caller
 // that shows the failure names the budget, not the number (issue 4160).
 func (e *GatewayStatusError) BudgetRefused() bool { return e.Status == http.StatusPaymentRequired }
+
+// MemberBudget reports that the refused budget is the caller's own cap in the
+// project, not the project's.
+func (e *GatewayStatusError) MemberBudget() bool { return e.Code == "member_budget_exceeded" }
+
+// budgetRefusal reads the gateway's refusal body of a 402.
+func budgetRefusal(status int, body io.Reader) *GatewayStatusError {
+	refusal := &GatewayStatusError{Status: status}
+	if status != http.StatusPaymentRequired {
+		return refusal
+	}
+	var parsed struct {
+		Error struct {
+			Message string `json:"message"`
+			Code    string `json:"code"`
+		} `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(body, 8<<10)).Decode(&parsed) == nil {
+		refusal.Code = parsed.Error.Code
+		refusal.EstimateOnly = strings.HasPrefix(parsed.Error.Message, "the estimated cost of this request")
+	}
+	return refusal
+}
 
 // GatewayCompleter is the only production implementation: a chat completion
 // through elitea-llm-gateway (llmproxy.Gateway, gRPC over mutual TLS).
@@ -239,7 +272,7 @@ func (c *GatewayCompleter) Complete(ctx context.Context, req CompletionRequest) 
 		// The upstream body is not echoed: it can carry provider error text,
 		// which is the repository's typed/safe API error boundary. The status
 		// is enough for an operator reading the log line the handler writes.
-		return "", &GatewayStatusError{Status: resp.StatusCode}
+		return "", budgetRefusal(resp.StatusCode, resp.Body)
 	}
 
 	var out chatCompletionsResponse

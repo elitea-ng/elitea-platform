@@ -143,3 +143,46 @@ ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = EXC
 	require.NoError(t, err)
 	require.False(t, exhausted(), "an unlimited budget admits every call")
 }
+
+// FinishRun stores the headline by the run's own rule. Two dimensions, weights
+// 3 and 1, scored 100 and 0 on one case: a run with the weighted rule finishes
+// at 75, a run without it at the flat 50 (issue 4146).
+func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
+	fixture := newEvalRunFixture(t)
+	heavy := fixture.seedWeightedHumanDimension(t, "Heavy", 3)
+	light := fixture.seedWeightedHumanDimension(t, "Light", 1)
+	ctx := context.Background()
+
+	finish := func(run evaluation.Run) *float64 {
+		for dimension, score := range map[string]float64{heavy: 100, light: 0} {
+			require.NoError(t, fixture.repo.SaveResult(ctx, "1", evaluation.RunResult{
+				RunID: run.ID, DatasetCaseID: fixture.caseIDs[0], DimensionID: dimension,
+				Status: evaluation.ResultStatusOK, NativeScore: &score, NormalizedScore: &score,
+			}))
+		}
+		_, err := fixture.repo.ClaimRun(ctx, "1", run.ID)
+		require.NoError(t, err)
+		require.NoError(t, fixture.repo.FinishRun(ctx, "1", run.ID, evaluation.RunStatusFinished, nil, ""))
+		return fixture.readRun(t, run.ID).HeadlineScore
+	}
+	start := func() evaluation.Run {
+		body := fmt.Sprintf(`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q,%q]}`,
+			fixture.dataset, fixture.version, heavy, light)
+		response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
+		var run evaluation.Run
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run))
+		return run
+	}
+
+	got := finish(start())
+	require.NotNil(t, got)
+	require.Equal(t, 75.0, *got, "a run started now finishes with the weighted headline")
+
+	older := start()
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_1.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	require.NoError(t, err)
+	got = finish(older)
+	require.NotNil(t, got)
+	require.Equal(t, 50.0, *got, "a run with no rule finishes with the flat mean")
+}

@@ -274,3 +274,26 @@ func TestCaseEndedAtItsLimitIsNotWordedAsAFailureOrACancellation(t *testing.T) {
 		t.Error("a case that ended at its time limit must still read as a timeout")
 	}
 }
+
+// A 402 is not always "the project budget is used up": the member's own cap
+// says so, and one call refused on its estimate does not stop the run.
+func TestBudgetRefusalsAreToldApart(t *testing.T) {
+	t.Parallel()
+
+	member := failedCaseVerdict(&predict.GatewayStatusError{Status: 402, Code: "member_budget_exceeded"})
+	if member["limit"] != CaseRefusedByBudget || !strings.Contains(member["error"].(string), "Your budget") && !strings.Contains(member["error"].(string), "your budget") {
+		t.Errorf("member verdict = %v", member)
+	}
+	estimate := failedCaseVerdict(&predict.GatewayStatusError{Status: 402, Code: "insufficient_quota", EstimateOnly: true})
+	if estimate["limit"] != CaseRefusedByEstimate {
+		t.Errorf("estimate verdict = %v, want a case-only refusal", estimate)
+	}
+
+	repo, _ := twoCaseRun()
+	completer := &stubCompleter{err: &predict.GatewayStatusError{Status: 402, Code: "insufficient_quota", EstimateOnly: true}}
+	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+	if run := repo.run("1"); run.Status != RunStatusFinished || len(completer.requests) != 2 {
+		t.Errorf("status %q after %d calls: a call refused on its estimate must not stop the run", run.Status, len(completer.requests))
+	}
+}
