@@ -2429,7 +2429,7 @@ mod taxonomy_tests {
             // refusal, not the opaque internal failure an unknown code gets.
             (
                 "model_gateway.guardrail_blocked",
-                RuntimeFailureKind::ModelRequestRejected,
+                RuntimeFailureKind::ModelGuardrailBlocked,
             ),
             (
                 "model_gateway.transport",

@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory.types';
+import { externalWaitResumeLine, type ExternalWaitResume } from '../../lib/externalWaitResume';
 
 /** Main started this turn by itself, the n-th time in its chain (when known). */
 export function ContinuedAutomaticallyLabel({ index }: { readonly index?: number | undefined }) {
@@ -73,15 +74,39 @@ export function ProjectInstructionsMarker({ applied, files }: { readonly applied
 }
 
 /**
+ * How each "wait for CI" of the answer ended (ADR-0045 Amendment 1, story C3): one line per wait, in order. A wait that
+ * the platform ended by itself (`continued_automatically`) is drawn like the "Continued automatically" mark.
+ */
+function ExternalWaitResumeLines({ resumes }: { readonly resumes: readonly ExternalWaitResume[] }) {
+  return (
+    <>
+      {resumes.map((resume, index) => (
+        <Typography
+          key={`${resume.wait_id}-${String(index)}`}
+          variant={resume.continued_automatically === true ? 'labelSmall' : 'bodySmall'}
+          data-testid="chat-message-external-wait-resume"
+          data-status={resume.status}
+          data-automatic={String(resume.continued_automatically === true)}
+          sx={(theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.textMuted })}
+        >
+          {externalWaitResumeLine(resume)}
+        </Typography>
+      ))}
+    </>
+  );
+}
+
+/**
  * An answer's run marks, in order: continued automatically, outside the sandbox, Full auto, project instructions. The
  * desktop states project instructions once, in the thread's Participants tab (issue 3130), never under a message.
  */
-export function AnswerMarkers({ answer }: { readonly answer: Pick<ChatMessage, 'continuedAutomatically' | 'continuationIndex' | 'ranOutsideSandbox' | 'fullAuto' | 'projectInstructions'> }) {
+export function AnswerMarkers({ answer }: { readonly answer: Pick<ChatMessage, 'continuedAutomatically' | 'continuationIndex' | 'ranOutsideSandbox' | 'fullAuto' | 'projectInstructions' | 'externalWaitResumes'> }) {
   return (
     <>
       {answer.continuedAutomatically === true && <ContinuedAutomaticallyLabel index={answer.continuationIndex} />}
       {answer.ranOutsideSandbox === true && <RanOutsideSandboxMarker />}
       {answer.fullAuto === true && <FullAutoMarker />}
+      {answer.externalWaitResumes !== undefined && <ExternalWaitResumeLines resumes={answer.externalWaitResumes} />}
       {answer.projectInstructions !== undefined && import.meta.env.MODE !== 'desktop' && <ProjectInstructionsMarker {...answer.projectInstructions} />}
     </>
   );

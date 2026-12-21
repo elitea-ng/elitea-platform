@@ -35,7 +35,12 @@ const KIND_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   hitl_node: new Set(['approve', 'reject', 'edit', 'continue']),
   ask_user: new Set(['answer']),
   delegated_auth: new Set(['authorize', 'skip']),
+  // ADR-0045 Amendment 1: the run waits for CI. No person decides it (the decision route answers 409
+  // `interrupt_action_not_allowed`); `continue` is named for the card but is never offered as a generic button.
+  external_condition: new Set(['continue']),
 };
+/** A kind this build does not know still holds a run: it is read as a plain waiting card, never dropped with the whole list. */
+const UNKNOWN_KIND = /^[a-z][a-z0-9_]{0,63}$/u;
 /** §3.4: a Map has at most 64 members; Parallel at most 16. */
 const MAX_MEMBER_ORDINAL = 64;
 /** §9.1: at most 64 members per progress frame. */
@@ -130,6 +135,13 @@ export interface FanoutInterruptCard extends MemberHierarchy {
   readonly fanout_v1: FanoutMemberV1 | undefined;
 }
 
+/** §1: the actions a known kind admits (1–4), or, for a kind this build does not know, any 0–4 strings. */
+function kindAdmitsActions(kind: string, actions: unknown): actions is readonly string[] {
+  if (!Array.isArray(actions) || actions.length > 4 || !actions.every((action) => typeof action === 'string')) return false;
+  const admitted = KIND_ACTIONS[kind];
+  return admitted ? actions.length >= 1 && actions.every((action: string) => admitted.has(action)) : UNKNOWN_KIND.test(kind);
+}
+
 /** `interrupt_card_v1` of an `agent_interrupt_pending` frame, or a list entry's `card`. */
 export function readInterruptCard(value: unknown): FanoutInterruptCard | undefined {
   const raw = record(value);
@@ -137,9 +149,7 @@ export function readInterruptCard(value: unknown): FanoutInterruptCard | undefin
   const kind = text(raw['kind']);
   const actions = raw['available_actions'];
   const display = record(raw['display']);
-  const admitted = KIND_ACTIONS[kind];
-  if (!admitted || !display || !Array.isArray(actions) || actions.length < 1 || actions.length > 4
-    || !actions.every((action) => typeof action === 'string' && admitted.has(action))) return undefined;
+  if (!display || !kindAdmitsActions(kind, actions)) return undefined;
   const hierarchy = hierarchyOf(raw);
   if (!hierarchy) return undefined;
   // §4 coherence: a member card names its member tier (with the ordinal); a

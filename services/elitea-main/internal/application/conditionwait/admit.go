@@ -24,6 +24,7 @@ type Service struct {
 	settings    Settings
 	resumes     Kicker
 	poller      Poller
+	actions     ActionStore
 	metrics     *Metrics
 	logger      *slog.Logger
 	now         func() time.Time
@@ -41,7 +42,10 @@ type Config struct {
 	Resumes     Kicker
 	// Poller is nil when no poller runs in this process: every wait is
 	// then refused with poller_unavailable.
-	Poller  Poller
+	Poller Poller
+	// Actions backs Check now, Continue now and the card's list; nil where
+	// the routes are not composed.
+	Actions ActionStore
 	Metrics *Metrics
 	Logger  *slog.Logger
 	// Now and Draw are the clock and the jitter draw in [0, 1); tests fix them.
@@ -61,7 +65,7 @@ func NewService(cfg Config) (*Service, error) {
 		cfg.Draw = rand.Float64
 	}
 	return &Service{store: cfg.Store, toolkits: cfg.Toolkits, github: cfg.GitHub, suspensions: cfg.Suspensions,
-		settings: cfg.Settings, resumes: cfg.Resumes, poller: cfg.Poller, metrics: cfg.Metrics, logger: cfg.Logger, now: cfg.Now,
+		settings: cfg.Settings, resumes: cfg.Resumes, poller: cfg.Poller, actions: cfg.Actions, metrics: cfg.Metrics, logger: cfg.Logger, now: cfg.Now,
 		draw: cfg.Draw}, nil
 }
 

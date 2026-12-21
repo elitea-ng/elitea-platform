@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -521,6 +522,35 @@ func TestRunCaseCollectsGuardrailOutcomesAndGateSteps(t *testing.T) {
 	unset, _ := copyRunner(evidence, nil, false).RunCase(context.Background(), caseRequest())
 	if unset.GuardrailOutcomes != nil {
 		t.Errorf("no guardrail source composed, outcomes = %v", unset.GuardrailOutcomes)
+	}
+}
+
+// Issue 4232: the run's own failure code, read from the response message,
+// marks the case as stopped by a guardrail with no verdict source composed.
+func TestRunCaseReadsTheTypedGuardrailFailureCode(t *testing.T) {
+	t.Parallel()
+
+	turn := func(code string) *fakeStore {
+		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "A content guardrail blocked this request.", FailureCode: code}}}
+	}
+	blocked, err := newRunner(turn("MODEL_GUARDRAIL_BLOCKED"), &fakeStarter{}, &fakeCanceller{}, nil, nil).RunCase(context.Background(), caseRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked.FailureCode != evaluation.FailureCodeGuardrailBlocked || blocked.Outcome != evaluation.AgentOutcomeFailed || blocked.GuardrailOutcomes != nil {
+		t.Errorf("typed refusal: code=%q outcome=%q outcomes=%v", blocked.FailureCode, blocked.Outcome, blocked.GuardrailOutcomes)
+	}
+	if evaluation.FailureCodeGuardrailBlocked != outputapp.FailureCodeModelGuardrailBlocked {
+		t.Error("the evaluation's guardrail failure code drifted from the output plane's")
+	}
+	for _, code := range []string{"MODEL_REQUEST_REJECTED", ""} {
+		generic, err := newRunner(turn(code), &fakeStarter{}, &fakeCanceller{}, nil, nil).RunCase(context.Background(), caseRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if generic.FailureCode != code {
+			t.Errorf("code %q was read as %q", code, generic.FailureCode)
+		}
 	}
 }
 

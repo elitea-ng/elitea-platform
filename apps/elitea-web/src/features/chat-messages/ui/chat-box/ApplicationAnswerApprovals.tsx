@@ -5,18 +5,21 @@
  * the §3.5 file-length budget.
  */
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { t } from '@/shared/i18n';
 
 import { buildHitlBuckets, groupToolkitAuthorizationActions } from '../../lib/approvalBuckets';
 import { getSubAgentInstanceKey } from '../../lib/executionHierarchy';
+import { isWaitingLedgerKind, type WaitCardRef } from '../../lib/externalWait';
+import { useExternalWaits } from '../../model/useExternalWaits';
 import { buildStaticPauseCards } from '../../lib/staticPauseCards';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
 import type { HitlInterrupt, HitlResumePayload } from '../chat-hitl-actions/ChatHitlActions';
 import type { ApplicationAnswerContinuation, ApplicationAnswerStaticPause } from './ApplicationAnswer.types';
 import { AuthorizationCard, authorizationRequestId } from './ApplicationAnswerAuthorization';
 import { AnswerApprovals } from './AnswerApprovals';
+import { ExternalWaitCard } from './ExternalWaitCard';
 import { StaticPauseCard } from './StaticPauseCard';
 
 interface ApprovalModelInput {
@@ -71,10 +74,46 @@ export interface ApplicationAnswerApprovalsProps {
   readonly staticPause: ApplicationAnswerStaticPause | undefined;
   readonly authorization: Pick<ApplicationAnswerContinuation, 'onContinueMcpExecution' | 'renderAuthModal' | 'renderLedgerSignIn'>;
   readonly confirmation: ReactNode;
+  /** What the "wait for CI" cards need of their surroundings: the project, and the answer's own Stop. */
+  readonly externalWait?: ExternalWaitHost | undefined;
 }
 
-export function ApplicationAnswerApprovals({ model, messageId, onHitlResume, staticPause, authorization, confirmation }: ApplicationAnswerApprovalsProps): ReactNode {
-  const { hitlBuckets, ledgerAuthorizationBuckets, authorizationBuckets, staticCards } = model;
+/** @public The surroundings of a "wait for CI" card. */
+export interface ExternalWaitHost {
+  readonly projectId?: string | number | undefined;
+  /** Stops the answer (`ChatBox`'s `stopRun`); absent where the view cannot stop it. */
+  readonly onStop?: ((messageId: string) => void) | undefined;
+  readonly isStopping?: boolean | undefined;
+}
+
+/** The waiting cards of an answer that the wait list can name (a ledger card has its key). */
+function waitingCardRefs(cards: readonly HitlInterrupt[]): readonly (WaitCardRef & { readonly interrupt_key: string })[] {
+  return cards.flatMap((card) => (isWaitingLedgerKind(card.ledger_kind) && card.interrupt_key ? [{
+    interrupt_key: card.interrupt_key,
+    tool_call_id: card.tool_call_id,
+    parent_agent_path: card.parent_agent_path,
+  }] : []));
+}
+
+export function ApplicationAnswerApprovals({ model, messageId, onHitlResume, staticPause, authorization, confirmation, externalWait }: ApplicationAnswerApprovalsProps): ReactNode {
+  const { hitlBuckets, ledgerAuthorizationBuckets, authorizationBuckets, staticCards, visibleHitlInterrupts } = model;
+  const waitCards = useMemo(() => waitingCardRefs(visibleHitlInterrupts), [visibleHitlInterrupts]);
+  const waits = useExternalWaits({ projectId: externalWait?.projectId, messageId, cards: waitCards });
+  const onStop = externalWait?.onStop;
+  const stop = useMemo(() => (onStop ? () => onStop(messageId) : undefined), [onStop, messageId]);
+  const renderWaitingCard = useCallback((interrupt: HitlInterrupt): ReactNode => {
+    const key = interrupt.interrupt_key ?? '';
+    return (
+      <ExternalWaitCard
+        message={interrupt.message ?? ''}
+        state={waits.stateOf(key)}
+        onStop={stop}
+        isStopping={externalWait?.isStopping}
+        onCheck={() => waits.check(key)}
+        onContinue={() => waits.continueNow(key)}
+      />
+    );
+  }, [waits, stop, externalWait?.isStopping]);
   return (
     <AnswerApprovals
       authorizationBuckets={authorizationBuckets}
@@ -92,6 +131,7 @@ export function ApplicationAnswerApprovals({ model, messageId, onHitlResume, sta
       renderAuthModal={authorization.renderAuthModal}
       renderLedgerSignIn={authorization.renderLedgerSignIn}
       onHitlResume={onHitlResume}
+      renderWaitingCard={renderWaitingCard}
       extraBuckets={staticCards.buckets.filter((bucket) => !hitlBuckets.subAgents.some((hitl) => hitl.instanceKey === bucket.instanceKey))}
       extraCards={staticCards.cards.map((card) => ({
         key: card.key,

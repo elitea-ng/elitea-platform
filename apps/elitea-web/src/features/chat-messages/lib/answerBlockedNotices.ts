@@ -24,6 +24,7 @@ const REFUSAL_KINDS: ReadonlySet<string> = new Set(['blocked', 'unavailable']);
  */
 const FAILURE_CODE_KINDS: Readonly<Record<string, BlockedNoticeKind>> = {
   MODEL_REQUEST_REJECTED: 'guardrail',
+  MODEL_GUARDRAIL_BLOCKED: 'guardrail',
   MODEL_UNAVAILABLE: 'guardrail',
   MODEL_RATE_LIMITED: 'rate_limited',
   PROJECT_BUDGET_EXHAUSTED: 'budget_exceeded',

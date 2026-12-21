@@ -144,6 +144,11 @@ pub enum RuntimeFailureKind {
     ModelAccessDenied,
     ModelBudgetExhausted(ModelBudgetScope),
     ModelRequestRejected,
+    /// The LLM gateway's content guardrail refused the request (input or
+    /// output stage; issue #4232): its own wire code, so a caller can tell a
+    /// control's refusal from a provider's rejection without reading the
+    /// gateway's verdict store. Never retryable.
+    ModelGuardrailBlocked,
     ModelResponseInvalid,
     /// The model's provider answered in a format the platform could not read
     /// (issue #4114): `MODEL_RESPONSE_UNREADABLE_MESSAGE` under
@@ -1040,11 +1045,11 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         }
         Some(
             "model_gateway.rejected"
-            | "model_gateway.guardrail_blocked"
             | "model_gateway.invalid_request"
             | "anthropic_gateway.invalid_request"
             | "anthropic_gateway.sampling_unsupported",
         ) => RuntimeFailureKind::ModelRequestRejected,
+        Some("model_gateway.guardrail_blocked") => RuntimeFailureKind::ModelGuardrailBlocked,
         Some("context_budget_exceeded") => RuntimeFailureKind::ContextBudgetExceeded,
         Some(
             "model_request_bytes_exceeded"
@@ -1089,10 +1094,14 @@ impl RuntimeFailureKind {
     }
 
     /// The kind table's fallback column (W3-1, C3). A kind added after the
-    /// FU-299 baseline names the baseline kind of the same wire code that a
-    /// Main without its text admits: a refused terminal of it is replaced once
-    /// by that kind (`refused_terminal_replacement`), so the run still ends
-    /// typed. Every baseline kind is `None`: every Main admits it.
+    /// FU-299 baseline names the baseline kind that a Main without it admits:
+    /// a refused terminal of it is replaced once by that kind
+    /// (`refused_terminal_replacement`), so the run still ends typed. The
+    /// fallback keeps the wire code, except for a kind that brings a wire code
+    /// of its own (`ModelGuardrailBlocked`, code 38): a Main before that code
+    /// refuses it as unknown, so the fallback is the older code it admits.
+    /// Those kinds are listed in the tests' `WIRE_CODE_CHANGING_FALLBACKS`.
+    /// Every baseline kind is `None`: every Main admits it.
     ///
     /// Exhaustive on purpose: a new kind does not compile until it is placed
     /// here, and `post_baseline_kinds_fall_back_to_a_baseline_kind_of_the_same_wire_code`
@@ -1107,6 +1116,9 @@ impl RuntimeFailureKind {
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
             Self::ModelResponseUnreadable => Some(Self::ModelResponseInvalid),
+            // A new wire code: a Main before it refuses the frame, and the
+            // refusal is read as the provider's rejection it was before.
+            Self::ModelGuardrailBlocked => Some(Self::ModelRequestRejected),
             // ---- the FU-299 baseline. FanoutAgentCallsPipeline belongs here:
             // Main has admitted its text since FU-291; W3-1 (D5) only added it
             // to the Worker's table.
@@ -1495,6 +1507,11 @@ pub(crate) fn runtime_error_policy(
             "The model service rejected this request. Check the selected model and its settings, or ask an administrator to inspect the execution logs.",
             false,
         ),
+        RuntimeFailureKind::ModelGuardrailBlocked => (
+            RuntimeErrorCodeV1::ModelGuardrailBlocked,
+            "A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.",
+            false,
+        ),
         RuntimeFailureKind::ModelResponseInvalid => (
             RuntimeErrorCodeV1::ModelResponseInvalid,
             "The model returned an incomplete or invalid response. Try again or select another model. Report repeated failures to an administrator.",
@@ -1616,6 +1633,7 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Project),
     RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Member),
     RuntimeFailureKind::ModelRequestRejected,
+    RuntimeFailureKind::ModelGuardrailBlocked,
     RuntimeFailureKind::ModelResponseInvalid,
     RuntimeFailureKind::ModelResponseUnreadable,
     RuntimeFailureKind::ContextBudgetExceeded,
@@ -2382,6 +2400,22 @@ mod continuation_failure_tests {
         injected.safe_message = "untrusted provider detail".into();
         assert_eq!(canonical_runtime_failure(&injected), None);
     }
+    /// Issue #4232: the gateway's guardrail block is its own runtime error
+    /// code, never retryable, and a provider's rejection stays the old one.
+    #[test]
+    fn guardrail_block_has_its_own_wire_code_and_is_not_retried() {
+        let kind = model_failure(Some("model_gateway.guardrail_blocked"));
+        assert_eq!(kind, RuntimeFailureKind::ModelGuardrailBlocked);
+        let error = runtime_error(kind);
+        assert_eq!(error.code, RuntimeErrorCodeV1::ModelGuardrailBlocked as i32);
+        assert!(!error.retryable);
+        assert_eq!(canonical_runtime_failure(&error), Some(kind));
+        assert_eq!(
+            model_failure(Some("model_gateway.rejected")),
+            RuntimeFailureKind::ModelRequestRejected
+        );
+    }
+
     #[test]
     fn child_input_type_failure_restores_its_actionable_message() {
         let kind = model_failure(Some("pipeline.child_input_type_invalid"));
@@ -2708,6 +2742,14 @@ mod fault_registry_parity_tests {
 mod deadline_admission_failure_tests {
     use super::*;
 
+    /// The only (kind, fallback) pairs allowed to change the wire code: the kind
+    /// brought a wire code of its own, which a Main before it does not know.
+    /// A new entry needs a reason; a kind not listed keeps its wire code.
+    const WIRE_CODE_CHANGING_FALLBACKS: &[(RuntimeFailureKind, RuntimeFailureKind)] = &[(
+        RuntimeFailureKind::ModelGuardrailBlocked,
+        RuntimeFailureKind::ModelRequestRejected,
+    )];
+
     /// The kinds a Main of the FU-299 baseline (`1f799d714`) admits: that
     /// commit's `REGISTERED_RUNTIME_FAILURES`, plus `FanoutAgentCallsPipeline`,
     /// whose text Main has admitted since FU-291 (W3-1 D5 only added it to the
@@ -2798,11 +2840,15 @@ mod deadline_admission_failure_tests {
                 FU299_BASELINE_RUNTIME_FAILURES.contains(&fallback),
                 "{kind:?} falls back to {fallback:?}, which is post-baseline"
             );
-            assert_eq!(
-                runtime_error(fallback).code,
-                runtime_error(*kind).code,
-                "{kind:?}: the fallback keeps the wire code"
-            );
+            // A kind with a wire code of its own has none to keep: the
+            // fallback is the older code a Main before it admits.
+            if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(*kind, fallback)) {
+                assert_eq!(
+                    runtime_error(fallback).code,
+                    runtime_error(*kind).code,
+                    "{kind:?}: the fallback keeps the wire code"
+                );
+            }
             assert_eq!(
                 runtime_error(fallback).retryable,
                 runtime_error(*kind).retryable,
@@ -2981,13 +3027,19 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::ModelResponseUnreadable,
                 RuntimeFailureKind::ModelResponseInvalid,
             ),
+            (
+                RuntimeFailureKind::ModelGuardrailBlocked,
+                RuntimeFailureKind::ModelRequestRejected,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
-            assert_eq!(
-                runtime_error(older).code,
-                runtime_error(kind).code,
-                "the fallback keeps the wire code"
-            );
+            if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(kind, older)) {
+                assert_eq!(
+                    runtime_error(older).code,
+                    runtime_error(kind).code,
+                    "the fallback keeps the wire code"
+                );
+            }
             assert_eq!(refused_terminal_replacement(&terminal(older)), None);
         }
         for kind in REGISTERED_RUNTIME_FAILURES {
@@ -3000,6 +3052,7 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::CodePackageNotAllowed
                     | RuntimeFailureKind::CodePackageLockMismatch
                     | RuntimeFailureKind::ModelResponseUnreadable
+                    | RuntimeFailureKind::ModelGuardrailBlocked
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),

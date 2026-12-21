@@ -275,6 +275,19 @@ func (r response) String() string {
 	return fmt.Sprintf("%s %s -> %d %s", r.Method, r.Path, r.Status, body)
 }
 
+// refusedBy fails unless the response is the 403 whose error message contains
+// want: the store's maker-checker refusal. A route gate refusing the caller
+// answers 403 access_denied, which must not pass for it.
+func (r response) refusedBy(t *testing.T, want string) {
+	t.Helper()
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(r.Body, &body); err != nil || r.Status != http.StatusForbidden || !strings.Contains(body.Error, want) {
+		t.Fatalf("want the store's 403 %q (self-approval refused), got %s", want, r)
+	}
+}
+
 func (r response) JSON(t *testing.T, into any) {
 	t.Helper()
 	if err := json.Unmarshal(r.Body, into); err != nil {

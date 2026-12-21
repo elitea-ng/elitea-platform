@@ -406,6 +406,8 @@ const (
 	RuntimeModelBudgetExhaustedProject Code = "runtime.model_budget_exhausted.project"
 	// The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying.
 	RuntimeModelBudgetExhaustedUnknown Code = "runtime.model_budget_exhausted.unknown"
+	// A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.
+	RuntimeModelGuardrailBlocked Code = "runtime.model_guardrail_blocked"
 	// The model service reported an error while generating the response. Try again or select another model. An administrator can inspect the execution logs.
 	RuntimeModelProviderFailure Code = "runtime.model_provider_failure"
 	// The model service reached its request limit. Wait briefly and try again, or select another model.
