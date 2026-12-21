@@ -30,7 +30,7 @@ func TestMaskArgumentsNeverKeepsASecretOrPersonalData(t *testing.T) {
 		"command":  "curl -H 'Authorization: Bearer " + shapeToken + "' https://api.example.test",
 		"notes":    "use " + shapeKey + " for now",
 		"url":      "https://bob:p4ssw0rd@db.example.test/x",
-		"to":       "jane.doe@example.com",
+		"to":       "jane.doe@mail.northwind.dev",
 		"limit":    json.Number("9007199254740993"),
 	})
 	if err != nil {
@@ -46,7 +46,7 @@ func TestMaskArgumentsNeverKeepsASecretOrPersonalData(t *testing.T) {
 			t.Errorf("%q is in the masked arguments: %s", leaked, got)
 		}
 	}
-	for _, kept := range []string{"open issues", "kept title", "api.example.test", "9007199254740993"} {
+	for _, kept := range []string{"open issues", "kept title", "db.example.test", "for now", "9007199254740993"} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("%q is missing: %s", kept, got)
 		}
