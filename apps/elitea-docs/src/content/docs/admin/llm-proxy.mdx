@@ -29,7 +29,7 @@ Each page accepts a narrow administration permission or `configuration.governanc
 | Status, Usage, Logs | `llm.usage.view` | — |
 | Alerts | `llm.usage.view` | `llm.alerts.manage` |
 | Models (prices and metered prices) | `llm.catalogue.view` | `llm.catalogue.manage` |
-| Providers & models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
+| Providers and models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
 
 **Check connection**, **Revalidate** and **List provider models** on a platform provider need `llm.catalogue.manage`, not `llm.catalogue.view`. Each one calls the provider with the stored credential.
 

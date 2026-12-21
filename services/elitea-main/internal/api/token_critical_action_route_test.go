@@ -320,3 +320,27 @@ func TestTheRulePutsTheWholeBodyBack(t *testing.T) {
 		}
 	}
 }
+
+// An admin MCP session is refused on every route of this router, an
+// administration route or not (ADR-0064 decision 4): the admin MCP endpoint
+// admits it on its own, with the scope, elevation and console-only rules.
+func TestAnMCPSessionIsRefusedOnEveryRouteOfTheRouter(t *testing.T) {
+	gate := &tokenCriticalActions{routes: chi.NewRouter()}
+	reached := false
+	handler := gate.middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPut, "/api/v2/admin/roles/administration/administration"},
+		{http.MethodGet, "/api/v2/admin/auth_users/administration"},
+		{http.MethodGet, "/api/v2/projects/project/default"},
+	} {
+		req := httptest.NewRequestWithContext(context.Background(), route.method, route.path, nil)
+		req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(),
+			auth.User{ID: "1", UserID: "1", TokenID: "9", CredentialKind: auth.CredentialKindMCP},
+			auth.AuthenticationSourceToken))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || reached {
+			t.Errorf("%s %s = %d (handler reached: %v), want 403", route.method, route.path, rec.Code, reached)
+		}
+	}
+}

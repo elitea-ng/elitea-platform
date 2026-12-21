@@ -1,5 +1,5 @@
 /**
- * Admin › Features › Help Center (`resources` section) — the card-count
+ * Admin › Configuration › Help Center (`resources` section) — the card-count
  * inventory, the Information card's manual version field, and a card's
  * enable/disable toggle reaching the public `/help-center` page.
  *

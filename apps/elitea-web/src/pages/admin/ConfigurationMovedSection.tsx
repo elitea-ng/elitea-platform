@@ -12,7 +12,8 @@
  * The LLM gateway editor (`llm_proxy`) moved the same way (R3.5a, issue
  * 2535): its tabs are the pages of Models and spend, and its row opens the
  * first of them. The `break_glass` section moved the same way (issue 4200): its
- * form is on Security > Break-glass, and its row opens that page.
+ * form is on Security > Break-glass, and its row opens that page. LLM Governance and Service Descriptors point at their pages
+ * the same way, by a `managed_surface` word the server declares.
  */
 import { Link } from '@tanstack/react-router';
 
@@ -30,13 +31,30 @@ import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminItemAccess } from './adminWriteAccess';
 import { BREAK_GLASS_SECTION } from './useAdminConfigurationPage';
 
-type MovedPath = '/identity-providers' | '/client-applications' | '/models/providers' | '/security/break-glass';
+/**
+ * The server's `managed_surface` words for the LLM governance and service
+ * descriptor sections (`config_schemas.go`). Their pages are real pages of the
+ * console, so the Configuration row links there instead of reading "Not
+ * available here".
+ */
+const LLM_GOVERNANCE_MANAGED_SURFACE = 'llm_governance';
+const SERVICE_DESCRIPTORS_MANAGED_SURFACE = 'service_descriptors';
+
+type MovedPath =
+  | '/identity-providers'
+  | '/client-applications'
+  | '/models/providers'
+  | '/governance'
+  | '/service-descriptors'
+  | '/security/break-glass';
 
 const MOVED_SURFACES: Readonly<Record<string, MovedPath>> = {
   [LLM_PROXY_MANAGED_SURFACE]: '/models/providers',
   [IDENTITY_PROVIDERS_MANAGED_SURFACE]: '/identity-providers',
   [NATIVE_CLIENTS_MANAGED_SURFACE]: '/client-applications',
   [MICROSOFT_APPS_MANAGED_SURFACE]: '/client-applications',
+  [LLM_GOVERNANCE_MANAGED_SURFACE]: '/governance',
+  [SERVICE_DESCRIPTORS_MANAGED_SURFACE]: '/service-descriptors',
 };
 
 type Section = { readonly id?: string; readonly managed_surface?: string } | undefined;
@@ -63,6 +81,8 @@ const MOVED_ITEMS: Readonly<Record<MovedPath, string>> = {
   '/client-applications': ADMIN_ITEM.clientApplications,
   '/models/providers': ADMIN_ITEM.providersModels,
   '/security/break-glass': ADMIN_ITEM.breakGlass,
+  '/governance': ADMIN_ITEM.llmGovernance,
+  '/service-descriptors': ADMIN_ITEM.serviceDescriptors,
 };
 
 /**
@@ -75,8 +95,12 @@ export function useMovedSectionReach(): (path: MovedPath | undefined) => boolean
   const clients = useAdminItemAccess(MOVED_ITEMS['/client-applications']);
   const providers = useAdminItemAccess(MOVED_ITEMS['/models/providers']);
   const breakGlass = useAdminItemAccess(MOVED_ITEMS['/security/break-glass']);
+  const governance = useAdminItemAccess(MOVED_ITEMS['/governance']);
+  const descriptors = useAdminItemAccess(MOVED_ITEMS['/service-descriptors']);
   return (path) => {
     if (path === '/security/break-glass') return breakGlass !== 'none';
+    if (path === '/governance') return governance !== 'none';
+    if (path === '/service-descriptors') return descriptors !== 'none';
     if (path === '/identity-providers') return identity !== 'none';
     if (path === '/models/providers') return providers !== 'none';
     return clients !== 'none';
@@ -87,6 +111,8 @@ function pageName(path: MovedPath): string {
   if (path === '/identity-providers') return t('pages.admin.nav.identityProviders', 'Identity providers');
   if (path === '/models/providers') return t('pages.admin.console.item.providers-models', 'Providers and models');
   if (path === '/security/break-glass') return t('pages.admin.console.item.break-glass', 'Break-glass');
+  if (path === '/governance') return t('pages.admin.nav.governance', 'LLM Governance');
+  if (path === '/service-descriptors') return t('pages.admin.nav.serviceDescriptors', 'Service Descriptors');
   return t('pages.admin.nav.clientApplications', 'Client applications');
 }
 

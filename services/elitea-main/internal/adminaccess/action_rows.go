@@ -84,6 +84,7 @@ func (a Action) elevation(e Elevation) Action { a.Elevation = e; return a }
 func (a Action) critical(e Elevation) Action  { a.Danger = DangerCritical; a.Elevation = e; return a }
 func (a Action) selected(s Selector) Action   { a.Selector = s; a.Name = s.Value; return a }
 func (a Action) tokenNever() Action           { a.Token = TokenNever; return a }
+func (a Action) consoleOnly() Action          { a.ConsoleOnly = true; return a }
 
 // tokenAllowed lets a token call a critical action, with the written reason
 // ADR-0059 decision 7 requires. The token rule (token_rule.go) still admits
@@ -210,7 +211,7 @@ func actionRows() []Action {
 		userAction("delete").dangerous().elevation(flag),
 		// Assigns or removes an administrator role. Provisional under an
 		// elevation (decision 5), so flagged rather than refused.
-		userAction("set_admin_role").critical(flag),
+		userAction("set_admin_role").critical(flag).consoleOnly(),
 		put(admin("/user_suspend/{mode}/{userID}"), AdminAuthUsers).
 			outcome(ClassifyUserSuspend, OutcomeSuspend).dangerous().elevation(flag),
 		put(admin("/user_suspend/{mode}/{userID}"), AdminAuthUsers).
@@ -219,26 +220,28 @@ func actionRows() []Action {
 		post(admin("/user_invite/administration"), ModesUsers).elevation(flag),
 		// The second assignment route: writes auth_core__user_role like
 		// set_admin_role.
-		post(admin("/modes/administration"), ModesUsers).critical(flag),
-		del(admin("/modes/administration"), ModesUsers).critical(flag),
+		post(admin("/modes/administration"), ModesUsers).critical(flag).consoleOnly(),
+		del(admin("/modes/administration"), ModesUsers).critical(flag).consoleOnly(),
 		// Bulk membership invites across projects.
 		post(admin("/invites_bulk/administration"), InvitesBulkProjects).dangerous().elevation(flag),
 
 		// People and access: the role matrix and the roles.
-		put(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny),
+		put(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny).consoleOnly(),
 		// "Apply to Projects": pushes the central matrix onto every shared
 		// project.
-		post(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny),
+		post(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny).consoleOnly(),
 		// The early replacement of the legacy names in one custom role
 		// (R4.5): a matrix edit.
-		post(admin("/access/legacy_permissions/{role}/replace"), ConfigurationRolesPermissionsEdit).critical(deny),
+		post(admin("/access/legacy_permissions/{role}/replace"), ConfigurationRolesPermissionsEdit).critical(deny).
+			consoleOnly(),
 		// The matrix of every personal or team project at once.
-		put(admin("/user_project_permissions/administration"), ConfigurationRolesUserProjectPermsEdit).critical(deny),
-		post(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesCreate).elevation(deny),
-		put(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesEdit),
+		put(admin("/user_project_permissions/administration"), ConfigurationRolesUserProjectPermsEdit).critical(deny).
+			consoleOnly(),
+		post(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesCreate).elevation(deny).consoleOnly(),
+		put(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesEdit).consoleOnly(),
 		// Deleting a role removes it, an administrator role included, from
 		// every holder.
-		del(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesDelete).critical(deny),
+		del(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesDelete).critical(deny).consoleOnly(),
 
 		// People and access: SCIM. Split by action (R0.4c): minting, rotating
 		// and deleting a client are trust actions (identity.sso.trust.manage or
@@ -247,14 +250,15 @@ func actionRows() []Action {
 		// ADMINISTRATION role is a trust action, refused in the handler without
 		// identity.sso.trust.manage by a standing role, and refused to every
 		// elevation (R4.4a, issue 2550; api/v2/admin/scim_admin_role_binding.go).
-		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).tokenAllowed(trustRepair),
+		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).tokenAllowed(trustRepair).
+			consoleOnly(),
 		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).
-			tokenAllowed(trustRepair),
+			tokenAllowed(trustRepair).consoleOnly(),
 		post(admin("/scim_clients/administration/{id}/revoke"), IdentitySSOSettingsManage).dangerous(),
-		del(admin("/scim_clients/administration/{id}"), IdentitySSOTrustManage).dangerous(),
-		post(admin("/scim_group_bindings/administration"), IdentitySSOSettingsManage).critical(deny),
-		put(admin("/scim_group_bindings/administration/{id}"), IdentitySSOSettingsManage).critical(deny),
-		del(admin("/scim_group_bindings/administration/{id}"), IdentitySSOSettingsManage).critical(deny),
+		del(admin("/scim_clients/administration/{id}"), IdentitySSOTrustManage).dangerous().consoleOnly(),
+		post(admin("/scim_group_bindings/administration"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
+		put(admin("/scim_group_bindings/administration/{id}"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
+		del(admin("/scim_group_bindings/administration/{id}"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
 
 		// Security: identity providers. The PUT is split by the fields it
 		// changes (R0.4c): a trust change and turning a provider off need
@@ -267,17 +271,17 @@ func actionRows() []Action {
 		// handler accepts identity.sso.trust.manage or
 		// admin.auth.users.super_admin, which only super_admin holds.
 		put(IdentityProviderSavePattern, IdentitySSOTrustManage).
-			outcome(ClassifyIdentityProvider, OutcomeTrust).critical(sealed).tokenAllowed(trustRepair),
+			outcome(ClassifyIdentityProvider, OutcomeTrust).critical(sealed).tokenAllowed(trustRepair).consoleOnly(),
 		put(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).
-			outcome(ClassifyIdentityProvider, OutcomeDisable).critical(flag).tokenAllowed(trustRepair),
+			outcome(ClassifyIdentityProvider, OutcomeDisable).critical(flag).tokenAllowed(trustRepair).consoleOnly(),
 		put(admin("/identity_providers/administration/{key}"), IdentitySSOSettingsManage).
 			outcome(ClassifyIdentityProvider, OutcomeSettings).elevation(flag),
 		del(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).critical(sealed).
-			tokenAllowed(trustRepair),
+			tokenAllowed(trustRepair).consoleOnly(),
 		// Moves linked accounts onto the provider's issuer: the identity
 		// mapping.
 		post(admin("/identity_providers/administration/{key}/rebind"), IdentitySSOTrustManage).critical(sealed).
-			tokenAllowed(trustRepair),
+			tokenAllowed(trustRepair).consoleOnly(),
 
 		// Security: retention and legal holds.
 		post(admin("/legal_holds"), LegalHoldManage),

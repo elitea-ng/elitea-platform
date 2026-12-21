@@ -1553,6 +1553,50 @@ jobs:
     with:
       ref: ${{ needs.release.outputs.new_release_git_tag }}
 
+  # ── Job 6b: npm — publish the Pi extension to npmjs via trusted publishing ──
+  #
+  # npm trusted publishing (OIDC) requires a GitHub-hosted runner and
+  # `id-token: write` — this job always runs on `ubuntu-latest` (never
+  # eng-runner). The publish runs only on the stable
+  # release channel, on the release tag. A re-run of the same version is a
+  # no-op (npm refuses to overwrite a published version), so a re-cut release
+  # never fails the gate on the bump.
+  npm:
+    name: npm — publish pi-elitea-ng
+    needs: [release]
+    if: needs.release.outputs.new_release_published == 'true' && needs.release.outputs.channel == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.new_release_git_tag }}
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Check the package against the published one
+        id: latest
+        working-directory: extensions/pi-elitea
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').version")
+          echo "package version: $pkg"
+          published=$(npm view pi-elitea-ng version 2>/dev/null || true)
+          echo "published version: ${published:-<none>}"
+          if [ "$pkg" = "$published" ]; then
+            echo "same-version=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to npmjs (trusted publisher)
+        if: steps.latest.outputs.same-version != 'true'
+        working-directory: extensions/pi-elitea
+        run: npm publish --access public
+
   # ── Job 7: Prune — keep the newest PRERELEASE_KEEP pre-releases per channel ──
   #
   # Runs after a release of any channel published, so the one just cut is

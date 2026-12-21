@@ -608,6 +608,38 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "admin.admission_undecidable",
+      "sentence": "The administration gates could not tell which action this request is, so it was refused.",
+      "action": "Name the action in full, or make the change in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin.permission_not_held",
+      "sentence": "The person this call acts for does not hold the permission this action needs, so it was refused.",
+      "action": "Ask an administrator for a role that holds the permission.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin.scope_missing",
+      "sentence": "This agent client was not granted the scope this action needs, so it was refused.",
+      "action": "Connect the client again and grant the scope on the consent page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.mcp_token_not_accepted",
+      "sentence": "An admin MCP token cannot be sent as an API key, so the request was refused.",
+      "action": "Use the admin MCP endpoint with that client, or create a personal access token for the API.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

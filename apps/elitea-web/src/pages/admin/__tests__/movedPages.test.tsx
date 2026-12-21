@@ -182,6 +182,8 @@ describe('the Configuration sections whose editors moved', () => {
     ['identity_providers', 'Identity providers'],
     ['native_clients', 'Client applications'],
     ['microsoft_apps', 'Client applications'],
+    ['llm_governance', 'LLM Governance'],
+    ['service_descriptors', 'Service Descriptors'],
   ] as const) {
     it(`mounts no editor for ${surface}, only the card to ${page}`, async () => {
       server.use(
@@ -223,6 +225,29 @@ describe('the Configuration sections whose editors moved', () => {
       expect(within(sections).getByRole('link', { name: /Break-glass/ })).toHaveAttribute('href', '/admin/app/security/break-glass'),
     );
   }, testTimeout(30_000));
+
+  // The same for the two page-backed sections: a document without the page's
+  // item leaves the row a plain row and the card says why.
+  for (const [surface, item, page] of [
+    ['llm_governance', 'llm-governance', 'LLM Governance'],
+    ['service_descriptors', 'service-descriptors', 'Service Descriptors'],
+  ] as const) {
+    it(`does not link a caller to ${page} when its roles do not open it`, async () => {
+      server.use(
+        http.get('*/admin/plugin_config_schemas/administration', () =>
+          HttpResponse.json({
+            sections: [{ id: surface, title: page, managed_surface: surface, unavailable_reason: 'elsewhere', fields: [] }],
+          }),
+        ),
+        http.get('*/admin/console', () => HttpResponse.json(withoutItems(item))),
+      );
+      await mountAdmin('/configuration');
+
+      expect(await screen.findByTestId('admin-configuration-moved-closed')).toHaveTextContent(page);
+      const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
+      expect(within(sections).queryByRole('link', { name: new RegExp(page) })).toBeNull();
+    }, testTimeout(30_000));
+  }
 
   // A caller whose document opens Configuration but not Identity providers:
   // the row stays a plain row, and the card says why.

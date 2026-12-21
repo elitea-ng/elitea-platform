@@ -308,6 +308,14 @@ fn rust_only_types() -> serde_json::Value {
             office_common::catalogue_schema(name, schema),
         );
     }
+    // The milestone tools (the read and the two writes) are this family's
+    // own too.
+    for (name, schema) in github::tools::milestone_schemas() {
+        github.insert(
+            name.to_owned(),
+            office_common::catalogue_schema(name, schema),
+        );
+    }
     serde_json::Value::Object(types)
 }
 
@@ -316,7 +324,8 @@ fn rust_only_types() -> serde_json::Value {
 ///
 /// `github/create_pull_request` is the family's own additive change (#3870):
 /// the SDK's schema with the optional `draft` flag, so the toolkit editor's
-/// test pane and pipeline mappings can pass it.
+/// test pane and pipeline mappings can pass it. `github/create_issue` and
+/// `github/update_issue` gain `milestone` the same way.
 #[cfg(all(test, feature = "toolkit-office"))]
 fn rust_only_overrides() -> serde_json::Value {
     let mut overrides: serde_json::Map<String, serde_json::Value> =
@@ -324,31 +333,50 @@ fn rust_only_overrides() -> serde_json::Value {
             .into_iter()
             .map(|(sdk_type, tools)| (sdk_type, serde_json::Value::Object(tools)))
             .collect();
-    let mut create_pull_request =
-        crate::toolkits::sdk_conformance::sdk_tool_schema("github", "create_pull_request")
-            .expect("the SDK declares github/create_pull_request");
-    create_pull_request
-        .get_mut("properties")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("create_pull_request properties")
-        .insert(
-            "draft".to_owned(),
+    let github = overrides
+        .entry("github".to_owned())
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .expect("the github overrides are an object");
+    for (tool, property, schema) in [
+        (
+            "create_pull_request",
+            "draft",
             serde_json::json!({
                 "anyOf": [{"type": "boolean"}, {"type": "null"}],
                 "default": false,
                 "description": "Open the pull request as a draft. When the toolkit's always-draft setting is on, the pull request is a draft whatever this says.",
                 "title": "Draft"
             }),
-        );
-    overrides
-        .entry("github".to_owned())
-        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
-        .as_object_mut()
-        .expect("the github overrides are an object")
-        .insert(
-            "create_pull_request".to_owned(),
-            serde_json::Value::Object(create_pull_request),
-        );
+        ),
+        (
+            "create_issue",
+            "milestone",
+            serde_json::json!({
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                "default": null,
+                "description": "Number of the milestone to put the issue in (see list_milestones). Must be an existing milestone of the repository.",
+                "title": "Milestone"
+            }),
+        ),
+        (
+            "update_issue",
+            "milestone",
+            serde_json::json!({
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                "description": "Number of the milestone to put the issue in (see list_milestones). Pass 0 to remove the issue from its milestone; leave it out to keep it.",
+                "title": "Milestone"
+            }),
+        ),
+    ] {
+        let mut sdk = crate::toolkits::sdk_conformance::sdk_tool_schema("github", tool)
+            .unwrap_or_else(|| panic!("the SDK declares github/{tool}"));
+        sdk.get_mut("properties")
+            .and_then(serde_json::Value::as_object_mut)
+            .unwrap_or_else(|| panic!("{tool} properties"))
+            .insert(property.to_owned(), schema);
+        github.insert(tool.to_owned(), serde_json::Value::Object(sdk));
+    }
     serde_json::Value::Object(overrides)
 }
 

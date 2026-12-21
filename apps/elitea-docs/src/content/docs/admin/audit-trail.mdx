@@ -153,7 +153,7 @@ Every row of a request to the administration surface also records the capacity t
 | Column | Meaning |
 |---|---|
 | `acting_roles` | The administration roles the person held when the request was made, by name. Empty for a credential that acts with no role, such as a personal access token with no administration access or an agent run token. |
-| `credential_kind` | The credential that sent the request: `session` (single sign-on), `form` (Form sign-in), `sealed` (a sealed break-glass session), `token` (a personal access token), `native` (the desktop or mobile app), `run` (an agent run token), `system` (a project system token) or `scim` (a SCIM client). Empty when the kind is unknown. |
+| `credential_kind` | The credential that sent the request: `session` (single sign-on), `form` (Form sign-in), `sealed` (a sealed break-glass session), `token` (a personal access token), `native` (the desktop or mobile app), `run` (an agent run token), `system` (a project system token), `scim` (a SCIM client) or `mcp` (an admin MCP session). Empty when the kind is unknown. |
 | `elevation_id` | The break-glass elevation the request was made under, when there was one. |
 | `central_override` | The write went through the central override of a platform administrator. |
 | `reason_code`, `reason`, `reason_missing` | The reason given for a dangerous or critical action, and whether a required reason was missing. |

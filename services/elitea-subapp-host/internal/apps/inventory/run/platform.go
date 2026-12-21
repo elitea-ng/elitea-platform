@@ -169,7 +169,7 @@ func (r *Runner) DeleteToolkit(ctx context.Context, projectID, toolkitID int32) 
 	}
 	project, toolkit := strconv.Itoa(int(projectID)), strconv.Itoa(int(toolkitID))
 	// The stop fence lives until the deletion returns.
-	ctx, done := context.WithCancel(ctx)
+	ctx, done := spi.WithFenceScope(ctx)
 	defer done()
 	if err := r.StopIngests(ctx, project, toolkit); err != nil {
 		return nil, err
@@ -203,7 +203,7 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID int32) (*spi.Proje
 		return nil, spi.Failf(spi.KindValue, "%d is not a project id", projectID)
 	}
 	// The stop fence lives until the deletion returns.
-	ctx, done := context.WithCancel(ctx)
+	ctx, done := spi.WithFenceScope(ctx)
 	defer done()
 	if err := r.StopIngests(ctx, strconv.Itoa(int(projectID)), ""); err != nil {
 		return nil, err

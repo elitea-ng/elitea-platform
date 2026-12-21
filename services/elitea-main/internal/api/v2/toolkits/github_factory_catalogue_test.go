@@ -3,7 +3,8 @@ package toolkits_test
 // The GitHub toolkit's factory additions as the catalogue serves them to the
 // toolkit editor (#3870, #3871): the always-draft setting on the settings
 // form, the `draft` argument of create_pull_request, and the four CI feedback
-// reads in the tool picker, available on the Rust worker.
+// reads in the tool picker, available on the Rust worker; and the milestone
+// tools with the `milestone` argument of create_issue and update_issue.
 
 import (
 	"bytes"
@@ -22,6 +23,8 @@ var githubCIFeedbackTools = []string{
 	"list_pull_request_reviews",
 	"list_pull_request_review_comments",
 }
+
+var githubMilestoneTools = []string{"list_milestones", "create_milestone", "update_milestone"}
 
 func TestTheGitHubSettingsFormOffersAlwaysDraftPullRequestsOffByDefault(t *testing.T) {
 	t.Parallel()
@@ -80,6 +83,55 @@ func TestTheGitHubToolPickerListsTheCIFeedbackReadsAsAvailable(t *testing.T) {
 		}
 		if slices.Contains(unavailable, any(tool)) {
 			t.Fatalf("%s is marked unavailable on the Rust worker: %v", tool, unavailable)
+		}
+	}
+}
+
+func TestTheGitHubToolPickerListsTheMilestoneToolsAsAvailable(t *testing.T) {
+	t.Parallel()
+	body := getToolkitTypeCatalogue(t, catalogueOptions(t, "rust")...)
+	unavailable, _ := metadataOf(t, body, "github")["unavailable_tools"].([]any)
+	for _, tool := range githubMilestoneTools {
+		schema := argumentSchema(t, body, "github", tool)
+		properties, _ := schema["properties"].(map[string]any)
+		if _, ok := properties["repo_name"]; !ok {
+			t.Fatalf("%s has no repo_name argument; have %v", tool, keysOf(properties))
+		}
+		if slices.Contains(unavailable, any(tool)) {
+			t.Fatalf("%s is marked unavailable on the Rust worker: %v", tool, unavailable)
+		}
+	}
+	required := func(tool string) []any {
+		schema := argumentSchema(t, body, "github", tool)
+		list, _ := schema["required"].([]any)
+		return list
+	}
+	if got := required("create_milestone"); !slices.Contains(got, any("title")) {
+		t.Fatalf("create_milestone required = %v, want title", got)
+	}
+	if got := required("update_milestone"); !slices.Contains(got, any("milestone_number")) {
+		t.Fatalf("update_milestone required = %v, want milestone_number", got)
+	}
+}
+
+func TestCreateAndUpdateIssueServeTheOptionalMilestoneArgument(t *testing.T) {
+	t.Parallel()
+	body := getToolkitTypeCatalogue(t, catalogueOptions(t, "rust")...)
+	for _, tool := range []string{"create_issue", "update_issue"} {
+		schema := argumentSchema(t, body, "github", tool)
+		properties, _ := schema["properties"].(map[string]any)
+		if _, ok := properties["milestone"].(map[string]any); !ok {
+			t.Fatalf("%s has no milestone argument; have %v", tool, keysOf(properties))
+		}
+		// The SDK's own arguments are all still there.
+		for _, name := range []string{"title", "body", "labels", "assignees", "repo_name"} {
+			if _, ok := properties[name]; !ok {
+				t.Fatalf("%s lost %q; have %v", tool, name, keysOf(properties))
+			}
+		}
+		required, _ := schema["required"].([]any)
+		if slices.Contains(required, any("milestone")) {
+			t.Fatalf("%s required = %v: milestone is optional", tool, required)
 		}
 	}
 }

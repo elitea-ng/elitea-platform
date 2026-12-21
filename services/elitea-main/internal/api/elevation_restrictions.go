@@ -59,13 +59,13 @@ func (g *elevationRestrictions) middleware(next http.Handler) http.Handler {
 		candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
 		// Every entry allows an elevation: nothing to refuse or flag, so the
 		// resolution is not read twice (the route gate reads it next).
-		if !anyRestricted(candidates) {
+		if !adminaccess.AnyElevationRestricted(candidates) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		caller, resolved := g.elevationCaller(r, principal)
 		if !resolved {
-			if anyMayRestrict(candidates) {
+			if adminaccess.AnyElevationMayRestrict(candidates) {
 				writeElevationRefusal(w, r, candidates, &adminaccess.Refusal{
 					Code:    adminaccess.CodeElevationRestricted,
 					Message: "the permissions of this session could not be read, so the action was refused",
@@ -83,42 +83,28 @@ func (g *elevationRestrictions) middleware(next http.Handler) http.Handler {
 		// set, and the change's write runs it in its transaction.
 		caller.Announcer = g.announcer
 		r = r.WithContext(securityaudit.ContextWithTransactionHooks(r.Context()))
-		decisions := make([]adminaccess.ElevationDecision, len(candidates))
-		agree := true
-		for i, entry := range candidates {
-			decisions[i] = adminaccess.DecideElevation(entry, caller)
-			if !decisions[i].Same(decisions[0]) {
-				agree = false
-			}
-		}
-		inHandler := adminaccess.ElevationRuleInHandler[candidates[0].Classifier]
+		verdict := adminaccess.ElevationGate(candidates, caller)
 		switch {
-		case agree && decisions[0].Refusal != nil:
-			writeElevationRefusal(w, r, candidates, decisions[0].Refusal)
-		case agree && inHandler && mixedDanger(candidates):
+		case verdict.Refusal != nil:
+			writeElevationRefusal(w, r, candidates, verdict.Refusal)
+		case verdict.InHandler:
 			// The handler classifies, and arms the announcement when the
 			// outcome is critical (adminaccess.RestrictElevation).
-			if decisions[0].Flag {
+			if verdict.Flag {
 				adminaccess.FlagElevation(r.Context())
 			}
 			g.serveAnnounced(w, r.WithContext(adminaccess.ContextWithElevationCaller(r.Context(), caller)), next)
-		case agree:
-			if refusal := armCritical(r, candidates, caller); refusal != nil {
-				writeElevationRefusal(w, r, candidates, refusal)
-				return
+		default:
+			if verdict.Arm != nil {
+				if refusal := adminaccess.ArmCriticalChange(r.Context(), *verdict.Arm, caller); refusal != nil {
+					writeElevationRefusal(w, r, candidates, refusal)
+					return
+				}
 			}
-			if decisions[0].Flag {
+			if verdict.Flag {
 				adminaccess.FlagElevation(r.Context())
 			}
 			g.serveAnnounced(w, r, next)
-		case inHandler:
-			g.serveAnnounced(w, r.WithContext(adminaccess.ContextWithElevationCaller(r.Context(), caller)), next)
-		default:
-			writeElevationRefusal(w, r, candidates, &adminaccess.Refusal{
-				Code: adminaccess.CodeElevationRestricted,
-				Message: "an elevation cannot call this administration route, whose restriction depends " +
-					"on what the request changes",
-			})
 		}
 	})
 }
@@ -133,63 +119,6 @@ func (g *elevationRestrictions) elevationCaller(r *http.Request, principal auth.
 		return adminaccess.ElevationCaller{}, false
 	}
 	return adminaccess.ElevationCallerOf(principal.Credential(), resolution), true
-}
-
-// anyRestricted reports whether an entry's elevation value is not allow, or
-// the entry is critical (an allowed critical change is announced, R2.8b).
-func anyRestricted(entries []adminaccess.Action) bool {
-	for _, entry := range entries {
-		if entry.Elevation != adminaccess.ElevationAllow || entry.Danger == adminaccess.DangerCritical {
-			return true
-		}
-	}
-	return false
-}
-
-// anyMayRestrict reports whether an entry can refuse an elevation at all: a
-// deny or sealed value, or a critical entry, which is refused when it cannot
-// be announced.
-func anyMayRestrict(entries []adminaccess.Action) bool {
-	for _, entry := range entries {
-		if entry.Elevation == adminaccess.ElevationDeny || entry.Elevation == adminaccess.ElevationSealed ||
-			entry.Danger == adminaccess.DangerCritical {
-			return true
-		}
-	}
-	return false
-}
-
-// mixedDanger reports entries of which some are critical and some are not:
-// only the handler's classification tells which one the request is.
-func mixedDanger(entries []adminaccess.Action) bool {
-	critical := 0
-	for _, entry := range entries {
-		if entry.Danger == adminaccess.DangerCritical {
-			critical++
-		}
-	}
-	return critical > 0 && critical < len(entries)
-}
-
-// armCritical arms the announcement of an admitted critical change (R2.8b).
-// Entries that are all critical arm once, for the first. Entries of mixed
-// danger that no handler classifies are refused: which entry the request is
-// cannot be told, and a critical change must not go unannounced (a governance
-// row write, whose guardrail outcome is critical, is one today).
-func armCritical(r *http.Request, entries []adminaccess.Action, caller adminaccess.ElevationCaller) *adminaccess.Refusal {
-	if mixedDanger(entries) {
-		return &adminaccess.Refusal{
-			Code: adminaccess.CodeElevationRestricted,
-			Message: "an elevation cannot call this administration route, whose danger depends on what the " +
-				"request changes",
-		}
-	}
-	for _, entry := range entries {
-		if entry.Danger == adminaccess.DangerCritical {
-			return adminaccess.ArmCriticalChange(r.Context(), entry, caller)
-		}
-	}
-	return nil
 }
 
 // serveAnnounced serves the request and logs a critical change that was
