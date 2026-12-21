@@ -257,9 +257,17 @@ describe('the paged admin lists', () => {
     total = 2;
     await userEvent.click(within(pager).getByRole('button', { name: 'Next' }));
 
-    expect(await screen.findByText(rowName(1), { exact: false })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByTestId(list.pager)).not.toBeInTheDocument());
-    expect(lastRequest(`${list.prefix ?? ''}offset`)).toBe('0');
+    // The first page stays on screen while the next one loads, with the same row
+    // names, so the settled state is asserted as one: a row found on its own can
+    // be the old one, about to go.
+    const offsetParam = `${list.prefix ?? ''}offset`;
+    await waitFor(() => {
+      expect(requests.some((params) => params.get(offsetParam) === String(list.pageSize))).toBe(true);
+      expect(lastRequest(offsetParam)).toBe('0');
+      expect(screen.queryByTestId(list.pager)).not.toBeInTheDocument();
+      expect(screen.getByText(rowName(1), { exact: false })).toBeInTheDocument();
+      expect(screen.queryByText(rowName(2), { exact: false })).not.toBeInTheDocument();
+    });
   }, T);
 });
 
