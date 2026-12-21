@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.138"
+  x-elitea-client-contract: "1.142"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -2244,6 +2244,75 @@ components:
           items: { $ref: '#/components/schemas/ToolAnalytics' }
       description: One runtime execution's analytics. Source internal/domain/analytics/runs.go.
 
+    AnalyticsEvaluationSettlement:
+      type: object
+      required: [state, expected_calls, billed_calls]
+      properties:
+        state:
+          type: string
+          description: >
+            A registered code. `evaluation.cost_settling`: the run has not
+            ended, or the usage ledger does not hold every model call yet.
+            `evaluation.cost_settled`: every model call is billed.
+            `evaluation.cost_unknown`: the billed cost cannot be determined,
+            `reason` says why. A client reads any other value as unknown.
+        reason:
+          type: string
+          description: >
+            Present with `evaluation.cost_unknown`:
+            `evaluation.cost_unpriced` (a model call has no catalogue price or
+            no token count), `evaluation.cost_rows_missing` (a call was still
+            not in the ledger 15 minutes after the run ended) or
+            `evaluation.cost_ledger_unavailable`.
+        billed_nano_usd:
+          type: integer
+          format: int64
+          description: >
+            What the gateway billed for the model calls, in billionths of a US
+            dollar. Present only when `state` is `evaluation.cost_settled`: a
+            missing ledger row is never a cost of zero.
+        expected_calls:
+          type: integer
+          format: int64
+          description: Model calls that must have a ledger row.
+        billed_calls:
+          type: integer
+          format: int64
+          description: Model calls that have their ledger row.
+      description: >
+        The billed cost of one scope of an evaluation run (issue 4142), read
+        from the usage ledger and computed on every read. Metered tool
+        operations are not part of it. Source
+        internal/domain/analytics/eval_settlement.go. Client contract 1.142.
+
+    AnalyticsEvaluationAgent:
+      type: object
+      required: [models, llm_calls, tool_calls, prompt_tokens, completion_tokens, total_tokens]
+      properties:
+        agent_depth:
+          type: integer
+          description: >
+            0 for the run's own agent, 1 for its sub-agent, and so on. Absent
+            on the row of the model calls that no recorded step names.
+        agent_name:
+          type: string
+          description: The sub-agent's name. Absent for the run's own agent.
+        models:
+          type: array
+          items: { type: string }
+        llm_calls: { type: integer, format: int64 }
+        tool_calls: { type: integer, format: int64 }
+        prompt_tokens: { type: integer, format: int64 }
+        completion_tokens: { type: integer, format: int64 }
+        total_tokens: { type: integer, format: int64 }
+        billed_nano_usd:
+          type: integer
+          format: int64
+          description: Present only when the `agent_settlement` of the case is settled.
+      description: >
+        One agent's part of a case's agent usage (issue 4163). Client contract
+        1.142.
+
     AnalyticsEvaluationCase:
       type: object
       required: [case_id, agent, judge]
@@ -2251,6 +2320,16 @@ components:
         case_id: { type: string }
         agent: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
         judge: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
+        agent_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        judge_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        by_agent:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsEvaluationAgent' }
+          description: >
+            `agent` split by the agent that made each call; the rows add up to
+            it. Absent when the run's steps do not name their agent (a worker
+            from before client contract 1.142, or a run of one model call per
+            case).
       description: One case of an evaluation run, the agent turn and the judge calls apart.
 
     AnalyticsEvaluationRun:
@@ -2273,6 +2352,9 @@ components:
         totals: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
         agent: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
         judge: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
+        settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        agent_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        judge_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
         by_case:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsEvaluationCase' }
@@ -30032,7 +30114,14 @@ components:
             what it did not, and so a later runtime-plane run is distinguishable
             from these rather than silently re-labelling them. `runtime_plane`
             runs each case as a real agent run on the worker; its results carry
-            the run's steps in `evidence.trajectory`.
+            the run's steps in `evidence.trajectory`. Since client contract
+            1.142 a step there can name its agent (`agent_depth`, `agent`) and
+            the step that started it (`parent_seq`), and a tool step can hold
+            its masked arguments (`input`), under the same setting and the same
+            permission as its `output`. `evidence.final_answer_ms` is the
+            duration of the last model step of the run's own agent; it is absent
+            when it is unknown. A step or a case without these keys was run
+            before they were recorded.
         snapshot: { $ref: '#/components/schemas/EvalRunSnapshot' }
         progress:
           type: object

@@ -121,6 +121,14 @@ type EvaluationCaseFigures struct {
 	CaseID string       `json:"case_id"`
 	Agent  UsageFigures `json:"agent"`
 	Judge  UsageFigures `json:"judge"`
+	// AgentSettlement and JudgeSettlement are the billed cost of each role
+	// (eval_settlement.go).
+	AgentSettlement *EvaluationSettlement `json:"agent_settlement,omitempty"`
+	JudgeSettlement *EvaluationSettlement `json:"judge_settlement,omitempty"`
+	// ByAgent splits Agent by the agent that made each call. The parts add up
+	// to Agent. It is absent when the run did not record which agent made its
+	// steps.
+	ByAgent []EvaluationAgentFigures `json:"by_agent,omitempty"`
 }
 
 // EvaluationRunAnalytics is one evaluation run's spend (legacy issues 6677
@@ -143,6 +151,11 @@ type EvaluationRunAnalytics struct {
 	Agent  *UsageFigures           `json:"agent,omitempty"`
 	Judge  *UsageFigures           `json:"judge,omitempty"`
 	ByCase []EvaluationCaseFigures `json:"by_case,omitempty"`
+	// Settlement is the billed cost of the model calls of the whole run, and
+	// AgentSettlement and JudgeSettlement of its roles (eval_settlement.go).
+	Settlement      *EvaluationSettlement `json:"settlement,omitempty"`
+	AgentSettlement *EvaluationSettlement `json:"agent_settlement,omitempty"`
+	JudgeSettlement *EvaluationSettlement `json:"judge_settlement,omitempty"`
 	// ByCaseTruncated is true when ByCase was cut to its cap. The roles and
 	// the total still cover every case.
 	ByCaseTruncated bool             `json:"by_case_truncated,omitempty"`
