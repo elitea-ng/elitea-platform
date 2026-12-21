@@ -436,10 +436,27 @@ The administration permissions of a request come from the credential that sent i
 | Browser session (Form sign-in) | All of the owner's. None while single sign-on serves sign-ins and the break-glass setting `refuse_form_admin` is on (see [Form or mixed authentication](#form-or-mixed-authentication)). |
 | Personal access token | By its value above: none, its scopes that the owner still holds, or all of the owner's. |
 | Desktop or mobile device session | Only the two checks the apps make in place: working during a maintenance window, and Marketplace moderation. No administration API answers it. |
+| Admin MCP session | The owner's standing set, cut to the area scopes granted to the client. Never a seeded-only or legacy permission, and never an elevation. Refused on every critical action. See [Admin MCP sessions](#admin-mcp-sessions). |
 | Agent run token | None. |
 | Project system token | None. |
 
-A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. An admin MCP token is not accepted on this header: the request is refused with `403` and the code `auth.mcp_token_not_accepted`. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+
+### Admin MCP sessions
+
+The credential kind `mcp` is the sign-in of an agent client of the admin MCP endpoint (ADR-0064). The kind is in the server and in the audit trail (`credential_kind` is `mcp`); issuing one, and the endpoint itself, arrive in later releases, so no deployment holds such a session yet.
+
+An admin MCP session acts as one person: the person's **standing** set, cut to the scopes granted to the client when the person signed it in. There are two scopes for each of the six console areas, and one for personal data:
+
+| Scope | What it opens |
+|---|---|
+| `admin:<area>:read` | Reads, and the planning of a change, on routes gated by any permission the person holds in the area, whatever its class. It never opens an apply. |
+| `admin:<area>:write` | Applying a step in the area, under the person's permissions. |
+| `admin:personal_data` | The read views that return personal data. |
+
+The areas are `people_access`, `projects`, `models_spend`, `agents_governance`, `security` and `platform`. A scope admits only a permission a [token may hold](#administration-scopes-on-a-token): never `admin.auth.users.super_admin`, `identity.sso.trust.manage` or an `access.breakglass.*` permission, and never a legacy name. A person who holds an area only through a legacy name gets no scope for it: the consent page says so and names the narrow permission that would grant it. An elevation never counts, and a person under an active elevation is refused every call.
+
+An admin MCP session is refused on every critical action, whatever the action's token rule, the identity trust repair actions that accept an `inherit` token included. The one way into a critical action is applying a plan whose approval was confirmed in the console. A call that needs a scope the client lacks is refused with `403` and the code `admin.scope_missing`.
 
 ## Form or mixed authentication
 

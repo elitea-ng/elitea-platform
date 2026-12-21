@@ -247,6 +247,7 @@
       "list_files_in_bot_branch": "read",
       "list_files_in_main_branch": "read",
       "list_indexes": "read",
+      "list_milestones": "read",
       "list_open_pull_requests": "read",
       "list_project_issues": "read",
       "list_pull_request_diffs": "read",

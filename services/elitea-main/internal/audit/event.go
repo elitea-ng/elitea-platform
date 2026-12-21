@@ -164,6 +164,8 @@ const (
 	CredentialKindRun     = "run"
 	CredentialKindSystem  = "system"
 	CredentialKindSCIM    = "scim"
+	// CredentialKindMCP is an admin MCP session (ADR-0064 decision 4).
+	CredentialKindMCP = "mcp"
 )
 
 // KnownCredentialKind reports whether kind is one of the credential_kind
@@ -171,7 +173,7 @@ const (
 func KnownCredentialKind(kind string) bool {
 	switch kind {
 	case CredentialKindSession, CredentialKindForm, CredentialKindSealed, CredentialKindToken,
-		CredentialKindNative, CredentialKindRun, CredentialKindSystem, CredentialKindSCIM:
+		CredentialKindNative, CredentialKindRun, CredentialKindSystem, CredentialKindSCIM, CredentialKindMCP:
 		return true
 	}
 	return false

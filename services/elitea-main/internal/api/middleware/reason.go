@@ -105,20 +105,16 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		reason, problem := readReason(r, fields)
-		if problem != "" {
-			writeReasonRefusal(w, adminaccess.CodeReasonInvalid, problem)
+		verdict := adminaccess.ReasonGate(entries, adminaccess.ReasonInput{Code: reason.Code, Text: reason.Text, Problem: problem})
+		if verdict.Refusal != nil {
+			writeReasonRefusal(w, verdict.Refusal.Code, verdict.Refusal.Message)
 			return
 		}
 		r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
-		missing := reason.Code == ""
-		if missing && !adminaccess.ReasonOptionalUntilSunset {
-			writeReasonRefusal(w, adminaccess.CodeReasonRequired, "this administration action needs a reason_code")
-			return
-		}
 		if reason.Code != "" || reason.Text != "" {
 			audit.Annotate(r.Context(), audit.Annotation{ReasonCode: reason.Code, Reason: reason.Text})
 		}
-		if !missing {
+		if !verdict.Missing {
 			served := false
 			audit.Annotate(r.Context(), audit.Annotation{ReasonMissing: &served})
 			next.ServeHTTP(w, r.WithContext(audit.ContextWithReasonCode(r.Context(), reason.Code)))

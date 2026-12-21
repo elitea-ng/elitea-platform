@@ -2234,8 +2234,9 @@ async fn an_empty_selection_serves_every_ported_tool_and_a_wholly_unported_one_i
     let mut expected = super::families::github::tools::test_served_names();
     expected.sort();
     assert_eq!(names, expected);
-    // The SDK's 38 served tools and the four CI feedback reads (#3871).
-    assert_eq!(names.len(), 42);
+    // The SDK's 38 served tools, the four CI feedback reads (#3871) and the
+    // three milestone tools.
+    assert_eq!(names.len(), 45);
 
     // generic_github_api_call (a PyGithub method dispatcher) and the index
     // tools are not served by this family.
@@ -2769,6 +2770,21 @@ impl GitHubApi for FixtureGitHubApi {
         Ok(json!({"comments": []}))
     }
 
+    async fn list_milestones(
+        &self,
+        state: &str,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.check_calls.lock().expect("check calls").push(format!(
+            "milestones:{}:{state}:{}:{}",
+            repository.unwrap_or("default"),
+            page.per_page,
+            page.page
+        ));
+        Ok(json!({"milestones": []}))
+    }
+
     async fn search_project_issues(
         &self,
         board_repository: &str,
@@ -2823,7 +2839,8 @@ impl GitHubApi for FixtureGitHubApi {
 async fn every_tool_keeps_the_sdk_contract() {
     let client = Arc::new(FixtureGitHubApi::default());
     // Every tool the family serves: the SDK's, and its own CI feedback reads
-    // (#3871), which the exemptions name as the family's own.
+    // (#3871) and milestone tools, which the exemptions name as the family's
+    // own.
     let names = &super::families::github::tools::test_served_names();
     // The effects are bound to a real client over a transport that must not
     // be reached: a schema check sends nothing.
@@ -2845,7 +2862,7 @@ async fn every_tool_keeps_the_sdk_contract() {
     .expect("native GitHub toolset");
     let readonly: Arc<dyn ReadonlyContext> = context();
     let tools = toolset.tools(readonly).await.expect("native GitHub tools");
-    assert_eq!(tools.len(), 42);
+    assert_eq!(tools.len(), 45);
     super::sdk_conformance::assert_sdk_conformance("github", &tools);
 }
 

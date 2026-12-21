@@ -394,6 +394,7 @@ async fn the_effects_are_not_read_only_and_the_reads_are() {
         "create_file",
         "create_issue",
         "create_issue_on_project",
+        "create_milestone",
         "create_pull_request",
         "delete_branch",
         "delete_file",
@@ -402,6 +403,7 @@ async fn the_effects_are_not_read_only_and_the_reads_are() {
         "update_file",
         "update_issue",
         "update_issue_on_project",
+        "update_milestone",
     ];
     for tool in &rig.tools {
         let is_effect = effects.contains(&tool.name());
@@ -410,8 +412,9 @@ async fn the_effects_are_not_read_only_and_the_reads_are() {
             assert!(!tool.is_concurrency_safe(), "{}", tool.name());
         }
     }
-    // The SDK's 38 served tools and the four CI feedback reads (#3871).
-    assert_eq!(rig.tools.len(), 42);
+    // The SDK's 38 served tools, the four CI feedback reads (#3871) and the
+    // three milestone tools.
+    assert_eq!(rig.tools.len(), 45);
     assert!(script.hits().is_empty(), "building tools sends nothing");
 }
 
