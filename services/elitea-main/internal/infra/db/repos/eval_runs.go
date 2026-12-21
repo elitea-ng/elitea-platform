@@ -41,6 +41,7 @@ const runColumns = `
 	headline_score,
 	COALESCE(error, ''),
 	COALESCE(limit_reached, ''),
+	COALESCE(limit_unchecked, ''),
 	created_at,
 	started_at,
 	finished_at`
@@ -66,6 +67,7 @@ func scanRun(row pgx.Row) (evaluation.Run, error) {
 		&run.HeadlineScore,
 		&run.Error,
 		&run.LimitReached,
+		&run.LimitUnchecked,
 		&createdAt,
 		&startedAt,
 		&finishedAt,

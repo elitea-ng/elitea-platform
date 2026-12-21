@@ -3,7 +3,6 @@ package evaluation
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -49,6 +48,10 @@ var ErrRuntimePlaneNotConfigured = errors.New("this deployment has no agent runt
 
 // ErrStepLimit is the case error of a run that reached its step limit.
 var ErrStepLimit = errors.New("the case's step limit was reached")
+
+// errCaseTimeLimit is the typed cause of a case that ended at its time limit:
+// it IS the caller's deadline, so isTimeoutError reads it as one.
+var errCaseTimeLimit = context.DeadlineExceeded
 
 // AgentRunner runs ONE case as an agent run and returns when it settles (or
 // when its limits or the context end it). It is the orchestrator's only door
@@ -253,14 +256,13 @@ func (o *Orchestrator) runtimeCase(
 		done.err = err
 	case result.Outcome == AgentOutcomeTimedOut:
 		evidence["agent_timed_out"] = true
-		done.err = fmt.Errorf("%w: the case's agent run did not finish within %s and was cancelled",
-			context.DeadlineExceeded, settings.timeLimit)
+		done.err = endedAtTime(settings.timeLimit)
 	case result.Outcome == AgentOutcomeStepLimit:
 		evidence["agent_step_limit"] = true
-		done.err = fmt.Errorf("%w (%d steps); the run was cancelled", ErrStepLimit, settings.stepLimit)
+		done.err = endedAtSteps(settings.stepLimit)
 	case result.Outcome == AgentOutcomeLimit:
 		evidence["agent_limit_reached"] = true
-		done.err = errors.New(cleanText(result.Failure) + "; the run was cancelled")
+		done.err = endedAtUsage(cleanText(result.Failure))
 	case result.Outcome != AgentOutcomeCompleted:
 		reason := cleanText(result.Failure)
 		if reason == "" {

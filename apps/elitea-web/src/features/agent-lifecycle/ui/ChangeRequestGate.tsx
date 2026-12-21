@@ -112,7 +112,7 @@ function GateDetail({ gate }: { readonly gate: ReleaseGate }): ReactNode {
                 variant="bodySmall"
               >
                 {item.name === '' ? t('features.agentLifecycle.gate.deletedCase', '(deleted case)') : item.name}
-                {item.dimension_ids.length > 0 && ` · ${item.dimension_ids.join(', ')}`}
+                {item.dimension_ids.length > 0 && ` · ${regressedDimensionLabels(item).join(', ')}`}
               </Typography>
             ))}
           </Box>
@@ -120,6 +120,19 @@ function GateDetail({ gate }: { readonly gate: ReleaseGate }): ReactNode {
       )}
     </>
   );
+}
+
+/**
+ * The dimensions a case regressed on, by NAME (issue 4164). The server sends
+ * the names beside the ids; a server that does not yet sends only ids, which
+ * then stand in for the names they cannot replace.
+ */
+function regressedDimensionLabels(item: ReleaseGateRegressedCase): readonly string[] {
+  const names: unknown = (item as { readonly dimension_names?: unknown }).dimension_names;
+  if (Array.isArray(names) && names.length === item.dimension_ids.length && names.every((name) => typeof name === 'string')) {
+    return names;
+  }
+  return item.dimension_ids;
 }
 
 /** The regressed cases of every suite, once each. */

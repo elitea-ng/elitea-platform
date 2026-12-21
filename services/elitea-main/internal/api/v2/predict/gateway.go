@@ -145,6 +145,11 @@ func (e *GatewayStatusError) Error() string {
 	return fmt.Sprintf("predict: gateway responded with status %d", e.Status)
 }
 
+// BudgetRefused reports a 402: the gateway answers 402 when the project's (or
+// the member's) enforced budget for the billing period is used up. A caller
+// that shows the failure names the budget, not the number (issue 4160).
+func (e *GatewayStatusError) BudgetRefused() bool { return e.Status == http.StatusPaymentRequired }
+
 // GatewayCompleter is the only production implementation: a chat completion
 // through elitea-llm-gateway (llmproxy.Gateway, gRPC over mutual TLS).
 type GatewayCompleter struct {

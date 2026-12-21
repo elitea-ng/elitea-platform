@@ -112,6 +112,8 @@ One suite can also be marked as the **regression suite**. An agent can have at m
 | `gate_threshold_not_met` | A threshold criterion was not met |
 | `gate_score_regressed` | A score dropped more than `max_drop` |
 | `gate_regression` | Cases that passed on the current release fail on the candidate; each one is listed |
+
+Every failure text and every regressed case names its dimension by the name it has in the Library (for example `"correct" scored 0.00, more than 10.00 points below the current release's 100.00`), not by its number. A dimension that no run of the gate carries a name for is shown by its number.
 | `gate_dimension_unscored`, `gate_dimension_incomplete` | A criterion's dimension has no score, or some of its cases errored or were skipped |
 | `gate_run_errored`, `gate_run_cancelled`, `gate_run_missing` | A run did not finish |
 | `gate_suite_not_runnable` | The suite was deleted, has no active case, or its run could not start |
