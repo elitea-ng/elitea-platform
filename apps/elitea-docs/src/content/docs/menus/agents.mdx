@@ -145,10 +145,22 @@ See [Import/export](/how-tos/agents-pipelines/import-export) and [Forking](/how-
 A saved agent's editor includes an **Evaluation** tab to define what "good" looks like for that agent, run it against test cases, and see how it scored.
 
 <Tabs>
-  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it.</Tab>
+  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it. A dimension that allows only the **Code** engine (validation code) cannot be scored yet, because this release does not run validation code: the Library marks it with that warning, and the Runs tab names it and leaves it out of **Score against**. To have a run score it, allow the **AI** or **Human** engine as well.</Tab>
   <Tab title="Datasets">Create a dataset of test cases: inputs paired with what you expect the agent to do with them. A run executes against a dataset.</Tab>
-  <Tab title="Runs">Start a run against a dataset and your dimensions. Runs poll for progress while this tab stays open — leaving it pauses polling until you return — and produce a scorecard with one score per dimension per case when they finish.</Tab>
+  <Tab title="Runs">Start a run against a dataset and your dimensions. Runs poll for progress while this tab stays open — leaving it pauses polling until you return — and produce a scorecard with one score per dimension per case when they finish. Each run says how it started: **On demand** for a run a person started, **Scheduled** (tooltip "Started by the scheduled evaluation") for a re-evaluation the scheduler started for a released agent.</Tab>
 </Tabs>
+
+### Scorecard
+
+The scorecard opens with the overall score and says which rule made it. A run started now scores each case as the **weighted mean** of its dimension scores, using the dimension weights saved when the run started, and the overall score is the mean of the cases. A case with no score yet is left out, not counted as zero. A run started before this rule keeps the plain mean of every score it was stored with, and its scorecard says so; its stored score is not recalculated. A reviewer's score moves the overall score by the rule the run was started under.
+
+Under it, a table lists each dimension with its average, its target and how many results met it (for example `0/3`). Each result below names its dimension and shows **Met** or **Missed** against that dimension's target. A result with no target, or that was not scored, shows neither.
+
+A case that was not scored says why. A case that ended at its **Time per case** or **Steps per case** limit reads "ended at the time limit" or "ended at the step limit": nothing failed and the run was not cancelled, only that case was cut off, and the run goes on and finishes.
+
+### When the budget is used up
+
+A run is refused when it starts if the project has an enforced monthly budget (a limit saved with **Enforce this budget**) whose recorded spend has reached it: the request answers HTTP 402 with the reason, and no run is created. A budget that is not enforced, or has room left, does not refuse a run. The check reads the saved budget and the spend the gateway recorded; it cannot tell whether the gateway is running with budget enforcement switched off (no `GATEWAY_NATS_URL`), so on such a deployment a leftover budget row can still refuse a run, and the fix is the budget. The check reads the budget as the gateway last recorded it, so a project very close to its limit can still start a run; the gateway then refuses a call, the case reads "the project budget is used up", and the run stops at that case with the same reason, keeping the cases it already scored. A member's own cap that is used up stops the run the same way and says so. A single call refused only because its estimated cost does not fit the remaining budget fails that case alone, and the run goes on. A release gate that cannot start for this reason fails with it as the reason.
 
 ### Human scores
 
@@ -160,7 +172,9 @@ Scores are never overwritten. **Re-score** adds a new one, the newest is the sco
 
 **Run limits** (a button on the Runs tab) saves a named set of limits you pick when you start a run: tokens and cost (an estimate in USD from the price list) **per case** and **per run**, and what the run does when the **run** limit is reached: **Stop the run** (the run ends as errored, says which limit it reached, and keeps the cases it scored) or **Only report it** (the run finishes and shows a **Token limit reached** or **Cost limit reached** note). Leave a field empty for no limit.
 
-The limits are checked from the usage already recorded for the run, between model calls, so a run can pass a limit by the call that crosses it. A case that reaches its own limit is not judged further (its remaining judge results are skipped, with the reason), and the run goes on. Changing or deleting saved limits does not change runs that already started. Anyone who can read runs sees the limits; changing them needs the permission to start runs. The steps, time and tool output controls below appear only when the saved limits run cases as agent runs.
+Only the agent's own model calls count toward a limit (sub-agents included). The judge's calls do not, so a token limit stops a run at the figure the **Consumption** card shows for the agent, not at the agent plus the judge. The limits are checked from the usage already recorded for the run, between model calls, so a run can pass a limit by the call that crosses it.
+
+A **cost** limit needs a price. When a model call of the run has no price in the catalogue, its cost is unknown, not zero: a cost limit that the priced calls have not reached cannot be checked, the run does not stop on it, and the run says "Cost limit not checked" instead of reading as within the limit. A cost limit the priced calls have already reached is reached. A token limit is exact whatever the prices are. A case that reaches its own limit is not judged further (its remaining judge results are skipped, with the reason), and the run goes on. Changing or deleting saved limits does not change runs that already started. Anyone who can read runs sees the limits; changing them needs the permission to start runs. The steps, time and tool output controls below appear only when the saved limits run cases as agent runs.
 
 ### Insights on a finished run
 
@@ -182,8 +196,8 @@ An evaluation run is unattended and holds no grant. A step that needs a person (
 
 Three controls apply only to agent runs and appear only when **Agent run** is chosen:
 
-- **Steps per case** (1 to 1000, empty for no limit) counts model calls and tool calls. The agent run is cancelled when it passes the limit, and the case stores an error that names the step limit. The count is checked while the run is going, so a few extra steps can complete before it stops.
-- **Time per case** (1 to 3600 seconds) cancels the agent run at the deadline and stores a timeout result for the case (not scored, flagged as timed out, counted under **Timeouts**). Empty means 15 minutes.
+- **Steps per case** (1 to 1000, empty for no limit) counts model calls and tool calls. The agent run of that case is cancelled when it passes the limit, and the case stores a result that says it ended at its step limit; it is not scored, and the run goes on. The count is checked while the run is going, so a few extra steps can complete before it stops.
+- **Time per case** (1 to 3600 seconds) cancels the case's agent run at the deadline and stores a result that says it ended at its time limit (not scored, flagged as timed out, counted under **Timeouts**); the run goes on. Empty means 15 minutes.
 - **Store tool outputs in the results** keeps the output of each tool step in the case's stored evidence (up to 1000 characters per step, for the first 60 steps), so a reviewer can see what a tool returned. Switch it off to keep tool outputs out of the results; the counts stay. Anyone who can read the run can read the kept outputs, and each output read is recorded in the run evidence audit as the run's author.
 
 The model calls of an agent run count toward the run's token and cost limits and its consumption, under the agent role.

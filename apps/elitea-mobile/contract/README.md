@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.137
+
+| Area | What |
+|---|---|
+| Agent Evaluation correctness (issues 4132, 4141, 4143, 4146, 4156, 4160, 4164 and 4165) | Web and the evaluation API only; the client subset and its lock are unchanged, so the app is untouched. `EvalRunSnapshot` gains `headline_rule`, `EvalRun` gains `limit_unchecked`, `ReleaseGateRegressedCase` gains `dimension_names`, the `EvalRunResult.verdict` description names `limit`, the `headline_score` description names the rule, and `startEvalRun` documents a 402 when the project budget is used up. |
+
 ## Client contract 1.136
 
 | Area | What |

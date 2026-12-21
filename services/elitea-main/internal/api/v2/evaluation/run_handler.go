@@ -337,7 +337,7 @@ type capabilityGap struct {
 var scorecardGaps = []capabilityGap{
 	{
 		Key:    "platform_validations",
-		Reason: "platform validations are code-engine bindings, and there is no code sandbox in elitea-main",
+		Reason: "Code dimensions are not scored: this release has no code sandbox, so a dimension that only the Code engine can score is left out of a run, and a score from validation code never appears here",
 	},
 }
 

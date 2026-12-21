@@ -655,6 +655,10 @@ func (g *Gate) readRun(ctx context.Context, project string, runID int64) (RunEvi
 		return evidence, false, nil
 	}
 	evidence.Status, evidence.Error = run.Status, run.Error
+	evidence.DimensionNames = make(map[string]string, len(run.Snapshot.Dimensions))
+	for dimensionID, dimension := range run.Snapshot.Dimensions {
+		evidence.DimensionNames[dimensionID] = dimension.Name
+	}
 	if run.Status != evaluation.RunStatusFinished {
 		return evidence, true, nil
 	}
