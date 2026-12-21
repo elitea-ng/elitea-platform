@@ -86,6 +86,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
+  // The list keeps its filters and page in the address: do not leak them into the next test.
+  window.history.replaceState(null, '', '/');
 });
 
 describe('AdminCredentialInventory', () => {

@@ -30,8 +30,8 @@ import {
   type LlmModelPriceDraft,
   type LlmModelRow,
   type UnpricedLlmModel,
-  type UsageWindow,
 } from './api/adminLlmProxyApi';
+import type { UsageWindow } from './api/usageWindow';
 
 /** What the price dialog is currently open on, if anything. */
 interface PriceEditorState {
@@ -169,10 +169,16 @@ export function ModelsTab() {
   // The search, the filters, the page and its size live in the address too.
   const list = useAdminListUrlState(MODEL_LIST_DEFAULTS, DEFAULT_PAGE_SIZE);
   const { filters, setFilter } = list;
-  // A hit of the command palette opens the catalogue already searched (issue 4202).
-  useAdminDeepLink(({ q }) => {
-    if (q !== '') setFilter('q', q);
-  });
+  // A hit of the command palette opens the catalogue already searched (issue
+  // 4202). On mount the list has read the address itself, page included. While
+  // the page is open the hit starts a new search: a filter left from the last
+  // one could hide the very model that was chosen.
+  useAdminDeepLink(
+    ({ q }) => {
+      if (q !== '') list.setFilters({ ...MODEL_LIST_DEFAULTS, q });
+    },
+    { onMount: false },
+  );
   const [editor, setEditor] = useState<PriceEditorState | undefined>(undefined);
 
   // The search term reaches the SERVER, because the catalogue is capped there:
@@ -232,7 +238,14 @@ export function ModelsTab() {
           flexWrap: 'wrap',
         }}
       >
-        <UsageWindowSelect usageWindow={usageWindow} onChange={setUsageWindow} />
+        <UsageWindowSelect
+          usageWindow={usageWindow}
+          onChange={(next) => {
+            setUsageWindow(next);
+            // "Used in this window" counts another set now.
+            list.setOffset(0);
+          }}
+        />
         <TextField
           size="small"
           label={t('pages.admin.llmProxy.models.search', 'Search models')}

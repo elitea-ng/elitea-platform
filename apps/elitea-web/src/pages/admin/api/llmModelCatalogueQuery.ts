@@ -3,7 +3,7 @@
  * window, the search, the filters and the page. Pure, so the page and the
  * command palette build the same request.
  */
-import type { UsageWindow } from './adminLlmProxyApi';
+import type { UsageWindow } from './usageWindow';
 
 /**
  * The page and filters of a catalogue read. Every field is optional: a caller

@@ -26,8 +26,12 @@ export interface AdminPagerProps {
   readonly pageSize: number;
   /** The rows on this page. */
   readonly shown: number;
-  /** How many rows the whole (filtered) list has. */
-  readonly total: number;
+  /**
+   * How many rows the whole (filtered) list has. `undefined` when the server
+   * could not count them: the range then names no total, and Next stays
+   * available while full pages follow.
+   */
+  readonly total: number | undefined;
   readonly onOffset: (offset: number) => void;
   readonly testId: string;
   /** Present when the page lets the reader choose a page size. */
@@ -45,20 +49,23 @@ export function AdminPager({
   onPageSize,
   pageSizeOptions = ADMIN_PAGE_SIZES,
 }: AdminPagerProps): ReactNode {
-  if (offset === 0 && total <= pageSize) return null;
+  const onLastPage = total === undefined ? shown < pageSize : offset + shown >= total;
+  if (offset === 0 && (total === undefined ? onLastPage : total <= pageSize)) return null;
+  const from = shown === 0 ? 0 : offset + 1;
+  // While the next page loads, `shown` still counts the page before it: a range
+  // must not run past the total for that moment.
+  const to = shown === 0 ? 0 : Math.min(offset + shown, total ?? Number.POSITIVE_INFINITY);
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }} data-testid={testId}>
       <Button size="small" disabled={offset === 0} onClick={() => onOffset(Math.max(0, offset - pageSize))}>
         {t('pages.admin.pager.previous', 'Previous')}
       </Button>
       <Typography variant="bodySmall" color="role.text">
-        {t('pages.admin.pager.range', '{{from}}–{{to}} of {{total}}', {
-          from: shown === 0 ? 0 : offset + 1,
-          to: offset + shown,
-          total,
-        })}
+        {total === undefined
+          ? t('pages.admin.pager.rangeNoTotal', '{{from}}–{{to}}', { from, to })
+          : t('pages.admin.pager.range', '{{from}}–{{to}} of {{total}}', { from, to, total })}
       </Typography>
-      <Button size="small" disabled={offset + shown >= total} onClick={() => onOffset(offset + pageSize)}>
+      <Button size="small" disabled={onLastPage} onClick={() => onOffset(offset + pageSize)}>
         {t('pages.admin.pager.next', 'Next')}
       </Button>
       {onPageSize === undefined ? null : (

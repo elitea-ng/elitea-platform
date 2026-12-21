@@ -11,10 +11,16 @@
  * Changing any filter, or the page size, returns to the first page: the offset
  * of a page that no longer exists would show an empty list that looks like "no
  * results".
+ *
+ * The router owns the same address. It writes a search value that reads as JSON
+ * in quotes, so a value is read back without them, and Back between two
+ * searches of one page changes the address without remounting the page, so the
+ * state is read again on `popstate`.
  */
 import { useCallback, useEffect, useState } from 'react';
 
 import { ADMIN_PAGE_SIZES } from './AdminPager';
+import { unquoted } from './adminDeepLink';
 
 /** One text or toggle filter of a list. */
 export type AdminListFilterValue = string | boolean;
@@ -25,6 +31,8 @@ export interface AdminListUrlState<F extends Readonly<Record<string, AdminListFi
   readonly pageSize: number;
   /** Sets one filter and returns to the first page. */
   readonly setFilter: <K extends keyof F>(key: K, value: F[K]) => void;
+  /** Replaces every filter and returns to the first page. */
+  readonly setFilters: (filters: F) => void;
   readonly setOffset: (offset: number) => void;
   /** Sets the page size and returns to the first page. */
   readonly setPageSize: (pageSize: number) => void;
@@ -39,16 +47,29 @@ function readInt(params: URLSearchParams, key: string): number | undefined {
   return Number(raw);
 }
 
+/**
+ * The values a filter with a closed set may take. An address that names another
+ * one (an old link, a typed one) reads as the default: the server would refuse
+ * it and its select could not show it.
+ */
+export type AdminListAllowed<F> = { readonly [K in keyof F]?: readonly string[] };
+
+function readFilter(raw: string | null, fallback: AdminListFilterValue, allowed: readonly string[] | undefined): AdminListFilterValue {
+  if (raw === null) return fallback;
+  if (typeof fallback === 'boolean') return raw === 'true';
+  const value = unquoted(raw).slice(0, 128);
+  return allowed === undefined || allowed.includes(value) ? value : fallback;
+}
+
 function readAddress<F extends Readonly<Record<string, AdminListFilterValue>>>(
   defaults: F,
   defaultPageSize: number,
+  allowed: AdminListAllowed<F> | undefined,
 ): { filters: F; offset: number; pageSize: number } {
   const params = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const filters: Record<string, AdminListFilterValue> = {};
   for (const [key, fallback] of Object.entries(defaults)) {
-    const raw = params.get(key);
-    if (raw === null) filters[key] = fallback;
-    else filters[key] = typeof fallback === 'boolean' ? raw === 'true' : raw.slice(0, 128);
+    filters[key] = readFilter(params.get(key), fallback, allowed?.[key]);
   }
   const size = readInt(params, SIZE_PARAM);
   return {
@@ -76,6 +97,7 @@ function writeAddress(
   put(OFFSET_PARAM, state.offset === 0 ? undefined : String(state.offset));
   put(SIZE_PARAM, state.pageSize === defaultPageSize ? undefined : String(state.pageSize));
   const query = params.toString();
+  if (query === window.location.search.replace(/^\?/u, '')) return;
   window.history.replaceState(
     window.history.state,
     '',
@@ -85,13 +107,21 @@ function writeAddress(
 
 /**
  * `defaults` names the filters and their empty values (`''` for text, `false`
- * for a toggle); their keys are the address parameters.
+ * for a toggle); their keys are the address parameters. `defaults` and `allowed`
+ * must be constants of the module, not literals of the render.
  */
 export function useAdminListUrlState<F extends Readonly<Record<string, AdminListFilterValue>>>(
   defaults: F,
   defaultPageSize: number,
+  allowed?: AdminListAllowed<F>,
 ): AdminListUrlState<F> {
-  const [state, setState] = useState(() => readAddress(defaults, defaultPageSize));
+  const [state, setState] = useState(() => readAddress(defaults, defaultPageSize, allowed));
+
+  useEffect(() => {
+    const onPopState = (): void => setState(readAddress(defaults, defaultPageSize, allowed));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [defaults, defaultPageSize, allowed]);
 
   useEffect(() => writeAddress(defaults, defaultPageSize, state), [defaults, defaultPageSize, state]);
 
@@ -100,21 +130,24 @@ export function useAdminListUrlState<F extends Readonly<Record<string, AdminList
       setState((current) => ({ ...current, filters: { ...current.filters, [key]: value }, offset: 0 })),
     [],
   );
+  const setFilters = useCallback((filters: F) => setState((current) => ({ ...current, filters, offset: 0 })), []);
   const setOffset = useCallback((offset: number) => setState((current) => ({ ...current, offset })), []);
   const setPageSize = useCallback(
     (pageSize: number) => setState((current) => ({ ...current, pageSize, offset: 0 })),
     [],
   );
 
-  return { ...state, setFilter, setOffset, setPageSize };
+  return { ...state, setFilter, setFilters, setOffset, setPageSize };
 }
 
 /**
  * Moves to the last page that exists when the page the list is on has no rows
- * but the list still has some (rows went away while the reader was on a later
- * page, or a link named an offset past the end). Without it that page reads as
- * "no results" for a list that is not empty. `loaded` is false while the first
- * answer is pending.
+ * (rows went away while the reader was on a later page, or a link named an
+ * offset past the end). Without it that page reads as "no results" for a list
+ * that is not empty. A total of zero there goes to the first page: the list may
+ * be empty, but a count taken from the page's own rows (the background jobs) is
+ * also zero past the end. `loaded` is false while no answer is in, and for an
+ * answer that is a failure rather than a page.
  */
 export function useClampOffset(
   loaded: boolean,
@@ -122,7 +155,7 @@ export function useClampOffset(
   setOffset: (offset: number) => void,
 ): void {
   useEffect(() => {
-    if (!loaded || shown > 0 || offset === 0 || total === 0) return;
-    setOffset(Math.floor((total - 1) / pageSize) * pageSize);
+    if (!loaded || shown > 0 || offset === 0) return;
+    setOffset(total === 0 ? 0 : Math.floor((total - 1) / pageSize) * pageSize);
   }, [loaded, shown, offset, total, pageSize, setOffset]);
 }

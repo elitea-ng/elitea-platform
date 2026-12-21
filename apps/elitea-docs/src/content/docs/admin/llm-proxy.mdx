@@ -301,10 +301,14 @@ Reports what the gateway currently holds, not what was last saved — a governan
 
 <Accordion title="Usage">
 Reads the per-request billing ledger, deployment-wide, broken down by provider and model. This is a report, not a control — nothing here enforces a budget; that happens on [Budgets and governance](/admin/budgets-and-governance).
+
+The breakdowns by model, by project and by member show the highest spending first, 25 rows at a time. Each has its own pager, so every row can be reached. A new window returns all three to their first page.
 </Accordion>
 
 <Accordion title="Logs">
 Reads every request the gateway served, including ones a billing-based Usage report would miss entirely — refused by a budget, rejected by policy, sent to an unresolvable model, or failed upstream. The log has no column for a prompt, completion, or upstream error text; the panel states that rather than showing an expandable row with nothing in it.
+
+The list shows the newest requests first, 100 at a time (25, 50, 100 or 200 by the **Rows per page** choice). The window, the filters and the page are in the address. The first page refreshes every 15 seconds; a later page does not, so the rows stay in place while you read. New requests move older ones down, so a request can show again on the next page. If the server cannot count the requests of the window, the pager shows the range without a total, and **Next** still works.
 
 A streamed request whose caller disconnected shows status 200 and error code `client_disconnected_usage_estimated`. Its token counts are an estimate. See [Billing when a caller stops a stream](/admin/budgets-and-governance#billing-when-a-caller-stops-a-stream).
 

@@ -60,6 +60,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { catalogueQuery, type LlmModelPageQuery } from './llmModelCatalogueQuery';
+import type { UsageWindow } from './usageWindow';
 
 const GATEWAY_URL = '/admin/gateway';
 const STATUS_URL = `${GATEWAY_URL}/status`;
@@ -71,11 +72,6 @@ const MODELS_URL = `${GATEWAY_URL}/models`;
  * on a section id this app chose to recognise — see `../Configuration.tsx`.
  */
 export const LLM_PROXY_MANAGED_SURFACE = 'llm_proxy';
-
-/** The reporting windows the server accepts. An unknown value falls back to 24h. */
-export const USAGE_WINDOWS = ['24h', '7d', '30d'] as const;
-
-export type UsageWindow = (typeof USAGE_WINDOWS)[number];
 
 /**
  * One row the gateway refused to load, or loaded and cannot ever apply.

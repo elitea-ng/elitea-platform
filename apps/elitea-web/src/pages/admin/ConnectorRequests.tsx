@@ -37,6 +37,7 @@ import type { ConnectorRequest, ConnectorRequestState } from '@/shared/api/gener
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
@@ -47,8 +48,15 @@ import {
   useCreateInventoryRequests,
   useDecideConnectorRequest,
 } from './api/adminConnectorRequestsApi';
+import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
 
 const STATES: readonly (ConnectorRequestState | '')[] = ['submitted', 'approved', 'rejected', 'withdrawn', 'draft', ''];
+
+/** The queue opens on what waits for a decision; `''` is every state. */
+const LIST_DEFAULTS: { readonly state: ConnectorRequestState | '' } = { state: 'submitted' };
+const FILTER_VALUES = { state: STATES } as const;
+/** Rows per page when the address names no size. */
+const DEFAULT_PAGE_SIZE = 50;
 
 function stateLabel(state: ConnectorRequestState | ''): string {
   return state === '' ? t('pages.admin.connectorRequests.state.all', 'All') : state;
@@ -81,10 +89,16 @@ export function AdminConnectorRequests(): ReactNode {
 }
 
 function ConnectorRequestsPage(): ReactNode {
-  const [state, setState] = useState<ConnectorRequestState | ''>('submitted');
+  const { filters, setFilter, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
+    LIST_DEFAULTS,
+    DEFAULT_PAGE_SIZE,
+    FILTER_VALUES,
+  );
   const [pending, setPending] = useState<Pending>();
-  const list = useAdminConnectorRequests(state);
-  const rows = list.data ?? [];
+  const list = useAdminConnectorRequests(filters.state, { limit: pageSize, offset });
+  const rows = list.data?.rows ?? [];
+  const total = list.data?.total ?? 0;
+  useClampOffset(list.data !== undefined, { offset, pageSize, shown: rows.length, total }, setOffset);
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem' }}>
@@ -106,8 +120,8 @@ function ConnectorRequestsPage(): ReactNode {
         select
         size="small"
         label={t('pages.admin.connectorRequests.filter.state', 'State')}
-        value={state}
-        onChange={(event) => setState(event.target.value as ConnectorRequestState | '')}
+        value={filters.state}
+        onChange={(event) => setFilter('state', event.target.value as ConnectorRequestState | '')}
         sx={filterSx}
         slotProps={{ htmlInput: { 'data-testid': 'connector-requests-state' } }}
       >
@@ -121,7 +135,7 @@ function ConnectorRequestsPage(): ReactNode {
         <Alert severity="error">{t('pages.admin.connectorRequests.loadError', 'Could not read the connector requests.')}</Alert>
       )}
 
-      <Table size="small" data-testid="connector-requests-table">
+      <Table size="small" sx={tableSx} data-testid="connector-requests-table">
         <TableHead>
           <TableRow>
             <TableCell>{t('pages.admin.connectorRequests.column.connector', 'Connector')}</TableCell>
@@ -145,6 +159,16 @@ function ConnectorRequestsPage(): ReactNode {
           ))}
         </TableBody>
       </Table>
+
+      <AdminPager
+        offset={offset}
+        pageSize={pageSize}
+        shown={rows.length}
+        total={total}
+        onOffset={setOffset}
+        onPageSize={setPageSize}
+        testId="connector-requests-pager"
+      />
 
       {pending !== undefined && <DecisionDialog pending={pending} onClose={() => setPending(undefined)} />}
     </DrawerPage>
@@ -309,6 +333,7 @@ function RequestRow({ row, onDecide }: { readonly row: ConnectorRequest; readonl
 const titleSx: SxProps<Theme> = { marginBottom: '0.25rem' };
 const subtitleSx: SxProps<Theme> = { marginBottom: '1rem' };
 const filterSx: SxProps<Theme> = { minWidth: '12rem', marginBottom: '1rem' };
+const tableSx: SxProps<Theme> = { marginBottom: 1 };
 const rowSx: SxProps<Theme> = { verticalAlign: 'top' };
 const wrapSx: SxProps<Theme> = { overflowWrap: 'anywhere' };
 const chipsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem' };

@@ -11,7 +11,8 @@
  *     was even being attempted.
  *  3. **Filters reach the server.** The page is capped there, so narrowing what
  *     was already returned would silently exclude everything past the cap.
- *  4. **Paging is by cursor**, carried verbatim as a string.
+ *  4. **Paging is by limit and offset** (`__tests__/adminPagerRollout.test.tsx`),
+ *     and works when the server could not count the window.
  *  5. **The absence of payloads is stated on screen**, so an operator does not
  *     go looking for a request body that cannot exist.
  */
@@ -70,6 +71,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
+  // The list keeps its filters and page in the address: do not leak them into the next test.
+  window.history.replaceState(null, '', '/');
 });
 
 describe('LlmProxyLogsPanel', () => {
@@ -163,38 +166,12 @@ describe('LlmProxyLogsPanel', () => {
     });
   });
 
-  it('pages by cursor, carried verbatim', async () => {
-    const cursors: (string | null)[] = [];
-    server.use(
-      http.get('*/admin/gateway/logs', ({ request }) => {
-        const cursor = new URL(request.url).searchParams.get('cursor');
-        cursors.push(cursor);
-        return HttpResponse.json(
-          cursor === null
-            ? page([OK_ROW], { next_cursor: '9007199254740993' })
-            : page([REFUSED_ROW]),
-        );
-      }),
-    );
-    renderAdminRoute(<LlmProxyLogsPanel />);
-
-    await userEvent.click(await screen.findByTestId('llm-logs-more'));
-
-    await waitFor(() => {
-      // Verbatim as a STRING: the id is a BIGSERIAL, and a client that parsed
-      // it as a number would lose precision silently at exactly this magnitude.
-      expect(cursors).toContain('9007199254740993');
-    });
-  });
-
-  it('offers no "load older" control on the last page', async () => {
-    useLogs(page([OK_ROW]));
+  it('shows no pager when every request fits on the page', async () => {
+    useLogs(page([OK_ROW], { total: 1 }));
     renderAdminRoute(<LlmProxyLogsPanel />);
 
     await screen.findByTestId('llm-logs-table');
-    // An absent next_cursor means this is the end; a button here would fetch
-    // the same page forever.
-    expect(screen.queryByTestId('llm-logs-more')).toBeNull();
+    expect(screen.queryByTestId('llm-logs-pager')).toBeNull();
   });
 
   it('says how far back the log goes', async () => {

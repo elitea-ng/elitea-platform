@@ -1,6 +1,6 @@
 # Admin lists page by limit and offset
 
-Issue: #4198 (part 1 of the paging work; the rollout to the admin pages follows in the same pull request). Client contract 1.139.
+Issue: #4198. Client contract 1.139.
 
 What changed: the admin lists that returned a capped page now take `limit` and `offset` and answer the real `total`.
 
@@ -10,6 +10,8 @@ What changed: the admin lists that returned a capped page now take `limit` and `
 - `GET /api/v2/admin/gateway/logs`: `limit` (default 100, at most 200) and `offset` beside the `cursor`, and the response adds `total` (the filtered window), `limit` and `offset`. The log grows at the top, so an offset drifts while requests arrive; the cursor is the stable way back through time and is unchanged.
 - `GET /api/v2/admin/connector_requests` (`listAdminConnectorRequests`): `limit` (default 200, the page it always returned; at most 500) and `offset`; `total` is now the size of the filtered list, not of the page. The response adds `limit` and `offset`.
 
-Who is affected: API clients of these routes. A client that sent none of the new parameters gets the page it got before, except `GET /admin/gateway/models`, whose default page is now 50 rows (it was up to 200); such a client sees `truncated: true` and the true `total`. No migration. The admin console reads the new fields.
+Who is affected: API clients of these routes. A client that sent none of the new parameters gets the page it got before, except `GET /admin/gateway/models`, whose default page is now 50 rows (it was up to 200); such a client sees `truncated: true` and the true `total`. No migration.
+
+The admin console pages these lists too: Models and pricing, LLM usage, LLM logs, Connector requests, Tasks (it stopped at the latest 50), Users, Projects, Access requests, Budgets, Access tokens, Credential inventory, Agent registry and the SCIM group bindings all use one pager, which is hidden when everything fits on a page. The LLM logs page uses `limit` and `offset` in place of its **Load older** button. The audit trail and the security signals keep their cursors.
 
 What to do: nothing, unless a script read the whole models catalogue from one response. Add `limit=200` and walk `offset` until it reaches `total`.

@@ -388,10 +388,10 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     // known to exist rather than assumed absent.
     expect(
       screen.getByTestId("admin-scim-group-bindings-paging"),
-    ).toHaveTextContent("Showing 1–100 of 120 bindings");
+    ).toHaveTextContent("1–100 of 120");
     expect(screen.queryByText("Group 101")).not.toBeInTheDocument();
 
-    await user.click(screen.getByTestId("admin-scim-group-bindings-next"));
+    await user.click(screen.getByRole("button", { name: "Next" }));
 
     // And the rest are reachable.
     expect(await screen.findByText("Group 101")).toBeInTheDocument();

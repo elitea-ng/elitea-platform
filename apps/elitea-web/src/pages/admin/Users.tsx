@@ -62,6 +62,7 @@ import { AdminBulkInviteDialog } from './AdminBulkInviteDialog';
 import { accessTabHref } from './accessTabs';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminEntitlementsExportButton } from './AdminEntitlementsExportButton';
+import { AdminPager } from './AdminPager';
 import { AdminUserDevicesDrawer } from './AdminUserDevicesDrawer';
 import { AdminUsersTable, type AdminUserRowActions } from './AdminUsersTable';
 import type { AdminUserRow } from './api/adminUsersApi';
@@ -97,11 +98,6 @@ function UsersPage() {
     () => ({ ...baseRowActions, onOpenDevices: setDevicesUser }),
     [baseRowActions],
   );
-
-  const { total, page } = state;
-  const lastPage = total === 0 ? 0 : Math.ceil(total / ADMIN_USERS_PAGE_SIZE) - 1;
-  const firstShown = total === 0 ? 0 : page * ADMIN_USERS_PAGE_SIZE + 1;
-  const lastShown = Math.min((page + 1) * ADMIN_USERS_PAGE_SIZE, total);
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
@@ -231,7 +227,7 @@ function UsersPage() {
           {state.loadErrorMessage}
         </Alert>
       ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
           <AdminUsersTable
             users={state.rows}
             isLoading={state.isFetching}
@@ -245,27 +241,14 @@ function UsersPage() {
             pendingIds={state.pendingIds}
           />
 
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-              gap: '0.75rem',
-              paddingTop: '0.5rem',
-            }}
-          >
-            <Typography variant="bodyMedium" color="text.secondary">
-              {`${firstShown}–${lastShown} / ${total}`}
-            </Typography>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={page === 0} onClick={state.onPreviousPage}>
-              {t('pages.admin.users.pagination.previous', 'Previous')}
-            </Button>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={page >= lastPage} onClick={state.onNextPage}>
-              {t('pages.admin.users.pagination.next', 'Next')}
-            </Button>
-          </Box>
+          <AdminPager
+            offset={state.offset}
+            pageSize={ADMIN_USERS_PAGE_SIZE}
+            shown={state.rows.length}
+            total={state.total}
+            onOffset={state.onOffset}
+            testId="admin-users-pager"
+          />
         </Box>
       )}
 

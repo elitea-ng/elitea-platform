@@ -106,6 +106,15 @@ If you type the address of a page your roles do not open, the console shows an a
 
 The sidebar only decides what to show. The server checks every request, so a control on a page you can open may still be refused.
 
+## Page through a long list
+
+The admin lists show one page at a time. When a list has more rows than fit on a page, a pager under the table shows where you are ("51–100 of 1801") and has **Previous** and **Next**. When everything fits, there is no pager.
+
+- The total counts the filtered list. A new search or filter returns to the first page.
+- When rows are deleted and the page you are on no longer exists, the console goes back to a page that does.
+- **Models and pricing**, the LLM **Logs**, **Tasks**, **Connector requests**, **Credential inventory** and **Agent registry** also have a **Rows per page** choice, and keep the filters, the page and the page size in the address. So a reload or a shared link opens the same page.
+- The audit trail and the security signals grow while you read them, so they page from the last row shown and have no total. See [Audit trail](/admin/audit-trail).
+
 ## View-only pages
 
 A role can open a page to read it without being able to change it. On such a page the console shows a **View only** notice under the title, and the notice names the roles that can change the page. Every control that would change something, such as save, edit, clear or delete, is shown but disabled, and its tooltip says why. Controls that only read, such as search, tabs, paging and the member list, keep working.
