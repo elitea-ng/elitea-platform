@@ -7659,6 +7659,7 @@
   "pages.admin.webProviders.removeError": "Failed to remove the key.",
   "pages.admin.webProviders.status.keyless": "No key needed",
   "pages.admin.webProviders.status.noKey": "No key",
+  "pages.admin.webProviders.status.notAdmitted": "Key set, not admitted",
   "pages.admin.webProviders.status.perProject": "Per-project key only",
   "pages.admin.webProviders.status.set": "Key set",
   "pages.admin.webProviders.status.unsealed": "Key set, not sealed",

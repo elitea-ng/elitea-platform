@@ -336,9 +336,23 @@ func (b *bufferedResponse) Write(p []byte) (int, error) { return b.body.Write(p)
 // an `{"error": ...}` the handler wrote about the request, not about the
 // stored row, but the one thing this surface promises is that a key is never
 // echoed: a body that contains the key just sent is replaced.
+// bodyCarriesSecret reports whether a body holds the key as sent or as a JSON
+// string would carry it: encoding/json escapes quotes, backslashes and the
+// HTML characters, so the raw bytes alone would miss a key that has one.
+func bodyCarriesSecret(body []byte, secret string) bool {
+	if bytes.Contains(body, []byte(secret)) {
+		return true
+	}
+	escaped, err := json.Marshal(secret)
+	if err != nil || len(escaped) < 2 {
+		return false
+	}
+	return bytes.Contains(body, escaped[1:len(escaped)-1])
+}
+
 func writeWebProviderRefusal(w http.ResponseWriter, delegated *bufferedResponse, secret string) {
 	body := delegated.body.Bytes()
-	if secret != "" && bytes.Contains(body, []byte(secret)) {
+	if secret != "" && bodyCarriesSecret(body, secret) {
 		apierr.WriteStatus(w, delegated.status, "the key was refused")
 		return
 	}
@@ -446,18 +460,36 @@ func (h *Handler) DeleteWebProviderKey(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "no platform key is set for this provider")
 		return
 	}
-	chi.RouteContext(request.Context()).URLParams.Add("configID", strconv.Itoa(id))
-	delegated := newBufferedResponse()
-	h.Delete(delegated, h.withGlobalProviderEvent(request, []string{globalProviderDeleted}))
-	if delegated.status >= http.StatusMultipleChoices {
-		writeWebProviderRefusal(w, delegated, "")
-		return
+	// A key set by hand before this surface existed can leave more than one
+	// shared row of the type. Withdrawing the platform key withdraws all of
+	// them: the listing shows the oldest remaining row, and a key that stays
+	// in force after "Remove key" is the one the operator meant to withdraw.
+	for removed := 0; found; removed++ {
+		if removed >= maxWebProviderRowsPerType {
+			apierr.WriteStatus(w, http.StatusConflict, "too many shared rows for this provider")
+			return
+		}
+		chi.RouteContext(request.Context()).URLParams.Add("configID", strconv.Itoa(id))
+		delegated := newBufferedResponse()
+		h.Delete(delegated, h.withGlobalProviderEvent(request, []string{globalProviderDeleted}))
+		if delegated.status >= http.StatusMultipleChoices {
+			writeWebProviderRefusal(w, delegated, "")
+			return
+		}
+		id, found, err = h.platformWebProviderRow(r.Context(), surface.Type)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "web provider row read failed", "type", surface.Type, "err", err)
+			apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// writeWebProvider answers a write with the provider's own report, re-read so
-// it shows what is stored.
+// maxWebProviderRowsPerType bounds the rows one withdrawal removes: a type
+// with more shared rows than this is not a state this surface is meant to fix.
+const maxWebProviderRowsPerType = 20
+
 func (h *Handler) writeWebProvider(w http.ResponseWriter, r *http.Request, surface webProviderSurface, status int) {
 	items, err := h.readWebProviders(r.Context())
 	if err != nil {

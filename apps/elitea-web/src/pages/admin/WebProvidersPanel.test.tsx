@@ -230,6 +230,13 @@ describe('WebProvidersPanel', () => {
     expect(await screen.findByTestId('web-provider-status-tavily')).toHaveTextContent('Key set, not sealed');
   });
 
+  it('says a sealed key that was not admitted is not admitted', async () => {
+    useStack({ providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: true, status_ok: false })] });
+    renderPanel();
+
+    expect(await screen.findByTestId('web-provider-status-tavily')).toHaveTextContent('Key set, not admitted');
+  });
+
   it('shows the switches read only when the Web Search policy is read level', async () => {
     useStack({ sectionLevel: 'read' });
     renderPanel();

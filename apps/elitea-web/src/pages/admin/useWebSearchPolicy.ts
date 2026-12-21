@@ -34,7 +34,7 @@ export interface WebSearchPolicy {
   readonly enabled: readonly string[];
   /** The default search provider id, or the empty string. */
   readonly defaultProvider: string;
-  /** The section is listed for the caller, is available and is not read-level. */
+  /** The section is listed for the caller, is available and is not read-level, and the console item is writable. */
   readonly writable: boolean;
   /** Whether the section is listed at all (a caller without the read permission does not see it). */
   readonly visible: boolean;
@@ -54,7 +54,8 @@ export function useWebSearchPolicy(): WebSearchPolicy {
   const section = sections.data?.find((candidate) => candidate.id === SECTION_ID);
   const available = section !== undefined && (section.unavailable_reason ?? '') === '';
   const values = useAdminConfigValues(SECTION_ID, available);
-  const save = useAdminWritable(ADMIN_ITEM.providersModels).guard(useSaveAdminPolicyValues());
+  const access = useAdminWritable(ADMIN_ITEM.providersModels);
+  const save = access.guard(useSaveAdminPolicyValues());
 
   const enabled = stringList(values.data?.values[KEY_ENABLED]);
   const rawDefault = values.data?.values[KEY_DEFAULT];
@@ -78,7 +79,9 @@ export function useWebSearchPolicy(): WebSearchPolicy {
   return {
     enabled,
     defaultProvider,
-    writable: available && section.level !== 'read',
+    // The save is guarded by the console item, so a control that the item
+    // would silently drop is not offered either.
+    writable: available && section.level !== 'read' && access.writable,
     visible: section !== undefined,
     loading: sections.isPending || (available && values.isPending),
     saving: save.isPending,

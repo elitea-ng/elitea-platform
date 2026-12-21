@@ -39,6 +39,12 @@ export interface WebProviderRowProps {
   readonly actions: WebProviderRowActions;
 }
 
+function keySetLabel(provider: WebProvider): string {
+  if (!provider.sealed) return t('pages.admin.webProviders.status.unsealed', 'Key set, not sealed');
+  if (!provider.status_ok) return t('pages.admin.webProviders.status.notAdmitted', 'Key set, not admitted');
+  return t('pages.admin.webProviders.status.set', 'Key set');
+}
+
 function KeyStatus({ provider, enabled }: { readonly provider: WebProvider; readonly enabled: boolean }): ReactNode {
   if (provider.keyless) {
     return <Chip size="small" label={t('pages.admin.webProviders.status.keyless', 'No key needed')} />;
@@ -66,11 +72,7 @@ function KeyStatus({ provider, enabled }: { readonly provider: WebProvider; read
     <StatusChip
       variant="chip"
       tone={provider.sealed && provider.status_ok ? 'success' : 'warning'}
-      label={
-        provider.sealed
-          ? t('pages.admin.webProviders.status.set', 'Key set')
-          : t('pages.admin.webProviders.status.unsealed', 'Key set, not sealed')
-      }
+      label={keySetLabel(provider)}
       data-testid={`web-provider-status-${provider.type}`}
     />
   );
