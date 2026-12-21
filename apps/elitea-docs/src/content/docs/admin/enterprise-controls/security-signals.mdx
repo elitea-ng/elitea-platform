@@ -274,6 +274,12 @@ Every control is off when your roles can read signals but not triage them (`secu
 
 **Each review is audited.** The admin audit row of a review or an action names the signal (its ledger id and event id), the state and the reason code. It never holds the note. A review row keeps the reviewer's user id while the account exists; the API does not return it. Under a break-glass elevation both routes are allowed and the audit row is flagged for the elevation review.
 
+## Agentic administration signals
+
+Five types record agentic administration, an AI client acting as an administrator over MCP. They are registered ahead of the endpoint and raised by it, so on a release without the endpoint none occurs. `access.agent_admin_client_authorized` is raised when a person authorizes a new client: `medium` for read scopes, `high` for write or personal-data scopes. `access.agent_admin_refused` is `info` and carries the reason of the refusal. `access.agent_admin_confirmation_declined` is `info`. `access.agent_admin_critical_applied` is `high` and a floor type: its severity cannot be set lower and every platform sink receives it. The rule `derived.agent_admin_refusal_burst` (`medium`) fires when one person's client is refused 10 times within 5 minutes; both values are tunable on the **Rules** tab like every other rule. See [Security signal types](/reference/security-signal-types) for the list.
+
+**`platform.control_disabled` covers two kinds of change.** It is raised for a **detection-weakening** change (detection, recording, export or notification gets weaker) and also for an **access-widening** change: an agentic administration setting turned on, a client added to the allowed clients, or a rate limit raised, with the change kind `agentic_admin_widened`. The kind is in the catalogue now and is raised by the release that adds the setting.
+
 ## Detection rules
 
 A **detection rule** watches the raw signals and raises a derived signal (type `derived.*`) when a pattern repeats: for example, several prompt attacks in one run, or failed sign-ins for unusually many accounts. The rules are part of the platform release. An administrator cannot add one or delete one, but can tune each rule or turn it off.

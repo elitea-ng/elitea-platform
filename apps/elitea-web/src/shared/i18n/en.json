@@ -9856,5 +9856,10 @@
   "features.agentEvaluation.scorecard.refusedByBudget": "the project budget is used up",
   "features.agentEvaluation.scorecard.targetMet": "Met",
   "features.agentEvaluation.scorecard.targetMissed": "Missed",
-  "features.agentEvaluation.scorecard.refusedByEstimate": "refused: its estimated cost did not fit the budget"
+  "features.agentEvaluation.scorecard.refusedByEstimate": "refused: its estimated cost did not fit the budget",
+  "pages.admin.securitySignals.type.agentAdminClientAuthorized": "A person authorized an administration client",
+  "pages.admin.securitySignals.type.agentAdminConfirmationDeclined": "A confirmation was declined",
+  "pages.admin.securitySignals.type.agentAdminCriticalApplied": "A critical plan was applied from a client",
+  "pages.admin.securitySignals.type.agentAdminRefusalBurst": "Many refused calls from one person and client",
+  "pages.admin.securitySignals.type.agentAdminRefused": "An administration client call was refused"
 }

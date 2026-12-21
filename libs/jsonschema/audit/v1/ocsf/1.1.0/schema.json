@@ -891,6 +891,351 @@
       ],
       "uid": 3002
     },
+    "authorize_session": {
+      "associations": {
+        "session": [
+          "user"
+        ],
+        "user": [
+          "session"
+        ]
+      },
+      "attributes": {
+        "activity_id": {
+          "caption": "Activity ID",
+          "enum": {
+            "0": {
+              "caption": "Unknown"
+            },
+            "1": {
+              "caption": "Assign Privileges"
+            },
+            "2": {
+              "caption": "Assign Groups"
+            },
+            "99": {
+              "caption": "Other"
+            }
+          },
+          "group": "classification",
+          "requirement": "required",
+          "sibling": "activity_name",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "activity_name": {
+          "caption": "Activity",
+          "group": "classification",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "category_name": {
+          "caption": "Category",
+          "group": "classification",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "category_uid": {
+          "caption": "Category ID",
+          "enum": {
+            "3": {
+              "caption": "Identity & Access Management",
+              "uid": 3
+            }
+          },
+          "group": "classification",
+          "requirement": "required",
+          "sibling": "category_name",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "class_name": {
+          "caption": "Class",
+          "group": "classification",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "class_uid": {
+          "caption": "Class ID",
+          "enum": {
+            "3003": {
+              "caption": "Authorize Session"
+            }
+          },
+          "group": "classification",
+          "requirement": "required",
+          "sibling": "class_name",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "count": {
+          "caption": "Count",
+          "group": "occurrence",
+          "requirement": "optional",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "dst_endpoint": {
+          "caption": "Destination Endpoint",
+          "group": "context",
+          "object_name": "Network Endpoint",
+          "object_type": "network_endpoint",
+          "requirement": "optional",
+          "type": "object_t"
+        },
+        "duration": {
+          "caption": "Duration",
+          "group": "occurrence",
+          "requirement": "optional",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "end_time": {
+          "caption": "End Time",
+          "group": "occurrence",
+          "requirement": "optional",
+          "type": "timestamp_t",
+          "type_name": "Timestamp"
+        },
+        "enrichments": {
+          "caption": "Enrichments",
+          "group": "context",
+          "is_array": true,
+          "object_name": "Enrichment",
+          "object_type": "enrichment",
+          "requirement": "optional",
+          "type": "object_t"
+        },
+        "group": {
+          "caption": "Group",
+          "group": "primary",
+          "object_name": "Group",
+          "object_type": "group",
+          "requirement": "recommended",
+          "type": "object_t"
+        },
+        "message": {
+          "caption": "Message",
+          "group": "primary",
+          "requirement": "recommended",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "metadata": {
+          "caption": "Metadata",
+          "group": "context",
+          "object_name": "Metadata",
+          "object_type": "metadata",
+          "requirement": "required",
+          "type": "object_t"
+        },
+        "observables": {
+          "caption": "Observables",
+          "group": "primary",
+          "is_array": true,
+          "object_name": "Observable",
+          "object_type": "observable",
+          "requirement": "optional",
+          "type": "object_t"
+        },
+        "privileges": {
+          "caption": "Privileges",
+          "group": "primary",
+          "is_array": true,
+          "requirement": "recommended",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "raw_data": {
+          "caption": "Raw Data",
+          "group": "context",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "session": {
+          "caption": "Session",
+          "group": "primary",
+          "object_name": "Session",
+          "object_type": "session",
+          "requirement": "recommended",
+          "type": "object_t"
+        },
+        "severity": {
+          "caption": "Severity",
+          "group": "classification",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "severity_id": {
+          "caption": "Severity ID",
+          "enum": {
+            "0": {
+              "caption": "Unknown"
+            },
+            "1": {
+              "caption": "Informational"
+            },
+            "2": {
+              "caption": "Low"
+            },
+            "3": {
+              "caption": "Medium"
+            },
+            "4": {
+              "caption": "High"
+            },
+            "5": {
+              "caption": "Critical"
+            },
+            "6": {
+              "caption": "Fatal"
+            },
+            "99": {
+              "caption": "Other"
+            }
+          },
+          "group": "classification",
+          "requirement": "required",
+          "sibling": "severity",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "start_time": {
+          "caption": "Start Time",
+          "group": "occurrence",
+          "requirement": "optional",
+          "type": "timestamp_t",
+          "type_name": "Timestamp"
+        },
+        "status": {
+          "caption": "Status",
+          "group": "primary",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "status_code": {
+          "caption": "Status Code",
+          "group": "primary",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "status_detail": {
+          "caption": "Status Details",
+          "group": "primary",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "status_id": {
+          "caption": "Status ID",
+          "enum": {
+            "0": {
+              "caption": "Unknown"
+            },
+            "1": {
+              "caption": "Success"
+            },
+            "2": {
+              "caption": "Failure"
+            },
+            "99": {
+              "caption": "Other"
+            }
+          },
+          "group": "primary",
+          "requirement": "recommended",
+          "sibling": "status",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "time": {
+          "caption": "Event Time",
+          "group": "occurrence",
+          "requirement": "required",
+          "type": "timestamp_t",
+          "type_name": "Timestamp"
+        },
+        "timezone_offset": {
+          "caption": "Timezone Offset",
+          "group": "occurrence",
+          "requirement": "recommended",
+          "type": "integer_t",
+          "type_name": "Integer"
+        },
+        "type_name": {
+          "caption": "Type Name",
+          "group": "classification",
+          "requirement": "optional",
+          "type": "string_t",
+          "type_name": "String"
+        },
+        "type_uid": {
+          "caption": "Type ID",
+          "enum": {
+            "300300": {
+              "caption": "Authorize Session: Unknown"
+            },
+            "300301": {
+              "caption": "Authorize Session: Assign Privileges"
+            },
+            "300302": {
+              "caption": "Authorize Session: Assign Groups"
+            },
+            "300399": {
+              "caption": "Authorize Session: Other"
+            }
+          },
+          "group": "classification",
+          "requirement": "required",
+          "sibling": "type_name",
+          "type": "long_t",
+          "type_name": "Long"
+        },
+        "unmapped": {
+          "caption": "Unmapped Data",
+          "group": "context",
+          "object_name": "Object",
+          "object_type": "object",
+          "requirement": "optional",
+          "type": "object_t"
+        },
+        "user": {
+          "caption": "User",
+          "group": "primary",
+          "object_name": "User",
+          "object_type": "user",
+          "requirement": "required",
+          "type": "object_t"
+        }
+      },
+      "caption": "Authorize Session",
+      "category": "iam",
+      "category_name": "Identity & Access Management",
+      "category_uid": 3,
+      "constraints": {
+        "just_one": [
+          "privileges",
+          "group"
+        ]
+      },
+      "extends": "iam",
+      "name": "authorize_session",
+      "profiles": [
+        "cloud",
+        "datetime",
+        "host",
+        "container",
+        "linux/linux_users"
+      ],
+      "uid": 3003
+    },
     "detection_finding": {
       "attributes": {
         "activity_id": {
