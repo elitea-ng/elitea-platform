@@ -158,3 +158,49 @@ test("ask: a connection that breaks mid-answer keeps the partial text", async ()
     await stub.close();
   }
 });
+
+test("resumeAsk: a resume that sees no new frame keeps the caller's cursor", async () => {
+  const stub = await startStub((_req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(": heartbeat\n\n");
+  });
+  try {
+    const result = await resumeAsk(stub.origin, async () => "tok", { eventsUrl: "/e", cursor: "7", timeoutMs: 1_000 });
+    assert.equal(result.cursor, "7");
+    assert.equal(result.timedOut, true);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("resumeAsk: a connection that breaks before any new frame is a partial result, not an error", async () => {
+  const stub = await startStub((_req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(": hi\n\n");
+    setImmediate(() => res.destroy());
+  });
+  try {
+    const result = await resumeAsk(stub.origin, async () => "tok", { eventsUrl: "/e", cursor: "7", timeoutMs: 5_000 });
+    assert.equal(result.cursor, "7");
+    assert.ok(result.interrupted);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ask: an oversized timeout is clamped instead of overflowing setTimeout", async () => {
+  const stub = await startStub(deployment(frame(1, { type: "text_delta", content: "x" }) + frame(2, { type: "turn_ended" })));
+  try {
+    const client = new ApiClient(stub.origin, async () => "tok");
+    const result = await ask(client, stub.origin, async () => "tok", { agentId: 1, projectId: 1, question: "q", timeoutMs: 2 ** 40 });
+    assert.equal(result.settled, "turn_ended");
+  } finally {
+    await stub.close();
+  }
+});
+
+test("sameOriginEventsUrl: a sub-path prefix of the configured origin is kept for relative paths", () => {
+  assert.equal(sameOriginEventsUrl("https://e.example.com/elitea", "/api/v2/x"), "https://e.example.com/elitea/api/v2/x");
+  assert.equal(sameOriginEventsUrl("https://e.example.com/elitea/", "api/v2/x"), "https://e.example.com/elitea/api/v2/x");
+  assert.equal(sameOriginEventsUrl("https://e.example.com/elitea", "https://e.example.com/other/x"), "https://e.example.com/other/x");
+});

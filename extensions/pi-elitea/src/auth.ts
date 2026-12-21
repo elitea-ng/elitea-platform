@@ -135,8 +135,7 @@ function describeTokenFailure(
     );
   }
   const challenge = response.headers.get("www-authenticate") ?? "";
-  // The token endpoint answers 401 only for a lost device (or an unknown client, below).
-  if (code === "device_revoked" || challenge.includes("device_revoked") || (status === 401 && code !== "invalid_client")) {
+  if (code === "device_revoked" || challenge.includes("device_revoked")) {
     return new TokenError(
       "device_revoked",
       "This device's Elitea sign-in was revoked (device_revoked). Run /login elitea to sign in again.",

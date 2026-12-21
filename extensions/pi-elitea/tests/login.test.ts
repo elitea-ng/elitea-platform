@@ -257,3 +257,26 @@ test("refresh: a revoked device says to sign in again", async () => {
     },
   );
 });
+
+test("login: the deadline stops once the callback arrives, so a slow code exchange is not cut off", async () => {
+  await withDeployment(
+    (origin) => async (req, res) => {
+      if (req.url === "/.well-known/elitea-client") return json(res, 200, discoveryDoc(origin));
+      if (req.url === "/auth/native/token") {
+        await new Promise((r) => setTimeout(r, 400)); // longer than the 150 ms deadline
+        return json(res, 200, { access_token: "slow", refresh_token: "rt", expires_in: 900 });
+      }
+      res.writeHead(404).end();
+    },
+    modelsFor(),
+    async ({ dir, origin }) => {
+      const ext = createExtension({ getAgentDir: () => dir, loginTimeoutMs: 150 });
+      const cb = callbacks();
+      cb.onAuth = (info: { url: string }) => {
+        const u = new URL(info.url);
+        void fetch(`${u.searchParams.get("redirect_uri")}?code=c&state=${u.searchParams.get("state")}&iss=${encodeURIComponent(origin)}`);
+      };
+      assert.equal((await ext.login(cb)).access, "slow");
+    },
+  );
+});

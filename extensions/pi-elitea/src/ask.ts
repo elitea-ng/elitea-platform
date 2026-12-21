@@ -36,6 +36,11 @@ export interface AskResult {
   interrupted?: string;
 }
 
+/** Clamp a wait to 1 s..10 min: a larger value overflows setTimeout and fires at once. */
+function clampTimeout(ms: number): number {
+  return Number.isFinite(ms) ? Math.min(Math.max(ms, 1_000), MAX_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
+}
+
 function readTimeoutEnv(): number | undefined {
   const raw = process.env.ELITEA_ASK_TIMEOUT_MS;
   if (!raw) return undefined;
@@ -90,7 +95,12 @@ export function sameOriginEventsUrl(origin: string, eventsUrl: string): string {
   let target: URL;
   try {
     base = new URL(origin);
-    target = new URL(eventsUrl, base);
+    // A relative path joins the configured origin string as given (a sub-path
+    // prefix such as https://host/elitea is kept); an absolute URL stands alone.
+    const joined = /^[a-z][a-z0-9+.-]*:|^\/\//i.test(eventsUrl)
+      ? eventsUrl
+      : `${origin.replace(/\/+$/, "")}${eventsUrl.startsWith("/") ? "" : "/"}${eventsUrl}`;
+    target = new URL(joined, base);
   } catch {
     throw new ApiError("server", "The events URL is not a valid URL");
   }
@@ -106,7 +116,7 @@ export async function ask(
   getToken: () => Promise<string | null>,
   input: { agentId: number; projectId: number; question: string; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<AskResult> {
-  const timeoutMs = input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = clampTimeout(input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS);
   const uuid = requestId();
   // 1. Create a conversation for the ask (a single-turn conversation). The
   //    conversation's client_request_id is the same UUID as the question_id.
@@ -151,12 +161,13 @@ export async function ask(
   return toAskResult(started, stream);
 }
 
-function toAskResult(started: ChatStarted, stream: StreamResult): AskResult {
+function toAskResult(started: ChatStarted, stream: StreamResult, priorCursor: string | null = null): AskResult {
   return {
     answer: stream.text,
     executionId: started.execution_id,
     eventsUrl: started.events_url,
-    cursor: stream.cursor,
+    // A resume that saw no new frame keeps the caller's cursor, so it can resume again.
+    cursor: stream.cursor ?? priorCursor,
     settled: stream.settled,
     closed: stream.closed,
     failure: stream.failure,
@@ -171,7 +182,7 @@ export async function resumeAsk(
   getToken: () => Promise<string | null>,
   input: { eventsUrl: string; executionId?: string; cursor?: string | null; timeoutMs?: number; signal?: AbortSignal },
 ): Promise<AskResult> {
-  const timeoutMs = input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = clampTimeout(input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS);
   const stream = await consumeEventsStream(sameOriginEventsUrl(origin, input.eventsUrl), {
     token: await getToken(),
     signal: input.signal,
@@ -182,6 +193,7 @@ export async function resumeAsk(
   return toAskResult(
     { task_id: "", execution_id: input.executionId ?? "", command_id: "", response_message_id: "", events_url: input.eventsUrl, created: false },
     stream,
+    input.cursor ?? null,
   );
 }
 

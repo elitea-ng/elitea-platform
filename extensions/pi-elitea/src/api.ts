@@ -161,6 +161,7 @@ export class ApiClient {
       );
       const last = attempt >= maxAttempts;
       let response: Response;
+      let bodyText = "";
       try {
         response = await fetch(url, {
           method,
@@ -168,6 +169,9 @@ export class ApiClient {
           ...(method === "POST" ? { body: JSON.stringify(options.body) } : {}),
           signal: withTimeout(options.signal, timeoutMs),
         });
+        // The timeout also bounds the body: a server that sends headers and
+        // then stalls must fail (and retry, for GET) like one that never answers.
+        if (response.ok) bodyText = await response.text();
       } catch (error) {
         if (options.signal?.aborted) throw new ApiError("transport", "Request cancelled");
         if (!last) {
@@ -194,7 +198,7 @@ export class ApiClient {
         } catch { /* keep the raw text */ }
         throw new ApiError(kindForStatus(response.status), `${response.status} ${description}`.trim(), response.status);
       }
-      const text = await response.text();
+      const text = bodyText;
       if (!text) {
         if (method === "POST") return undefined as T;
         throw new ApiError("server", "Response is not valid JSON", response.status);
