@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "Эта версия была создана до появления повторной генерации страниц. Сгенерируйте вики заново, чтобы генерировать её страницы повторно.",
   "pages.admin.pager.next": "Далее",
   "pages.admin.pager.previous": "Назад",
-  "pages.admin.pager.range": "{{from}}–{{to}} из {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} из {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "Провайдер",
+  "pages.admin.llmProxy.models.filter.allProviders": "Все провайдеры",
+  "pages.admin.llmProxy.models.filter.used": "Использовались за этот период",
+  "pages.admin.llmProxy.models.filter.overridden": "Цена изменена вручную",
+  "pages.admin.llmProxy.models.filter.unpriced": "Без цены",
+  "pages.admin.pager.pageSize": "Строк на странице",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

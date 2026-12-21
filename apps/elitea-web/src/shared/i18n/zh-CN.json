@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "此版本生成于支持重新生成页面之前。请重新生成 Wiki 以便重新生成其页面。",
   "pages.admin.pager.next": "下一页",
   "pages.admin.pager.previous": "上一页",
-  "pages.admin.pager.range": "第 {{from}}–{{to}} 项，共 {{total}} 项"
+  "pages.admin.pager.range": "第 {{from}}–{{to}} 项，共 {{total}} 项",
+  "pages.admin.llmProxy.models.filter.provider": "提供方",
+  "pages.admin.llmProxy.models.filter.allProviders": "所有提供方",
+  "pages.admin.llmProxy.models.filter.used": "此时段内使用过",
+  "pages.admin.llmProxy.models.filter.overridden": "价格已覆盖",
+  "pages.admin.llmProxy.models.filter.unpriced": "无价格",
+  "pages.admin.pager.pageSize": "每页行数",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

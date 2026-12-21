@@ -157,4 +157,32 @@ describe('Admin › Models and pricing › paging', () => {
     await waitFor(() => expect(requests.at(-1)?.searchParams.get('limit')).toBe('100'));
     expect(await screen.findByTestId('llm-proxy-models-pager')).toHaveTextContent('1–100 of 130');
   });
+
+  it('keeps the usage window in the address, and never shows the figures of another window', async () => {
+    window.history.replaceState(null, '', '/?window=30d&used=true');
+    renderTab();
+    expect(await screen.findByText('model-000')).toBeInTheDocument();
+    expect(requests[0]?.searchParams.get('window')).toBe('30d');
+
+    server.use(http.get('*/admin/gateway/models', () => new Promise<never>(() => undefined)));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Usage window' }));
+    await userEvent.click(await screen.findByRole('option', { name: '7d' }));
+
+    await waitFor(() => expect(screen.queryByText('model-000')).not.toBeInTheDocument());
+    expect(new URLSearchParams(window.location.search).get('window')).toBe('7d');
+  });
+
+  it('stays on the page when the server could not read the catalogue', async () => {
+    window.history.replaceState(null, '', '/?offset=50');
+    server.use(
+      http.get('*/admin/gateway/models', ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json({ window: '24h', items: [], unpriced: [], total: 0, error: 'timeout', truncated: false });
+      }),
+    );
+    renderTab();
+    expect(await screen.findByTestId('llm-proxy-models-error')).toHaveTextContent('timeout');
+    expect(new URLSearchParams(window.location.search).get('offset')).toBe('50');
+    expect(requests.map((url) => url.searchParams.get('offset'))).toEqual(['50']);
+  });
 });

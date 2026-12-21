@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "یہ ورژن صفحات دوبارہ بنانے کی سہولت سے پہلے بنایا گیا تھا۔ اس کے صفحات دوبارہ بنانے کے لیے وکی دوبارہ بنائیں۔",
   "pages.admin.pager.next": "اگلا",
   "pages.admin.pager.previous": "پچھلا",
-  "pages.admin.pager.range": "{{total}} میں سے {{from}}–{{to}}"
+  "pages.admin.pager.range": "{{total}} میں سے {{from}}–{{to}}",
+  "pages.admin.llmProxy.models.filter.provider": "فراہم کنندہ",
+  "pages.admin.llmProxy.models.filter.allProviders": "تمام فراہم کنندگان",
+  "pages.admin.llmProxy.models.filter.used": "اس مدت میں استعمال شدہ",
+  "pages.admin.llmProxy.models.filter.overridden": "قیمت تبدیل شدہ",
+  "pages.admin.llmProxy.models.filter.unpriced": "کوئی قیمت نہیں",
+  "pages.admin.pager.pageSize": "فی صفحہ قطاریں",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

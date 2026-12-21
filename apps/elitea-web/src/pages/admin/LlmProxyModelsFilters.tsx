@@ -13,10 +13,13 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { AdminPager } from './AdminPager';
 import type { LlmModelCatalogue } from './api/adminLlmProxyApi';
 import type { LlmModelPageQuery } from './api/llmModelCatalogueQuery';
+import { USAGE_WINDOWS, type UsageWindow } from './api/usageWindow';
 import { useClampOffset, type AdminListUrlState } from './useAdminListUrlState';
 
 /** The list's filters; the keys are the address parameters. */
 export type ModelListFilters = {
+  /** Whose requests the usage columns and `used` count. */
+  readonly window: UsageWindow;
   readonly q: string;
   readonly provider: string;
   readonly used: boolean;
@@ -25,12 +28,15 @@ export type ModelListFilters = {
 };
 
 export const MODEL_LIST_DEFAULTS: ModelListFilters = {
+  window: '24h',
   q: '',
   provider: '',
   used: false,
   overridden: false,
   unpriced: false,
 };
+
+export const MODEL_LIST_VALUES = { window: USAGE_WINDOWS } as const;
 
 /** The toggles, each with its literal `t()` call so the catalogue sync finds the key. */
 function toggleLabel(key: 'used' | 'overridden' | 'unpriced'): string {
@@ -127,7 +133,12 @@ export function ModelsListPager({
 }) {
   const shown = data?.items.length ?? 0;
   const total = data?.total ?? 0;
-  useClampOffset(data !== undefined, { offset: list.offset, pageSize: list.pageSize, shown, total }, list.setOffset);
+  // A read that failed has no rows either: that is not a page past the end.
+  useClampOffset(
+    data !== undefined && data.error === undefined,
+    { offset: list.offset, pageSize: list.pageSize, shown, total },
+    list.setOffset,
+  );
   return (
     <AdminPager
       offset={list.offset}

@@ -289,7 +289,7 @@ Narrow the list with the search box and these filters; each one is applied by th
 - **Price overridden**: only models whose price an administrator set by hand.
 - **No price**: only catalogue rows that carry no price at all. This is not the **called but not in the catalogue** warning above the table, which lists models that were used and have no row.
 
-The search, the filters, the page and the page size are in the address (`?provider=openai&used=true&offset=50&size=100`), so a reload or a shared link opens the same page. The page no longer says "Showing the first 200 models": every model is reachable by paging.
+The usage window, the search, the filters, the page and the page size are in the address (`?window=7d&provider=openai&used=true&offset=50&size=100`), so a reload or a shared link opens the same page. The page no longer says "Showing the first 200 models": every model is reachable by paging.
 
 For API clients: `GET /api/v2/admin/gateway/models` takes `limit` (default 50, at most 200; a larger value is clamped), `offset`, `provider`, `used_only`, `overridden_only` and `unpriced_only`, and answers `total` (the filtered count), `limit`, `offset` and `providers`. `truncated` stays for older clients: it is false for a request that names a `limit` or an `offset`, and true for one that names neither when the default page left models out. The Usage breakdowns and the request log page the same way. See the upgrade note of 2026-12-21 (issue 4198).
 

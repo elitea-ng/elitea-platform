@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "این نسخه پیش از امکان تولید دوبارهٔ صفحات ساخته شده است. برای تولید دوبارهٔ صفحات، ویکی را دوباره تولید کنید.",
   "pages.admin.pager.next": "بعدی",
   "pages.admin.pager.previous": "قبلی",
-  "pages.admin.pager.range": "{{from}}–{{to}} از {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} از {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "ارائه‌دهنده",
+  "pages.admin.llmProxy.models.filter.allProviders": "همهٔ ارائه‌دهندگان",
+  "pages.admin.llmProxy.models.filter.used": "استفاده‌شده در این بازه",
+  "pages.admin.llmProxy.models.filter.overridden": "قیمت بازنویسی‌شده",
+  "pages.admin.llmProxy.models.filter.unpriced": "بدون قیمت",
+  "pages.admin.pager.pageSize": "ردیف در هر صفحه",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

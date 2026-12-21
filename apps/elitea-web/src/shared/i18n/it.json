@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "Questa versione è stata generata prima che le pagine potessero essere rigenerate. Genera di nuovo il wiki per rigenerarne le pagine.",
   "pages.admin.pager.next": "Avanti",
   "pages.admin.pager.previous": "Precedente",
-  "pages.admin.pager.range": "{{from}}–{{to}} di {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} di {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "Provider",
+  "pages.admin.llmProxy.models.filter.allProviders": "Tutti i provider",
+  "pages.admin.llmProxy.models.filter.used": "Usati in questo periodo",
+  "pages.admin.llmProxy.models.filter.overridden": "Prezzo modificato",
+  "pages.admin.llmProxy.models.filter.unpriced": "Senza prezzo",
+  "pages.admin.pager.pageSize": "Righe per pagina",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

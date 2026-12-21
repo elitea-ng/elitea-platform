@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "גרסה זו נוצרה לפני שניתן היה ליצור דפים מחדש. צרו את הוויקי מחדש כדי ליצור מחדש את הדפים שלו.",
   "pages.admin.pager.next": "הבא",
   "pages.admin.pager.previous": "הקודם",
-  "pages.admin.pager.range": "{{from}}–{{to}} מתוך {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} מתוך {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "ספק",
+  "pages.admin.llmProxy.models.filter.allProviders": "כל הספקים",
+  "pages.admin.llmProxy.models.filter.used": "בשימוש בתקופה זו",
+  "pages.admin.llmProxy.models.filter.overridden": "מחיר שונה ידנית",
+  "pages.admin.llmProxy.models.filter.unpriced": "ללא מחיר",
+  "pages.admin.pager.pageSize": "שורות בעמוד",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

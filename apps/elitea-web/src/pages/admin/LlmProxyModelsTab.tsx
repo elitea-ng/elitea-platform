@@ -19,7 +19,7 @@ import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { ModelCatalogueTable, UnpricedModelsAlert, UsageWindowSelect } from './LlmProxyModelsPanel';
-import { MODEL_LIST_DEFAULTS, ModelListFilterBar, ModelsListPager, isNarrowed, modelPageQuery } from './LlmProxyModelsFilters';
+import { MODEL_LIST_DEFAULTS, MODEL_LIST_VALUES, ModelListFilterBar, ModelsListPager, isNarrowed, modelPageQuery } from './LlmProxyModelsFilters';
 import { LlmProxyPriceDialog } from './LlmProxyPriceDialog';
 import { useAdminListUrlState } from './useAdminListUrlState';
 import { configFailureReason } from './api/adminConfigurationApi';
@@ -31,7 +31,6 @@ import {
   type LlmModelRow,
   type UnpricedLlmModel,
 } from './api/adminLlmProxyApi';
-import type { UsageWindow } from './api/usageWindow';
 
 /** What the price dialog is currently open on, if anything. */
 interface PriceEditorState {
@@ -163,11 +162,8 @@ const DEFAULT_PAGE_SIZE = 50;
  * the same reason.
  */
 export function ModelsTab() {
-  // `usageWindow`, not `window`: the latter would shadow the DOM global for the
-  // whole of this function.
-  const [usageWindow, setUsageWindow] = useState<UsageWindow>('24h');
-  // The search, the filters, the page and its size live in the address too.
-  const list = useAdminListUrlState(MODEL_LIST_DEFAULTS, DEFAULT_PAGE_SIZE);
+  // The window, the search, the filters, the page and its size live in the address.
+  const list = useAdminListUrlState(MODEL_LIST_DEFAULTS, DEFAULT_PAGE_SIZE, MODEL_LIST_VALUES);
   const { filters, setFilter } = list;
   // A hit of the command palette opens the catalogue already searched (issue
   // 4202). On mount the list has read the address itself, page included. While
@@ -175,7 +171,7 @@ export function ModelsTab() {
   // one could hide the very model that was chosen.
   useAdminDeepLink(
     ({ q }) => {
-      if (q !== '') list.setFilters({ ...MODEL_LIST_DEFAULTS, q });
+      if (q !== '') list.setFilters({ ...MODEL_LIST_DEFAULTS, window: filters.window, q });
     },
     { onMount: false },
   );
@@ -185,7 +181,7 @@ export function ModelsTab() {
   // filtering only what was already returned would silently exclude every model
   // past the cap, which is the failure the cap itself has to avoid.
   const deferredSearch = useDeferredValue(filters.q);
-  const { data, isPending, error } = useAdminLlmModels(usageWindow, deferredSearch, {
+  const { data, isPending, error } = useAdminLlmModels(filters.window, deferredSearch, {
     page: modelPageQuery(list),
   });
   const access = useAdminWritable(ADMIN_ITEM.modelsPricing);
@@ -238,14 +234,7 @@ export function ModelsTab() {
           flexWrap: 'wrap',
         }}
       >
-        <UsageWindowSelect
-          usageWindow={usageWindow}
-          onChange={(next) => {
-            setUsageWindow(next);
-            // "Used in this window" counts another set now.
-            list.setOffset(0);
-          }}
-        />
+        <UsageWindowSelect usageWindow={filters.window} onChange={(next) => setFilter('window', next)} />
         <TextField
           size="small"
           label={t('pages.admin.llmProxy.models.search', 'Search models')}

@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "이 버전은 페이지를 다시 생성할 수 있기 전에 생성되었습니다. 페이지를 다시 생성하려면 위키를 다시 생성하세요.",
   "pages.admin.pager.next": "다음",
   "pages.admin.pager.previous": "이전",
-  "pages.admin.pager.range": "{{from}}–{{to}} / {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} / {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "공급자",
+  "pages.admin.llmProxy.models.filter.allProviders": "모든 공급자",
+  "pages.admin.llmProxy.models.filter.used": "이 기간에 사용됨",
+  "pages.admin.llmProxy.models.filter.overridden": "가격 재정의됨",
+  "pages.admin.llmProxy.models.filter.unpriced": "가격 없음",
+  "pages.admin.pager.pageSize": "페이지당 행 수",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

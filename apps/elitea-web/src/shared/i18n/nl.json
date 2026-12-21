@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "Deze versie is gegenereerd voordat pagina's opnieuw konden worden gegenereerd. Genereer de wiki opnieuw om de pagina's opnieuw te kunnen genereren.",
   "pages.admin.pager.next": "Volgende",
   "pages.admin.pager.previous": "Vorige",
-  "pages.admin.pager.range": "{{from}}–{{to}} van {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} van {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "Provider",
+  "pages.admin.llmProxy.models.filter.allProviders": "Alle providers",
+  "pages.admin.llmProxy.models.filter.used": "Gebruikt in deze periode",
+  "pages.admin.llmProxy.models.filter.overridden": "Prijs overschreven",
+  "pages.admin.llmProxy.models.filter.unpriced": "Geen prijs",
+  "pages.admin.pager.pageSize": "Rijen per pagina",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

@@ -6,16 +6,10 @@ import type { ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Paper from '@mui/material/Paper';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { AdminPager } from './AdminPager';
 import { LLM_USAGE_PAGE_SIZE, type LlmUsageSlice } from './api/adminLlmUsageApi';
@@ -38,6 +32,51 @@ export function costLabel(value: number): string {
 /** Thousands separators, so a seven-digit token count is readable at a glance. */
 export function countLabel(value: number): string {
   return value.toLocaleString('en-US');
+}
+
+/** The tracks of `breakdownColumns`, shared by the header and the rows. */
+const GRID_TEMPLATE = 'minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr)';
+
+/**
+ * A metered tool row has no tokens: it is labelled as the tool and shows the
+ * units it was billed in.
+ */
+function breakdownColumns(title: string, detailHeading: string): readonly GridTableColumn<LlmUsageSlice>[] {
+  return [
+    {
+      field: 'label',
+      label: title,
+      render: (row) => (row.operation === 'tool' ? meteredRowLabel(row.label, row.detail) : row.label),
+    },
+    { field: 'detail', label: detailHeading },
+    {
+      field: 'requests',
+      label: t('pages.admin.llmProxy.usage.requests', 'Requests'),
+      align: 'right',
+      render: (row) => <Figure>{countLabel(row.requests)}</Figure>,
+    },
+    {
+      field: 'tokens',
+      label: t('pages.admin.llmProxy.usage.tokens', 'Tokens'),
+      align: 'right',
+      render: (row) => (
+        <Figure>
+          {row.operation === 'tool' ? meteredUnitsLabel(row.units ?? 0, row.unit) : countLabel(row.total_tokens)}
+        </Figure>
+      ),
+    },
+    {
+      field: 'spend',
+      label: t('pages.admin.llmProxy.usage.spend', 'Spend'),
+      align: 'right',
+      render: (row) => <Figure>{costLabel(row.cost_usd)}</Figure>,
+    },
+  ];
+}
+
+/** A number, against the right edge of its cell. */
+function Figure({ children }: { readonly children: string }): ReactNode {
+  return <Typography variant="bodyMedium">{children}</Typography>;
 }
 
 /**
@@ -71,6 +110,7 @@ export function UsageBreakdown({
 }): ReactNode {
   // A section that failed has no rows and no total: that is not a page past the end.
   useClampOffset(error === undefined, { offset, pageSize: LLM_USAGE_PAGE_SIZE, shown: rows.length, total }, onOffset);
+  const columns = breakdownColumns(title, detailHeading);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: '1 1 22rem' }}>
       <Typography variant="headingSmall">
@@ -93,45 +133,14 @@ export function UsageBreakdown({
       ) : null}
 
       {rows.length > 0 ? (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small" data-testid={testId}>
-            <TableHead>
-              <TableRow>
-                <TableCell>{title}</TableCell>
-                <TableCell>{detailHeading}</TableCell>
-                <TableCell align="right">
-                  {t('pages.admin.llmProxy.usage.requests', 'Requests')}
-                </TableCell>
-                <TableCell align="right">
-                  {t('pages.admin.llmProxy.usage.tokens', 'Tokens')}
-                </TableCell>
-                <TableCell align="right">{t('pages.admin.llmProxy.usage.spend', 'Spend')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((row) => {
-                // A metered tool row has no tokens: it is labelled as the
-                // tool and shows the units it was billed in.
-                const tool = row.operation === 'tool';
-                return (
-                  <TableRow key={row.key} data-operation={row.operation}>
-                    <TableCell>{tool ? meteredRowLabel(row.label, row.detail) : row.label}</TableCell>
-                    <TableCell>
-                      <Typography variant="bodySmall" color="text.secondary">
-                        {row.detail}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="right">{countLabel(row.requests)}</TableCell>
-                    <TableCell align="right">
-                      {tool ? meteredUnitsLabel(row.units ?? 0, row.unit) : countLabel(row.total_tokens)}
-                    </TableCell>
-                    <TableCell align="right">{costLabel(row.cost_usd)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <GridTable data-testid={testId}>
+          <GridTableHeader columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
+          <GridTableBody>
+            {rows.map((row) => (
+              <GridTableRow key={row.key} row={row} columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
+            ))}
+          </GridTableBody>
+        </GridTable>
       ) : null}
 
       <AdminPager

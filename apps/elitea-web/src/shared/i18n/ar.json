@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "أُنشئ هذا الإصدار قبل إتاحة إعادة إنشاء الصفحات. أعد إنشاء الويكي لتتمكن من إعادة إنشاء صفحاته.",
   "pages.admin.pager.next": "التالي",
   "pages.admin.pager.previous": "السابق",
-  "pages.admin.pager.range": "{{from}}–{{to}} من {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} من {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "المزوّد",
+  "pages.admin.llmProxy.models.filter.allProviders": "كل المزوّدين",
+  "pages.admin.llmProxy.models.filter.used": "مستخدم في هذه الفترة",
+  "pages.admin.llmProxy.models.filter.overridden": "السعر معدّل يدويًا",
+  "pages.admin.llmProxy.models.filter.unpriced": "بلا سعر",
+  "pages.admin.pager.pageSize": "عدد الصفوف في الصفحة",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

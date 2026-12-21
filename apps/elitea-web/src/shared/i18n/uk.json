@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "Цю версію створено до появи повторного генерування сторінок. Згенеруйте вікі заново, щоб генерувати її сторінки повторно.",
   "pages.admin.pager.next": "Далі",
   "pages.admin.pager.previous": "Назад",
-  "pages.admin.pager.range": "{{from}}–{{to}} з {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} з {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "Провайдер",
+  "pages.admin.llmProxy.models.filter.allProviders": "Усі провайдери",
+  "pages.admin.llmProxy.models.filter.used": "Використовувалися за цей період",
+  "pages.admin.llmProxy.models.filter.overridden": "Ціну змінено вручну",
+  "pages.admin.llmProxy.models.filter.unpriced": "Без ціни",
+  "pages.admin.pager.pageSize": "Рядків на сторінці",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

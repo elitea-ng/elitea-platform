@@ -5349,5 +5349,12 @@
   "deepwiki.regenerate.noPlan": "このバージョンはページの再生成に対応する前に生成されました。ページを再生成するには Wiki を生成し直してください。",
   "pages.admin.pager.next": "次へ",
   "pages.admin.pager.previous": "前へ",
-  "pages.admin.pager.range": "{{from}}–{{to}} / {{total}}"
+  "pages.admin.pager.range": "{{from}}–{{to}} / {{total}}",
+  "pages.admin.llmProxy.models.filter.provider": "プロバイダー",
+  "pages.admin.llmProxy.models.filter.allProviders": "すべてのプロバイダー",
+  "pages.admin.llmProxy.models.filter.used": "この期間に使用",
+  "pages.admin.llmProxy.models.filter.overridden": "価格を上書き済み",
+  "pages.admin.llmProxy.models.filter.unpriced": "価格なし",
+  "pages.admin.pager.pageSize": "1 ページの行数",
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
 }

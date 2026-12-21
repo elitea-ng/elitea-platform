@@ -48,7 +48,6 @@
  * admin-panel routes. Handwritten in the same shape as `./adminGovernanceApi`.
  */
 import {
-  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -59,6 +58,7 @@ import {
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
+import { keepWhilePaging } from './keepWhilePaging';
 import { catalogueQuery, type LlmModelPageQuery } from './llmModelCatalogueQuery';
 import type { UsageWindow } from './usageWindow';
 
@@ -326,10 +326,11 @@ export function useAdminLlmModels(
   options: { enabled?: boolean; page?: LlmModelPageQuery } = {},
 ): UseQueryResult<LlmModelCatalogue, Error> {
   const page = options.page ?? {};
+  const queryKey = llmProxyKeys.modelList(usageWindow, search, page);
   return useQuery({
-    queryKey: llmProxyKeys.modelList(usageWindow, search, page),
+    queryKey,
     enabled: options.enabled ?? true,
-    placeholderData: keepPreviousData,
+    placeholderData: keepWhilePaging(queryKey),
     queryFn: async (): Promise<LlmModelCatalogue> => {
       const body = unwrapBody(
         await eliteaFetch<unknown>(`${MODELS_URL}?${catalogueQuery(usageWindow, search, page)}`),
