@@ -97,17 +97,10 @@ const ITEMS = [
     heading: 'Credential inventory',
     path: '/admin/app/credential-inventory',
   },
-  {
-    area: 'agents_governance',
-    id: 'permission-trimming',
-    heading: 'Permission trimming',
-    path: '/admin/app/permission-trimming',
-  },
   { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/admin/app/kill-switch' },
   { area: 'agents_governance', id: 'agent-policies', heading: 'Agent policies', path: '/admin/app/agent-policies' },
   { area: 'security', id: 'security-signals', heading: 'Security signals', path: '/admin/app/security/signals' },
   { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/admin/app/audit' },
-  { area: 'security', id: 'access-history', heading: 'Access history', path: '/admin/app/security/access-history' },
   { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/admin/app/security/break-glass' },
   { area: 'security', id: 'data-retention', heading: 'Data retention', path: '/admin/app/retention' },
   { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/admin/app/configuration' },
@@ -219,6 +212,19 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
   await page.waitForURL((url) => url.pathname === '/admin/app/tasks', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks', exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(nav.getByTestId('admin-nav-item-schedules-tasks')).toHaveAttribute('aria-current', 'page');
+
+  // Credentials and Audit are each one item over two pages (issue 4200): the
+  // second tab reaches the old URL, and the same item stays marked.
+  for (const [item, tab, path, heading] of [
+    ['credential-inventory', 'admin-credentials-tab-trimming', '/admin/app/permission-trimming', 'Permission trimming'],
+    ['audit-trail', 'admin-audit-tab-history', '/admin/app/security/access-history', 'Access history'],
+  ] as const) {
+    await nav.getByTestId(`admin-nav-item-${item}`).click();
+    await page.getByTestId(tab).click();
+    await page.waitForURL((url) => url.pathname === path, { timeout: 20_000 });
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(nav.getByTestId(`admin-nav-item-${item}`)).toHaveAttribute('aria-current', 'page');
+  }
   await checkA11y(page);
 });
 

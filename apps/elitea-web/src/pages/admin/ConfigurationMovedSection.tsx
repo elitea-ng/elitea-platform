@@ -29,6 +29,7 @@ import { MICROSOFT_APPS_MANAGED_SURFACE } from './api/adminMicrosoftAppsApi';
 import { NATIVE_CLIENTS_MANAGED_SURFACE } from './api/adminNativeClientsApi';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminItemAccess, type AdminItemAccess } from './adminWriteAccess';
+import { BREAK_GLASS_SECTION } from './useAdminConfigurationPage';
 
 /**
  * The server's `managed_surface` words for the LLM governance and service
@@ -58,6 +59,8 @@ const MOVED_SURFACES: Readonly<Record<string, MovedPath>> = {
  */
 const MOVED_SECTION_IDS: Readonly<Record<string, MovedPath>> = {
   branding: '/branding',
+  // The break-glass policy form is on Security > Break-glass, its one home (#4200).
+  [BREAK_GLASS_SECTION]: '/security/break-glass',
 };
 
 type Section = { readonly id?: string; readonly managed_surface?: string } | undefined;
@@ -84,6 +87,7 @@ export function useMovedSectionReach(): (path: MovedPath | undefined) => boolean
     '/service-descriptors': useAdminItemAccess(ADMIN_ITEM.serviceDescriptors),
     '/email': useAdminItemAccess(ADMIN_ITEM.email),
     '/branding': useAdminItemAccess(ADMIN_ITEM.branding),
+    '/security/break-glass': useAdminItemAccess(ADMIN_ITEM.breakGlass),
   };
   return (path) => path === undefined || levels[path] !== 'none';
 }
@@ -97,6 +101,7 @@ function pageNames(): Readonly<Record<MovedPath, string>> {
     '/client-applications': t('pages.admin.nav.clientApplications', 'Client applications'),
     '/email': t('pages.admin.nav.email', 'E-mail'),
     '/branding': t('pages.admin.nav.branding', 'Branding'),
+    '/security/break-glass': t('pages.admin.console.item.break-glass', 'Break-glass'),
   };
 }
 

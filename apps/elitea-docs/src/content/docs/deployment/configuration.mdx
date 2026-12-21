@@ -869,7 +869,7 @@ Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins 
 
 ## Break-glass policy
 
-The durations, caps and approval switch of break-glass elevations are console settings, not chart values: the **Break-glass** section under **Configuration**, which only a holder of `access.breakglass.manage` sees. The caps stop at ceilings in code that no setting can raise: 480 minutes online and 240 minutes with the sealed credential. Switching approval off needs a standing `super_admin`, takes effect after a delay (24 hours by default) and is recorded in the security audit at once. See [Break-glass access](/admin/break-glass#settings) for every setting and its default.
+The durations, caps and approval switch of break-glass elevations are console settings, not chart values: **Security › Break-glass › Policy** (the **Break-glass** section of **Configuration** links there), which only a holder of `access.breakglass.manage` sees. The caps stop at ceilings in code that no setting can raise: 480 minutes online and 240 minutes with the sealed credential. Switching approval off needs a standing `super_admin`, takes effect after a delay (24 hours by default) and is recorded in the security audit at once. See [Break-glass access](/admin/break-glass#settings) for every setting and its default.
 
 ### The out-of-band notice webhook
 

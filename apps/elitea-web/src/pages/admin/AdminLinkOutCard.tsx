@@ -24,7 +24,8 @@ export type AdminLinkTarget =
   | '/governance'
   | '/service-descriptors'
   | '/email'
-  | '/branding';
+  | '/branding'
+  | '/security/break-glass';
 
 export interface AdminLinkOutCardProps {
   /** The page's name, as the console's navigation spells it. */

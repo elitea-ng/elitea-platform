@@ -138,20 +138,35 @@ export function cleanForSave(
 }
 
 /**
- * Admin › Configuration: every section that declares no page.
+ * The shared machinery behind BOTH admin schema-driven pages.
  *
- * Configuration is the default home of a section: a section added on the
- * server without thinking about placement lands here. The Agent policies page
- * takes the sections the server tags `agent_policies`
- * (`./useAgentPolicyGroup.ts`); the Features page is gone (#4201), and its
- * sections are ordinary sections of this page, grouped by console area.
+ * Configuration and Features differ in exactly one thing — which sections they
+ * show — and that difference is a server-declared `page` on the section. So this
+ * takes the page id and everything else is common: the same section list query,
+ * the same per-section values query, the same delta-only save, the same
+ * server-declared unavailability.
+ *
+ * This is the one place in the admin port where a whole page's behaviour was
+ * genuinely reusable, and it is reused rather than copied. The reference has two
+ * files of ~500 lines each that share their state machine by duplication, and
+ * their `MOVED_TO_FEATURES`/`FEATURES_SECTIONS` lists have to stay each other's
+ * complement by hand.
+ *
+ * NOT exported. Its only two callers are the wrappers directly below it, and an
+ * export with no importer is what the dead-code gate exists to catch — the page
+ * id is not a knob a call site should be choosing, precisely because the two
+ * pages partitioning the sections between them is the invariant this whole
+ * mechanism protects.
  */
-export function useAdminConfigurationPage(): AdminConfigurationPageState {
-  const access = useAdminWritable(ADMIN_ITEM.configuration);
+function useAdminConfigSectionsPage(
+  belongs: (section: AdminConfigSection) => boolean,
+  itemId: string,
+): AdminConfigurationPageState {
+  const access = useAdminWritable(itemId);
   const sectionsQuery = useAdminConfigSections();
   const sections = useMemo(
-    () => (sectionsQuery.data ?? []).filter((section) => (section.page ?? '') === ''),
-    [sectionsQuery.data],
+    () => (sectionsQuery.data ?? []).filter(belongs),
+    [sectionsQuery.data, belongs],
   );
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -280,4 +295,37 @@ export function useAdminConfigurationPage(): AdminConfigurationPageState {
       setSaveError(undefined);
     }, []),
   };
+}
+
+/**
+ * Admin › Configuration: the sections that declare no page.
+ *
+ * The default — absence of `page` — belongs to Configuration rather than to
+ * Features so that a section added on the server without thinking about
+ * placement lands on the general page, not on the one that is about product
+ * feature switches.
+ */
+export function useAdminConfigurationPage(): AdminConfigurationPageState {
+  return useAdminConfigSectionsPage(onConfigurationPage, ADMIN_ITEM.configuration);
+}
+
+function onConfigurationPage(section: AdminConfigSection): boolean {
+  return (section.page ?? '') === '';
+}
+
+/** The one `break_glass` section: its policy editor is on Security > Break-glass (issue 4200). */
+function isBreakGlassPolicy(section: AdminConfigSection): boolean {
+  return section.id === BREAK_GLASS_SECTION;
+}
+
+/** The id of the break-glass policy section, which Configuration lists as a link to its one editor. */
+export const BREAK_GLASS_SECTION = 'break_glass';
+
+/**
+ * The state of the break-glass policy section alone, for its editor on the
+ * Break-glass page. It is the same machine as the Configuration page's, over
+ * the one section: Configuration keeps the row and links here.
+ */
+export function useAdminBreakGlassPolicy(): AdminConfigurationPageState {
+  return useAdminConfigSectionsPage(isBreakGlassPolicy, ADMIN_ITEM.breakGlass);
 }

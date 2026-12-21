@@ -51,7 +51,7 @@ Break-glass has two paths. Both end in an elevation of one session, both run out
 
 ## Settings
 
-The **Break-glass** section of **Configuration** holds the policy. Only a holder of `access.breakglass.manage` sees it or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.
+The policy is edited in one place, **Security › Break-glass › Policy**. The **Break-glass** section of **Configuration** keeps its row, and the row opens that page; it has no second form. Only a holder of `access.breakglass.manage` sees the policy or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.
 
 | Setting | Default | Range |
 |---|---|---|
@@ -428,6 +428,10 @@ An elevated person could make an elevation permanent by giving a standing role o
 A `critical` action that an elevation may do (for example changing a global provider's endpoint, or giving an administration role) is announced in the same transaction as the change: it writes the security audit event `admin.elevation.critical_change` and a notice to the same people as an elevation start (see [Who is told](#who-is-told)). If the event or the notices cannot be written, the change is rolled back. The review is not the first time someone hears of it.
 
 This includes writing a guardrail row of the gateway governance (a create, an update of a guardrail or into one, and a delete of one) and deleting a project. For a governance row, the kind of row is read in the transaction of the write, so a write of another kind is not announced.
+
+## The reserved account and the sealed credentials
+
+For a holder of `access.breakglass.manage`, **Security › Break-glass** shows the reserved break-glass account `break-glass@centry.user` and the sealed credentials under it, with the policy below them. The Users page never lists the account, and **Access** shows only a card that links here. Until an operator issues the first unbound credential, the page says the account does not exist yet. Each credential row shows its label, the level of the elevation it starts, the account it signs in as, its state, whether it is split into two halves, and when it was issued, expires and was used or revoked. The page reads the list once each time you open it, so every opening is one audit event; it does not read it again on focus, keeps no copy for a later opening and never refreshes it in the background. For anyone else the page does not show this part and does not read the list.
 
 ## The sealed credential list
 

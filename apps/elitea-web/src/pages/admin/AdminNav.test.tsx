@@ -526,11 +526,10 @@ const EVERYTHING = {
     'delegation-review',
     'toolkits',
     'credential-inventory',
-    'permission-trimming',
     'kill-switch',
     'agent-policies',
   ],
-  security: ['security-signals', 'audit-trail', 'access-history', 'break-glass', 'data-retention'],
+  security: ['security-signals', 'audit-trail', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
     'branding',
@@ -560,7 +559,7 @@ const EXPECTED_AREAS: Record<string, Partial<Record<string, readonly string[]>>>
   // opens Security signals (ADR-0058 E5.3).
   security_auditor: {
     people_access: ['access'],
-    security: ['security-signals', 'audit-trail', 'access-history', 'break-glass'],
+    security: ['security-signals', 'audit-trail', 'break-glass'],
   },
 };
 
@@ -720,8 +719,10 @@ describe('the six labelled areas', () => {
 
 /* ── the Security area (ADR-0059 R3.12, issue 2543) ────────────────────── */
 
+// The document's Security items: Access history is a tab of Audit (issue 4200),
+// so it has an item of the server's table and no link of its own.
 const SECURITY_ITEMS = ['security-signals', 'audit-trail', 'access-history', 'break-glass', 'data-retention'];
-const SECURITY_LABELS = ['Security signals', 'Audit Trail', 'Access history', 'Break-glass', 'Data retention'];
+const SECURITY_LABELS = ['Security signals', 'Audit', 'Break-glass', 'Data retention'];
 
 /** The document with its Security area holding exactly `itemIds`, in that order, at read. */
 function withSecurityItems(document: ConsoleDocument, itemIds: readonly string[]): ConsoleDocument {
@@ -744,7 +745,7 @@ describe('the Security area', () => {
     serveDocument(goldenDocument('security_auditor'));
     await mountAdmin('/audit');
     await vi.waitFor(() =>
-      expect(securityLabels()).toEqual(['Security signals', 'Audit Trail', 'Access history', 'Break-glass']),
+      expect(securityLabels()).toEqual(['Security signals', 'Audit', 'Break-glass']),
     );
     expect(screen.queryByTestId('admin-nav-item-data-retention')).toBeNull();
     expect(screen.queryByTestId('admin-nav-item-credential-inventory')).toBeNull();
@@ -764,26 +765,45 @@ describe('the Security area', () => {
     const entry = adminConsoleNavItems().find((candidate) => candidate.id === 'credential-inventory');
     expect(entry?.area).toBe('agents_governance');
     expect(adminConsoleNavItems().filter((candidate) => candidate.area === 'security').map((candidate) => candidate.id))
-      .toEqual(SECURITY_ITEMS);
+      .toEqual(['security-signals', 'audit-trail', 'break-glass', 'data-retention']);
+  });
+
+  // Issue 4200: one Credentials item and one Audit item; the other page of each is a tab.
+  it('lists one Audit item, one Break-glass item and one Credentials item', () => {
+    const ids = (area: string) => adminConsoleNavItems().filter((entry) => entry.area === area).map((entry) => entry.id);
+    expect(ids('security').filter((id) => id === 'audit-trail' || id === 'access-history')).toEqual(['audit-trail']);
+    expect(ids('security').filter((id) => id === 'break-glass')).toEqual(['break-glass']);
+    expect(ids('agents_governance').filter((id) => id === 'credential-inventory' || id === 'permission-trimming')).toEqual([
+      'credential-inventory',
+    ]);
+  });
+
+  // No orphan route: every route id of the router is owned by exactly one item.
+  it('gives every route id to exactly one item', () => {
+    const owners = new Map<string, string[]>();
+    for (const entry of adminConsoleNavItems()) {
+      for (const route of [entry.path, ...(entry.alsoOn ?? [])]) owners.set(route, [...(owners.get(route) ?? []), entry.id]);
+    }
+    for (const [route, ids] of owners) expect(ids, `route "${route}"`).toHaveLength(1);
   });
 
   // The first capability fixture: a document without the ADR-0058 pages.
   it('renders without the ADR-0058 pages, with two, three or four items', async () => {
     serveDocument(withSecurityItems(goldenDocument('super_admin'), ['audit-trail', 'data-retention']));
     await mountAdmin('/audit');
-    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Data retention']));
+    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit', 'Data retention']));
     cleanup();
 
     serveDocument(withSecurityItems(goldenDocument('super_admin'), ['audit-trail', 'access-history', 'data-retention']));
     await mountAdmin('/audit');
-    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Data retention']));
+    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit', 'Data retention']));
     cleanup();
 
     // An older server that does not list Security signals yet: four items.
     serveDocument(withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS.slice(1)));
     await mountAdmin('/audit');
     await vi.waitFor(() =>
-      expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass', 'Data retention']),
+      expect(securityLabels()).toEqual(['Audit', 'Break-glass', 'Data retention']),
     );
     expect(screen.queryByTestId('admin-nav-item-security-signals')).toBeNull();
   }, testTimeout(30_000));

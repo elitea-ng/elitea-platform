@@ -8186,7 +8186,6 @@
   "pages.admin.access.breakGlass.state.revoked": "Revoked",
   "pages.admin.access.breakGlass.state.used": "Used",
   "pages.admin.access.breakGlass.whole": "One piece",
-  "pages.admin.access.breakGlassHidden": "The reserved break-glass account and the sealed credentials are shown only to holders of access.breakglass.manage.",
   "pages.admin.access.compare.both": "Both hold",
   "pages.admin.access.compare.count": "{{title}} ({{count}})",
   "pages.admin.access.compare.first": "First role",
@@ -8207,7 +8206,6 @@
   "pages.admin.access.locked": "Locked",
   "pages.admin.access.refusal.self": "You cannot change your own administration roles.",
   "pages.admin.access.tab.administrators": "Administrators",
-  "pages.admin.access.tab.breakGlass": "Break-glass account",
   "pages.admin.access.tab.compare": "Compare",
   "pages.admin.access.tab.matrix": "Matrix",
   "pages.admin.access.tab.posture": "Posture",
@@ -9815,5 +9813,12 @@
   "pages.admin.nav.accessRequests": "Access requests",
   "pages.admin.nav.agentPolicies": "Agent policies",
   "pages.admin.nav.platformSecrets": "Platform secrets",
-  "pages.admin.secrets.subtitleDisambiguated": "Platform secrets are shared across every project on this deployment. A project's own secrets are managed in that project, under Settings › Secrets."
+  "pages.admin.secrets.subtitleDisambiguated": "Platform secrets are shared across every project on this deployment. A project's own secrets are managed in that project, under Settings › Secrets.",
+  "pages.admin.access.breakGlassCard.body": "The reserved account, its sealed credentials and the policy of break-glass elevations are on Security > Break-glass.",
+  "pages.admin.access.breakGlassCard.open": "Open Break-glass",
+  "pages.admin.access.breakGlassCard.title": "Break-glass account",
+  "pages.admin.breakGlass.account.title": "Reserved account and sealed credentials",
+  "pages.admin.breakGlass.policy.title": "Policy",
+  "pages.admin.console.item.audit": "Audit",
+  "pages.admin.console.item.credentials": "Credentials"
 }
