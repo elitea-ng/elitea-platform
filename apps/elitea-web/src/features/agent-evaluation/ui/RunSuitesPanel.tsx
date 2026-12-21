@@ -32,6 +32,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import { suiteErrorMessage } from '../lib/evaluationError';
+import { limitHints } from '../lib/limitHints';
 import {
   EMPTY_SUITE_FORM,
   suiteFormError,
@@ -92,6 +93,7 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
   const mutations = useEvalSuiteMutations(projectId);
 
   const formError = suiteFormError(form);
+  const hints = limitHints(form);
   const serverError = suiteErrorMessage(mutations.save.error ?? mutations.remove.error);
   const set = (patch: Partial<SuiteForm>): void => setForm((previous) => ({ ...previous, ...patch }));
 
@@ -178,6 +180,17 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
         onChange={(value) => set({ costLimitPerRun: value })}
       />
 
+      {hints.perCase !== undefined && (
+        <Typography variant="bodySmall" color="text.secondary" data-testid="suite-hint-per-case">
+          {hints.perCase}
+        </Typography>
+      )}
+      {hints.costs !== undefined && (
+        <Typography variant="bodySmall" color="text.secondary" data-testid="suite-hint-costs">
+          {hints.costs}
+        </Typography>
+      )}
+
       <Typography variant="bodySmall" color="text.secondary">
         {t('features.agentEvaluation.suites.whenReached', 'When the run limit is reached')}
       </Typography>
@@ -198,6 +211,9 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
           label={t('features.agentEvaluation.suites.report', 'Only report it')}
         />
       </RadioGroup>
+      <Typography variant="bodySmall" color="text.secondary" data-testid="suite-hint-when-reached">
+        {hints.whenReached}
+      </Typography>
 
       {canEdit && (
         <Box sx={{ display: 'flex', gap: '0.5rem' }}>
