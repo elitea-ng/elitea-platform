@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.137"
+  x-elitea-client-contract: "1.138"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -9106,6 +9106,87 @@ components:
         retryable:
           type: boolean
           description: Always false; none of these errors is retryable.
+
+    ExternalWaitChecks:
+      type: object
+      additionalProperties: false
+      description: The watched checks of a wait by what a person reads, at the last check.
+      required: [total, running, passed, failed]
+      properties:
+        total: { type: integer, minimum: 0 }
+        running: { type: integer, minimum: 0, description: 'Unfinished checks and watched checks not seen yet.' }
+        passed: { type: integer, minimum: 0, description: 'Success and skipped.' }
+        failed: { type: integer, minimum: 0, description: 'Failure and cancelled.' }
+
+    ExternalWait:
+      type: object
+      additionalProperties: false
+      required: [wait_id, state, repository, pr_number, ref, sha, last_checked_at, wait_until, checks, can_continue, can_check, agent_path]
+      properties:
+        wait_id: { type: string, format: uuid }
+        state: { type: string, description: Always `waiting`; only open waits are listed. }
+        repository: { type: string, description: '`owner/name`.' }
+        pr_number: { type: integer, format: int64, nullable: true }
+        ref: { type: string, nullable: true }
+        sha: { type: string, nullable: true, description: The commit being watched (40 lowercase hex). }
+        last_checked_at: { type: string, format: date-time, nullable: true }
+        wait_until: { type: string, format: date-time }
+        checks:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ExternalWaitChecks'
+        can_continue: { type: boolean, description: True for the people who may answer the run's cards. }
+        can_check: { type: boolean }
+        agent_path:
+          type: array
+          maxItems: 6
+          items: { type: string }
+          description: Names of the agents above a nested wait, root first; empty for a root wait.
+        interrupt_key: { type: string, pattern: '^[0-9a-f]{64}$', description: The wait's card on the interrupt ledger. }
+        tool_call_id: { type: string, maxLength: 512 }
+
+    ExternalWaitList:
+      type: object
+      additionalProperties: false
+      required: [waits]
+      properties:
+        waits:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/ExternalWait' }
+
+    ExternalWaitCheckResult:
+      type: object
+      additionalProperties: false
+      required: [wait_id, state, last_checked_at, checks]
+      properties:
+        wait_id: { type: string, format: uuid }
+        state: { type: string, description: '`waiting`, or `decided` when the check found the condition decided.' }
+        last_checked_at: { type: string, format: date-time, nullable: true }
+        checks:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ExternalWaitChecks'
+
+    ExternalWaitContinueResult:
+      type: object
+      additionalProperties: false
+      required: [wait_id, state, replay]
+      properties:
+        wait_id: { type: string, format: uuid }
+        state: { type: string, description: Always `decided`. }
+        replay: { type: boolean, description: True for a repeated call by the same person. }
+
+    ExternalWaitError:
+      type: object
+      additionalProperties: false
+      required: [error, message, retryable]
+      properties:
+        error:
+          type: string
+          description: '`external_wait_not_found`, `external_wait_not_open`, `external_wait_check_too_soon` or `external_wait_invalid_request`.'
+        message: { type: string, minLength: 1, maxLength: 512 }
+        retryable: { type: boolean }
 
     Notification:
       type: object
@@ -30530,7 +30611,9 @@ components:
             issued for. An inbound call is refused with the one 401 when the
             version is now of the other kind, because a version update can
             change `agent_type`. A create or a rotation records the current
-            kind. Client contract 1.34: `workspace_thread` when each call
+            kind. Client contract 1.138: `external_condition_recheck` for the
+            optional re-check webhook of a wait for CI. Client contract 1.34:
+            `workspace_thread` when each call
             starts a cloud turn on a handed-off Local work thread
             (`conversation_uuid`) in place of a run of the version. The
             version stays the anchor of the setting and of its mandate.
@@ -30632,7 +30715,13 @@ components:
           type: string
           description: >
             Client contract 1.34. `workspace_thread`, or the version's own
-            kind (`pipeline` or `agent`: the version runs). The other kind
+            kind (`pipeline` or `agent`: the version runs). Client contract
+            1.138: `external_condition_recheck`, the optional webhook that
+            only moves the next check of a waiting run to now (GitHub HMAC
+            only: `type: github`; it starts no run and never decides a
+            wait; `events` takes `check_suite`, `check_run`,
+            `workflow_run` and `status`). A create that would replace a
+            trigger of another kind is refused with 409. The other kind
             contradicts the version and is refused with 400, as is another
             value.
         conversation_uuid:
@@ -50945,6 +51034,203 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExecutionInterruptError'
+
+  /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/external-waits:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: response_message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: The answer whose open waits are listed (its `uid`).
+    get:
+      operationId: listExternalWaits
+      summary: List the open waits for CI of a running answer
+      description: |
+        Client contract 1.138 (ADR-0045 Amendment 1, A1.8). The facts the
+        waiting card shows: the pull request or ref, the commit, when Elitea
+        last checked GitHub, the checks counted by that check, and whether the
+        caller may continue the run. Only waits in state `waiting` whose card
+        is raised are listed, at most 16. `checks` is null before the first
+        check.
+
+        The card is on the interrupt ledger (kind `external_condition`); a
+        person cannot answer it there. `interrupt_key` and `tool_call_id` name
+        that card, and `agent_path` the agents above a nested wait, root
+        first (empty for a root wait).
+
+        LIVE UPDATES. After each check of the wait's target the project event
+        stream (conversations family, audience: the conversation's readers)
+        carries `agent_external_wait_updated`, at most once per check, with
+        `conversation_id`, `root_response_id`, `wait_id`, `last_checked_at` and
+        `checks` (the four counts), never a check name.
+
+        RESUME LINES. When the run continues, the response message's `meta`
+        holds `external_wait_resumes`: one entry per wait, in order, with
+        `wait_id`, `status` (`completed`, `timed_out`, `superseded`,
+        `no_checks`, `unavailable` or `resumed_early`), `outcome`,
+        `resumed_by` (`condition`, `timeout` or `person`), `person_id`,
+        `person_name`, `counts`, `waited_minutes`, `continued_automatically`,
+        `pr_number` and `new_sha`.
+
+        Permission `models.applications.task.get`. The caller must be a user
+        participant of the conversation, rechecked inside the read
+        transaction.
+      tags: [chat]
+      responses:
+        '200':
+          description: The open waits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitList'
+        '400':
+          description: '`external_wait_invalid_request`: the request has a body or a query.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: '`external_wait_not_found`: the answer id is not valid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+
+  /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/external-waits/{wait_id}/check:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: response_message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: wait_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: checkExternalWait
+      summary: Check now - poll GitHub at once for a waiting run
+      description: |
+        Client contract 1.138 (ADR-0045 Amendment 1, A1.8). One outbound poll
+        for the wait's target now. When CI is done the run continues as it
+        would at the next scheduled check (`state: decided`); when it is not,
+        the run keeps waiting and the next scheduled check counts from now.
+        The poll is not charged to the poller's share of the credential's
+        rate limit, but a rate limit that GitHub announced still holds it:
+        the wait then keeps waiting. A governed run is polled through its own
+        credential decision.
+
+        WHO. A user participant of the conversation with
+        `models.applications.task.get`. A project member outside the
+        conversation gets 403.
+
+        LIMIT. Once a minute for each wait, across replicas: a second call
+        inside the minute is 429 `external_wait_check_too_soon` with
+        `Retry-After` in seconds. The call takes no body and no query.
+        AUDIT: `run.external_wait.check_requested` with the person.
+      tags: [chat]
+      responses:
+        '200':
+          description: Checked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitCheckResult'
+        '400':
+          description: '`external_wait_invalid_request`: the request has a body or a query.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: '`external_wait_not_found`: no such wait for this answer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+        '409':
+          description: '`external_wait_not_open`: the wait is decided, resumed or closed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+        '429':
+          description: '`external_wait_check_too_soon`: checked less than a minute ago.'
+          headers:
+            Retry-After:
+              description: Seconds until the next Check now.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+
+  /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/external-waits/{wait_id}/continue:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: response_message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: wait_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: continueExternalWait
+      summary: Continue now - resume a waiting run before CI finishes
+      description: |
+        Client contract 1.138 (ADR-0045 Amendment 1, A1.8). Resumes the run at
+        once. The tool result the model reads carries the checks as last seen,
+        the unfinished ones marked `pending`, with `status: resumed_early` and
+        `resumed_by: person`. A second call by the same person is a replay
+        (`replay: true`): one decision, one job.
+
+        WHO. The people who may answer the run's cards: the conversation's
+        author or the question's author, still a user participant, with
+        `models.chat.messages.create`. A participant who is neither, and a
+        project administrator outside the conversation, get 403.
+
+        EFFECT. The ledger card is decided with the person as actor and
+        `run.external_wait.resumed` is audited with `resumed_by: person`. The
+        resume goes through the same admission as an automatic one (the
+        suspension gate, the actor recheck, the governed profile); a
+        suspension ends the wait instead (409). The run's per-run caps, spend
+        and deadline carry over, and the resume does NOT count against the
+        task's `max_continuations`. The call takes no body and no query.
+      tags: [chat]
+      responses:
+        '200':
+          description: Decided, or the same call replayed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitContinueResult'
+        '400':
+          description: '`external_wait_invalid_request`: the request has a body or a query.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: '`external_wait_not_found`: no such wait for this answer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
+        '409':
+          description: '`external_wait_not_open`: the wait is no longer waiting.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalWaitError'
 
   /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/steering:
     parameters:

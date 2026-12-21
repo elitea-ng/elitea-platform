@@ -130,6 +130,9 @@ export interface ApplicationAnswerHitl {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   /** The authored (static) pause this answer is parked on, if any. */
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
+  /** Stops this answer; the "wait for CI" card's Stop (`ChatBox`'s `stopRun`). */
+  readonly onStopRun?: ((messageId: string) => void) | undefined;
+  readonly isStopping?: boolean | undefined;
 }
 
 /** Caption-line identity: who answered, and whether this row is a sub-agent's. Grouped to stay under the §3.5 component-props budget. */

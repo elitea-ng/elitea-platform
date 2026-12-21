@@ -116,8 +116,9 @@ func unattendedGrantFields(section string) []map[string]any {
 			"key":   platformconfig.KeyApprovalsExternalWaitWebhookRecheck,
 			"type":  "boolean",
 			"title": "Waits for CI: Webhook Re-check",
-			"description": "Reserved for the optional webhook accelerator: a signed GitHub webhook only " +
-				"moves the next poll earlier, and never continues a run by itself. Off by default.",
+			"description": "Lets a signed GitHub webhook of a re-check trigger move the next poll of a waiting " +
+				"run to now. It only shortens the wait: the poll decides, and a webhook never continues a " +
+				"run by itself. Off by default; off, events are accepted and ignored.",
 			"section": section,
 			"default": false,
 		},
