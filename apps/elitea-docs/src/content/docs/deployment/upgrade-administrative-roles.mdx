@@ -10,18 +10,20 @@ Each section says what changed, who is affected and what to do, and links the up
 **What does not change.** Existing administrators keep everything: no grant is removed, and no browser session loses a permission. The changes below are about other credentials, about what a person can do to their own access, and about the console.
 
 <Note>
-This page names no release. The changes arrived over several releases; read the notes dated after the release you upgrade from (see [`docs/upgrading/`](https://github.com/elitea-ng/elitea-platform/tree/main/docs/upgrading)). The legacy items end on one [sunset date](#the-sunset-date): 2027-03-01.
+This page names no release. The changes arrived over several releases; read the notes dated after the release you upgrade from (see [`docs/upgrading/`](https://github.com/elitea-ng/elitea-platform/tree/main/docs/upgrading)). The legacy items ended on one [sunset date](#the-sunset-date): 2026-12-20, the day the removal merged. That release is a major version and it is breaking: read the section before you upgrade.
 </Note>
 
 ## Before you upgrade
 
+- **Single sign-on only?** Issue a sealed break-glass credential of the level `super_admin` before you upgrade (see the [break-glass runbook](/deployment/break-glass-runbook#sealed-credentials)). Token-based repair of an identity provider has ended, so the sealed credential is the only way back in when the identity provider is wrong.
+- Replace every `inherit` token with a `scoped` one, and send a reason with every dangerous administration action your scripts make. Both end on the upgrade, with no notice period.
 - Make sure at least one trusted, active account holds `super_admin`, and know who can run `kubectl exec` in the `elitea-main` Deployment: that is who can run `elitea-main admin-role` when no administrator can act.
 - List the automation that calls administration routes with a personal access token, and the scripts that change the roles of the account they sign in as. Both are affected below.
 - Check that your identity provider can prove a recent sign-in: an OIDC provider that honours `max_age` and returns `auth_time`, or a SAML provider that honours `ForceAuthn`. Critical actions and token scopes need it. See [Recent authentication](/admin/authentication#recent-authentication).
 
 ## New tokens have no administration rights
 
-**What changed.** A personal access token records its administration access: `none`, `scoped` (a list of administration permissions) or `inherit` (all of its owner's). Every token created after the upgrade is `none`, and a `none` token holds no administration permission, even when its owner is an administrator. Tokens that existed at the upgrade and belonged to an administrator are `inherit` and keep working until the sunset date. Agent run tokens and project system tokens hold no administration rights either.
+**What changed.** A personal access token records its administration access: `none`, `scoped` (a list of administration permissions) or `inherit` (all of its owner's). Every token created after the upgrade is `none`, and a `none` token holds no administration permission, even when its owner is an administrator. Tokens that existed at the earlier upgrade and belonged to an administrator were `inherit`; `inherit` ended on 2026-12-20 and those tokens are `none`. Agent run tokens and project system tokens hold no administration rights either.
 
 **Who is affected.** Automation that calls an administration route with a token created after the upgrade gets `403`.
 
@@ -115,13 +117,13 @@ Stories: the fix before the ADR ([#2558](https://github.com/elitea-ng/elitea-pla
 
 **Who is affected.** Owners of `inherit` tokens, and identity providers that cannot prove a recent sign-in.
 
-**What to do.** Move each `inherit` token to `scoped` with the scopes it needs, or to `none`, before the sunset date. A holder of `access.roles.view` sees every such token on the **Tokens** tab of Access.
+**What to do.** `inherit` has ended: each such token is `none` after the removal release. Replace it with a `scoped` token with the scopes it needs. A holder of `access.roles.view` sees every such token on the **Tokens** tab of Access.
 
 Stories: R1.3a ([#2507](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2507-token-administration-scopes-api.md)), R1.3b ([#2593](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2507-token-screen-administration-scopes.md)), R1.10a ([#2577](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2577-recent-authentication-for-browser-sessions.md)), R1.10b ([#2594](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2594-recent-authentication-saml-and-form.md)).
 
 ## Tokens are refused on critical actions
 
-**What changed.** A `scoped` or `inherit` token gets `403 token_critical_action_refused` on every critical administration action: role assignment, the permission matrix, guardrails, a global provider's route, a retention policy that keeps data less long, a legal hold release, SCIM group bindings and project deletion among them. The identity trust actions stay open to an `inherit` token of a standing global administrator until the sunset date. A browser session does a critical action after a recent sign-in.
+**What changed.** A `scoped` or `inherit` token gets `403 token_critical_action_refused` on every critical administration action: role assignment, the permission matrix, guardrails, a global provider's route, a retention policy that keeps data less long, a legal hold release, SCIM group bindings and project deletion among them. The identity trust actions are refused to every token: the `inherit` exception ended on 2026-12-20. A browser session does a critical action after a recent sign-in.
 
 **Who is affected.** Automation that did one of those actions with a token.
 
@@ -141,23 +143,28 @@ Stories: R0.12b ([#2589](https://github.com/elitea-ng/elitea-platform/blob/main/
 
 ## The legacy permission names are deprecated
 
-**What changed.** `runtime.plugins` and `configuration.governance` each cover many subjects; narrow permissions replace them (the `platform.*`, `identity.sso.*`, `mcp.catalogue.manage`, `llm.*` and `agents.governance.*` names). Existing grants keep working until the sunset date. No role can be newly given either name (`400 permission_deprecated`, for every caller). The **Roles** tab of Access lists each custom role that holds one, with the narrow set that replaces it and **Replace now**; the posture check `custom_role_legacy_permission` warns while one is left.
+**What changed.** `runtime.plugins` and `configuration.governance` each cover many subjects; narrow permissions replace them (the `platform.*`, `identity.sso.*`, `mcp.catalogue.manage`, `llm.*` and `agents.governance.*` names). The names were removed on 2026-12-20: a migration replaced every grant with the narrow set, and a write that names either answers `400 permission_deprecated`. The **Roles** tab of Access and the posture check `custom_role_legacy_permission` list a role that still holds one (none, unless a backup is restored).
 
 **Who is affected.** Custom roles that hold a legacy name, and automation that grants one.
 
-**What to do.** Replace the legacy names in each custom role before the sunset date, then remove what the role does not need. Grant narrow names in new roles. See [The two legacy permissions end on a date](/admin/users-and-roles#the-two-legacy-permissions-end-on-a-date).
+**What to do.** Review each custom role the migration widened and remove what the role does not need. Grant narrow names in new roles. See [The two legacy permissions are removed](/admin/users-and-roles#the-two-legacy-permissions-are-removed).
 
 Stories: R0.14a ([#2503](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2503-legacy-permissions-no-new-grants.md)), R0.15 ([#2552](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2552-agent-governance-permission-pair.md)), R4.5 ([#2551](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2551-replace-legacy-permissions-in-custom-roles.md)).
 
 ## The sunset date
 
-**What changed.** Four legacy items end on one sunset date, **2027-03-01**: the permission names `runtime.plugins` and `configuration.governance`, `inherit` administration access on tokens (and with it the token-based identity repair), and serving a dangerous action that has no reason. The date is 90 days after the last replacement shipped (2026-12-01, the sealed break-glass sign-in). A later release removes the four items; nothing changes in a running deployment on the date by itself. CI keeps that removal out until 2027-03-01, and until at least two stable minor releases follow the first stable release that contains both replacements. The owner of each `inherit` token gets an e-mail that lists the tokens and the date, and the **Tokens** tab of Access and the token list in Settings show it. An `inherit` token ends at the later of 2027-03-01 and 30 days after its owner's notice was delivered, so configure outbound e-mail now.
+**What changed.** The three legacy items ended on **2026-12-20**, in one major release. The owner brought the date forward from 2027-03-01 to the day the removal merged (the amendment of ADR-0059, "ADR-0059 amendment 2026-12-20"), so the 90-day notice and the 30-day notice to each token owner are **waived**: nothing was announced beforehand and nothing is left after the upgrade.
 
-**Who is affected.** Every deployment that still has an `inherit` token, a custom role with a legacy name, or a script that sends no reason. A deployment whose only sign-in plane is single sign-on needs a sealed credential of the level `super_admin` before that date, since the token-based identity repair ends with `inherit`: the posture check `no_emergency_path` fails until it has one.
+- **Tokens that use `inherit` stop working.** Every such token is `none` after the upgrade ([note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2548-end-of-inherit-on-tokens.md)).
+- **Token-based identity repair ends.** A deployment on single sign-on only must hold a sealed break-glass credential of the level `super_admin` **before** it upgrades: the posture check `no_emergency_path` fails until it has one, and Main logs the failing check at start.
+- **The permissions `runtime.plugins` and `configuration.governance` are removed.** A migration replaced each grant with the full narrow set it stood for ([note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2553-removal-of-legacy-permission-names.md)).
+- **A dangerous action without a reason answers `400 reason_required`.** Send `Elitea-Reason-Code` and `Elitea-Reason`, or `reason_code` and `reason` in the body ([note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2554-reason-required.md)).
 
-**What to do.** Use the time: move tokens to `scoped`, replace the legacy names, send reasons, and issue sealed credentials (see the [break-glass runbook](/deployment/break-glass-runbook#sealed-credentials)).
+**Who is affected.** Every deployment that had an `inherit` token, a role with a legacy name, or a script that sends no reason.
 
-Stories: R0.14b ([#2590](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2590-sunset-check.md)), R3.15a ([#2579](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2579-sunset-date.md)), R3.15b ([#2619](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md)).
+**What to do.** Before upgrading: issue a sealed credential (see the [break-glass runbook](/deployment/break-glass-runbook#sealed-credentials)), replace `inherit` tokens, and add reasons to scripts. After upgrading: read the **Posture** tab of Access first, and review custom roles that held a legacy name: they now hold the whole narrow set.
+
+Stories: R0.14b ([#2590](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2590-sunset-check.md)), R3.15a ([#2579](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2579-sunset-date.md), superseded as to the date), R3.15b ([#2619](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md), the notice that was never needed), R4.2 ([#2548](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2548-end-of-inherit-on-tokens.md)), R4.7 ([#2553](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2553-removal-of-legacy-permission-names.md)), R4.8 ([#2554](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2554-reason-required.md)).
 
 ## Other changes to know
 
@@ -177,7 +184,7 @@ These changes add features rather than take anything away, but an operator shoul
 2. Turn on **Six labelled areas** when your administrators are ready.
 3. Move people from `admin` to the narrow roles they need: the **Administrators** tab of Access suggests them. See the role pages: [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator), [LLM manager](/admin/roles/llm-manager), [Project administrator](/admin/roles/project-administrator), [Security auditor](/admin/roles/security-auditor) and [Emergency access](/admin/roles/emergency-access).
 4. Give the Security auditor role to someone who will not use break-glass, and the Emergency access role to the people who need administrator access only in an incident.
-5. Move `inherit` tokens to `scoped`, and replace the legacy names in custom roles.
+5. Review the custom roles that held a legacy name: they now hold the full narrow set; narrow them if you need less.
 
 ## Every upgrade note of the programme
 
@@ -276,6 +283,9 @@ One row per upgrade note, by story. A story's note says what changed in that sto
 | R4.3 | #2549 | [Access review export (#2549)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2549-access-review-export.md) |
 | R4.4a | #2550 | [Administration roles from SCIM groups (#2550)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2550-administration-roles-from-scim-groups.md) |
 | R4.5 | #2551 | [Replace the legacy permissions of custom roles (#2551)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2551-replace-legacy-permissions-in-custom-roles.md) |
+| R4.2 | #2548 | [Administration: `inherit` on tokens has ended; token-based identity repair has ended (#2548, ADR-0059 R4.2)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2548-end-of-inherit-on-tokens.md) |
+| R4.7 | #2553 | [Administration: the permissions `runtime.plugins` and `configuration.governance` are removed (#2553, ADR-0059 R4.7)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2553-removal-of-legacy-permission-names.md) |
+| R4.8 | #2554 | [Administration: a dangerous action without a reason answers 400 `reason_required` (#2554, ADR-0059 R4.8)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-20-2554-reason-required.md) |
 | R4.9 | #2623 | [Admin console: the old navigation and the injected permission list are gone (#2623, ADR-0059 R4.9)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2623-admin-console-old-navigation-removed.md) |
 | Fix before the ADR | #2558 | [Accounts are bound to their identity provider (issue 2558)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2558-idp-issuer-binding.md) |
 | Fix before the ADR | #2559 | [Security: only a sign-in can create a personal access token (#2559)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2559-token-mint-credential-kind.md) |

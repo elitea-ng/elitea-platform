@@ -27,8 +27,9 @@ func TestGovernanceWriterDecidesByTheKindOfTheRow(t *testing.T) {
 		holder string
 		may    map[string]bool
 	}{
-		{adminaccess.ConfigurationGovernance, map[string]bool{
-			"guardrail": true, "routing_rule": true, "rate_limit": true, "egress_allowlist": true, "unknown": true,
+		{adminaccess.AgentsGovernanceManage, map[string]bool{
+			"guardrail": false, "routing_rule": false, "rate_limit": false, "egress_allowlist": true,
+			"mcp_allowlist": true, "credential_policy": true, "unknown": true,
 		}},
 		{adminaccess.LLMPolicyManage, map[string]bool{
 			"guardrail": false, "routing_rule": true, "rate_limit": true, "budget": true, "model_config": true,
@@ -63,14 +64,15 @@ type storedKindQuerier struct {
 }
 
 func (q *storedKindQuerier) admits(args []any, first int) bool {
-	legacy, _ := args[first].(bool)
+	governance, _ := args[first].(bool)
 	guardrails, _ := args[first+2].(bool)
 	policy, _ := args[first+4].(bool)
 	types, _ := args[first+3].([]string)
 	if tokenNoGuardrail, _ := args[first+5].(bool); tokenNoGuardrail && q.storedType == args[first+1] {
 		return false
 	}
-	return legacy || (q.storedType == args[first+1] && guardrails) || (slices.Contains(types, q.storedType) && policy)
+	other := q.storedType != args[first+1] && !slices.Contains(types, q.storedType)
+	return (governance && other) || (q.storedType == args[first+1] && guardrails) || (slices.Contains(types, q.storedType) && policy)
 }
 
 func (q *storedKindQuerier) Query(context.Context, string, ...any) (pgx.Rows, error) {

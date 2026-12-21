@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -140,11 +139,10 @@ func agentLifecycleSection() map[string]any {
 			"other than its author, a governance role holder among them, mandatory attestations, and how often " +
 			"the release must be recertified. A tier can be raised above the platform minimums, never lowered " +
 			"below them.",
-		"order":               8,
-		"icon":                "verified_user",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
-		"fields":              fields,
+		"order":          8,
+		"icon":           "verified_user",
+		"always_visible": true,
+		"fields":         fields,
 	}
 }
 

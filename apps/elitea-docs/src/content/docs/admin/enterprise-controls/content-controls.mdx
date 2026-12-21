@@ -752,11 +752,11 @@ A project can change the marker text, but it cannot remove the marker. Only a pl
 
 ### Configure
 
-1. Under **Configuration › AI Disclosure**, a platform administrator (permission `configuration.governance`) sets **Marker Text**. Empty is the default text.
+1. Under **Agent policies › AI Disclosure**, a platform administrator (permission `agents.governance.manage`) sets **Marker Text**. Empty is the default text.
 2. In the same section, **Toolkit Types a Project Can Opt Out Of** lists the toolkit types whose projects can turn the marker off. We recommend an empty list.
 3. A project admin (permission `models.project_settings.edit`) can add the project setting **AI disclosure**. Its **Marker text** replaces the platform's text for the project. Its **Opt-out toolkit types** turn the marker off for the project, but only for the types that the platform administrator allows.
 
-Until an administrator saves **Configuration › AI Disclosure**, the worker uses the default text, and the project setting has no effect. Save the section only after every worker runs this release. A worker of an earlier release refuses commands that carry the content controls.
+Until an administrator saves **Agent policies › AI Disclosure**, the worker uses the default text, and the project setting has no effect. Save the section only after every worker runs this release. A worker of an earlier release refuses commands that carry the content controls.
 
 ### Evidence
 
@@ -797,7 +797,7 @@ When the main service admits an agent turn, it freezes the newest revision into 
 
 ### Configure
 
-Under **Configuration › Platform Preamble**, a platform administrator (permission `configuration.governance`) sets **Preamble**. Save the section only after every worker runs this release.
+Under **Agent policies › Platform Preamble**, a platform administrator (permission `agents.governance.manage`) sets **Preamble**. Save the section only after every worker runs this release.
 
 ### Evidence
 
@@ -846,7 +846,7 @@ Until a client has read the setting after sign-in, it loads only images from the
 
 ### Configure
 
-Under **Configuration › Markdown Image Hosts**, an administrator with `platform.config.manage` (or `runtime.plugins`) sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links. To let images from a new host load, add the host (or a `*.` entry for its subdomains) to **Allowed Hosts** and save; users see the images after their next page load.
+Under **Configuration › Markdown Image Hosts**, an administrator with `platform.config.manage` sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links. To let images from a new host load, add the host (or a `*.` entry for its subdomains) to **Allowed Hosts** and save; users see the images after their next page load.
 
 ### Evidence
 
@@ -965,7 +965,7 @@ The rule applies to root agents, nested agents and pipeline LLM nodes. The rule 
 
 ### Configure
 
-The envelope and the built-in preamble are always on. The rule is in **Configuration › Approval Policy › Tiers With the Read Untrusted, Then Act Rule**. The default is `high` and `critical`. See [Tool categories and approval policy](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+The envelope and the built-in preamble are always on. The rule is in **Agent policies › Approval Policy › Tiers With the Read Untrusted, Then Act Rule**. The default is `high` and `critical`. See [Tool categories and approval policy](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
 ### Evidence
 

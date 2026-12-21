@@ -5,7 +5,7 @@
 //! management, retrieval, presets, cache, status, maintenance, and — since
 //! descriptor revision `legacy-v2` — graph transfer) and the
 //! `inventory_search` family the agent surfaces call (since `legacy-v3`, with
-//! the source file reads); `get_subgraph` (the
+//! the source file reads, and since `legacy-v4` with `get_index_status`); `get_subgraph` (the
 //! canvas's bounded neighbourhood, #3970) is this engine's own. The five tools the descriptor advertises and no
 //! implementation ever served (`delta_update` and four never-routed ones) are
 //! not here: the Go host refuses them before the socket (`DeferredTools` in
@@ -49,7 +49,7 @@ pub const INVENTORY_TOOLS: [&str; 30] = [
 /// The `inventory_search` family. `read_file`, `search_code` and
 /// `get_entity_content` (descriptor revision `legacy-v3`, #4008) read the
 /// toolkit's source files directly, as Ask's tools of the same names do.
-pub const SEARCH_TOOLS: [&str; 9] = [
+pub const SEARCH_TOOLS: [&str; 10] = [
     "search_knowledge_graph",
     "get_entity_details",
     "get_related_entities",
@@ -59,6 +59,7 @@ pub const SEARCH_TOOLS: [&str; 9] = [
     "read_file",
     "search_code",
     "get_entity_content",
+    "get_index_status",
 ];
 
 /// The `platform` family (issue #1244): the two deletions the platform

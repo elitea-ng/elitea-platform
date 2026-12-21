@@ -10,8 +10,9 @@
 // wall clock, so a rebuild of an old tag gives the answer it gave the day the
 // tag was cut):
 //
-//   * the two constants ReplacementShippedOn and SunsetAfter of
-//     services/elitea-main/internal/adminaccess/registry.go;
+//   * the constants ReplacementShippedOn and SunsetAfter of
+//     services/elitea-main/internal/adminaccess/registry.go, and the optional
+//     NoticeWaivedBy (below);
 //   * whether each legacy item and each replacement is in the tree (the
 //     detection tables below);
 //   * the commit's COMMITTER date (UTC day);
@@ -20,7 +21,8 @@
 // It fails in four cases:
 //
 //   1. ReplacementShippedOn is set and SunsetAfter is empty or less than
-//      MIN_NOTICE_DAYS later (or SunsetAfter is set alone).
+//      MIN_NOTICE_DAYS later (or SunsetAfter is set alone). The one exception
+//      is an owner waiver (NoticeWaivedBy, below).
 //   2. Both replacements are in the code and ReplacementShippedOn is empty.
 //   3. The legacy items are gone, and the commit is dated before SunsetAfter
 //      (or no date is set), or fewer than MIN_STABLE_MINORS stable minor
@@ -29,6 +31,19 @@
 //      GRACE_DAYS after SunsetAfter. From then on the removal is the only
 //      change that passes; .github/workflows/sunset-reminder.yml opens an
 //      issue 30 days before the date so nobody meets this by surprise.
+//
+// The owner waiver. The notice of case 1 is not lowered for everyone. The
+// owner brought the removal forward on 2026-12-20 (the amendment of ADR-0059,
+// "Amendment: the sunset is brought forward"): registry.go then carries
+// NoticeWaivedBy = "ADR-0059 amendment 2026-12-20", and case 1 accepts a gap
+// shorter than MIN_NOTICE_DAYS. It never accepts a SunsetAfter before
+// ReplacementShippedOn, a waiver that is not named after an amendment of
+// ADR-0059, or an amendment dated outside [ReplacementShippedOn, SunsetAfter].
+// Cases 2, 3 and 4 are untouched: the removal still waits for SunsetAfter and
+// for MIN_STABLE_MINORS stable minors, is still one pull request, and a legacy
+// item still in the tree more than GRACE_DAYS after the date still fails.
+// The constant is empty on a tree that never waived anything, and a tag that
+// predates it reads as empty.
 //
 // A commit whose tree has no registry.go predates the rule (story R0.1a) and
 // passes with nothing checked.
@@ -85,7 +100,10 @@ export const REPLACEMENTS = [
   // R2.7 (#2521), internal/adminaccess/sealed_consume.go: the route of the sealed sign-in page.
   { id: 'sealed sign-in route', story: 'R2.7 (#2521)', dir: ADMINACCESS, pattern: String.raw`SealedSignInRoute[[:space:]]*=[[:space:]]*"`, landed: true },
   // R3.8a (#2539), internal/adminaccess/reason.go: the header a request without a reason gets.
-  { id: 'reason handling', story: 'R3.8 (#2539)', dir: ADMINACCESS, pattern: String.raw`ReasonMissingHeader[[:space:]]*=[[:space:]]*"Elitea-Reason-Missing"`, landed: true },
+  // `removedWith` says the removal pull request deleted the marker: the row
+  // stays, because the release floor reads it in the tags that shipped it
+  // (minorsAfter), and a tree after the removal is not expected to match it.
+  { id: 'reason handling', story: 'R3.8 (#2539)', dir: ADMINACCESS, pattern: String.raw`ReasonMissingHeader[[:space:]]*=[[:space:]]*"Elitea-Reason-Missing"`, landed: true, removedWith: 'R4.8 (#2554)' },
 ];
 
 // ── The record of R3.15 (#2579) ──────────────────────────────────────────────
@@ -135,19 +153,41 @@ export function stableVersion(tag) {
 
 const byVersion = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
-/** The constants of registry.go; throws when the file lost them. */
+/**
+ * The constants of registry.go; throws when the file lost the two dates.
+ * noticeWaivedBy is optional: "" when the file does not declare it.
+ */
 export function parseConstants(source) {
+  const find = (name) => new RegExp(String.raw`\b${name}\s*=\s*"([^"]*)"`).exec(source);
   const read = (name) => {
-    const m = new RegExp(String.raw`\b${name}\s*=\s*"([^"]*)"`).exec(source);
+    const m = find(name);
     if (!m) throw new Error(`${REGISTRY} does not declare ${name} = "..."; the sunset check reads it`);
     return m[1];
   };
-  return { replacementShippedOn: read('ReplacementShippedOn'), sunsetAfter: read('SunsetAfter') };
+  return {
+    replacementShippedOn: read('ReplacementShippedOn'),
+    sunsetAfter: read('SunsetAfter'),
+    noticeWaivedBy: find('NoticeWaivedBy')?.[1] ?? '',
+  };
+}
+
+const WAIVER = /^ADR-0059 amendment (\d{4}-\d{2}-\d{2})$/;
+
+/** The problems with a notice waiver; [] when it is well formed and in range. */
+export function checkWaiver(waiver, shipped, sunset) {
+  const m = WAIVER.exec(waiver);
+  if (!m) return [`NoticeWaivedBy "${waiver}" must read "ADR-0059 amendment YYYY-MM-DD": a waiver names the amendment that grants it`];
+  const day = dayNumber(m[1]);
+  if (Number.isNaN(day)) return [`NoticeWaivedBy names ${m[1]}, which is not a date`];
+  if (day < dayNumber(shipped) || day > dayNumber(sunset)) {
+    return [`NoticeWaivedBy names the amendment of ${m[1]}, outside ReplacementShippedOn ${shipped} to SunsetAfter ${sunset}`];
+  }
+  return [];
 }
 
 /**
  * The verdict. `state` is what the commit holds:
- *   { replacementShippedOn, sunsetAfter, commitDay,
+ *   { replacementShippedOn, sunsetAfter, noticeWaivedBy, waiverRecorded, commitDay,
  *     legacyPresent: [ids found], legacyRemoved: [landed ids not found],
  *     replacementsPresent: [ids],
  *     minorsAfterReplacement: number | null (null: no stable tag ships both) }
@@ -166,8 +206,20 @@ export function decide(state) {
   // Case 1.
   if (shipped && !sunset) problems.push(`case 1: ReplacementShippedOn is ${shipped} and SunsetAfter is empty; set it at least ${MIN_NOTICE_DAYS} days later`);
   if (shipped && sunset && sunsetDay - shippedDay < MIN_NOTICE_DAYS) {
-    problems.push(`case 1: SunsetAfter ${sunset} is ${sunsetDay - shippedDay} days after ReplacementShippedOn ${shipped}; the notice is at least ${MIN_NOTICE_DAYS} days`);
+    const gap = sunsetDay - shippedDay;
+    const waiver = state.noticeWaivedBy ?? '';
+    if (waiver && gap >= 0) {
+      for (const problem of checkWaiver(waiver, shipped, sunset)) problems.push(`case 1: ${problem}`);
+      if (state.waiverRecorded === false) {
+        problems.push(`case 1: NoticeWaivedBy "${waiver}" is named by no upgrade note under docs/upgrading/; the waiver is announced to operators there, so a bare constant does not waive the notice`);
+      }
+    } else if (waiver) {
+      problems.push(`case 1: SunsetAfter ${sunset} is before ReplacementShippedOn ${shipped}; a waiver shortens the notice, it does not move the date before the replacements`);
+    } else {
+      problems.push(`case 1: SunsetAfter ${sunset} is ${gap} days after ReplacementShippedOn ${shipped}; the notice is at least ${MIN_NOTICE_DAYS} days unless the owner waived it (NoticeWaivedBy)`);
+    }
   }
+  if (!shipped && state.noticeWaivedBy) problems.push('case 1: NoticeWaivedBy is set and ReplacementShippedOn is empty; a waiver shortens a notice that exists');
   if (!shipped && sunset) problems.push(`case 1: SunsetAfter is ${sunset} and ReplacementShippedOn is empty; story R3.15 sets both in one commit`);
 
   // Case 2.
@@ -243,8 +295,19 @@ export function found(root, rev, { dir, pattern }) {
   }
 }
 
+/** Whether a file under docs/upgrading/ at `rev` contains the waiver text. */
+export function waiverInNotes(root, rev, waiver) {
+  try {
+    execFileSync('git', ['grep', '-q', '-F', '-e', waiver, rev, '--', ':(glob)docs/upgrading/*.md'], { cwd: root, stdio: 'ignore' });
+    return true;
+  } catch (err) {
+    if (err.status === 1) return false;
+    throw new Error(`git grep at ${rev} failed (exit ${err.status})`);
+  }
+}
+
 /** Everything decide() needs, read from `rev`; null when the rule predates it. */
-export function inspect(root, rev = 'HEAD') {
+export function inspect(root, rev = 'HEAD', { minorsAfterReplacement: injectedMinors } = {}) {
   const sha = git(root, ['rev-parse', '--verify', `${rev}^{commit}`]).trim();
   const source = git(root, ['show', `${sha}:${REGISTRY}`], { allowFail: true });
   if (source === null) return null;
@@ -254,8 +317,11 @@ export function inspect(root, rev = 'HEAD') {
   const legacyRemoved = LEGACY_ITEMS.filter((item) => item.landed && !legacyFound.has(item.id)).map((item) => item.id);
   const replacementsPresent = REPLACEMENTS.filter((item) => found(root, sha, item)).map((item) => item.id);
   const commitDay = utcDay(git(root, ['log', '-1', '--format=%cI', sha]).trim());
-  let minorsAfterReplacement = null;
-  if (legacyRemoved.length > 0) {
+  // `injectedMinors` lets a test state the release floor itself: the walk
+  // below reads the tags of the clone, which a shallow or tagless checkout
+  // (the repository gates job) does not have.
+  let minorsAfterReplacement = injectedMinors ?? null;
+  if (legacyRemoved.length > 0 && injectedMinors === undefined) {
     // Only the release floor reads history; refuse a short walk rather
     // than count the tags of a shallow clone.
     if (git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true') {
@@ -267,7 +333,9 @@ export function inspect(root, rev = 'HEAD') {
       .map((tag) => ({ tag, hasReplacements: REPLACEMENTS.every((item) => found(root, `refs/tags/${tag}^{commit}`, item)) }));
     minorsAfterReplacement = minorsAfter(tags);
   }
-  return { sha, ...constants, commitDay, legacyPresent, legacyRemoved, replacementsPresent, minorsAfterReplacement };
+  // The waiver is also announced: an upgrade note of the commit names it.
+  const waiverRecorded = constants.noticeWaivedBy ? waiverInNotes(root, sha, constants.noticeWaivedBy) : undefined;
+  return { sha, ...constants, waiverRecorded, commitDay, legacyPresent, legacyRemoved, replacementsPresent, minorsAfterReplacement };
 }
 
 /**
@@ -355,7 +423,7 @@ if (isMain) {
   if (problems.length) process.exit(1);
   console.log(
     `sunset check: ${state.sha.slice(0, 12)} dated ${state.commitDay}; ReplacementShippedOn "${state.replacementShippedOn}", ` +
-      `SunsetAfter "${state.sunsetAfter}"; legacy items present: ${state.legacyPresent.join(', ') || 'none'}; ` +
+      `SunsetAfter "${state.sunsetAfter}"; NoticeWaivedBy "${state.noticeWaivedBy}"; legacy items present: ${state.legacyPresent.join(', ') || 'none'}; ` +
       `replacements present: ${state.replacementsPresent.join(', ') || 'none'}`,
   );
 }

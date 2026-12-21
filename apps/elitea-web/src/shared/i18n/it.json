@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "Questo accesso non può dare autorizzazioni di amministrazione a un token. Rimuovile, oppure accedi di nuovo e riprova.",
   "entities.token.form.scopeRefused": "Questo token non può avere queste autorizzazioni di amministrazione: {{scopes}}. Rimuovile e crea di nuovo il token.",
   "entities.token.table.adminAccess": "Amministrazione",
-  "entities.token.table.adminInherit": "Tutte le tue autorizzazioni di amministrazione",
-  "entities.token.table.adminInheritEnds": "Tutte le tue autorizzazioni di amministrazione, fino al {{date}}",
   "entities.token.table.adminNone": "Nessuna",
   "agents.deleteApplicationButton.failed": "Impossibile eliminare l'agente.",
   "features.agentLifecycle.bulk.deleteFailedCount": "Impossibile eliminare {{count}} {{noun}}.",

@@ -129,7 +129,7 @@ function SecretsPage() {
         }}
       >
         <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.secrets.title', 'Secrets')}
+          {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <SimpleSearchBar
@@ -156,8 +156,8 @@ function SecretsPage() {
 
       <Typography variant="bodySmall" color="text.secondary">
         {t(
-          'pages.admin.secrets.subtitle',
-          'These secrets are shared across every project on this deployment.',
+          'pages.admin.secrets.subtitleDisambiguated',
+          'Platform secrets are shared across every project on this deployment. A project\'s own secrets are managed in that project, under Settings › Secrets.',
         )}
       </Typography>
 

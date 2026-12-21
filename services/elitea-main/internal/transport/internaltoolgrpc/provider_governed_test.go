@@ -151,13 +151,13 @@ func TestAGovernedRunWithoutTheGovernedHandlerIsRefused(t *testing.T) {
 	}
 }
 
-// The allowlist is exactly ADR-0039 A1.6's: Inventory's five graph reads and
+// The allowlist is exactly ADR-0039 A1.6's: Inventory's five graph reads and its index status and
 // DeepWiki's three index reads; nothing that reads a repository, resolves a
 // source credential or calls a model.
 func TestTheGovernedAllowlistIsTheAmendments(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
-		"inventory_search": {"get_entity_details", "get_related_entities", "list_entity_types", "query_graph", "search_knowledge_graph"},
+		"inventory_search": {"get_entity_details", "get_index_status", "get_related_entities", "list_entity_types", "query_graph", "search_knowledge_graph"},
 		"wikis_query":      {"read_wiki_page", "search_code", "search_wiki"},
 	}
 	got := internaltoolgrpc.GovernedProviderTools()

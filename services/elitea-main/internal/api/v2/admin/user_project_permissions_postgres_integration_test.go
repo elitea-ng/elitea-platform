@@ -478,10 +478,10 @@ func TestUserProjectPermissionsSaveRefusesANewLegacyGrant(t *testing.T) {
 			before := storedProjectGrants(t, pool, personalProjectID, "editor")
 			recorder := adminDo(t, router, http.MethodPut, path,
 				map[string][]string{"editor": {"models.alpha.view", legacy}})
-			if recorder.Code != http.StatusBadRequest ||
-				!strings.Contains(recorder.Body.String(), `"permission_deprecated"`) ||
-				!strings.Contains(recorder.Body.String(), legacy) {
-				t.Fatalf("PUT = %d %s, want 400 permission_deprecated naming %s",
+			// The retired name is no longer a registered permission, so the
+			// save answers 400 for the unknown name before the deprecated rule.
+			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), legacy) {
+				t.Fatalf("PUT = %d %s, want 400 naming %s",
 					recorder.Code, recorder.Body.String(), legacy)
 			}
 			if after := storedProjectGrants(t, pool, personalProjectID, "editor"); !equalStrings(after, before) {

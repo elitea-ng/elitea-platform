@@ -34,7 +34,7 @@ func (s *suite) signInSAML(t *testing.T) {
 	t.Cleanup(func() { _ = idp.Close() })
 
 	remove := func() {
-		response := need(t)(s.admin.Do(ctx, http.MethodDelete, samlProviderPath, nil, nil))
+		response := need(t)(s.admin.Do(ctx, http.MethodDelete, samlProviderPath, nil, adminActionReason()))
 		if response.Status != http.StatusOK && response.Status != http.StatusNoContent && response.Status != http.StatusNotFound {
 			t.Errorf("remove the SAML provider: %s", response)
 		}
@@ -53,7 +53,7 @@ func (s *suite) signInSAML(t *testing.T) {
 			"acs_url":          s.cfg.Origin + "/auth/saml/acs",
 			"email_attribute":  "email",
 		},
-	}, nil))
+	}, adminActionReason()))
 	if saved.Status != http.StatusOK && saved.Status != http.StatusCreated {
 		t.Fatalf("author the SAML provider: %s", saved)
 	}
@@ -88,4 +88,15 @@ func (s *suite) signInSAML(t *testing.T) {
 		t.Fatalf("the wrong-audience leg did not reach the identity provider (%d requests)", idp.Requests())
 	}
 	s.done(t)
+}
+
+// adminActionReason is the reason an identity-provider change carries: the
+// authoring and removal of a provider are dangerous administration actions,
+// and since the ADR-0059 warning period ended they answer 400 reason_required
+// without one.
+func adminActionReason() http.Header {
+	return http.Header{
+		"Elitea-Reason-Code": {"maintenance"},
+		"Elitea-Reason":      {"native client conformance: SAML sign-in scenario"},
+	}
 }

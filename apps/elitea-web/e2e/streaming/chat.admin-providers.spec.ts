@@ -84,7 +84,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { AUTOTEST_PREFIX } from '../fixtures/api';
-import { confirmDangerousAction } from '../fixtures/dangerousAction';
+import { API_REASON_HEADERS, confirmDangerousAction } from '../fixtures/dangerousAction';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -140,7 +140,12 @@ async function requestOnce(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const response = await request.fetch(url, {
       method: method.toUpperCase(),
-      ...(data === undefined ? {} : { data, headers: { 'Content-Type': 'application/json' } }),
+      // Every write of this spec is to a marked route (ADR-0059 R4.8).
+      headers: {
+        ...(method === 'get' ? {} : API_REASON_HEADERS),
+        ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(data === undefined ? {} : { data }),
     });
     const status = response.status();
     if (status !== 429 || attempt === 1) {

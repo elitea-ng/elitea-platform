@@ -538,7 +538,7 @@ suppressed deployment reports nothing as delivered however the relay is
 configured.
 
 Check what a running deployment resolved. The route is gated on
-`runtime.plugins` in administration mode, so send an administrator session
+`platform.operations.view` in administration mode, so send an administrator session
 cookie, or a personal access token that carries administration rights (a new
 token carries none; see docs/upgrading/2026-11-23-2506-credential-decides-administration-set.md):
 

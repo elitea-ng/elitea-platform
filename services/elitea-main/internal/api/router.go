@@ -2061,7 +2061,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
-		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref", adminaccess.ReasonMissingHeader},
+		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref"},
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
@@ -2527,7 +2527,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The sealed break-glass sign-in page (ADR-0059 R2.7b): behind the same
 	// controls as every route that starts an elevation.
 	mountSealedSignIn(r, cfg, elevationRule)
-	reasonRule := apimw.NewReasonCheck()
+	reasonRule := apimw.NewReasonCheck(reasonCallerCheck(permissionResolver))
 	// Recent authentication for a critical action (ADR-0059 R4.1,
 	// critical_action_reauth.go): below the elevation rule and above the
 	// reason check, in the same place and for the same reasons, and marked
@@ -3240,11 +3240,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// platform subjects (R0.4a). Each gate accepts the narrow name OR
 			// runtime.plugins, so a holder of the legacy name sees no change
 			// (testdata/admin_platform_legacy.golden).
-			requireEmail := central(adminaccess.PlatformEmailManage, adminaccess.RuntimePlugins)
-			requireOperationsView := central(adminaccess.PlatformOperationsView, adminaccess.RuntimePlugins)
-			requireOperationsManage := central(adminaccess.PlatformOperationsManage, adminaccess.RuntimePlugins)
-			requireMCPCatalogue := central(adminaccess.MCPCatalogueManage, adminaccess.RuntimePlugins)
-			requireMaintenance := central(adminaccess.PlatformMaintenanceManage, adminaccess.RuntimePlugins)
+			requireEmail := central(adminaccess.PlatformEmailManage)
+			requireOperationsView := central(adminaccess.PlatformOperationsView)
+			requireOperationsManage := central(adminaccess.PlatformOperationsManage)
+			requireMCPCatalogue := central(adminaccess.MCPCatalogueManage)
+			requireMaintenance := central(adminaccess.PlatformMaintenanceManage)
 			// moderation_status.py / moderation_statuses.py. The queue itself is
 			// registered further down, next to the three other moderation routes
 			// this unit added, so all four read as one surface.
@@ -3272,9 +3272,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// code and audit action, not as a bare 403 here. A binding write
 			// still meets the role rule of #2555 whatever name opened it.
 			// testdata/admin_identity_legacy.golden pins the legacy answers.
-			requireIdentityProvidersView := central(adminaccess.IdentitySSOView, adminaccess.RuntimePlugins)
+			requireIdentityProvidersView := central(adminaccess.IdentitySSOView)
 			requireIdentityProvidersEdit := central(adminaccess.IdentitySSOSettingsManage,
-				adminaccess.IdentitySSOTrustManage, adminaccess.RuntimePlugins)
+				adminaccess.IdentitySSOTrustManage)
 			requireSCIMClientsView := central(adminaccess.IdentitySSOView, adminaccess.AdminAuthUsers)
 			requireSCIMClientsEdit := central(adminaccess.IdentitySSOSettingsManage,
 				adminaccess.IdentitySSOTrustManage, adminaccess.AdminAuthUsers)
@@ -3902,13 +3902,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				}
 
 				// The hosts runs reached and were refused (ADR-0044 decision 2,
-				// issue 1490), to seed a worker egress allowlist. The worker
-				// egress settings' own permission, or either name of the agent
-				// governance pair (ADR-0059 R0.15: the manage half saves the
-				// section these hosts seed, so it reads them too).
+				// issue 1490), to seed a worker egress allowlist. Either name of
+				// the agent governance pair (ADR-0059 R0.15: the manage half
+				// saves the section these hosts seed, so it reads them too).
 				// Unconditional: no pool answers 503.
-				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage,
-					v2workeregress.Permission)).
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage)).
 					Get("/worker_egress/hosts", newWorkerEgressHostsHandler(cfg.Pool).Hosts)
 
 				// Agent identity bindings and mandates (ADR-0039, issue 1112).
@@ -4151,8 +4149,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// JSON or CSV, behind configuration.governance like the
 				// Agent Lifecycle section, or either name of the agent
 				// governance pair (ADR-0059 R0.15).
-				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage,
-					adminaccess.ConfigurationGovernance)).
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage)).
 					Get(v2agentlifecycle.AdminRegistryPath, v2agentlifecycle.NewHandler(agentLifecycle, nil).AdminRegistry)
 
 				// The delegations that await review (ADR-0044 Amendment 1,
@@ -4164,10 +4161,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// writes with agents.governance.manage only. Mounted
 				// unconditionally: a handler without the grant store answers
 				// 503.
-				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage,
-					adminaccess.ConfigurationGovernance)).
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage)).
 					Get("/delegation_review", adminHandler.DelegationReviewList)
-				r.With(central(adminaccess.AgentsGovernanceManage, adminaccess.ConfigurationGovernance)).
+				r.With(central(adminaccess.AgentsGovernanceManage)).
 					Post("/delegation_review/scan", adminHandler.DelegationReviewScan)
 
 				// The connector approval queue (ADR-0044 decision 1, #1501):
@@ -4547,14 +4543,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// (testdata/admin_gateway_legacy.golden). The sub-routers take
 				// the gates as arguments, so a route cannot be mounted
 				// without one. Shared 0261 grants the narrow names.
-				requireLLMUsageView := central(adminaccess.LLMUsageView, adminaccess.ConfigurationGovernance)
-				requireLLMAlertsManage := central(adminaccess.LLMAlertsManage, adminaccess.ConfigurationGovernance)
-				requireLLMPolicyView := central(adminaccess.LLMPolicyView, adminaccess.ConfigurationGovernance)
+				requireLLMUsageView := central(adminaccess.LLMUsageView)
+				requireLLMAlertsManage := central(adminaccess.LLMAlertsManage)
+				requireLLMPolicyView := central(adminaccess.LLMPolicyView)
 				// The governance writes admit a policy OR a guardrails
 				// manager; the handler then decides by the kind of the row, so
 				// only the second writes a guardrail (gateway/gates.go).
 				requireLLMPolicyOrGuardrailsManage := central(
-					adminaccess.LLMPolicyManage, adminaccess.LLMGuardrailsManage, adminaccess.ConfigurationGovernance,
+					adminaccess.LLMPolicyManage, adminaccess.LLMGuardrailsManage,
 				)
 				// The kind check reads the permissions the Manage gate resolved
 				// for this request (administration mode, no project), so it
@@ -4569,8 +4565,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					})
 				}
 				catalogueGates := v2configs.CatalogueGates{
-					View:   central(adminaccess.LLMCatalogueView, adminaccess.ConfigurationGovernance),
-					Manage: central(adminaccess.LLMCatalogueManage, adminaccess.ConfigurationGovernance),
+					View:   central(adminaccess.LLMCatalogueView),
+					Manage: central(adminaccess.LLMCatalogueManage),
 				}
 				r.Route("/gateway", func(r chi.Router) {
 					r.Mount("/", budgetAlertHandler.Routes(requireLLMUsageView, requireLLMAlertsManage))
@@ -6855,13 +6851,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// Port of legacy/plugins/tracing/api/v2/{collect,otlp,status}.py —
 			// see internal/api/v2/tracing's package doc for the option-(a)
 			// architecture decision. The admin-status gate accepts
-			// "platform.operations.view" (ADR-0059 R0.4a) or "runtime.plugins",
-			// the permission system_info.py/plugin_config_*.py/maintenance.py/
-			// runtime_*.py already declare, rather than seeding the legacy
+			// "platform.operations.view" (ADR-0059 R0.4a), rather than seeding the legacy
 			// runtime's unseeded "models.admin.tracing.view" fresh.
 			requireTracingAdminStatus := apimw.RequireCentralPermissions(
 				permissionResolver, platformauth.PermissionModeAdministration,
-				adminaccess.PlatformOperationsView, adminaccess.RuntimePlugins,
+				adminaccess.PlatformOperationsView,
 			)
 			tracingHandler := v2tracing.NewHandler(
 				cfg.Pool,
@@ -7602,5 +7596,25 @@ func zipExportNeeds(extra func(http.Handler) http.Handler) func(http.Handler) ht
 			}
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// reasonCallerCheck answers whether the caller may hold the permission of any
+// entry a marked request may be, so the reason check (middleware/reason.go)
+// leaves a caller who may not do the action at all to the route gates, which
+// refuse it with 403 rather than ask it for a reason. When the resolution
+// cannot be read it answers true, and the reason is asked for. It is its own
+// function so the router function does not resolve the administration mode.
+func reasonCallerCheck(resolver RouterPermissionResolver) func(*http.Request, []adminaccess.Action) bool {
+	return func(r *http.Request, entries []adminaccess.Action) bool {
+		principal, ok := platformauth.UserFromContext(r.Context())
+		if !ok || resolver == nil {
+			return true
+		}
+		resolution, err := resolver.ResolvePermissions(r.Context(), principal, platformauth.PermissionModeAdministration, "")
+		if err != nil {
+			return true
+		}
+		return adminaccess.HoldsEntryPermission(resolution.Permissions, entries)
 	}
 }

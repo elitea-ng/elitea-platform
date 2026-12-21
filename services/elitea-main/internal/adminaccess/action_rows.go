@@ -86,14 +86,6 @@ func (a Action) selected(s Selector) Action   { a.Selector = s; a.Name = s.Value
 func (a Action) tokenNever() Action           { a.Token = TokenNever; return a }
 func (a Action) consoleOnly() Action          { a.ConsoleOnly = true; return a }
 
-// tokenAllowed lets a token call a critical action, with the written reason
-// ADR-0059 decision 7 requires. The token rule (token_rule.go) still admits
-// only an inherit token of a standing global administrator. The identity
-// trust entries use it (R1.2b); R4.2 turns them to never.
-func (a Action) tokenAllowed(reason string) Action {
-	a.Token, a.TokenReason = TokenAllowed, reason
-	return a
-}
 func (a Action) outcome(c Classifier, outcome string) Action {
 	a.Classifier = c
 	a.Name = ActionName(a.Selector.Value, outcome)
@@ -101,8 +93,7 @@ func (a Action) outcome(c Classifier, outcome string) Action {
 }
 
 // section is the PUT of one Configuration section. permission is the
-// section's own required_permission where it declares one, otherwise the
-// route gate's runtime.plugins.
+// section's narrow write permission (its `access`, config_section_access.go).
 func section(id, permission string) Action {
 	return put(ConfigurationValuesPattern, permission).selected(Selector{In: SelectPath, Field: "plugin", Value: id})
 }
@@ -149,13 +140,6 @@ func actionRows() []Action {
 			write(method, pattern, LLMPolicyManage).outcome(ClassifyGovernanceRow, OutcomeOther),
 		}
 	}
-
-	// The identity trust repair path (ADR-0059 decision 5, "Emergency
-	// mechanisms that exist today"): an automation that holds an inherit
-	// token of a standing global administrator can still repair a broken
-	// sign-in until the sunset of decision 7 (R4.2 removes the exception).
-	const trustRepair = "identity trust repair path until the sunset: an inherit token of a standing " +
-		"global administrator (ADR-0059 decision 5)"
 
 	rows := []Action{
 		// The two Access reads the ADR restricts beyond their gate. The
@@ -250,10 +234,8 @@ func actionRows() []Action {
 		// ADMINISTRATION role is a trust action, refused in the handler without
 		// identity.sso.trust.manage by a standing role, and refused to every
 		// elevation (R4.4a, issue 2550; api/v2/admin/scim_admin_role_binding.go).
-		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).tokenAllowed(trustRepair).
-			consoleOnly(),
-		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).
-			tokenAllowed(trustRepair).consoleOnly(),
+		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
+		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
 		post(admin("/scim_clients/administration/{id}/revoke"), IdentitySSOSettingsManage).dangerous(),
 		del(admin("/scim_clients/administration/{id}"), IdentitySSOTrustManage).dangerous().consoleOnly(),
 		post(admin("/scim_group_bindings/administration"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
@@ -271,17 +253,15 @@ func actionRows() []Action {
 		// handler accepts identity.sso.trust.manage or
 		// admin.auth.users.super_admin, which only super_admin holds.
 		put(IdentityProviderSavePattern, IdentitySSOTrustManage).
-			outcome(ClassifyIdentityProvider, OutcomeTrust).critical(sealed).tokenAllowed(trustRepair).consoleOnly(),
+			outcome(ClassifyIdentityProvider, OutcomeTrust).critical(sealed).consoleOnly(),
 		put(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).
-			outcome(ClassifyIdentityProvider, OutcomeDisable).critical(flag).tokenAllowed(trustRepair).consoleOnly(),
+			outcome(ClassifyIdentityProvider, OutcomeDisable).critical(flag).consoleOnly(),
 		put(admin("/identity_providers/administration/{key}"), IdentitySSOSettingsManage).
 			outcome(ClassifyIdentityProvider, OutcomeSettings).elevation(flag),
-		del(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).critical(sealed).
-			tokenAllowed(trustRepair).consoleOnly(),
+		del(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
 		// Moves linked accounts onto the provider's issuer: the identity
 		// mapping.
-		post(admin("/identity_providers/administration/{key}/rebind"), IdentitySSOTrustManage).critical(sealed).
-			tokenAllowed(trustRepair).consoleOnly(),
+		post(admin("/identity_providers/administration/{key}/rebind"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
 
 		// Security: retention and legal holds.
 		post(admin("/legal_holds"), LegalHoldManage),
@@ -495,46 +475,46 @@ func actionRows() []Action {
 
 	// The Configuration sections. The agent governance sections are saved
 	// with agents.governance.manage (R0.15) or on the legacy path.
-	maintenance := section("maintenance", RuntimePlugins)
+	maintenance := section("maintenance", PlatformMaintenanceManage)
 	rows = append(rows,
 		section("agent_lifecycle", AgentsGovernanceManage),
-		section("agent_publishing", RuntimePlugins),
+		section("agent_publishing", PlatformConfigManage),
 		section("agents", AgentsGovernanceManage),
 		section("ai_disclosure", AgentsGovernanceManage),
-		section("analytics", RuntimePlugins),
+		section("analytics", PlatformConfigManage),
 		section("approval_policy", AgentsGovernanceManage),
 		section("approvals", AgentsGovernanceManage),
-		section("auth", RuntimePlugins),
+		section("auth", IdentitySSOSettingsManage),
 		// The break-glass policy (ADR-0059 R2.2a): durations, caps and the
 		// approval switch. An elevation never changes its own controls.
 		section("break_glass", AccessBreakglassManage).critical(deny),
 		section("branding", ConfigurationBranding),
 		section("browser", AgentsGovernanceManage),
 		section("catalogue", AgentsGovernanceManage),
-		section("circuit_breaker", ConfigurationGovernance),
-		section("client_telemetry", RuntimePlugins),
+		section("circuit_breaker", LLMPolicyManage),
+		section("client_telemetry", PlatformConfigManage),
 		section("cloud_executor", ConfigurationNativeClients),
 		// The Code package allowlist (#2969), beside worker_egress.
 		section("code_packages", AgentsGovernanceManage),
 		section("credential_review", AgentsGovernanceManage),
-		section("dedicated_banner", RuntimePlugins),
-		section("default_secrets", RuntimePlugins),
+		section("dedicated_banner", PlatformConfigManage),
+		section("default_secrets", PlatformConfigManage),
 		section("delegation", AgentsGovernanceManage),
-		section("email", RuntimePlugins).elevation(deny),
+		section("email", PlatformEmailManage).elevation(deny),
 		section("entitlement_export", EntitlementsExportManage),
-		section("governance", ConfigurationGovernance),
-		section("guardrails", RuntimePlugins),
-		section("llm_proxy", RuntimePlugins),
+		section("governance", LLMPolicyManage),
+		section("guardrails", LLMGuardrailsManage),
+		section("llm_proxy", PlatformConfigManage),
 		maintenance.outcome(ClassifyMaintenance, OutcomeOn).dangerous().elevation(flag),
 		maintenance.outcome(ClassifyMaintenance, OutcomeOther).elevation(flag),
 		// The clients' image host list (ADR-0058 E3.13): a platform section
 		// with no narrower permission, like client_telemetry.
-		section("markdown_images", RuntimePlugins),
+		section("markdown_images", PlatformConfigManage),
 		// The longest share-link lifetime (issue 3749): a platform section
 		// with no narrower permission, like markdown_images.
-		section("share_links", RuntimePlugins),
-		section("mcp_configuration", RuntimePlugins),
-		section("mcp_servers", RuntimePlugins),
+		section("share_links", PlatformConfigManage),
+		section("mcp_configuration", PlatformConfigManage),
+		section("mcp_servers", MCPCatalogueManage),
 		section("microsoft_apps", ConfigurationMicrosoftApps),
 		section("native_client_policy", ConfigurationNativeClients),
 		section("native_clients", ConfigurationNativeClients),
@@ -542,18 +522,18 @@ func actionRows() []Action {
 		section("platform_preamble", AgentsGovernanceManage),
 		section("proactivity", AgentsGovernanceManage),
 		section("remote_agents", AgentsGovernanceManage),
-		section("resources", RuntimePlugins),
+		section("resources", PlatformConfigManage),
 		section("run_caps", AgentsGovernanceManage),
 		// The security signal severities (ADR-0058 decision 8): every action
 		// of security.signals.manage is `deny` under an elevation (rule 7);
 		// platform.config.manage guards the section until E5.1 (#2403).
-		section("security_signals", RuntimePlugins).elevation(deny),
+		section("security_signals", PlatformConfigManage).elevation(deny),
 		section("service_descriptors", ConfigurationServiceDescriptors),
-		section("session_policy", RuntimePlugins),
-		section("skill_publishing", RuntimePlugins),
-		section("support_assistant", RuntimePlugins),
-		section("voice_features", RuntimePlugins),
-		section("web_search", RuntimePlugins),
+		section("session_policy", IdentitySSOSettingsManage),
+		section("skill_publishing", PlatformConfigManage),
+		section("support_assistant", PlatformConfigManage),
+		section("voice_features", PlatformConfigManage),
+		section("web_search", PlatformConfigManage),
 		section("worker_egress", AgentsGovernanceManage),
 	)
 	return rows

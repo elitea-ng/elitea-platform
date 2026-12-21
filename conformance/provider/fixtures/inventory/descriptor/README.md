@@ -1,7 +1,7 @@
 # Inventory provider descriptor revisions
 
 Four revisions live here. All are kept, and they answer different questions.
-The host serves `legacy-v3`.
+The host serves `legacy-v4`.
 
 ## `legacy-v0` — what the legacy plugin declared
 
@@ -65,18 +65,20 @@ is declared and has never been implemented on any platform.
 Python service (`services/elitea-inventory-engine/tests/fixtures/PROVENANCE.md`
 names the commit). It is frozen now.
 
-`legacy-v2` is generated from `legacy-v1`, and `legacy-v3` from `legacy-v2`.
-The v3 generator writes both its fixture and the host's embedded copy; the v2
-generator writes its fixture only:
+`legacy-v2` is generated from `legacy-v1`, and `legacy-v3` from `legacy-v2`, and `legacy-v4` from `legacy-v3`.
+The v4 generator writes both its fixture and the host's embedded copy; the v2
+and v3 generators write their fixtures only:
 
 ```
 python conformance/provider/tools/build_inventory_descriptor_v2.py          # rewrite v2
-python conformance/provider/tools/build_inventory_descriptor_v3.py          # rewrite v3 and the host copy
-python conformance/provider/tools/build_inventory_descriptor_v3.py --check  # verify both
+python conformance/provider/tools/build_inventory_descriptor_v3.py          # rewrite the v3 fixture
+python conformance/provider/tools/build_inventory_descriptor_v3.py --check  # verify it
+python conformance/provider/tools/build_inventory_descriptor_v4.py          # rewrite v4 and the host copy
+python conformance/provider/tools/build_inventory_descriptor_v4.py --check  # verify both
 ```
 
 `conformance/provider/tests/test_inventory_descriptor_revision.py` and
-`test_inventory_descriptor_v3_revision.py` run the checks.
+`test_inventory_descriptor_v3_revision.py` and `test_inventory_descriptor_v4_revision.py` run the checks.
 
 > **Note when checking a fixture change locally:** `go test` caches a package
 > result across edits to these JSON files, so a fixture-only change can re-run
@@ -104,7 +106,7 @@ document is bounded at 32 MiB; a larger graph uses the CLI.
 `smart_normalize_types` claimed it "runs automatically after a successful
 ingestion". No engine did. Its v2 description says so.
 
-## `legacy-v3` — the source file reads (what the host serves, #4008)
+## `legacy-v3` — the source file reads (#4008)
 
 `legacy-v2` plus three tools on the `inventory_search` family, right after
 `investigate`, and nothing else. The Go host's embedded
@@ -123,3 +125,17 @@ expands the Inventory toolkit's sources into `expanded_sources` for these three
 tools as for `investigate` (a caller's copy never crosses) and mints no
 bearer; the engine reads the files with each source's own credential, within
 Ask's limits and the document ACL, and stores nothing.
+
+## `legacy-v4` — the index status (what the host serves)
+
+`legacy-v3` plus one tool on the `inventory_search` family, right after
+`get_entity_content`, and nothing else. The Go host's embedded
+`internal/apps/inventory/descriptor.json` is a byte-for-byte copy, pinned by
+`internal/spi/conformance_inventory_test.go`, which also diffs v3 against v4.
+
+| tool | what it does |
+|---|---|
+| `get_index_status` | the commit, branch and time each source was last indexed at; no arguments |
+
+It reads the stored status only: no model call, no source read, no
+credential. A run under the enterprise credential profile may call it.

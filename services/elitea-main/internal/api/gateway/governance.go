@@ -170,7 +170,7 @@ func (h *GovernanceHandler) writer(r *http.Request) governanceWriter {
 		return governanceWriter{}
 	}
 	writer := governanceWriter{
-		legacy:     h.holds(r, adminaccess.ConfigurationGovernance),
+		governance: h.holds(r, adminaccess.AgentsGovernanceManage),
 		guardrails: h.holds(r, adminaccess.LLMGuardrailsManage),
 		policy:     h.holds(r, adminaccess.LLMPolicyManage),
 	}

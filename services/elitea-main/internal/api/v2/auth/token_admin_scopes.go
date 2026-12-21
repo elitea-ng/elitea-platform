@@ -5,8 +5,9 @@ package auth
 //
 // A token carries an administration access (shared 0265): `none` (the
 // default), `scoped` (only the names in admin_scopes, intersected with the
-// owner's CURRENT set at every request, R1.2a) or `inherit` (a backfill value
-// that ends on the sunset date). This file is the write side: the two
+// owner's CURRENT set at every request, R1.2a). A third value, `inherit`, ended
+// with shared 0396 (story R4.2): a row that still says it is read as `none`.
+// This file is the write side: the two
 // requests that set scopes, and the read that tells the token screen which
 // scopes it may offer.
 //
@@ -14,7 +15,7 @@ package auth
 //     `inherit`) and `admin_scopes`.
 //   - PUT /auth/token/{uuid}/admin_scopes replaces the access of an owned
 //     token. `none` drops every scope, `scoped` sets exactly the names asked
-//     for. `inherit` is never accepted: it exists only as a backfill value.
+//     for. `inherit` is never accepted (400 invalid_admin_access).
 //   - GET /auth/token/admin_scopes answers the scopes THIS credential may set:
 //     its own administration set, intersected with the registry's token
 //     scopes. The token screen offers these and nothing else (R1.3b); hiding
@@ -101,31 +102,18 @@ const TokenAdminScopesRefusedAuditAction = "token.admin_scopes_refused"
 const accessEventSource = "elitea-main/auth"
 
 const (
-	adminAccessNone    = adminaccess.TokenAccessNone
-	adminAccessScoped  = adminaccess.TokenAccessScoped
-	adminAccessInherit = adminaccess.TokenAccessInherit
+	adminAccessNone   = adminaccess.TokenAccessNone
+	adminAccessScoped = adminaccess.TokenAccessScoped
 )
 
 // tokenAdminAccess is a token's administration access.
 type tokenAdminAccess struct {
 	Access string
 	Scopes []string
-	// EndsOn is the end date of an `inherit` token as read with it
-	// (adminaccess.InheritTokenEndDates); "" when nothing was read.
-	EndsOn string
-}
-
-// inheritEndsOn is the date the responses state for an `inherit` token: the
-// date read with the row, else the sunset date (the earliest it can end).
-func (a tokenAdminAccess) inheritEndsOn() string {
-	if a.EndsOn != "" {
-		return a.EndsOn
-	}
-	return adminaccess.InheritEndsOn()
 }
 
 // granted reports an access that carries administration rights to write:
-// scoped. none, the zero value and inherit (never written here) are not.
+// scoped. none and the zero value are not.
 func (a tokenAdminAccess) granted() bool { return a.Access == adminAccessScoped }
 
 // normalized answers the access as the responses state it: none for the zero
@@ -171,8 +159,8 @@ type tokenAdminAccessInputError struct {
 var maxTokenAdminScopes = len(adminaccess.Names())
 
 // parseTokenAdminAccess reads `admin_access` and `admin_scopes`. Absent
-// access with no scopes is `none`. `inherit` is refused: the dialog never
-// offers it and no request sets it. Scopes are sorted and de-duplicated.
+// access with no scopes is `none`. `inherit` is refused (400): it ended with
+// shared 0396 and no request sets it. Scopes are sorted and de-duplicated.
 func parseTokenAdminAccess(access *string, scopes *[]string) (tokenAdminAccess, *tokenAdminAccessInputError) {
 	var names []string
 	if scopes != nil {
@@ -535,33 +523,23 @@ WHERE token.id = ANY($1::integer[])`, ids)
 		return nil, fmt.Errorf("read token administration access: %w", err)
 	}
 	defer rows.Close()
-	var inherit []int64
 	for rows.Next() {
 		var id int32
 		var access tokenAdminAccess
 		if err := rows.Scan(&id, &access.Access, &access.Scopes); err != nil {
 			return nil, fmt.Errorf("scan token administration access: %w", err)
 		}
-		out[id] = access
-		if access.Access == adminAccessInherit {
-			inherit = append(inherit, int64(id))
+		if access.Access != adminAccessScoped {
+			// none, and any value an older release wrote (`inherit`, ended by
+			// shared 0396): the row holds nothing.
+			access = tokenAdminAccess{Access: adminAccessNone, Scopes: []string{}}
 		}
+		out[id] = access
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read token administration access: %w", err)
 	}
 	rows.Close()
-	// The end date of an `inherit` token counts from its owner's notice
-	// (ADR-0059 R3.15b); nothing is read while the sunset date is not set.
-	ends, err := adminaccess.InheritTokenEndDates(ctx, q, inherit)
-	if err != nil {
-		return nil, err
-	}
-	for id, endsOn := range ends {
-		access := out[int32(id)]
-		access.EndsOn = endsOn
-		out[int32(id)] = access
-	}
 	return out, nil
 }
 

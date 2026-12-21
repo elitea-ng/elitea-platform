@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "이 로그인으로는 토큰에 관리 권한을 부여할 수 없습니다. 권한을 제거하거나 다시 로그인한 후 다시 시도하세요.",
   "entities.token.form.scopeRefused": "이 토큰에는 다음 관리 권한을 부여할 수 없습니다: {{scopes}}. 해당 권한을 제거하고 토큰을 다시 만드세요.",
   "entities.token.table.adminAccess": "관리",
-  "entities.token.table.adminInherit": "모든 관리 권한",
-  "entities.token.table.adminInheritEnds": "모든 관리 권한, {{date}}까지",
   "entities.token.table.adminNone": "없음",
   "agents.deleteApplicationButton.failed": "에이전트를 삭제할 수 없습니다.",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{noun}} {{count}}개를 삭제할 수 없습니다.",

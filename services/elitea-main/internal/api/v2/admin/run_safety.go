@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -63,10 +62,9 @@ func sessionPolicySection() map[string]any {
 			"maximum and keeps the deployment's own session lifetimes. A maximum shortens new sessions and " +
 			"also ends existing sessions that pass it. When a maximum idle timeout is set, a session with no " +
 			"idle limit gets that maximum.",
-		"order":               7,
-		"icon":                "timer",
-		"always_visible":      true,
-		"required_permission": adminaccess.RuntimePlugins,
+		"order":          7,
+		"icon":           "timer",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeySessionMaxIdleTimeoutSeconds,
@@ -148,11 +146,10 @@ func runCapsSection() map[string]any {
 			"CAP_REACHED and the cap's name, and the conversation shows why. The tier caps apply only after " +
 			"the first save of a tier value: save them after every worker runs this release. Until then, " +
 			"workers of this release stop a run at 200 tool calls.",
-		"order":               6,
-		"icon":                "hourglass_bottom",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
-		"fields":              fields,
+		"order":          6,
+		"icon":           "hourglass_bottom",
+		"always_visible": true,
+		"fields":         fields,
 	}
 }
 

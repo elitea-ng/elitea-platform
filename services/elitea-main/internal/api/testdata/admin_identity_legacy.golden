@@ -1,17 +1,3 @@
-runtime.plugins	GET	/api/v2/admin/identity_providers/administration	503
-runtime.plugins	PUT	/api/v2/admin/identity_providers/administration/fixture	503
-runtime.plugins	DELETE	/api/v2/admin/identity_providers/administration/fixture	503
-runtime.plugins	POST	/api/v2/admin/identity_providers/administration/fixture/rebind	403 identity_binding_super_admin_required
-runtime.plugins	GET	/api/v2/admin/scim_clients/administration	403 gate
-runtime.plugins	POST	/api/v2/admin/scim_clients/administration	403 gate
-runtime.plugins	POST	/api/v2/admin/scim_clients/administration/1/rotate	403 gate
-runtime.plugins	POST	/api/v2/admin/scim_clients/administration/1/revoke	403 gate
-runtime.plugins	DELETE	/api/v2/admin/scim_clients/administration/1	403 gate
-runtime.plugins	GET	/api/v2/admin/scim_group_bindings/administration	403 gate
-runtime.plugins	GET	/api/v2/admin/scim_group_bindings/administration/project_roles/1	403 gate
-runtime.plugins	POST	/api/v2/admin/scim_group_bindings/administration	403 gate
-runtime.plugins	PUT	/api/v2/admin/scim_group_bindings/administration/1	403 gate
-runtime.plugins	DELETE	/api/v2/admin/scim_group_bindings/administration/1	403 gate
 admin.auth.users	GET	/api/v2/admin/identity_providers/administration	403 gate
 admin.auth.users	PUT	/api/v2/admin/identity_providers/administration/fixture	403 gate
 admin.auth.users	DELETE	/api/v2/admin/identity_providers/administration/fixture	403 gate

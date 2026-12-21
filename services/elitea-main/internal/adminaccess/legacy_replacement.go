@@ -4,40 +4,6 @@ import (
 	"slices"
 )
 
-// LegacyReplacement is the full narrow set that replaces the legacy name
-// legacy in a custom role (ADR-0059 decision 2, "Until then"; stories R4.5
-// and R4.7, issues 2551 and 2553): every registered permission that narrows
-// it. A gate that names the narrow name opens to the role as it did through
-// the legacy name. A site that still names only the legacy name (R4.7 removes
-// these) does not: the replacement says "check the role", never "nothing is
-// lost".
-//
-// A seeded_only name is never in the set: only a migration grants one, and a
-// custom role never receives it. A legacy name is never in the set either.
-// No such row narrows a legacy name today
-// (TestNoUngrantableRowNarrowsALegacyName), so the set is the whole
-// narrowing relation.
-// The answer is sorted, and nil for a name that is not a legacy name.
-//
-// The early replacement of R4.5 and the migration of R4.7 use this one
-// function, so the two cannot propose different sets.
-func LegacyReplacement(legacy string) []string {
-	if !IsLegacy(legacy) {
-		return nil
-	}
-	var names []string
-	for _, row := range registry.rows {
-		if row.Legacy || row.Grantable != GrantableAny {
-			continue
-		}
-		if slices.Contains(row.Narrows, legacy) {
-			names = append(names, row.Name)
-		}
-	}
-	slices.Sort(names)
-	return names
-}
-
 // LegacyReplacementPlan is the replacement of the legacy names one role
 // holds: the names it removes and the narrow names it adds.
 type LegacyReplacementPlan struct {

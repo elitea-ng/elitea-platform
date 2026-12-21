@@ -52,7 +52,6 @@ export const RemoveUserModeRoleHeaders = zod.object({
       "offboarding",
       "other",
     ])
-    .optional()
     .describe(
       "Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.",
     ),
