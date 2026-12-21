@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.135"
+  x-elitea-client-contract: "1.136"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -160,11 +160,24 @@ components:
         $ref: '#/components/schemas/ActionReasonCode'
       description: >-
         The reason code of a dangerous administration action (ADR-0059
-        decision 6, R3.8a). Where the operation's request body declares
-        `reason_code`, a non-empty body field may carry it instead and wins
-        over this header; otherwise (a DELETE, the permission matrix save) send this
-        header. During the warning period a request without a code
-        is served and answers `Elitea-Reason-Missing: 1`. An unknown code
+        decision 6, R3.8a), on an operation whose request body declares
+        `reason_code`: ONE of this header and the body field is required, and
+        a non-empty body field wins over the header. A request with neither
+        answers 400 `reason_required` (the warning period ended with the
+        sunset removal of 2026-12-20). An unknown code answers 400
+        `reason_invalid`. An operation with no body field takes the header
+        alone: see `EliteaReasonCodeRequired`.
+    EliteaReasonCodeRequired:
+      name: Elitea-Reason-Code
+      in: header
+      required: true
+      schema:
+        $ref: '#/components/schemas/ActionReasonCode'
+      description: >-
+        The reason code of a dangerous administration action (ADR-0059
+        decision 6, R3.8a), on an operation that has no body field for it (a
+        DELETE, the permission matrix save, the legacy replacement). Required:
+        a request without it answers 400 `reason_required`. An unknown code
         answers 400 `reason_invalid`.
     EliteaReason:
       name: Elitea-Reason
@@ -9862,8 +9875,10 @@ components:
           type: string
         code:
           type: string
-          description: reason_invalid when the reason is what the server refused.
-          enum: [reason_invalid]
+          description: >-
+            reason_required when a dangerous action carries no reason code;
+            reason_invalid when the reason is what the server refused.
+          enum: [reason_invalid, reason_required]
     ErrorResponse:
       type: object
       required: [error]
@@ -12763,7 +12778,7 @@ components:
         source_ref: { type: string, nullable: true }
     AccessReviewToken:
       type: object
-      required: [id, name, owner_id, owner_name, owner_email, owner_suspended, admin_access, admin_scopes, expires, inherit_ends_on]
+      required: [id, name, owner_id, owner_name, owner_email, owner_suspended, admin_access, admin_scopes, expires]
       description: >
         One personal access token with administration access at the time of
         the export (ADR-0059 R1.3a). No token value, no uuid and no digest.
@@ -12776,14 +12791,11 @@ components:
         owner_suspended: { type: boolean }
         admin_access:
           type: string
-          description: scoped or inherit.
+          description: Always `scoped`; `inherit` ended on 2026-12-20.
         admin_scopes:
           type: array
           items: { type: string }
         expires: { type: string, format: date-time, nullable: true }
-        inherit_ends_on:
-          type: string
-          description: The end date of an `inherit` token once the sunset date is set; empty otherwise.
     AccessReviewElevation:
       type: object
       required: [id, user_id, user_email, requester_user_id, approver_user_id, approver_email, path, level,
@@ -12877,7 +12889,7 @@ components:
         legacy:
           type: array
           items: { type: string }
-          description: The legacy names the role holds (runtime.plugins, configuration.governance).
+          description: The retired legacy names the role holds (runtime.plugins, configuration.governance); none after the removal migration, except on a restored backup.
         proposed:
           type: array
           items: { type: string }
@@ -23826,32 +23838,23 @@ components:
           description: >
             `v2` for a token of the `elitea_pat_` form, `legacy` for one of the
             legacy signed form (issue 2961). A client shows a "legacy format"
-            badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject refuses
-            it, and a later release makes reject the default.
+            badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject, the
+            default since issue 4192, refuses it.
         admin_access:
           type: string
           description: >
             The token's administration access (ADR-0059 decision 7): `none`
             (no administration permission, the default of a new token),
-            `scoped` (only `admin_scopes`, intersected with what the owner
-            holds at each request) or `inherit` (the owner's whole set; a
-            backfill value of the upgrade that ends on the sunset date and that
-            no request sets).
+            or `scoped` (only `admin_scopes`, intersected with what the owner
+            holds at each request). `inherit` (the owner's whole set) ended on
+            2026-12-20: a row that still reads it holds nothing.
         admin_scopes:
           type: array
           items: { type: string }
           description: >
             The administration permissions of a `scoped` token, sorted. Empty
-            for `none` and `inherit`. A scope the owner no longer holds stays
+            for `none`. A scope the owner no longer holds stays
             listed and opens nothing.
-        inherit_ends_on:
-          type: string
-          format: date
-          description: >
-            The date an `inherit` token ends: the later of the sunset date of
-            ADR-0059 decision 2 and 30 days after its owner's notice was
-            delivered; the sunset date until the notice is delivered. ABSENT
-            while the sunset date is not set, and for every other access.
       description: >
         NOTE(W2): internal/api/v2/auth/tokens.go:42-66 (the `Token` struct) and
         presentToken, which decides whether `token` is revealed.
@@ -23984,18 +23987,11 @@ components:
           description: Null means the token never expires.
         admin_access:
           type: string
-          description: "`scoped` or `inherit`: a `none` token is not listed."
+          description: "Always `scoped`: a `none` token is not listed."
         admin_scopes:
           type: array
           items: { type: string }
-          description: The scopes of a `scoped` token; empty for `inherit`.
-        inherit_ends_on:
-          type: string
-          format: date
-          description: >
-            The date an `inherit` token ends: the later of the sunset date and
-            30 days after its owner's notice was delivered (the sunset date
-            until then). Absent while the sunset date is not set.
+          description: The scopes of the token.
         owner_id:
           type: integer
         owner_name:
@@ -26939,9 +26935,9 @@ components:
             `role_permission_reserved`, `role_super_admin_required`,
             `role_self_escalation`, `role_caller_unresolved`,
             `role_self_assignment` or `role_set_locked` (403), or
-            `permission_deprecated` (400: the save adds a legacy permission,
-            `runtime.plugins` or `configuration.governance`, to a role that
-            does not hold it; ADR-0059 R0.14a). `reserved_account` (403,
+            `permission_deprecated` (400: the save names a retired legacy
+            permission, `runtime.plugins` or `configuration.governance`, that
+            a restored backup made known; ADR-0059 R0.14a, removed in R4.7). `reserved_account` (403,
             ADR-0059 R2.6b): the target is the reserved break-glass account
             `break-glass@centry.user`, which holds no role, belongs to no
             project and creates no token. `elevation_restricted` (403,
@@ -31017,16 +31013,6 @@ components:
             browser subscribes to. Poll or subscribe to follow the run.
 
 
-  headers:
-    EliteaReasonMissing:
-      description: >-
-        `1` on a dangerous administration action served (below 400) without
-        a reason code during the warning period of ADR-0059 decision 6 (R3.8a).
-        After the sunset date the same request answers 400
-        `reason_required` instead.
-      schema:
-        type: string
-        enum: ['1']
   examples:
     # The blocked notice of every kind and stage (ADR-0058 decision 10,
     # client contract 1.72): the fixtures of every client.
@@ -31166,7 +31152,9 @@ components:
             code: elevation_request_expired
     ReasonInvalid:
       description: >-
-        400: the request is invalid, or (code reason_invalid) its reason is:
+        400: the request is invalid, or (code reason_required) it carries no
+        reason code (the warning period ended with the sunset removal of
+        2026-12-20), or (code reason_invalid) its reason is:
         an unknown reason code, `other` without a text, a reason header that
         is not percent-encoded UTF-8, is sent twice or is over 500 bytes
         after decoding, a text with a control character other than tab and
@@ -31177,6 +31165,11 @@ components:
           schema:
             $ref: '#/components/schemas/ReasonRefusal'
           examples:
+            reason_required:
+              summary: A dangerous action sent without a reason code
+              value:
+                error: this administration action needs a reason_code
+                code: reason_required
             reason_invalid:
               summary: An unknown reason code
               value:
@@ -32449,8 +32442,6 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The write happened
           content:
             application/json:
@@ -32532,10 +32523,10 @@ paths:
               examples:
                 super_admin:
                   summary: Global administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}, {"id": "agent-policies", "label_key": "pages.admin.console.item.agent-policies", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
                 admin:
                   summary: Platform administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}, {"id": "agent-policies", "label_key": "pages.admin.console.item.agent-policies", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
                 llm_manager:
                   summary: LLM manager
                   value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": ["llm_policy_manage"], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
@@ -32871,8 +32862,8 @@ paths:
       description: |
         Every personal access token whose `admin_access` is not `none`
         (ADR-0059 R1.3a), with its owner and when it was last used: `scoped`
-        tokens with their scopes, and `inherit` tokens with the date they end
-        once the sunset date is set. The Access page reads it.
+        tokens with their scopes. The Access page reads it. (`inherit` tokens ended
+        on 2026-12-20.)
 
         NO SECRET: no token value, no masked hint, no digest and no uuid. A
         row is named by its id.
@@ -32902,8 +32893,8 @@ paths:
                   - id: 31
                     name: nightly-sync
                     expires: '2027-02-01T00:00:00Z'
-                    admin_access: inherit
-                    admin_scopes: []
+                    admin_access: scoped
+                    admin_scopes: [llm.usage.view]
                     owner_id: 11
                     owner_name: Ada Admin
                     owner_email: ada@example.com
@@ -33077,12 +33068,10 @@ paths:
                     facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: inherit_tokens
                     severity: warn
-                    state: attention
+                    state: pass
                     text_key: admin.access.posture.inherit_tokens
-                    text: >-
-                      2 personal access tokens have inherit administration access: each acts with its
-                      owner's whole administration set. Give each the scopes it needs, or none.
-                    facts: { count: 2, roles: [], people: [], credentials: [], elevations: [] }
+                    text: No personal access token has inherit administration access.
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: custom_role_legacy_permission
                     severity: warn
                     state: pass
@@ -34514,10 +34503,11 @@ paths:
       summary: The custom roles that hold a legacy permission
       description: |
         ADR-0059 decision 2, "Until then" (R4.5): every custom administration
-        role that still holds `runtime.plugins` or `configuration.governance`,
-        which end on the sunset date, with the full narrow set the registry
-        proposes in their place. A built-in role is not listed: the migration
-        of R4.7 replaces its grants, and its set is locked.
+        role that still holds the retired `runtime.plugins` or
+        `configuration.governance`, with the full narrow set that replaces
+        them. The removal migration of R4.7 (2026-12-20) replaced every grant,
+        so the list is empty unless a backup from before it was restored. A
+        built-in role is not listed: its set is locked.
 
         For a holder of `access.roles.view` (or `admin.auth.users` or
         `modes.users`, which it narrows), like the other Access reads.
@@ -34578,12 +34568,10 @@ paths:
           required: true
           description: The name of the custom administration role.
           schema: { type: string }
-        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: What the replacement removed and added
           content:
             application/json:
@@ -34692,8 +34680,6 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The assignment now exists
           content:
             application/json:
@@ -34742,7 +34728,7 @@ paths:
         than reporting a removal that did not happen.
       tags: [admin]
       parameters:
-        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
         - $ref: '#/components/parameters/EliteaReason'
         - name: id
           in: query
@@ -34751,8 +34737,6 @@ paths:
           description: '`<user_id>:<mode>:<role>`, as returned by the listing.'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The assignment was removed
           content:
             application/json:
@@ -34871,8 +34855,6 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: >
             The per-pair report. 200 even when `ok` is false — read `failed`
             and each result's `outcome`.
@@ -35008,8 +34990,8 @@ paths:
         The cross-project agent registry (ADR-0040 decision 1), ordered by
         project and agent. JSON pages of at most 500 rows, or with
         format=csv a CSV export of at most 10000 rows (limit and offset do
-        not apply). Gated on `configuration.governance` in the
-        administration mode.
+        not apply). Gated on `agents.governance.view` or
+        `agents.governance.manage` in the administration mode.
       tags: [admin]
       parameters:
         - name: tier
@@ -35068,8 +35050,8 @@ paths:
         whose callee changed after approval (stale), counted per project with
         the calling agents to open. Also the delegation mode in force and the
         recommended length of the report window. Nothing the migration wrote is
-        approved. Gated on `configuration.governance` in the administration
-        mode.
+        approved. Gated on `agents.governance.view` or `agents.governance.manage`
+        in the administration mode.
       tags: [admin]
       responses:
         '200':
@@ -35094,7 +35076,7 @@ paths:
         writes a pending legacy grant for each edge whose callee holds more than
         its caller and that has none. An edge that already has a grant, or whose
         legacy grant was decided, is left alone, so the scan is safe to repeat.
-        It approves nothing. Gated on `configuration.governance` in the
+        It approves nothing. Gated on `agents.governance.manage` in the
         administration mode.
       tags: [admin]
       responses:
@@ -35711,7 +35693,6 @@ paths:
                     admin_access: scoped
                     admin_scopes: [access.roles.view]
                     expires: null
-                    inherit_ends_on: ''
                 elevations:
                   - id: 0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a
                     user_id: 11
@@ -35828,15 +35809,13 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The revoked credential
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CredentialRevokeResult' }
         '400':
           description: >
-            (code invalid_request) A body that is not valid; or (code reason_invalid) a reason the server
+            (code invalid_request) A body that is not valid; or (code reason_required) a dangerous action with no reason code; or (code reason_invalid) a reason the server
             cannot accept: see the Elitea-Reason-Code parameter.
           content:
             application/json:
@@ -35845,6 +35824,11 @@ paths:
                   - { $ref: '#/components/schemas/CredentialReviewRefusal' }
                   - { $ref: '#/components/schemas/ReasonRefusal' }
               examples:
+                reason_required:
+                  summary: A dangerous action sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
                 reason_invalid:
                   summary: A reason the server cannot accept (ADR-0059 R3.8a)
                   value:
@@ -36030,20 +36014,23 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '201':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The new active suspension
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExecutionSuspension' }
         '400':
           description: >
-            A malformed body, an unknown scope, a missing key or reason, or (code confirmation_required) a platform stop without the typed confirmation; or (code reason_invalid) a reason the server
+            A malformed body, an unknown scope, a missing key or reason, or (code confirmation_required) a platform stop without the typed confirmation; or (code reason_required) a dangerous action with no reason code; or (code reason_invalid) a reason the server
             cannot accept: see the Elitea-Reason-Code parameter.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               examples:
+                reason_required:
+                  summary: A dangerous action sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
                 reason_invalid:
                   summary: A reason the server cannot accept (ADR-0059 R3.8a)
                   value:
@@ -37908,8 +37895,6 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The row as stored
           content:
             application/json:
@@ -37926,6 +37911,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               examples:
+                reason_required:
+                  summary: A dangerous action sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
                 reason_invalid:
                   summary: A reason the server cannot accept (ADR-0059 R3.8a)
                   value:
@@ -37968,8 +37958,6 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The override as stored
           content:
             application/json:
@@ -37977,12 +37965,17 @@ paths:
                 $ref: '#/components/schemas/RetentionPolicy'
         '400':
           description: >
-            Outside the platform bounds, or overrides are not allowed; or (code reason_invalid) a reason the server
+            Outside the platform bounds, or overrides are not allowed; or (code reason_required) a dangerous action with no reason code; or (code reason_invalid) a reason the server
             cannot accept: see the Elitea-Reason-Code parameter.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               examples:
+                reason_required:
+                  summary: A dangerous action sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
                 reason_invalid:
                   summary: A reason the server cannot accept (ADR-0059 R3.8a)
                   value:
@@ -38008,12 +38001,10 @@ paths:
         audited as `retention.override.delete`.
       tags: [admin]
       parameters:
-        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '204':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: Removed
         '400': { $ref: '#/components/responses/ReasonInvalid' }
         '401': { $ref: '#/components/responses/401' }
@@ -38041,7 +38032,7 @@ paths:
         the `worker_egress` mode to allowlist. `source` selects the worker's
         own HTTP clients (the default, what that allowlist governs), the
         egress proxy (sandbox and code runs) or both. Gated on
-        `configuration.governance`.
+        `agents.governance.view` or `agents.governance.manage`.
       tags: [admin]
       parameters:
         - name: days
@@ -38170,8 +38161,6 @@ paths:
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The released hold
           content:
             application/json:
@@ -40011,12 +40000,10 @@ paths:
         answers with a fresh read of the same shape as GET with `saved: true`.
       tags: [admin]
       parameters:
-        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
         - $ref: '#/components/parameters/EliteaReason'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: The branding state after the reset
           content:
             application/json:
@@ -40315,13 +40302,13 @@ paths:
         neither written nor rejected: it appears in every body the GET produces,
         so rejecting it would make that body unsavable.
 
-        A save that adds `runtime.plugins` or `configuration.governance` to a
-        role that does not hold it in a target project is a 400 with the code
-        `permission_deprecated`, and nothing is written (ADR-0059 R0.14a). A
-        role that holds it already keeps it.
+        A save that names the retired `runtime.plugins` or
+        `configuration.governance` is a 400 and nothing is written: an
+        unknown permission, or `permission_deprecated` when a restored backup
+        made the name known (ADR-0059 R0.14a, removed in R4.7).
       tags: [admin]
       parameters:
-        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
         - $ref: '#/components/parameters/EliteaReason'
         - name: team_projects
           in: query
@@ -40350,8 +40337,6 @@ paths:
               $ref: '#/components/schemas/UserProjectPermissionsUpdate'
       responses:
         '200':
-          headers:
-            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
           description: What the save changed
           content:
             application/json:
@@ -40360,20 +40345,28 @@ paths:
         '400':
           description: >
             An unknown role or permission, a role a target project does not
-            define, or a legacy permission newly granted
-            (`permission_deprecated`).
-            Or (code reason_invalid) a reason the server cannot accept:
-            see the Elitea-Reason-Code parameter.
+            define, or a retired legacy permission (`permission_deprecated`).
+            Or (code reason_required) a save with no reason code, or (code
+            reason_invalid) a reason the server cannot accept: see the
+            Elitea-Reason-Code parameter.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminRoleRefusal'
-              example:
-                error: runtime.plugins ends on the sunset date and can no longer be added to a role; grant the narrow permission that replaces it
-                code: permission_deprecated
-                role: editor
-                roles: [editor]
-                permissions: [runtime.plugins]
+              examples:
+                permission_deprecated:
+                  summary: A retired legacy permission named by the save
+                  value:
+                    error: runtime.plugins ends on the sunset date and can no longer be added to a role; grant the narrow permission that replaces it
+                    code: permission_deprecated
+                    role: editor
+                    roles: [editor]
+                    permissions: [runtime.plugins]
+                reason_required:
+                  summary: A save sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/AdministrationForbidden' }
         '500': { $ref: '#/components/responses/500' }
@@ -59705,8 +59698,8 @@ paths:
                   project_id: null
                   token: '…'
                   format: legacy
-                  admin_access: inherit
-                  admin_scopes: []
+                  admin_access: scoped
+                  admin_scopes: [llm.usage.view]
                 - id: 42
                   uuid: 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f
                   expires: '2027-02-01T00:00:00Z'
@@ -59953,9 +59946,8 @@ paths:
         `scoped` sets exactly `admin_scopes`, under the rules of the create
         (a browser session of the kind `session` or `form`, no elevation,
         scopes inside the caller's own set and never `token: never`, a recent
-        sign-in). `none` drops every scope and needs no recent sign-in. This
-        is how an `inherit` token moves to `scoped` or `none`; nothing moves a
-        token to `inherit`. Each change appends one `admin.access.changed`
+        sign-in). `none` drops every scope and needs no recent sign-in. `inherit`
+        is a 400 (`invalid_admin_access`): that access ended on 2026-12-20. Each change appends one `admin.access.changed`
         security audit event (kind `token_scopes`); the same scopes again
         change nothing and append nothing. A refusal writes an audit row with
         action `token.admin_scopes_refused`.
@@ -62986,8 +62978,7 @@ paths:
       description: >
         internal/api/v2/tracing/handler.go's StatusAdmin. Port of legacy
         status.py's AdminAPI (models.admin.tracing.view), gated here on the
-        "platform.operations.view" or the already-seeded "runtime.plugins"
-        central permission instead — see the handler package's doc comment.
+        "platform.operations.view" central permission instead — see the handler package's doc comment.
       tags: [tracing]
       responses:
         '200':

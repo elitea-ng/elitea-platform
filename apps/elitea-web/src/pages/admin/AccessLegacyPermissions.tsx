@@ -155,7 +155,7 @@ export function AccessLegacyPermissions(): ReactNode {
       <Typography variant="bodySmall" color="role.text">
         {t(
           'pages.admin.access.legacy.subtitle',
-          'runtime.plugins and configuration.governance end on the sunset date, when a migration replaces them with these narrow sets. Replace them now to see the result before that day.',
+          'runtime.plugins and configuration.governance were removed on 2026-12-20 and a migration replaced them with narrow sets. A role listed here came back with a restored backup: replace the names with the proposed narrow set.',
         )}
       </Typography>
       {replace.error === undefined ? null : (

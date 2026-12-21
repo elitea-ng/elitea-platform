@@ -29,7 +29,7 @@ func TestAPermissionIsAScopeMemberOnlyWhenATokenMayHoldIt(t *testing.T) {
 		if covers(row.Name) != row.Token {
 			t.Errorf("%s: covered by every scope = %v, token-eligible = %v", row.Name, covers(row.Name), row.Token)
 		}
-		if isMember && (row.Grantable == adminaccess.GrantableSeededOnly || row.Legacy) {
+		if isMember && (row.Grantable == adminaccess.GrantableSeededOnly || adminaccess.IsLegacy(row.Name)) {
 			t.Errorf("%s is seeded-only or legacy and is a scope member", row.Name)
 		}
 	}
@@ -117,7 +117,7 @@ func TestALegacyOnlyHolderGetsNoScopeAndTheHelperNamesTheNarrowPermission(t *tes
 			}
 			for _, narrow := range hint.Narrow {
 				row, ok := adminaccess.Lookup(narrow)
-				if !ok || !row.Token || row.Area != hint.Area || !slices.Contains(row.Narrows, name) {
+				if !ok || !row.Token || row.Area != hint.Area || !slices.Contains(adminaccess.LegacyReplacement(name), narrow) {
 					t.Errorf("%s is not a scope member of %s that narrows %s", narrow, hint.Area, name)
 				}
 			}

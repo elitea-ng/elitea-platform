@@ -107,7 +107,7 @@ Giving or taking the role `super_admin` needs the permission `admin.auth.users.s
 | **Administrators** | Every person who holds an administration role, with all of their roles, and the picker that changes them. | `access.roles.view`, `admin.auth.users` or `modes.users` |
 | **Roles** | Every administration role as the console pages it opens, each at **view** or **change**, with its kind and whether its set is locked. | the same |
 | **Compare** | Two roles side by side: the pages each opens, at which level, and the permissions both, only the first or only the second hold. | the same |
-| **Tokens** | The personal access tokens that carry administration access, `scoped` or `inherit`. | the same |
+| **Tokens** | The personal access tokens that carry administration access, `scoped` (`inherit` ended on 2026-12-20). | the same |
 | **Posture** | The [access posture](#access-posture) list. | the same as Administrators |
 | **Matrix** | The raw permission matrix (see [Edit roles and permissions](#edit-roles-and-permissions)). | `configuration.roles.permissions.view` |
 
@@ -153,7 +153,7 @@ For each role the **Roles** tab shows:
 
 ### Tokens
 
-The **Tokens** tab lists every personal access token whose administration access is `scoped` or `inherit`, from `GET /api/v2/admin/access/tokens`: the token's name and id, its owner, its access, its scopes (for `scoped`), when it expires and when it was last used. Last use comes from the credential inventory and is accurate to about an hour; a token never seen authenticating says **Not seen**. For an `inherit` token the tab shows the date it ends once the sunset date is set, and no date while it is not. No token value, hint or digest is ever shown.
+The **Tokens** tab lists every personal access token whose administration access is `scoped`, from `GET /api/v2/admin/access/tokens`: the token's name and id, its owner, its access, its scopes (for `scoped`), when it expires and when it was last used. Last use comes from the credential inventory and is accurate to about an hour; a token never seen authenticating says **Not seen**. No token value, hint or digest is ever shown.
 
 ### Break-glass account
 
@@ -184,31 +184,31 @@ On **Access**, select the **Matrix** tab (shown when you hold `configuration.rol
 
 ## Narrow administration permissions
 
-Besides the broad central permissions such as `runtime.plugins` and `configuration.governance`, the deployment has narrow ones, each for one subject. The upgrade that adds them grants all of them to the `super_admin` role and all but `identity.sso.trust.manage` to the `admin` role, so both administrator roles keep everything they could do and hold the new names too. No existing grant is removed.
+The deployment has narrow permissions, each for one subject. They replaced the two broad names `runtime.plugins` and `configuration.governance`, which were removed on 2026-12-20. The upgrade that adds them grants all of them to the `super_admin` role and all but `identity.sso.trust.manage` to the `admin` role, so both administrator roles keep everything they could do and hold the new names too. The removal of the two broad names on 2026-12-20 replaced each grant with the narrow set the names stood for.
 
-A route accepts a narrow permission beside the broad one it narrows, so a holder of the broad permission sees no change. The rows that say **Accepted** are wired today on the server; the other names are accepted as later releases wire their routes. The admin navigation shows a page to a holder of any permission its routes accept, broad or narrow, so a narrow role sees the pages it can use in the menu (see [what a narrow role sees](/admin/overview#what-a-narrow-role-sees)). The built-in narrow roles below hold only a narrow set.
+The rows that say **Accepted** are wired on the server. The admin navigation shows a page to a holder of any permission its routes accept, broad or narrow, so a narrow role sees the pages it can use in the menu (see [what a narrow role sees](/admin/overview#what-a-narrow-role-sees)). The built-in narrow roles below hold only a narrow set.
 
-| Permission | Allows | Narrows |
+| Permission | Allows | Replaced (removed 2026-12-20) |
 |---|---|---|
-| `llm.catalogue.view` | Read global providers, platform models, the default model and prices. Never a credential value. | `configuration.governance` |
-| `llm.catalogue.manage` | Create, edit, check, revalidate and delete them; adopt provider models. | `configuration.governance` |
-| `llm.policy.view` | Read gateway governance rules (routing, throttles, guardrails) and the guardrail and breaker sections; validate a rule expression. | `configuration.governance`, `runtime.plugins` |
-| `llm.policy.manage` | Edit routing and throttle rules and the breaker section. | `configuration.governance`, `runtime.plugins` |
-| `llm.guardrails.manage` | Edit guardrail rules and the guardrail sections, including the fail mode. | `configuration.governance`, `runtime.plugins` |
-| `llm.usage.view` | Read gateway status, usage, request logs and budget alerts. | `configuration.governance` |
-| `llm.alerts.manage` | Edit budget alerts. | `configuration.governance` |
-| `platform.config.view` | Read Configuration sections that have no narrower permission, and Features. | `runtime.plugins` |
-| `platform.config.manage` | Edit them. | `runtime.plugins` |
-| `identity.sso.view` | Read identity providers, SCIM clients and SCIM group bindings. | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.view` |
-| `identity.sso.settings.manage` | Edit what does not change trust: the display name, the button text and order, the scopes, the login domains and the attribute mapping other than its identity fields; revoke a SCIM client; edit SCIM group bindings to project roles (you still give only what you hold). Not bindings to administration roles: they need `identity.sso.trust.manage`. | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.edit` |
+| `llm.catalogue.view` | Read global providers, platform models, the default model and prices. Never a credential value. | removed |
+| `llm.catalogue.manage` | Create, edit, check, revalidate and delete them; adopt provider models. | removed |
+| `llm.policy.view` | Read gateway governance rules (routing, throttles, guardrails) and the guardrail and breaker sections; validate a rule expression. | removed |
+| `llm.policy.manage` | Edit routing and throttle rules and the breaker section. | removed |
+| `llm.guardrails.manage` | Edit guardrail rules and the guardrail sections, including the fail mode. | removed |
+| `llm.usage.view` | Read gateway status, usage, request logs and budget alerts. | removed |
+| `llm.alerts.manage` | Edit budget alerts. | removed |
+| `platform.config.view` | Read Configuration sections that have no narrower permission, and Features. | removed |
+| `platform.config.manage` | Edit them. | removed |
+| `identity.sso.view` | Read identity providers, SCIM clients and SCIM group bindings. | `admin.auth.users`, `configuration.roles.user_project_permissions.view` |
+| `identity.sso.settings.manage` | Edit what does not change trust: the display name, the button text and order, the scopes, the login domains and the attribute mapping other than its identity fields; revoke a SCIM client; edit SCIM group bindings to project roles (you still give only what you hold). Not bindings to administration roles: they need `identity.sso.trust.manage`. | `admin.auth.users`, `configuration.roles.user_project_permissions.edit` |
 | `identity.sso.trust.manage` | Change whom the platform trusts: create, delete, turn on or turn off an identity provider; change its issuer, metadata URL, client credentials, signing certificate, adoption flags and the identity fields of its attribute mapping; re-bind accounts; create, rotate or delete a SCIM client; create, change or delete a SCIM group binding to an administration role. Equivalent to `super_admin`, and granted to `super_admin` alone. | none (today these actions need `admin.auth.users.super_admin`) |
-| `platform.email.manage` | Read and edit e-mail settings; send a test. There is no separate view permission. **Accepted.** | `runtime.plugins` |
-| `platform.maintenance.manage` | Read and set maintenance mode; use the application during a window. | `runtime.plugins` |
-| `platform.operations.view` | Read system information, tracing status, background jobs and tasks. **Accepted.** | `runtime.plugins` |
-| `platform.operations.manage` | Cancel a background job; start the notice run. It does not include reading the list: pair it with `platform.operations.view`. **Accepted.** | `runtime.plugins` |
-| `mcp.catalogue.manage` | Read and edit prebuilt MCP servers. **Accepted.** | `runtime.plugins` |
-| `agents.governance.view` | Read the agent registry, the delegations awaiting review, the worker egress hosts and the agent governance Configuration sections (Agent Lifecycle, Agents, AI Disclosure, Approval Policy, Approvals, Browser, Catalogue, Code Packages, Credential Review, Delegation, Notifications, Platform Preamble, Proactivity, Remote Agents, Run Caps, Worker Egress). **Accepted.** | `configuration.governance`, `runtime.plugins` |
-| `agents.governance.manage` | Read them too, edit the agent governance sections and run the delegation review scan. **Accepted.** | `configuration.governance`, `runtime.plugins` |
+| `platform.email.manage` | Read and edit e-mail settings; send a test. There is no separate view permission. **Accepted.** | removed |
+| `platform.maintenance.manage` | Read and set maintenance mode; use the application during a window. | removed |
+| `platform.operations.view` | Read system information, tracing status, background jobs and tasks. **Accepted.** | removed |
+| `platform.operations.manage` | Cancel a background job; start the notice run. It does not include reading the list: pair it with `platform.operations.view`. **Accepted.** | removed |
+| `mcp.catalogue.manage` | Read and edit prebuilt MCP servers. **Accepted.** | removed |
+| `agents.governance.view` | Read the agent registry, the delegations awaiting review, the worker egress hosts and the agent governance Configuration sections (Agent Lifecycle, Agents, AI Disclosure, Approval Policy, Approvals, Browser, Catalogue, Code Packages, Credential Review, Delegation, Notifications, Platform Preamble, Proactivity, Remote Agents, Run Caps, Worker Egress). **Accepted.** | removed |
+| `agents.governance.manage` | Read them too, edit the agent governance sections and run the delegation review scan. **Accepted.** | removed |
 | `projects.members.manage` | Add, change and remove members of any project, without widening your own access. | `configuration.users.users.create`, `.edit` and `.delete` |
 | `projects.settings.view` | Read the guarded settings of any project. | none (new) |
 | `projects.settings.manage` | Edit the guarded settings of any project. | none (new) |
@@ -224,28 +224,26 @@ A route accepts a narrow permission beside the broad one it narrows, so a holder
 Six names are not a narrower part of an existing permission. `projects.settings.view` and `projects.settings.manage` are a privilege increase: once the project settings gate accepts them, both administrator roles can read and change the guarded settings (cloud executor, worker egress, AI disclosure, browser, computer use) of a project they are not a member of. `identity.sso.trust.manage` names a power that `super_admin` already has. The four `access.breakglass.*` names belong to break-glass elevation and allow nothing until that feature ships; then every holder of `admin` can use them.
 </Note>
 
-### The two legacy permissions end on a date
+### The two legacy permissions are removed
 
-`runtime.plugins` and `configuration.governance` each cover many unrelated subjects. The narrow permissions above replace them:
+`runtime.plugins` and `configuration.governance` each covered many unrelated subjects. The release of 2026-12-20 removed them: a migration replaced every grant, in the seeded and in custom roles, with the narrow set below, and no route, section or role matrix names them any more.
 
-- `runtime.plugins` is replaced by `platform.config.view` and `.manage`, `platform.email.manage`, `platform.maintenance.manage`, `platform.operations.view` and `.manage`, `mcp.catalogue.manage`, `identity.sso.view`, `.settings.manage` and `.trust.manage`, and the `llm.policy.*` and `llm.guardrails.manage` names for the guardrail and breaker sections.
-- `configuration.governance` is replaced by the `llm.*` names for the gateway and by `agents.governance.view` and `.manage` for the agent registry, the delegation review, the worker egress hosts and the agent governance Configuration sections. Both administrator roles hold the pair; no built-in narrow role does. To let someone run agent governance without `configuration.governance`, give a custom role the pair.
+- `runtime.plugins` became `platform.config.view` and `.manage`, `platform.email.manage`, `platform.maintenance.manage`, `platform.operations.view` and `.manage`, `mcp.catalogue.manage`, `identity.sso.view` and `.settings.manage`, `entitlements.export.manage`, `agents.governance.view` and `.manage`, and `llm.policy.view`, `.manage` and `llm.guardrails.manage`.
+- `configuration.governance` became the `llm.*` names for the gateway (`llm.catalogue.view` and `.manage`, `llm.policy.view` and `.manage`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`) and `agents.governance.view` and `.manage` for the agent registry, the delegation review, the worker egress hosts and the agent governance Configuration sections.
 
-Both legacy names end on a sunset date, at least 90 days after the last replacement ships; a later release sets and announces the date. Until then:
+A role that held only one of the names now holds the whole set of that name, which can be wider than what it used: narrow it on the **Roles** tab. The egress and MCP allowlists and the credential policy of LLM Governance take `agents.governance.manage` beside the route's own permission.
 
-- An existing grant of either keeps working, and a role that holds one can be saved unchanged.
-- The Roles matrix marks both **Deprecated**, and the checkbox of a role that does not hold one is disabled.
-- A save that adds either to a role that does not hold it is refused with `400` and the code `permission_deprecated`, for every caller, a super admin included. This applies to the Roles matrix and to the personal and team project matrix (`/admin/user_project_permissions`). Removing one is allowed, and cannot be undone from the matrix. Grant the narrow permission instead.
-- No new route or section is gated on either name: a test holds the number of places that name them, and it may only go down.
+A save that names either name is refused with `400` and the code `permission_deprecated`, for every caller, in the Roles matrix and in the personal and team project matrix (`/admin/user_project_permissions`). Grant the narrow permission instead.
 
-#### Replace them early in a custom role
+{/* Keeps the anchor that earlier release notes link to. */}
+<span id="replace-them-early-in-a-custom-role"></span>
 
-The **Roles** tab of Access lists each custom role that holds a legacy name, with the narrow set that replaces it. The same list is under the posture check `custom_role_legacy_permission` while it needs attention. **Replace now** removes the legacy names from the role and adds the narrow set, as one edit of the role matrix. A page that a narrow permission gates stays open to the role's holders. A place that still names only the legacy name closes, so check the role after the replacement. It is a critical action: the dangerous-action dialog asks for the role name and a reason, and the change is an `admin.access.changed` event like any other matrix edit.
+#### A role that still holds a legacy name
 
-- **`GET /api/v2/admin/access/legacy_permissions`** lists the roles: `name`, the `legacy` names it holds, the `proposed` set and the names it would `add` (the proposed names it does not hold yet). Built-in roles are not listed: an upgrade sets their sets. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`.
-- **`POST /api/v2/admin/access/legacy_permissions/{role}/replace`** makes the replacement. It needs `configuration.roles.permissions.edit` and the `Elitea-Reason-Code` header, and the rules of every matrix edit apply: you must hold each name it removes and each name it adds (`403`, `role_permission_not_held`, with the names you lack), and you cannot change a role you hold unless you are a global administrator. A built-in role is refused. A role that holds no legacy name, or whose set changed since it was read, gets `409`. Nothing moves on a refusal.
+After the migration no role holds either name. A role that does (a backup restored from before the upgrade) is listed on the **Roles** tab of Access and under the posture check `custom_role_legacy_permission`. **Replace now** removes the names and adds the narrow set as one edit of the role matrix; it is a critical action and the dangerous-action dialog asks for the role name and a reason.
 
-The proposed set is each narrow name that the registry marks as a part of the legacy name. It can be wider than what the role used: remove what the role does not need after the replacement.
+- **`GET /api/v2/admin/access/legacy_permissions`** lists the roles: `name`, the `legacy` names it holds, the `proposed` set and the names it would `add`. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`.
+- **`POST /api/v2/admin/access/legacy_permissions/{role}/replace`** makes the replacement. It needs `configuration.roles.permissions.edit` and a reason, and the rules of every matrix edit apply. A built-in role is refused. A role that holds no legacy name gets `409`.
 
 ## Built-in administration roles
 
@@ -432,7 +430,7 @@ The **Administrators** tab of Access exports an access review for a period: ever
 | --- | --- |
 | `role_holders` | Each administration role held now: the account, the role, since when and who granted it. |
 | `role_history` | Each grant and revocation of the period, from the records above. |
-| `tokens` | Each personal access token that has administration access now, an expired one included: its owner, name, access level, scopes and expiry, and whether the owner is suspended. `inherit` tokens also give the date that access ends. Never the token value. |
+| `tokens` | Each personal access token that has administration access now, an expired one included: its owner, name, access level, scopes and expiry, and whether the owner is suspended. Never the token value. |
 | `elevations` | Each break-glass elevation that was open during the period: the account, who asked, the path and level, the reason code and ticket, the decision and the approver, start, expiry and end, how it ended, and its review state and outcome. Never the reason text, the denial text or review notes. |
 
 Reading it needs `access.roles.view` (or `admin.auth.users` or `modes.users`), or `entitlements.export`, so the built-in `security_auditor` role can export it. The sets are read in one consistent snapshot. Every export writes an audit trail record with the format, the sets, the period and the row count of each set, before the first row is sent. [Access history](/admin/audit-trail#access-history) lists these records as **Access review export** entries. If that record cannot be written, the export answers `503` and sends nothing. The record says that an export started and what a whole file holds. It does not say that the file arrived whole: if the download breaks, the file is short of the counts in the record. In a CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so that a spreadsheet does not run it as a formula. Elitea does not keep the file: store it as your review process requires.
@@ -447,8 +445,8 @@ Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention
 | --- | --- | --- |
 | `builtin_name_collision` | `fail` | An administration role has a built-in name, `security_auditor` included, but the built-in record does not list it. It is a custom role that took the name before the upgrade: it is not locked, cannot be bound to a group, and looks built-in. Rename it. |
 | `builtin_set_drift` | `fail` | A built-in role holds a set that differs from the one Elitea defines. Only the names in the permission table count, so an administrator role's legacy names do not trip it. The text gives the command that puts the set back, `elitea-main admin-role reset <role>`. `editor` and `viewer`, kept as found, and `system` have no defined set and never trip it. |
-| `inherit_tokens` | `warn` | Unexpired personal access tokens have `inherit` administration access. Give each the scopes it needs, or none. |
-| `custom_role_legacy_permission` | `warn` | A custom role holds `runtime.plugins` or `configuration.governance`, which end on the sunset date. The check is about the permissions the role holds, not its name. |
+| `inherit_tokens` | `pass` | Since 2026-12-20 no token has `inherit` administration access. It warns on a row an old replica wrote after the upgrade; such a row carries no access. |
+| `custom_role_legacy_permission` | `warn` | A custom role holds `runtime.plugins` or `configuration.governance`, which the removal of 2026-12-20 replaced. It warns only on a restored backup. The check is about the permissions the role holds, not its name. |
 | `form_admin_beside_single_sign_on` | `warn` | Form sign-in is enabled, single sign-on serves sign-ins, the break-glass setting `refuse_form_admin` is off, and a sealed credential of the level `super_admin` of an active account can be used. The Form sessions of administrators then keep their administration permissions beside the sealed path. Single sign-on owns the sign-in routes, so these are Form sessions issued before the restart that started it. Switch the setting on: see [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on). |
 | `legacy_system_role_held` | `warn` | Someone holds the legacy role `system`, which is never assigned. |
 | `initial_global_admins_configured` | `warn` | `identity.initial_global_admins` is still configured while a global administrator exists. Every entry is then ignored at sign-in. Remove the list. |

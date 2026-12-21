@@ -4,7 +4,7 @@
     "display_name": "Platform administrator",
     "built_in": true,
     "status": "built_in",
-    "permission_count": 85
+    "permission_count": 83
   },
   "b": {
     "name": "llm_manager",
@@ -81,14 +81,14 @@
       "id": "usage",
       "area": "models_spend",
       "label_key": "pages.admin.console.item.usage",
-      "level_a": "write",
+      "level_a": "read",
       "level_b": "read"
     },
     {
       "id": "logs",
       "area": "models_spend",
       "label_key": "pages.admin.console.item.logs",
-      "level_a": "write",
+      "level_a": "read",
       "level_b": "read"
     },
     {
@@ -270,7 +270,6 @@
       "agents.governance.manage",
       "agents.governance.view",
       "configuration.branding",
-      "configuration.governance",
       "configuration.microsoft_apps",
       "configuration.native_clients",
       "configuration.roles.permissions.edit",
@@ -327,7 +326,6 @@
       "runs.evidence.read",
       "runtime.admin.published_agents",
       "runtime.airun.serviceproviders",
-      "runtime.plugins",
       "safety.suspend",
       "security.export.manage",
       "security.signals.manage",

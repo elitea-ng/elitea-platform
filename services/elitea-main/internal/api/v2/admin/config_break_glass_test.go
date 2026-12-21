@@ -241,7 +241,7 @@ func TestBreakGlassApprovalOffNeedsAStandingSuperAdmin(t *testing.T) {
 // sees the section.
 func TestBreakGlassSectionNeedsItsPermission(t *testing.T) {
 	pool := newPATExpiryCorpusPool(t)
-	router := breakGlassRouter(t, pool, grantingResolver(legacyAdministrator...))
+	router := breakGlassRouter(t, pool, grantingResolver(fullAdministrator()...))
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		var body any
 		if method == http.MethodPut {

@@ -293,8 +293,8 @@ func TestATokenOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
 	f.elevate(t)
 	id := strconv.FormatInt(f.holder, 10)
 	token := auth.User{ID: id, UserID: id, AuthType: "token", CredentialKind: auth.CredentialKindToken,
-		TokenID: f.token(t, legacyrbac.TokenAdminAccessInherit, true), BrowserSessionRef: f.session}
-	noElevation(t, "an inherit token claiming the bound reference", f.administration(t, token), f.adminSet)
+		TokenID: f.token(t, "inherit", true), BrowserSessionRef: f.session}
+	noElevation(t, "a row that still says inherit, claiming the bound reference", f.administration(t, token), []string{})
 }
 
 func TestANativeSessionOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
@@ -314,7 +314,7 @@ func TestARunTokenOfThePersonResolvesNothingFromTheElevation(t *testing.T) {
 	f.elevate(t)
 	id := strconv.FormatInt(f.holder, 10)
 	run := auth.User{ID: id, UserID: id, AuthType: "token", CredentialKind: auth.CredentialKindRun,
-		TokenID: f.token(t, legacyrbac.TokenAdminAccessInherit, true), BrowserSessionRef: f.session}
+		TokenID: f.token(t, "inherit", true), BrowserSessionRef: f.session}
 	noElevation(t, "a run token claiming the bound reference", f.administration(t, run), []string{})
 }
 

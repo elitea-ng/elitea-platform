@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "Met deze aanmelding kunt u een token geen beheerrechten geven. Verwijder ze, of meld u opnieuw aan en probeer het nog eens.",
   "entities.token.form.scopeRefused": "Dit token kan deze beheerrechten niet hebben: {{scopes}}. Verwijder ze en maak het token opnieuw.",
   "entities.token.table.adminAccess": "Beheer",
-  "entities.token.table.adminInherit": "Al uw beheerrechten",
-  "entities.token.table.adminInheritEnds": "Al uw beheerrechten, tot {{date}}",
   "entities.token.table.adminNone": "Geen",
   "agents.deleteApplicationButton.failed": "De agent kon niet worden verwijderd.",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{count}} {{noun}} konden niet worden verwijderd.",

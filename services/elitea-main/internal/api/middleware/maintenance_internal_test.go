@@ -100,7 +100,7 @@ func TestMaintenanceRefusesANonAdministrator(t *testing.T) {
 // TestMaintenanceAdmitsAnAdministrator — the switch must stay reversible from
 // inside the window it created.
 func TestMaintenanceAdmitsAnAdministrator(t *testing.T) {
-	gate := onWindow(stubResolver{permissions: []string{adminaccess.RuntimePlugins}})
+	gate := onWindow(stubResolver{permissions: []string{adminaccess.PlatformMaintenanceManage}})
 	user := auth.User{ID: "1"}
 
 	status, reached := serve(gate, "/api/v2/elitea_core/agents", &user)
@@ -115,7 +115,7 @@ func TestMaintenanceAdmitsAnAdministrator(t *testing.T) {
 // the switch read itself. Admitting a caller whose permissions could not be
 // resolved would open a platform an operator deliberately closed.
 func TestMaintenanceRefusesAnonymousAndUnresolvableCallers(t *testing.T) {
-	anonymous := onWindow(stubResolver{permissions: []string{adminaccess.RuntimePlugins}})
+	anonymous := onWindow(stubResolver{permissions: []string{adminaccess.PlatformMaintenanceManage}})
 	if status, _ := serve(anonymous, "/api/v2/elitea_core/agents", nil); status != http.StatusServiceUnavailable {
 		t.Errorf("anonymous status = %d, want 503", status)
 	}
@@ -269,7 +269,7 @@ func TestMaintenanceAdmitsANarrowHolderOnlyWhereAnAdministrationGateDecides(t *t
 		admitted    bool
 	}{
 		{"bypass, unmarked route", []string{adminaccess.PlatformMaintenanceManage}, false, true},
-		{"legacy bypass, unmarked route", []string{adminaccess.RuntimePlugins}, false, true},
+		{"retired bypass name, unmarked route", []string{"runtime.plugins"}, false, false},
 		{"narrow, marked route", []string{adminaccess.LLMUsageView}, true, true},
 		{"narrow, unmarked route", []string{adminaccess.LLMUsageView}, false, false},
 		{"nothing, marked route", nil, true, false},

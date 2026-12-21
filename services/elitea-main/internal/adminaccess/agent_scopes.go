@@ -171,13 +171,16 @@ func AgentScopeHints(standing []string) []AgentScopeHint {
 			continue
 		}
 		legacy := map[string][]string{}
-		for _, row := range registry.rows {
-			if row.Area != area || !row.Token {
+		// A legacy name is retired (R4.7): no standing set holds one after
+		// the removal migration, except a restored backup's. The narrow set
+		// that replaced it is the retired table's.
+		for _, name := range LegacyNames() {
+			if !slices.Contains(standing, name) {
 				continue
 			}
-			for _, name := range row.Narrows {
-				if slices.Contains(standing, name) && IsLegacy(name) {
-					legacy[name] = append(legacy[name], row.Name)
+			for _, narrow := range LegacyReplacement(name) {
+				if row, ok := registry.Lookup(narrow); ok && row.Area == area && row.Token {
+					legacy[name] = append(legacy[name], narrow)
 				}
 			}
 		}

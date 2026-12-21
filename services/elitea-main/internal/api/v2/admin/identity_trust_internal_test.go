@@ -25,8 +25,8 @@ import (
 
 // superAdmin and plainAdmin are callers resolved from the database.
 var (
-	superAdmin = WithPermissionResolver(fixedResolver{adminaccess.SuperAdminPermission, "runtime.plugins"})
-	plainAdmin = WithPermissionResolver(fixedResolver{"runtime.plugins", "admin.auth.users"})
+	superAdmin = WithPermissionResolver(fixedResolver{adminaccess.SuperAdminPermission, adminaccess.IdentitySSOSettingsManage})
+	plainAdmin = WithPermissionResolver(fixedResolver{adminaccess.IdentitySSOSettingsManage, "admin.auth.users"})
 )
 
 // audited runs call with the audit middleware's annotation slot and returns

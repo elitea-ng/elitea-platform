@@ -19,12 +19,12 @@ import (
 
 // The token rule of the action table on the retention writes (ADR-0059
 // R1.2b, issue 2993): the middleware leaves the decision to the handler
-// (adminaccess.TokenRuleInHandler), which refuses an inherit token the
+// (adminaccess.TokenRuleInHandler), which refuses a scoped token the
 // shorten outcome only, and the store writes nothing.
 
 func days(n int) *int { return &n }
 
-// serveAsToken routes the three policy writes, with an inherit token caller
+// serveAsToken routes the three policy writes, with a scoped token caller
 // on the context, and answers the response and the admin audit annotation.
 func serveAsToken(t *testing.T, store *fakeStore, method, target, body string) (*httptest.ResponseRecorder, audit.Annotation) {
 	t.Helper()
@@ -42,7 +42,7 @@ func serveHandlerAsToken(t *testing.T, h *Handler, method, target, body string) 
 			slot = s
 			ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
 			ctx = adminaccess.ContextWithTokenCaller(ctx,
-				adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit, StandingGlobalAdmin: true})
+				adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})
@@ -81,7 +81,7 @@ func platformStore(override *int) *fakeStore {
 	return store
 }
 
-func TestAnInheritTokenIsRefusedAShorterRetentionOnly(t *testing.T) {
+func TestAScopedTokenIsRefusedAShorterRetentionOnly(t *testing.T) {
 	const (
 		platformPath = "/retention/policies/conversation"
 		overridePath = "/retention/policies/conversation/projects/1"

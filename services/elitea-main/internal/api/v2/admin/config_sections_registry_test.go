@@ -33,16 +33,6 @@ func sectionAccessProblems(section configSection) []string {
 	if !slices.Contains(adminaccess.Areas(), access.Area) {
 		problems = append(problems, fmt.Sprintf("declares no console area (got %q)", access.Area))
 	}
-	if access.LegacyOnly {
-		if access.Read != "" || access.Write != "" {
-			problems = append(problems, "is legacy-only but names a narrow pair")
-		}
-		if section.legacyPermission == "" {
-			problems = append(problems, "is legacy-only with no required_permission: runtime.plugins alone "+
-				"would be its only path, so give it platform.config.view and .manage")
-		}
-		return problems
-	}
 	if access.Read == "" || access.Write == "" {
 		return append(problems, fmt.Sprintf("declares no permission pair (read %q, write %q)", access.Read, access.Write))
 	}
@@ -52,15 +42,12 @@ func sectionAccessProblems(section configSection) []string {
 			problems = append(problems, fmt.Sprintf("names %s permission %q, which the registry does not have", half, name))
 			continue
 		}
-		// The narrow name must narrow what the legacy path asks for, or be
-		// the section's own single permission: no reach a legacy holder does
-		// not already have opens on the narrow path by surprise.
+		// The narrow name must narrow the section's own required_permission,
+		// or be that single permission.
 		pointer := half == "read" && pointerReadHalves[section.id] != "" && len(section.fields) == 0
 		if name != section.legacyPermission && !pointer {
-			for _, legacy := range []string{adminaccess.RuntimePlugins, section.legacyPermission} {
-				if legacy != "" && !slices.Contains(row.Narrows, legacy) {
-					problems = append(problems, fmt.Sprintf("%s permission %q does not narrow %q", half, name, legacy))
-				}
+			if legacy := section.legacyPermission; legacy != "" && !slices.Contains(row.Narrows, legacy) {
+				problems = append(problems, fmt.Sprintf("%s permission %q does not narrow %q", half, name, legacy))
 			}
 		}
 	}
@@ -98,17 +85,13 @@ func TestEverySectionDeclaresAnAreaAndARegisteredPair(t *testing.T) {
 				configSection{access: narrowAccess(adminaccess.AreaPlatform, adminaccess.PlatformConfigView, "fixture.not.registered")},
 				`names write permission "fixture.not.registered", which the registry does not have`,
 			},
-			"does not narrow the legacy name": {
-				configSection{legacyPermission: adminaccess.ConfigurationGovernance, access: platformConfigAccess(adminaccess.AreaPlatform)},
-				`does not narrow "configuration.governance"`,
+			"does not narrow the required permission": {
+				configSection{legacyPermission: adminaccess.ConfigurationBranding, access: platformConfigAccess(adminaccess.AreaPlatform)},
+				`does not narrow "configuration.branding"`,
 			},
 			"read name as the write half": {
 				configSection{access: narrowAccess(adminaccess.AreaPlatform, adminaccess.PlatformConfigView, adminaccess.PlatformConfigView)},
 				"is of class",
-			},
-			"legacy-only without a legacy name": {
-				configSection{access: legacyOnlyAccess(adminaccess.AreaPlatform)},
-				"is legacy-only with no required_permission",
 			},
 		} {
 			problems := sectionAccessProblems(tc.section)
@@ -128,6 +111,9 @@ func TestEverySectionDeclaresAnAreaAndARegisteredPair(t *testing.T) {
 			for _, problem := range sectionAccessProblems(section) {
 				t.Errorf("section %s %s", section.id, problem)
 			}
+			if adminaccess.IsLegacy(section.legacyPermission) {
+				t.Errorf("section %s requires the retired name %q", section.id, section.legacyPermission)
+			}
 			if section.legacyPermission != "" {
 				if _, ok := adminaccess.Lookup(section.legacyPermission); !ok {
 					t.Errorf("section %s requires %q, which the registry does not have", section.id, section.legacyPermission)
@@ -137,17 +123,15 @@ func TestEverySectionDeclaresAnAreaAndARegisteredPair(t *testing.T) {
 	})
 }
 
-// The route gate admits runtime.plugins and every narrow name a section
-// declares, and nothing else: configuration.governance alone stays refused at
-// the route, as before.
+// The route gate admits every narrow name a section declares, and nothing
+// else: the retired runtime.plugins and configuration.governance are refused
+// at the route.
 func TestTheRouteGateIsComputedFromTheSections(t *testing.T) {
 	t.Parallel()
 	admitted := configurationRoutePermissions()
-	want := []string{adminaccess.RuntimePlugins}
+	var want []string
 	for _, section := range configurationSections() {
-		if !section.access.LegacyOnly {
-			want = append(want, section.access.Read, section.access.Write)
-		}
+		want = append(want, section.access.Read, section.access.Write)
 	}
 	for _, name := range want {
 		if !slices.Contains(admitted, name) {
@@ -163,7 +147,7 @@ func TestTheRouteGateIsComputedFromTheSections(t *testing.T) {
 		t.Error("the route gate admits the empty name")
 	}
 	// A section that forgot its `access`, or declared half of it, has no
-	// narrow path: it falls back to the legacy one.
+	// narrow path: it admits nobody.
 	for _, incomplete := range []sectionAccess{
 		{},
 		{Read: adminaccess.PlatformConfigView, Write: adminaccess.PlatformConfigManage},
@@ -175,11 +159,17 @@ func TestTheRouteGateIsComputedFromTheSections(t *testing.T) {
 	}
 	// entitlements.export is admitted since #3026: it is the read half of the
 	// entitlement_export section, whose save takes entitlements.export.manage.
-	for _, refused := range []string{adminaccess.ConfigurationGovernance} {
+	for _, refused := range []string{"runtime.plugins", "configuration.governance"} {
 		if slices.Contains(admitted, refused) {
-			t.Errorf("the route gate admits %q; its holder alone was refused at the route before", refused)
+			t.Errorf("the route gate admits the retired name %q", refused)
 		}
 	}
+}
+
+// ownPairAgentSections are the sections of the agent governance area that
+// declare a narrower pair than agents.governance.view/manage.
+var ownPairAgentSections = map[string]struct{}{
+	"mcp_configuration": {}, "agent_publishing": {}, "skill_publishing": {}, "mcp_servers": {}, "web_search": {},
 }
 
 // The mapping of ADR-0059 decision 2, section by section where the decision
@@ -211,9 +201,12 @@ func TestSectionPairsFollowDecisionTwo(t *testing.T) {
 			}
 			delete(want, section.id)
 		}
-		// The agent governance sections declare the pair of R0.15.
-		if section.legacyPermission == adminaccess.ConfigurationGovernance &&
-			section.access.Area == adminaccess.AreaAgentsGovernance {
+		// The agent governance sections declare the pair of R0.15, except the
+		// five of the area that keep a narrower pair of their own.
+		if section.access.Area == adminaccess.AreaAgentsGovernance {
+			if _, own := ownPairAgentSections[section.id]; own {
+				continue
+			}
 			got := [2]string{section.access.Read, section.access.Write}
 			if want := [2]string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}; got != want {
 				t.Errorf("agent governance section %s declares %v, want %v (R0.15)", section.id, got, want)
@@ -224,13 +217,15 @@ func TestSectionPairsFollowDecisionTwo(t *testing.T) {
 	for id := range want {
 		t.Errorf("section %s is not in the list", id)
 	}
-	if agentGovernance != 15 {
-		t.Errorf("%d agent governance sections declare the pair, want the 15 of R0.15", agentGovernance)
+	// The 15 of R0.15 and code_packages (#2969), which never named a legacy
+	// permission and takes the pair alone.
+	if agentGovernance != 16 {
+		t.Errorf("%d agent governance sections declare the pair, want 16", agentGovernance)
 	}
 }
 
 // The schema list serves the declaration as `access`, beside the
-// `required_permission` the web still reads.
+// `required_permission` the web still reads (none of them a retired name).
 func TestTheSchemaListServesTheAccessDeclaration(t *testing.T) {
 	t.Parallel()
 	encoded, err := json.Marshal(configSections())
@@ -246,14 +241,17 @@ func TestTheSchemaListServesTheAccessDeclaration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, section := range sections {
+		if adminaccess.IsLegacy(section.RequiredPermission) {
+			t.Errorf("section %s serves the retired required_permission %q", section.ID, section.RequiredPermission)
+		}
 		if section.ID != "guardrails" && section.ID != "maintenance" {
 			continue
 		}
 		if section.Access["area"] == nil || section.Access["write_permission"] == nil {
 			t.Errorf("section %s serves access %v", section.ID, section.Access)
 		}
-		if section.ID == "maintenance" && section.RequiredPermission != adminaccess.RuntimePlugins {
-			t.Errorf("maintenance serves required_permission %q", section.RequiredPermission)
+		if section.ID == "maintenance" && section.RequiredPermission != "" {
+			t.Errorf("maintenance serves required_permission %q, want none: its pair is the whole gate", section.RequiredPermission)
 		}
 	}
 }

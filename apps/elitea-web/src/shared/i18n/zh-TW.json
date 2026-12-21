@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "此登入無法為權杖授予管理權限。請移除這些權限，或重新登入後再試一次。",
   "entities.token.form.scopeRefused": "此權杖不能擁有下列管理權限：{{scopes}}。請移除它們並重新建立權杖。",
   "entities.token.table.adminAccess": "管理",
-  "entities.token.table.adminInherit": "您的所有管理權限",
-  "entities.token.table.adminInheritEnds": "您的所有管理權限，至 {{date}}",
   "entities.token.table.adminNone": "無",
   "agents.deleteApplicationButton.failed": "無法刪除此代理。",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{count}} 個{{noun}}無法刪除。",
