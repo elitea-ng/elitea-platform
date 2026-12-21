@@ -41,7 +41,7 @@ func entitlementExportSection() map[string]any {
 				"type":  "array",
 				"items": map[string]any{"type": "integer"},
 				"title": "SCIM Clients Allowed",
-				"description": fmt.Sprintf("Ids of the SCIM clients (Configuration › Authentication › SCIM clients) "+
+				"description": fmt.Sprintf("Ids of the SCIM clients (Admin › People and access › SCIM) "+
 					"that may read the entitlement tree. A provisioning client not listed here keeps its provisioning "+
 					"access and gets 403 on the tree. At most %d.", platformconfig.MaxEntitlementExportSCIMClients),
 				"section":  section,
