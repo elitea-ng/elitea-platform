@@ -109,12 +109,12 @@ elitea-desktop-control = { path = "../../../libs/rust/desktop-control" }
 # Tilde, like the runtime: adk breaks its API between minors. adk-agent and
 # adk-runner are PATCHED (below); the runtime refuses to compile without it.
 adk-agent = { version = "~2.3.0", default-features = false }
-adk-core = { version = "~2.3.0", default-features = false }
+adk-core = { version = "~3.0.0", default-features = false }
 # The in-memory checkpointer of `sessions::DesktopStateStore` (until pipelines run locally); the runtime links the same crate.
-adk-graph = { version = "~2.3.0", default-features = false }
+adk-graph = { version = "~3.0.0", default-features = false }
 adk-runner = { version = "~2.3.0", default-features = false, features = ["context-compaction"] }
-adk-session = { version = "~2.3.0", default-features = false }
-adk-tool = { version = "~2.3.0", default-features = false }
+adk-session = { version = "~3.0.0", default-features = false }
+adk-tool = { version = "~3.0.0", default-features = false }
 tauri-plugin-log = "2"
 log = "0.4"
 # The local thread history (src/history.rs). `bundled`: the SQLite the app
@@ -169,7 +169,7 @@ elitea-browser-session = { path = "../../../libs/rust/browser-session" }
 # identity through WinRT (safe projections), and the toast the notification
 # plugin shows, under that id. Both lines are already in the tree through
 # tauri-plugin-notification.
-windows = { version = "0.62.2", features = ["ApplicationModel"] }
+windows = { version = "0.101.0", features = ["ApplicationModel"] }
 tauri-winrt-notification = "0.8.1"
 
 # The pane's Linux driver (ADR-0048 decision 6, #1593): the shared page

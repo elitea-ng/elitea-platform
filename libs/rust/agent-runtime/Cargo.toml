@@ -53,16 +53,16 @@ elitea-untrusted-envelope = { path = "../untrusted-envelope" }
 # every host that links this crate apply the same [patch.crates-io], so the
 # runtime always runs on the patched agent loop.
 adk-agent = { version = "~2.3.0", default-features = false }
-adk-core = { version = "~2.3.0", default-features = false }
-adk-graph = { version = "~2.3.0", default-features = false }
+adk-core = { version = "~3.0.0", default-features = false }
+adk-graph = { version = "~3.0.0", default-features = false }
 # `context-compaction`: `context_management` builds the runner's compaction
 # config.
 adk-runner = { version = "~2.3.0", default-features = false, features = ["context-compaction"] }
-adk-session = { version = "~2.3.0", default-features = false }
+adk-session = { version = "~3.0.0", default-features = false }
 # `http-transport`: the Streamable HTTP MCP client both hosts use. It links
 # reqwest 0.13, whose default rustls provider is aws-lc-rs (EXTRACTION.md,
 # finding 3).
-adk-tool = { version = "~2.3.0", default-features = false, features = ["http-transport"] }
+adk-tool = { version = "~3.0.0", default-features = false, features = ["http-transport"] }
 # Leftmost-longest multi-pattern matching for `replace_placeholders` (one pass
 # over the original text). Already locked through regex.
 aho-corasick = { version = "1.1.5", default-features = false, features = ["std"] }
@@ -93,11 +93,11 @@ elitea-office-core = { path = "../office-core", optional = true }
 # The `delta_lake` family (feature `toolkit-delta-lake`). The kernel re-exports
 # the Arrow, Parquet and object_store versions it was built with, so this crate
 # names none of them. Exact minor: the kernel breaks its API between minors.
-delta_kernel = { version = "~0.30.1", optional = true, default-features = false, features = ["arrow"] }
-delta_kernel_default_engine = { version = "~0.30.1", optional = true, default-features = false, features = ["arrow", "rustls"] }
+delta_kernel = { version = "~0.32.0", optional = true, default-features = false, features = ["arrow"] }
+delta_kernel_default_engine = { version = "~0.32.0", optional = true, default-features = false, features = ["arrow", "rustls"] }
 # The Figma family applies a caller-supplied output `regexp` the way the SDK's
 # Python `re` does, lookaround included (its documented example uses one).
-fancy-regex = "0.20.0"
+fancy-regex = "0.21.0"
 futures = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 hmac = "0.13.0"
 # The confluence family renders Confluence's page HTML as Markdown, as the
@@ -121,7 +121,7 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["client
 # No remote or file `$ref` resolution (the default features). Tracks the
 # latest release on its own: the vendored adk-agent still pins 0.47, so the
 # lockfile carries both copies until that vendor is re-cut.
-jsonschema = { version = "0.60.2", default-features = false }
+jsonschema = { version = "0.61.2", default-features = false }
 md-5 = "0.11.0"
 minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "fuel", "serde"] }
 percent-encoding = "2.3.2"
