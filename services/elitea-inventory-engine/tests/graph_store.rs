@@ -1119,6 +1119,9 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
     );
 }
 
+/// `(toolkit_id, commit_sha, indexed_branch, indexed_at)` of one source row.
+type IndexedSourceRow = (String, Option<String>, Option<String>, Option<String>);
+
 /// 0013: a database on 0012 (a released chain) gets `indexed_at` and
 /// `indexed_branch` filled for each COMPLETED source that has a commit, from
 /// the row's own `last_updated` and `branch`. A source that is not completed,
@@ -1150,7 +1153,7 @@ async fn migration_0013_backfills_the_indexed_commit_of_completed_sources() {
         store::migrate(&pool).await.expect("0013"),
         ["0013".to_owned()]
     );
-    let rows: Vec<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<IndexedSourceRow> = sqlx::query_as(
         "SELECT toolkit_id, commit_sha, indexed_branch,
                 to_char(indexed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')
            FROM inventory_graph.sources ORDER BY toolkit_id",
