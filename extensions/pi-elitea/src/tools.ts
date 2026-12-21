@@ -12,8 +12,10 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
-import { readEliteaConfig } from "./extension.ts";
-import { ask, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
+import { CLIENT_VERSION, readEliteaConfig } from "./extension.ts";
+import { CLIENT_ID } from "./auth.ts";
+import { versionProblem } from "./discovery.ts";
+import { ask, resumeAsk, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
 import { loadWhatsNew, latestEntries, formatGreeting } from "./whatsnew.ts";
 import { join } from "node:path";
 
@@ -81,6 +83,8 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
     try {
       const resolver = await resolverFor(ctx);
       const { project } = await resolver.current();
+      // The footer shows which project the tools act on.
+      ctx?.ui.setStatus?.("elitea", project ? `Elitea: ${project.name}` : undefined);
       if (!project) {
         // No project — the endpoint name would be stale; skip the registration.
         state.mcpUrl = null;
@@ -95,10 +99,14 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         auth: { provider: "elitea" },
         description: `Elitea MCP — the project's agents, toolkits, configurations and secrets (project ${project.id})`,
       });
-    } catch {
+    } catch (error) {
       // A broken MCP registration must never block the session — the tools
-      // keep working on REST regardless.
+      // keep working on REST regardless. A 401 is worth a footer hint.
       state.mcpUrl = null;
+      // A transient failure leaves the footer as it was; only an auth failure changes it.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        ctx?.ui.setStatus?.("elitea", error.status === 401 ? "Elitea: signed out — /login elitea" : "Elitea: no access — check your project role");
+      }
     }
   };
 
@@ -169,9 +177,9 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
       label: "Elitea discovery",
       description: "Read the deployment's discovery document: native auth endpoints, client contract and server version. Public — no credential needed.",
       parameters: Type.Object({}),
-      run: async (_ctx: ExtensionContext) => {
+      run: async (ctx: ExtensionContext) => {
         const { client } = await build(pi, getAgentDir);
-        return jsonOutput(await client().get<unknown>("/.well-known/elitea-client", { auth: false }));
+        return jsonOutput(await client().get<unknown>("/.well-known/elitea-client", { auth: false, root: true, signal: ctx.signal }));
       },
     },
     {
@@ -326,6 +334,30 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
     },
   });
 
+  listTools.push({
+    name: "elitea_ask_resume",
+    label: "Resume an Elitea ask",
+    description: "Continue reading the answer of an earlier elitea_ask that timed out or was cut off, from the cursor its result named. Returns the text that came after the cursor.",
+    parameters: Type.Object({
+      eventsUrl: Type.String({ description: "The events URL from the earlier elitea_ask result" }),
+      cursor: Type.Optional(Type.String({ description: "The cursor from the earlier result" })),
+      executionId: Type.Optional(Type.String({ description: "The execution id from the earlier result" })),
+      timeoutMs: Type.Optional(Type.Integer({ description: "Max time to wait (default 60s, max 10min)" })),
+    }),
+    run: async (ctx: ExtensionContext, params: Record<string, unknown>) => {
+      const eventsUrl = params.eventsUrl;
+      if (typeof eventsUrl !== "string" || eventsUrl.trim().length === 0) throw new ApiError("bad-input", "eventsUrl must be a non-empty string");
+      const { origin, getToken } = await build(pi, getAgentDir, ctx);
+      return jsonOutput(formatAskResult(await resumeAsk(origin, getToken, {
+        eventsUrl,
+        cursor: typeof params.cursor === "string" ? params.cursor : null,
+        executionId: typeof params.executionId === "string" ? params.executionId : undefined,
+        timeoutMs: params.timeoutMs as number | undefined,
+        signal: ctx.signal,
+      })));
+    },
+  });
+
   pi.registerCommand("elitea-ask", {
     description: "Ask an agent or pipeline: /elitea-ask <agent-id> <question...>",
     handler: async (args, ctx) => {
@@ -378,6 +410,8 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
         if (discovery.nativeAuth) {
           lines.push(`Native auth: ${discovery.nativeAuth.issuer} (${discovery.nativeAuth.authorizationEndpoint})`);
           lines.push(`Client contract: ${discovery.clientContract ?? "?"} · server ${discovery.serverVersion ?? "?"}`);
+          const outdated = versionProblem(discovery, CLIENT_ID, CLIENT_VERSION);
+          lines.push(outdated ? `Version: ${outdated}` : `Version: pi-elitea-ng ${CLIENT_VERSION} (accepted)`);
         } else {
           lines.push("Native auth: not registered (PAT mode)");
         }
