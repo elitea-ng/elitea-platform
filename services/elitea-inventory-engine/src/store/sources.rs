@@ -320,7 +320,8 @@ async fn commit_prepared(
         "UPDATE inventory_graph.sources
             SET status = 'completed', entities_count = $4, relations_count = $5,
                 documents_processed = $6, error_message = $8, progress_message = NULL,
-                progress = NULL, commit_sha = $7, last_updated = clock_timestamp()
+                progress = NULL, commit_sha = $7, indexed_at = clock_timestamp(),
+                indexed_branch = branch, last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
     .bind(key.project_id)
@@ -428,7 +429,8 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
                 to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS started_at,
                 to_char(last_updated AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS last_updated,
                 entities_count, relations_count, documents_processed,
-                error_message, progress_message, branch, progress,
+                error_message, progress_message, branch, progress, commit_sha, indexed_branch,
+                to_char(indexed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS indexed_at,
                 to_char(heartbeat_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS heartbeat_at
            FROM inventory_graph.sources
           WHERE project_id = $1 AND application_id = $2
@@ -461,6 +463,9 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
                 "error_message": row.try_get::<Option<String>, _>("error_message")?,
                 "progress_message": row.try_get::<Option<String>, _>("progress_message")?,
                 "branch": row.try_get::<Option<String>, _>("branch")?,
+                "commit_sha": row.try_get::<Option<String>, _>("commit_sha")?,
+                "indexed_at": row.try_get::<Option<String>, _>("indexed_at")?,
+                "indexed_branch": row.try_get::<Option<String>, _>("indexed_branch")?,
                 "progress": row.try_get::<Option<Json<Value>>, _>("progress")?.map(|p| p.0),
                 "heartbeat_at": row.try_get::<Option<String>, _>("heartbeat_at")?,
             }),

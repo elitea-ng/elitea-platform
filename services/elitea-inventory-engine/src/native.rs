@@ -305,6 +305,7 @@ impl NativeRunner {
             "run_ingestion" => self.run_ingestion(key, params, context).await,
             "get_sources_status" => self.sources_status(key, params).await,
             "get_ingestion_status" => self.ingestion_status(key, params).await,
+            "get_index_status" => self.index_status(key, params).await,
             "investigate" => {
                 self.investigate(key, params, &caller_of(arguments), context)
                     .await
@@ -1176,6 +1177,26 @@ impl NativeRunner {
         Ok(json!({"success": true, "result": result}))
     }
 
+    /// `get_index_status`: the commit, branch and time each source was last
+    /// indexed at. The stored status only: no model, no source, no
+    /// credential.
+    async fn index_status(
+        &self,
+        key: GraphKey,
+        params: &Map<String, Value>,
+    ) -> Result<Value, EngineError> {
+        let document = sources::live_status_document(&self.pool, key)
+            .await
+            .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
+        let result = index_status_result(&document);
+        let text = if json_format(params) {
+            elitea_engine_core::pyjson::dumps(&result)
+        } else {
+            index_status_text(&result)
+        };
+        Ok(json!({"success": true, "result": text}))
+    }
+
     async fn ingestion_status(
         &self,
         key: GraphKey,
@@ -1210,6 +1231,78 @@ impl NativeRunner {
         };
         Ok(json!({"success": true, "result": text}))
     }
+}
+
+/// The `get_index_status` document over the stored status `document`: one
+/// row per source with the commit, branch and time of its last COMPLETED run
+/// (all null until one completes), the status of the latest run, and whether
+/// a run is in progress now. The graph describes `commit_sha`, not the branch
+/// as it is today.
+fn index_status_result(document: &Value) -> Value {
+    let sources: Vec<Value> = document["sources"]
+        .as_object()
+        .map(|sources| {
+            sources
+                .values()
+                .map(|source| {
+                    json!({
+                        "source": source["toolkit_name"],
+                        "toolkit_id": source["toolkit_id"],
+                        "status": source["status"],
+                        "running": source["status"] == json!("in_progress"),
+                        "commit_sha": source["commit_sha"],
+                        "indexed_at": source["indexed_at"],
+                        "indexed_branch": source["indexed_branch"],
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({"sources": sources, "total_sources": sources.len()})
+}
+
+/// The text `get_index_status` writes.
+fn index_status_text(result: &Value) -> String {
+    let sources = result["sources"].as_array().map_or(&[][..], Vec::as_slice);
+    if sources.is_empty() {
+        return "No sources have been indexed yet. If an agent's Inventory search toolkit was just imported, its Inventory Toolkit field may be empty: select one. Until then, use the GitHub tools.\n".to_owned();
+    }
+    let mut out = String::from("# Index status\n\n");
+    for source in sources {
+        let name = source["source"].as_str().unwrap_or("?");
+        match source["commit_sha"].as_str().filter(|c| !c.is_empty()) {
+            Some(commit) => {
+                let short: String = commit.chars().take(12).collect();
+                let branch = source["indexed_branch"]
+                    .as_str()
+                    .map_or_else(|| "branch not recorded".to_owned(), |b| format!("branch {b}"));
+                let time = source["indexed_at"]
+                    .as_str()
+                    .map_or_else(|| "time not recorded".to_owned(), |t| format!("{t} UTC"));
+                out.push_str(&format!(
+                    "- **{name}**: indexed at commit {short} ({branch}, {time})\n"
+                ));
+                out.push_str(&format!("  - Full commit: {commit}\n"));
+            }
+            None if source["status"] == json!("completed") => out.push_str(&format!(
+                "- **{name}**: completed, but its commit was not recorded; treat the graph as of unknown age\n"
+            )),
+            None => out.push_str(&format!(
+                "- **{name}**: no completed run yet; the graph holds nothing of it\n"
+            )),
+        }
+        if source["running"] == json!(true) {
+            out.push_str("  - A run is in progress; the commit above is the previous run's.\n");
+        } else if source["status"] == json!("error") {
+            out.push_str(
+                "  - The latest run failed; the commit above is the last completed run's.\n",
+            );
+        }
+    }
+    out.push_str(
+        "\nThe graph describes the commit above, not the branch as it is now. Compare it with the commit you work on, and read the file itself before you rely on the graph for code that changed since.\n",
+    );
+    out
 }
 
 /// The `get_ingestion_status` document over the stored status `document`:
@@ -1660,6 +1753,14 @@ fn status_text(summary: &Value) -> String {
         if let Some(branch) = source["branch"].as_str().filter(|b| !b.is_empty()) {
             out.push_str(&format!("  - Branch: {branch}\n"));
         }
+        if let Some(commit) = source["commit_sha"].as_str().filter(|c| !c.is_empty()) {
+            let short: String = commit.chars().take(12).collect();
+            out.push_str(&format!(
+                "  - Indexed commit: {short} (branch {}, {} UTC)\n",
+                source["indexed_branch"].as_str().unwrap_or("unknown"),
+                source["indexed_at"].as_str().unwrap_or("time unknown"),
+            ));
+        }
         if source["status"] == json!("in_progress")
             && let Some(progress) = source["progress_message"]
                 .as_str()
@@ -1793,12 +1894,13 @@ mod tests {
     }
 
     /// The tools `run` answers itself, before the read dispatch.
-    const RUN_TOOLS: [&str; 11] = [
+    const RUN_TOOLS: [&str; 12] = [
         "import_graph",
         "export_graph",
         "run_ingestion",
         "get_sources_status",
         "get_ingestion_status",
+        "get_index_status",
         "investigate",
         "read_file",
         "search_code",
@@ -1966,6 +2068,73 @@ mod tests {
         assert_eq!(
             status_text(&status_summary(&json!({"sources": {}}))),
             "No sources have been ingested yet. Use run_ingestion to add data from a toolkit."
+        );
+    }
+
+    /// The indexed commit is the last COMPLETED run's: a running or failed
+    /// latest run says so beside it and does not replace it.
+    #[test]
+    fn the_index_status_names_the_last_completed_commit() {
+        let document = json!({"sources": {
+            "5": {"toolkit_id": "5", "toolkit_name": "repo", "status": "in_progress",
+                  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+                  "indexed_at": "2026-12-20T08:00:00.000000", "indexed_branch": "main"},
+            "6": {"toolkit_id": "6", "toolkit_name": "docs", "status": "error",
+                  "commit_sha": null, "indexed_at": null, "indexed_branch": null},
+            "7": {"toolkit_id": "7", "toolkit_name": "web", "status": "completed",
+                  "commit_sha": "fedcba9876543210fedcba9876543210fedcba98",
+                  "indexed_at": "2026-12-20T09:00:00.000000", "indexed_branch": "develop"}
+        }});
+        let result = index_status_result(&document);
+        assert_eq!(result["total_sources"], json!(3));
+        assert_eq!(result["sources"][0]["running"], json!(true));
+        assert_eq!(
+            result["sources"][0]["commit_sha"],
+            json!("0123456789abcdef0123456789abcdef01234567")
+        );
+        assert_eq!(result["sources"][1]["commit_sha"], Value::Null);
+        let text = index_status_text(&result);
+        assert!(
+            text.contains("**repo**: indexed at commit 0123456789ab (branch main, 2026-12-20T08:00:00.000000 UTC)"),
+            "{text}"
+        );
+        assert!(text.contains("A run is in progress; the commit above is the previous run's."));
+        assert!(text.contains("**docs**: no completed run yet"), "{text}");
+        assert!(text.contains("**web**: indexed at commit fedcba987654 (branch develop"));
+        assert_eq!(
+            index_status_text(&index_status_result(&json!({"sources": {}}))),
+            "No sources have been indexed yet. If an agent's Inventory search toolkit was just imported, its Inventory Toolkit field may be empty: select one. Until then, use the GitHub tools.\n"
+        );
+        let unrecorded = index_status_text(&index_status_result(&json!({"sources": {
+            "8": {"toolkit_id": "8", "toolkit_name": "old", "status": "completed",
+                  "commit_sha": null, "indexed_at": null, "indexed_branch": null},
+            "9": {"toolkit_id": "9", "toolkit_name": "failed", "status": "error",
+                  "commit_sha": "0123456789abcdef", "indexed_at": null, "indexed_branch": null}
+        }})));
+        assert!(
+            unrecorded.contains("**old**: completed, but its commit was not recorded"),
+            "{unrecorded}"
+        );
+        assert!(
+            unrecorded.contains("(branch not recorded, time not recorded)"),
+            "{unrecorded}"
+        );
+    }
+
+    #[test]
+    fn the_sources_status_text_names_the_indexed_commit() {
+        let document = json!({"sources": {"5": {
+            "toolkit_id": "5", "toolkit_name": "repo", "toolkit_type": "github", "status": "completed",
+            "last_updated": "2026-12-20T09:00:00.000000", "entities_count": 3, "relations_count": 1,
+            "branch": "main", "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+            "indexed_at": "2026-12-20T08:00:00.000000", "indexed_branch": "main"
+        }}});
+        let text = status_text(&status_summary(&document));
+        assert!(
+            text.contains(
+                "  - Indexed commit: 0123456789ab (branch main, 2026-12-20T08:00:00.000000 UTC)\n"
+            ),
+            "{text}"
         );
     }
 
