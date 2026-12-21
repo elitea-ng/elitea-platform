@@ -1884,12 +1884,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
 	//
+	// 395: shared/0395_external_condition_waits.sql, a run waits for an
+	// external condition (ADR-0045 Amendment 1, issues 4120 and 4121):
+	// execution_interrupts.kind gains external_condition (action continue
+	// only); execution_interrupt_wakes gains kind (fanout_wake or
+	// condition_resume) and wait_id with a per-kind derived key;
+	// run_chain_links gains the kind condition_resume and `counted`; new
+	// tables external_condition_targets, external_condition_rate_budgets and
+	// external_waits. No permission.
+	//
 	// 398: shared/0398_audit_events_chain_form_v4.sql, chain form v4 of
 	// centry.audit_events recorded after the head and every earlier cut-over:
 	// eight nullable columns (via, mcp_client, tool, plan_id, approval_id,
 	// critical_apply, conversation_id, turn_id) hashed by v4, two CHECKs, a
 	// refresh of the cached plans of the routines that read the table (issue
-	// 3806, ADR-0064 F.3). 0395 to 0397 are claimed by open pull requests; a
+	// 3806, ADR-0064 F.3). 0396 and 0397 are claimed by an open pull request; a
 	// gap costs nothing. No permission.
 	require.EqualValues(t, 398, Head(shared))
 

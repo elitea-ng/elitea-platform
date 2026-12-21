@@ -76,6 +76,63 @@ async fn the_call_past_the_tool_call_cap_does_not_run() {
     assert_eq!(meter.tripped(), Some(RunCap::MaxToolCalls));
 }
 
+/// ADR-0045 Amendment 1, A1.2: a `condition_resume` continues the parked run's
+/// counters, so a run that waited cannot spend its caps twice. A carried count
+/// that already reached the cap refuses the very first tool call.
+#[tokio::test]
+async fn a_resumed_run_whose_carried_tool_calls_reached_the_cap_refuses_its_first_call() {
+    use crate::request::RunCapsCarried;
+    let limits = RunCapLimits {
+        max_tool_calls: 3,
+        ..RunCapLimits::unlimited()
+    };
+    let meter = RunCapsMeter::carried(
+        limits,
+        RunCapsCarried {
+            tool_calls: 3,
+            model_turns: 2,
+            records_read: 9,
+        },
+    );
+    assert_eq!(meter.tool_calls(), 3);
+    assert_eq!(meter.snapshot().model_turns, 2);
+    assert_eq!(meter.tripped(), None, "the cap latches at the first charge");
+    let (inner, tool) = bound(0, &meter);
+    let error = tool
+        .execute(context(), json!({}))
+        .await
+        .expect_err("the carried count is already at the cap");
+    assert_eq!(error.code, "run_caps.max_tool_calls");
+    assert_eq!(inner.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(meter.tripped(), Some(RunCap::MaxToolCalls));
+}
+
+/// Below the cap the resumed run goes on from the carried count.
+#[tokio::test]
+async fn a_resumed_run_continues_the_carried_counters() {
+    use crate::request::RunCapsCarried;
+    let meter = RunCapsMeter::carried(
+        RunCapLimits {
+            max_tool_calls: 3,
+            ..RunCapLimits::unlimited()
+        },
+        RunCapsCarried {
+            tool_calls: 2,
+            model_turns: 0,
+            records_read: 0,
+        },
+    );
+    let (inner, tool) = bound(0, &meter);
+    tool.execute(context(), json!({}))
+        .await
+        .expect("the third call is the last");
+    tool.execute(context(), json!({}))
+        .await
+        .expect_err("the fourth call is past the cap");
+    assert_eq!(inner.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(meter.snapshot().tool_calls, 3);
+}
+
 #[tokio::test]
 async fn records_past_the_cap_do_not_reach_the_model() {
     let meter = RunCapsMeter::new(RunCapLimits {

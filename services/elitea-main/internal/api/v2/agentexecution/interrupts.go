@@ -213,6 +213,9 @@ func writeInterruptError(w http.ResponseWriter, r *http.Request, err error, fiel
 		writeInterruptCode(w, http.StatusNotFound, "agent_interrupt_not_found", "This interrupt does not exist.")
 	case errors.Is(err, domain.ErrAlreadyResolved):
 		writeInterruptCode(w, http.StatusConflict, "agent_interrupt_already_resolved", "This request was already answered.")
+	case errors.Is(err, domain.ErrActionNotAllowed):
+		writeInterruptCode(w, http.StatusConflict, "interrupt_action_not_allowed",
+			"This card continues by itself when its condition is met; it cannot be answered.")
 	case errors.Is(err, domain.ErrAuthorizeUnavailable):
 		writeInterruptCode(w, http.StatusBadRequest, "agent_interrupt_invalid_decision",
 			"Signing in from this card is not available; choose Skip.")

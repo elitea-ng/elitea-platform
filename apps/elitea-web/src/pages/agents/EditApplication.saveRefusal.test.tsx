@@ -62,7 +62,7 @@ afterEach(() => resetGeneratedClient());
 async function editAndSave(): Promise<void> {
   renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
   const user = userEvent.setup();
-  await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: 5_000 });
+  await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: testTimeout(5_000) });
   await user.type(screen.getByTestId('agent-description-input'), '!');
   const save = screen.getByTestId('agent-save-button');
   await waitFor(() => expect(save).toBeEnabled());
@@ -120,7 +120,7 @@ describe('EditApplication — an agent with a drawn default still (issue 4110)',
     );
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
     const user = userEvent.setup();
-    await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: 5_000 });
+    await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Factory Triage'), { timeout: testTimeout(5_000) });
     const field = screen.getByTestId('agent-meta-run-caps-max-tool-calls');
     await user.type(field, '400');
     const save = screen.getByTestId('agent-save-button');

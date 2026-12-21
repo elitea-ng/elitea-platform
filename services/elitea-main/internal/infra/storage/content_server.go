@@ -126,6 +126,8 @@ type ContentServer struct {
 	runtimeBuilders     *RuntimeEntityBuilderService
 	runtimeAgentMemory  *RuntimeAgentMemoryService
 	runtimeHandFloor    *RuntimeHandFloorService
+	// externalWaits serves AdmitExternalWait (ADR-0045 Amendment 1).
+	externalWaits       *RuntimeExternalWaitService
 	runtimeProposeAgent *RuntimeProposeAgentService
 	// runtimeProposeDismissal serves propose_dismissal (#1616).
 	runtimeProposeDismissal *RuntimeProposeDismissalService
