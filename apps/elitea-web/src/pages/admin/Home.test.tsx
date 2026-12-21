@@ -151,10 +151,16 @@ afterEach(async () => {
   mounted = undefined;
   try {
     if (router) {
-      await waitFor(() => {
-        expect(router.state.status).toBe('idle');
-        expect(router.state.isLoading).toBe(false);
-      });
+      // The first test of the file also loads the lazy route chunks, so the
+      // router can still be pending a second after its last assertion on a
+      // loaded machine; the hook has 10 s, and the settle gets most of them.
+      await waitFor(
+        () => {
+          expect(router.state.status).toBe('idle');
+          expect(router.state.isLoading).toBe(false);
+        },
+        { timeout: testTimeout(8_000) },
+      );
     }
   } finally {
     cleanup();
