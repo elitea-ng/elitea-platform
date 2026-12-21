@@ -7,7 +7,7 @@ A factory agent works on a GitHub repository: it triages issues, reviews pull re
 
 ## The factory blueprints
 
-The factory blueprints are written for the `elitea-ng/elitea-platform` repository. They run in a web conversation. The GitHub toolkit is their only access to the code, and CI is their test runner. Change the repository in each toolkit to use them on another repository, and change the skill to that repository's rules.
+The factory blueprints are written for the `elitea-ng/elitea-platform` repository. They run in a web conversation. The GitHub toolkit is their only access to the repository's files and their only way to change them, an Inventory search toolkit helps them find code, and CI is their test runner. Change the repository in each toolkit to use them on another repository, and change the skill to that repository's rules.
 
 | Blueprint | What it does | GitHub tools | Caps per run |
 | --- | --- | --- | --- |
@@ -21,6 +21,21 @@ Each agent selects its tools by name in its GitHub toolkit. An empty selection w
 The Lead files follow-up issues with **Create issue** and sets the labels, the milestone or the text of an issue with **Update issue**. Both take an optional `milestone`, a milestone number. The Lead reads milestones with **List milestones** and creates or edits one with **Create milestone** and **Update milestone** when the person asks. Each of these tools has a per-turn cap in the Lead's [tool envelope](/how-tos/agents-pipelines/agent-tool-envelope): 3 new issues, 5 issue edits, 1 new milestone and 2 milestone edits. Triage may create 2 issues. This widens what Triage can do beyond reading: it reads text from outsiders and now holds one write, so its rule to file an issue only when the person asks rests on its instructions and the cap of 2, not on a tool-level block. Remove **Create issue** from its toolkit if you want Triage read-only. The Lead's rules not to close an issue or a milestone and not to clear labels also rest on its instructions: no tool arguments are blocked. See [Milestones](/integrations/toolkits/github_toolkit#milestones).
 
 The read tools are **Get issue**, **Get issues**, **Search issues**, **List open pull requests**, **Get pull request**, **List pull request diffs**, **Read file**, **Read multiple files**, **Grep file**, **Get files from directory**, **List files in main branch**, **Search code**, **Get commits**, **Get commit changes**, **Get commits diff** and the workflow tools. The Reviewer and the Lead also read CI results and reviews with `get_check_runs_for_ref`, `get_combined_status_for_ref`, `list_pull_request_reviews` and `list_pull_request_review_comments`. The Lead opens drafts with the `draft` argument of **Create pull request**, and its toolkit turns on **Always Draft Pull Requests**. A toolkit omits a selected tool that its release does not serve, so use the factory team on a release that has these tools.
+
+### Find code with Inventory
+
+Each factory agent also has an **Inventory search** toolkit (`inventory_search`). It searches the knowledge graph that [Inventory](/integrations/apps/inventory) built from the repository: symbols, files, and the calls and references between them. An agent uses it to find where a bug is, who calls a function, and which docs page covers a code area. The toolkit has no tool that changes anything.
+
+| Agent | Inventory tools |
+| --- | --- |
+| **Factory Triage**, **Factory Reviewer**, **Factory Lead** | **Search knowledge graph**, **Get entity details**, **Get related entities**, **Query graph**, **List entity types**, **Get index status**, **Read file**, **Search code** |
+| **Factory Docs Writer** | **Search knowledge graph**, **Query graph**, **Get index status** |
+
+No factory agent has **Investigate**. It runs a model loop of its own and charges its spend to the project, which a factory run's cap does not plan for.
+
+The graph describes the commit it was indexed at, not the branch an agent works on. **Get index status** returns that commit, its branch and its time for each source. The repository-rules skill tells every agent to call it first, to compare the commit with the base of the pull request through **Get commits**, and to read the file on its own ref with the GitHub tools before it edits or cites anything. An agent that finds the graph behind, or the toolkit not connected, uses the GitHub tools and says so in its report. This rule is in the skill, so it is a convention for the model, not a control. A graph answer is a lead, and a GitHub read of the pull request's ref is the fact.
+
+Inventory reads the repository with the credential of its source toolkit, which should be the same GitHub App, installed on the repository only. The agent never sees that credential. Keep the graph current with a run of **Run ingestion** after merges: Inventory reads only the files that changed. See [Inventory](/integrations/apps/inventory#see-which-commit-a-graph-describes).
 
 ### The repository-rules skill
 
@@ -124,12 +139,13 @@ The platform's own test of this recipe reads a crafted issue from an author with
 1. Create a GitHub App and install it on the repository only. Give it **Contents**, **Pull requests** and **Issues** read and write, and **Actions**, **Checks** and **Commit statuses** read-only. See [GitHub](/integrations/toolkits/github_toolkit#use-a-github-app-instead-of-a-personal-token).
 2. Create a project for the factory. Set its default model to a model that handles long tool-calling runs. Set a monthly project budget that fails closed: see [Set spend limits](/admin/budgets-and-governance#set-spend-limits).
 3. Under **Configuration › Run Caps**, raise the `high` tier to at least 400 tool calls and 10 USD. Leave the `low` tier at its default of 200 tool calls. See [Caps for a factory run](#caps-for-a-factory-run).
-4. Open **Agents**, select **Import team**, and choose `elitea-factory.team.zip`. The import creates the four agents, a GitHub toolkit for each, and a copy of the skill for each. The lead gets Triage, Reviewer and Docs Writer as nested agents.
+4. Open **Agents**, select **Import team**, and choose `elitea-factory.team.zip`. The import creates the four agents, a GitHub toolkit and an Inventory search toolkit for each, and a copy of the skill for each. The lead gets Triage, Reviewer and Docs Writer as nested agents.
 5. Connect the four imported GitHub toolkits to a credential. A blueprint never carries credentials, so each toolkit is imported with an empty GitHub configuration and cannot call GitHub yet. Open each imported toolkit, select the project's `github` credential (the App's), and save the toolkit.
+   Then, in the project, add an Inventory toolkit with a GitHub source on the repository's `main` branch, scoped to the folders the factory works in, and run ingestion once. See [Inventory](/integrations/apps/inventory#scope-a-source). Open each imported **Inventory search** toolkit and select that Inventory toolkit in its **Inventory Toolkit** field, then save. A blueprint cannot name it: its id exists only in your project, so the file leaves the field empty. Until you select it, the Inventory tools cannot answer, and the skill tells the agent to use the GitHub tools and say so.
 6. Approve the lead's three delegations. The import attaches Triage, Reviewer and Docs Writer to the lead and records one [delegation](/how-tos/agents-pipelines/attach-a-specialist-agent) for each of them, not yet approved. Until each one is approved, every call from the lead to that agent is refused with `DELEGATION_GRANT_MISSING`, and the lead can only report that it lacks the member's toolkit. The lead's own toolkit does not cover a member's: a member's GitHub toolkit is its own toolkit, and only an approved delegation lets the lead's run use it. Open Factory Lead's editor. In the **Tools** section each of the three agents says **Delegation not approved**. Choose **Review delegation** on each row, check the toolkit and the tools, and choose **Approve**. The API is `GET /api/v2/elitea_core/delegation_grants/prompt_lib/{project_id}/{lead_id}` and `POST …/delegation_grant/prompt_lib/{project_id}/{lead_id}/{grant_id}/approve`. Each delegation holds the member's GitHub toolkit with these tools:
-   - **Factory Triage**: its read tools and **Create issue** (`create_issue`).
-   - **Factory Reviewer**: its read tools only.
-   - **Factory Docs Writer**: its read tools, **Create file** (`create_file`) and **Update file** (`update_file`).
+   - **Factory Triage**: its GitHub read tools, **Create issue** (`create_issue`) and its Inventory search tools.
+   - **Factory Reviewer**: its GitHub read tools and its Inventory search tools.
+   - **Factory Docs Writer**: its GitHub read tools, **Create file** (`create_file`) and **Update file** (`update_file`), and its Inventory search tools.
 
    Do this after step 5: a delegation lists the member's credential, and you can approve only a credential you may use yourself. Under the governed credential profile the button reads **Request approval**, and a different approver decides it.
 
