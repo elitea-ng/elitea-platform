@@ -48,7 +48,6 @@ import { unwrapList } from '@/shared/api/unwrap';
 export type {
   AgentIdentityBinding,
   AgentIdentityBindingCreate,
-  CredentialReference,
   CredentialUseGrant,
   CredentialUseGrantCreate,
   ExternalAgentIdentity,
@@ -92,7 +91,11 @@ function projectParam(projectId: number | undefined): { tenant_project_id?: numb
   return projectId === undefined ? {} : { tenant_project_id: projectId };
 }
 
-/** One change can move other records (a binding stops its mandates), so all three lists reload. */
+/**
+ * One change can move other records (a binding stops its mandates), so all
+ * three lists reload. They reload after a failure too: a refusal can mean the
+ * row is out of date, and a lost answer can hide a change that was made.
+ */
 function refresh(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: KEY });
 }
@@ -119,7 +122,7 @@ export function useCreateAgentIdentity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: AgentIdentityBindingCreate) => createAgentIdentityBinding(body),
-    onSuccess: () => refresh(queryClient),
+    onSettled: () => refresh(queryClient),
   });
 }
 
@@ -135,7 +138,7 @@ export function useAgentIdentityAction() {
   return useMutation({
     mutationFn: ({ action, row }: { readonly action: GovernanceAction; readonly row: AgentIdentityBinding }): Promise<unknown> =>
       BINDING_CALLS[action](row.id),
-    onSuccess: () => refresh(queryClient),
+    onSettled: () => refresh(queryClient),
   });
 }
 
@@ -176,7 +179,7 @@ export function useProposeCredentialGrant() {
   return useMutation({
     mutationFn: ({ projectId, body }: { readonly projectId: number; readonly body: CredentialUseGrantCreate }) =>
       proposeCredentialUseGrant(String(projectId), body),
-    onSuccess: () => refresh(queryClient),
+    onSettled: () => refresh(queryClient),
   });
 }
 
@@ -191,19 +194,35 @@ export function useCredentialGrantAction() {
   return useMutation({
     mutationFn: ({ action, row }: { readonly action: Exclude<GovernanceAction, 'repin'>; readonly row: CredentialUseGrant }): Promise<unknown> =>
       GRANT_CALLS[action](String(row.tenant_project_id), row.id),
-    onSuccess: () => refresh(queryClient),
+    onSettled: () => refresh(queryClient),
   });
 }
 
-/** The credential references of one project, for the grant form. */
+/** What the grant form needs of a credential reference. */
+export type CredentialReferenceChoice = Pick<
+  CredentialReference,
+  'id' | 'provider_type' | 'target_identity' | 'target_binding_id' | 'state'
+>;
+
+/**
+ * The credential references of one project, for the grant form. Where a
+ * credential is stored (its locator) is dropped here, so it never reaches the
+ * query cache.
+ */
 export function useCredentialReferenceChoices(projectId: number) {
   return useQuery({
     queryKey: [...KEY, 'references', projectId],
-    queryFn: async (): Promise<CredentialReference[]> =>
-      unwrapList(
+    queryFn: async (): Promise<CredentialReferenceChoice[]> =>
+      unwrapList<CredentialReference>(
         await listCredentialReferences({ project_id: projectId, limit: GOVERNANCE_LIST_LIMIT }),
         'listCredentialReferences',
-      ),
+      ).map(({ id, provider_type, target_identity, target_binding_id, state }) => ({
+        id,
+        provider_type,
+        target_identity,
+        target_binding_id,
+        state,
+      })),
   });
 }
 
@@ -224,7 +243,7 @@ export function useCreateMandate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: MandateCreate) => createMandate(body),
-    onSuccess: () => refresh(queryClient),
+    onSettled: () => refresh(queryClient),
   });
 }
 
@@ -235,6 +254,6 @@ export function useMandateAction() {
   return useMutation({
     mutationFn: ({ action, row }: { readonly action: Exclude<GovernanceAction, 'repin'>; readonly row: Mandate }): Promise<unknown> =>
       MANDATE_CALLS[action](row.id),
-    onSuccess: () => refresh(queryClient),
+    onSettled: () => refresh(queryClient),
   });
 }

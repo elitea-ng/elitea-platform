@@ -15,6 +15,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
+import { choiceLimitNote } from './AgentGovernanceParts';
 import { MANDATE_KINDS, identityName, mandateKindLabel } from './agentGovernanceCopy';
 import { futureInstant, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
 import { useAgentIdentities, type MandateCreate } from './api/adminAgentGovernanceApi';
@@ -82,7 +83,7 @@ function IdentityFields({ form, onChange }: PartProps): ReactNode {
     if (identities.data !== undefined && choices.length === 0) {
       return t('pages.admin.credentialGrants.field.identityEmpty', 'This project has no agent identity to choose.');
     }
-    return undefined;
+    return choiceLimitNote(identities.data?.length ?? 0);
   };
   return (
     <>
@@ -185,6 +186,7 @@ function ScopeFields({ form, onChange }: PartProps): ReactNode {
 }
 
 function ValidityFields({ form, onChange }: PartProps): ReactNode {
+  const startsLate = form.starts !== '' && form.expires !== '' && Date.parse(form.starts) >= Date.parse(form.expires);
   return (
     <>
       <TextField
@@ -193,7 +195,12 @@ function ValidityFields({ form, onChange }: PartProps): ReactNode {
         fullWidth
         value={form.starts}
         label={t('pages.admin.agentMandates.field.starts', 'Valid from')}
-        helperText={t('pages.admin.agentMandates.field.startsHelp', 'Your local time. Empty: from now.')}
+        error={startsLate}
+        helperText={
+          startsLate
+            ? t('pages.admin.agentMandates.field.startsLate', 'The start must be before the end.')
+            : t('pages.admin.agentMandates.field.startsHelp', 'Your local time. Empty: from now.')
+        }
         onChange={(event) => onChange({ starts: event.target.value })}
         slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'data-testid': 'agent-mandate-starts' } }}
       />
@@ -241,7 +248,11 @@ export function AgentMandateDialog({ projectId, busy, error, onClose, onCreate }
       variant="complex"
       data-testid="agent-mandate-create"
       title={t('pages.admin.agentMandates.create', 'Create mandate')}
-      onClose={onClose}
+      // Open until the answer is in: a refusal must not go unseen.
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      header={{ closeDisabled: busy }}
       onConfirm={() => {
         if (body !== undefined) onCreate(body);
       }}

@@ -1,9 +1,11 @@
 /** Admin › Agent registry › Agent identities (ADR-0039, issue 4133). */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { server } from '@/test/setup';
 
 import { AdminAgentIdentities } from './AgentIdentities';
 import {
@@ -57,9 +59,12 @@ describe('AdminAgentIdentities', () => {
     expect(screen.getByTestId('agent-identities-filter-show')).toBeDisabled();
     setField('agent-identities-filter-project', '7');
     await userEvent.click(screen.getByTestId('agent-identities-filter-show'));
+    await waitFor(() => expect(reads.at(-1)?.get('tenant_project_id')).toBe('7'));
+    // A state change takes the typed project with it, without Show.
+    setField('agent-identities-filter-project', '9');
     setField('agent-identities-filter-state', 'active');
     await waitFor(() => expect(reads.at(-1)?.get('state')).toBe('active'));
-    expect(reads.at(-1)?.get('tenant_project_id')).toBe('7');
+    expect(reads.at(-1)?.get('tenant_project_id')).toBe('9');
   });
 
   it('says when the list is cut at the most rows one call returns', async () => {
@@ -155,7 +160,9 @@ describe('AdminAgentIdentities', () => {
     setField('agent-identity-digest', '0'.repeat(64));
     expect(send).toBeDisabled();
     setField('agent-identity-digest', DIGEST.toUpperCase());
-    await userEvent.click(within(dialog).getByRole('combobox', { name: 'External identity' }));
+    // No approval is possible without an external identity, so none is sent.
+    expect(send).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /External identity/ }));
     expect(screen.queryByRole('option', { name: /object-2/ })).toBeNull();
     await userEvent.click(await screen.findByRole('option', { name: /object-1/ }));
     expect(send).toBeEnabled();
@@ -174,7 +181,9 @@ describe('AdminAgentIdentities', () => {
 
   it('asks for a SPIFFE id for a runtime domain identity, and keeps the form open on a refusal', async () => {
     serveList(LIST, []);
-    serveList(EXTERNAL, []);
+    serveList(EXTERNAL, [
+      { id: EXTERNAL_ID, mode: 'runtime_domain_binding', provider: 'spire', external_id: 'object-3', state: 'pending_activation' },
+    ]);
     const writes = recordWrites(LIST, { error: 'the policy does not allow this identity mode' }, 409);
     renderAdminRoute(<AdminAgentIdentities />);
     await screen.findByTestId('agent-identities-empty');
@@ -186,12 +195,41 @@ describe('AdminAgentIdentities', () => {
     setField('agent-identity-version', '4');
     setField('agent-identity-digest', DIGEST);
     setField('agent-identity-mode', 'runtime_domain_binding');
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /External identity/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /object-3/ }));
     setField('agent-identity-workload', 'runtime');
     expect(send).toBeDisabled();
     setField('agent-identity-workload', 'spiffe://example.org/runtime');
     await userEvent.click(send);
     expect(await screen.findByTestId('agent-identity-create-error')).toHaveTextContent('does not allow this identity mode');
     expect(writes[0]?.body).toMatchObject({ mode: 'runtime_domain_binding', workload_identity: 'spiffe://example.org/runtime' });
+  });
+
+  it('stays open while the change is in flight, then shows the refusal and reloads the list', async () => {
+    const reads = serveList(LIST, [{ ...BINDING, state: 'active' }]);
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.post('*/admin/agent_identities/*', async () => {
+        await held;
+        return HttpResponse.json({ error: 'the binding changed' }, { status: 409 });
+      }),
+    );
+    renderAdminRoute(<AdminAgentIdentities />);
+    await row();
+    await userEvent.click(button('suspend'));
+    const dialog = await screen.findByTestId('agent-identities-confirm');
+    expect(dialog).toHaveTextContent(DIGEST);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Suspend' })).toBeDisabled());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.keyboard('{Escape}');
+    const before = reads.length;
+    answer();
+    expect(await screen.findByTestId('agent-identities-confirm-error')).toHaveTextContent('the binding changed');
+    await waitFor(() => expect(reads.length).toBeGreaterThan(before));
   });
 
   it('is view only at the read level', async () => {

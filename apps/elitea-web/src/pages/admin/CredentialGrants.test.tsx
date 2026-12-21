@@ -1,4 +1,5 @@
 /** Admin › Agent registry › Grants (ADR-0039, issue 4133). */
+import type { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,10 +36,11 @@ const REFERENCE = {
 const button = (action: string): HTMLElement => screen.getByTestId(`credential-grants-${action}-${GRANT_ID}`);
 
 /** Opens the page and asks for project 7. */
-async function openProject(): Promise<void> {
-  renderAdminRoute(<AdminCredentialGrants />);
+async function openProject(): Promise<QueryClient> {
+  const { queryClient } = renderAdminRoute(<AdminCredentialGrants />);
   setField('credential-grants-filter-project', '7');
   await userEvent.click(screen.getByTestId('credential-grants-filter-show'));
+  return queryClient;
 }
 
 beforeEach(() => {
@@ -121,7 +123,7 @@ describe('AdminCredentialGrants', () => {
     serveList('*/admin/agent_identities', [BINDING, { ...BINDING, id: `${BINDING_ID}-x`, state: 'revoked' }]);
     serveList('*/admin/credential_references', [REFERENCE]);
     const writes = recordWrites(LIST, GRANT as never, 201);
-    await openProject();
+    const queryClient = await openProject();
     await screen.findByTestId('credential-grants-empty');
     await userEvent.click(screen.getByTestId('credential-grants-create'));
     const dialog = await screen.findByTestId('credential-grant-create');
@@ -134,6 +136,14 @@ describe('AdminCredentialGrants', () => {
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Credential/ }));
     await userEvent.click(await screen.findByRole('option', { name: /jira.example.com/ }));
     expect(document.body.textContent).not.toContain('vault-path-never-shown');
+    const cached = JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data));
+    expect(cached).toContain('jira.example.com');
+    expect(cached).not.toContain('vault-path-never-shown');
+    expect(screen.getByTestId('credential-grant-project')).toHaveTextContent('Project 7');
+    await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));
+    expect(screen.getByTestId('credential-grant-strong')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));
+    expect(screen.queryByTestId('credential-grant-strong')).toBeNull();
     setField('credential-grant-toolkit', '55');
     setField('credential-grant-operations', 'read issues');
     expect(send).toBeDisabled();

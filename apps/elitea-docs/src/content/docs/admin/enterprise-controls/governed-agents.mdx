@@ -29,7 +29,7 @@ To create one, select **Create agent identity**:
 
 1. Enter the project id, the agent id and the agent version id.
 2. Choose the kind of identity. The security policy decides which kinds are allowed.
-3. Choose the external identity. An approval needs one, and you cannot add it later. The external identity is created through the API, see [External agent identities](/deployment/credential-governance#external-agent-identities).
+3. Choose the external identity. The form needs one, because an approval needs it and you cannot add it later. The external identity is created through the API, see [External agent identities](/deployment/credential-governance#external-agent-identities).
 4. Enter the definition digest: the SHA-256 of the version's definition. A run of the version records it as `source_definition_sha256`.
 5. Select **Send for approval**.
 
@@ -39,11 +39,11 @@ An identity is tied to the definition of the agent version. When someone edits t
 
 ## Grants
 
-Grants belong to a project, so enter the project id first. To create one, choose the agent identity and the credential, enter the toolkit id, and name the allowed operations as `provider.resource.verb`, one per line. A run needs the **Use** capability. You can also limit the resources and set an end date.
+Grants belong to a project, so enter the project id first. To create one, choose the agent identity and the credential, enter the toolkit id, and name the allowed operations as `provider.resource.verb`, one per line. A run needs the **Use** capability. **Reveal**, **Manage** and **Approve** give the agent more than the use of the credential, so choose them only if the agent needs them. You can also limit the resources and set an end date.
 
 The page shows a credential by its provider and target. It never shows the value or where the value is stored.
 
-A grant that asks for a person's approval at each use shows a warning in its row: this release refuses each use of such a grant. The form does not offer it.
+A grant that asks for a person's approval at each use says so in its row: this release refuses each use of such a grant. The form does not offer it.
 
 ## Mandates
 

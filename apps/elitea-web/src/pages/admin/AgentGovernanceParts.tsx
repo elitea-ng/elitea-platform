@@ -77,7 +77,8 @@ export function GovernanceFilters({ stem, filter, states, projectRequired = fals
         value={filter.state}
         sx={{ minWidth: '12rem' }}
         label={t('pages.admin.agentGovernance.filter.state', 'State')}
-        onChange={(event) => onChange({ ...filter, state: event.target.value })}
+        // The typed project goes with it, so the list is never for another project than the field shows.
+        onChange={(event) => onChange({ projectId: invalid ? filter.projectId : projectId, state: event.target.value })}
         slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true }, htmlInput: { 'data-testid': `${stem}-filter-state` } }}
       >
         <MenuItem value="">{t('pages.admin.agentGovernance.filter.anyState', 'Any state')}</MenuItem>
@@ -184,7 +185,7 @@ export function GovernanceLines({ lines }: { readonly lines: readonly string[] }
         .filter((line) => line !== '')
         .map((line, index) => (
           <Typography
-            key={line}
+            key={`${index}:${line}`}
             component="span"
             variant={index === 0 ? 'bodyMedium' : 'bodySmall'}
             sx={{ overflowWrap: 'anywhere', color: index === 0 ? 'role.text' : 'role.textMuted' }}
@@ -251,6 +252,15 @@ export function GovernanceRowActions({ stem, id, state, proposer, repin = false,
   );
 }
 
+/**
+ * A choice list is cut at the most rows one call returns: says so, or nothing.
+ */
+export function choiceLimitNote(count: number): string | undefined {
+  return count < GOVERNANCE_LIST_LIMIT
+    ? undefined
+    : t('pages.admin.agentGovernance.choiceLimit', 'Only the newest {{limit}} are listed.', { limit: GOVERNANCE_LIST_LIMIT });
+}
+
 /* ── confirmation ──────────────────────────────────────────────────────── */
 
 export interface GovernanceConfirmProps {
@@ -259,8 +269,8 @@ export interface GovernanceConfirmProps {
   readonly title: string;
   /** What the action does, and what it does not undo. */
   readonly body: string;
-  /** The record, in the words of its row. */
-  readonly target: string;
+  /** The record, one line each: all that an approver decides on. */
+  readonly target: readonly string[];
   readonly busy: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;
@@ -273,15 +283,17 @@ export function GovernanceConfirm({ stem, action, title, body, target, busy, err
       open
       data-testid={`${stem}-confirm`}
       title={title}
-      onClose={onClose}
+      // Open until the answer is in: a refusal must not go unseen.
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      header={{ closeDisabled: busy }}
       onConfirm={onConfirm}
       actions={{ confirmText: governanceActionLabel(action), alarm: action === 'revoke' || action === 'suspend', confirming: busy }}
       content={
         <Stack spacing={2}>
           <Typography variant="bodyMedium">{body}</Typography>
-          <Typography variant="bodySmall" sx={{ color: 'role.textMuted', overflowWrap: 'anywhere' }}>
-            {target}
-          </Typography>
+          <GovernanceLines lines={target} />
           {error === null ? null : (
             <Alert severity="error" data-testid={`${stem}-confirm-error`}>
               {serverErrorMessage(error, t('pages.admin.agentGovernance.actionError', 'The change was not made.'))}

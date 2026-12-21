@@ -108,6 +108,9 @@ describe('AdminAgentMandates', () => {
     setField('agent-mandate-operations', 'jira.issue.read, jira.issue.read');
     const until = tomorrow();
     setField('agent-mandate-expires', until);
+    setField('agent-mandate-starts', '2099-01-01T00:00');
+    expect(dialog).toHaveTextContent('The start must be before the end.');
+    setField('agent-mandate-starts', '');
     // A mandate for a user must name the user.
     expect(send).toBeDisabled();
     setField('agent-mandate-user', '41');

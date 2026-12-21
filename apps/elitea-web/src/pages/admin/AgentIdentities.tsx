@@ -95,6 +95,19 @@ function DefinitionCell({ row }: { readonly row: AgentIdentityBinding }): ReactN
   );
 }
 
+/** What the confirmation shows: the approver decides on the pinned definition and the external identity. */
+function identityDetails(row: AgentIdentityBinding): readonly string[] {
+  return [
+    identityName(row),
+    identityModeLabel(row.mode),
+    row.external_agent_identity_id === null
+      ? ''
+      : t('pages.admin.agentIdentities.detail.external', 'External identity: {{id}}', { id: row.external_agent_identity_id }),
+    row.workload_identity,
+    t('pages.admin.agentIdentities.detail.digest', 'Definition digest: {{digest}}', { digest: row.definition_digest }),
+  ];
+}
+
 function columns(onAction: (pending: Pending) => void): readonly GridTableColumn<AgentIdentityBinding>[] {
   return [
     { field: 'agent', label: t('pages.admin.agentIdentities.column.agent', 'Agent'), width: 'minmax(12rem, 1.5fr)', render: (row) => <AgentCell row={row} /> },
@@ -241,7 +254,7 @@ function AgentIdentitiesPage(): ReactNode {
           stem={STEM}
           action={pending.action}
           {...confirmCopy(pending.action)}
-          target={identityName(pending.row)}
+          target={identityDetails(pending.row)}
           busy={act.isPending}
           error={act.error}
           onClose={() => setPending(undefined)}

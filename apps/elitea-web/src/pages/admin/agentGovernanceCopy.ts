@@ -5,7 +5,7 @@
  */
 import { t } from '@/shared/i18n';
 
-import type { AgentIdentityBinding, CredentialReference, ExternalAgentIdentity } from './api/adminAgentGovernanceApi';
+import type { AgentIdentityBinding, CredentialReferenceChoice, ExternalAgentIdentity } from './api/adminAgentGovernanceApi';
 
 export const IDENTITY_MODES = ['dedicated_agent', 'runtime_domain_binding', 'elitea_native'] as const;
 
@@ -39,7 +39,7 @@ export function externalIdentityName(row: ExternalAgentIdentity): string {
 }
 
 /** A credential reference as provider and target. Its locator is never shown. */
-export function referenceName(row: CredentialReference): string {
+export function referenceName(row: CredentialReferenceChoice): string {
   return `${row.provider_type} · ${row.target_identity} · ${row.state}`;
 }
 

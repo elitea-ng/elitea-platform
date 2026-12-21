@@ -49,12 +49,28 @@ interface Pending {
   readonly row: Mandate;
 }
 
-function mandateName(row: Mandate): string {
-  return t('pages.admin.agentMandates.name', 'Project {{project}}: {{operations}} ({{id}})', {
-    project: row.tenant_project_id,
-    operations: row.operation_scopes.join(', '),
-    id: row.id,
-  });
+/** Whose authority the mandate carries: the agent's own, or a named user's. */
+function mandateAuthority(row: Mandate): readonly string[] {
+  return [
+    mandateKindLabel(row.kind),
+    row.subject_user_id === null ? '' : t('pages.admin.agentMandates.subject', 'For user {{user}}', { user: row.subject_user_id }),
+    t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id }),
+  ];
+}
+
+function mandateStart(row: Mandate): string {
+  return t('pages.admin.agentMandates.from', 'From {{time}}', { time: governanceTime(row.not_before) });
+}
+
+function mandateDetails(row: Mandate): readonly string[] {
+  return [
+    ...mandateAuthority(row),
+    row.operation_scopes.join(', '),
+    row.resource_scopes.join(', '),
+    mandateStart(row),
+    t('pages.admin.agentGovernance.detail.until', 'Valid until: {{time}}', { time: governanceTime(row.expires_at) }),
+    t('pages.admin.agentGovernance.detail.identity', 'Agent identity: {{id}}', { id: row.agent_binding_id }),
+  ];
 }
 
 function columns(onAction: (pending: Pending) => void): readonly GridTableColumn<Mandate>[] {
@@ -64,14 +80,7 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       label: t('pages.admin.agentMandates.column.identity', 'Kind and agent identity'),
       width: 'minmax(14rem, 1.5fr)',
       render: (row) => (
-        <GovernanceLines
-          lines={[
-            mandateKindLabel(row.kind),
-            row.subject_user_id === null ? '' : t('pages.admin.agentMandates.subject', 'For user {{user}}', { user: row.subject_user_id }),
-            t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id }),
-            row.agent_binding_id,
-          ]}
-        />
+        <GovernanceLines lines={[...mandateAuthority(row), row.agent_binding_id]} />
       ),
     },
     {
@@ -87,7 +96,7 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       width: '12rem',
       render: (row) => (
         <GovernanceLines
-          lines={[governanceTime(row.expires_at), t('pages.admin.agentMandates.from', 'From {{time}}', { time: governanceTime(row.not_before) })]}
+          lines={[governanceTime(row.expires_at), mandateStart(row)]}
         />
       ),
     },
@@ -209,7 +218,7 @@ function AgentMandatesPage(): ReactNode {
           stem={STEM}
           action={pending.action}
           {...confirmCopy(pending.action)}
-          target={mandateName(pending.row)}
+          target={mandateDetails(pending.row)}
           busy={act.isPending}
           error={act.error}
           onClose={() => setPending(undefined)}

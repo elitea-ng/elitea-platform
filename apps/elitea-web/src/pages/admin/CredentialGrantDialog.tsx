@@ -16,6 +16,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
@@ -28,6 +29,8 @@ import type { CredentialUseGrantCreate } from './api/adminAgentGovernanceApi';
 
 /** `provider.resource.verb`, the shape the server takes (for example `jira.issue.read`). */
 const OPERATION_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9_-]{0,63}){2}$/;
+/** The capabilities that go past using a credential: the form warns about them. */
+const STRONG_CAPABILITIES: ReadonlySet<string> = new Set(['reveal', 'manage', 'approve']);
 const AUDIT_OBLIGATION = 'audit.sync';
 
 interface Choice {
@@ -93,12 +96,13 @@ function grantBody(form: GrantForm, references: readonly ReferenceChoice[]): Cre
   };
 }
 
-function ChoiceField({ value, label, testId, choices, empty, onChange }: {
+function ChoiceField({ value, label, testId, choices, empty, note, onChange }: {
   readonly value: string;
   readonly label: string;
   readonly testId: string;
   readonly choices: readonly Choice[];
   readonly empty: string;
+  readonly note: string | undefined;
   readonly onChange: (value: string) => void;
 }): ReactNode {
   return (
@@ -109,7 +113,7 @@ function ChoiceField({ value, label, testId, choices, empty, onChange }: {
       fullWidth
       value={value}
       label={label}
-      helperText={choices.length === 0 ? empty : undefined}
+      helperText={choices.length === 0 ? empty : note}
       onChange={(event) => onChange(event.target.value)}
       slotProps={{ htmlInput: { 'data-testid': testId } }}
     >
@@ -181,6 +185,11 @@ function ScopeFields({ form, onChange }: { readonly form: GrantForm; readonly on
 }
 
 export interface CredentialGrantDialogProps {
+  /** The project the grant is made in: shown, so it is never a surprise. */
+  readonly projectId: number;
+  /** That a choice list is cut, when it is. */
+  readonly identityNote: string | undefined;
+  readonly referenceNote: string | undefined;
   readonly identities: readonly Choice[];
   readonly references: readonly ReferenceChoice[];
   /** One of the two choice lists did not load. */
@@ -191,7 +200,18 @@ export interface CredentialGrantDialogProps {
   readonly onCreate: (body: CredentialUseGrantCreate) => void;
 }
 
-export function CredentialGrantDialog({ identities, references, loadFailed, busy, error, onClose, onCreate }: CredentialGrantDialogProps): ReactNode {
+export function CredentialGrantDialog({
+  projectId,
+  identityNote,
+  referenceNote,
+  identities,
+  references,
+  loadFailed,
+  busy,
+  error,
+  onClose,
+  onCreate,
+}: CredentialGrantDialogProps): ReactNode {
   const [form, setForm] = useState(EMPTY_FORM);
   const set = (patch: Partial<GrantForm>): void => setForm((current) => ({ ...current, ...patch }));
   const body = grantBody(form, references);
@@ -201,13 +221,20 @@ export function CredentialGrantDialog({ identities, references, loadFailed, busy
       variant="complex"
       data-testid="credential-grant-create"
       title={t('pages.admin.credentialGrants.create', 'Create grant')}
-      onClose={onClose}
+      // Open until the answer is in: a refusal must not go unseen.
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      header={{ closeDisabled: busy }}
       onConfirm={() => {
         if (body !== undefined) onCreate(body);
       }}
       actions={{ confirmText: t('pages.admin.agentGovernance.propose', 'Send for approval'), confirming: busy, confirmDisabled: body === undefined }}
       content={
         <Stack spacing={2}>
+          <Typography variant="bodyMedium" data-testid="credential-grant-project">
+            {t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: projectId })}
+          </Typography>
           {loadFailed ? (
             <Alert severity="error" data-testid="credential-grant-choices-error">
               {t('pages.admin.credentialGrants.choicesError', 'The agent identities or the credentials of this project could not be loaded. You need the right to manage or approve agent identities to choose from them.')}
@@ -219,6 +246,7 @@ export function CredentialGrantDialog({ identities, references, loadFailed, busy
             label={t('pages.admin.credentialGrants.field.identity', 'Agent identity')}
             choices={identities}
             empty={t('pages.admin.credentialGrants.field.identityEmpty', 'This project has no agent identity to choose.')}
+            note={identityNote}
             onChange={(identity) => set({ identity })}
           />
           <TextField
@@ -237,9 +265,15 @@ export function CredentialGrantDialog({ identities, references, loadFailed, busy
             label={t('pages.admin.credentialGrants.field.reference', 'Credential')}
             choices={references}
             empty={t('pages.admin.credentialGrants.field.referenceEmpty', 'This project has no governed credential to choose.')}
+            note={referenceNote}
             onChange={(reference) => set({ reference })}
           />
           <CapabilityField value={form.capabilities} onChange={(capabilities) => set({ capabilities })} />
+          {form.capabilities.some((capability) => STRONG_CAPABILITIES.has(capability)) ? (
+            <Alert severity="warning" data-testid="credential-grant-strong">
+              {t('pages.admin.credentialGrants.strongCapability', 'Reveal, Manage and Approve give the agent identity more than the use of the credential. Choose them only if the agent needs them.')}
+            </Alert>
+          ) : null}
           <ScopeFields form={form} onChange={set} />
           <FormControlLabel
             label={obligationLabel(AUDIT_OBLIGATION)}

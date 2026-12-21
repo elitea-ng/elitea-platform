@@ -18,6 +18,7 @@ import type { GridTableColumn } from '@/shared/ui/grid-table';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
 import {
+  choiceLimitNote,
   GovernanceConfirm,
   GovernanceFilters,
   GovernanceLines,
@@ -53,12 +54,31 @@ interface Pending {
   readonly row: CredentialUseGrant;
 }
 
-function grantName(row: CredentialUseGrant): string {
-  return t('pages.admin.credentialGrants.name', 'Toolkit {{toolkit}}: {{operations}} ({{id}})', {
-    toolkit: row.toolkit_id,
-    operations: row.operation_scopes.join(', '),
-    id: row.id,
-  });
+/** What the grant allows, one line each: the row and the confirmation show the same. */
+function grantScope(row: CredentialUseGrant): readonly string[] {
+  return [
+    row.operation_scopes.join(', '),
+    row.capabilities.map(capabilityLabel).join(', '),
+    row.resource_scopes.length === 0 ? t('pages.admin.credentialGrants.allResources', 'Every resource of the target') : row.resource_scopes.join(', '),
+    row.obligations.map(obligationLabel).join(', '),
+  ];
+}
+
+function grantEnd(row: CredentialUseGrant): string {
+  return row.expires_at === null ? t('pages.admin.credentialGrants.noExpiry', 'No end date') : governanceTime(row.expires_at);
+}
+
+function grantDetails(row: CredentialUseGrant): readonly string[] {
+  return [
+    t('pages.admin.credentialGrants.detail.where', 'Project {{project}}, toolkit {{toolkit}}', {
+      project: row.tenant_project_id,
+      toolkit: row.toolkit_id,
+    }),
+    ...grantScope(row),
+    t('pages.admin.agentGovernance.detail.until', 'Valid until: {{time}}', { time: grantEnd(row) }),
+    t('pages.admin.agentGovernance.detail.identity', 'Agent identity: {{id}}', { id: row.agent_binding_id }),
+    t('pages.admin.credentialGrants.detail.reference', 'Credential reference: {{id}}', { id: row.credential_reference_id }),
+  ];
 }
 
 function columns(onAction: (pending: Pending) => void): readonly GridTableColumn<CredentialUseGrant>[] {
@@ -75,23 +95,14 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       field: 'operations',
       label: t('pages.admin.credentialGrants.column.operations', 'Allowed operations'),
       width: 'minmax(14rem, 1.5fr)',
-      render: (row) => (
-        <GovernanceLines
-          lines={[
-            row.operation_scopes.join(', '),
-            row.capabilities.map(capabilityLabel).join(', '),
-            row.resource_scopes.length === 0 ? t('pages.admin.credentialGrants.allResources', 'Every resource of the target') : row.resource_scopes.join(', '),
-            row.obligations.map(obligationLabel).join(', '),
-          ]}
-        />
-      ),
+      render: (row) => <GovernanceLines lines={grantScope(row)} />,
     },
     { field: 'state', label: t('pages.admin.agentGovernance.column.state', 'State'), width: '11rem', render: (row) => <GovernanceStateChip state={row.state} /> },
     {
       field: 'expires',
       label: t('pages.admin.agentGovernance.column.validUntil', 'Valid until'),
       width: '11rem',
-      render: (row) => (row.expires_at === null ? t('pages.admin.credentialGrants.noExpiry', 'No end date') : governanceTime(row.expires_at)),
+      render: grantEnd,
     },
     {
       field: 'people',
@@ -159,6 +170,9 @@ function GrantForm({ projectId, busy, error, onClose, onCreate }: {
   const references = useCredentialReferenceChoices(projectId);
   return (
     <CredentialGrantDialog
+      projectId={projectId}
+      identityNote={choiceLimitNote(identities.data?.length ?? 0)}
+      referenceNote={choiceLimitNote(references.data?.length ?? 0)}
       identities={(identities.data ?? []).filter((row) => row.state !== 'revoked').map((row) => ({ id: row.id, label: identityName(row) }))}
       references={(references.data ?? [])
         .filter((row) => row.state !== 'retired')
@@ -245,7 +259,7 @@ function CredentialGrantsPage(): ReactNode {
           stem={STEM}
           action={pending.action}
           {...confirmCopy(pending.action)}
-          target={grantName(pending.row)}
+          target={grantDetails(pending.row)}
           busy={act.isPending}
           error={act.error}
           onClose={() => setPending(undefined)}

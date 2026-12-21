@@ -20,6 +20,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
+import { choiceLimitNote } from './AgentGovernanceParts';
 import { IDENTITY_MODES, externalIdentityName, identityModeLabel } from './agentGovernanceCopy';
 import { definitionDigest, positiveId } from './agentGovernanceModel';
 import {
@@ -49,6 +50,8 @@ function identityBody(form: IdentityForm): AgentIdentityBindingCreate | undefine
   const version = positiveId(form.version);
   const digest = definitionDigest(form.digest);
   if (project === undefined || agent === undefined || version === undefined || digest === undefined) return undefined;
+  // An approval needs one in every mode, and it cannot be added to a stored record.
+  if (form.external === '') return undefined;
   const runtime = form.mode === 'runtime_domain_binding';
   if (runtime && !form.workload.trim().startsWith('spiffe://')) return undefined;
   return {
@@ -57,7 +60,7 @@ function identityBody(form: IdentityForm): AgentIdentityBindingCreate | undefine
     application_version_id: version,
     definition_digest: digest,
     mode: form.mode,
-    ...(form.external === '' ? {} : { external_agent_identity_id: form.external }),
+    external_agent_identity_id: form.external,
     ...(runtime ? { workload_identity: form.workload.trim() } : {}),
   };
 }
@@ -99,22 +102,29 @@ export interface AgentIdentityCreateDialogProps {
 function ExternalIdentityField({ form, onChange }: { readonly form: IdentityForm; readonly onChange: (external: string) => void }): ReactNode {
   const choices = useExternalIdentityChoices(positiveId(form.project), positiveId(form.agent));
   const usable = (choices.data ?? []).filter((row) => isUsable(row, form.mode));
-  const helper = choices.error === null
-    ? t('pages.admin.agentIdentities.field.externalHelp', 'Approval needs one. An identity cannot be added later: create the external identity first.')
-    : t('pages.admin.agentIdentities.field.externalError', 'The external identities could not be loaded.');
+  const helper = (): string => {
+    if (choices.error !== null) return t('pages.admin.agentIdentities.field.externalError', 'The external identities could not be loaded.');
+    if (choices.data !== undefined && usable.length === 0) {
+      return t('pages.admin.agentIdentities.field.externalEmpty', 'This agent has no external identity of this kind that is active or awaits activation. Create it first.');
+    }
+    return (
+      choiceLimitNote(choices.data?.length ?? 0) ??
+      t('pages.admin.agentIdentities.field.externalHelp', 'Approval needs one, and you cannot add it later.')
+    );
+  };
   return (
     <TextField
       select
+      required
       size="small"
       fullWidth
       value={form.external}
       label={t('pages.admin.agentIdentities.field.external', 'External identity')}
-      helperText={helper}
+      helperText={helper()}
       error={choices.error !== null}
       onChange={(event) => onChange(event.target.value)}
-      slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true }, htmlInput: { 'data-testid': 'agent-identity-external' } }}
+      slotProps={{ htmlInput: { 'data-testid': 'agent-identity-external' } }}
     >
-      <MenuItem value="">{t('pages.admin.agentIdentities.field.externalNone', 'None')}</MenuItem>
       {usable.map((row) => (
         <MenuItem key={row.id} value={row.id}>
           {externalIdentityName(row)}
@@ -143,7 +153,11 @@ export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onC
       variant="complex"
       data-testid="agent-identity-create"
       title={t('pages.admin.agentIdentities.create', 'Create agent identity')}
-      onClose={onClose}
+      // Open until the answer is in: a refusal must not go unseen.
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      header={{ closeDisabled: busy }}
       onConfirm={() => {
         if (body !== undefined) onCreate(body);
       }}
