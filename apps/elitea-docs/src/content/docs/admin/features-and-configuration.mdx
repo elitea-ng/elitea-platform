@@ -165,9 +165,9 @@ A registry for external provider integrations. This deployment publishes none, s
 | **Limits and delegation** | Run Caps, Delegation, Agent tools, Proactive agents |
 | **Approvals and notices** | Approvals, Approval Policy, Notifications, AI Disclosure |
 | **Instructions and lifecycle** | Platform Preamble, Agent Lifecycle, Credential Review |
-| **Runtime and connectors** | Code Packages, Cloud Browser, Remote Agents, Connector Catalogue, Worker Egress, Circuit Breaker |
+| **Runtime and connectors** | Code Packages, Cloud Browser, Remote Agents, Connector Catalogue, Worker Egress |
 
-Nothing about a section changed except where you find it. It keeps its fields, its stored values, its permissions and its audit entries, and a save of a group sends one request per section you changed, with only the fields you changed. If one section is refused, the page names it and stops: the sections saved before it stay saved. A section your roles can read but not change shows a **View only** notice and is left out of the save. A section your roles cannot read is not listed, and a heading with no section for you is not drawn. **Web Search** stays on Configuration. A section added by a later release appears under **Other policies** until it gets a heading.
+Nothing about a section changed except where you find it. It keeps its fields, its stored values, its permissions and its audit entries, and a save of a group sends one request per section you changed, with only the fields you changed. If one section is refused, the page names it and stops: the sections saved before it stay saved. A section your roles can read but not change shows a **View only** notice and is left out of the save. A section your roles cannot read is not listed, and a heading with no section for you is not drawn. **Web Search** and **Circuit Breaker** stay on Configuration: the circuit breaker is opened by the LLM policy permissions, which this page does not use. A section added by a later release appears under **Other policies** until it gets a heading.
 
 ### Who can open a section
 
@@ -191,7 +191,7 @@ The Configuration and Agent policies pages list only the sections the caller can
 | Agent Publishing (`agent_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
 | Skill Publishing (`skill_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
 | Web Search (`web_search`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
-| Worker Egress, Cloud Browser, Remote Agents, Connector Catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review (the Agent policies page, with Circuit Breaker and Code Packages) | Agents and governance | legacy path only | legacy path only | `configuration.governance` |
+| Worker Egress, Cloud Browser, Remote Agents, Connector Catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review (the Agent policies page, with Code Packages) | Agents and governance | legacy path only | legacy path only | `configuration.governance` |
 | Code Packages (`code_packages`) | Agents and governance | `agents.governance.view` | `agents.governance.manage` | none |
 | Entitlement Export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` | `entitlements.export` |
 | Default Secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` | none |

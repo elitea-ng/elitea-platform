@@ -243,7 +243,10 @@ const (
 )
 
 // agentPolicyGroups places each Agent policies section in its group. The
-// order of configSections() is the order within a group.
+// order of configSections() is the order within a group. circuit_breaker is
+// deliberately absent: its pair is the LLM policy pair, which the Agent
+// policies item does not map, so moving it would close it to a caller who
+// reaches it through Configuration today.
 var agentPolicyGroups = map[string]string{
 	"run_caps":          policyGroupLimits,
 	"delegation":        policyGroupLimits,
@@ -261,7 +264,6 @@ var agentPolicyGroups = map[string]string{
 	"remote_agents":     policyGroupRuntime,
 	"catalogue":         policyGroupRuntime,
 	"worker_egress":     policyGroupRuntime,
-	"circuit_breaker":   policyGroupRuntime,
 }
 
 // placeAgentPolicies tags the Agent policies sections with their page and

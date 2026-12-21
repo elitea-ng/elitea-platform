@@ -254,7 +254,6 @@ adminTest('J34d: Features is merged into Configuration; the agent policies and t
     'Run Caps', 'Delegation', 'Agent tools', 'Proactive agents', 'Approvals', 'Approval Policy',
     'Notifications', 'AI Disclosure', 'Platform Preamble', 'Agent Lifecycle', 'Credential Review',
     'Code Packages', 'Cloud Browser', 'Remote Agents', 'Connector Catalogue', 'Worker Egress',
-    'Circuit Breaker',
   ]) {
     await expect(sections.getByRole('button', { name: new RegExp(`^${policy}`) })).toHaveCount(0);
   }

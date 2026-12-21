@@ -932,7 +932,7 @@ func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 		"run_caps", "delegation", "agents", "proactivity",
 		"approvals", "approval_policy", "notifications", "ai_disclosure",
 		"platform_preamble", "agent_lifecycle", "credential_review",
-		"code_packages", "browser", "remote_agents", "catalogue", "worker_egress", "circuit_breaker",
+		"code_packages", "browser", "remote_agents", "catalogue", "worker_egress",
 	}
 	for _, id := range want {
 		if !policies[id] {
@@ -947,7 +947,7 @@ func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	for _, section := range schema.Sections {
 		switch section.ID {
 		case "mcp_configuration", "agent_publishing", "skill_publishing", "support_assistant",
-			"voice_features", "analytics", "share_links", "resources", "web_search", "email", "branding":
+			"voice_features", "analytics", "share_links", "resources", "web_search", "email", "branding", "circuit_breaker":
 			if section.Page != "" {
 				t.Errorf("section %q must be on Configuration, got page %q", section.ID, section.Page)
 			}

@@ -100,6 +100,24 @@ function blockOf(
   };
 }
 
+/** Saves each block in order; answers the first refusal's text, or undefined when all saved. */
+async function saveInOrder(
+  pending: readonly PolicyBlock[],
+  drafts: Drafts,
+  save: (input: { sectionId: string; values: Record<string, unknown> }) => Promise<void>,
+  saved: (sectionId: string) => void,
+): Promise<string | undefined> {
+  for (const { section } of pending) {
+    try {
+      await save({ sectionId: section.id, values: cleanForSave(drafts[section.id] ?? {}, section.fields ?? []) });
+    } catch (error) {
+      return failureText(section, error);
+    }
+    saved(section.id);
+  }
+  return undefined;
+}
+
 export function useAgentPolicyGroup(
   sections: readonly AdminConfigSection[],
   itemId: string,
@@ -115,6 +133,7 @@ export function useAgentPolicyGroup(
   const [drafts, setDrafts] = useState<Drafts>({});
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
+  const [running, setRunning] = useState(false);
 
   const blocks = useMemo(
     (): readonly PolicyBlock[] =>
@@ -125,10 +144,12 @@ export function useAgentPolicyGroup(
   );
 
   const onFieldChange = useCallback((sectionId: string, key: string, next: unknown) => {
+    setSavedAt(undefined);
     setDrafts((previous) => ({ ...previous, [sectionId]: { ...previous[sectionId], [key]: next } }));
   }, []);
 
   const onDiscard = useCallback(() => {
+    setSavedAt(undefined);
     setDrafts({});
     setSaveError(undefined);
   }, []);
@@ -137,29 +158,25 @@ export function useAgentPolicyGroup(
 
   const onSave = useCallback(() => {
     setSaveError(undefined);
-    void (async () => {
-      for (const block of pending) {
-        const { section } = block;
-        try {
-          await saveMutation.mutateAsync({
-            sectionId: section.id,
-            values: cleanForSave(drafts[section.id] ?? {}, section.fields ?? []),
-          });
-        } catch (error) {
-          setSaveError(failureText(section, error));
-          return;
-        }
-        setDrafts((previous) => ({ ...previous, [section.id]: {} }));
-      }
-      setSavedAt(Date.now());
-    })();
-  }, [pending, drafts, saveMutation]);
+    setSavedAt(undefined);
+    setRunning(true);
+    void saveInOrder(pending, drafts, saveMutation.mutateAsync, (id) => {
+      setDrafts((previous) => ({ ...previous, [id]: {} }));
+    })
+      .then((failure) => {
+        if (failure === undefined) setSavedAt(Date.now());
+        else setSaveError(failure);
+      })
+      .finally(() => {
+        setRunning(false);
+      });
+  }, [pending, drafts, saveMutation.mutateAsync]);
 
   return {
     blocks,
     onFieldChange,
     canSave: pending.length > 0,
-    isSaving: saveMutation.isPending,
+    isSaving: running || saveMutation.isPending,
     saveError,
     savedAt,
     onSave,
