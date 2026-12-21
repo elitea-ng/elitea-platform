@@ -151,7 +151,7 @@ function CaseNotes({ comparison }: { readonly comparison: RunComparison }): Reac
         <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-too-few">
           {t(
             'features.agentEvaluation.insights.tooFewMatched',
-            'Only {{matched}} of {{total}} cases match the reference, too few to judge (needs at least {{needed}}, and half of the run).',
+            'Only {{matched}} of {{total}} cases match the reference, too few to judge (needs at least {{needed}} cases).',
             { matched: comparison.matchedCases, total: comparison.totalCases, needed },
           )}
         </Typography>
@@ -180,7 +180,7 @@ function NoiseRuleNote(): ReactNode {
     <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-rule">
       {t(
         'features.agentEvaluation.insights.noiseRule',
-        'Latency changes within ±15% or 2 s count as noise. Agent tokens, agent cost and tool calls count as noise within ±15%. A lower value is better. A run is judged only when at least 5 cases and half of its cases match the reference (every case, for a run of fewer than 5). Figures are taken over the matched cases only. Overall score and dimension changes are shown without a verdict.',
+        'Latency changes within ±15% or 2 s count as noise. Agent tokens, agent cost and tool calls count as noise within ±15%. A lower value is better. A run is judged only when at least 5 cases and half of its cases match the reference (every case, for a run of fewer than 5). Figures are taken over the matched cases only. Dimension changes are over the matched cases and, like the overall score, have no verdict; the overall score is compared only when both runs ran the same cases.',
       )}
     </Typography>
   );

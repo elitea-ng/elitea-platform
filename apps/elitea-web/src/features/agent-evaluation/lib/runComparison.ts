@@ -61,6 +61,8 @@ export interface RunComparison {
   readonly previousVersionId: number | undefined;
   readonly previousStartedAt: string | undefined;
   readonly headline: number | undefined;
+  /** Both runs ran exactly the same cases, so the overall score is comparable. */
+  readonly sameCases: boolean;
   readonly dimensions: readonly DimensionDelta[];
   /** Cases of this run that the reference also ran. */
   readonly matchedCases: number;
@@ -216,9 +218,11 @@ function metricInputs(current: Side, previous: Side, newlyTimedOut: ReadonlySet<
   return inputs;
 }
 
-function compareDimensions(current: Side, previous: Side): DimensionDelta[] {
-  const now = dimensionAverages(current.results);
-  const before = dimensionAverages(previous.results);
+/** Dimension averages over the matched cases only: a changed case set is not a changed agent. */
+function compareDimensions(current: Side, previous: Side, matched: ReadonlySet<string>): DimensionDelta[] {
+  const only = (results: readonly EvalRunResult[]): EvalRunResult[] => results.filter((result) => matched.has(result.dataset_case_id));
+  const now = dimensionAverages(only(current.results));
+  const before = dimensionAverages(only(previous.results));
   const dimensions: DimensionDelta[] = [];
   for (const [dimensionId, value] of now) {
     const old = before.get(dimensionId);
@@ -227,7 +231,11 @@ function compareDimensions(current: Side, previous: Side): DimensionDelta[] {
   return dimensions;
 }
 
-function headlineDelta(current: EvalRun, previous: EvalRun): number | undefined {
+function headlineDelta(current: EvalRun, previous: EvalRun, sameCases: boolean): number | undefined {
+  // The headline is the server's figure over every case of the run. It cannot
+  // be cut to the matched cases here, so it is compared only when both runs
+  // ran exactly the same cases.
+  if (!sameCases) return undefined;
   // Two headlines made by different rules (weighted for a run started after
   // issue 4146, the plain mean before) are not a like-for-like change: the
   // difference would be the rule, not the agent. No delta is better than
@@ -245,20 +253,27 @@ function newlyTimedOutOf(current: readonly EvalRunResult[], previous: readonly E
   return matched.filter((id) => now.get(id) === true && before.get(id) === false);
 }
 
+function timedOutIds(results: readonly EvalRunResult[]): string[] {
+  return caseTurns(results).flatMap((turn) => (turn.timedOut ? [turn.caseId] : []));
+}
+
 export function compareRuns(current: Side, previous: Side): RunComparison {
   const nowIds = caseTurns(current.results).map((turn) => turn.caseId);
   const beforeIds = new Set(caseTurns(previous.results).map((turn) => turn.caseId));
   const matched = nowIds.filter((id) => beforeIds.has(id));
   const total = nowIds.length;
   const newlyTimedOut = newlyTimedOutOf(current.results, previous.results, matched);
-  const rows = metricInputs(current, previous, new Set(newlyTimedOut)).map((input) => buildRow(input, matched, total));
+  // A timeout is not an answer time: a case that timed out on either side is out of latency.
+  const timedOut = new Set([...timedOutIds(current.results), ...timedOutIds(previous.results)]);
+  const rows = metricInputs(current, previous, timedOut).map((input) => buildRow(input, matched, total));
   return {
     previousRunId: previous.run.id,
     previousMode: previous.run.execution_mode,
     previousVersionId: previous.run.application_version_id ?? undefined,
     previousStartedAt: previous.run.started_at ?? previous.run.created_at,
-    headline: headlineDelta(current.run, previous.run),
-    dimensions: compareDimensions(current, previous),
+    headline: headlineDelta(current.run, previous.run, matched.length === nowIds.length && matched.length === beforeIds.size),
+    sameCases: matched.length === nowIds.length && matched.length === beforeIds.size,
+    dimensions: compareDimensions(current, previous, new Set(matched)),
     matchedCases: matched.length,
     totalCases: total,
     onlyInOne: nowIds.length + beforeIds.size - 2 * matched.length,
@@ -266,7 +281,7 @@ export function compareRuns(current: Side, previous: Side): RunComparison {
     tooFewMatched: !enoughCases(matched.length, total),
     rows,
     slower:
-      newlyTimedOut.length > 0 ||
+      (!enoughCases(matched.length, total) ? false : newlyTimedOut.length > 0) ||
       rows.some((row) => (row.key === 'p50' || row.key === 'p95') && row.change.verdict === 'worse'),
   };
 }

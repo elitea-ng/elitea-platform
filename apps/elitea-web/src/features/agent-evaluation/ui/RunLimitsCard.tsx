@@ -65,12 +65,18 @@ function detailOf(row: LimitRow): string | undefined {
   if (row.casesOver !== undefined && row.cases !== undefined) {
     const over = t('features.agentEvaluation.insights.casesOver', '{{over}} of {{total}} cases over', { over: row.casesOver, total: row.cases });
     return row.casesUnknown !== undefined && row.casesUnknown > 0
-      ? `${over}; ${t('features.agentEvaluation.insights.casesUnknown', '{{count}} unknown (no price)', { count: row.casesUnknown })}`
+      ? t('features.agentEvaluation.insights.casesOverUnknown', '{{over}} of {{total}} cases over; {{count}} unknown (no price)', {
+          over: row.casesOver,
+          total: row.cases,
+          count: row.casesUnknown,
+        })
       : over;
   }
   if (row.used === undefined) return undefined;
   const used = t('features.agentEvaluation.insights.usedAmount', 'Used {{amount}}', { amount: amount(row.key, row.used) });
-  return row.reportedOnly ? `${used}; ${t('features.agentEvaluation.insights.reportedOnly', 'reported only')}` : used;
+  return row.reportedOnly
+    ? t('features.agentEvaluation.insights.usedReportedOnly', 'Used {{amount}}; reported only', { amount: amount(row.key, row.used) })
+    : used;
 }
 
 function LimitRowView({ row }: { readonly row: LimitRow }): ReactNode {
