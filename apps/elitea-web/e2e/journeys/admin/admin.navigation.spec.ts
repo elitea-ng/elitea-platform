@@ -38,7 +38,7 @@
  * ## Six labelled areas (ADR-0059 decision 6, R3.2, issue 2532)
  *
  * The navigation is six labelled areas, each listing the items the capability
- * document opens, and "Tasks" and "Schedules & Tasks" are one item whose page
+ * document opens, and "Tasks" and "Schedules and tasks" are one item whose page
  * links both. The two unlabelled groups an upgrade kept for one release, and
  * the switch that kept them, are gone (R4.9, issue 2623).
  */
