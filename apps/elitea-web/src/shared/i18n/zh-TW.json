@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "搜尋模型",
   "pages.admin.llmProxy.models.setPrice": "設定價格",
   "pages.admin.llmProxy.models.tableLabel": "模型目錄",
-  "pages.admin.llmProxy.models.truncated": "顯示前 {{count}} 個模型。請搜尋以縮小列表範圍。",
   "pages.admin.llmProxy.models.unpricedBody": "對這些模型的文本請求按閘道器自行設定的備用費率計費，因此記錄的支出是錯誤的。音訊請求按零計費，因此任何預算限額都無法阻止它們。",
   "pages.admin.llmProxy.models.unpricedError": "無法執行對「已呼叫但未定價模型」的檢查，因此此頁面無法說明是否存在此類模型：{{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "有 {{count}} 個模型在目錄中沒有價格的情況下被呼叫",

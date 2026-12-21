@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "جستجوی مدل‌ها",
   "pages.admin.llmProxy.models.setPrice": "تنظیم قیمت",
   "pages.admin.llmProxy.models.tableLabel": "کاتالوگ مدل‌ها",
-  "pages.admin.llmProxy.models.truncated": "{{count}} مدل اول نمایش داده می‌شود. برای محدود کردن فهرست جستجو کنید.",
   "pages.admin.llmProxy.models.unpricedBody": "درخواست‌های متنی به این مدل‌ها با نرخ جایگزینی که دروازه خودش می‌سازد صورت‌حساب می‌شوند، بنابراین هزینه ثبت‌شده نادرست است. درخواست‌های صوتی با هزینه صفر صورت‌حساب می‌شوند، پس هیچ سقف بودجه‌ای نمی‌تواند جلوی آن‌ها را بگیرد.",
   "pages.admin.llmProxy.models.unpricedError": "بررسی مدل‌های فراخوانی‌شده‌ای که قیمت ندارند اجرا نشد، بنابراین این صفحه نمی‌تواند بگوید چنین مدل‌هایی وجود دارند یا نه: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "{{count}} مدل بدون قیمت در کاتالوگ فراخوانی شده‌اند",

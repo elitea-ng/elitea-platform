@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Пошук моделей",
   "pages.admin.llmProxy.models.setPrice": "Задати ціну",
   "pages.admin.llmProxy.models.tableLabel": "Каталог моделей",
-  "pages.admin.llmProxy.models.truncated": "Показано перші моделі: {{count}}. Скористайтеся пошуком, щоб звузити список.",
   "pages.admin.llmProxy.models.unpricedBody": "Текстові запити до цих моделей тарифікуються за резервною ставкою, яку шлюз вигадує, тому записані витрати неправильні. Аудіозапити тарифікуються за нулем, тому жоден ліміт бюджету їх не зупинить.",
   "pages.admin.llmProxy.models.unpricedError": "Не вдалося виконати перевірку викликаних, але не оцінених моделей, тому ця сторінка не може сказати, чи є такі: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "Моделей викликано без ціни в каталозі: {{count}}",

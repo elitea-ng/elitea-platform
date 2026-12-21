@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Rechercher des modèles",
   "pages.admin.llmProxy.models.setPrice": "Définir un prix",
   "pages.admin.llmProxy.models.tableLabel": "Catalogue de modèles",
-  "pages.admin.llmProxy.models.truncated": "Affichage des {{count}} premiers modèles. Utilisez la recherche pour restreindre la liste.",
   "pages.admin.llmProxy.models.unpricedBody": "Les requêtes de texte vers ces modèles sont facturées à un tarif de repli que la passerelle invente, de sorte que les dépenses enregistrées sont erronées. Les requêtes audio sont facturées à zéro, donc aucune limite de budget ne peut les arrêter.",
   "pages.admin.llmProxy.models.unpricedError": "La vérification des modèles appelés sans prix n’a pas pu être exécutée; cette page ne peut donc pas dire s’il en existe : {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "{{count}} modèle(s) ont été appelés sans prix dans le catalogue",

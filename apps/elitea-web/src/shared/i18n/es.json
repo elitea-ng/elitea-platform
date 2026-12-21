@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Buscar modelos",
   "pages.admin.llmProxy.models.setPrice": "Establecer un precio",
   "pages.admin.llmProxy.models.tableLabel": "Catálogo de modelos",
-  "pages.admin.llmProxy.models.truncated": "Se muestran los primeros {{count}} modelos. Busca para acotar la lista.",
   "pages.admin.llmProxy.models.unpricedBody": "Las solicitudes de texto a estos modelos se facturan a una tarifa de reserva inventada por el gateway, por lo que el gasto registrado es incorrecto. Las solicitudes de audio se facturan a cero, así que ningún límite de presupuesto puede detenerlas.",
   "pages.admin.llmProxy.models.unpricedError": "No se pudo ejecutar la comprobación de modelos llamados sin precio, por lo que esta página no puede indicar si existe alguno: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "Se llamó a {{count}} modelo(s) sin precio en el catálogo",

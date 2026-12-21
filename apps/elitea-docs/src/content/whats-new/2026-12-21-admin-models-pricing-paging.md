@@ -1,0 +1,8 @@
+---
+date: 2026-12-21
+order: 2
+---
+
+## Admin console: Models and pricing pages and filters
+
+The **Models and pricing** page no longer stops at the first 200 models. It shows 50 at a time (25, 50, 100 or 200 by the **Rows per page** choice), with **Previous** and **Next** under the table and "51–100 of 1801" beside them. A **Provider** choice and the **Used in this window**, **Price overridden** and **No price** filters narrow the list, and the page, the filters and the search are kept in the address, so a reload or a link opens the same page. See [Find a model on Models and pricing](/admin/llm-proxy#find-a-model-on-models-and-pricing).

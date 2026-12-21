@@ -1463,7 +1463,6 @@
   "pages.admin.llmProxy.models.search": "Search models",
   "pages.admin.llmProxy.models.setPrice": "Set a price",
   "pages.admin.llmProxy.models.tableLabel": "Model catalogue",
-  "pages.admin.llmProxy.models.truncated": "Showing the first {{count}} models. Search to narrow the list.",
   "pages.admin.llmProxy.models.unpricedBody": "Text requests to these models are billed at a fallback rate the gateway invents, so the recorded spend is wrong. Audio requests are billed at nothing, so no budget limit can stop them.",
   "pages.admin.llmProxy.models.unpricedError": "The check for called-but-unpriced models could not be run, so this page cannot say whether any exist: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "{{count}} model(s) were called with no price in the catalogue",
@@ -8281,9 +8280,6 @@
   "pages.admin.breakGlass.end.userDeleted": "The holder was deleted",
   "pages.admin.breakGlass.end.userSuspended": "The holder was suspended",
   "pages.admin.breakGlass.nothingAtAll": "Your roles open this page but no part of break-glass.",
-  "pages.admin.breakGlass.pager.next": "Next",
-  "pages.admin.breakGlass.pager.previous": "Previous",
-  "pages.admin.breakGlass.pager.range": "{{from}}–{{to}} of {{total}}",
   "pages.admin.breakGlass.path.approved": "Approved by a second person",
   "pages.admin.breakGlass.path.sealed": "Sealed sign-in",
   "pages.admin.breakGlass.path.self": "Approval switched off",
@@ -9895,5 +9891,14 @@
   "pages.admin.securitySignals.type.agentAdminConfirmationDeclined": "A confirmation was declined",
   "pages.admin.securitySignals.type.agentAdminCriticalApplied": "A critical plan was applied from a client",
   "pages.admin.securitySignals.type.agentAdminRefusalBurst": "Many refused calls from one person and client",
-  "pages.admin.securitySignals.type.agentAdminRefused": "An administration client call was refused"
+  "pages.admin.securitySignals.type.agentAdminRefused": "An administration client call was refused",
+  "pages.admin.llmProxy.models.filter.allProviders": "All providers",
+  "pages.admin.llmProxy.models.filter.provider": "Provider",
+  "pages.admin.pager.next": "Next",
+  "pages.admin.pager.pageSize": "Rows per page",
+  "pages.admin.pager.previous": "Previous",
+  "pages.admin.pager.range": "{{from}}–{{to}} of {{total}}",
+  "pages.admin.llmProxy.models.filter.overridden": "Price overridden",
+  "pages.admin.llmProxy.models.filter.unpriced": "No price",
+  "pages.admin.llmProxy.models.filter.used": "Used in this window"
 }

@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "חיפוש מודלים",
   "pages.admin.llmProxy.models.setPrice": "הגדרת מחיר",
   "pages.admin.llmProxy.models.tableLabel": "קטלוג מודלים",
-  "pages.admin.llmProxy.models.truncated": "מוצגים המודלים הראשונים: {{count}}. השתמש בחיפוש כדי לצמצם את הרשימה.",
   "pages.admin.llmProxy.models.unpricedBody": "בקשות טקסט למודלים האלה מחויבות בתעריף גיבוי שהשער ממציא, ולכן ההוצאה הרשומה שגויה. בקשות שמע מחויבות באפס, ולכן שום מגבלת תקציב לא יכולה לעצור אותן.",
   "pages.admin.llmProxy.models.unpricedError": "לא ניתן היה להריץ את הבדיקה של מודלים שנקראו ללא מחיר, ולכן הדף הזה לא יכול לומר אם יש כאלה: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "מודלים שנקראו ללא מחיר בקטלוג: {{count}}",

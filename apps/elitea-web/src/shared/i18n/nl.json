@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Modellen zoeken",
   "pages.admin.llmProxy.models.setPrice": "Een prijs instellen",
   "pages.admin.llmProxy.models.tableLabel": "Modelcatalogus",
-  "pages.admin.llmProxy.models.truncated": "De eerste {{count}} modellen worden getoond. Zoek om de lijst te verfijnen.",
   "pages.admin.llmProxy.models.unpricedBody": "Tekstverzoeken naar deze modellen worden gefactureerd tegen een terugvaltarief dat de gateway verzint, dus de vastgelegde uitgaven kloppen niet. Audioverzoeken worden tegen niets gefactureerd, zodat geen budgetlimiet ze kan stoppen.",
   "pages.admin.llmProxy.models.unpricedError": "De controle op aangeroepen maar niet-geprijsde modellen kon niet worden uitgevoerd, dus deze pagina kan niet zeggen of er zijn: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "{{count}} model(len) zijn aangeroepen zonder prijs in de catalogus",

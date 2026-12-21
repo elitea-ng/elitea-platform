@@ -19,7 +19,9 @@ import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { ModelCatalogueTable, UnpricedModelsAlert, UsageWindowSelect } from './LlmProxyModelsPanel';
+import { MODEL_LIST_DEFAULTS, ModelListFilterBar, ModelsListPager, isNarrowed, modelPageQuery } from './LlmProxyModelsFilters';
 import { LlmProxyPriceDialog } from './LlmProxyPriceDialog';
+import { useAdminListUrlState } from './useAdminListUrlState';
 import { configFailureReason } from './api/adminConfigurationApi';
 import {
   useAdminLlmModels,
@@ -101,7 +103,7 @@ function ModelCatalogueAlerts({
 
 /**
  * The catalogue's three terminal states: loading, nothing to show, or a page of
- * rows that may have been capped.
+ * rows (the pager under it says which page, so nothing here claims a cap).
  *
  * Extracted so ModelsTab stays under the complexity gate and remains its own
  * state machine rather than a chain of nested ternaries.
@@ -109,14 +111,12 @@ function ModelCatalogueAlerts({
 function ModelCatalogueResults({
   isPending,
   items,
-  truncated,
   searching,
   onEdit,
   onClearOverride,
 }: {
   readonly isPending: boolean;
   readonly items: readonly LlmModelRow[];
-  readonly truncated: boolean;
   /** Whether a search term is active, which changes what "empty" means. */
   readonly searching: boolean;
   readonly onEdit: (row: LlmModelRow) => void;
@@ -147,22 +147,13 @@ function ModelCatalogueResults({
 
   return (
     <>
-      {/* A capped page says so. A short list that looks complete is how an
-          operator concludes a model is absent from the catalogue when it is
-          merely past the cap — and then prices a duplicate. */}
-      {truncated ? (
-        <Alert severity="info" data-testid="llm-proxy-truncated">
-          {t(
-            'pages.admin.llmProxy.models.truncated',
-            'Showing the first {{count}} models. Search to narrow the list.',
-            { count: items.length },
-          )}
-        </Alert>
-      ) : null}
       <ModelCatalogueTable items={items} onEdit={onEdit} onClearOverride={onClearOverride} />
     </>
   );
 }
+
+/** Rows per page when the address names no size. */
+const DEFAULT_PAGE_SIZE = 50;
 
 /**
  * The Models tab.
@@ -175,18 +166,22 @@ export function ModelsTab() {
   // `usageWindow`, not `window`: the latter would shadow the DOM global for the
   // whole of this function.
   const [usageWindow, setUsageWindow] = useState<UsageWindow>('24h');
-  const [search, setSearch] = useState('');
+  // The search, the filters, the page and its size live in the address too.
+  const list = useAdminListUrlState(MODEL_LIST_DEFAULTS, DEFAULT_PAGE_SIZE);
+  const { filters, setFilter } = list;
   // A hit of the command palette opens the catalogue already searched (issue 4202).
   useAdminDeepLink(({ q }) => {
-    if (q !== '') setSearch(q);
+    if (q !== '') setFilter('q', q);
   });
   const [editor, setEditor] = useState<PriceEditorState | undefined>(undefined);
 
   // The search term reaches the SERVER, because the catalogue is capped there:
   // filtering only what was already returned would silently exclude every model
   // past the cap, which is the failure the cap itself has to avoid.
-  const deferredSearch = useDeferredValue(search);
-  const { data, isPending, error } = useAdminLlmModels(usageWindow, deferredSearch);
+  const deferredSearch = useDeferredValue(filters.q);
+  const { data, isPending, error } = useAdminLlmModels(usageWindow, deferredSearch, {
+    page: modelPageQuery(list),
+  });
   const access = useAdminWritable(ADMIN_ITEM.modelsPricing);
   const savePrice = access.guard(useSaveAdminLlmModelPrice());
   const clearOverride = access.guard(useClearAdminLlmModelOverride());
@@ -241,8 +236,8 @@ export function ModelsTab() {
         <TextField
           size="small"
           label={t('pages.admin.llmProxy.models.search', 'Search models')}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          value={filters.q}
+          onChange={(event) => setFilter('q', event.target.value)}
           sx={{ minWidth: '16rem' }}
           slotProps={{ htmlInput: { 'data-testid': 'llm-proxy-search' } }}
         />
@@ -255,6 +250,7 @@ export function ModelsTab() {
         >
           {t('pages.admin.llmProxy.models.add', 'Add a model price')}
         </Button>
+        <ModelListFilterBar filters={filters} providers={data?.providers ?? []} onChange={setFilter} />
       </Box>
 
       <ModelCatalogueAlerts
@@ -272,11 +268,12 @@ export function ModelsTab() {
       <ModelCatalogueResults
         isPending={isPending}
         items={items}
-        truncated={data?.truncated === true}
-        searching={deferredSearch !== ''}
+        searching={isNarrowed(filters, deferredSearch)}
         onEdit={(row) => setEditor({ row, unpriced: undefined })}
         onClearOverride={(row) => clearOverride.mutate(row.id)}
       />
+
+      <ModelsListPager list={list} data={data} />
 
       <LlmProxyPriceDialog
         open={editor !== undefined}

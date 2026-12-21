@@ -48,6 +48,7 @@
  * admin-panel routes. Handwritten in the same shape as `./adminGovernanceApi`.
  */
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -57,6 +58,8 @@ import {
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
+
+import { catalogueQuery, type LlmModelPageQuery } from './llmModelCatalogueQuery';
 
 const GATEWAY_URL = '/admin/gateway';
 const STATUS_URL = `${GATEWAY_URL}/status`;
@@ -232,13 +235,14 @@ export interface LlmModelCatalogue {
   readonly items: readonly LlmModelRow[];
   readonly unpriced: readonly UnpricedLlmModel[];
   readonly window: string;
-  /**
-   * Whether the catalogue page was capped. The price sync ingests LiteLLM's
-   * whole price sheet, so the full table runs to roughly 1800 rows; the server
-   * returns the first 200 by (provider, model) and says so here, and the screen
-   * turns that into a prompt to search rather than a silently short list.
-   */
+  /** Kept for clients that predate paging; the page reads `total`. */
   readonly truncated?: boolean;
+  /** The size of the FILTERED catalogue, not of this page. */
+  readonly total?: number;
+  readonly limit?: number;
+  readonly offset?: number;
+  /** Every provider the catalogue holds. */
+  readonly providers?: readonly string[];
   /**
    * Why the unpriced report could not be produced, when it could not be.
    *
@@ -269,8 +273,8 @@ const llmProxyKeys = {
   all: ['admin', 'llmProxy'] as const,
   status: () => ['admin', 'llmProxy', 'status'] as const,
   models: ['admin', 'llmProxy', 'models'] as const,
-  modelList: (usageWindow: UsageWindow, search: string) =>
-    ['admin', 'llmProxy', 'models', usageWindow, search] as const,
+  modelList: (usageWindow: UsageWindow, search: string, page: LlmModelPageQuery) =>
+    ['admin', 'llmProxy', 'models', usageWindow, search, page] as const,
 };
 
 /**
@@ -305,35 +309,35 @@ function normaliseCatalogue(
   body: LlmModelCatalogue | undefined,
   usageWindow: UsageWindow,
 ): LlmModelCatalogue {
-  // Early return for the absent body, so the field list below is not six
-  // optional chains deep.
   if (body === undefined) {
     return { items: [], unpriced: [], window: usageWindow, truncated: false };
   }
   return {
+    ...body,
     items: body.items ?? [],
     unpriced: body.unpriced ?? [],
     window: body.window ?? usageWindow,
     truncated: body.truncated ?? false,
-    ...(body.error !== undefined ? { error: body.error } : {}),
-    ...(body.unpriced_error !== undefined ? { unpriced_error: body.unpriced_error } : {}),
+    total: body.total ?? (body.items ?? []).length,
+    providers: body.providers ?? [],
   };
 }
 
-/** `GET /admin/gateway/models?window=&q=`. */
+/** `GET /admin/gateway/models`; the previous page stays on screen while the next loads. */
 export function useAdminLlmModels(
   usageWindow: UsageWindow,
   search: string,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; page?: LlmModelPageQuery } = {},
 ): UseQueryResult<LlmModelCatalogue, Error> {
+  const page = options.page ?? {};
   return useQuery({
-    queryKey: llmProxyKeys.modelList(usageWindow, search),
+    queryKey: llmProxyKeys.modelList(usageWindow, search, page),
     enabled: options.enabled ?? true,
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<LlmModelCatalogue> => {
-      const query = new URLSearchParams({ window: usageWindow });
-      if (search !== '') query.set('q', search);
-      const body = unwrapBody(await eliteaFetch<unknown>(`${MODELS_URL}?${query.toString()}`)) as
-        LlmModelCatalogue | undefined;
+      const body = unwrapBody(
+        await eliteaFetch<unknown>(`${MODELS_URL}?${catalogueQuery(usageWindow, search, page)}`),
+      ) as LlmModelCatalogue | undefined;
       return normaliseCatalogue(body, usageWindow);
     },
   });

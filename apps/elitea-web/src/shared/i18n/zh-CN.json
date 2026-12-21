@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "搜索模型",
   "pages.admin.llmProxy.models.setPrice": "设置价格",
   "pages.admin.llmProxy.models.tableLabel": "模型目录",
-  "pages.admin.llmProxy.models.truncated": "显示前 {{count}} 个模型。请搜索以缩小列表范围。",
   "pages.admin.llmProxy.models.unpricedBody": "对这些模型的文本请求按网关自行设定的备用费率计费，因此记录的支出是错误的。音频请求按零计费，因此任何预算限额都无法阻止它们。",
   "pages.admin.llmProxy.models.unpricedError": "无法执行对“已调用但未定价模型”的检查，因此此页面无法说明是否存在此类模型：{{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "有 {{count}} 个模型在目录中没有价格的情况下被调用",

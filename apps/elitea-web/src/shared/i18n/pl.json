@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Szukaj modeli",
   "pages.admin.llmProxy.models.setPrice": "Ustaw cenę",
   "pages.admin.llmProxy.models.tableLabel": "Katalog modeli",
-  "pages.admin.llmProxy.models.truncated": "Pokazano pierwsze modele: {{count}}. Użyj wyszukiwania, aby zawęzić listę.",
   "pages.admin.llmProxy.models.unpricedBody": "Żądania tekstowe do tych modeli są rozliczane według stawki awaryjnej wymyślonej przez gateway, więc zarejestrowane wydatki są błędne. Żądania audio są rozliczane na zero, więc żaden limit budżetu ich nie zatrzyma.",
   "pages.admin.llmProxy.models.unpricedError": "Nie udało się uruchomić sprawdzenia modeli wywołanych bez ceny, więc ta strona nie może powiedzieć, czy takie istnieją: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "Modele wywołane bez ceny w katalogu: {{count}}",

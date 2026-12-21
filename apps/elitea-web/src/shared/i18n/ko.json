@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "모델 검색",
   "pages.admin.llmProxy.models.setPrice": "가격 설정",
   "pages.admin.llmProxy.models.tableLabel": "모델 카탈로그",
-  "pages.admin.llmProxy.models.truncated": "처음 {{count}}개 모델을 표시합니다. 검색하여 목록을 좁히세요.",
   "pages.admin.llmProxy.models.unpricedBody": "이 모델에 대한 텍스트 요청은 게이트웨이가 임의로 정한 대체 요율로 청구되므로 기록된 지출이 정확하지 않습니다. 오디오 요청은 무료로 청구되므로 예산 한도로 막을 수 없습니다.",
   "pages.admin.llmProxy.models.unpricedError": "호출되었지만 가격이 없는 모델을 확인하지 못했으므로 이 페이지에서는 해당 모델이 있는지 알 수 없습니다: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "카탈로그에 가격이 없는 상태로 호출된 모델 {{count}}개",

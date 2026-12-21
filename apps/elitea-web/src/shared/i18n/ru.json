@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Поиск моделей",
   "pages.admin.llmProxy.models.setPrice": "Задать цену",
   "pages.admin.llmProxy.models.tableLabel": "Каталог моделей",
-  "pages.admin.llmProxy.models.truncated": "Показаны первые модели: {{count}}. Используйте поиск, чтобы сузить список.",
   "pages.admin.llmProxy.models.unpricedBody": "Текстовые запросы к этим моделям тарифицируются по резервной ставке, которую шлюз выдумывает, поэтому записанные расходы неверны. Аудиозапросы тарифицируются по нулю, поэтому никакой лимит бюджета их не остановит.",
   "pages.admin.llmProxy.models.unpricedError": "Не удалось выполнить проверку вызванных, но не имеющих цены моделей, поэтому эта страница не может сказать, есть ли такие: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "Моделей вызвано без цены в каталоге: {{count}}",

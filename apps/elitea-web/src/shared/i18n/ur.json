@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "ماڈلز تلاش کریں",
   "pages.admin.llmProxy.models.setPrice": "قیمت سیٹ کریں",
   "pages.admin.llmProxy.models.tableLabel": "ماڈل کیٹلاگ",
-  "pages.admin.llmProxy.models.truncated": "پہلے {{count}} ماڈلز دکھائے جا رہے ہیں۔ فہرست محدود کرنے کے لیے تلاش کریں۔",
   "pages.admin.llmProxy.models.unpricedBody": "ان ماڈلز کی متنی درخواستوں کا بل اس متبادل شرح پر بنتا ہے جو گیٹ وے خود گھڑتا ہے، اس لیے ریکارڈ شدہ اخراجات غلط ہیں۔ آڈیو درخواستوں کا بل صفر بنتا ہے، اس لیے کوئی بجٹ کی حد انہیں روک نہیں سکتی۔",
   "pages.admin.llmProxy.models.unpricedError": "بغیر قیمت کال کیے گئے ماڈلز کی جانچ نہیں چل سکی، اس لیے یہ صفحہ نہیں بتا سکتا کہ ایسے کوئی ماڈل ہیں یا نہیں: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "{{count}} ماڈل کیٹلاگ میں قیمت کے بغیر کال کیے گئے",

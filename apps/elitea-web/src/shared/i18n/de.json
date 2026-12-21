@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "Modelle suchen",
   "pages.admin.llmProxy.models.setPrice": "Preis festlegen",
   "pages.admin.llmProxy.models.tableLabel": "Modellkatalog",
-  "pages.admin.llmProxy.models.truncated": "Es werden die ersten {{count}} Modelle angezeigt. Verfeinern Sie die Liste per Suche.",
   "pages.admin.llmProxy.models.unpricedBody": "Textanfragen an diese Modelle werden zu einem vom Gateway erfundenen Ersatzsatz abgerechnet, daher sind die erfassten Ausgaben falsch. Audioanfragen werden zu gar nichts abgerechnet, sodass kein Budgetlimit sie stoppen kann.",
   "pages.admin.llmProxy.models.unpricedError": "Die Prüfung auf aufgerufene, aber nicht bepreiste Modelle konnte nicht ausgeführt werden, daher kann diese Seite nicht sagen, ob es welche gibt: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "{{count}} Modell(e) wurden ohne Preis im Katalog aufgerufen",

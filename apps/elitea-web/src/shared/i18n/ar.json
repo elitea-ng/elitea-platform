@@ -1385,7 +1385,6 @@
   "pages.admin.llmProxy.models.search": "البحث عن نماذج",
   "pages.admin.llmProxy.models.setPrice": "تحديد سعر",
   "pages.admin.llmProxy.models.tableLabel": "كتالوج النماذج",
-  "pages.admin.llmProxy.models.truncated": "عرض أول النماذج: {{count}}. استخدم البحث لتضييق القائمة.",
   "pages.admin.llmProxy.models.unpricedBody": "تُفوتر الطلبات النصية إلى هذه النماذج بسعر احتياطي تخترعه البوابة، لذلك يكون الإنفاق المسجَّل خاطئًا. وتُفوتر طلبات الصوت بلا مقابل، لذلك لا يستطيع أي حد للميزانية إيقافها.",
   "pages.admin.llmProxy.models.unpricedError": "تعذّر تشغيل الفحص عن النماذج المستدعاة دون سعر، لذلك لا تستطيع هذه الصفحة القول إن كانت موجودة: {{reason}}",
   "pages.admin.llmProxy.models.unpricedTitle": "عدد النماذج المستدعاة بلا سعر في الكتالوج: {{count}}",
