@@ -139,7 +139,8 @@ async function openPalette(): Promise<HTMLInputElement> {
 }
 
 function optionNames(): string[] {
-  return screen.queryAllByRole('option').map((option) => option.textContent ?? '');
+  const results = screen.queryByTestId('admin-palette-results');
+  return results === null ? [] : within(results).queryAllByRole('button').map((option) => option.textContent ?? '');
 }
 
 describe('opening the palette', () => {
@@ -186,20 +187,17 @@ describe('opening the palette', () => {
     expect(await screen.findByTestId('admin-palette')).toBeInTheDocument();
   });
 
-  it('is a combobox over a listbox, with the highlighted option named by aria-activedescendant', async () => {
+  it('lists native buttons and marks the highlighted one with aria-current', async () => {
     await mountAdmin(consoleGolden('super_admin'));
     const input = await openPalette();
     await userEvent.type(input, 'audit');
 
-    expect(input).toHaveAttribute('role', 'combobox');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
-    const listbox = await screen.findByRole('listbox');
-    expect(input).toHaveAttribute('aria-controls', listbox.id);
-    const options = within(listbox).getAllByRole('option');
-    expect(options[0]).toHaveAttribute('aria-selected', 'true');
-    expect(input).toHaveAttribute('aria-activedescendant', options[0]?.id);
+    const results = await screen.findByTestId('admin-palette-results');
+    const rows = within(results).getAllByRole('button');
+    expect(rows[0]).toHaveAttribute('aria-current', 'true');
     await userEvent.keyboard('{ArrowDown}');
-    expect(input).toHaveAttribute('aria-activedescendant', options[1]?.id);
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+    expect(rows[0]).not.toHaveAttribute('aria-current');
   });
 });
 
@@ -234,8 +232,8 @@ describe('what a persona is offered', () => {
     await userEvent.type(input, 'audit');
 
     const group = (id: string) => within(screen.getByTestId(`admin-palette-group-${id}`));
-    expect(group('pages').getByRole('option', { name: /^Audit/ })).toBeInTheDocument();
-    expect(group('tabs').getByRole('option', { name: /Access history/ })).toBeInTheDocument();
+    expect(group('pages').getByRole('button', { name: /^Audit/ })).toBeInTheDocument();
+    expect(group('tabs').getByRole('button', { name: /Access history/ })).toBeInTheDocument();
   });
 
   it('finds a setting by its field label and opens its section', async () => {
@@ -257,7 +255,7 @@ describe('what a persona is offered', () => {
     const input = await openPalette();
     await userEvent.type(input, 'uploads per');
 
-    const option = await screen.findByRole('option', { name: /Maximum uploads per message/ });
+    const option = await screen.findByRole('button', { name: /Maximum uploads per message/ });
     expect(option).toHaveTextContent('Configuration › Chat limits');
     await userEvent.click(option);
 
@@ -274,10 +272,10 @@ describe('what a persona is offered', () => {
     await mountAdmin(consoleGolden('super_admin'));
     const input = await openPalette();
     await userEvent.type(input, 'CENTRE D’AIDE');
-    expect(await screen.findByRole('option', { name: /^Centre d’aide/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Centre d’aide/ })).toBeInTheDocument();
     await userEvent.clear(input);
     await userEvent.type(input, 'help_LINKS');
-    expect(await screen.findByRole('option', { name: /Liens/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Liens/ })).toBeInTheDocument();
   });
 });
 
@@ -316,7 +314,7 @@ describe('the entity groups', () => {
     const users = await screen.findByTestId('admin-palette-group-users');
     expect(requests).toHaveLength(1);
     expect(requests[0]).toContain('search=ada');
-    const rows = within(users).getAllByRole('option');
+    const rows = within(users).getAllByRole('button');
     expect(rows).toHaveLength(6);
     expect(rows[0]).toHaveTextContent('Ada 0');
     expect(rows[4]).toHaveTextContent('Ada 4');
@@ -367,7 +365,7 @@ describe('the recent list', () => {
 
     input = await openPalette();
     const recent = await screen.findByTestId('admin-palette-group-recent');
-    expect(within(recent).getByRole('option', { name: /^Audit/ })).toBeInTheDocument();
+    expect(within(recent).getByRole('button', { name: /^Audit/ })).toBeInTheDocument();
     expect(window.localStorage.getItem('el.admin.palette.recent.7')).toContain('page:audit-trail');
     expect(window.localStorage.getItem('el.admin.palette.recent.8')).toBeNull();
     expect(input).toHaveValue('');

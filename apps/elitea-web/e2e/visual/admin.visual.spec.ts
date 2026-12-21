@@ -781,8 +781,8 @@ test('@visual admin-command-palette', async ({ page }) => {
   await page.getByTestId('admin-nav-search').click();
   const dialog = page.getByRole('dialog', { name: 'Search the console' });
   await expect(dialog).toBeVisible({ timeout: 10_000 });
-  await dialog.getByRole('combobox').fill('audit');
-  await expect(dialog.getByRole('option', { name: /Access history/ })).toBeVisible();
+  await dialog.getByTestId('admin-palette-input').fill('audit');
+  await expect(dialog.getByTestId('admin-palette-results').getByRole('button', { name: /Access history/ })).toBeVisible();
   await expect(dialog.getByTestId('admin-palette-status')).toHaveText('', { timeout: 15_000 });
   await shootAdmin(page, 'admin-command-palette');
 });
@@ -1194,7 +1194,7 @@ for (const scheme of ['dark', 'light'] as const) {
     await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
     await page.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
     const dialog = page.getByTestId('security-signal-reidentify-dialog');
-    await openMuiSelect(dialog.getByRole('combobox'));
+    await openMuiSelect(dialog.getByTestId('admin-palette-input'));
     await page.getByRole('option', { name: 'Incident investigation' }).click();
     await dialog.getByRole('button', { name: 'Resolve' }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });

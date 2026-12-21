@@ -26,7 +26,7 @@ import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 
-import { AdminPaletteResults, PALETTE_LISTBOX_ID, paletteOptionId } from './AdminPaletteResults';
+import { AdminPaletteResults } from './AdminPaletteResults';
 import { useAdminPalette, type AdminPaletteArgs } from './useAdminPalette';
 
 /** ⌘ on Apple keyboards, Ctrl elsewhere. */
@@ -83,14 +83,6 @@ export function AdminPalette(props: AdminPaletteArgs): ReactNode {
             placeholder={t('pages.admin.palette.placeholder', 'Search pages, settings, users, projects…')}
             aria-label={title}
             data-testid="admin-palette-input"
-            inputAttributes={{
-              role: 'combobox',
-              'aria-expanded': hasRows,
-              'aria-controls': PALETTE_LISTBOX_ID,
-              'aria-autocomplete': 'list',
-              'aria-haspopup': 'listbox',
-              ...(hasRows ? { 'aria-activedescendant': paletteOptionId(model.active) } : {}),
-            }}
           />
           {hasRows ? (
             <AdminPaletteResults

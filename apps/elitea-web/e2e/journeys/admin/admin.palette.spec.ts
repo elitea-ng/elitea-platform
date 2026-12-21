@@ -39,13 +39,13 @@ test.describe('Admin › command palette (administrator)', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Search the console' });
     await expect(dialog).toBeVisible();
-    const input = dialog.getByRole('combobox');
+    const input = dialog.getByTestId('admin-palette-input');
     await expect(input).toBeFocused();
     // The browser did not take the chord: the page is still the console.
     await expect(page).toHaveURL(/\/admin\/app\/users/);
 
     await input.fill('audit');
-    await expect(dialog.getByRole('listbox')).toBeVisible();
+    await expect(dialog.getByTestId('admin-palette-results')).toBeVisible();
     await checkA11y(page);
 
     await page.keyboard.press('Escape');
@@ -57,10 +57,10 @@ test.describe('Admin › command palette (administrator)', () => {
     await openUsers(page);
     await page.getByTestId('admin-nav-search').click();
     const dialog = page.getByRole('dialog', { name: 'Search the console' });
-    await dialog.getByRole('combobox').fill('audit');
+    await dialog.getByTestId('admin-palette-input').fill('audit');
 
-    await expect(dialog.getByRole('option', { name: /^Audit/ }).first()).toBeVisible();
-    await expect(dialog.getByRole('option', { name: /Access history/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Audit/ }).first()).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Access history/ })).toBeVisible();
     await page.keyboard.press('Enter');
 
     await expect(page).toHaveURL(/\/admin\/app\/audit/);
@@ -71,11 +71,11 @@ test.describe('Admin › command palette (administrator)', () => {
     await openUsers(page);
     await page.keyboard.press('/');
     const dialog = page.getByRole('dialog', { name: 'Search the console' });
-    await dialog.getByRole('combobox').fill('E2E Admin');
+    await dialog.getByTestId('admin-palette-input').fill('E2E Admin');
 
     const users = dialog.getByTestId('admin-palette-group-users');
-    await expect(users.getByRole('option', { name: /E2E Admin/ }).first()).toBeVisible({ timeout: 15_000 });
-    await users.getByRole('option', { name: /E2E Admin/ }).first().click();
+    await expect(users.getByRole('button', { name: /E2E Admin/ }).first()).toBeVisible({ timeout: 15_000 });
+    await users.getByRole('button', { name: /E2E Admin/ }).first().click();
 
     await expect(page).toHaveURL(/\/admin\/app\/users\?q=E2E(\+|%20)Admin/);
     await expect(page.getByTestId('admin-users-search')).toHaveValue('E2E Admin');
@@ -96,13 +96,13 @@ test.describe('Admin › command palette (security auditor)', () => {
     await page.keyboard.press(CHORD);
 
     const dialog = page.getByRole('dialog', { name: 'Search the console' });
-    const input = dialog.getByRole('combobox');
+    const input = dialog.getByTestId('admin-palette-input');
     await input.fill('users');
     await expect(dialog.getByText('No results for “users”.')).toBeVisible();
     await input.fill('configuration');
     await expect(dialog.getByText('No results for “configuration”.')).toBeVisible();
     await input.fill('audit');
-    await expect(dialog.getByRole('option', { name: /^Audit/ }).first()).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Audit/ }).first()).toBeVisible();
 
     // Past the 250 ms debounce with two characters typed.
     await page.waitForTimeout(600);
