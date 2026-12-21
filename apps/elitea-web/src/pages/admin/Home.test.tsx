@@ -175,7 +175,9 @@ describe('Admin › Home', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
         // Identity-trust has no page of its own, so its card lists what the navigation does.
         const cards = expectedCards(document);
-        if (cards.people_access) cards.people_access = cards.people_access.filter((id) => id !== 'identity-trust');
+        // Nor do the second pages of Credentials and Audit (issue 4200): they are tabs.
+        const tabsOnly = new Set(['identity-trust', 'permission-trimming', 'access-history']);
+        for (const area of Object.keys(cards)) cards[area] = cards[area]!.filter((id) => !tabsOnly.has(id));
         expect(renderedCards()).toEqual(cards);
         expect(renderedQueues()).toEqual(queues);
         expect(screen.getByTestId('admin-nav')).toBeInTheDocument();
@@ -192,7 +194,7 @@ describe('Admin › Home', () => {
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
     expect(renderedCards()).toEqual({
       people_access: ['access'],
-      security: ['security-signals', 'audit-trail', 'access-history', 'break-glass'],
+      security: ['security-signals', 'audit-trail', 'break-glass'],
     });
     expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();

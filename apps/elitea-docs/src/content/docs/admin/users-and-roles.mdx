@@ -108,11 +108,10 @@ Giving or taking the role `super_admin` needs the permission `admin.auth.users.s
 | **Roles** | Every administration role as the console pages it opens, each at **view** or **change**, with its kind and whether its set is locked. | the same |
 | **Compare** | Two roles side by side: the pages each opens, at which level, and the permissions both, only the first or only the second hold. | the same |
 | **Tokens** | The personal access tokens that carry administration access, `scoped` or `inherit`. | the same |
-| **Break-glass account** | The reserved break-glass account and the sealed credentials. | `access.breakglass.manage` only |
 | **Posture** | The [access posture](#access-posture) list. | the same as Administrators |
 | **Matrix** | The raw permission matrix (see [Edit roles and permissions](#edit-roles-and-permissions)). | `configuration.roles.permissions.view` |
 
-The security auditor reads every tab but Break-glass account and Matrix, view only. Clicking a tab adds a step to the browser history, so **Back** returns to the previous tab. The old **Roles** address (`/admin/app/roles`) opens the Matrix tab; a person without the matrix permission lands on the first tab they can read. If your roles open none of the tabs, the page says so and shows nothing else.
+The security auditor reads every tab but Matrix, view only. Clicking a tab adds a step to the browser history, so **Back** returns to the previous tab. The old **Roles** address (`/admin/app/roles`) opens the Matrix tab; a person without the matrix permission lands on the first tab they can read. If your roles open none of the tabs, the page says so and shows nothing else.
 
 ### Administrators
 
@@ -158,11 +157,7 @@ The **Tokens** tab lists every personal access token whose administration access
 
 ### Break-glass account
 
-The reserved break-glass account `break-glass@centry.user` is shown only here; the Users page never lists it. The tab reads the sealed credential list (`GET /api/v2/admin/access/sealed_credentials`), which needs `access.breakglass.manage`, so only a holder of that permission sees the tab. For anyone else the page says that the account and the credentials are shown to holders of `access.breakglass.manage`; it does not mean there is none.
-
-The account is the one an unbound sealed credential signs in as, and the first unbound credential an operator issues creates it. Until then the tab says the account does not exist yet. Below it, the tab lists every sealed credential: its label, the level of the elevation it starts, the account it signs in as, its state, whether it is split into two halves, and when it was issued, expires and was used or revoked. It shows metadata only, never any part of a credential. [Break-glass](/admin/break-glass) covers the credentials themselves.
-
-Every read of the sealed credential list is a security audit event (`admin.elevation.credential_list`). The page reads it once each time you open the tab, so every opening is one audit event. It does not read it again while the tab stays open (not when the window regains focus), keeps no copy for a later opening, and never refreshes it in the background.
+The reserved break-glass account `break-glass@centry.user` and the sealed credentials are on **Security › Break-glass**, the one home of break-glass (see [Break-glass](/admin/break-glass#the-reserved-account-and-the-sealed-credentials)). Access has no tab for them. A holder of `access.breakglass.manage` sees a card at the top of the page that links there; for anyone else the card is not shown. The old address `/admin/app/access?tab=break-glass` opens the Break-glass page for a holder, and the first tab for anyone else.
 
 ### Matrix
 
