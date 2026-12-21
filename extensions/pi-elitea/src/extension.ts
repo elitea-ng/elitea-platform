@@ -12,8 +12,10 @@ import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-a
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { requestHeaders } from "./headers.ts";
-import { fetchDiscovery, type Discovery } from "./discovery.ts";
-import { CALLBACK_PATH, CLIENT_ID, credentialsFromToken, exchangeCode, refreshToken } from "./auth.ts";
+import { withTimeout } from "./api.ts";
+import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
+import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
+import { resolveConfigValue } from "./config-value.ts";
 import { generatePkce, generateState } from "./pkce.ts";
 import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
 
@@ -33,9 +35,22 @@ interface EliteaConfig {
   origin?: string;
   /** Gateway base URL from models.json (the /llm/v1 path). */
   baseUrl?: string;
-  /** PAT from env or models.json. */
+  /** PAT from env, or the models.json value resolved the way Pi resolves it. */
   apiKey?: string;
+  /** The models.json apiKey is a `!command` (Pi runs it; the extension does not). */
+  apiKeyIsCommand?: boolean;
+  /** The models.json apiKey references environment variables that are not set. */
+  apiKeyMissingEnv?: string[];
 }
+
+/** How long a browser sign-in may stay open before the extension gives up (the server's authorization TTL). */
+export const LOGIN_TIMEOUT_MS = 5 * 60_000;
+/** Timeout for the model-list request. */
+const MODEL_LIST_TIMEOUT_MS = 15_000;
+
+export const LOGIN_TIMEOUT_MESSAGE =
+  `Browser sign-in did not complete. If the browser showed "This app is not registered", ${REGISTRATION_HINT}. ` +
+  "Or skip the browser: set ELITEA_API_KEY to a personal access token and run /login elitea again.";
 
 function stripJsonComments(text: string): string {
   // Mirrors pi's own JSON-with-comments parser: drop // comments and trailing
@@ -85,8 +100,18 @@ export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> 
   }
   const envOrigin = process.env.ELITEA_ORIGIN;
   const origin = envOrigin ?? originOf(entry?.baseUrl);
-  const apiKey = process.env.ELITEA_API_KEY ?? entry?.apiKey;
-  return { entry, origin, baseUrl: entry?.baseUrl, apiKey };
+  let apiKey = process.env.ELITEA_API_KEY || undefined;
+  let apiKeyIsCommand = false;
+  let apiKeyMissingEnv: string[] | undefined;
+  if (!apiKey && typeof entry?.apiKey === "string" && entry.apiKey.length > 0) {
+    // `$NAME`, `${NAME}` and `!command` are references in Pi's own config;
+    // storing the text itself as the credential would send it as the bearer.
+    const resolved = resolveConfigValue(entry.apiKey);
+    if (resolved.kind === "literal" || resolved.kind === "env") apiKey = resolved.value;
+    else if (resolved.kind === "command") apiKeyIsCommand = true;
+    else apiKeyMissingEnv = resolved.names;
+  }
+  return { entry, origin, baseUrl: entry?.baseUrl, apiKey, apiKeyIsCommand, apiKeyMissingEnv };
 }
 
 /** Parse a pasted callback URL or bare code; validates state when present. */
@@ -137,7 +162,7 @@ interface ExtensionState {
   lastModels?: EliteaChatModelConfig[];
 }
 
-export function createExtension({ getAgentDir }: { getAgentDir: () => string }) {
+export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS }: { getAgentDir: () => string; loginTimeoutMs?: number }) {
   const state: ExtensionState = {};
 
   async function resolveOrigin(
@@ -164,22 +189,45 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
       );
     }
 
-    const discovery = await fetchDiscovery(origin, signal);
+    const patCredential = (pat: string) => ({ access: pat, refresh: "", expires: Number.MAX_SAFE_INTEGER }) as OAuthCredentials;
+
+    let discovery: Discovery;
+    try {
+      discovery = await fetchDiscovery(origin, signal);
+    } catch (error) {
+      // A configured PAT does not need the browser flow: a deployment that
+      // does not answer discovery must not block it.
+      if (config.apiKey && error instanceof DiscoveryError) return patCredential(config.apiKey);
+      throw error;
+    }
     state.discovery = discovery;
 
     if (!discovery.nativeAuth) {
       // PAT-only deployment: no native client registered.
+      if (config.apiKeyIsCommand) {
+        throw new Error(
+          "The elitea apiKey in models.json is a !command. Pi runs it itself whenever you are not signed in, so /login is not needed; " +
+          "to sign in with a stored token instead, set ELITEA_API_KEY to the token and run /login elitea again.",
+        );
+      }
+      if (config.apiKeyMissingEnv) {
+        throw new Error(
+          `The elitea apiKey in models.json refers to ${config.apiKeyMissingEnv.map((n) => `$${n}`).join(", ")}, which is not set. Set it, or set ELITEA_API_KEY.`,
+        );
+      }
       const pat = config.apiKey ?? await callbacks.onPrompt({
         message: "Enter your Elitea personal access token:",
         placeholder: "elitea_pat_…",
       });
-      if (pat) {
-        return { access: pat, refresh: "", expires: Number.MAX_SAFE_INTEGER } as OAuthCredentials;
-      }
+      if (pat) return patCredential(pat);
       throw new Error(
         "No native client is registered on this deployment and no PAT is configured. Set ELITEA_API_KEY or add an apiKey to the elitea provider in ~/.pi/agent/models.json.",
       );
     }
+
+    // Say "update" before opening a browser the token endpoint would answer 426.
+    const outdated = versionProblem(discovery, CLIENT_ID, CLIENT_VERSION);
+    if (outdated) throw new Error(outdated);
 
     const nativeAuth = discovery.nativeAuth;
     const stateValue = generateState();
@@ -190,7 +238,11 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     // browser must not see the token; the caller below re-exchanges the code
     // when the manual-paste path wins.
     let loopback!: LoopbackCallback;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     loopback = await startLoopbackCallback({
+      // The deadline bounds waiting for the browser; once the callback has
+      // arrived the code exchange has its own request timeout.
+      onClaim: () => clearTimeout(deadline),
       path: CALLBACK_PATH,
       state: stateValue,
       issuer: nativeAuth.issuer,
@@ -220,7 +272,9 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
 
     callbacks.onAuth({
       url: url.toString(),
-      instructions: "Continue in your browser. If the browser is on another machine, paste the final redirect URL here.",
+      instructions:
+        "Continue in your browser. If the browser is on another machine, paste the final redirect URL here. " +
+        `If the browser says this app is not registered, ${REGISTRATION_HINT}.`,
     });
 
     // Race the browser callback against a manual paste; either path wins.
@@ -230,21 +284,34 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
       | { kind: "cancelled" }
       | { kind: "error"; error: unknown };
 
-    const manualPromise = callbacks.onManualCodeInput?.()
-      .then((input): Winner => ({ kind: "manual", input }))
-      .catch((): Winner => ({ kind: "cancelled" }));
-    const loopbackPromise = loopback.wait().then(
-      (value): Winner => ({ kind: "callback", value }),
-      (error): Winner => ({ kind: "error", error }),
-    );
+    const racers: Promise<Winner>[] = [
+      loopback.wait().then(
+        (value): Winner => ({ kind: "callback", value }),
+        (error): Winner => ({ kind: "error", error }),
+      ),
+    ];
+    // Pi gives no way to close its paste prompt from here; an input that
+    // arrives after another outcome is ignored.
+    let finished = false;
+    if (callbacks.onManualCodeInput) {
+      racers.push(
+        callbacks.onManualCodeInput()
+          .then((input): Winner => (finished ? { kind: "cancelled" } : { kind: "manual", input }))
+          .catch((): Winner => ({ kind: "cancelled" })),
+      );
+    }
+    // Nothing else ends a sign-in whose browser never reaches the loopback
+    // (unregistered client, blocked browser): give up with the reason.
+    racers.push(new Promise<Winner>((resolve) => {
+      deadline = setTimeout(() => resolve({ kind: "error", error: new Error(LOGIN_TIMEOUT_MESSAGE) }), loginTimeoutMs);
+    }));
 
     let winner: Winner;
     try {
-      winner = await Promise.race([
-        loopbackPromise,
-        manualPromise as Promise<Winner>,
-      ]);
+      winner = await Promise.race(racers);
     } finally {
+      finished = true;
+      clearTimeout(deadline);
       loopback.close();
     }
 
@@ -262,12 +329,11 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     }
 
     const parsed = parsePastedCallback(winner.input);
-    if (parsed.iss === undefined || parsed.iss !== nativeAuth.issuer) {
-      throw new Error("Sign-in issuer mismatch");
+    if (parsed.iss === undefined || parsed.state === undefined) {
+      throw new Error("Paste the full redirect URL from the browser's address bar (it carries the state and issuer the sign-in checks).");
     }
-    if (parsed.state !== undefined && parsed.state !== stateValue) {
-      throw new Error("Sign-in state mismatch");
-    }
+    if (parsed.iss !== nativeAuth.issuer) throw new Error("Sign-in issuer mismatch");
+    if (parsed.state !== stateValue) throw new Error("Sign-in state mismatch");
     if (!parsed.code) throw new Error("Missing authorization code");
 
     return exchangeCode(
@@ -284,11 +350,21 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
     let discovery = state.discovery;
     if (!discovery) {
       const config = await readEliteaConfig(getAgentDir());
-      if (!config.origin) throw new Error("No Elitea deployment is configured");
-      discovery = await fetchDiscovery(config.origin, signal);
+      if (!config.origin) throw new Error("No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.");
+      try {
+        discovery = await fetchDiscovery(config.origin, signal);
+      } catch (error) {
+        // The deployment did not answer: the stored sign-in is not at fault.
+        if (error instanceof DiscoveryError) {
+          throw new TokenError("transient", `Could not reach ${config.origin} to refresh the Elitea sign-in. Try again shortly; your sign-in is kept.`);
+        }
+        throw error;
+      }
       state.discovery = discovery;
     }
-    if (!discovery?.nativeAuth) throw new Error("No native client is registered on this deployment");
+    if (!discovery?.nativeAuth) {
+      throw new Error("This deployment no longer offers browser sign-in. Run /login elitea to use a personal access token.");
+    }
     return refreshToken(discovery.nativeAuth.tokenEndpoint, credentials.refresh, signal);
   }
 
@@ -332,7 +408,7 @@ export function createExtension({ getAgentDir }: { getAgentDir: () => string }) 
 
     const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
       headers: requestHeaders({ ...headers, accept: "application/json" }),
-      signal: context.signal,
+      signal: withTimeout(context.signal, MODEL_LIST_TIMEOUT_MS),
     });
     if (!response.ok) {
       throw new Error(`Model discovery failed (${response.status})`);
@@ -375,6 +451,8 @@ export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): voi
   const extension = createExtension({ getAgentDir });
   pi.registerProvider("elitea", {
     name: "Elitea",
+    // The gateway's version gate judges the client on these calls too.
+    headers: { "X-Client-Version": CLIENT_VERSION },
     oauth: {
       name: "Elitea",
       login: (callbacks) => extension.login(callbacks),

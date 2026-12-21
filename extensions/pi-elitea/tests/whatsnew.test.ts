@@ -5,16 +5,18 @@ import { loadWhatsNew, latestEntries, formatGreeting, formatWhatsNew } from "../
 test("loadWhatsNew: bundled entries load, newest first, higher order first", async () => {
   const entries = await loadWhatsNew();
   assert.ok(entries.length >= 3, "expected bundled entries");
-  assert.equal(entries[0].date, "2026-12-20");
-  assert.equal(entries[0].order, 2);
-  assert.ok(entries[1].date >= entries[2].date, "newest first");
+  for (let i = 1; i < entries.length; i++) {
+    const [above, below] = [entries[i - 1], entries[i]];
+    assert.ok(above.date >= below.date, "newest first");
+    if (above.date === below.date) assert.ok(above.order >= below.order, "higher order first");
+  }
 });
 
 test("latestEntries: shows exactly three, in order", async () => {
   const entries = await loadWhatsNew();
   const three = latestEntries(entries, 3);
+  assert.deepEqual(three, entries.slice(0, 3));
   assert.equal(three.length, 3);
-  assert.equal(three[0].date, "2026-12-20");
 });
 
 test("formatGreeting: includes the headline and one line per entry", async () => {
