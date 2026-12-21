@@ -39,7 +39,7 @@ stays a workflow change and never needs an image rebuild.
 | `unzip`, `xz-utils` | Archives that setup actions and scripts unpack. `unzip` is already in the base, so listing it only states the dependency. | Browser and toolchain downloads (`ci-browser-session`, `ci-web-e2e` helpers). |
 | `skopeo` | Registry copy and inspect without a daemon. | Steps that copy or inspect images, such as `mirror-buildkit.yml`. |
 | `gh` 2.105.0 | The GitHub CLI. It is preinstalled on hosted runners, so steps call it without installing it. | Any `run:` step that calls `gh`. |
-| `helm` v4.3.2 | Helm 4, the latest stable release. | A fallback only. Jobs that run `azure/setup-helm` get the pinned version from `check-helm-version.mjs` first on PATH. |
+| `helm` v4.3.3 | Helm 4, the latest stable release. | A fallback only. Jobs that run `azure/setup-helm` get the pinned version from `check-helm-version.mjs` first on PATH. |
 | `yq` v4.54.3 | YAML edits in shell steps. | `helm-lint`'s yq step: it uses a `yq` already on PATH and otherwise needs `sudo`, which the pool lacks. Also `publish` and `nightly-image-scan`. |
 | `ca-certificates` | TLS trust for every download above. | Everything that downloads. |
 | `locales` (`en_US.UTF-8` generated) | The locale the `postgres:18` service image initialises its cluster with (`LANG=en_US.utf8`). A job that runs its PostgreSQL as a process on the pool must pass `initdb --locale=en_US.UTF-8` to sort and compare text as on a hosted runner: `LANG` itself is not set (so other jobs see no change), and a plain `initdb` gets the C locale. The smoke test initialises its cluster that way and checks the collation. | Every job whose `services:` run as processes on the pool. |
