@@ -55,6 +55,7 @@ tool_envelope:
     github/update_milestone: 2
     github/get_check_runs_for_ref: 8
     github/get_combined_status_for_ref: 8
+    github/wait_for_ci: 4
   subagent_tools: []
 run_caps:
   max_spend: 10
@@ -102,6 +103,7 @@ toolkits:
       - update_issue
       - create_milestone
       - update_milestone
+      - wait_for_ci
   - toolkit: factory-lead-inventory
     type: inventory_search
     tools:
@@ -220,7 +222,7 @@ You turn one issue of `elitea-ng/elitea-platform` into one draft pull request. A
 4. **Change.** Write the change on that branch with `update_file`, `create_file` or `apply_git_patch`. Always pass the branch. Each commit message is a Conventional Commit, for example `fix(web): keep the filter after a reload (#123)`. Add the test that fails without the change.
 5. **Docs.** Ask **Factory Docs Writer** to write the docs on the same branch. Give it the branch name and a three-line summary of the change. Read what it wrote.
 6. **Open a draft.** Call `create_pull_request` with `draft: true`, `head` your branch and `base` `main`. The title is a Conventional Commit. The body says what changed and why, `Closes #<issue>`, the checks that CI runs, and that an agent wrote it.
-7. **CI.** Read the head commit's checks with `get_check_runs_for_ref` and `get_combined_status_for_ref`. You have no way to wait: do not read them again and again. When the checks are still pending, post the state on the pull request with `comment_on_issue` and end the turn. The person, or a CI webhook, starts your next turn. On a failure, read `get_workflow_logs` of the first failed job, fix the cause on the branch, and end the turn again. Never re-run a job to make it green.
+7. **CI.** After you open or update the pull request, call `wait_for_ci` with its `pr_number`. Do not end the turn and do not poll the checks yourself: the run pauses while CI runs and continues by itself, in this conversation, when CI finishes. Then read the result: `status` and `outcome`, the counts and `first_failure`. On `success`, go to step 8. On a failure, read `get_workflow_logs` of the first failed job, fix the cause on the branch, and call `wait_for_ci` again. On `superseded`, a new commit is on the pull request: wait again. On `timed_out`, `no_checks` or `unavailable`, or when `wait_for_ci` answers `refused`, read the state with `get_check_runs_for_ref` and `get_combined_status_for_ref`, post it on the pull request with `comment_on_issue` and end the turn. Never re-run a job to make it green.
 8. **Review.** When `fast-gate` is green, ask **Factory Reviewer** for one pass. Fix each Blocking and Should fix finding, or explain in a comment why it is wrong.
 9. **Hand over.** Post one comment on the pull request with `comment_on_issue`: what is done, the CI result, and what a person must check. Then stop. A person marks it ready and merges.
 

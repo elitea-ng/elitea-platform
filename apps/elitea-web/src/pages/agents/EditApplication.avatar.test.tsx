@@ -98,7 +98,7 @@ afterEach(() => resetGeneratedClient());
 async function openAvatarTab(): Promise<ReturnType<typeof userEvent.setup>> {
   renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
   const user = userEvent.setup();
-  await user.click(await screen.findByTestId('edit-application-tab-avatar', {}, { timeout: 5_000 }));
+  await user.click(await screen.findByTestId('edit-application-tab-avatar', {}, { timeout: testTimeout(5_000) }));
   await screen.findByTestId('edit-application-avatar-panel');
   return user;
 }
@@ -216,7 +216,7 @@ describe('EditApplication — the Avatar tab', () => {
     );
     const user = await openAvatarTab();
 
-    await user.click(await screen.findByTestId('avatar-generate-stills', {}, { timeout: 5_000 }));
+    await user.click(await screen.findByTestId('avatar-generate-stills', {}, { timeout: testTimeout(5_000) }));
     await user.click(await screen.findByTestId('avatar-candidate'));
 
     expect(requests[0]).toMatchObject({ kind: 'still', model: 'gpt-image-1', display_name: 'Ada', role: 'Reviewer', count: 4 });

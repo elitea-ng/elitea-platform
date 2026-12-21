@@ -80,7 +80,7 @@ The button needs the same permission as the page, `models.admin.audit_trail.view
 
 ## Access history
 
-**Security › Access history** answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing.
+**Security › Audit › Access history** is the second tab of the **Audit** item, beside **Audit Trail**. It answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing. Each tab keeps its own permission: a role that opens only one of them sees that tab alone.
 
 To read it, you need `access.roles.view`. The broader permissions `admin.auth.users` and `modes.users` also open it. The [Security auditor](/admin/users-and-roles) holds `access.roles.view`.
 

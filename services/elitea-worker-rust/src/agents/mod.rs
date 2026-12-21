@@ -21,6 +21,7 @@ pub(crate) mod direct_hitl;
 pub(crate) mod dispatch_journal;
 pub(crate) mod driven;
 pub(crate) mod events;
+pub(crate) mod external_wait;
 mod governed_nested;
 pub mod graph;
 pub(crate) mod grounding_model;

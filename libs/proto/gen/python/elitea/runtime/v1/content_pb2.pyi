@@ -10,11 +10,22 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class ExternalWaitAdmissionOutcomeV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_UNSPECIFIED: _ClassVar[ExternalWaitAdmissionOutcomeV1]
+    EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_FINISHED: _ClassVar[ExternalWaitAdmissionOutcomeV1]
+    EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_REFUSED: _ClassVar[ExternalWaitAdmissionOutcomeV1]
+    EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_ADMITTED: _ClassVar[ExternalWaitAdmissionOutcomeV1]
+
 class SandboxBundleKindV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     SANDBOX_BUNDLE_KIND_V1_UNSPECIFIED: _ClassVar[SandboxBundleKindV1]
     SANDBOX_BUNDLE_KIND_V1_PYTHON: _ClassVar[SandboxBundleKindV1]
     SANDBOX_BUNDLE_KIND_V1_NATIVE: _ClassVar[SandboxBundleKindV1]
+EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_UNSPECIFIED: ExternalWaitAdmissionOutcomeV1
+EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_FINISHED: ExternalWaitAdmissionOutcomeV1
+EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_REFUSED: ExternalWaitAdmissionOutcomeV1
+EXTERNAL_WAIT_ADMISSION_OUTCOME_V1_ADMITTED: ExternalWaitAdmissionOutcomeV1
 SANDBOX_BUNDLE_KIND_V1_UNSPECIFIED: SandboxBundleKindV1
 SANDBOX_BUNDLE_KIND_V1_PYTHON: SandboxBundleKindV1
 SANDBOX_BUNDLE_KIND_V1_NATIVE: SandboxBundleKindV1
@@ -364,6 +375,32 @@ class AdmitCodeDebugRequestV1(_message.Message):
 class AdmitCodeDebugResponseV1(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
+
+class AdmitExternalWaitRequestV1(_message.Message):
+    __slots__ = ("scope", "toolkit_id", "tool_call_id", "condition_type", "spec_json")
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    TOOLKIT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOOL_CALL_ID_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_TYPE_FIELD_NUMBER: _ClassVar[int]
+    SPEC_JSON_FIELD_NUMBER: _ClassVar[int]
+    scope: RuntimeContentScopeV1
+    toolkit_id: int
+    tool_call_id: str
+    condition_type: str
+    spec_json: bytes
+    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., toolkit_id: _Optional[int] = ..., tool_call_id: _Optional[str] = ..., condition_type: _Optional[str] = ..., spec_json: _Optional[bytes] = ...) -> None: ...
+
+class AdmitExternalWaitResponseV1(_message.Message):
+    __slots__ = ("outcome", "wait_id", "result_json", "reason")
+    OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    WAIT_ID_FIELD_NUMBER: _ClassVar[int]
+    RESULT_JSON_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    outcome: ExternalWaitAdmissionOutcomeV1
+    wait_id: str
+    result_json: bytes
+    reason: str
+    def __init__(self, outcome: _Optional[_Union[ExternalWaitAdmissionOutcomeV1, str]] = ..., wait_id: _Optional[str] = ..., result_json: _Optional[bytes] = ..., reason: _Optional[str] = ...) -> None: ...
 
 class CommitCodeDebugRequestV1(_message.Message):
     __slots__ = ("scope", "visit_id", "snapshot_json")

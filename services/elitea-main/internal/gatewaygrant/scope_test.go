@@ -3,6 +3,7 @@ package gatewaygrant
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -101,9 +102,9 @@ func TestApplyScopeRoundTrips(t *testing.T) {
 	}
 }
 
-// Rollout pairing: a grant with no token (a gateway or a Main of the release
-// before) keeps the project scope.
-func TestNoTokenKeepsTheProjectScope(t *testing.T) {
+// Issue #3558: a grant with no token is refused, never widened to the project
+// scope.
+func TestNoTokenIsRefused(t *testing.T) {
 	minter, verifier := testPair(t)
 	grant, _ := mintPair(t, minter, BindNone)
 	claims, err := verifier.Verify(grant)
@@ -111,8 +112,8 @@ func TestNoTokenKeepsTheProjectScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	scoped, err := verifier.ApplyScope(claims, grant, "")
-	if err != nil || scoped.Scope != ScopeProject || scoped.Model != "" {
-		t.Fatalf("scoped=%+v err=%v", scoped, err)
+	if !errors.Is(err, ErrScopeMissing) || scoped != (Claims{}) {
+		t.Fatalf("scoped=%+v err=%v, want ErrScopeMissing and no claims", scoped, err)
 	}
 }
 

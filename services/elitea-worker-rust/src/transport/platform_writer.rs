@@ -259,6 +259,40 @@ impl PlatformWriter for ReadOnlyClaimPlatformWriter {
     }
 }
 
+/// The wait admission of one claimed turn (ADR-0045 Amendment 1): the
+/// `wait_for_ci` tool's host. It holds the claim-bound authority like
+/// [`ClaimPlatformWriter`], so every call is bound to the live claim and fence.
+pub(crate) struct ClaimExternalWaitHost {
+    platform: Arc<PlatformClient>,
+    authority: Arc<ClaimBoundRuntimeContextAuthority>,
+}
+
+impl ClaimExternalWaitHost {
+    #[must_use]
+    pub(crate) const fn new(
+        platform: Arc<PlatformClient>,
+        authority: Arc<ClaimBoundRuntimeContextAuthority>,
+    ) -> Self {
+        Self {
+            platform,
+            authority,
+        }
+    }
+}
+
+#[async_trait]
+impl elitea_agent_runtime::host::ExternalWaitHost for ClaimExternalWaitHost {
+    async fn admit(
+        &self,
+        request: &elitea_agent_runtime::host::ExternalWaitRequest,
+    ) -> Result<elitea_agent_runtime::host::ExternalWaitOutcome, HostError> {
+        self.platform
+            .admit_external_wait(&self.authority, request)
+            .await
+            .map_err(|error| host_error(&error))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use elitea_agent_runtime::host::HostErrorCode;

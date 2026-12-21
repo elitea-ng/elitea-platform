@@ -95,7 +95,7 @@ func TestHoldsLiteral(t *testing.T) {
 }
 
 func TestRejectLiteralCredentialsFromEnv(t *testing.T) {
-	for value, want := range map[string]bool{"": false, "accept": false, "reject": true, " reject ": true} {
+	for value, want := range map[string]bool{"": true, "accept": false, "reject": true, " reject ": true} {
 		got, err := RejectLiteralCredentialsFromEnv(func(string) string { return value })
 		if err != nil || got != want {
 			t.Fatalf("%q: got %v, %v; want %v", value, got, err, want)

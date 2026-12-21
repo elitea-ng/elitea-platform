@@ -41,7 +41,7 @@ type LocalValidator struct {
 	v2queries activePATv2Queries
 	secretKey []byte
 	// legacy is what a legacy-format token gets (ELITEA_PAT_LEGACY_FORMAT,
-	// legacy_format_policy.go). The zero value accepts it.
+	// legacy_format_policy.go). The zero value rejects it.
 	legacy LegacyFormatPolicy
 }
 

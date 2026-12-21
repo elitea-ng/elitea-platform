@@ -371,26 +371,12 @@ adminTest('J35e: the Configuration section points at the page, not at a refusal'
   // answers, so a section still carrying the refusal would tell an operator this
   // deployment has no descriptor store while the page it points at lists one.
   await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
-  // Waits for the SECTION THIS TEST CLICKS, not for an unrelated one.
-  //
-  // This was `/Resources/` — a landmark that meant "the sidebar has
-  // rendered" and happened to be a different section entirely. Unit A14's
-  // Features page moved `resources` off Configuration (the reference puts it
-  // there, and #217 recorded that it should), and this assertion went with
-  // it. Waiting on the thing the next line clicks cannot drift that way
-  // again.
-  await expect(page.getByRole('button', { name: /Service Descriptors/ })).toBeVisible({
-    timeout: 20_000,
-  });
-
-  await page.getByRole('button', { name: /Service Descriptors/ }).click();
-
-  const notice = page.getByTestId('admin-configuration-unavailable');
-  await expect(notice).toBeVisible();
-  // It NAMES the page, so the pointer is followable.
-  await expect(notice).toContainText('/admin/app/service-descriptors');
-  // And it does not claim the platform has no provider hub — the words the
-  // endpoints' own refusal uses, which is still the right answer when the
-  // admission plane is absent and the wrong one here.
-  await expect(notice).not.toContainText(/no descriptor store/i);
+  // The row is a link to the page (the section declares a `managed_surface`),
+  // so the pointer is followable from the list itself.
+  const row = page
+    .getByRole('navigation', { name: 'Configuration sections' })
+    .getByRole('link', { name: /Service Descriptors/ });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await expect(row).toHaveAttribute('href', '/admin/app/service-descriptors');
+  await expect(row.getByText('Not available here')).toHaveCount(0);
 });

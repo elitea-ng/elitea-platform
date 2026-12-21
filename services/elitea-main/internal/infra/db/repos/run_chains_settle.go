@@ -25,6 +25,9 @@ type ChainSettleView struct {
 	StepLimitReached    bool
 	Paused              bool
 	IsError             bool
+	// ConditionWait: the run's only open card is an armed external_condition
+	// card (ADR-0045 Amendment 1).
+	ConditionWait bool
 	// ParticipantID is the agent the run answered as (shared 0227); 0 when
 	// not recorded. A chain of a multi-agent message has links of several
 	// agents (ADR-0050 decision 7c): a continuation goes to this one.
@@ -62,5 +65,15 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&pa
 	}
 	view.OutputLimitReached, view.OutputLimitSequence = facts.OutputLimitReached, facts.OutputLimitSequence
 	view.StepLimitReached, view.Paused, view.IsError = facts.StepLimitReached, facts.Paused, facts.IsError
+	if view.Paused {
+		if err := r.pool.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.external_waits w
+               WHERE w.parked_execution_id = $1 AND w.state = 'WAITING' AND w.armed_at IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupts card
+                   WHERE card.root_response_id = $2::uuid AND card.state IN ('PENDING', 'DECIDED')
+                     AND card.kind <> 'external_condition')`, executionID, chain.ResponseMessageID).Scan(&view.ConditionWait); err != nil {
+			return ChainSettleView{}, false, fmt.Errorf("unattended chain: read the condition wait: %w", err)
+		}
+	}
 	return view, true, nil
 }

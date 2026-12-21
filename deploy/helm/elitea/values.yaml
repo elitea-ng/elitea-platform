@@ -3893,13 +3893,16 @@ main:
     # What elitea-main does with a personal access token in the legacy signed
     # format (tokens created before the v2 format; the token list marks them
     # "Legacy format"):
-    #   accept  (default, also when empty) they authenticate as before;
+    #   accept  they authenticate as before (explicit opt-out; rollback);
     #   warn    they authenticate, the admin audit row records
     #           credential_format = legacy, and the counter
     #           elitea.auth.pat.authentications reports result="warned";
-    #   reject  they are refused with reason legacy_pat_format.
-    # Any other value stops the boot. A later release changes the default to
-    # reject: check the security posture item legacy_format_tokens first.
+    #   reject  (default, also when empty) they are refused with reason
+    #           legacy_pat_format.
+    # Any other value stops the boot. The default became reject in the release
+    # of issue 3523: check the security posture item legacy_format_tokens
+    # first, and set accept to roll back for one release. See
+    # docs/upgrading/2026-12-20-3523-legacy-pat-reject-sso-derived-key.md.
     ELITEA_PAT_LEGACY_FORMAT: ""
 
     # --- Sealing plain-text AI provider credentials at start-up (issue 3719) ----
@@ -3909,7 +3912,7 @@ main:
     # replica; it is the step of `elitea-main plaintext-credentials seal
     # --apply`. Any other value leaves the seal off. The posture item
     # plaintext_provider_credentials lists what is left; check it before
-    # llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS moves to reject.
+    # llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS (reject by default).
     ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START: ""
 
     # --- The first administrator, on a single-sign-on-only deployment -----------
@@ -4569,6 +4572,15 @@ main:
     # same grammar and split as ELITEA_MCP_EGRESS_ALLOWLIST above. A malformed
     # entry fails Main's startup.
     ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST: ""
+    # The CI poller (ADR-0045 Amendment 1, egress surface external_condition):
+    # the GitHub hosts a run that waits for CI may poll. Empty keeps the
+    # default: api.github.com and the GitHub Enterprise Server host of the
+    # toolkit's own saved base URL, public addresses only. A value replaces
+    # the default with only the hosts it names (comma separated, egresslib
+    # grammar, e.g. "api.github.com,ghe.corp.example:443"; an entry naming a
+    # private address or block permits it). Independent of the Code workspace
+    # allowlist. A malformed entry fails Main's startup.
+    ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST: ""
     # DB action rules (pipeline `type: db` nodes): the outer bound for the SQL
     # configuration host/port a project admin may reference in a DB rule,
     # matching the Worker's ELITEA_DB_EGRESS_ALLOWLIST. Unset permits public
@@ -6622,13 +6634,16 @@ llmGateway:
     # a provider 401 or 403 drops it. "0s" disables the cache; the most is
     # "300s". A secret change applies within this time.
     GATEWAY_CREDENTIAL_CACHE_TTL: "30s"
-    # What a provider credential stored in plain text does (#2964). "accept"
-    # (the default) uses it as it is. "reject" refuses it, so only
-    # credentials kept in the project vault reach a provider. The gateway
+    # What a provider credential stored in plain text does (#2964, #3720).
+    # "reject" (the default, also when empty) refuses it, so only credentials
+    # kept in the project vault reach a provider. "accept" uses it as it is:
+    # the explicit opt-out and the rollback for one more release. The gateway
     # decides it from the row, before it asks elitea-main for the secret
-    # (#2974). Any other value stops the gateway at start-up. Run `elitea-main plaintext-credentials
-    # report` before you set "reject"; see the upgrade note.
-    ELITEA_GATEWAY_LITERAL_CREDENTIALS: "accept"
+    # (#2974). Any other value stops the gateway at start-up. Check the
+    # posture item plaintext_provider_credentials and run `elitea-main
+    # plaintext-credentials report` first; see
+    # docs/upgrading/2026-12-20-3720-gateway-literal-credentials-reject.md.
+    ELITEA_GATEWAY_LITERAL_CREDENTIALS: "reject"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
     # probe again after the open-duration. Mirror config.go defaults.
     LLM_BUDGET_CB_FAILURE_THRESHOLD: "3"
