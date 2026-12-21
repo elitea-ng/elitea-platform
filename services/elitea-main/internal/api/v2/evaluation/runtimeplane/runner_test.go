@@ -522,3 +522,29 @@ func TestRunCaseCollectsGuardrailOutcomesAndGateSteps(t *testing.T) {
 		t.Errorf("no guardrail source composed, outcomes = %v", unset.GuardrailOutcomes)
 	}
 }
+
+// Issue 4232: the run's own failure code, read from the response message,
+// marks the case as stopped by a guardrail with no verdict source composed.
+func TestRunCaseReadsTheTypedGuardrailFailureCode(t *testing.T) {
+	t.Parallel()
+
+	turn := func(code string) *fakeStore {
+		return &fakeStore{turns: []Turn{{Settled: true, Failed: true, Failure: "A content guardrail blocked this request.", FailureCode: code}}}
+	}
+	blocked, err := newRunner(turn("MODEL_GUARDRAIL_BLOCKED"), &fakeStarter{}, &fakeCanceller{}, nil, nil).RunCase(context.Background(), caseRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !blocked.GuardrailStopped || blocked.Outcome != evaluation.AgentOutcomeFailed || blocked.GuardrailOutcomes != nil {
+		t.Errorf("typed refusal: stopped=%v outcome=%q outcomes=%v", blocked.GuardrailStopped, blocked.Outcome, blocked.GuardrailOutcomes)
+	}
+	for _, code := range []string{"MODEL_REQUEST_REJECTED", ""} {
+		generic, err := newRunner(turn(code), &fakeStarter{}, &fakeCanceller{}, nil, nil).RunCase(context.Background(), caseRequest())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if generic.GuardrailStopped {
+			t.Errorf("code %q marked the case as stopped by a guardrail", code)
+		}
+	}
+}

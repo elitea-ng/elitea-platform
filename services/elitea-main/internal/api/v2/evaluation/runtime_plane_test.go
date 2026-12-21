@@ -671,3 +671,64 @@ func TestGuardrailEventsAreTheScorecardHits(t *testing.T) {
 		}
 	}
 }
+
+// Issue 4232: a case whose run failed with the typed guardrail refusal is
+// counted blocked and named, with no verdict rows read (the gateway writes them
+// about a second after the refusal). It fails on a runtime plane that reads
+// only the verdict store: the case then reads as the generic failure with no
+// block counted.
+func TestRuntimePlaneCountsATypedGuardrailStopWithoutVerdictRows(t *testing.T) {
+	t.Parallel()
+
+	repo, ref := runtimeRun(nil)
+	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
+		// The typed code, and no verdict read (nil: the store was empty or late).
+		"11": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: A content guardrail blocked this request.", GuardrailStopped: true},
+		// The typed code and the verdict already read: counted once, not twice.
+		"12": {Outcome: AgentOutcomeFailed, Failure: "x", GuardrailStopped: true, GuardrailOutcomes: map[string]int{"blocked": 1}},
+	}}
+
+	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
+
+	seen := 0
+	for _, result := range repo.storedResults() {
+		seen++
+		if message, _ := result.Evidence["error"].(string); message != guardrailStoppedReason {
+			t.Errorf("case %s reads %q", result.DatasetCaseID, message)
+		}
+		guardrail, _ := result.Evidence["guardrail"].(map[string]any)
+		if guardrail["blocked"] != 1 || guardrail["events"] != 1 {
+			t.Errorf("case %s: the block is not counted once: %v", result.DatasetCaseID, result.Evidence["guardrail"])
+		}
+		if result.Evidence["guardrail_stopped"] != true {
+			t.Errorf("case %s is not marked as stopped by a guardrail: %v", result.DatasetCaseID, result.Evidence)
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("stored %d results, want 2", seen)
+	}
+}
+
+// A failed case without the typed code (an older worker sent the generic model
+// rejection) keeps today's reading: the runtime's message, no count of its own.
+func TestRuntimePlaneKeepsAGenericFailureWithoutTheTypedCode(t *testing.T) {
+	t.Parallel()
+
+	repo, ref := runtimeRun(nil)
+	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
+		"11": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: The model service rejected this request.", GuardrailOutcomes: map[string]int{}},
+		"12": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: boom"},
+	}}
+
+	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
+
+	for _, result := range repo.storedResults() {
+		message, _ := result.Evidence["error"].(string)
+		if message == guardrailStoppedReason || result.Evidence["guardrail_stopped"] != nil {
+			t.Errorf("case %s was renamed without the typed code: %q", result.DatasetCaseID, message)
+		}
+		if guardrail, ok := result.Evidence["guardrail"].(map[string]any); ok && guardrail["blocked"] != 0 {
+			t.Errorf("case %s counted a block it did not have: %v", result.DatasetCaseID, guardrail)
+		}
+	}
+}

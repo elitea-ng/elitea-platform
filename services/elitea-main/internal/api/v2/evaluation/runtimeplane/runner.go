@@ -40,6 +40,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -344,6 +345,10 @@ func (r *Runner) finish(result *evaluation.AgentRunResult, turn Turn, outcome, r
 		result.Outcome, result.Failure = evaluation.AgentOutcomePaused, pauseReason(turn.Paused)
 	case turn.Failed:
 		result.Outcome, result.Failure = evaluation.AgentOutcomeFailed, failureText(turn.Failure)
+		// The typed refusal of a content guardrail (issue 4232): the worker
+		// names it in the run's own failure code, so no verdict row is read
+		// to know it. A worker before that code sent a generic model rejection.
+		result.GuardrailStopped = turn.FailureCode == outputapp.FailureCodeModelGuardrailBlocked
 	case turn.Text == "":
 		result.Outcome, result.Failure = evaluation.AgentOutcomeFailed, "the agent run finished without producing any text"
 	default:

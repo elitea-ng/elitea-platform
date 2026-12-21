@@ -342,6 +342,16 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_MODEL_BUDGET_EXHAUSTED"
     },
     {
+      "code": "runtime.model_guardrail_blocked",
+      "sentence": "A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.",
+      "action": "Read the gateway's guardrail verdict for this support reference to see which control and stage blocked the content.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "ModelGuardrailBlocked",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED"
+    },
+    {
       "code": "runtime.model_provider_failure",
       "sentence": "The model service reported an error while generating the response. Try again or select another model. An administrator can inspect the execution logs.",
       "action": "Read the gateway's lines for this support reference for the provider's error.",

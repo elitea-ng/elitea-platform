@@ -37,6 +37,11 @@
     "retryable": false
   },
   {
+    "code": "MODEL_GUARDRAIL_BLOCKED",
+    "message": "A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.",
+    "retryable": false
+  },
+  {
     "code": "MODEL_RESPONSE_INVALID",
     "message": "The model returned an incomplete or invalid response. Try again or select another model. Report repeated failures to an administrator.",
     "retryable": true

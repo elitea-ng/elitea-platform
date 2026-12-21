@@ -105,6 +105,10 @@ type AgentRunResult struct {
 	// GuardrailTruncated: the verdicts were more than the read's bound, so the
 	// outcomes count the oldest ones only.
 	GuardrailTruncated bool
+	// GuardrailStopped: the run failed with the typed content-guardrail
+	// refusal (MODEL_GUARDRAIL_BLOCKED). Read from the run's own failure code,
+	// so it holds whether or not the gateway's verdict rows were flushed yet.
+	GuardrailStopped bool
 }
 
 // Step kinds, as the run evidence records them (ADR-0042).
@@ -247,7 +251,11 @@ func (o *Orchestrator) runtimeCase(
 		trajectory = BuildTrajectory(result.Steps, settings.keepToolOutputs)
 	}
 	done := agentCase{evidence: evidence, trajectory: trajectory}
-	if guardrail := BuildGuardrail(result.Steps, result.GuardrailOutcomes, result.GuardrailTruncated); guardrail != nil {
+	outcomes := result.GuardrailOutcomes
+	if result.GuardrailStopped && result.Outcome == AgentOutcomeFailed {
+		outcomes = countGuardrailStop(outcomes)
+	}
+	if guardrail := BuildGuardrail(result.Steps, outcomes, result.GuardrailTruncated); guardrail != nil {
 		evidence["guardrail"] = guardrail
 	}
 
@@ -265,6 +273,12 @@ func (o *Orchestrator) runtimeCase(
 		done.err = endedAtUsage(cleanText(result.Failure))
 	case result.Outcome != AgentOutcomeCompleted:
 		reason := cleanText(result.Failure)
+		if result.GuardrailStopped {
+			// The refusal is typed, not inferred: the case was stopped by a
+			// content guardrail and no model answer exists to score.
+			evidence["guardrail_stopped"] = true
+			reason = guardrailStoppedReason
+		}
 		if reason == "" {
 			reason = "the agent run did not complete"
 		}
@@ -273,6 +287,31 @@ func (o *Orchestrator) runtimeCase(
 		done.output = cleanText(result.Output)
 	}
 	return done
+}
+
+// guardrailStoppedReason is what a case stopped by a content guardrail reads.
+// It names no stage: the failure code carries none, and the case's guardrail
+// figures and the run's signals say which control and stage.
+const guardrailStoppedReason = "the case was stopped by a guardrail; the request was refused"
+
+// countGuardrailStop makes sure the case's guardrail figures hold the block of
+// a run that failed with the typed refusal. The gateway's verdict rows are
+// written about a second after the refusal, so a read at the end of the case
+// can miss them (nil or zero blocked): the typed code is then the count. A
+// verdict that was read is never counted twice.
+func countGuardrailStop(outcomes map[string]int) map[string]int {
+	counted := make(map[string]int, len(outcomes)+1)
+	for outcome, n := range outcomes {
+		counted[outcome] = n
+	}
+	refused := 0
+	for _, outcome := range guardrailoutcome.RefusalOutcomes() {
+		refused += counted[outcome]
+	}
+	if refused == 0 {
+		counted[guardrailoutcome.Blocked] = 1
+	}
+	return counted
 }
 
 // cleanText makes text storable in a jsonb value: NUL bytes are removed and
