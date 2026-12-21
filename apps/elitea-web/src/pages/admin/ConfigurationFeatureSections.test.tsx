@@ -1,5 +1,6 @@
 /**
- * Rendering and behaviour tests for `pages/admin/Features.tsx` (unit A14, #200).
+ * Rendering and behaviour tests for the sections the retired Features page held,
+ * now ordinary sections of `pages/admin/Configuration.tsx` (unit A14, #200; #4201).
  *
  * The bar is the same as the Configuration suite's, and for the same reason:
  * this page's failure mode is a switch that looks live and changes nothing, and
@@ -12,8 +13,6 @@
  *  - that a section or a FIELD with nothing behind it states a reason instead of
  *    rendering a control;
  *  - that the reason shown is the SERVER's, not one the page invented;
- *  - that this page and Configuration partition the sections rather than each
- *    keeping a hand-maintained list of the other's.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -24,7 +23,6 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { AdminConfiguration } from './Configuration';
-import { AdminFeatures } from './Features';
 import {
   fromConfigListRows,
   listRowError,
@@ -78,7 +76,6 @@ const SECTIONS = [
   },
   {
     id: 'mcp_configuration',
-    page: 'features',
     title: 'MCP Configuration',
     description: 'Control Model Context Protocol exposure across the platform.',
     fields: [
@@ -94,7 +91,6 @@ const SECTIONS = [
   },
   {
     id: 'agent_publishing',
-    page: 'features',
     title: 'Agent Publishing',
     fields: [
       { key: 'is_publish_blocked', type: 'boolean', title: 'Block Agent Publishing', default: false },
@@ -125,7 +121,6 @@ const SECTIONS = [
   },
   {
     id: 'skill_publishing',
-    page: 'features',
     title: 'Skill Publishing',
     fields: [
       {
@@ -161,7 +156,6 @@ const SECTIONS = [
   },
   {
     id: 'resources',
-    page: 'features',
     title: 'Help Center',
     fields: [
       { key: 'resources_documentation_title', type: 'string', title: 'Documentation Card Title', default: 'Documentation' },
@@ -169,7 +163,6 @@ const SECTIONS = [
   },
   {
     id: 'support_assistant',
-    page: 'features',
     title: 'Support Assistant',
     fields: [
       // A BOOLEAN, matching the server. The reference's `vite_elitea_assistant`
@@ -182,14 +175,12 @@ const SECTIONS = [
     // The stand-in described in the header. Last in order, so it cannot
     // interfere with "opens on the first AVAILABLE section".
     id: 'withheld_stand_in',
-    page: 'features',
     title: 'Withheld Example',
     unavailable_reason: STAND_IN_REASON,
     fields: [],
   },
   {
     id: 'voice_features',
-    page: 'features',
     title: 'Voice Features',
     fields: [
       {
@@ -295,62 +286,19 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-/* ── the partition ─────────────────────────────────────────────────────── */
-
-describe('the two admin schema pages partition the sections', () => {
-  it('Features shows only the sections the SERVER placed there', async () => {
-    renderAdminRoute(<AdminFeatures />);
-    await waitForMcpSection();
-
-    const nav = screen.getByRole('navigation', { name: 'Feature sections' });
-    for (const title of [
-      'MCP Configuration',
-      'Agent Publishing',
-      'Skill Publishing',
-      'Help Center',
-      'Support Assistant',
-      'Voice Features',
-    ]) {
-      expect(within(nav).getByText(title)).toBeInTheDocument();
-    }
-    // `guardrails` declares no page and belongs to Configuration.
-    expect(within(nav).queryByText('Guardrails')).not.toBeInTheDocument();
-  });
-
-  it('Configuration DROPS the sections placed on Features — including resources', async () => {
-    renderAdminRoute(<AdminConfiguration />);
-    // The nav element renders before the query resolves, so waiting for the
-    // nav alone would assert against an empty list and pass for the wrong
-    // reason.
-    await screen.findByText('Guardrails');
-    const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
-
-    expect(within(nav).getByText('Guardrails')).toBeInTheDocument();
-    // The entanglement #217 recorded: it rendered `resources` on Configuration
-    // and said it should move when Features landed. If this regresses, one
-    // section is editable from two pages and the two would disagree about
-    // whether it is dirty.
-    expect(within(nav).queryByText('Help Center')).not.toBeInTheDocument();
-    expect(within(nav).queryByText('MCP Configuration')).not.toBeInTheDocument();
-    expect(within(nav).queryByText('Support Assistant')).not.toBeInTheDocument();
-  });
-});
-
-/* ── which section opens ───────────────────────────────────────────────── */
-
-describe('AdminFeatures — which section opens', () => {
+describe('AdminConfiguration (the sections of the retired Features page) — which section opens', () => {
   it('opens on the first AVAILABLE section rather than the first in order', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
-    expect(screen.queryByTestId('admin-features-unavailable')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-configuration-unavailable')).not.toBeInTheDocument();
   });
 
   it('never fetches values for a section the server declared unavailable', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Withheld Example');
 
-    await screen.findByTestId('admin-features-unavailable');
+    await screen.findByTestId('admin-configuration-unavailable');
     const reads = recorded.filter(
       (entry) => entry.method === 'GET-values' && entry.url.includes('/withheld_stand_in'),
     );
@@ -358,20 +306,20 @@ describe('AdminFeatures — which section opens', () => {
   });
 
   it('marks the unavailable sections in the sidebar before they are opened', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
-    // The stand-in, alone. Skill Publishing and Support Assistant were the two
-    // real ones and both became live; see the header for why the fixture still
-    // carries a withheld section at all.
-    expect(screen.getAllByText('Not available here')).toHaveLength(1);
+    // Guardrails (a Configuration section) and the stand-in. Skill Publishing
+    // and Support Assistant were the two real ones and both became live; see
+    // the header for why the fixture still carries a withheld section at all.
+    expect(screen.getAllByText('Not available here')).toHaveLength(2);
   });
 
   it('renders the live Skill Publishing form, with its one unavailable field disclosed', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Skill Publishing');
 
-    expect(screen.queryByTestId('admin-features-unavailable')).toBeNull();
+    expect(screen.queryByTestId('admin-configuration-unavailable')).toBeNull();
     expect(await screen.findByLabelText('Block Skill Publishing')).toBeInTheDocument();
     expect(screen.getByText('Skill Categories')).toBeInTheDocument();
     // The whitelist is hidden until the block switch is on — the same
@@ -382,11 +330,11 @@ describe('AdminFeatures — which section opens', () => {
   });
 
   it('renders the live Support Assistant form', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Support Assistant');
 
-    expect(screen.queryByTestId('admin-features-unavailable')).toBeNull();
+    expect(screen.queryByTestId('admin-configuration-unavailable')).toBeNull();
     // A SWITCH, not a text box: the reference's `vite_elitea_assistant` was a
     // build-time string of "0"/"1".
     expect(await screen.findByLabelText('Assistant Enabled')).toBeInTheDocument();
@@ -395,13 +343,13 @@ describe('AdminFeatures — which section opens', () => {
 
 /* ── the sections with nothing behind them ─────────────────────────────── */
 
-describe('AdminFeatures — a section with no consumer', () => {
+describe('AdminConfiguration (the sections of the retired Features page) — a section with no consumer', () => {
   it("shows the SERVER's reason and no control at all", async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Withheld Example');
 
-    const notice = await screen.findByTestId('admin-features-unavailable');
+    const notice = await screen.findByTestId('admin-configuration-unavailable');
     expect(notice).toHaveTextContent(STAND_IN_REASON);
     // A DISABLED control would still read as "configurable, just not now".
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
@@ -412,9 +360,9 @@ describe('AdminFeatures — a section with no consumer', () => {
 
 /* ── the field with nothing behind it, inside a section that works ─────── */
 
-describe('AdminFeatures — a field the server says cannot be set', () => {
+describe('AdminConfiguration (the sections of the retired Features page) — a field the server says cannot be set', () => {
   it('renders it read-only with the server’s reason, alongside working controls', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -446,9 +394,9 @@ describe('AdminFeatures — a field the server says cannot be set', () => {
 
 /* ── the save ──────────────────────────────────────────────────────────── */
 
-describe('AdminFeatures — the save', () => {
+describe('AdminConfiguration (the sections of the retired Features page) — the save', () => {
   it('sends ONLY the field the operator changed, to the section they are on', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
@@ -462,7 +410,7 @@ describe('AdminFeatures — the save', () => {
   });
 
   it('does not carry a draft across a section change', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
@@ -480,22 +428,22 @@ describe('AdminFeatures — the save', () => {
         { error: '"agent_categories"[0] must be a string' },
         { status: 400 },
       );
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    const error = await screen.findByTestId('admin-features-error');
+    const error = await screen.findByTestId('admin-configuration-error');
     expect(error).toHaveTextContent('must be a string');
   });
 });
 
 /* ── the list editor ───────────────────────────────────────────────────── */
 
-describe('AdminFeatures — the array fields', () => {
+describe('AdminConfiguration (the sections of the retired Features page) — the array fields', () => {
   it('adds, edits and saves a string list without the blank row reaching the wire', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -514,7 +462,7 @@ describe('AdminFeatures — the array fields', () => {
   });
 
   it('drops a row the operator left blank, rather than sending an empty category', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -530,7 +478,7 @@ describe('AdminFeatures — the array fields', () => {
       { id: 4, name: 'Marketing Team' },
       { id: 9, name: 'Finance Team' },
     ]);
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -556,7 +504,7 @@ describe('AdminFeatures — the array fields', () => {
       { id: 4, name: 'Marketing Team', is_personal: false },
       { id: 7, name: 'project_user_7', is_personal: true },
     ]);
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
     await userEvent.click(screen.getByRole('switch', { name: 'Block Agent Publishing' }));
@@ -577,7 +525,7 @@ describe('AdminFeatures — the array fields', () => {
   });
 
   it('removes a row', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -589,7 +537,7 @@ describe('AdminFeatures — the array fields', () => {
   });
 
   it('hides a field whose visible_when is unmet', async () => {
-    renderAdminRoute(<AdminFeatures />);
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
     await screen.findByTestId('admin-config-list-agent_categories');
@@ -636,10 +584,10 @@ describe('the list editor helpers', () => {
 
 // Read-only mode (R3.4b, issue 2613): at the read level of `features` the
 // form and Save are disabled.
-describe('AdminFeatures — view only', () => {
+describe('AdminConfiguration (the sections of the retired Features page) — view only', () => {
   it('disables the form and Save at the read level', async () => {
-    serveConsoleLevel('read', 'features');
-    renderAdminRoute(<AdminFeatures />);
+    serveConsoleLevel('read', 'configuration');
+    renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Enable MCP' })).toBeDisabled());

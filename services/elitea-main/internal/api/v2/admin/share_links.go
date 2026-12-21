@@ -21,7 +21,6 @@ func shareLinksSection() map[string]any {
 	return map[string]any{
 		"id":     section,
 		"access": platformConfigAccess(adminaccess.AreaPlatform),
-		"page":   configPageFeatures,
 		"title":  "Share Links",
 		"description": "How long a link that shares a conversation may live. Anyone who holds a link can read the " +
 			"conversation until it expires or its owner revokes it, so the longest lifetime is set here. The share " +

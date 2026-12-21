@@ -237,20 +237,48 @@ adminTest('J34f: the Authentication row opens the Identity providers page, and S
   await checkA11y(page);
 });
 
-adminTest('J34d: the sections the Features page owns are not offered here', async ({ page }) => {
+adminTest('J34d: Features is merged into Configuration; the agent policies and the editors with pages are not offered here', async ({ page }) => {
   await openConfiguration(page);
+  const sections = page.getByRole('navigation', { name: 'Configuration sections' });
 
-  // One section editable from two pages would be two drafts of one row, and the
-  // two pages would disagree about whether it is dirty. The partition is
-  // server-declared (`page: "features"`); this asserts the client honours it.
-  //
-  // 'Help Center' ('resources') is NOT in this list — A2 (ELITEA-0032) moved
-  // it back to Configuration (`config_schemas.go`'s `resourcesSection` own
-  // doc comment has the full history); it belongs on THIS page now, asserted
-  // present by `admin.resources-help-center.spec.ts`'s own ELITEA-0032 test.
-  for (const moved of ['MCP Configuration', 'Agent Publishing', 'Voice Features']) {
-    await expect(page.getByRole('button', { name: new RegExp(moved) })).toHaveCount(0);
+  // The sections of the retired Features page are ordinary rows here (#4201).
+  for (const feature of ['MCP Configuration', 'Agent Publishing', 'Voice Features']) {
+    await expect(sections.getByRole('button', { name: new RegExp(`^${feature}`) })).toHaveCount(1);
   }
+
+  // One section editable from two pages would be two drafts of one row. The
+  // placement is server-declared (`page: "agent_policies"`); this asserts the
+  // client honours it. The titles are anchored: "Approvals" must not match
+  // "Approval Policy".
+  for (const policy of [
+    'Run Caps', 'Delegation', 'Agent tools', 'Proactive agents', 'Approvals', 'Approval Policy',
+    'Notifications', 'AI Disclosure', 'Platform Preamble', 'Agent Lifecycle', 'Credential Review',
+    'Code Packages', 'Cloud Browser', 'Remote Agents', 'Connector Catalogue', 'Worker Egress',
+  ]) {
+    await expect(sections.getByRole('button', { name: new RegExp(`^${policy}`) })).toHaveCount(0);
+  }
+
+  // E-mail and Branding keep a row, and the row is a link to the page that
+  // edits them, not a second editor.
+  for (const [section, path] of [
+    ['E-mail', '/admin/app/email'],
+    ['Branding', '/admin/app/branding'],
+  ] as const) {
+    await expect(sections.getByRole('link', { name: new RegExp(section) })).toHaveAttribute('href', path);
+  }
+});
+
+adminTest('J34d2: /features redirects to Configuration, and Agent policies has its own page', async ({ page }) => {
+  const response = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
+  expect(response?.status(), 'the admin SPA must serve the old Features address').toBeLessThan(400);
+  await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
+
+  await page.getByTestId('admin-nav-item-agent-policies').click();
+  await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Agent policies' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();
+  await checkA11y(page);
 });
 
 adminTest('J34e: the MCP Servers section renders its editor, not a refusal', async ({ page }) => {

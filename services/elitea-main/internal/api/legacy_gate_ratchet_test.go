@@ -1,11 +1,12 @@
 package api_test
 
-// The legacy names may only shrink (ADR-0059 decision 2, story R0.14a).
+// The retired names stay at zero (ADR-0059 decision 2, stories R0.14a, R4.7).
 //
-// runtime.plugins and configuration.governance end on the sunset date, and
-// story R4.7 removes every site that names them. Until then no new site may
-// name either, or the removal has more to undo every week. This test counts
-// the sites and holds the count to legacyGateBaseline, in both directions:
+// runtime.plugins and configuration.governance ended with the removal, which
+// deleted every site that names them (the registry table of retired.go is the
+// one place they survive, and it is outside the count). No site may name either
+// again. This test counts the sites and holds the count to legacyGateBaseline,
+// which is zero; the fixture below still proves the ratchet in both directions:
 //
 //   - a count above the baseline fails: a change added a site. Name the
 //     narrow permission of ADR-0059 decision 2 instead.
@@ -63,14 +64,19 @@ import (
 // `required_permission` declarations of Configuration sections, the four
 // runtime.plugins checks of the section legacy path, the worker egress
 // permission, and the two entitlement classifications.
-const legacyGateBaseline = 45
+const legacyGateBaseline = 0
 
 func TestLegacyPermissionSitesOnlyShrink(t *testing.T) {
 	t.Parallel()
 	root := repoRootFrom(t)
 	sites := legacySites(t, root, adminaccess.LegacyNames())
-	if len(sites) == 0 {
-		t.Fatal("found no site that names a legacy permission; the count is broken")
+	// The removal deleted the registry constants of the retired names; a
+	// constant that came back is a way to gate on one again.
+	if constants := legacyConstants(t, filepath.Join(root, registryPackage), adminaccess.LegacyNames()); len(constants) != 0 {
+		t.Fatalf("the registry declares constants %v for the retired names; the removal deleted them", constants)
+	}
+	if len(adminaccess.LegacyNames()) == 0 {
+		t.Fatal("the retired-name table is empty; the count is broken")
 	}
 	if err := ratchet(sites, legacyGateBaseline); err != nil {
 		t.Error(err)
@@ -209,8 +215,8 @@ func legacySites(t *testing.T, root string, legacy []string) []legacySite {
 	t.Helper()
 	registryDir := filepath.Join(root, registryPackage)
 	constants := legacyConstants(t, registryDir, legacy)
-	if len(constants) != len(legacy) {
-		t.Fatalf("the registry declares constants %v for the legacy names %v; want one each", constants, legacy)
+	if len(constants) > len(legacy) {
+		t.Fatalf("the registry declares constants %v for the legacy names %v; want at most one each", constants, legacy)
 	}
 	isLegacy := map[string]bool{}
 	for _, name := range legacy {

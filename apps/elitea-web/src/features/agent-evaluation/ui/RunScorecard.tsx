@@ -15,58 +15,42 @@ import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
-import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { EvalRun, EvalRunResult, EvalScorecard } from '@/shared/api/generated/model';
+import type { EvalRun, EvalScorecard } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { isRunTerminal, useEvalRun, useEvalScorecard } from '../model/useEvalRuns';
 import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
+import { summarizeDimensions } from '../lib/scorecardSummary';
 import { EnhanceWithAi } from './EnhanceWizard';
 import { RunInsights } from './RunInsights';
-import { HumanScoreCell } from './HumanScoreCell';
+import { HeadlineRuleNote, RunLimitNotes, RunTriggerBadge } from './RunProvenance';
+import { ScorecardDimensionTable } from './ScorecardDimensionTable';
+import { ScorecardResultRow } from './ScorecardResultRow';
 
-const rowSx: SxProps<Theme> = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: '0.75rem',
-  padding: '0.25rem 0',
-};
+const provenanceSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 } as const;
 
-/**
- * The reason text on a result, if it has one.
- *
- * The verdict is free-form jsonb, so `verdict.reason` and `verdict.error` are
- * both strings the server may write, and both are what a person reads: the
- * first explains a score, the second explains why there is none.
- */
-function resultReason(result: EvalRunResult): string | undefined {
-  const verdict: Record<string, unknown> | undefined = result.verdict;
-  if (verdict === undefined) return undefined;
-  const reason = verdict['reason'] ?? verdict['error'];
-  return typeof reason === 'string' && reason !== '' ? reason : undefined;
+function ScorecardHeadline({ scorecard }: { readonly scorecard: EvalScorecard }): ReactNode {
+  const scored = scorecard.headline_score !== null && scorecard.headline_score !== undefined;
+  return (
+    <>
+      <Typography variant="labelMedium" data-testid="scorecard-headline">
+        {scored
+          ? t('features.agentEvaluation.scorecard.headline', 'Overall {{score}} / 100', {
+              score: scorecard.headline_score,
+            })
+          : t('features.agentEvaluation.scorecard.noHeadline', 'This run produced no score.')}
+      </Typography>
+      {scored && <HeadlineRuleNote run={scorecard.run} />}
+      <Box sx={provenanceSx}>
+        <RunTriggerBadge run={scorecard.run} />
+        <RunLimitNotes run={scorecard.run} />
+      </Box>
+    </>
+  );
 }
 
-/** The score cell: the normalised number, or the reason there is none. */
-function resultScoreText(result: EvalRunResult): string {
-  if (result.status === 'pending_human') {
-    return t('features.agentEvaluation.scorecard.pendingHuman', 'Waiting for a human score');
-  }
-  if (result.status !== 'ok' || result.normalized_score === null || result.normalized_score === undefined) {
-    return t('features.agentEvaluation.scorecard.unscored', 'Not scored ({{status}})', {
-      status: result.status,
-    });
-  }
-  return t('features.agentEvaluation.scorecard.score', '{{score}} / 100', {
-    score: result.normalized_score,
-  });
-}
-
-/** A result a person scores: waiting for one, or already carrying one. */
-function isHumanResult(result: EvalRunResult): boolean {
-  return result.status === 'pending_human' || result.verdict?.['scored_by'] === 'human';
-}
 
 interface ScorecardBodyProps {
   readonly projectId: string | undefined;
@@ -108,13 +92,7 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
           : ''}
       </Typography>
 
-      <Typography variant="labelMedium" data-testid="scorecard-headline">
-        {scorecard.headline_score === null || scorecard.headline_score === undefined
-          ? t('features.agentEvaluation.scorecard.noHeadline', 'This run produced no score.')
-          : t('features.agentEvaluation.scorecard.headline', 'Overall {{score}} / 100', {
-              score: scorecard.headline_score,
-            })}
-      </Typography>
+      <ScorecardHeadline scorecard={scorecard} />
 
       {/*
         WHAT ACTUALLY RAN. `predict_blocking` is one blocking LLM turn per case
@@ -138,21 +116,16 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
         </Typography>
       )}
 
+      <ScorecardDimensionTable rows={summarizeDimensions(scorecard.run, scorecard.results)} />
+
       {scorecard.results.map((result) => (
-        <Box key={result.id} sx={rowSx} data-testid={`scorecard-result-${result.id}`}>
-          <Typography variant="bodySmall">
-            {t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', {
-              id: result.dataset_case_id,
-            })}
-          </Typography>
-          <Typography variant="bodyMedium">{resultScoreText(result)}</Typography>
-          {resultReason(result) !== undefined && (
-            <Typography variant="bodySmall" color="text.secondary">
-              {resultReason(result)}
-            </Typography>
-          )}
-          {isHumanResult(result) && <HumanScoreCell projectId={projectId} run={scorecard.run} result={result} />}
-        </Box>
+        <ScorecardResultRow
+          key={result.id}
+          projectId={projectId}
+          run={scorecard.run}
+          result={result}
+          dimensionNames={dimensionNames}
+        />
       ))}
 
       {/*

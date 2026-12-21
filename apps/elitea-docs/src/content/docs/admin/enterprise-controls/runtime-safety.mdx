@@ -104,7 +104,7 @@ The web chat and the mobile app read the notice from each of these places with t
 
 The body of a create is `{"scope", "project_id", "application_id", "toolkit_type", "reason", "resume_requires", "confirm"}`. Only the fields of the scope are necessary. `project_id` and `application_id` must be between 1 and 2147483647; any other value is refused with 400. A second suspension of the same target is refused with 409 `already_suspended`, and the answer includes the active suspension.
 
-**Self-test.** The routine `main.kill_switch_selftest` runs once a day by default. It suspends a synthetic agent, checks that admission refuses it within the stop target of 10 seconds, resumes it, and checks that admission accepts it again. It does not stage a real run. It does not run while maintenance mode is on. Change its schedule, or turn it off, in **Admin › Platform › Schedules & Tasks**. Each pass writes an audit event. A successful pass sets the Prometheus gauge `elitea_kill_switch_selftest_last_success_timestamp` (Unix seconds). Alert when the gauge is older than two schedule periods.
+**Self-test.** The routine `main.kill_switch_selftest` runs once a day by default. It suspends a synthetic agent, checks that admission refuses it within the stop target of 10 seconds, resumes it, and checks that admission accepts it again. It does not stage a real run. It does not run while maintenance mode is on. Change its schedule, or turn it off, in **Admin › Platform › Schedules and tasks**. Each pass writes an audit event. A successful pass sets the Prometheus gauge `elitea_kill_switch_selftest_last_success_timestamp` (Unix seconds). Alert when the gauge is older than two schedule periods.
 
 ### Roles
 
@@ -214,14 +214,14 @@ An agent with fewer ended runs than the window since its last resume is not judg
 
 ### Configuration
 
-Open **Configuration › Circuit Breaker** (permission `configuration.governance`). The section has:
+Open **Configuration › Circuit Breaker** (permission `llm.policy.manage`). The section has:
 
 - **Circuit Breaker On**: on by default. Turn it off to stop all passes.
 - **Error Rate Window (runs)**: the number of latest ended runs the error rate reads (5 to 200, default 20).
 - **Storm Limit (agents per pass)**: default 5. 0 turns the storm limit off.
 - For each risk tier: **Error Rate (%)**, **Spend per Hour (USD)**, **Same Tool Failing in a Row**, **Runs per Hour**, **Blocked by Guardrails (%)** (0 or 1 to 99, default 0) and **Who Can Resume**. 0 turns a rule off.
 
-The routine reads the section at each pass, so a change applies within one minute. Change the routine's schedule, or turn it off, in **Admin › Platform › Schedules & Tasks**. It does not run while maintenance mode is on.
+The routine reads the section at each pass, so a change applies within one minute. Change the routine's schedule, or turn it off, in **Admin › Platform › Schedules and tasks**. It does not run while maintenance mode is on.
 
 **One agent.** The agent's registry record can set tighter limits than its tier. It cannot set looser limits. `guardrail_block_rate` is set per tier only: the registry record has no field for it. Use the registry API with the field `circuit_breaker`:
 
@@ -369,7 +369,7 @@ The answer shows a message that names the cap, for example "The run stopped beca
 
 ### Configure
 
-Under **Configuration › Run Caps**, a platform administrator (permission `configuration.governance`) sets:
+Under **Agent policies › Run Caps**, a platform administrator (permission `agents.governance.manage`) sets:
 
 - **Maximum Run Time (seconds)**: 0 (off, the default), or 60 to 604800 (7 days).
 - For each tier: **Maximum Tool Calls**, **Maximum Model Turns**, **Maximum Spend (USD)** and **Maximum Records Read**. 0 is no cap. Counts are whole numbers. Spend has at most four decimals.
@@ -424,7 +424,7 @@ Each agent version can carry a tool envelope (see [Limit an agent's tools](/how-
 
 ### Configure
 
-Under **Configuration › Agent tools**, a platform administrator (permission `configuration.governance`) sets:
+Under **Agent policies › Agent tools**, a platform administrator (permission `agents.governance.manage`) sets:
 
 - **Maximum Calls of One Tool**: the most calls of any one toolkit tool in a turn (the platform's own tools such as the planner are not capped), whatever the agent's own limits say. 0 (the default) sets none; at most 10000.
 - **Tools That Write, Allowed Unattended**: `type/tool` keys, the toolkit by its type and never by the name an author gave it (`github/*` for every tool of the type), of tools that write and that an agent may still use with nobody present, when its own `unattended_tools` names them too. Empty (the default) allows none. Read-only tools need no entry.
@@ -500,7 +500,7 @@ On a `skip`, the platform is the actor of the decision. The ledger row has `acto
 
 ### Configuration
 
-**Platform default.** Open **Configuration › Approvals** (permission `configuration.governance`):
+**Platform default.** Open **Agent policies › Approvals** (permission `agents.governance.manage`):
 
 | Field | Values | Default |
 | --- | --- | --- |
@@ -695,7 +695,7 @@ The person turns the check off for a request in the "To completion" popover ("Ch
 
 ### Configure
 
-Open **Configuration › Approvals** (permission `configuration.governance`):
+Open **Agent policies › Approvals** (permission `agents.governance.manage`):
 
 | Field | Key | Default | Range |
 | --- | --- | --- | --- |
@@ -807,7 +807,7 @@ The default policy is the ADR default:
 
 #### Limits
 
-- The policy applies only after an administrator saves **Configuration › Approval Policy**. Until then, only the platform rule applies, as in earlier releases. Save the section only after every worker runs this release: a worker from an earlier release refuses commands that carry the policy.
+- The policy applies only after an administrator saves **Agent policies › Approval Policy**. Until then, only the platform rule applies, as in earlier releases. Save the section only after every worker runs this release: a worker from an earlier release refuses commands that carry the policy.
 - A tool that is not declared is `write`. A policy that names `write` asks for approval on every tool that is not declared, and on every MCP tool without a category. When you port a toolkit, declare the categories of its tools in the contract.
 - Direct tool calls from outside a run (the platform's MCP endpoint) do not use the policy. They refuse every tool that is not read-only.
 - A change to the policy applies to the commands that the main service sends after the change, at once on the replica that saved it and within 15 seconds on the other replicas.
@@ -815,7 +815,7 @@ The default policy is the ADR default:
 
 ### Configure
 
-Under **Configuration › Approval Policy**, a platform administrator (permission `configuration.governance`) sets, for each tier, the categories whose tools need approval. The defaults are the table above.
+Under **Agent policies › Approval Policy**, a platform administrator (permission `agents.governance.manage`) sets, for each tier, the categories whose tools need approval. The defaults are the table above.
 
 In the same section, **Tiers With the Read Untrusted, Then Act Rule** selects the tiers whose runs use the "read untrusted, then act" rule. The default is `high` and `critical`. With the default policy, these tiers already ask for an approval of each `delete`, `external_send` and `payment` call, so the default adds no approval. The rule adds approvals only at a tier where you remove these categories from the policy, or where you add the tier to the rule. An empty list turns the rule off.
 
@@ -869,7 +869,7 @@ The gateway knows the agent from the signed execution id of the call. It reads t
 
 ### Configuration
 
-Under **LLM Governance**, a platform administrator (permission `configuration.governance`) creates a **Rate limit** entry. Set **Requests per minute** or **Tokens per minute**, and then fill **Throttled agents** (with one project in **Projects**) or **Throttled users**. Each id must be a positive whole number. The form shows an error and does not save a list with a different value. The main service refuses an entry that names an agent that is not in that project, or a user that does not exist. It applies the same checks to `agent_ids` and `user_ids` at the top level of `data`, because the gateway reads them there when the entry has no `scope` object or an empty one. See [Budgets and LLM governance](/admin/budgets-and-governance#throttles-per-agent-and-per-user).
+Under **LLM Governance**, a platform administrator (permission `llm.policy.manage`) creates a **Rate limit** entry. Set **Requests per minute** or **Tokens per minute**, and then fill **Throttled agents** (with one project in **Projects**) or **Throttled users**. Each id must be a positive whole number. The form shows an error and does not save a list with a different value. The main service refuses an entry that names an agent that is not in that project, or a user that does not exist. It applies the same checks to `agent_ids` and `user_ids` at the top level of `data`, because the gateway reads them there when the entry has no `scope` object or an empty one. See [Budgets and LLM governance](/admin/budgets-and-governance#throttles-per-agent-and-per-user).
 
 ### Evidence
 
@@ -893,7 +893,7 @@ A pipeline can call a tool from a toolkit node without a model. If the path to a
 
 ### What is enforced
 
-**Configuration › Approval Policy › Tiers That Require a HITL Node in Pipelines** names the tiers where the rule applies. Under the rule, every path from the pipeline's entry point to a toolkit or MCP node that calls an `external_send` or `payment` tool must go through a `hitl` node. The check follows every edge: transitions, default outputs, decision and router routes, HITL routes, parallel branches, map workers and recovery routes.
+**Agent policies › Approval Policy › Tiers That Require a HITL Node in Pipelines** names the tiers where the rule applies. Under the rule, every path from the pipeline's entry point to a toolkit or MCP node that calls an `external_send` or `payment` tool must go through a `hitl` node. The check follows every edge: transitions, default outputs, decision and router routes, HITL routes, parallel branches, map workers and recovery routes.
 
 A static pause also counts as approval. The run stops before each node that the pipeline's `interrupt_before` list names, and after each node that its `interrupt_after` list names. A person resumes the run. Thus a tool node in `interrupt_before` is approved, and so is each node after a node in `interrupt_after`. A tool node in `interrupt_after` runs before the pause, so it is not approved.
 
@@ -946,4 +946,4 @@ A human approval can pause a run inside a nested composition. Examples are an ag
 - A tool call that the caller had not made yet runs once, after the nested agent finishes. If it needed an approval, the approval given before the pause still applies, and it is not asked again.
 - If the worker stops while such a call runs, the run continues on another worker. The call is not repeated, and the nested agent does not run again. The caller reads that the call may have started, so check the target system.
 
-A pause can have a maximum of 3 delegations above it. The delegation depth limit under **Configuration › Delegation** also applies. The worker does not offer an attached pipeline that can pause in a position that it cannot resume. The worker writes a log entry with the reason `pipeline.child_pause_unsupported` and a detail code that names the pause kind. The [HITL node page](/how-tos/pipelines/nodes/interaction-nodes#hitl-nodes-in-nested-agents-and-pipelines) lists the pause kinds. To find the pipelines that the worker did not offer, search the worker logs for this reason.
+A pause can have a maximum of 3 delegations above it. The delegation depth limit under **Agent policies › Delegation** also applies. The worker does not offer an attached pipeline that can pause in a position that it cannot resume. The worker writes a log entry with the reason `pipeline.child_pause_unsupported` and a detail code that names the pause kind. The [HITL node page](/how-tos/pipelines/nodes/interaction-nodes#hitl-nodes-in-nested-agents-and-pipelines) lists the pause kinds. To find the pipelines that the worker did not offer, search the worker logs for this reason.

@@ -4,7 +4,7 @@ package configurations_test
 // a credential value (ADR-0059 R0.3, B-14).
 //
 // The view permission is new: before R0.3 every reader of these routes held
-// configuration.governance, which also writes them. This test makes the
+// the retired configuration.governance, which also wrote them. This test makes the
 // redaction a regression guard for the read-only holder. It plants a marker
 // secret as a LITERAL in a platform provider row (the shape a row imported
 // from a legacy deployment can have, which sealing does not protect), links a
@@ -73,8 +73,8 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 		return apimw.RequireCentralPermissions(catalogueViewResolver{}, auth.PermissionModeAdministration, names...)
 	}
 	gates := configurations.CatalogueGates{
-		View:   gate("llm.catalogue.view", "configuration.governance"),
-		Manage: gate("llm.catalogue.manage", "configuration.governance"),
+		View:   gate("llm.catalogue.view"),
+		Manage: gate("llm.catalogue.manage"),
 	}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {

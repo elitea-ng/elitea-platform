@@ -2570,8 +2570,6 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			var patExpiryHandler schedulingapp.Handler
 			var patExpirySchedule schedulingapp.Schedule
 			if dependencies.AdmissionPool != nil {
-				// Both halves: the expiry notice and the notice to owners of
-				// `inherit` tokens (ADR-0059 R3.15b), one pass.
 				patExpiryNotifier, patExpiryNotifierErr := repos.NewPATNotifier(dependencies.AdmissionPool)
 				if patExpiryNotifierErr != nil {
 					return nil, fmt.Errorf("construct personal access token expiry notifier: %w", patExpiryNotifierErr)

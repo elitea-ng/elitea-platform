@@ -27,7 +27,7 @@ import { test as adminTest, expect, type APIRequestContext } from '@playwright/t
 
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
 import { signInThroughOidc } from '../../fixtures/session';
-import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -53,7 +53,10 @@ async function userId(request: APIRequestContext, email: string): Promise<number
 }
 
 async function setRoles(request: APIRequestContext, id: number, roleNames: readonly string[]): Promise<void> {
-  const response = await request.post(USERS_URL, { data: { action: 'set_admin_role', user_id: id, role_names: roleNames } });
+  const response = await request.post(USERS_URL, {
+    headers: API_REASON_HEADERS,
+    data: { action: 'set_admin_role', user_id: id, role_names: roleNames },
+  });
   expect(response.status(), await response.text()).toBe(200);
 }
 
@@ -63,7 +66,7 @@ async function sweepProvider(request: APIRequestContext): Promise<void> {
   if (response.status() !== 200) return;
   const items = ((await response.json()) as { items?: { id: number | string; elitea_title?: string }[] }).items ?? [];
   for (const row of items) {
-    if (row.elitea_title === PROVIDER_NAME) await request.delete(`${PROVIDERS_URL}/${String(row.id)}`);
+    if (row.elitea_title === PROVIDER_NAME) await request.delete(`${PROVIDERS_URL}/${String(row.id)}`, { headers: API_REASON_HEADERS });
   }
 }
 

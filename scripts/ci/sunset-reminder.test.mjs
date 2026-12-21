@@ -168,3 +168,12 @@ test('the REST client files the issue in the milestone of that title, and withou
     { title: 'x', body: 'y' },
   ]);
 });
+
+test('the real tree after the removal opens no reminder, whatever the day', async () => {
+  const github = { findTitles: async () => [], create: async () => assert.fail('opened an issue') };
+  for (const today of ['2026-12-19', '2026-12-20', '2027-03-01']) {
+    const decision = await run({ root: REPO, today, github });
+    assert.equal(decision.open, false);
+    assert.match(decision.reason, /legacy items are gone/);
+  }
+});

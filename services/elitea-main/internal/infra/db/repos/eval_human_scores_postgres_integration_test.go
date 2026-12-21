@@ -261,8 +261,11 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 
 // The orchestrator enforces a run's limits from the usage the gateway
 // attributed to it. This reads the figures through the real request log: a
-// whole run, one case (the agent turn and the judge, by exact id so case 2 does
-// not take case 21's calls), and nothing from another run.
+// whole run, one case (the agent turn, by exact id so case 2 does not take case
+// 21's calls), and nothing from another run. The judge's calls count toward
+// neither (issue 4156: a run limit that added them stopped a run at a number no
+// card shows), and a call the catalogue does not price makes the cost unknown
+// and not zero (issue 4143).
 func TestEvaluationUsageReadsRunAndCaseSpendFromTheRequestLog(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewAnalyticsRepo(pool)
@@ -279,12 +282,23 @@ func TestEvaluationUsageReadsRunAndCaseSpendFromTheRequestLog(t *testing.T) {
 
 	run, err := repo.EvaluationUsage(ctx, "1", "1", "")
 	require.NoError(t, err)
-	require.EqualValues(t, 100+50+30+5+1000+500, run.Tokens, "the whole run, and not run 11")
+	require.EqualValues(t, 100+50+1000+500, run.Tokens, "the agent's calls of the whole run: not the judge, not run 11")
 	require.Greater(t, run.CostUSD, 0.0)
+	require.False(t, run.CostUnknown, "every call is priced")
 
 	one, err := repo.EvaluationUsage(ctx, "1", "1", "2")
 	require.NoError(t, err)
-	require.EqualValues(t, 100+50+30+5, one.Tokens, "case 2 is the agent turn and the judge, not case 21")
+	require.EqualValues(t, 100+50, one.Tokens, "case 2 is the agent turn only, not its judge and not case 21")
+
+	plantRunCall(t, pool, 1, 7, "eval:1:case:5", now, "unpriced-model", 200, 10, 5)
+	unpriced, err := repo.EvaluationUsage(ctx, "1", "1", "5")
+	require.NoError(t, err)
+	require.EqualValues(t, 15, unpriced.Tokens)
+	require.True(t, unpriced.CostUnknown, "a call the catalogue does not price makes the cost unknown, not zero")
+	require.Zero(t, unpriced.CostUSD)
+	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
+	require.NoError(t, err)
+	require.True(t, whole.CostUnknown, "one unpriced call makes the run's cost a lower bound")
 
 	none, err := repo.EvaluationUsage(ctx, "1", "1", "3")
 	require.NoError(t, err)

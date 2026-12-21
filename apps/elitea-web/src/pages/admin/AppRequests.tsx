@@ -1,5 +1,5 @@
 /**
- * Admin › App Requests — unit A14, issue #200.
+ * Admin › Access requests — unit A14, issue #200.
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/AppRequestsPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -122,7 +122,7 @@ function AppRequestsPage() {
         }}
       >
         <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.appRequests.title', 'App Requests')}
+          {t('pages.admin.nav.accessRequests', 'Access requests')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           {/*
@@ -203,7 +203,7 @@ function AppRequestsPage() {
       {state.isError ? (
         <Alert severity="warning" data-testid="admin-app-requests-unavailable">
           {state.unavailableReason ??
-            t('pages.admin.appRequests.error.load', 'Failed to load app requests.')}
+            t('pages.admin.appRequests.error.loadAccess', 'Failed to load access requests.')}
         </Alert>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>

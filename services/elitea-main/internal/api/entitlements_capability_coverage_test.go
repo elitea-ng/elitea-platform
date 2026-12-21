@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 )
 
@@ -35,6 +36,11 @@ func TestEveryPermissionIsClassifiedForTheEntitlementExport(t *testing.T) {
 	gated := len(seen)
 	for _, permissions := range grantsByMode(t, root) {
 		for permission := range permissions {
+			// The earlier migrations still grant the retired names and 0397
+			// deletes them: history, not a grant a role can hold.
+			if adminaccess.IsLegacy(permission) {
+				continue
+			}
 			seen[permission] = true
 		}
 	}

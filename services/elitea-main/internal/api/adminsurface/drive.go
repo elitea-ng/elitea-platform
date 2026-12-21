@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -504,6 +505,10 @@ func (d driver) run(route Route, variant Variant, grant func(int) []string) outc
 	if variant.Body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// The probe asks what the gates answer, not whether the action carries a
+	// reason (ADR-0059 R4.8): every request brings one, which a route that is
+	// not marked ignores.
+	req.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonMaintenance)
 	switch {
 	case variant.Elevation != nil:
 		AuthenticateElevatedSession(req)

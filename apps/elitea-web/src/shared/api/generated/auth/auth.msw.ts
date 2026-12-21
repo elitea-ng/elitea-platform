@@ -267,8 +267,8 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
     project_id: null,
     token: "…",
     format: "legacy",
-    admin_access: "inherit",
-    admin_scopes: [],
+    admin_access: "scoped",
+    admin_scopes: ["llm.usage.view"],
   },
   {
     id: 42,
@@ -358,10 +358,6 @@ export const getGetPersonalTokenResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  inherit_ends_on: faker.helpers.arrayElement([
-    faker.date.past().toISOString().slice(0, 10),
-    undefined,
-  ]),
   ...overrideResponse,
 });
 

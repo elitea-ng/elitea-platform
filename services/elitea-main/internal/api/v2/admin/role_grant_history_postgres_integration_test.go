@@ -200,8 +200,9 @@ func TestTheSourceFollowsTheCredential(t *testing.T) {
 			plain := env.ids[escalationPlainTarget]
 			var tokenID string
 			if err := env.pool.QueryRow(context.Background(), `
-INSERT INTO public.auth_core__token (user_id, name, uuid, admin_access)
-VALUES ($1, 'history-source', '6f1c1a52-2499-4d0a-9c1e-000000002499', 'inherit')
+INSERT INTO public.auth_core__token (user_id, name, uuid, admin_access, admin_scopes)
+VALUES ($1, 'history-source', '6f1c1a52-2499-4d0a-9c1e-000000002499', 'scoped',
+	ARRAY['admin.auth.users', 'configuration.roles.permissions.view', 'configuration.roles.permissions.edit'])
 RETURNING id::text`, env.ids[escalationSuper]).Scan(&tokenID); err != nil {
 				t.Fatalf("seed the caller's token: %v", err)
 			}

@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -140,11 +139,10 @@ func circuitBreakerSection() map[string]any {
 			"An agent's registry record can tighten these limits and never loosen them. Every trip is in the " +
 			"audit trail (agent.breaker.tripped), notifies the agent's owners and the project admins, and " +
 			"is a metric your alerting can page on.",
-		"order":               7,
-		"icon":                "bolt",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
-		"fields":              fields,
+		"order":          7,
+		"icon":           "bolt",
+		"always_visible": true,
+		"fields":         fields,
 	}
 }
 

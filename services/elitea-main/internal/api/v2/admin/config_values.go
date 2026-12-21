@@ -82,12 +82,10 @@ package admin
 // ## Authorisation
 //
 // The administration routes are gated in internal/api/router.go on
-// RequireConfigurationAccess: `runtime.plugins`, which is the permission every
-// legacy handler in this set declares
-// (`@auth.decorators.check_api(["runtime.plugins"])`), or any narrow name a
-// section declares (ADR-0059 R0.5). The section itself is decided here,
-// because the permission depends on the SECTION and route middleware cannot
-// see it: config_section_access.go states the two paths.
+// RequireConfigurationAccess: any narrow name a section declares (ADR-0059
+// R0.5; the legacy runtime.plugins left with R4.7). The section itself is
+// decided here, because the permission depends on the SECTION and route
+// middleware cannot see it: config_section_access.go states the rule.
 //
 // The `prompt_lib` read is deliberately ungated beyond authentication, matching
 // the legacy `PromptLibAPI`: the Help Center is a page for every user, and its
@@ -487,8 +485,7 @@ func findConfigSection(id string) (configSection, bool) {
 // resolveWritableSection answers 404 for a section that does not exist, 501 with
 // the section's own declared reason for one this platform cannot serve, and 403
 // when the caller passes on neither path of config_section_access.go: the
-// section's narrow permission for the verb (write for a PUT), or the legacy
-// runtime.plugins and the section's `required_permission`.
+// section's narrow permission for the verb (write for a PUT).
 //
 // The 501 is the correction that matters. Before this unit both verbs answered
 // 200 for every section — the GET with schema defaults, the PUT with an empty
@@ -514,32 +511,6 @@ func (h *Handler) resolveWritableSection(w http.ResponseWriter, r *http.Request,
 		return configSection{}, false
 	}
 	return section, true
-}
-
-// hasAdministrationPermission fails CLOSED when no resolver is wired: a section
-// that declares a permission is a section whose contents are privileged, and
-// answering it unchecked because a dependency is missing is how implicit-admin
-// bugs get shipped.
-func (h *Handler) hasAdministrationPermission(r *http.Request, permission string) bool {
-	if h.resolver == nil {
-		return false
-	}
-	principal, ok := auth.UserFromContext(r.Context())
-	if !ok {
-		return false
-	}
-	resolution, err := h.resolver.ResolvePermissions(
-		r.Context(), principal, auth.PermissionModeAdministration, "",
-	)
-	if err != nil {
-		return false
-	}
-	for _, granted := range resolution.Permissions {
-		if granted == permission {
-			return true
-		}
-	}
-	return false
 }
 
 // ---------------------------------------------------------------------------

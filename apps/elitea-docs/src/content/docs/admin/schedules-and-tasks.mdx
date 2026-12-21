@@ -3,13 +3,13 @@ title: "Schedules and tasks"
 description: "Switch recurring platform routines on or off, change their schedules, and see what background work is currently running."
 ---
 
-Two admin pages cover recurring and running work: **Schedules & Tasks** for the platform's recurring routines, and **Tasks** for a live view of background jobs.
+Two admin pages cover recurring and running work: **Schedules and tasks** for the platform's recurring routines, and **Tasks** for a live view of background jobs.
 
 In the console's six labelled areas, both pages are one item, **Platform › Schedules and tasks**. A strip of two tabs, **Schedules** and **Tasks**, at the top of either page opens the other.
 
 ## Manage schedules
 
-Open **Schedules & Tasks**. It lists every recurring routine the platform runs: the scheduled jobs of the main service (index schedule scan, pipeline schedule scan, artifact retention, token expiry notices, and `runs.external_condition.poll.v1`, which checks GitHub every minute for runs that wait for CI; while it is switched off, new waits for CI are refused and the run goes on) and the workers of the scheduler service (price sync and the retention sweeps). Each row shows the schedule in force, whether the routine is on, when it last ran and its outcome, and when it runs next.
+Open **Schedules and tasks**. It lists every recurring routine the platform runs: the scheduled jobs of the main service (index schedule scan, pipeline schedule scan, artifact retention, token expiry notices, and `runs.external_condition.poll.v1`, which checks GitHub every minute for runs that wait for CI; while it is switched off, new waits for CI are refused and the run goes on) and the workers of the scheduler service (price sync and the retention sweeps). Each row shows the schedule in force, whether the routine is on, when it last ran and its outcome, and when it runs next.
 
 <Steps>
   <Step title="Switch a routine off or on">
@@ -23,7 +23,7 @@ Open **Schedules & Tasks**. It lists every recurring routine the platform runs: 
   </Step>
 </Steps>
 
-<Screenshot id="admin-schedules-table" alt="Schedules & Tasks page listing the platform's recurring routines" />
+<Screenshot id="admin-schedules-table" alt="Schedules and tasks page listing the platform's recurring routines" />
 
 <Note>
 What a routine does is fixed in code and cannot be edited here: only whether it runs, and when. The editing controls need the `configuration.scheduling.schedules.edit` permission; with only the view permission the page is read-only. If the scheduling registry cannot be read, the main service's scheduled jobs pause until it can, rather than running unchecked.
@@ -45,7 +45,7 @@ The routine `main.elevation_reconciler` runs every minute and keeps running in m
 
 ## Access notice sender
 
-The routine `main.access_notice_sender` runs every 30 seconds and keeps running in maintenance. It sends the break-glass notices and the notice to owners of tokens with inherited administration access by e-mail, and retries a notice the mail server refused, after a minute at first and at most every hour. With no outbound e-mail configured it sends nothing and the notices wait. You can change its schedule here; switched off, the notices wait until it runs again. See [Who is told](/admin/break-glass#who-is-told).
+The routine `main.access_notice_sender` runs every 30 seconds and keeps running in maintenance. It sends the break-glass notices by e-mail, and retries a notice the mail server refused, after a minute at first and at most every hour. With no outbound e-mail configured it sends nothing and the notices wait. You can change its schedule here; switched off, the notices wait until it runs again. See [Who is told](/admin/break-glass#who-is-told).
 
 ## Security chain verifier
 
@@ -62,7 +62,7 @@ Open the **Tasks** tab (or, with the six areas off, the separate **Tasks** page)
   <Step title="Cancel a task">
     The cancel control only appears on rows the server reports as cancellable — a task past that point does not offer it, rather than offering a control that would mostly answer with a conflict.
 
-    Cancelling a task needs `platform.operations.manage` or `runtime.plugins`; reading the list needs `platform.operations.view` or `runtime.plugins`. Both administrator roles hold all three.
+    Cancelling a task needs `platform.operations.manage`; reading the list needs `platform.operations.view`. Both administrator roles hold both.
   </Step>
 </Steps>
 

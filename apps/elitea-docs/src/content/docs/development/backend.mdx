@@ -201,7 +201,7 @@ To add a gate, write it as a function of the entries and the request's inputs in
 
 An `mcp` session is refused on every `critical` entry, and on every entry that says `token: never`, whatever the entry's `token` value (`MCPRefusal`). The one way in to a critical entry is the `ApprovalConsumed` field of the admission request, which nothing sets yet. An entry marked `console_only` is refused to an `mcp` session in every phase, a consumed approval included. `Admit` reads the active elevation through `ElevationActive` and refuses when it is unset, fails or says yes. A step that is only planned (`Plan`) needs the read scope, may be critical and needs no reason yet. The REST router refuses an `mcp` session on every route it serves. The `X-API-Key` header refuses an `mcp` token with the code `auth.mcp_token_not_accepted`.
 
-The two sunset date constants of ADR-0059 decision 2, `adminaccess.ReplacementShippedOn` and `adminaccess.SunsetAfter`, are in the same package. R3.15 (#2579) set them: `2026-12-01` and `2027-03-01`.
+The two sunset date constants of ADR-0059 decision 2, `adminaccess.ReplacementShippedOn` and `adminaccess.SunsetAfter`, are in the same package. R3.15 (#2579) set them to `2026-12-01` and `2027-03-01`; the owner brought `SunsetAfter` forward to `2026-12-20` on 2026-12-20 and `NoticeWaivedBy` names the amendment of ADR-0059 that waives the 90-day notice.
 
 ### Add a separation matrix row
 
@@ -224,7 +224,7 @@ go test ./internal/api/ -run TestSeparationMatrixMatchesTheRouter -update
 
 ### The sunset check
 
-The legacy administration items end on a date, not at a version: the names `runtime.plugins` and `configuration.governance`, `inherit` token administration access, and the period in which a request without a reason is still served. `scripts/ci/check-sunset.mjs` holds the code to that date. It reads two constants in `services/elitea-main/internal/adminaccess/registry.go`:
+The legacy administration items ended on a date, not at a version (the removal merged on 2026-12-20; the check stays and fails any later change that brings one back): the names `runtime.plugins` and `configuration.governance`, `inherit` token administration access, and the period in which a request without a reason is still served. `scripts/ci/check-sunset.mjs` holds the code to that date. It reads two constants in `services/elitea-main/internal/adminaccess/registry.go`:
 
 - `ReplacementShippedOn`: the day the later of the two replacements merged (the sealed sign-in route of R2.7 and the reason handling of R3.8);
 - `SunsetAfter`: the first day the removal may merge, at least 90 days later.

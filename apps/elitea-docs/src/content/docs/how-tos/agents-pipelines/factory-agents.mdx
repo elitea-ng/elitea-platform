@@ -82,7 +82,7 @@ No control alone is enough. Use all of them together. Each one uses a control th
    | Setting | What it gates | Trade-off |
    | --- | --- | --- |
    | Name the GitHub toolkit's write tools as [sensitive action tools](/how-tos/chat-conversations/sensitive-action-authorization-guardrail) (toolkit type `github`) | Those tools only, in every GitHub toolkit, at every tier | Narrow: other toolkits and other agents are unchanged. You keep the list up to date when the toolkit gains a write tool. |
-   | Add `write` to the `high` row under **Configuration › Approval Policy** | Every tool in the `write` category (and every undeclared tool) of every `high`-tier agent | Covers new write tools without a list, but every other `high`-tier agent on the deployment then asks for approval before each write. |
+   | Add `write` to the `high` row under **Agent policies › Approval Policy** | Every tool in the `write` category (and every undeclared tool) of every `high`-tier agent | Covers new write tools without a list, but every other `high`-tier agent on the deployment then asks for approval before each write. |
 
    On a shared deployment, use the first setting, except for the factory team for now: there it stops the lead from starting (see [Set up the factory team](#set-up-the-factory-team)). A read-only agent (review) needs no write tools: do not select them in its toolkit. Triage needs only **Create issue**.
 5. **Limit the tools.** In the agent's [tool envelope](/how-tos/agents-pipelines/agent-tool-envelope), set a low `tool_limits` value for each write tool (for example `github/create_pull_request: 1`), and leave `unattended_tools` without write tools.
@@ -138,7 +138,7 @@ The platform's own test of this recipe reads a crafted issue from an author with
 
 1. Create a GitHub App and install it on the repository only. Give it **Contents**, **Pull requests** and **Issues** read and write, and **Actions**, **Checks** and **Commit statuses** read-only. See [GitHub](/integrations/toolkits/github_toolkit#use-a-github-app-instead-of-a-personal-token).
 2. Create a project for the factory. Set its default model to a model that handles long tool-calling runs. Set a monthly project budget that fails closed: see [Set spend limits](/admin/budgets-and-governance#set-spend-limits).
-3. Under **Configuration › Run Caps**, raise the `high` tier to at least 400 tool calls and 10 USD. Leave the `low` tier at its default of 200 tool calls. See [Caps for a factory run](#caps-for-a-factory-run).
+3. Under **Agent policies › Run Caps**, raise the `high` tier to at least 400 tool calls and 10 USD. Leave the `low` tier at its default of 200 tool calls. See [Caps for a factory run](#caps-for-a-factory-run).
 4. Open **Agents**, select **Import team**, and choose `elitea-factory.team.zip`. The import creates the four agents, a GitHub toolkit and an Inventory search toolkit for each, and a copy of the skill for each. The lead gets Triage, Reviewer and Docs Writer as nested agents.
 5. Connect the four imported GitHub toolkits to a credential. A blueprint never carries credentials, so each toolkit is imported with an empty GitHub configuration and cannot call GitHub yet. Open each imported toolkit, select the project's `github` credential (the App's), and save the toolkit.
    Then, in the project, add an Inventory toolkit with a GitHub source on the repository's `main` branch, scoped to the folders the factory works in, and run ingestion once. See [Inventory](/integrations/apps/inventory#scope-a-source). Open each imported **Inventory search** toolkit and select that Inventory toolkit in its **Inventory Toolkit** field, then save. A blueprint cannot name it: its id exists only in your project, so the file leaves the field empty. Until you select it, the Inventory tools cannot answer, and the skill tells the agent to use the GitHub tools and say so.
@@ -173,7 +173,7 @@ The platform stops a run at its run caps. The default of 200 tool calls is too l
 
 Two levels set a cap, and the lower value applies:
 
-- **The tier cap.** A platform administrator sets it for each risk tier under **Configuration › Run Caps**: **Maximum Tool Calls** and **Maximum Spend (USD)**. For the factory, set the `high` tier to at least 400 tool calls and 10 USD. See [Run caps](/admin/enterprise-controls/runtime-safety#run-caps).
+- **The tier cap.** A platform administrator sets it for each risk tier under **Agent policies › Run Caps**: **Maximum Tool Calls** and **Maximum Spend (USD)**. For the factory, set the `high` tier to at least 400 tool calls and 10 USD. See [Run caps](/admin/enterprise-controls/runtime-safety#run-caps).
 - **The author cap.** Each agent file carries `run_caps` with the values in the table, except the lead's 400 tool calls, which you set after import. In the agent editor they are on the **Configuration** tab under **Run caps**. An author cap can only lower the tier cap, never raise it.
 
 Know these rules when you tune the caps:

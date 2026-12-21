@@ -108,7 +108,7 @@ var consoleItems = []ConsoleItem{
 		AccessRolesView, ConfigurationRolesPermissionsView, ConfigurationRolesPermissionsEdit,
 		ConfigurationRolesRolesCreate, ConfigurationRolesRolesEdit, ConfigurationRolesRolesDelete),
 	consoleItem("identity-providers", AreaPeopleAccess,
-		IdentitySSOView, IdentitySSOSettingsManage, IdentitySSOTrustManage, RuntimePlugins),
+		IdentitySSOView, IdentitySSOSettingsManage, IdentitySSOTrustManage),
 	// The trust half of identity setup (#2558, R0.4c): the trust fields of an
 	// identity provider and the SCIM client create, rotate and delete. Not a
 	// page: the Identity providers and SCIM pages read it to make those
@@ -131,32 +131,38 @@ var consoleItems = []ConsoleItem{
 
 	// Models and spend: the /admin/gateway routes, each beside the legacy
 	// configuration.governance its gate still accepts.
-	consoleItem("providers-models", AreaModelsSpend, LLMCatalogueView, LLMCatalogueManage, ConfigurationGovernance),
-	consoleItem("models-pricing", AreaModelsSpend, LLMCatalogueView, LLMCatalogueManage, ConfigurationGovernance),
+	consoleItem("providers-models", AreaModelsSpend, LLMCatalogueView, LLMCatalogueManage),
+	consoleItem("models-pricing", AreaModelsSpend, LLMCatalogueView, LLMCatalogueManage),
 	// The metered prices are catalogue routes (gateway/llm_proxy_models.go).
-	consoleItem("tool-prices", AreaModelsSpend, LLMCatalogueView, LLMCatalogueManage, ConfigurationGovernance),
-	consoleItem("usage", AreaModelsSpend, LLMUsageView, ConfigurationGovernance),
-	consoleItem("logs", AreaModelsSpend, LLMUsageView, ConfigurationGovernance),
+	consoleItem("tool-prices", AreaModelsSpend, LLMCatalogueView, LLMCatalogueManage),
+	consoleItem("usage", AreaModelsSpend, LLMUsageView),
+	consoleItem("logs", AreaModelsSpend, LLMUsageView),
 	consoleItem("llm-governance", AreaModelsSpend,
-		LLMPolicyView, LLMPolicyManage, LLMGuardrailsManage, ConfigurationGovernance),
+		LLMPolicyView, LLMPolicyManage, LLMGuardrailsManage),
 	// Budgets and the soft alert: the alert is read with llm.usage.view.
 	consoleItem("budgets-alerts", AreaModelsSpend,
-		ModelsAdminProjectBudgetsView, ModelsAdminProjectBudgetsEdit, LLMUsageView, LLMAlertsManage,
-		ConfigurationGovernance),
+		ModelsAdminProjectBudgetsView, ModelsAdminProjectBudgetsEdit, LLMUsageView, LLMAlertsManage),
 
 	// Agents and governance.
 	// The agent governance pair (R0.15) beside the legacy name its gates
 	// still accept.
-	consoleItem("agent-registry", AreaAgentsGovernance, AgentsGovernanceView, AgentsGovernanceManage,
-		ConfigurationGovernance),
+	consoleItem("agent-registry", AreaAgentsGovernance, AgentsGovernanceView, AgentsGovernanceManage),
 	consoleItem("connector-requests", AreaAgentsGovernance, ConnectorApprove),
-	consoleItem("delegation-review", AreaAgentsGovernance, AgentsGovernanceView, AgentsGovernanceManage,
-		ConfigurationGovernance),
+	consoleItem("delegation-review", AreaAgentsGovernance, AgentsGovernanceView, AgentsGovernanceManage),
 	// The toolkit types and the prebuilt MCP servers, both connectors.
 	consoleItem("toolkits", AreaAgentsGovernance, ToolkitCatalogueTypeManage, MCPCatalogueManage),
 	consoleItem("credential-inventory", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("permission-trimming", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("kill-switch", AreaAgentsGovernance, SafetySuspend),
+	// The Agent policies page (#4201): the small agent sections of the
+	// Configuration list, each still opened by its own permission pair. The
+	// item maps the narrow agent governance pair only, as agent-registry does
+	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it), so no persona's
+	// reach moves with the placement (the circuit breaker's LLM policy pair
+	// opens no page here, as before). Features is not an item any more: its
+	// sections are Configuration sections.
+	consoleItem("agent-policies", AreaAgentsGovernance,
+		AgentsGovernanceView, AgentsGovernanceManage),
 
 	// Security, the auditor's home (R3.12): the five items of decision 6.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
@@ -187,15 +193,14 @@ var consoleItems = []ConsoleItem{
 	// entitlement_export section is one too: entitlements.export reads it and
 	// entitlements.export.manage saves it (#3026).
 	consoleItem("configuration", AreaPlatform,
-		PlatformConfigView, PlatformConfigManage, PlatformMaintenanceManage, RuntimePlugins,
+		PlatformConfigView, PlatformConfigManage, PlatformMaintenanceManage,
 		AccessBreakglassManage, EntitlementsExport, EntitlementsExportManage),
-	consoleItem("features", AreaPlatform, PlatformConfigView, PlatformConfigManage, RuntimePlugins),
 	consoleItem("branding", AreaPlatform, ConfigurationBranding),
-	consoleItem("email", AreaPlatform, PlatformEmailManage, RuntimePlugins),
+	consoleItem("email", AreaPlatform, PlatformEmailManage),
 	// "Tasks" and "Schedules & Tasks" are one item.
 	consoleItem("schedules-tasks", AreaPlatform,
 		ConfigurationSchedulingSchedulesView, ConfigurationSchedulingSchedulesEdit,
-		PlatformOperationsView, PlatformOperationsManage, RuntimePlugins),
+		PlatformOperationsView, PlatformOperationsManage),
 	consoleItem("service-descriptors", AreaPlatform,
 		RuntimeAirunServiceProviders, ConfigurationServiceDescriptors,
 		ProviderHubDescriptorRegister, ProviderHubDescriptorActivate),

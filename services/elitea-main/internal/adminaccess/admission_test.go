@@ -251,10 +251,20 @@ func TestAdmitRunsTheGatesInTheDocumentedOrder(t *testing.T) {
 			t.Errorf("got %q", got)
 		}
 	})
-	t.Run("recent sign-in before permission", func(t *testing.T) {
+	// A caller who may not do the action is refused for that, not asked for
+	// a reason or a recent sign-in.
+	t.Run("permission before reason and recent sign-in", func(t *testing.T) {
 		req := admitted(t, criticalProj, browserCaller())
 		req.SignedInRecently = func() bool { return false }
+		req.Reason = adminaccess.ReasonInput{}
 		req.Resolution.Permissions = nil
+		if got := refusalCode(adminaccess.Admit(ctx, req)); got != adminaccess.CodeRoutePermissionNotHeld {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("recent sign-in before the classifier", func(t *testing.T) {
+		req := admitted(t, criticalProj, browserCaller())
+		req.SignedInRecently = func() bool { return false }
 		if got := refusalCode(adminaccess.Admit(ctx, req)); got != adminaccess.CodeReauthenticationRequired {
 			t.Errorf("got %q", got)
 		}
@@ -319,14 +329,14 @@ func TestAdmitLeavesTheNotesOfAnAdmittedRequest(t *testing.T) {
 	req := admitted(t, dangerousUser, browserCaller())
 	req.Reason = adminaccess.ReasonInput{}
 	req.Notes = &adminaccess.AdmissionNotes{}
-	if refusal := adminaccess.Admit(ctx, req); refusal != nil {
-		if adminaccess.ReasonOptionalUntilSunset {
-			t.Fatalf("a dangerous action without a reason is served in the warning period: %v", refusal)
-		}
-		return
+	// A dangerous action without a reason is refused: the warning period
+	// ended with the sunset removal.
+	if refusal := adminaccess.Admit(ctx, req); refusal == nil || refusal.Code != adminaccess.CodeReasonRequired {
+		t.Fatalf("a dangerous action without a reason: refusal = %v, want %s", refusal, adminaccess.CodeReasonRequired)
 	}
-	if !req.Notes.ReasonMissing {
-		t.Error("the missing reason was not noted")
+	req.Reason = adminaccess.ReasonInput{Code: adminaccess.ReasonIncident}
+	if refusal := adminaccess.Admit(ctx, req); refusal != nil {
+		t.Fatalf("a dangerous action with a reason: %v", refusal)
 	}
 	if len(req.Notes.Entries) != 1 || req.Notes.Entries[0].Key() != dangerousUser.entry(t).Key() {
 		t.Errorf("entries = %+v", req.Notes.Entries)
@@ -334,17 +344,17 @@ func TestAdmitLeavesTheNotesOfAnAdmittedRequest(t *testing.T) {
 }
 
 // Every critical entry is refused to an admin MCP session by the token rule
-// alone, the identity trust repair entries that say `token: allowed` included
-// (ADR-0064 decision 4, V3); the one way in is the approval hook.
+// alone (ADR-0064 decision 4, V3); the one way in is the approval hook. No
+// critical entry says `token: allowed` since the identity trust repair by
+// token ended (ADR-0059 R4.2).
 func TestAnMCPSessionIsRefusedOnEveryCriticalEntry(t *testing.T) {
 	critical := adminaccess.CriticalEntries()
 	if len(critical) < 20 {
 		t.Fatalf("only %d critical entries", len(critical))
 	}
-	trustRepair := 0
 	for _, entry := range critical {
 		if entry.Token == adminaccess.TokenAllowed {
-			trustRepair++
+			t.Errorf("%s is critical and says token: allowed", entry.Key())
 		}
 		if adminaccess.MCPRefusal(entry, false) == nil {
 			t.Errorf("%s is critical and the mcp rule admits it", entry.Key())
@@ -365,9 +375,6 @@ func TestAnMCPSessionIsRefusedOnEveryCriticalEntry(t *testing.T) {
 		if refusal := adminaccess.Admit(context.Background(), req); refusal == nil {
 			t.Errorf("%s: an mcp session was admitted on a critical entry", entry.Key())
 		}
-	}
-	if trustRepair == 0 {
-		t.Error("no critical entry says token: allowed; the identity trust repair entries are the case this test is for")
 	}
 }
 

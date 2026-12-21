@@ -581,6 +581,10 @@ func tsStreamProbeWriting(window time.Duration, write func(t *testing.T, f *tsFi
 	}
 }
 
+// tsStreamSetupBound bounds opening the stream and writing its signals, which
+// the window does not include.
+const tsStreamSetupBound = 2 * time.Minute
+
 // tsStreamCall requests one stream for window: a refusal is one call, an
 // accepted stream one call per server-sent event.
 func tsStreamCall(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal, r tsRequest, q url.Values,
@@ -590,7 +594,12 @@ func tsStreamCall(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface,
 	if len(q) > 0 {
 		target += "?" + q.Encode()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), window)
+	// The window is how long the open stream may take to deliver, so it
+	// starts when the stream is open AND the signals are written: the write
+	// is database work (three ingests and a feed round) and its duration is
+	// the load of the machine, not the property under test. The outer bound
+	// only stops a stream that never starts.
+	ctx, cancel := context.WithTimeout(context.Background(), window+tsStreamSetupBound)
 	defer cancel()
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	req.Header.Set("Authorization", "Bearer "+p.token())
@@ -605,6 +614,12 @@ func tsStreamCall(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface,
 	case <-rec.started:
 		if write != nil && rec.status() == http.StatusOK {
 			write(t, f)
+		}
+		if rec.status() == http.StatusOK {
+			// An accepted stream stays open: end it a window after it was
+			// written to. A refusal has already returned.
+			timer := time.AfterFunc(window, cancel)
+			defer timer.Stop()
 		}
 	case <-done:
 	}

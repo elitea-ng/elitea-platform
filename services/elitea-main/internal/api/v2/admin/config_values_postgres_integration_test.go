@@ -38,6 +38,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,14 +150,14 @@ func saveResources(t *testing.T, router chi.Router, values map[string]any) *http
 		map[string]any{"values": values})
 }
 
-// legacyAdministrator is the set an administrator holds on the legacy path:
-// runtime.plugins, which the route gate used to guarantee, and every
-// section's required_permission. The handler checks runtime.plugins itself
-// since ADR-0059 R0.5, so a fixture that calls it directly grants it.
-var legacyAdministrator = []string{
-	"runtime.plugins", "configuration.governance", "configuration.branding",
-	"configuration.native_clients", "configuration.microsoft_apps",
-	"configuration.service_descriptors", "entitlements.export",
+// fullAdministrator is the set an administrator holds: every registered
+// permission but access.breakglass.manage, which a fixture grants on purpose
+// (the break_glass section has its own tests), so each other section's narrow
+// pair is held.
+func fullAdministrator() []string {
+	return slices.DeleteFunc(fullAdministratorNames(), func(name string) bool {
+		return name == "access.breakglass.manage"
+	})
 }
 
 func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
@@ -164,7 +165,7 @@ func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	return pool, configRouter(admin.NewHandler(pool,
-		admin.WithPermissionResolver(grantingResolver(legacyAdministrator...))), &principal)
+		admin.WithPermissionResolver(grantingResolver(fullAdministrator()...))), &principal)
 }
 
 /* ── the read ──────────────────────────────────────────────────────────── */
@@ -467,7 +468,7 @@ func TestSaveRefusesTheWrongType(t *testing.T) {
 // TestSaveRefusesACredentialSection — every `format: password` field in the
 // schema is a real secret (an OIDC client secret, a LiteLLM master key, a
 // Postgres URL carrying a password). This service has a vault for those; a
-// plaintext JSONB column readable by every holder of `runtime.plugins` is not
+// plaintext JSONB column readable by every holder of `platform.config.view` is not
 // it. The outer guard is that the sections carrying them are unavailable; the
 // validator itself is exercised directly in config_values_internal_test.go,
 // because no AVAILABLE section declares such a field to route one through.
@@ -566,7 +567,7 @@ func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"),
+		grantingResolver("llm.policy.view"),
 	))
 	router := configRouter(handler, &principal)
 
@@ -624,14 +625,14 @@ func TestSectionPermissionRefusesACallerWithoutIt(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: "7", Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins"),
+		grantingResolver("platform.config.manage"),
 	))
 	router := configRouter(handler, &principal)
 
 	recorder := configDo(t, router, http.MethodGet,
 		"/admin/plugin_config_values/administration/governance", nil)
 	if recorder.Code != http.StatusForbidden {
-		t.Fatalf("governance status = %d, want 403 for a caller without configuration.governance (body %s)",
+		t.Fatalf("governance status = %d, want 403 for a caller without llm.policy.view (body %s)",
 			recorder.Code, recorder.Body.String())
 	}
 }
@@ -714,7 +715,7 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	//	                    control on
 	//	maintenance       → platformconfig.LoadMaintenance, ENFORCED by
 	//	                    internal/api/middleware's Maintenance gate (503 for
-	//	                    every caller without runtime.plugins) and published
+	//	                    every caller without a narrow permission) and published
 	//	                    on PlatformSettings so the SPA paints the splash
 	//	                    rather than a wall of failed requests
 	//	support_assistant → platformconfig.LoadSupportAssistant, read by
@@ -892,78 +893,66 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	}
 }
 
-// TestEverySectionDeclaresWhichPageItBelongsTo — the placement the reference
-// keeps in two client-side lists that must stay each other's complement
-// (`FeaturesPage.jsx`'s six-section array and `ConfigurationPage.jsx`'s
-// `MOVED_TO_FEATURES` plus three path prefixes). Here the server says it, so a
-// section cannot end up on both pages or on neither.
+// TestEverySectionDeclaresWhichPageItBelongsTo - the placement the reference
+// keeps in two client-side lists that must stay each other's complement. Here
+// the server says it, so a section cannot end up on both pages or on neither:
+// the Configuration page (no `page`) or the Agent policies page (#4201). The
+// Features page is gone; its sections are ordinary Configuration sections.
 func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	_, router := newConfigEnvironment(t)
 	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
 	var schema struct {
 		Sections []struct {
-			ID   string `json:"id"`
-			Page string `json:"page"`
+			ID    string `json:"id"`
+			Page  string `json:"page"`
+			Group string `json:"group"`
 		} `json:"sections"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &schema); err != nil {
 		t.Fatalf("decode schema: %v", err)
 	}
 
-	features := map[string]bool{}
+	policies := map[string]bool{}
 	for _, section := range schema.Sections {
 		switch section.Page {
-		case "features":
-			features[section.ID] = true
+		case "agent_policies":
+			policies[section.ID] = true
+			if section.Group == "" {
+				t.Errorf("agent policy section %q declares no group", section.ID)
+			}
 		case "":
-			// Configuration, by omission.
+			if section.Group != "" {
+				t.Errorf("section %q declares a group but no page", section.ID)
+			}
 		default:
 			t.Errorf("section %q declares unknown page %q", section.ID, section.Page)
 		}
 	}
 
-	// The reference's five (was six — `resources` moved back to Configuration,
-	// see below), in the reference's own order.
-	for _, id := range []string{
-		"mcp_configuration", "agent_publishing", "skill_publishing",
-		"support_assistant", "voice_features",
-	} {
-		if !features[id] {
-			t.Errorf("section %q is not on the Features page", id)
+	want := []string{
+		"run_caps", "delegation", "agents", "proactivity",
+		"approvals", "approval_policy", "notifications", "ai_disclosure",
+		"platform_preamble", "agent_lifecycle", "credential_review",
+		"code_packages", "browser", "remote_agents", "catalogue", "worker_egress",
+	}
+	for _, id := range want {
+		if !policies[id] {
+			t.Errorf("section %q is not on the Agent policies page", id)
 		}
 	}
-	// `analytics` is the reference's five PLUS one: it did not exist as a
-	// Features section in the reference at all, and arrives here as a field
-	// ported off the withheld Configuration `observability` section (see
-	// config_schemas.go's "Observability, Runtime and Admin Panel are GONE
-	// too" note), not as something the reference ever offered on this page.
-	if !features["analytics"] {
-		t.Error("analytics is not on the Features page")
+	if len(policies) != len(want) {
+		t.Errorf("Agent policies page has %d sections, want %d", len(policies), len(want))
 	}
-	// `admin_console` was the second addition, the console's six-area
-	// navigation switch (ADR-0059 R3.2); R4.9 (issue 2623) removed it with
-	// the old navigation.
-	if features["admin_console"] {
-		t.Error("admin_console is still on the Features page")
-	}
-	// `share_links` is the third addition: the longest share-link lifetime
-	// (issue 3749), a platform switch of the same kind as analytics.
-	if !features["share_links"] {
-		t.Error("share_links is not on the Features page")
-	}
-	if len(features) != 7 {
-		t.Errorf("Features page has %d sections, want the reference's 5 plus analytics and share_links (7)", len(features))
-	}
-	// A2 (ELITEA-0032, onetest "Resources Section Appears in Admin
-	// Configuration Before Banner"): `resources` is back on Configuration.
-	// #217 originally put it there ("that is where the server's schema had
-	// it"); a later unit moved it to Features, reasoning from the reference's
-	// CLIENT-SIDE routing (`FeaturesPage.jsx`/`ConfigurationPage.jsx`); the
-	// onetest suite — a behavioural record of the reference, not an inference
-	// from its source — puts it on Configuration instead, before Banner. This
-	// assertion is what stops it drifting back to Features.
-	if features["resources"] {
-		t.Error("resources must be on the Configuration page, not Features")
+	// The Features sections are Configuration sections now, and the sections
+	// that stay on Configuration for their own reasons stay.
+	for _, section := range schema.Sections {
+		switch section.ID {
+		case "mcp_configuration", "agent_publishing", "skill_publishing", "support_assistant",
+			"voice_features", "analytics", "share_links", "resources", "web_search", "email", "branding", "circuit_breaker":
+			if section.Page != "" {
+				t.Errorf("section %q must be on Configuration, got page %q", section.ID, section.Page)
+			}
+		}
 	}
 }
 
@@ -1147,14 +1136,14 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	const target = "/admin/plugin_config_values/administration/entitlement_export"
 
 	denied := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"))), &principal)
+		grantingResolver("platform.config.manage"))), &principal)
 	if recorder := configDo(t, denied, http.MethodPut, target,
 		map[string]any{"values": map[string]any{"scim_client_ids": []any{3}}}); recorder.Code != http.StatusForbidden {
 		t.Fatalf("PUT without entitlements.export = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "entitlements.export"))), &principal)
+		grantingResolver("entitlements.export", "entitlements.export.manage"))), &principal)
 	settings, err := platformconfig.LoadEntitlementExportSettings(context.Background(), pool)
 	if err != nil || len(settings.SCIMClientIDs) != 0 {
 		t.Fatalf("default = %v, %v; want no client", settings, err)
@@ -1183,7 +1172,7 @@ func TestDelegationSectionIsStoredOnlyOnceSaved(t *testing.T) {
 	principal := auth.User{ID: "7", Email: "operator@example.com"}
 	const target = "/admin/plugin_config_values/administration/delegation"
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"))), &principal)
+		grantingResolver("agents.governance.manage"))), &principal)
 
 	settings, err := platformconfig.LoadDelegationSettings(context.Background(), pool)
 	if err != nil || settings.Stored || settings != platformconfig.DefaultDelegationSettings() {
@@ -1226,7 +1215,7 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
 	}
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
-		grantingResolver("runtime.plugins", "configuration.governance"))), &principal)
+		grantingResolver("agents.governance.manage"))), &principal)
 	if recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/worker_egress",
 		map[string]any{"values": map[string]any{"allowlist": []any{"kept.example"}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())

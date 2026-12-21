@@ -29,7 +29,6 @@ import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
 import { withoutBlankListEntries } from './ConfigurationListEditor';
 import { listItemTypeFor } from './ConfigurationSectionForm';
 import {
-  ADMIN_CONFIG_PAGE_FEATURES,
   configFailureReason,
   configFailureStatus,
   useAdminConfigSections,
@@ -117,7 +116,7 @@ function writeFlags(
  * the way `_links` is keyed, would have made the behaviour depend on what the
  * schema happened to call the field.
  */
-function cleanForSave(
+export function cleanForSave(
   draft: Record<string, unknown>,
   fields: readonly AdminConfigField[],
 ): Record<string, unknown> {
@@ -314,10 +313,6 @@ function onConfigurationPage(section: AdminConfigSection): boolean {
   return (section.page ?? '') === '';
 }
 
-function onFeaturesPage(section: AdminConfigSection): boolean {
-  return section.page === ADMIN_CONFIG_PAGE_FEATURES;
-}
-
 /** The one `break_glass` section: its policy editor is on Security > Break-glass (issue 4200). */
 function isBreakGlassPolicy(section: AdminConfigSection): boolean {
   return section.id === BREAK_GLASS_SECTION;
@@ -333,13 +328,4 @@ export const BREAK_GLASS_SECTION = 'break_glass';
  */
 export function useAdminBreakGlassPolicy(): AdminConfigurationPageState {
   return useAdminConfigSectionsPage(isBreakGlassPolicy, ADMIN_ITEM.breakGlass);
-}
-
-/**
- * Admin › Features: five sections (was six — `resources`/"Help Center"
- * moved back to Configuration, A2/ELITEA-0032, `config_schemas.go`'s
- * `resourcesSection` own doc comment has the full history).
- */
-export function useAdminFeaturesPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(onFeaturesPage, ADMIN_ITEM.features);
 }

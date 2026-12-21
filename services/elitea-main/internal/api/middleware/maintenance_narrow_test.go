@@ -8,10 +8,8 @@ package middleware_test
 // (adminsurface.Send).
 
 import (
-	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -213,9 +211,6 @@ func TestDuringAWindowANarrowHolderReachesNoRouteOutsideTheSurface(t *testing.T)
 			accepted = append(accepted, check.Permissions...)
 		}
 		for _, name := range accepted {
-			if name == adminaccess.RuntimePlugins {
-				continue
-			}
 			reachable++
 			if got := adminsurface.Send(c.Handler, route, window, opts, []string{name}); got.Maintenance() {
 				t.Errorf("%s during a window, holder of only %s, which its check accepts: got the maintenance answer",
@@ -261,69 +256,49 @@ func firstLine(s string) string {
 	return s
 }
 
-// goldenRuntimePlugins is the answer of each request below to a holder of only
-// runtime.plugins, with the window open and closed, captured before R0.4b
-// changed the gate. UPDATE_GOLDEN=1 rewrites it; a change is a change of
-// behaviour for every existing administrator.
-const goldenRuntimePlugins = "testdata/maintenance_runtime_plugins.golden"
+// retiredBypassName is the in-application bypass name ADR-0059 removed. It
+// survives only as this string: no gate, registry row or maintenance rule reads
+// it, so a holder of only this name is no administrator at all.
+const retiredBypassName = "runtime.plugins"
 
-func TestARuntimePluginsHolderGetsTheSameAnswersAsBefore(t *testing.T) {
+// A holder of only the retired runtime.plugins gets the answer of a caller who
+// holds nothing registered, on every route, with the window open and closed:
+// the name opens no route and bypasses no window.
+func TestARetiredRuntimePluginsHolderIsRefusedEverywhere(t *testing.T) {
 	t.Parallel()
-	requests := []request{
+	for _, q := range []request{
 		maintenanceRead,
 		{route: adminsurface.Route{Method: http.MethodPut, Pattern: "/api/v2/admin/maintenance/{mode}"}},
 		maintenanceClear,
-		{route: adminsurface.PlatformSettings},
 		budgetSave,
 		userRoute,
-		{route: userRoute.route},
-	}
-	var lines []string
-	for _, q := range requests {
+	} {
 		for _, window := range []bool{false, true} {
-			got := q.send(t, window, adminaccess.RuntimePlugins)
-			bypass := ""
-			if q.route == adminsurface.PlatformSettings {
-				bypass = fmt.Sprintf("\tbypass=%v", strings.Contains(got.Body, `"bypass":true`))
+			got := q.send(t, window, retiredBypassName)
+			if got.Status >= 200 && got.Status < 300 {
+				t.Errorf("%s %s, window=%v, holder of only the retired name: %d, want a refusal",
+					q.route.Method, adminsurface.RequestPath(q.route.Pattern, q.params), window, got.Status)
 			}
-			lines = append(lines, fmt.Sprintf("%s\t%s\tothers=%d\twindow=%v\t%d\tmaintenance=%v%s",
-				q.route.Method, adminsurface.RequestPath(q.route.Pattern, q.params), len(q.others), window,
-				got.Status, got.Maintenance(), bypass))
 		}
-	}
-	got := strings.Join(lines, "\n") + "\n"
-	if os.Getenv("UPDATE_GOLDEN") != "" {
-		if err := os.MkdirAll(filepath.Dir(goldenRuntimePlugins), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(goldenRuntimePlugins, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenRuntimePlugins)
-	if err != nil {
-		t.Fatalf("read %s: %v (regenerate with UPDATE_GOLDEN=1)", goldenRuntimePlugins, err)
-	}
-	if got != string(want) {
-		t.Errorf("a holder of only runtime.plugins answers differently:\n got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// Every route: with the window open the holder gets what it gets with
-	// the window closed, as before (runtime.plugins was the one name the
-	// gate admitted everywhere).
 	c := composed(t)
 	opts, err := c.Options()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, route := range c.Routes {
-		closed := adminsurface.Send(c.Handler, route, adminsurface.Variant{OtherModes: []string{}}, opts,
-			[]string{adminaccess.RuntimePlugins})
-		open := adminsurface.Send(c.Handler, route, adminsurface.Variant{OtherModes: []string{}, Maintenance: true}, opts,
-			[]string{adminaccess.RuntimePlugins})
-		if open.Maintenance() || open.Status != closed.Status {
-			t.Errorf("%s, holder of only runtime.plugins: %d with the window open, %d with it closed",
-				route, open.Status, closed.Status)
+		for _, variant := range []adminsurface.Variant{
+			{OtherModes: []string{}},
+			{OtherModes: []string{}, Maintenance: true},
+		} {
+			retired := adminsurface.Send(c.Handler, route, variant, opts, []string{retiredBypassName})
+			nothing := adminsurface.Send(c.Handler, route, variant, opts, []string{"not.a.registered.permission"})
+			if retired.Status != nothing.Status || retired.Maintenance() != nothing.Maintenance() {
+				t.Errorf("%s (window=%v), holder of only the retired name: %d (maintenance=%v), "+
+					"want the answer of an unregistered name: %d (maintenance=%v)",
+					route, variant.Maintenance, retired.Status, retired.Maintenance(), nothing.Status, nothing.Maintenance())
+			}
 		}
 	}
 }

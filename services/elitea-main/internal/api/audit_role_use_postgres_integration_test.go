@@ -77,7 +77,7 @@ func TestAdministrationModeRowsRecordTheRoleUse(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	// The token row's admin_access (shared 0265), an `inherit` token of user
+	// The token row's admin_access (shared 0265), a scoped token of user
 	// 1, and user 2, the account the requests suspend.
 	body, err := platformmigrations.Files.ReadFile("shared/0265_token_admin_access.sql")
 	if err != nil {
@@ -89,8 +89,8 @@ func TestAdministrationModeRowsRecordTheRoleUse(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.auth_core__token (id, uuid, user_id, name, admin_access)
-VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'inherit')`); err != nil {
+INSERT INTO public.auth_core__token (id, uuid, user_id, name, admin_access, admin_scopes)
+VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', ARRAY['admin.auth.users'])`); err != nil {
 		t.Fatalf("seed the target and the token: %v", err)
 	}
 
@@ -122,6 +122,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'inherit')`
 		request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/2",
 			strings.NewReader(`{"suspended":true}`))
 		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 		return request
 	}
 	const elevation = "0192f0c1-7b6e-7c3a-8f00-0000000000e1"
@@ -175,7 +176,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'inherit')`
 	for i, row := range rows {
 		name := steps[i].name
 		// 001_initial.sql gives user 1 the administration `admin` role; an
-		// `inherit` token acts with its owner's roles.
+		// scoped token records its owner's roles.
 		if strings.Join(row.ActingRoles, ",") != "admin" {
 			t.Errorf("%s: acting_roles = %v, want {admin}", name, row.ActingRoles)
 		}
@@ -219,9 +220,11 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES (9001, 'nobody@test.
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
+	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+		strings.NewReader(`{"suspended":true}`))
+	refusedRequest.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
-		strings.NewReader(`{"suspended":true}`)))
+	router.ServeHTTP(response, refusedRequest)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("PUT user_suspend = %d, want 403", response.Code)
 	}
@@ -295,6 +298,7 @@ ON CONFLICT DO NOTHING`, adminaccess.ModelsAdminAuditTrailView); err != nil {
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/admin/auth_users/administration",
 		strings.NewReader(`{"action":"set_admin_role","user_id":2,"role_name":"admin"}`))
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()
 	session.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {

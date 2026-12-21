@@ -4957,8 +4957,6 @@
   "entities.token.form.scopeNotSettable": "یہ سائن اِن کسی ٹوکن کو انتظامی اجازتیں نہیں دے سکتا۔ انہیں ہٹا دیں، یا دوبارہ سائن اِن کر کے پھر کوشش کریں۔",
   "entities.token.form.scopeRefused": "اس ٹوکن کے پاس یہ انتظامی اجازتیں نہیں ہو سکتیں: {{scopes}}۔ انہیں ہٹائیں اور ٹوکن دوبارہ بنائیں۔",
   "entities.token.table.adminAccess": "انتظامیہ",
-  "entities.token.table.adminInherit": "آپ کی تمام انتظامی اجازتیں",
-  "entities.token.table.adminInheritEnds": "آپ کی تمام انتظامی اجازتیں، {{date}} تک",
   "entities.token.table.adminNone": "کوئی نہیں",
   "agents.deleteApplicationButton.failed": "ایجنٹ کو حذف نہیں کیا جا سکا۔",
   "features.agentLifecycle.bulk.deleteFailedCount": "{{count}} {{noun}} حذف نہیں کیے جا سکے۔",
