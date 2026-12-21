@@ -27,8 +27,8 @@ a worker that sends `MODEL_GUARDRAIL_BLOCKED`, the case reads as a guardrail
 stop and counts one blocked event whether or not the verdict was written. With
 an older worker, the 4240 behaviour (verdict needed) remains.
 
-**Mixed-version rollout.** Roll out Main first, then the worker. The
-fallback depends on one behaviour of a Main from before this change: it has no
+**Mixed-version rollout.** Either order is safe for this change; follow the
+release order (workers before Main, see the #4120 note). The fallback depends on one behaviour of a Main from before this change: it has no
 policy for code 38, so it answers the terminal frame with a `PROTOCOL_VIOLATION`
 rejection ("The output frame is malformed.") and stores nothing. The worker
 keys on that refusal and replaces the terminal once with
