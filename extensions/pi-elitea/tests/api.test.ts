@@ -111,3 +111,130 @@ test("ApiClient get(): discovery does not attach a credential", async () => {
     globalThis.fetch = original;
   }
 });
+
+test("ApiClient get(): a transient 503 is retried and then succeeds", async () => {
+  const { startStub, json } = await import("./support/stub.ts");
+  let hits = 0;
+  const stub = await startStub((_req, res) => {
+    hits++;
+    if (hits < 3) return json(res, 503, { error: "busy" });
+    json(res, 200, { ok: true });
+  });
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { backoffMs: 5 });
+    assert.deepEqual(await client.get("/x"), { ok: true });
+    assert.equal(hits, 3);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient get(): retries are bounded", async () => {
+  const { startStub, json } = await import("./support/stub.ts");
+  const stub = await startStub((_req, res) => json(res, 502, { error: "bad gateway" }));
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { backoffMs: 5 });
+    await assert.rejects(() => client.get("/x"), (e: unknown) => e instanceof ApiError && e.kind === "server");
+    assert.equal(stub.requests.length, 3);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient post(): never retried, even on 503 (a retry could run the action twice)", async () => {
+  const { startStub, json } = await import("./support/stub.ts");
+  const stub = await startStub((_req, res) => json(res, 503, { error: "busy" }));
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { backoffMs: 5 });
+    await assert.rejects(() => client.post("/x", { a: 1 }), (e: unknown) => e instanceof ApiError && e.kind === "server");
+    assert.equal(stub.requests.length, 1);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient get(): a non-retryable status is not retried", async () => {
+  const { startStub, json } = await import("./support/stub.ts");
+  const stub = await startStub((_req, res) => json(res, 404, { error: "gone" }));
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { backoffMs: 5 });
+    await assert.rejects(() => client.get("/x"), (e: unknown) => e instanceof ApiError && e.kind === "not-found");
+    assert.equal(stub.requests.length, 1);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient get(): a Retry-After the client will not wait for is surfaced, not slept on", async () => {
+  const { startStub, json } = await import("./support/stub.ts");
+  const stub = await startStub((_req, res) => json(res, 429, { error: "slow" }, { "retry-after": "120" }));
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { backoffMs: 5 });
+    await assert.rejects(() => client.get("/x"), (e: unknown) => e instanceof ApiError && e.kind === "rate-limit");
+    assert.equal(stub.requests.length, 1);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient get(): a server that never answers times out with a clear error (was: hung)", async () => {
+  const { startStub } = await import("./support/stub.ts");
+  const stub = await startStub(() => { /* never answers */ });
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { timeoutMs: 100, getRetries: 1, backoffMs: 5 });
+    await assert.rejects(() => client.get("/x"), /timed out/);
+    assert.equal(stub.requests.length, 2);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient get(): the caller's cancel wins over the timeout and is not retried", async () => {
+  const { startStub } = await import("./support/stub.ts");
+  const stub = await startStub(() => { /* never answers */ });
+  try {
+    const controller = new AbortController();
+    const client = new ApiClient(stub.origin, async () => "t", { timeoutMs: 5000, backoffMs: 5 });
+    setTimeout(() => controller.abort(), 50);
+    await assert.rejects(() => client.get("/x", { signal: controller.signal }), /cancelled/);
+    assert.equal(stub.requests.length, 1);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient get(): a body that stalls after the headers times out and is retried (was: hung)", async () => {
+  const { startStub } = await import("./support/stub.ts");
+  let hits = 0;
+  const stub = await startStub((_req, res) => {
+    hits++;
+    if (hits === 1) {
+      res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+      res.write("{");
+      return; // headers sent, body never finishes
+    }
+    res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+  });
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { timeoutMs: 150, backoffMs: 1 });
+    assert.deepEqual(await client.get("/x"), { ok: true });
+    assert.equal(hits, 2);
+  } finally {
+    await stub.close();
+  }
+});
+
+test("ApiClient post(): a stalled body is a transport error and is not retried", async () => {
+  const { startStub } = await import("./support/stub.ts");
+  const stub = await startStub((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+    res.write("{");
+  });
+  try {
+    const client = new ApiClient(stub.origin, async () => "t", { timeoutMs: 150, backoffMs: 1 });
+    await assert.rejects(() => client.post("/x", {}), (e: unknown) => e instanceof ApiError && e.kind === "transport");
+    assert.equal(stub.requests.length, 1);
+  } finally {
+    await stub.close();
+  }
+});

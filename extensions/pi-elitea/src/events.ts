@@ -18,7 +18,14 @@ export interface StreamFrame {
   id: string | null;
 }
 
-/** A small, incremental SSE parser. */
+/**
+ * A small, incremental SSE parser (WHATWG event-stream rules).
+ *
+ * Line terminators are LF, CRLF or a lone CR. A CR at the end of a chunk is
+ * held back until the next chunk shows whether an LF follows, so a CRLF split
+ * across chunks is one terminator, not two. Only ONE leading space of a field
+ * value is stripped; the rest of the payload is kept verbatim.
+ */
 export class SseParser {
   private eventType = "";
   private dataLines: string[] = [];
@@ -30,11 +37,18 @@ export class SseParser {
     this.buffer += chunk;
     const frames: StreamFrame[] = [];
     let consumed = 0;
-    for (let i = 0; i < this.buffer.length; i++) {
+    let i = 0;
+    while (i < this.buffer.length) {
       const c = this.buffer[i];
-      if (c !== "\n" && c !== "\r") continue;
+      if (c !== "\n" && c !== "\r") {
+        i++;
+        continue;
+      }
+      // A trailing CR may be the first half of a CRLF: wait for the next chunk.
+      if (c === "\r" && i === this.buffer.length - 1) break;
       const line = this.buffer.slice(consumed, i);
-      consumed = i + 1;
+      i += c === "\r" && this.buffer[i + 1] === "\n" ? 2 : 1;
+      consumed = i;
       const frame = this.processLine(line);
       if (frame) frames.push(frame);
     }
@@ -46,9 +60,10 @@ export class SseParser {
   end(): StreamFrame[] {
     const frames: StreamFrame[] = [];
     if (this.buffer.length > 0) {
-      const frame = this.processLine(this.buffer);
-      if (frame) frames.push(frame);
+      const line = this.buffer.endsWith("\r") ? this.buffer.slice(0, -1) : this.buffer;
       this.buffer = "";
+      const frame = this.processLine(line);
+      if (frame) frames.push(frame);
     }
     const tail = this.dispatch();
     if (tail) frames.push(tail);
@@ -62,11 +77,11 @@ export class SseParser {
     }
     if (line.startsWith(":")) return null; // comment / heartbeat
     const colon = line.indexOf(":");
-    if (colon === -1) return null;
-    const field = line.slice(0, colon).trim();
-    const value = colon === line.length - 1 ? "" : line.slice(colon + 1).trim();
+    const field = colon === -1 ? line : line.slice(0, colon);
+    let value = colon === -1 ? "" : line.slice(colon + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
     if (field === "event") { this.eventType = value; return null; }
-    if (field === "id") { this.id = value; return null; }
+    if (field === "id") { if (!value.includes("\0")) this.id = value; return null; }
     if (field === "data") { this.dataLines.push(value); return null; }
     return null;
   }
@@ -93,6 +108,8 @@ export interface StreamResult {
   settled: string | null;
   /** Whether the stream reached its normal end (a close, not a timeout/failure). */
   closed: boolean;
+  /** Set when the connection broke after part of the answer arrived. */
+  interrupted?: string;
   /** execution.failed payload when the run failed. */
   failure?: { code?: string; safe_message?: string; retryable?: boolean };
 }
@@ -153,7 +170,15 @@ function abortPromise(signal: AbortSignal): Promise<null> {
  */
 export async function consumeEventsStream(
   url: string,
-  options: { token: string | null; signal?: AbortSignal; timeoutMs: number; maxChars?: number },
+  options: {
+    token: string | null;
+    /** The USER's cancel signal only. The wait budget is `timeoutMs`; never merge the two. */
+    signal?: AbortSignal;
+    timeoutMs: number;
+    maxChars?: number;
+    /** Resume after this cursor (sent as Last-Event-ID). */
+    lastEventId?: string | null;
+  },
 ): Promise<StreamResult> {
   const controller = new AbortController();
   const onAbort = () => controller.abort();
@@ -177,6 +202,7 @@ export async function consumeEventsStream(
   try {
     const headers = requestHeaders({ accept: "text/event-stream" });
     if (options.token) headers.authorization = `Bearer ${options.token}`;
+    if (options.lastEventId) headers["last-event-id"] = options.lastEventId;
     const response = await fetch(url, { headers, signal: controller.signal });
     if (!response.ok || !response.body) {
       const text = await response.text().catch(() => "");
@@ -237,9 +263,16 @@ export async function consumeEventsStream(
     if (options.signal?.aborted) {
       throw new ApiError("transport", "Request cancelled");
     }
+    // The connection broke mid-answer: keep what arrived, with the cursor, so
+    // the caller can show it and resume. Nothing arrived yet is a plain error.
+    if (state.text.length > 0 || state.cursor !== null || options.lastEventId) {
+      return finish({ closed: false, interrupted: error instanceof Error ? error.message : String(error) });
+    }
     throw error;
   } finally {
     clearTimeout(timer);
+    // Release the connection whatever ended the wait.
+    controller.abort();
   }
 }
 

@@ -156,3 +156,28 @@ test("refreshModels: an empty response keeps the last successful list", async ()
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("readEliteaConfig: a $ENV apiKey is resolved, a !command is flagged, never taken literally", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pi-elitea-test-"));
+  const saved = { key: process.env.ELITEA_API_KEY, tok: process.env.TEST_ELITEA_PAT };
+  delete process.env.ELITEA_API_KEY;
+  process.env.TEST_ELITEA_PAT = "resolved-pat";
+  try {
+    await writeFile(join(dir, "models.json"), JSON.stringify({ providers: { elitea: { baseUrl: "https://e.example.com/llm/v1", apiKey: "$TEST_ELITEA_PAT" } } }));
+    assert.equal((await readEliteaConfig(dir)).apiKey, "resolved-pat");
+
+    await writeFile(join(dir, "models.json"), JSON.stringify({ providers: { elitea: { baseUrl: "https://e.example.com/llm/v1", apiKey: "!pass elitea" } } }));
+    const command = await readEliteaConfig(dir);
+    assert.equal(command.apiKey, undefined);
+    assert.equal(command.apiKeyIsCommand, true);
+
+    await writeFile(join(dir, "models.json"), JSON.stringify({ providers: { elitea: { baseUrl: "https://e.example.com/llm/v1", apiKey: "${TEST_ELITEA_UNSET}" } } }));
+    const missing = await readEliteaConfig(dir);
+    assert.equal(missing.apiKey, undefined);
+    assert.deepEqual(missing.apiKeyMissingEnv, ["TEST_ELITEA_UNSET"]);
+  } finally {
+    if (saved.key === undefined) delete process.env.ELITEA_API_KEY; else process.env.ELITEA_API_KEY = saved.key;
+    if (saved.tok === undefined) delete process.env.TEST_ELITEA_PAT; else process.env.TEST_ELITEA_PAT = saved.tok;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
