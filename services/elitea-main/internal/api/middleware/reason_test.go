@@ -112,7 +112,8 @@ func lastEvent(t *testing.T, recorder *captureRecorder) audit.Event {
 func TestEveryMarkedActionWithoutAReasonIsRefused(t *testing.T) {
 	marked := 0
 	for _, entry := range adminaccess.ActionTable().Entries() {
-		if !entry.Reason {
+		// The handler asks for the reason of these (ReasonInHandler).
+		if !entry.Reason || adminaccess.ReasonInHandler[entry.Classifier] {
 			continue
 		}
 		marked++
@@ -402,5 +403,44 @@ func TestTheBodyDecidesTheOutcome(t *testing.T) {
 		if rec.Code != want || retiredMissingHeader(rec) != "" {
 			t.Errorf("%s %s %s = %d, want %d", tc.method, tc.path, tc.body, rec.Code, want)
 		}
+	}
+}
+
+const agenticSectionPath = "/api/v2/admin/plugin_config_values/administration/agentic_administration"
+
+// The agentic_administration section is classified from the stored row, so the
+// middleware leaves a request with no reason to the handler (which refuses a
+// widening save): it is served to the handler like any save, whatever the required-reason rule says of other actions.
+// A reason that is sent is read, recorded and handed on, and a malformed one
+// is refused here.
+func TestTheAgenticSectionLeavesAMissingReasonToTheHandler(t *testing.T) {
+	const body = `{"values":{"enabled":true}}`
+	recorder := &captureRecorder{}
+	router, seen := newReasonRouter(t, recorder)
+
+	rec := serveReason(t, router, http.MethodPut, agenticSectionPath, body, nil)
+	if rec.Code != reasonServedStatus {
+		t.Fatalf("no reason: %d %s, want the handler's %d", rec.Code, rec.Body, reasonServedStatus)
+	}
+	if seen.body != body || seen.reasonCode != "" {
+		t.Fatalf("the handler saw %q with code %q", seen.body, seen.reasonCode)
+	}
+
+	rec = serveReason(t, router, http.MethodPut, agenticSectionPath,
+		`{"values":{"enabled":true},"reason_code":"`+adminaccess.ReasonRequest+`","reason":"set up"}`, nil)
+	if rec.Code != reasonServedStatus || seen.reasonCode != adminaccess.ReasonRequest {
+		t.Fatalf("with a reason: %d, handler code %q", rec.Code, seen.reasonCode)
+	}
+	if strings.Contains(seen.body, "reason") {
+		t.Errorf("the reason fields reached the handler: %q", seen.body)
+	}
+	if event := lastEvent(t, recorder); event.ReasonCode != adminaccess.ReasonRequest || event.Reason != "set up" {
+		t.Errorf("audit reason = %q %q", event.ReasonCode, event.Reason)
+	}
+
+	rec = serveReason(t, router, http.MethodPut, agenticSectionPath,
+		`{"values":{"enabled":true},"reason_code":"not_a_code"}`, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown code answered %d, want 400", rec.Code)
 	}
 }

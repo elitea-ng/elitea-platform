@@ -31,6 +31,8 @@ const (
 	ClassifySuspensionScope Classifier = "suspension_scope"
 	// ClassifyUserSuspend: UserSuspendAction.
 	ClassifyUserSuspend Classifier = "user_suspend"
+	// ClassifyAgenticAdministration: AgenticAdministrationAction.
+	ClassifyAgenticAdministration Classifier = "agentic_administration_change"
 )
 
 // The outcomes.
@@ -54,6 +56,13 @@ const (
 
 	OutcomeSuspend   = "suspend"
 	OutcomeUnsuspend = "unsuspend"
+
+	// The outcomes of a save of the agentic_administration section: it turns
+	// writes_enabled or critical_in_client on (critical), turns any other
+	// setting on or raises a limit (dangerous), or only narrows or keeps it.
+	OutcomeWidenCritical = "widen_critical"
+	OutcomeWiden         = "widen"
+	OutcomeNarrow        = "narrow"
 )
 
 // classifierOutcomes lists every outcome of each classifier. NewActions
@@ -66,6 +75,8 @@ var classifierOutcomes = map[Classifier][]string{
 	ClassifyMaintenance:      {OutcomeOn, OutcomeOther},
 	ClassifySuspensionScope:  {OutcomePlatform, OutcomeScoped},
 	ClassifyUserSuspend:      {OutcomeSuspend, OutcomeUnsuspend},
+
+	ClassifyAgenticAdministration: {OutcomeWidenCritical, OutcomeWiden, OutcomeNarrow},
 }
 
 // RetentionBounds are the bounds of a retention policy. A nil MaxAgeDays keeps
@@ -181,4 +192,23 @@ func UserSuspendAction(suspended bool) string {
 		return OutcomeSuspend
 	}
 	return OutcomeUnsuspend
+}
+
+// AgenticAdministrationAction answers the outcome of a save of the
+// agentic_administration section (ADR-0064 section 9): OutcomeWidenCritical
+// when it turns writes_enabled or critical_in_client on, OutcomeWiden when it
+// turns any other setting on or raises a limit, and OutcomeNarrow for anything
+// else, a save that only lowers, turns off or keeps. agenticadmin.WideningOfSave
+// computes the two flags from the stored section and the request; nothing
+// here reads a value, so an input that could not be classified is the caller's
+// to refuse (the middleware, which cannot read the stored row, treats every
+// outcome that asks for a reason as asking).
+func AgenticAdministrationAction(widened, critical bool) string {
+	switch {
+	case critical:
+		return OutcomeWidenCritical
+	case widened:
+		return OutcomeWiden
+	}
+	return OutcomeNarrow
 }

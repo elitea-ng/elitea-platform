@@ -896,6 +896,10 @@ Each call is one generic JSON body, the same for every receiver, with ids, a typ
 
 The call goes through the egress guard: loopback, private, link-local and cloud metadata addresses are refused unless the allowlist names them, TLS is verified, a redirect is never followed (it counts as a failure), and each call times out after 10 seconds. A call that fails, or any answer outside `2xx`, leaves the notice waiting; the `main.access_notice_sender` routine tries it again after a minute, then at most every hour, on its own: a webhook that is down never holds the e-mails, and a mail server that is down never holds the webhook. Delivery is at least once, so a receiver deduplicates on `notice_id`. The URL is never logged or stored; the log names the notice id and the outcome.
 
+## Agentic administration
+
+Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic Administration** ([Agentic administration](/admin/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
+
 ## Maintenance and the banner
 
 Both are console-editable under **Configuration**, not chart settings: a dismissible banner with its own icon/style/message, and a maintenance mode that answers `503` with a splash screen to every caller without administration access (the admin console and authentication routes stay reachable, so the window is reversible from inside itself). See [Features and configuration](/admin/features-and-configuration#configuration) for the click-through.

@@ -7694,6 +7694,9 @@
   "pages.admin.users.dangerous.suspendChange": "The person can no longer sign in, and their sessions and tokens stop working until they are unsuspended.",
   "pages.admin.users.dangerous.suspendConfirm": "Suspend",
   "pages.admin.users.dangerous.suspendTitle": "Suspend user",
+  "pages.admin.configuration.agenticWiden.change": "This turns a part of agentic administration on or raises a limit. It is recorded as a security signal.",
+  "pages.admin.configuration.agenticWiden.criticalChange": "This lets AI clients prepare plans, or apply critical plans from a client. It is recorded as a security signal.",
+  "pages.admin.configuration.agenticWiden.title": "Widen agentic administration",
   "pages.admin.configuration.maintenanceOn.change": "Every request from a caller without administration access is answered with the maintenance page until the mode is turned off.",
   "pages.admin.configuration.maintenanceOn.confirm": "Turn on",
   "pages.admin.configuration.maintenanceOn.title": "Turn maintenance mode on",
@@ -9887,5 +9890,10 @@
   "features.agentEvaluation.scorecard.refusedByBudget": "the project budget is used up",
   "features.agentEvaluation.scorecard.targetMet": "Met",
   "features.agentEvaluation.scorecard.targetMissed": "Missed",
-  "features.agentEvaluation.scorecard.refusedByEstimate": "refused: its estimated cost did not fit the budget"
+  "features.agentEvaluation.scorecard.refusedByEstimate": "refused: its estimated cost did not fit the budget",
+  "pages.admin.securitySignals.type.agentAdminClientAuthorized": "A person authorized an administration client",
+  "pages.admin.securitySignals.type.agentAdminConfirmationDeclined": "A confirmation was declined",
+  "pages.admin.securitySignals.type.agentAdminCriticalApplied": "A critical plan was applied from a client",
+  "pages.admin.securitySignals.type.agentAdminRefusalBurst": "Many refused calls from one person and client",
+  "pages.admin.securitySignals.type.agentAdminRefused": "An administration client call was refused"
 }

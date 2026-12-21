@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -447,6 +448,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// before the pool closes (defers run in reverse order).
 	defer registerMainPoolMetrics(pool)()
 	enableProvisionalGrants(ctx, pool, logger)
+	// Agentic administration (ADR-0064 section 9): the section is read on
+	// every call and is off until a global administrator turns it on; the
+	// boot flag forces it off whatever the section says.
+	agenticadmin.WirePool(pool, os.LookupEnv, logger)
 	// The security signal keys (ADR-0058 E0.14a): read again on a timer, and
 	// a dropped episode raised while the deployment key is missing. Deferred
 	// after pool.Close, so it is stopped and joined before the pool closes.

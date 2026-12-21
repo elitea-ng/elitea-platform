@@ -73,12 +73,19 @@ func TestEveryMarkedActionRequiresAReasonThroughTheRouter(t *testing.T) {
 		marked++
 		t.Run(entry.Key(), func(t *testing.T) {
 			path, body := entryRequest(entry)
-			status, code, missing := sendWithReason(t, router, scenario, entry.Method, path, body, nil)
-			if status != http.StatusBadRequest || code != adminaccess.CodeReasonRequired {
-				t.Errorf("without a reason = %d %q, want 400 %s", status, code, adminaccess.CodeReasonRequired)
-			}
-			if missing != "" {
-				t.Errorf("without a reason answered %s: %q", retiredReasonMissingHeader, missing)
+			var status int
+			var code, missing string
+			// The handler of a ReasonInHandler classifier asks for the reason
+			// of a save that widens, from the stored row (the Postgres tests
+			// of agentic_administration cover it); the middleware leaves it.
+			if !adminaccess.ReasonInHandler[entry.Classifier] {
+				status, code, missing = sendWithReason(t, router, scenario, entry.Method, path, body, nil)
+				if status != http.StatusBadRequest || code != adminaccess.CodeReasonRequired {
+					t.Errorf("without a reason = %d %q, want 400 %s", status, code, adminaccess.CodeReasonRequired)
+				}
+				if missing != "" {
+					t.Errorf("without a reason answered %s: %q", retiredReasonMissingHeader, missing)
+				}
 			}
 			status, code, missing = sendWithReason(t, router, scenario, entry.Method, path, body, reasonHeaders)
 			if code == adminaccess.CodeReasonRequired || code == adminaccess.CodeReasonInvalid {

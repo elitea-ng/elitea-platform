@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -352,9 +353,16 @@ func TestBothAdministratorRolesListEverySection(t *testing.T) {
 		if !ok || !role.DeclaresSet() {
 			t.Fatalf("built-in role %s has no declared set", name)
 		}
+		want := sections
+		if name == adminaccess.RoleAdmin {
+			// The agentic administration switchboard is the global
+			// administrator's alone (admin.auth.users.super_admin, which the
+			// admin role does not hold, ADR-0064 section 9).
+			want = slices.DeleteFunc(slices.Clone(sections), func(id string) bool { return id == agenticadmin.Section })
+		}
 		listed, code := listedSections(t, newConfigRouter(role.Set()...))
-		if code != http.StatusOK || !slices.Equal(listed, sections) {
-			t.Errorf("%s: the schema list answers %d with %v, want every section %v", name, code, listed, sections)
+		if code != http.StatusOK || !slices.Equal(listed, want) {
+			t.Errorf("%s: the schema list answers %d with %v, want %v", name, code, listed, want)
 		}
 	}
 }
