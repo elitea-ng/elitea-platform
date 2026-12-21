@@ -79,7 +79,7 @@ const flat = (value: number, ids: readonly string[] = SIX): Record<string, numbe
 describe('compareRuns: scores', () => {
   it('compares only the dimensions both runs scored', () => {
     const now = [result('a', '1', 80), result('b', '1', 60), result('a', '2', 90)];
-    const before = [result('a', '1', 50), result('a', '3', 10)];
+    const before = [result('a', '1', 50), result('b', '1', 50), result('a', '3', 10)];
     expect(dimensionAverages(now).get('1')).toBe(70);
     const comparison = compareRuns(
       { run: run('2', { headline_score: 75 }), results: now, analytics: undefined },
@@ -245,5 +245,40 @@ describe('compareRuns: tool calls', () => {
       { run: run('1'), results: before, analytics: undefined },
     );
     expect(single.rows.some((row) => row.key === 'toolCalls')).toBe(false);
+  });
+});
+
+describe('compareRuns: review fixes', () => {
+  it('compares dimension averages over the matched cases only and the headline only for the same cases', () => {
+    // The reference also ran a hard case "h" (score 0) that this run excluded.
+    const now = [result('a', '1', 80), result('b', '1', 80)];
+    const before = [result('a', '1', 80), result('b', '1', 80), result('h', '1', 0)];
+    const comparison = compareRuns(
+      { run: run('2', { headline_score: 80 }), results: now, analytics: undefined },
+      { run: run('1', { headline_score: 53 }), results: before, analytics: undefined },
+    );
+    expect(comparison.dimensions).toEqual([{ dimensionId: '1', current: 80, previous: 80, delta: 0 }]);
+    expect(comparison.sameCases).toBe(false);
+    expect(comparison.headline).toBeUndefined();
+  });
+
+  it('does not flag Slower when the run is not judged at all', () => {
+    const ten = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    const comparison = compareRuns(
+      { run: run('2'), results: results({ ...flat(1_000, ten), '1': 600_000 }, ['1']), analytics: undefined },
+      { run: run('1'), results: results(flat(1_000, ['1', '2', '20', '21'])), analytics: undefined },
+    );
+    expect(comparison.tooFewMatched).toBe(true);
+    expect(comparison.newlyTimedOut).toEqual(['1']);
+    expect(comparison.slower).toBe(false);
+  });
+
+  it('leaves a case that timed out in the reference out of latency too', () => {
+    const comparison = compareRuns(
+      { run: run('2'), results: results(flat(4_000)), analytics: undefined },
+      { run: run('1'), results: results({ ...flat(4_000), '1': 120_000 }, ['1']), analytics: undefined },
+    );
+    expect(rowOf(comparison, 'p95')).toMatchObject({ judged: 5, leftOut: 1 });
+    expect(rowOf(comparison, 'p95').change.verdict).toBe('unchanged');
   });
 });
