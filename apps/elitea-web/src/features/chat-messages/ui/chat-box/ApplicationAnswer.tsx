@@ -118,7 +118,7 @@ export function ApplicationAnswer({
   actions: { onCopy, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas } = {},
   tts: { onAutoSpeak, speakingMessageId, spokenRange } = {},
   continuation: { onContinueMcpExecution, onContinueTokenLimitExecution, renderAuthModal, renderLedgerSignIn, hideContinueButton = false } = {},
-  hitl: { hitlInterrupt, hitlInterrupts, onHitlResume, staticPause } = {},
+  hitl: { hitlInterrupt, hitlInterrupts, onHitlResume, staticPause, onStopRun, isStopping: isStoppingRun } = {},
   feedback: { projectId: feedbackProjectId, enabled: feedbackEnabled = true } = {},
 }: ApplicationAnswerProps): ReactNode {
   const recovery = messageNodeRecoveryBinding(answer);
@@ -326,6 +326,7 @@ export function ApplicationAnswer({
             messageId={messageId}
             onHitlResume={onHitlResume}
             staticPause={staticPause}
+            externalWait={{ projectId: feedbackProjectId, onStop: onStopRun, isStopping: isStoppingRun }}
             authorization={{ onContinueMcpExecution, renderAuthModal, renderLedgerSignIn }}
             confirmation={!hideContinueButton && !!requiresConfirmationSignal ? (
               <ChatContinue

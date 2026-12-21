@@ -1,6 +1,7 @@
 import type { MessageClass } from '@elitea/client-core/conversation';
 import type { BlockedNotice, CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
 
+import type { ExternalWaitResume } from './externalWaitResume';
 import type { PipelineStateMeta } from './pipelineStateView';
 import type { GoalCheckView, RunBriefView } from '@/entities/run-brief';
 import type { NodeRecoveryBinding } from '@/shared/lib/nodeRecovery';
@@ -138,6 +139,8 @@ export interface ChatMessage {
   readonly continuedAutomatically?: boolean | undefined;
   /** The continuation's place in its chain (`meta.unattended.continuation_index`, 1 for the first), when known. */
   readonly continuationIndex?: number | undefined;
+  /** Persisted `meta.external_wait_resumes` (ADR-0045 Amendment 1): how each "wait for CI" of this answer ended, in order. */
+  readonly externalWaitResumes?: readonly ExternalWaitResume[] | undefined;
   /** Persisted `meta.step_limit_reached`: the answer stopped at its step limit in an unattended run. Live answers carry it in `responseMetadata`. */
   readonly stepLimitReached?: boolean | undefined;
   /** Persisted `meta.local_work.ran_outside_sandbox` (ADR-0061): the answer's Local work turn ran a command outside the sandbox. */

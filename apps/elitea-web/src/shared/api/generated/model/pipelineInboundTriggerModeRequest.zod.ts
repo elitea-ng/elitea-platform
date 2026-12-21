@@ -57,7 +57,7 @@ export const PipelineInboundTriggerModeRequest = zod
       .string()
       .optional()
       .describe(
-        "Client contract 1.34. `workspace_thread`, or the version's own kind (`pipeline` or `agent`: the version runs). The other kind contradicts the version and is refused with 400, as is another value.\n",
+        "Client contract 1.34. `workspace_thread`, or the version's own kind (`pipeline` or `agent`: the version runs). Client contract 1.138: `external_condition_recheck`, the optional webhook that only moves the next check of a waiting run to now (GitHub HMAC only: `type: github`; it starts no run and never decides a wait; `events` takes `check_suite`, `check_run`, `workflow_run` and `status`). A create that would replace a trigger of another kind is refused with 409. The other kind contradicts the version and is refused with 400, as is another value.\n",
       ),
     conversation_uuid: zod
       .uuid()

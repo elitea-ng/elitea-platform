@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.138
+
+| Area | What |
+|---|---|
+| Waiting card for a run that waits for CI (ADR-0045 Amendment 1, issues 4122 and 4123) | Chat operations only, no `client`-tagged operation: the client subset and its lock are unchanged, so the app is untouched (mobile has no card renderer yet; an unknown card kind is a plain waiting card). New operations `listExternalWaits`, `checkExternalWait` (Check now, once a minute, 429 `Retry-After`) and `continueExternalWait` (Continue now, replayable), the live event `agent_external_wait_updated`, the response meta `external_wait_resumes`, and the trigger `target_kind` value `external_condition_recheck`. |
+
 ## Client contract 1.137
 
 | Area | What |

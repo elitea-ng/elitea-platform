@@ -169,10 +169,8 @@ func NewCurrentExecutionInterruptRoute(useCase ExecutionInterruptUseCase, authCo
 // interruptSelector reads the authenticated owning user and the path ids. A
 // malformed response id cannot name anything, so it answers 404.
 func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector, bool) {
-	user, authenticated := auth.UserFromContext(r.Context())
-	actor, owning := user.OwningUserID()
-	if !authenticated || !owning {
-		writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
+	actor, ok := owningActor(w, r)
+	if !ok {
 		return domain.Selector{}, false
 	}
 	projectID, valid := positiveCanonicalID(chi.URLParam(r, "projectID"))
@@ -182,6 +180,19 @@ func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector,
 		return domain.Selector{}, false
 	}
 	return selector, true
+}
+
+// owningActor is the authenticated owning user, or the 401 that answers a
+// request the Auth middleware let through without one. The ledger's routes and
+// the waiting card's routes share it, so the guard is written once.
+func owningActor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	user, authenticated := auth.UserFromContext(r.Context())
+	actor, owning := user.OwningUserID()
+	if !authenticated || !owning {
+		writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
+		return 0, false
+	}
+	return actor, true
 }
 
 // writeInterruptJSON writes a 200 without HTML escaping, so stored card text

@@ -1099,7 +1099,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // deleteSecuritySignalRoute (the notification routes editor) and dryRunSecuritySignalRule (the
 // rule editor's Dry run). The Rules tab's reads have no manifest entry (E5.13c, issue 2675), so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 691;
+// 691 -> 694 (issues 4122 and 4123, ADR-0045 Amendment 1, 2026-12-21): listExternalWaits,
+// checkExternalWait and continueExternalWait (the waiting card's list, Check now and Continue now).
+// All three have a caller, so MANIFEST_ENTRY_COUNT moves with it.
+const GENERATED_OPERATION_COUNT = 694;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1463,8 +1466,11 @@ const GENERATED_OPERATION_COUNT = 691;
  * 414 -> 416 (issues 2429 and 2430, ADR-0058 E7.1a/E7.2a, 2026-12-11):
  * settings.getProjectSecurityContent and settings.setProjectSecurityContent, Settings,
  * General's security signal excerpt section (features/excerpt-switch). Generated.
+ *
+ * 416 -> 419 (issues 4122 and 4123, 2026-12-21): listExternalWaits, checkExternalWait and
+ * continueExternalWait (features/chat-messages/api/externalWaitApi.ts). Generated.
  */
-const MANIFEST_ENTRY_COUNT = 416;
+const MANIFEST_ENTRY_COUNT = 419;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

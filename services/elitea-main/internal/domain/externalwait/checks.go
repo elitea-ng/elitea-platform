@@ -373,6 +373,42 @@ func Summary(eval Evaluation) []byte {
 	return encoded
 }
 
+// Progress is what the waiting card shows (A1.8): the watched checks by
+// what a person reads, from the counts-only summary. Running includes a
+// watched check not yet seen.
+type Progress struct {
+	Total   int `json:"total"`
+	Running int `json:"running"`
+	Passed  int `json:"passed"`
+	Failed  int `json:"failed"`
+}
+
+// ProgressOf is the card's counts for one evaluation's parts.
+func ProgressOf(counts Counts, watched, missing int) Progress {
+	return Progress{
+		Total: watched + missing, Running: counts.Pending + missing,
+		Passed: counts.Success + counts.Skipped, Failed: counts.Failure + counts.Cancelled,
+	}
+}
+
+// ProgressFromSummary reads a wait row's summary (see Summary). It answers
+// false for no summary or one it cannot read, so the card shows no counts
+// rather than invented ones.
+func ProgressFromSummary(raw []byte) (Progress, bool) {
+	if len(raw) == 0 {
+		return Progress{}, false
+	}
+	var summary struct {
+		Counts  Counts `json:"counts"`
+		Watched int    `json:"watched"`
+		Missing int    `json:"missing"`
+	}
+	if json.Unmarshal(raw, &summary) != nil || summary.Watched < 0 || summary.Missing < 0 {
+		return Progress{}, false
+	}
+	return ProgressOf(summary.Counts, summary.Watched, summary.Missing), true
+}
+
 // RefusalResult is the tool result of a refused admission: the run goes on
 // with the reason as the tool's answer.
 func RefusalResult(reason string) []byte {
