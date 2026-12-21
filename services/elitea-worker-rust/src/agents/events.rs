@@ -1261,6 +1261,16 @@ enum RunEnd {
 struct RunStepSink {
     recorder: std::sync::Arc<crate::protocol::run_steps::RunStepRecorder>,
     root: bool,
+    agent: StepAgent,
+}
+
+/// Which agent of the run a projector's steps belong to (#4154). The root is
+/// depth 0 and has no parent call.
+#[derive(Clone, Default)]
+struct StepAgent {
+    depth: u32,
+    name: String,
+    parent_call_id: String,
 }
 
 const MAX_CONTINUATION_OVERLAP_CHARS: usize = 150;
@@ -2103,7 +2113,8 @@ impl AgentEventProjector {
                 application.guards.delegated_authorization.clone(),
                 application.child_tools.clone(),
             )?;
-            projector.run_steps = self.descendant_run_steps();
+            projector.run_steps =
+                self.descendant_run_steps(&application.display_name, parent_call_id);
             let _start = projector.start(event.timestamp)?;
             self.descendants.insert(
                 parent_call_id.to_owned(),

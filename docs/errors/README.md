@@ -126,6 +126,17 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
 
+### evaluation
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `evaluation.cost_ledger_unavailable` | This database has no usage ledger, so the evaluation run's billed cost cannot be read. | Run the shared database migrations of the platform. | both | no | elitea-main |
+| `evaluation.cost_rows_missing` | At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown. | Check the usage write-back of the LLM gateway and the scheduler; the cost settles if the missing rows arrive later. | both | yes | elitea-main |
+| `evaluation.cost_settled` | Every model call of the evaluation run is billed, so the cost is the billed cost. | Nothing to do. | both | n/a | elitea-main |
+| `evaluation.cost_settling` | The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet. | Wait: the page reads the cost again until it is settled. | both | yes | elitea-main |
+| `evaluation.cost_unknown` | The evaluation run's billed cost cannot be determined. | Read the reason next to it; the estimated cost is still shown. | both | n/a | elitea-main |
+| `evaluation.cost_unpriced` | At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown. | Ask an administrator to set the model's price in the model catalogue; a later run then has a cost. | both | no | elitea-main |
+
 ### events
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

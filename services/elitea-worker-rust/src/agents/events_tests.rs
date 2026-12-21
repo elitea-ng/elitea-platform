@@ -4369,3 +4369,159 @@ fn six_tier_child_pipeline_state_with_many_keys_and_writers_stays_under_2048b_af
         Some(6)
     );
 }
+
+/// The recorded steps as (kind, name, summary).
+fn recorded_steps(
+    recorder: &crate::protocol::run_steps::RunStepRecorder,
+) -> Vec<(i32, String, Value)> {
+    recorder
+        .next_batch()
+        .into_iter()
+        .map(|step| {
+            let summary = serde_json::from_str(&step.summary_json).expect("summary");
+            (step.kind, step.name, summary)
+        })
+        .collect()
+}
+
+fn delegation_call(id: &str, tool: &str, call_id: &str) -> Event {
+    event(
+        id,
+        1,
+        false,
+        true,
+        vec![Part::FunctionCall {
+            name: tool.to_owned(),
+            args: json!({"task": "Resolve Olivia Lovelace"}),
+            id: Some(call_id.to_owned()),
+            thought_signature: None,
+        }],
+    )
+}
+
+#[test]
+fn every_step_names_its_agent_at_each_depth() {
+    let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+    let mut projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        super::sensitive_tools::SensitiveToolCatalog::default(),
+        nested_application_catalog(),
+    )
+    .expect("projector");
+    projector.attach_run_steps(std::sync::Arc::clone(&recorder));
+    projector.start(timestamp(0)).expect("start");
+    projector
+        .project(&delegation_call(
+            "root-delegation",
+            "elitea_agent_17_v_9",
+            "root-call-1",
+        ))
+        .expect("root delegation");
+    projector
+        .project(&descendant_model_event(
+            "nested-delegation",
+            "child-invocation-1",
+            "elitea_agent_17_v_9",
+            2,
+            vec![Part::FunctionCall {
+                name: "elitea_agent_18_v_4".to_owned(),
+                args: json!({"task": "Resolve Olivia"}),
+                id: Some("child-call-1".to_owned()),
+                thought_signature: None,
+            }],
+            "invocation-1",
+            "root-call-1",
+        ))
+        .expect("nested delegation");
+    projector
+        .project(&descendant_model_event(
+            "leaf-answer",
+            "child-invocation-2",
+            "elitea_agent_18_v_4",
+            3,
+            vec![Part::Text {
+                text: "Olivia".to_owned(),
+            }],
+            "child-invocation-1",
+            "child-call-1",
+        ))
+        .expect("leaf response");
+
+    let steps = recorded_steps(&recorder);
+    assert_eq!(steps.len(), 3, "{steps:?}");
+    let root = &steps[0].2;
+    assert_eq!(root["agent_depth"], 0);
+    assert!(root.get("agent_name").is_none(), "{root}");
+    assert!(root.get("parent_tool_call_id").is_none(), "{root}");
+    for (step, depth, name, parent) in [
+        (&steps[1].2, 1, "Full Name Resolver", "root-call-1"),
+        (&steps[2].2, 2, "Name Resolver", "child-call-1"),
+    ] {
+        assert_eq!(step["agent_depth"], depth);
+        assert_eq!(step["agent_name"], name);
+        assert_eq!(step["parent_tool_call_id"], parent);
+    }
+}
+
+#[test]
+fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
+    let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+    let mut projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        super::sensitive_tools::SensitiveToolCatalog::default(),
+        nested_application_catalog(),
+    )
+    .expect("projector");
+    projector.attach_run_steps(std::sync::Arc::clone(&recorder));
+    projector.start(timestamp(0)).expect("start");
+    projector
+        .project(&delegation_call(
+            "root-delegation",
+            "elitea_agent_17_v_9",
+            "root-call-1",
+        ))
+        .expect("root delegation");
+    projector
+        .project(&descendant_model_event(
+            "child-answer",
+            "child-invocation-1",
+            "elitea_agent_17_v_9",
+            2,
+            vec![Part::Text {
+                text: "Olivia Lovelace".to_owned(),
+            }],
+            "invocation-1",
+            "root-call-1",
+        ))
+        .expect("child answer");
+    let mut result = Event::with_id("delegation-result", "invocation-1");
+    result.timestamp = timestamp(3);
+    result.author = "root-agent".to_owned();
+    result.llm_response.content = Some(Content {
+        role: "function".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "elitea_agent_17_v_9",
+                json!({"response": "Olivia Lovelace"}),
+            ),
+            id: Some("root-call-1".to_owned()),
+            annotations: None,
+        }],
+    });
+    projector.project(&result).expect("delegation result");
+
+    let steps = recorded_steps(&recorder);
+    let delegation = steps
+        .iter()
+        .find(|step| {
+            step.0 == crate::protocol::elitea::runtime::v1::RunStepKindV1::Delegation as i32
+        })
+        .expect("delegation step");
+    assert_eq!(delegation.1, "Full Name Resolver");
+    assert_eq!(delegation.2["agent_depth"], 0);
+    let child = steps
+        .iter()
+        .find(|step| step.2["agent_depth"] == 1)
+        .expect("child step");
+    assert_eq!(child.2["parent_tool_call_id"], delegation.2["tool_call_id"]);
+}

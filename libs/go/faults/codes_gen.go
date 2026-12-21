@@ -98,6 +98,18 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// This database has no usage ledger, so the evaluation run's billed cost cannot be read.
+	EvaluationCostLedgerUnavailable Code = "evaluation.cost_ledger_unavailable"
+	// At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown.
+	EvaluationCostRowsMissing Code = "evaluation.cost_rows_missing"
+	// Every model call of the evaluation run is billed, so the cost is the billed cost.
+	EvaluationCostSettled Code = "evaluation.cost_settled"
+	// The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet.
+	EvaluationCostSettling Code = "evaluation.cost_settling"
+	// The evaluation run's billed cost cannot be determined.
+	EvaluationCostUnknown Code = "evaluation.cost_unknown"
+	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
+	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.

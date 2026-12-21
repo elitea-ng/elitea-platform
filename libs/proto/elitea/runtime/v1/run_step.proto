@@ -77,6 +77,12 @@ message RunStepV1 {
   string toolkit_id = 7;
   // Small structured fields per kind as a JSON object, at most 8 KiB: for
   // example model, token counts, decision, cap value, error code.
+  // A model_call and a tool step (tool_call, retrieval, delegation) also say
+  // which agent of the run they belong to: "agent_depth" (0 is the run's own
+  // agent, 1 its sub-agent, and so on), and for a sub-agent "agent_name" and
+  // "parent_tool_call_id", the "tool_call_id" of the parent's step that
+  // started it. A worker from before these keys sends none of them, and a
+  // reader must then show the steps without an agent.
   string summary_json = 8;
   // Set for retrieval steps.
   RetrievalSummaryV1 retrieval = 9;
