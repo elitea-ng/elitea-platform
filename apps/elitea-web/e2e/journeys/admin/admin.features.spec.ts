@@ -382,18 +382,18 @@ adminTest.afterEach(async ({}, testInfo) => {
 /* ── the page itself ───────────────────────────────────────────────────── */
 
 adminTest(
-  'J36: the page opens on a section this deployment can actually serve',
+  'J36: Configuration offers the former Features sections, serves the one opened, and marks the withheld ones',
   async ({ page }) => {
     await openFeatures(page);
 
     await expect(page.getByText('Failed to load the configuration sections.')).toHaveCount(0);
-    // All five of the reference's sections are offered, live or not (was six —
-    // 'Help Center' moved back to Configuration, A2/ELITEA-0032; see
-    // `config_schemas.go`'s `resourcesSection` own doc comment for the full
-    // history and `admin.resources-help-center.spec.ts`'s own ELITEA-0032 test
-    // for where it is asserted present now). Omitting the unavailable ones
+    // All five of the reference's Features sections are rows of Configuration,
+    // live or not (#4201 merged the Features page into it; Help Center is a row
+    // of the same list since A2/ELITEA-0032, asserted in
+    // `admin.resources-help-center.spec.ts`). Omitting the unavailable ones
     // would read as a page that lost features rather than a platform that
-    // does not have them.
+    // does not have them. `openFeatures` has opened MCP Configuration, so its
+    // switch rendering proves the section was served, not refused.
     for (const section of [
       'MCP Configuration',
       'Agent Publishing',
@@ -403,7 +403,8 @@ adminTest(
     ]) {
       await expect(page.getByRole('button', { name: new RegExp(section) })).toBeVisible();
     }
-    await expect(page.getByRole('button', { name: /Help Center/ }), 'Help Center moved to Configuration (A2)').toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Help Center/ }), 'Help Center is a row of the same list').toHaveCount(1);
+    await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
     /*
      * THE MARKER IS ASSERTED AGAINST THE SERVER'S OWN ANSWER, not against a
      * standing assumption that some section is withheld.

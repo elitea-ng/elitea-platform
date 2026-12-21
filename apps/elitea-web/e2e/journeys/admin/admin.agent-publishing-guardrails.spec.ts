@@ -17,7 +17,7 @@
  *    (write, then immediately probe `POST /publish` with no intervening
  *    reload/restart of anything) for the exception-list shape specifically.
  *    The save toast this app actually shows is the generic
- *    `admin-features-saved` ("Feature settings saved."), already asserted by
+ *    `admin-configuration-saved` ("Configuration saved."), already asserted by
  *    J36c/J36g rather than re-asserted here.
  *  - ELITEA-0016 (a project-NAME picker with Team/Private/Public filtering,
  *    replacing a raw integer-id list) is NOW REAL (F5) —
@@ -211,7 +211,7 @@ adminTest(
         await expect(page.getByRole('listbox')).toHaveCount(0);
 
         await page.getByRole('button', { name: 'Save' }).click();
-        await expect(page.getByText('Feature settings saved.')).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByTestId('admin-configuration-saved')).toBeVisible({ timeout: 10_000 });
 
         // The NAME was picked; the wire still carries the plain project id —
         // a NUMBER, per the schema (`items.type: integer`) — not a name and
