@@ -10,7 +10,7 @@
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ApiClient } from "./api.ts";
+import { ApiClient, ApiError } from "./api.ts";
 
 export interface ProjectInfo {
   id: number;
@@ -70,7 +70,7 @@ async function loadStateFile(stateDir: string): Promise<ProjectState | null> {
 async function saveStateFile(stateDir: string, state: ProjectState): Promise<void> {
   try {
     await mkdir(dirname(stateFilePath(stateDir)), { recursive: true });
-    await writeFile(stateFilePath(stateDir), JSON.stringify(state, null, 2), "utf8");
+    await writeFile(stateFilePath(stateDir), JSON.stringify(state, null, 2), { encoding: "utf8", mode: 0o600 });
   } catch {
     // Persistence is best-effort; the in-process resolution still works.
   }
@@ -83,26 +83,57 @@ export interface Resolution {
   selected: boolean;
 }
 
+/** How long a resolution is reused before the project list is re-read. */
+export const RESOLUTION_TTL_MS = 45_000;
+
+export interface ResolverOptions {
+  ttlMs?: number;
+  now?: () => number;
+  /** Delay between provisioning polls (tests shorten it). */
+  retryDelayMs?: number;
+}
+
+/** A 401/403 means "not signed in / not allowed", never "no usable project". */
+function isAuthFailure(error: unknown): boolean {
+  return error instanceof ApiError && (error.kind === "unauthenticated" || error.kind === "permission");
+}
+
 export class ProjectResolver {
   private cached: ProjectInfo | null = null;
+  private fresh: { at: number; value: Resolution } | null = null;
+  private readonly ttlMs: number;
+  private readonly now: () => number;
+  private readonly retryDelayMs: number;
 
   constructor(
     private readonly clientFor: () => ApiClient,
     private readonly stateDir: string,
     private readonly origin: string,
-  ) {}
+    options: ResolverOptions = {},
+  ) {
+    this.ttlMs = options.ttlMs ?? RESOLUTION_TTL_MS;
+    this.now = options.now ?? Date.now;
+    this.retryDelayMs = options.retryDelayMs ?? FIRST_RETRY_DELAY_MS;
+  }
 
-  /** Clear the in-process cache (session start, after a project switch). */
+  /** Clear the in-process caches (session start, after a project switch). */
   resetCache(): void {
     this.cached = null;
+    this.fresh = null;
+  }
+
+  private remember(value: Resolution): Resolution {
+    this.fresh = { at: this.now(), value };
+    return value;
   }
 
   async resolve(signal?: AbortSignal): Promise<Resolution> {
     const client = this.clientFor();
     const list = await this.listProjects(client, signal);
-    const personalProjectId = await this.personalProjectId(client, signal);
+    const profile = await this.waitForPersonalProject(client, signal);
+    const personalProjectId = personalIdOf(profile);
+    const userId = isNonEmptyString(profile?.id) ? profile.id : null;
     const persisted = await loadStateFile(this.stateDir);
-    const userId = await this.currentUserId(client, signal);
 
     const canMatch = (entry: ProjectState | null): entry is ProjectState =>
       entry !== null &&
@@ -115,28 +146,30 @@ export class ProjectResolver {
       : null;
     if (selected) {
       this.cached = selected;
-      return { project: selected, projects: list, personalProjectId, selected: true };
+      return this.remember({ project: selected, projects: list, personalProjectId, selected: true });
     }
     const personal = list.find((p) => p.id === personalProjectId && !p.suspended) ?? null;
     if (personal) {
       this.cached = personal;
       await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: personal.id });
-      return { project: personal, projects: list, personalProjectId, selected: false };
+      return this.remember({ project: personal, projects: list, personalProjectId, selected: false });
     }
     const first = list.find((p) => !p.suspended) ?? null;
     this.cached = first;
     if (first) await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: first.id });
-    return { project: first, projects: list, personalProjectId, selected: false };
+    return this.remember({ project: first, projects: list, personalProjectId, selected: false });
   }
 
   async current(signal?: AbortSignal): Promise<Resolution> {
+    // Within the TTL a tool call costs no request at all; a suspended or lost
+    // project is noticed at the next refresh (or a switch / session start).
+    if (this.fresh && this.now() - this.fresh.at < this.ttlMs) return this.fresh.value;
     if (this.cached) {
-      // Revalidate against a fresh list — a suspended or lost project must not go stale silently.
       const client = this.clientFor();
       const list = await this.listProjects(client, signal);
       if (list.some((p) => p.id === this.cached?.id && !p.suspended)) {
-        const personalProjectId = await this.personalProjectId(client, signal);
-        return { project: this.cached, projects: list, personalProjectId, selected: true };
+        const profile = await this.fetchProfile(client, signal);
+        return this.remember({ project: this.cached, projects: list, personalProjectId: personalIdOf(profile), selected: true });
       }
       this.cached = null;
     }
@@ -148,9 +181,11 @@ export class ProjectResolver {
     const list = await this.listProjects(client, signal);
     const match = list.find((p) => p.id === projectId);
     if (!match || match.suspended) return null;
-    const userId = await this.currentUserId(client, signal);
+    const profile = await this.fetchProfile(client, signal);
+    const userId = isNonEmptyString(profile?.id) ? profile.id : null;
     await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: match.id });
     this.cached = match;
+    this.fresh = null;
     return match;
   }
 
@@ -160,35 +195,34 @@ export class ProjectResolver {
     return list.map(parseProject).filter((p): p is ProjectInfo => p !== null);
   }
 
-  private async currentUserId(client: ApiClient, signal?: AbortSignal): Promise<string | null> {
+  /** One /social/author read. Auth failures propagate; anything else is "unknown". */
+  private async fetchProfile(client: ApiClient, signal?: AbortSignal): Promise<SelfAuthorProfile | null> {
     try {
-      const raw = await client.get<SelfAuthorProfile>("/social/author", { auth: true, signal });
-      const id = raw?.id;
-      return isNonEmptyString(id) ? id : null;
-    } catch {
+      return await client.get<SelfAuthorProfile>("/social/author", { auth: true, signal });
+    } catch (error) {
+      if (isAuthFailure(error) || signal?.aborted) throw error;
       return null;
     }
   }
 
-  private async personalProjectId(client: ApiClient, signal?: AbortSignal): Promise<number | null> {
+  /** The personal project is provisioned asynchronously on first sign-in: poll briefly. */
+  private async waitForPersonalProject(client: ApiClient, signal?: AbortSignal): Promise<SelfAuthorProfile | null> {
+    let profile: SelfAuthorProfile | null = null;
     for (let attempt = 0; attempt < MAX_PROVISIONING_TRIES; attempt++) {
-      if (signal?.aborted) return null;
-      let raw: SelfAuthorProfile | undefined;
-      try {
-        raw = await client.get<SelfAuthorProfile>("/social/author", { auth: true, signal });
-      } catch {
-        return null;
-      }
-      const value = raw?.personal_project_id;
-      if (isNonEmptyString(value)) {
-        const id = Number(value);
-        if (Number.isSafeInteger(id) && id > 0) return id;
-      }
+      if (signal?.aborted) return profile;
+      profile = await this.fetchProfile(client, signal);
+      if (profile === null || personalIdOf(profile) !== null) return profile;
       if (attempt < MAX_PROVISIONING_TRIES - 1) {
-        const delay = FIRST_RETRY_DELAY_MS * (attempt + 1);
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs * (attempt + 1)));
       }
     }
-    return null;
+    return profile;
   }
+}
+
+function personalIdOf(profile: SelfAuthorProfile | null): number | null {
+  const value = profile?.personal_project_id;
+  if (!isNonEmptyString(value)) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }

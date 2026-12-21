@@ -92,7 +92,7 @@ export interface ApiClientOptions {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   /** Query parameters; empty values are dropped. */
   params?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
@@ -196,7 +196,7 @@ export class ApiClient {
       }
       const text = await response.text();
       if (!text) {
-        if (method === "POST") return undefined as T;
+        if (method !== "GET") return undefined as T;
         throw new ApiError("server", "Response is not valid JSON", response.status);
       }
       try {
@@ -220,6 +220,11 @@ export class ApiClient {
     root?: boolean;
   } = {}): Promise<T> {
     return this.request<T>(path, { ...options, method: "GET" });
+  }
+
+  /** DELETE (a device revoke). Never retried; an empty 204 answer is `undefined`. */
+  delete<T = unknown>(path: string, options: { signal?: AbortSignal } = {}): Promise<T> {
+    return this.request<T>(path, { ...options, method: "DELETE" });
   }
 
   post<T = unknown>(path: string, body: unknown, options: {

@@ -53,11 +53,15 @@ All tools are read-only, bounded (truncated past 6000 chars) and typed (401/403/
 - `/elitea-project switch <id>` — persist the selection (scoped by deployment and identity).
 - `/elitea-status` — origin, sign-in state, native auth block and current project, with the same greeting section as session start.
 - `/elitea-ask <agent-id> <question...>` — the shortcut over the `elitea_ask` tool.
+- `/elitea-devices` · `/elitea-devices revoke <id>` — list the devices signed in to your account (the current one is marked) or sign one out.
+- `/elitea-logout` — revoke this device's browser sign-in on the server (RFC 7009). Pi's own `/logout` only deletes the stored credential locally, so run it afterwards.
 - `/elitea-whats-new` — the full bundled whats-new list with dates.
+
+The footer shows `Elitea: <project>` for the project the tools act on (or `signed out` after a 401). The greeting appears once per extension version and only when a deployment is configured; the first run adds three setup steps. `/login` and `/elitea-status` compare the extension with the deployment's minimum client version and say when to update. A full guide is in the docs site under Integrations, Pi extension.
 
 ## Project binding
 
-Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file; every tool revalidates it (re-lists, checks suspended) and tools never send a project-scoped request without one.
+Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file (mode 0600); the resolution is reused for 45 s and then revalidated (re-listed, suspended check) with a single `/social/author` call, a switch applies at once, and a 401 or 403 is reported as such rather than as "no usable project". Tools never send a project-scoped request without one.
 
 ## Execution resume
 

@@ -190,8 +190,11 @@ export async function startLoopbackCallback(options: LoopbackCallbackOptions): P
     },
     close: () => {
       finish({ error: new Error("OAuth callback server closed") });
-      server.closeAllConnections();
+      // Stop accepting, drop idle sockets now, and give the browser a moment to
+      // finish reading the success page before any straggler is cut.
       server.close();
+      server.closeIdleConnections();
+      setTimeout(() => server.closeAllConnections(), 1000).unref();
     },
   };
 }
