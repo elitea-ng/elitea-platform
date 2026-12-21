@@ -192,7 +192,7 @@ func (s *Service) pollTarget(ctx context.Context, target Target) (decided int, p
 		record.NextPollAt = now.Add(externalwait.SteadyInterval)
 		return decided, false, false, s.store.RecordPoll(ctx, record)
 	}
-	if ok, retry := target.Budget.Admit(now); !ok {
+	if retry, held := s.heldBack(target, now); held {
 		// A rate limit only delays a wait (A1.4).
 		record.NextPollAt = retry.Add(time.Duration(s.draw() * float64(30*time.Second)))
 		s.metrics.rateDelay(ctx)
@@ -214,8 +214,10 @@ func (s *Service) pollTarget(ctx context.Context, target Target) (decided int, p
 		return s.failed(ctx, target, open, record, err, now)
 	}
 	defer session.Close()
-	record.Budget = record.Budget.Charge(now)
-	record.Polled, record.Charged = true, 1
+	record.Polled = true
+	if !target.Manual {
+		record.Budget, record.Charged = record.Budget.Charge(now), 1
+	}
 	// The pull request waits: a moved head resumes superseded (A1.3).
 	heads := map[int64]githubci.PullHead{}
 	for _, wait := range open {
@@ -284,6 +286,18 @@ func (s *Service) pollTarget(ctx context.Context, target Target) (decided int, p
 	}
 	record.NextPollAt = now.Add(externalwait.Jittered(externalwait.NextInterval(target.PollCount), s.draw()))
 	return decided, true, false, s.store.RecordPoll(ctx, record)
+}
+
+// heldBack reports a poll the credential's budget does not allow now, and
+// when to try again. A person's Check now is held only by a block (a rate
+// limit GitHub announced), not by the poller's 10% share or its reserve.
+func (s *Service) heldBack(target Target, now time.Time) (time.Time, bool) {
+	if target.Manual {
+		blocked, until := target.Budget.Blocked(now)
+		return until, blocked
+	}
+	ok, retry := target.Budget.Admit(now)
+	return retry, !ok
 }
 
 // covered reports a wait a suspension covers (A1.6).

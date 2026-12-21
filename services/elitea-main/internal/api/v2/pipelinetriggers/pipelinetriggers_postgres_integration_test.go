@@ -73,6 +73,7 @@ var tenantMigrations = []string{
 	"tenant/0142_pipeline_trigger_agent_controls.sql",
 	"tenant/0159_workspace_thread_targets.sql",
 	"tenant/0261_pipeline_schedule_timezone.sql",
+	"tenant/0263_pipeline_trigger_external_condition_recheck.sql",
 }
 
 /* ── doubles ───────────────────────────────────────────────────────────── */

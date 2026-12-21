@@ -844,7 +844,11 @@ type RouterConfig struct {
 	// CurrentExecutionInterrupts serves the per-interrupt HITL list/decision
 	// API. It is composed whenever the agent runtime is (no separate flag).
 	CurrentExecutionInterrupts http.Handler
-	CurrentAgentCancel         http.Handler
+	// CurrentExternalWaits serves the waiting card's list, Check now and
+	// Continue now (ADR-0045 Amendment 1, A1.8). Nil where waits are not
+	// composed, so the routes are absent.
+	CurrentExternalWaits http.Handler
+	CurrentAgentCancel   http.Handler
 	// CurrentAgentSteering serves the steering queue of a running chat turn
 	// (client contract 1.27). Composed beside CurrentAgentCancel.
 	CurrentAgentSteering http.Handler

@@ -138,7 +138,7 @@ func composeExternalWaits(pool *pgxpool.Pool, allowlist string, interrupts *repo
 		return nil, err
 	}
 	service, err := conditionwait.NewService(conditionwait.Config{
-		Store: store, Poller: store, Toolkits: conditionWaitToolkits{reader: reader, settings: settings},
+		Store: store, Poller: store, Actions: store, Toolkits: conditionWaitToolkits{reader: reader, settings: settings},
 		GitHub: conditionWaitGitHub{client: client}, Suspensions: conditionWaitSuspensions{gate: gate},
 		Settings: platformconfig.ExternalWaitSettingsSource{Pool: pool}, Metrics: conditionwait.NewMetrics(nil),
 		Logger: logger,

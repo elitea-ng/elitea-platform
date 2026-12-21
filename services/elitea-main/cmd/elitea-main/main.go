@@ -2595,6 +2595,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var pipelineTriggers *v2pipelinetriggers.Handler
 	var currentNodeRecovery http.Handler
 	var currentExecutionInterrupts http.Handler
+	var currentExternalWaits http.Handler
 	var currentAgentCancel http.Handler
 	var currentAgentSteering http.Handler
 	var currentApplicationTask http.Handler
@@ -2904,6 +2905,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// through the SAME use case as chat, MCP and the support widget —
 			// see internal/api/v2/pipelinetriggers for why there is one
 			// admission path and not four.
+			pipelineRecheck, recheckErr := pipelineExternalConditionRecheck(pool)
+			if recheckErr != nil {
+				return recheckErr
+			}
 			pipelineTriggers = v2pipelinetriggers.NewPlatformHandler(
 				pool,
 				publicRoutes.AgentStart,
@@ -2915,6 +2920,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				pipelineRunsRepo,
 				v2pipelinetriggers.WithGovernedRuns(governedTriggers.Runs),
 				pipelineThreadRuns(workspaceHandoff.Continuer),
+				pipelineRecheck,
 			)
 			// The schedule TICK. It rides elitea-main's platform scheduler —
 			// the same framework `index.schedule.scan.v1` uses — so the clock,
@@ -3027,6 +3033,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		if publicRoutes.ExecutionInterrupts != nil {
 			currentExecutionInterrupts, err = agentexecutionapi.NewCurrentExecutionInterruptRoute(publicRoutes.ExecutionInterrupts, apiGroupAuth, legacyrbac.NewPostgresResolver(pool))
+			if err != nil {
+				return err
+			}
+		}
+		if publicRoutes.ExternalWaits != nil {
+			currentExternalWaits, err = agentexecutionapi.NewCurrentExternalWaitRoute(publicRoutes.ExternalWaits, apiGroupAuth, legacyrbac.NewPostgresResolver(pool))
 			if err != nil {
 				return err
 			}
@@ -3783,6 +3795,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		GovernedProviderToolkits:       governedToolkits,
 		CurrentNodeRecovery:            currentNodeRecovery,
 		CurrentExecutionInterrupts:     currentExecutionInterrupts,
+		CurrentExternalWaits:           currentExternalWaits,
 		CurrentApplicationTask:         currentApplicationTask,
 		CurrentIndexCancel:             currentIndexCancel,
 		CurrentIndexMeta:               currentIndexMeta,
