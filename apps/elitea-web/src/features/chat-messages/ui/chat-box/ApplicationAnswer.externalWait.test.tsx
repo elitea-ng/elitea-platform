@@ -163,7 +163,7 @@ describe('the wait for CI card in an answer', () => {
     renderAnswer(answerWith([interruptOf(waitCardWire())]));
     await screen.findByText('Waiting for CI on #123 (0123abc)');
     fireEvent.click(screen.getByTestId('chat-external-wait-continue'));
-    expect(await screen.findByTestId('chat-external-wait-notice')).toHaveTextContent('Only the person who asked can do that for this run.');
+    expect(await screen.findByTestId('chat-external-wait-notice')).toHaveTextContent('You are not allowed to do that for this run.');
     expect(continued).toBe(1);
     expect(screen.getByTestId('chat-external-wait-card')).toBeInTheDocument();
   });

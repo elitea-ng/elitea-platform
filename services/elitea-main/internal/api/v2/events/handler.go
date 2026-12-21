@@ -134,7 +134,7 @@ var streamFamilies = []struct {
 	{events.ProjectChannel, []string{events.EventBudgetSoftAlert}, false, false, ""},
 	{events.PresenceChannel, []string{canvaspresence.EventType}, false, false, ""},
 	{events.WorkspaceChannel, []string{WorkspaceHandoffEventType}, true, false, ""},
-	{events.ConversationsChannel, []string{ConversationActivityEventType, InterruptResolvedEventType, FanoutWakeAdmittedEventType}, true, true, ConversationListPermission},
+	{events.ConversationsChannel, []string{ConversationActivityEventType, InterruptResolvedEventType, FanoutWakeAdmittedEventType, ExternalWaitUpdatedEventType}, true, true, ConversationListPermission},
 	{events.ProviderTokensChannel, []string{ProviderTokenEventType, ProviderTokenEndEventType}, true, false, ""},
 }
 
@@ -151,6 +151,11 @@ const (
 const (
 	InterruptResolvedEventType  = "agent_hitl_resolved"
 	FanoutWakeAdmittedEventType = "agent_fanout_wake_admitted"
+	// ExternalWaitUpdatedEventType is the waiting card's counts after a poll
+	// (ADR-0045 Amendment 1, A1.8; repos.ExternalWaitUpdatedEventType): the
+	// conversation, response and wait ids, the last check time and the four
+	// counts, never a check name. Same family and audience rule.
+	ExternalWaitUpdatedEventType = "agent_external_wait_updated"
 )
 
 // WorkspaceHandoffEventType is workspacehandoff.EventType, named here so the

@@ -59,8 +59,8 @@ function earlyLine(resume: ExternalWaitResume): string {
 function completedLine(resume: ExternalWaitResume): string {
   if (!resume.counts) return t('features.chatMessages.externalWait.completedPlain', 'CI finished. Continuing.');
   return t('features.chatMessages.externalWait.completed', 'CI finished: {{failed}} failed, {{passed}} passed. Continuing.', {
-    failed: String(resume.counts['failure'] ?? 0),
-    passed: String(resume.counts['success'] ?? 0),
+    failed: String((resume.counts['failure'] ?? 0) + (resume.counts['cancelled'] ?? 0)),
+    passed: String((resume.counts['success'] ?? 0) + (resume.counts['skipped'] ?? 0)),
   });
 }
 

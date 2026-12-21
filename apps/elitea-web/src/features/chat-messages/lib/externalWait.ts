@@ -86,7 +86,7 @@ export function readExternalWaitEvent(data: unknown): ExternalWaitEvent | undefi
 }
 
 /** Fold one poll's counts into the open waits; the same array when no wait matches or nothing changed. */
-export function applyExternalWaitEvent(waits: readonly ExternalWait[], event: Pick<ExternalWaitEvent, 'wait_id' | 'last_checked_at' | 'checks'>): readonly ExternalWait[] {
+export function applyExternalWaitEvent(waits: readonly ExternalWait[], event: Pick<ExternalWaitEvent, 'wait_id' | 'last_checked_at'> & { readonly checks: ExternalWaitEvent['checks'] | null }): readonly ExternalWait[] {
   const index = waits.findIndex((wait) => wait.wait_id.toLowerCase() === event.wait_id.toLowerCase());
   const current = waits[index];
   if (!current) return waits;

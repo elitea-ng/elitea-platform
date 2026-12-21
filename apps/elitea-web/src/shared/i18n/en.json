@@ -9808,7 +9808,7 @@
   "features.chatMessages.externalWait.continuing": "Continuing…",
   "features.chatMessages.externalWait.finished": "{{total}} checks finished",
   "features.chatMessages.externalWait.finishedOne": "1 check finished",
-  "features.chatMessages.externalWait.forbidden": "Only the person who asked can do that for this run.",
+  "features.chatMessages.externalWait.forbidden": "You are not allowed to do that for this run.",
   "features.chatMessages.externalWait.hours": "{{n}} h",
   "features.chatMessages.externalWait.hoursMinutes": "{{h}} h {{m}} min",
   "features.chatMessages.externalWait.lastChecked": "last checked {{time}}",

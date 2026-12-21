@@ -132,6 +132,9 @@ func (s *Service) Waits(ctx context.Context, selector Selector) ([]WaitDetail, e
 	return s.actions.ListWaits(ctx, selector)
 }
 
+// checkNowTimeout bounds one Check now poll and its write.
+const checkNowTimeout = 45 * time.Second
+
 // CheckNow polls the wait's target at once (A1.8). The caller is a user
 // participant of the conversation; the route has checked the permission.
 func (s *Service) CheckNow(ctx context.Context, selector Selector, waitID string) (CheckResult, error) {
@@ -152,6 +155,10 @@ func (s *Service) CheckNow(ctx context.Context, selector Selector, waitID string
 	if left > 0 {
 		return CheckResult{}, &TooSoonError{RetryAfter: left}
 	}
+	// The minute is spent: the poll and its write must not die with a closed
+	// tab, which would leave the target's lease held and the person refused.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkNowTimeout)
+	defer cancel()
 	now := s.now()
 	target, claimed, err := s.actions.ClaimTargetForWait(ctx, waitID, now, TargetLease)
 	if err != nil {

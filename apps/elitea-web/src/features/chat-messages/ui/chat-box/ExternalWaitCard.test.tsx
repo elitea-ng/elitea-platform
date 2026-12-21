@@ -86,7 +86,7 @@ describe('ExternalWaitCard', () => {
 
   it('shows why a refused call did not go through', () => {
     renderCard({ state: state({ notice: 'forbidden' }) });
-    expect(screen.getByTestId('chat-external-wait-notice')).toHaveTextContent('Only the person who asked can do that for this run.');
+    expect(screen.getByTestId('chat-external-wait-notice')).toHaveTextContent('You are not allowed to do that for this run.');
   });
 
   it('with no wait behind it (an unknown kind, or the list not read yet) shows the card\'s own message and Stop only', () => {

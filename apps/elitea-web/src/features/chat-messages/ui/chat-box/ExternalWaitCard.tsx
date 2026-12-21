@@ -110,7 +110,7 @@ function useSecondsUntil(retryAt: number | undefined): number {
 function noticeText(reason: ExternalWaitCardState['notice']): string | undefined {
   switch (reason) {
     case 'forbidden':
-      return t('features.chatMessages.externalWait.forbidden', 'Only the person who asked can do that for this run.');
+      return t('features.chatMessages.externalWait.forbidden', 'You are not allowed to do that for this run.');
     case 'unavailable':
     case 'invalid':
       return t('features.chatMessages.externalWait.unavailable', 'Could not reach the server. Try again.');

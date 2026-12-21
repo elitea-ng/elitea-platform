@@ -97,7 +97,7 @@ export function useExternalWaits({ projectId, messageId, cards }: UseExternalWai
     patch(interruptKey, { ...local[interruptKey], busy: 'check' });
     void checkExternalWait(projectId, messageId, wait.wait_id).then((outcome) => {
       if (outcome.kind === 'checked') {
-        setWaits((previous) => applyExternalWaitEvent(previous, { wait_id: wait.wait_id, last_checked_at: outcome.answer.last_checked_at, checks: outcome.answer.checks ?? wait.checks ?? { total: 0, running: 0, passed: 0, failed: 0 } }));
+        setWaits((previous) => applyExternalWaitEvent(previous, { wait_id: wait.wait_id, last_checked_at: outcome.answer.last_checked_at, checks: outcome.answer.checks ?? wait.checks }));
         patch(interruptKey, {});
         if (outcome.answer.state === 'decided') void refresh();
       } else if (outcome.kind === 'too_soon') {

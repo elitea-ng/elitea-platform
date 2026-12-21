@@ -326,6 +326,15 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 		requestedThread = requestedTarget{named: true, thread: true, target: previous.Target}
 	}
 	kind := targetKindOf(target)
+	// One trigger per version: a re-check trigger and an ordinary one replace
+	// each other silently, so a create that would turn one into the other is
+	// refused. Revoke the stored trigger first, or use another version.
+	if previousErr == nil && previous.RevokedAt == nil &&
+		(previous.TargetKind == TargetKindExternalConditionRecheck) != requestedThread.recheck {
+		writeError(w, http.StatusConflict,
+			"this version already has a trigger of another kind; revoke it first, or use another version")
+		return
+	}
 	if requestedThread.recheck {
 		// HMAC mode only (A1.7): a bearer secret in a URL would sit in proxy
 		// logs, and the target is GitHub's webhook.

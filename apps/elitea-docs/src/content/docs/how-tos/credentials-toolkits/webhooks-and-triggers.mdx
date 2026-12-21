@@ -153,7 +153,7 @@ You do not need this recipe for an agent that waits for CI. An agent with the Gi
 This is optional, and it works only where GitHub can reach Elitea. A run that waits for CI continues when Elitea's own check of GitHub finds CI done, which can be up to five minutes after CI ends. A webhook can make that check happen at once. It never continues a run. It only moves the next check of the waiting runs of that repository and commit to now, at most once per 30 seconds for each commit, and the check reads GitHub with the toolkit's own credential and decides. A webhook that claims `success` while GitHub says pending changes nothing. If it is off, or GitHub cannot reach Elitea, the runs continue at the next scheduled check.
 
 1. An administrator turns on **Waits for CI: Webhook Re-check** in **Configuration › Approvals**. It is off by default; while it is off, the events are accepted and ignored.
-2. Create a trigger of the re-check kind on any agent or pipeline version in the project (the version only anchors the trigger; it does not run). It is GitHub-signed only: a bearer secret is refused.
+2. Create a trigger of the re-check kind on an agent or pipeline version in the project that has no trigger yet (the version only anchors the trigger; it does not run). A version has one trigger, so a create that would replace a trigger of another kind is refused with `409`; revoke the old one first. It is GitHub-signed only: a bearer secret is refused.
 
    ```http
    POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}

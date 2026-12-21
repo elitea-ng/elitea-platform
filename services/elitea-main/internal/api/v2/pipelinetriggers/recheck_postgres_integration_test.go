@@ -211,3 +211,19 @@ func TestARecheckFailureReleasesTheDeliveryForARetry(t *testing.T) {
 		t.Fatalf("retry: status %d, re-checks %d", code, rc.rechecker.count())
 	}
 }
+
+func TestACreateThatWouldReplaceATriggerOfAnotherKindIsRefused(t *testing.T) {
+	h := newHarness(t)
+	versionID := seedAgent(t, h.pool, homeSchema, "Has a trigger", ownerUserID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	if response := h.do(t, http.MethodPost, target, `{"type":"github"}`, nil); response.Code != http.StatusOK {
+		t.Fatalf("push trigger: %d", response.Code)
+	}
+	if response := h.do(t, http.MethodPost, target, `{"type":"github","target_kind":"external_condition_recheck"}`, nil); response.Code != http.StatusConflict {
+		t.Fatalf("re-check over a push trigger: %d", response.Code)
+	}
+	// Rotating the same kind is fine.
+	if response := h.do(t, http.MethodPost, target, "", nil); response.Code != http.StatusOK {
+		t.Fatalf("rotate: %d", response.Code)
+	}
+}
