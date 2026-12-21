@@ -40,17 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const securitySignalReviewRequestNoteMax = 500;
 
+export const SecuritySignalReviewRequest = zod
+  .object({
+    state: zod.enum(["acknowledged", "resolved", "false_positive"]),
+    reason_code: zod.enum([
+      "expected_activity",
+      "test_traffic",
+      "detector_error",
+      "confirmed_abuse",
+      "other",
+    ]),
+    note: zod
+      .string()
+      .max(securitySignalReviewRequestNoteMax)
+      .optional()
+      .describe(
+        "Optional, at most 500 characters and no control characters. Write no personal data; the note is cleared when a person the signal names is erased.",
+      ),
+  })
+  .describe(
+    "The triage state of one signal, with its reason (ADR-0058 E5.5a).",
+  );
 
-
-export const SecuritySignalReviewRequest = zod.object({
-  "state": zod.enum(['acknowledged', 'resolved', 'false_positive']),
-  "reason_code": zod.enum(['expected_activity', 'test_traffic', 'detector_error', 'confirmed_abuse', 'other']),
-  "note": zod.string().max(securitySignalReviewRequestNoteMax).optional().describe('Optional, at most 500 characters and no control characters. Write no personal data; the note is cleared when a person the signal names is erased.')
-}).describe('The triage state of one signal, with its reason (ADR-0058 E5.5a).');
-
-export type SecuritySignalReviewRequest = zod.input<typeof SecuritySignalReviewRequest>;
-export type SecuritySignalReviewRequestOutput = zod.output<typeof SecuritySignalReviewRequest>;
+export type SecuritySignalReviewRequest = zod.input<
+  typeof SecuritySignalReviewRequest
+>;
+export type SecuritySignalReviewRequestOutput = zod.output<
+  typeof SecuritySignalReviewRequest
+>;

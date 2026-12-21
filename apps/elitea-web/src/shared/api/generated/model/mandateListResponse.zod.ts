@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { Mandate } from './mandate.zod';
+import * as zod from "zod";
+import { Mandate } from "./mandate.zod";
 
 export const MandateListResponse = zod.object({
-  "rows": zod.array(Mandate)
+  rows: zod.array(Mandate),
 });
 
 export type MandateListResponse = zod.input<typeof MandateListResponse>;

@@ -40,12 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DelegationItem } from './delegationItem.zod';
+import * as zod from "zod";
+import { DelegationItem } from "./delegationItem.zod";
 
-export const ApproveDelegationGrantRequest = zod.object({
-  "items": zod.array(DelegationItem).nullish().describe('The items to keep, as listed in `requested_items`.')
-}).describe('The body of approveDelegationGrant. Omit it, or send `items: null`, to approve everything the approver holds access to; an empty list keeps nothing and is refused.\n');
+export const ApproveDelegationGrantRequest = zod
+  .object({
+    items: zod
+      .array(DelegationItem)
+      .nullish()
+      .describe("The items to keep, as listed in `requested_items`."),
+  })
+  .describe(
+    "The body of approveDelegationGrant. Omit it, or send `items: null`, to approve everything the approver holds access to; an empty list keeps nothing and is refused.\n",
+  );
 
-export type ApproveDelegationGrantRequest = zod.input<typeof ApproveDelegationGrantRequest>;
-export type ApproveDelegationGrantRequestOutput = zod.output<typeof ApproveDelegationGrantRequest>;
+export type ApproveDelegationGrantRequest = zod.input<
+  typeof ApproveDelegationGrantRequest
+>;
+export type ApproveDelegationGrantRequestOutput = zod.output<
+  typeof ApproveDelegationGrantRequest
+>;

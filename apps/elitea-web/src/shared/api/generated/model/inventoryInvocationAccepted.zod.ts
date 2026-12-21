@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const InventoryInvocationAccepted = zod.object({
-  "invocation_id": zod.string(),
-  "status": zod.enum(['Started'])
-}).describe('The invocation id to poll, and the literal status `Started`.\n\nInvocation is asynchronous for every Inventory tool, including the\nreads: the descriptor advertises `sync_invocation_supported` and the\nprovider has never honoured it.\n');
+export const InventoryInvocationAccepted = zod
+  .object({
+    invocation_id: zod.string(),
+    status: zod.enum(["Started"]),
+  })
+  .describe(
+    "The invocation id to poll, and the literal status `Started`.\n\nInvocation is asynchronous for every Inventory tool, including the\nreads: the descriptor advertises `sync_invocation_supported` and the\nprovider has never honoured it.\n",
+  );
 
-export type InventoryInvocationAccepted = zod.input<typeof InventoryInvocationAccepted>;
-export type InventoryInvocationAcceptedOutput = zod.output<typeof InventoryInvocationAccepted>;
+export type InventoryInvocationAccepted = zod.input<
+  typeof InventoryInvocationAccepted
+>;
+export type InventoryInvocationAcceptedOutput = zod.output<
+  typeof InventoryInvocationAccepted
+>;

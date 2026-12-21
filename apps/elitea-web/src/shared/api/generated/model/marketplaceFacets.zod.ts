@@ -40,22 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceFacetCount } from './marketplaceFacetCount.zod';
+import * as zod from "zod";
+import { MarketplaceFacetCount } from "./marketplaceFacetCount.zod";
 
 export const marketplaceFacetsHiredHereMin = 0;
 
-
-
-export const MarketplaceFacets = zod.object({
-  "kinds": zod.array(MarketplaceFacetCount),
-  "categories": zod.array(MarketplaceFacetCount),
-  "tags": zod.array(MarketplaceFacetCount).describe('The 50 most used tags.'),
-  "publishers": zod.array(MarketplaceFacetCount).describe('The 50 publishers with most listings. `value` is the publisher id.'),
-  "tiers": zod.array(MarketplaceFacetCount).describe('Listings per risk tier (low, medium, high, critical).'),
-  "required_types": zod.array(MarketplaceFacetCount).describe('Toolkit and MCP types the listings need.'),
-  "hired_here": zod.int().min(marketplaceFacetsHiredHereMin).describe('Listings the project in the path has already hired or added.')
-}).describe('The counts behind the Browse sidebar (internal/marketplace/search.go Facets).\n');
+export const MarketplaceFacets = zod
+  .object({
+    kinds: zod.array(MarketplaceFacetCount),
+    categories: zod.array(MarketplaceFacetCount),
+    tags: zod.array(MarketplaceFacetCount).describe("The 50 most used tags."),
+    publishers: zod
+      .array(MarketplaceFacetCount)
+      .describe(
+        "The 50 publishers with most listings. `value` is the publisher id.",
+      ),
+    tiers: zod
+      .array(MarketplaceFacetCount)
+      .describe("Listings per risk tier (low, medium, high, critical)."),
+    required_types: zod
+      .array(MarketplaceFacetCount)
+      .describe("Toolkit and MCP types the listings need."),
+    hired_here: zod
+      .int()
+      .min(marketplaceFacetsHiredHereMin)
+      .describe("Listings the project in the path has already hired or added."),
+  })
+  .describe(
+    "The counts behind the Browse sidebar (internal/marketplace/search.go Facets).\n",
+  );
 
 export type MarketplaceFacets = zod.input<typeof MarketplaceFacets>;
 export type MarketplaceFacetsOutput = zod.output<typeof MarketplaceFacets>;

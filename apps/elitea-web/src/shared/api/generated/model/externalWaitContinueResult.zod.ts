@@ -40,13 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ExternalWaitContinueResult = zod.object({
-  "wait_id": zod.uuid(),
-  "state": zod.string().describe('Always `decided`.'),
-  "replay": zod.boolean().describe('True for a repeated call by the same person.')
+  wait_id: zod.uuid(),
+  state: zod.string().describe("Always `decided`."),
+  replay: zod
+    .boolean()
+    .describe("True for a repeated call by the same person."),
 });
 
-export type ExternalWaitContinueResult = zod.input<typeof ExternalWaitContinueResult>;
-export type ExternalWaitContinueResultOutput = zod.output<typeof ExternalWaitContinueResult>;
+export type ExternalWaitContinueResult = zod.input<
+  typeof ExternalWaitContinueResult
+>;
+export type ExternalWaitContinueResultOutput = zod.output<
+  typeof ExternalWaitContinueResult
+>;

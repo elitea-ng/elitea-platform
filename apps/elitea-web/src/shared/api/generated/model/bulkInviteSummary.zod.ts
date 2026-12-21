@@ -40,18 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BulkInviteResult } from './bulkInviteResult.zod';
+import * as zod from "zod";
+import { BulkInviteResult } from "./bulkInviteResult.zod";
 
-export const BulkInviteSummary = zod.object({
-  "ok": zod.boolean().describe('False as soon as one pair ended in anything but `added` or `already_member`. The response is still 200 — the batch is a report, and a 400 would say nothing landed when something did.\n'),
-  "role": zod.string().describe('The role that was requested, echoed back.'),
-  "requested": zod.int().describe('The size of the cross product after duplicate and non-positive ids were dropped, so it can differ from the submitted array lengths.\n'),
-  "added": zod.int(),
-  "skipped": zod.int().describe('Pairs whose account was already a member with that role.'),
-  "failed": zod.int(),
-  "results": zod.array(BulkInviteResult)
-}).describe('NOTE(W2): internal/api/v2/admin/invites_bulk.go:135-143.\n');
+export const BulkInviteSummary = zod
+  .object({
+    ok: zod
+      .boolean()
+      .describe(
+        "False as soon as one pair ended in anything but `added` or `already_member`. The response is still 200 — the batch is a report, and a 400 would say nothing landed when something did.\n",
+      ),
+    role: zod.string().describe("The role that was requested, echoed back."),
+    requested: zod
+      .int()
+      .describe(
+        "The size of the cross product after duplicate and non-positive ids were dropped, so it can differ from the submitted array lengths.\n",
+      ),
+    added: zod.int(),
+    skipped: zod
+      .int()
+      .describe("Pairs whose account was already a member with that role."),
+    failed: zod.int(),
+    results: zod.array(BulkInviteResult),
+  })
+  .describe("NOTE(W2): internal/api/v2/admin/invites_bulk.go:135-143.\n");
 
 export type BulkInviteSummary = zod.input<typeof BulkInviteSummary>;
 export type BulkInviteSummaryOutput = zod.output<typeof BulkInviteSummary>;

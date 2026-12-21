@@ -40,17 +40,74 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdminConsoleArea } from './adminConsoleArea.zod';
-import { AdminConsoleElevation } from './adminConsoleElevation.zod';
-import { AdminConsoleRole } from './adminConsoleRole.zod';
+import * as zod from "zod";
+import { AdminConsoleArea } from "./adminConsoleArea.zod";
+import { AdminConsoleElevation } from "./adminConsoleElevation.zod";
+import { AdminConsoleRole } from "./adminConsoleRole.zod";
 
-export const AdminConsoleDocument = zod.object({
-  "areas": zod.array(AdminConsoleArea).describe('Empty when the caller holds no administration permission.'),
-  "actions": zod.array(zod.enum(['access_read', 'access_review_export', 'audit_trail_view', 'break_glass_approve', 'break_glass_manage', 'break_glass_request', 'break_glass_review', 'descriptor_activate', 'entitlements_export', 'guardrails_manage', 'legal_hold_manage', 'llm_policy_manage', 'mcp_catalogue_manage', 'microsoft_apps_manage', 'native_clients_manage', 'operations_manage', 'project_create', 'project_delete', 'projects_edit', 'retention_manage', 'role_create', 'role_delete', 'role_permissions_edit', 'role_permissions_view', 'role_rename', 'runs_evidence_read', 'safety_suspend', 'schedules_edit', 'secrets_create', 'secrets_delete', 'secrets_edit', 'secrets_reveal', 'security_export_manage', 'security_signals_manage', 'security_signals_reidentify', 'security_signals_review', 'toolkit_type_manage', 'users_manage'])).describe('The console actions the caller holds, sorted: the controls that are narrower than their item, such as Delete on Projects (internal/adminaccess/console_actions.go, R4.9, issue 2623). The console disables a control whose action is absent. Empty when the caller holds no administration permission.\n'),
-  "roles": zod.array(AdminConsoleRole).describe('The caller\'s administration roles, built-in roles first.'),
-  "elevation": zod.union([AdminConsoleElevation,zod.null()]).describe('The active elevation, null when there is none.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/console.go:135 — the console capability document (ADR-0059 decision 6). It names areas, items, levels, actions and roles, never a permission and never a person.\n');
+export const AdminConsoleDocument = zod
+  .object({
+    areas: zod
+      .array(AdminConsoleArea)
+      .describe("Empty when the caller holds no administration permission."),
+    actions: zod
+      .array(
+        zod.enum([
+          "access_read",
+          "access_review_export",
+          "audit_trail_view",
+          "break_glass_approve",
+          "break_glass_manage",
+          "break_glass_request",
+          "break_glass_review",
+          "descriptor_activate",
+          "entitlements_export",
+          "guardrails_manage",
+          "legal_hold_manage",
+          "llm_policy_manage",
+          "mcp_catalogue_manage",
+          "microsoft_apps_manage",
+          "native_clients_manage",
+          "operations_manage",
+          "project_create",
+          "project_delete",
+          "projects_edit",
+          "retention_manage",
+          "role_create",
+          "role_delete",
+          "role_permissions_edit",
+          "role_permissions_view",
+          "role_rename",
+          "runs_evidence_read",
+          "safety_suspend",
+          "schedules_edit",
+          "secrets_create",
+          "secrets_delete",
+          "secrets_edit",
+          "secrets_reveal",
+          "security_export_manage",
+          "security_signals_manage",
+          "security_signals_reidentify",
+          "security_signals_review",
+          "toolkit_type_manage",
+          "users_manage",
+        ]),
+      )
+      .describe(
+        "The console actions the caller holds, sorted: the controls that are narrower than their item, such as Delete on Projects (internal/adminaccess/console_actions.go, R4.9, issue 2623). The console disables a control whose action is absent. Empty when the caller holds no administration permission.\n",
+      ),
+    roles: zod
+      .array(AdminConsoleRole)
+      .describe("The caller's administration roles, built-in roles first."),
+    elevation: zod
+      .union([AdminConsoleElevation, zod.null()])
+      .describe("The active elevation, null when there is none."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:135 — the console capability document (ADR-0059 decision 6). It names areas, items, levels, actions and roles, never a permission and never a person.\n",
+  );
 
 export type AdminConsoleDocument = zod.input<typeof AdminConsoleDocument>;
-export type AdminConsoleDocumentOutput = zod.output<typeof AdminConsoleDocument>;
+export type AdminConsoleDocumentOutput = zod.output<
+  typeof AdminConsoleDocument
+>;

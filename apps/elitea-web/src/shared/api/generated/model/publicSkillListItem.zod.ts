@@ -40,19 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PublicSkillVersion } from './publicSkillVersion.zod';
+import * as zod from "zod";
+import { PublicSkillVersion } from "./publicSkillVersion.zod";
 
 export const PublicSkillListItem = zod.object({
-  "id": zod.int().optional(),
-  "name": zod.string().optional(),
-  "description": zod.string().optional(),
-  "owner_id": zod.int().optional(),
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
-  "meta": zod.record(zod.string(), zod.unknown()).nullish(),
-  "tags": zod.array(zod.string()).optional(),
-  "versions": zod.array(PublicSkillVersion).optional(),
-  "has_published_version": zod.boolean().optional()
+  id: zod.int().optional(),
+  name: zod.string().optional(),
+  description: zod.string().optional(),
+  owner_id: zod.int().optional(),
+  created_at: zod.iso.datetime({ offset: true }).optional(),
+  meta: zod.record(zod.string(), zod.unknown()).nullish(),
+  tags: zod.array(zod.string()).optional(),
+  versions: zod.array(PublicSkillVersion).optional(),
+  has_published_version: zod.boolean().optional(),
 });
 
 export type PublicSkillListItem = zod.input<typeof PublicSkillListItem>;

@@ -40,15 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DelegationItem } from './delegationItem.zod';
+import * as zod from "zod";
+import { DelegationItem } from "./delegationItem.zod";
 
-export const DelegationClosureNode = zod.object({
-  "application_id": zod.int(),
-  "name": zod.string(),
-  "depth": zod.int().describe('0 for the callee itself, then one more per approved grant below it.'),
-  "items": zod.array(DelegationItem)
-}).describe('An agent in the closure of an edge.');
+export const DelegationClosureNode = zod
+  .object({
+    application_id: zod.int(),
+    name: zod.string(),
+    depth: zod
+      .int()
+      .describe(
+        "0 for the callee itself, then one more per approved grant below it.",
+      ),
+    items: zod.array(DelegationItem),
+  })
+  .describe("An agent in the closure of an edge.");
 
 export type DelegationClosureNode = zod.input<typeof DelegationClosureNode>;
-export type DelegationClosureNodeOutput = zod.output<typeof DelegationClosureNode>;
+export type DelegationClosureNodeOutput = zod.output<
+  typeof DelegationClosureNode
+>;

@@ -40,14 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectAuditExportSinkFilter = zod.object({
-  "sources": zod.array(zod.string()).optional(),
-  "min_severity": zod.enum(['info', 'low', 'medium', 'high', 'critical']).optional(),
-  "categories": zod.array(zod.string()).optional(),
-  "types": zod.array(zod.string()).optional()
-}).describe('A project sink\'s filter. It has no projects list; the scope is the project, forced at every delivery. An empty list admits every value.');
+export const ProjectAuditExportSinkFilter = zod
+  .object({
+    sources: zod.array(zod.string()).optional(),
+    min_severity: zod
+      .enum(["info", "low", "medium", "high", "critical"])
+      .optional(),
+    categories: zod.array(zod.string()).optional(),
+    types: zod.array(zod.string()).optional(),
+  })
+  .describe(
+    "A project sink's filter. It has no projects list; the scope is the project, forced at every delivery. An empty list admits every value.",
+  );
 
-export type ProjectAuditExportSinkFilter = zod.input<typeof ProjectAuditExportSinkFilter>;
-export type ProjectAuditExportSinkFilterOutput = zod.output<typeof ProjectAuditExportSinkFilter>;
+export type ProjectAuditExportSinkFilter = zod.input<
+  typeof ProjectAuditExportSinkFilter
+>;
+export type ProjectAuditExportSinkFilterOutput = zod.output<
+  typeof ProjectAuditExportSinkFilter
+>;

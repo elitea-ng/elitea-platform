@@ -40,28 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getAuditSpanHeatmapParamsTzMax = 64;
 
-
 export const GetAuditSpanHeatmapParams = zod.object({
-  "search": zod.string().optional(),
-  "tab": zod.string().optional(),
-  "event_type": zod.string().optional(),
-  "http_method": zod.string().optional(),
-  "is_error": zod.string().optional(),
-  "user_id": zod.int().optional(),
-  "project_id": zod.int().optional(),
-  "trace_id": zod.string().optional(),
-  "entity_name": zod.string().optional(),
-  "action": zod.string().optional(),
-  "date_from": zod.string().optional(),
-  "date_to": zod.string().optional(),
-  "duration_min": zod.number().optional(),
-  "duration_max": zod.number().optional(),
-  "tz": zod.string().max(getAuditSpanHeatmapParamsTzMax).optional()
-})
+  search: zod.string().optional(),
+  tab: zod.string().optional(),
+  event_type: zod.string().optional(),
+  http_method: zod.string().optional(),
+  is_error: zod.string().optional(),
+  user_id: zod.int().optional(),
+  project_id: zod.int().optional(),
+  trace_id: zod.string().optional(),
+  entity_name: zod.string().optional(),
+  action: zod.string().optional(),
+  date_from: zod.string().optional(),
+  date_to: zod.string().optional(),
+  duration_min: zod.number().optional(),
+  duration_max: zod.number().optional(),
+  tz: zod.string().max(getAuditSpanHeatmapParamsTzMax).optional(),
+});
 
-export type GetAuditSpanHeatmapParams = zod.input<typeof GetAuditSpanHeatmapParams>;
-export type GetAuditSpanHeatmapParamsOutput = zod.output<typeof GetAuditSpanHeatmapParams>;
+export type GetAuditSpanHeatmapParams = zod.input<
+  typeof GetAuditSpanHeatmapParams
+>;
+export type GetAuditSpanHeatmapParamsOutput = zod.output<
+  typeof GetAuditSpanHeatmapParams
+>;

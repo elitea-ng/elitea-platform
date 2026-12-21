@@ -40,17 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-
-
-
-
-export const LocalTurnConsult = zod.object({
-  "participant_id": zod.int().min(1).describe('The consulted agent, a local agent of the thread other than the turn\'s own; any other is left out.'),
-  "question": zod.string().min(1).describe('The task the turn\'s agent gave it, at most 32 KiB.'),
-  "reply": zod.string().optional().describe('Its answer, at most 16 KiB.')
-}).describe('Client contract 1.68 (ADR-0061 decision 3e). One consult of a member of the thread the turn ran locally. NOTE(W2): internal/application/localturn/consult.go:36 (`Consult`).');
+export const LocalTurnConsult = zod
+  .object({
+    participant_id: zod
+      .int()
+      .min(1)
+      .describe(
+        "The consulted agent, a local agent of the thread other than the turn's own; any other is left out.",
+      ),
+    question: zod
+      .string()
+      .min(1)
+      .describe("The task the turn's agent gave it, at most 32 KiB."),
+    reply: zod.string().optional().describe("Its answer, at most 16 KiB."),
+  })
+  .describe(
+    "Client contract 1.68 (ADR-0061 decision 3e). One consult of a member of the thread the turn ran locally. NOTE(W2): internal/application/localturn/consult.go:36 (`Consult`).",
+  );
 
 export type LocalTurnConsult = zod.input<typeof LocalTurnConsult>;
 export type LocalTurnConsultOutput = zod.output<typeof LocalTurnConsult>;

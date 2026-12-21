@@ -40,22 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const RunStepContent = zod.object({
-  "run_id": zod.string(),
-  "step_id": zod.string(),
-  "side": zod.enum(['inputs', 'outputs']),
-  "status": zod.enum(['stored', 'expired', 'empty', 'not_stored']),
-  "digest": zod.string().nullable(),
-  "media_type": zod.string(),
-  "truncated": zod.boolean(),
-  "filtered": zod.boolean(),
-  "encoding": zod.enum(['utf-8', 'base64']).nullable(),
-  "content": zod.string().nullable(),
-  "expired_at": zod.iso.datetime({"offset":true}).nullable(),
-  "policy": zod.string().nullable()
-}).describe('One side of a step. `content` is set only for status stored, as UTF-8 text or, when the bytes are not valid UTF-8, base64 (`encoding`). An expired side carries `expired_at` and `policy`.\n');
+export const RunStepContent = zod
+  .object({
+    run_id: zod.string(),
+    step_id: zod.string(),
+    side: zod.enum(["inputs", "outputs"]),
+    status: zod.enum(["stored", "expired", "empty", "not_stored"]),
+    digest: zod.string().nullable(),
+    media_type: zod.string(),
+    truncated: zod.boolean(),
+    filtered: zod.boolean(),
+    encoding: zod.enum(["utf-8", "base64"]).nullable(),
+    content: zod.string().nullable(),
+    expired_at: zod.iso.datetime({ offset: true }).nullable(),
+    policy: zod.string().nullable(),
+  })
+  .describe(
+    "One side of a step. `content` is set only for status stored, as UTF-8 text or, when the bytes are not valid UTF-8, base64 (`encoding`). An expired side carries `expired_at` and `policy`.\n",
+  );
 
 export type RunStepContent = zod.input<typeof RunStepContent>;
 export type RunStepContentOutput = zod.output<typeof RunStepContent>;

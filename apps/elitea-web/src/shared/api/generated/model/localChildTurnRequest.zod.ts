@@ -40,24 +40,47 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
-
+import * as zod from "zod";
 
 export const localChildTurnRequestInputMax = 131072;
 
 export const localChildTurnRequestIdempotencyKeyMax = 128;
 
+export const localChildTurnRequestIdempotencyKeyRegExp = new RegExp(
+  "^[A-Za-z0-9_-]+$",
+);
 
-export const localChildTurnRequestIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-
-export const LocalChildTurnRequest = zod.object({
-  "application_id": zod.int().min(1).describe('The nested agent (an `application` tool\'s `application_id` in the turn\'s resolved version).'),
-  "version_id": zod.int().min(1).describe('Its version (the tool\'s `application_version_id`).'),
-  "input": zod.string().min(1).max(localChildTurnRequestInputMax).describe('The task the child is given, as its user message.'),
-  "idempotency_key": zod.string().min(1).max(localChildTurnRequestIdempotencyKeyMax).regex(localChildTurnRequestIdempotencyKeyRegExp).describe('One key per intended call, repeated on every retry; a retry never starts a second child.')
-}).describe('One cloud child turn of a live local turn (issue 1239): a nested agent of the turn\'s agent, run as an ordinary cloud turn. NOTE(W2): internal/api/v2/desktopops/child_turn.go (`childTurnBody`).');
+export const LocalChildTurnRequest = zod
+  .object({
+    application_id: zod
+      .int()
+      .min(1)
+      .describe(
+        "The nested agent (an `application` tool's `application_id` in the turn's resolved version).",
+      ),
+    version_id: zod
+      .int()
+      .min(1)
+      .describe("Its version (the tool's `application_version_id`)."),
+    input: zod
+      .string()
+      .min(1)
+      .max(localChildTurnRequestInputMax)
+      .describe("The task the child is given, as its user message."),
+    idempotency_key: zod
+      .string()
+      .min(1)
+      .max(localChildTurnRequestIdempotencyKeyMax)
+      .regex(localChildTurnRequestIdempotencyKeyRegExp)
+      .describe(
+        "One key per intended call, repeated on every retry; a retry never starts a second child.",
+      ),
+  })
+  .describe(
+    "One cloud child turn of a live local turn (issue 1239): a nested agent of the turn's agent, run as an ordinary cloud turn. NOTE(W2): internal/api/v2/desktopops/child_turn.go (`childTurnBody`).",
+  );
 
 export type LocalChildTurnRequest = zod.input<typeof LocalChildTurnRequest>;
-export type LocalChildTurnRequestOutput = zod.output<typeof LocalChildTurnRequest>;
+export type LocalChildTurnRequestOutput = zod.output<
+  typeof LocalChildTurnRequest
+>;

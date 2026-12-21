@@ -40,11 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AuditHeatmapPoint = zod.object({
-  "x": zod.int().describe('The bucket start, in epoch seconds.'),
-  "y": zod.int().nullable().describe('The count; null for a bucket with nothing in it, which a chart draws empty.')
+  x: zod.int().describe("The bucket start, in epoch seconds."),
+  y: zod
+    .int()
+    .nullable()
+    .describe(
+      "The count; null for a bucket with nothing in it, which a chart draws empty.",
+    ),
 });
 
 export type AuditHeatmapPoint = zod.input<typeof AuditHeatmapPoint>;

@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AttachedSkill = zod.object({
-  "skill_id": zod.int(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "instructions": zod.string().describe('The skill body `load_skill` serves on demand.'),
-  "icon_meta": zod.record(zod.string(), zod.unknown()).nullish()
-}).describe('NOTE(#336): one entry of the runtime skill registry the SDK binds `load_skill` against (elitea_sdk/runtime/tools/skill_tools.py:127-131). It is the five-key projection the legacy runtime\'s `resolve_runtime_skills` produces (legacy/plugins/elitea_core/utils/skill_utils.py:1570-1607); `skill_version_id` and `version_name` are deliberately absent.\n');
+export const AttachedSkill = zod
+  .object({
+    skill_id: zod.int(),
+    name: zod.string(),
+    description: zod.string(),
+    instructions: zod
+      .string()
+      .describe("The skill body `load_skill` serves on demand."),
+    icon_meta: zod.record(zod.string(), zod.unknown()).nullish(),
+  })
+  .describe(
+    "NOTE(#336): one entry of the runtime skill registry the SDK binds `load_skill` against (elitea_sdk/runtime/tools/skill_tools.py:127-131). It is the five-key projection the legacy runtime's `resolve_runtime_skills` produces (legacy/plugins/elitea_core/utils/skill_utils.py:1570-1607); `skill_version_id` and `version_name` are deliberately absent.\n",
+  );
 
 export type AttachedSkill = zod.input<typeof AttachedSkill>;
 export type AttachedSkillOutput = zod.output<typeof AttachedSkill>;

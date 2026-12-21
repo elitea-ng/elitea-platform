@@ -40,13 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ProjectAuditExportSettings = zod.object({
-  "project_sinks_enabled": zod.boolean().describe('The platform setting security_signals.project_sinks_enabled.'),
-  "identity_ceiling": zod.enum(['identified', 'pseudonymous']).describe('security_signals.project_sink_identity_ceiling.'),
-  "content_ceiling": zod.enum(['metadata', 'reference', 'excerpt']).describe('security_signals.project_sink_content_ceiling.')
+  project_sinks_enabled: zod
+    .boolean()
+    .describe("The platform setting security_signals.project_sinks_enabled."),
+  identity_ceiling: zod
+    .enum(["identified", "pseudonymous"])
+    .describe("security_signals.project_sink_identity_ceiling."),
+  content_ceiling: zod
+    .enum(["metadata", "reference", "excerpt"])
+    .describe("security_signals.project_sink_content_ceiling."),
 });
 
-export type ProjectAuditExportSettings = zod.input<typeof ProjectAuditExportSettings>;
-export type ProjectAuditExportSettingsOutput = zod.output<typeof ProjectAuditExportSettings>;
+export type ProjectAuditExportSettings = zod.input<
+  typeof ProjectAuditExportSettings
+>;
+export type ProjectAuditExportSettingsOutput = zod.output<
+  typeof ProjectAuditExportSettings
+>;

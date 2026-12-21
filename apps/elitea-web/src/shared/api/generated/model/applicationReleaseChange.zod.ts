@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ApplicationReleaseChange = zod.object({
-  "path": zod.string().describe('JSON Pointer of the changed value.'),
-  "op": zod.enum(['add', 'remove', 'replace']),
-  "before": zod.unknown(),
-  "after": zod.unknown()
-}).describe('One change between two documents. before is null for add, after is null for remove.');
+export const ApplicationReleaseChange = zod
+  .object({
+    path: zod.string().describe("JSON Pointer of the changed value."),
+    op: zod.enum(["add", "remove", "replace"]),
+    before: zod.unknown(),
+    after: zod.unknown(),
+  })
+  .describe(
+    "One change between two documents. before is null for add, after is null for remove.",
+  );
 
-export type ApplicationReleaseChange = zod.input<typeof ApplicationReleaseChange>;
-export type ApplicationReleaseChangeOutput = zod.output<typeof ApplicationReleaseChange>;
+export type ApplicationReleaseChange = zod.input<
+  typeof ApplicationReleaseChange
+>;
+export type ApplicationReleaseChangeOutput = zod.output<
+  typeof ApplicationReleaseChange
+>;

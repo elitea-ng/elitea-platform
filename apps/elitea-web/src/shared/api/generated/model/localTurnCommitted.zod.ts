@@ -40,17 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const LocalTurnCommitted = zod.object({
-  "execution_id": zod.string(),
-  "conversation_uuid": zod.uuid(),
-  "question_message_id": zod.uuid().describe('The question message\'s uuid (the start\'s `question_id`).'),
-  "response_message_id": zod.uuid(),
-  "memories_used": zod.int().describe('Stamped on the answer\'s metadata as `memories_used` when above 0.'),
-  "committed_at": zod.iso.datetime({"offset":true}),
-  "created": zod.boolean().describe('False when this call replayed an earlier commit with the same body.')
-}).describe('Client contract 1.5. NOTE(W2): internal/api/v2/localturns/route.go:198 (`commit`).');
+export const LocalTurnCommitted = zod
+  .object({
+    execution_id: zod.string(),
+    conversation_uuid: zod.uuid(),
+    question_message_id: zod
+      .uuid()
+      .describe("The question message's uuid (the start's `question_id`)."),
+    response_message_id: zod.uuid(),
+    memories_used: zod
+      .int()
+      .describe(
+        "Stamped on the answer's metadata as `memories_used` when above 0.",
+      ),
+    committed_at: zod.iso.datetime({ offset: true }),
+    created: zod
+      .boolean()
+      .describe(
+        "False when this call replayed an earlier commit with the same body.",
+      ),
+  })
+  .describe(
+    "Client contract 1.5. NOTE(W2): internal/api/v2/localturns/route.go:198 (`commit`).",
+  );
 
 export type LocalTurnCommitted = zod.input<typeof LocalTurnCommitted>;
 export type LocalTurnCommittedOutput = zod.output<typeof LocalTurnCommitted>;

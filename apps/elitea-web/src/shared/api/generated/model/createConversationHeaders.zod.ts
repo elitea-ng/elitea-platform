@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const CreateConversationHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type CreateConversationHeaders = zod.input<typeof CreateConversationHeaders>;
-export type CreateConversationHeadersOutput = zod.output<typeof CreateConversationHeaders>;
+export type CreateConversationHeaders = zod.input<
+  typeof CreateConversationHeaders
+>;
+export type CreateConversationHeadersOutput = zod.output<
+  typeof CreateConversationHeaders
+>;

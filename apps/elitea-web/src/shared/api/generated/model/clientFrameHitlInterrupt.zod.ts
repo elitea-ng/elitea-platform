@@ -40,21 +40,34 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
-import { ClientFrameHitlInterruptDetail } from './clientFrameHitlInterruptDetail.zod';
-import { ClientFrameToolMetadata } from './clientFrameToolMetadata.zod';
+import * as zod from "zod";
+import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
+import { ClientFrameHitlInterruptDetail } from "./clientFrameHitlInterruptDetail.zod";
+import { ClientFrameToolMetadata } from "./clientFrameToolMetadata.zod";
 
-export const ClientFrameHitlInterrupt = ClientFrameEnvelope.and(zod.object({
-  "response_metadata": zod.object({
-  "thread_id": zod.string().nullish(),
-  "message": zod.string().nullish(),
-  "available_actions": zod.array(zod.string()).nullish(),
-  "hitl_interrupt": ClientFrameHitlInterruptDetail.optional(),
-  "hitl_interrupts": zod.array(ClientFrameHitlInterruptDetail).nullish().describe('Every pending interrupt; a parallel pause carries several, one decision each.'),
-  "metadata": ClientFrameToolMetadata.optional()
-})
-})).describe('The turn paused for a human decision. Terminal, unless it is a fan-out child pause (`response_metadata.metadata` carries both `parent_agent_name` and `child_thread_id`): then siblings keep streaming and only the parent\'s terminal frame ends the turn. Answer it with continueChatExecution and `agent.continue.hitl.v1`.');
+export const ClientFrameHitlInterrupt = ClientFrameEnvelope.and(
+  zod.object({
+    response_metadata: zod.object({
+      thread_id: zod.string().nullish(),
+      message: zod.string().nullish(),
+      available_actions: zod.array(zod.string()).nullish(),
+      hitl_interrupt: ClientFrameHitlInterruptDetail.optional(),
+      hitl_interrupts: zod
+        .array(ClientFrameHitlInterruptDetail)
+        .nullish()
+        .describe(
+          "Every pending interrupt; a parallel pause carries several, one decision each.",
+        ),
+      metadata: ClientFrameToolMetadata.optional(),
+    }),
+  }),
+).describe(
+  "The turn paused for a human decision. Terminal, unless it is a fan-out child pause (`response_metadata.metadata` carries both `parent_agent_name` and `child_thread_id`): then siblings keep streaming and only the parent's terminal frame ends the turn. Answer it with continueChatExecution and `agent.continue.hitl.v1`.",
+);
 
-export type ClientFrameHitlInterrupt = zod.input<typeof ClientFrameHitlInterrupt>;
-export type ClientFrameHitlInterruptOutput = zod.output<typeof ClientFrameHitlInterrupt>;
+export type ClientFrameHitlInterrupt = zod.input<
+  typeof ClientFrameHitlInterrupt
+>;
+export type ClientFrameHitlInterruptOutput = zod.output<
+  typeof ClientFrameHitlInterrupt
+>;

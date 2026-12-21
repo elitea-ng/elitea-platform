@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const UserInviteRequest = zod.object({
-  "emails": zod.array(zod.string()).describe('Addresses to invite. An address with no account is created.'),
-  "roles": zod.array(zod.string()).describe('Project role NAMES (not ids) — they must exist in auth_core__project_role for this project or the whole request is rejected with 400.\n')
-}).describe('Wire truth from legacy/plugins/admin/api/v2/users.py\'s post and the client that was ported from it (features/settings/lib/users/useUsersActions.ts\'s useInviteUsers).\n');
+export const UserInviteRequest = zod
+  .object({
+    emails: zod
+      .array(zod.string())
+      .describe("Addresses to invite. An address with no account is created."),
+    roles: zod
+      .array(zod.string())
+      .describe(
+        "Project role NAMES (not ids) — they must exist in auth_core__project_role for this project or the whole request is rejected with 400.\n",
+      ),
+  })
+  .describe(
+    "Wire truth from legacy/plugins/admin/api/v2/users.py's post and the client that was ported from it (features/settings/lib/users/useUsersActions.ts's useInviteUsers).\n",
+  );
 
 export type UserInviteRequest = zod.input<typeof UserInviteRequest>;
 export type UserInviteRequestOutput = zod.output<typeof UserInviteRequest>;

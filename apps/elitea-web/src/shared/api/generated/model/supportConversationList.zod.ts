@@ -40,16 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SupportConversation } from './supportConversation.zod';
+import * as zod from "zod";
+import { SupportConversation } from "./supportConversation.zod";
 
-export const SupportConversationList = zod.object({
-  "items": zod.array(SupportConversation),
-  "total": zod.int(),
-  "limit": zod.int().optional(),
-  "offset": zod.int().optional(),
-  "has_more": zod.boolean().optional()
-}).describe('The CALLER\'s conversations only. The support project is shared by every user on the platform, so the listing is predicated on `author_id`; a caller never sees another user\'s support transcript.\n');
+export const SupportConversationList = zod
+  .object({
+    items: zod.array(SupportConversation),
+    total: zod.int(),
+    limit: zod.int().optional(),
+    offset: zod.int().optional(),
+    has_more: zod.boolean().optional(),
+  })
+  .describe(
+    "The CALLER's conversations only. The support project is shared by every user on the platform, so the listing is predicated on `author_id`; a caller never sees another user's support transcript.\n",
+  );
 
 export type SupportConversationList = zod.input<typeof SupportConversationList>;
-export type SupportConversationListOutput = zod.output<typeof SupportConversationList>;
+export type SupportConversationListOutput = zod.output<
+  typeof SupportConversationList
+>;

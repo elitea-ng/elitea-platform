@@ -40,21 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SupportAssistantContext = zod.object({
-  "assistant_name": zod.string().optional(),
-  "assistant_version": zod.string().optional(),
-  "project_id": zod.int().optional(),
-  "project_name": zod.string().optional(),
-  "current_page": zod.string().optional(),
-  "current_entity_type": zod.string().optional(),
-  "current_entity_id": zod.int().optional(),
-  "current_entity_name": zod.string().optional(),
-  "selected_provider": zod.string().optional(),
-  "selected_model": zod.string().optional(),
-  "meta": zod.record(zod.string(), zod.unknown()).optional()
-}).describe('The page context the widget collects — which screen the user is on, and what they are looking at. Ported field-for-field from legacy/plugins/support_assistant/models/pd/support.py.\n');
+export const SupportAssistantContext = zod
+  .object({
+    assistant_name: zod.string().optional(),
+    assistant_version: zod.string().optional(),
+    project_id: zod.int().optional(),
+    project_name: zod.string().optional(),
+    current_page: zod.string().optional(),
+    current_entity_type: zod.string().optional(),
+    current_entity_id: zod.int().optional(),
+    current_entity_name: zod.string().optional(),
+    selected_provider: zod.string().optional(),
+    selected_model: zod.string().optional(),
+    meta: zod.record(zod.string(), zod.unknown()).optional(),
+  })
+  .describe(
+    "The page context the widget collects — which screen the user is on, and what they are looking at. Ported field-for-field from legacy/plugins/support_assistant/models/pd/support.py.\n",
+  );
 
 export type SupportAssistantContext = zod.input<typeof SupportAssistantContext>;
-export type SupportAssistantContextOutput = zod.output<typeof SupportAssistantContext>;
+export type SupportAssistantContextOutput = zod.output<
+  typeof SupportAssistantContext
+>;

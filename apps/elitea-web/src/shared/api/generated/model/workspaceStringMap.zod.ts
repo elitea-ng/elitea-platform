@@ -40,9 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceStringMap = zod.record(zod.string(), zod.string()).describe('Header name to value.');
+export const WorkspaceStringMap = zod
+  .record(zod.string(), zod.string())
+  .describe("Header name to value.");
 
 export type WorkspaceStringMap = zod.input<typeof WorkspaceStringMap>;
 export type WorkspaceStringMapOutput = zod.output<typeof WorkspaceStringMap>;

@@ -40,16 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ModeRoleAssignment = zod.object({
-  "id": zod.string().describe('Composite `<user_id>:<mode>:<role>`. There is no single row id behind an assignment, so this triple IS the identifier, and it is what the DELETE takes back apart.\n'),
-  "user_id": zod.int(),
-  "user_email": zod.string(),
-  "user_name": zod.string(),
-  "mode": zod.string().describe('The route mode (the URL mode segment) the role belongs to — `administration`, `developer`, `default`, … Reported for every mode that has roles; only non-default modes are writable here.\n'),
-  "role": zod.string()
-}).describe('NOTE(W2): internal/api/v2/admin/modes.go:52-59 — one central (user, mode, role) assignment.\n');
+export const ModeRoleAssignment = zod
+  .object({
+    id: zod
+      .string()
+      .describe(
+        "Composite `<user_id>:<mode>:<role>`. There is no single row id behind an assignment, so this triple IS the identifier, and it is what the DELETE takes back apart.\n",
+      ),
+    user_id: zod.int(),
+    user_email: zod.string(),
+    user_name: zod.string(),
+    mode: zod
+      .string()
+      .describe(
+        "The route mode (the URL mode segment) the role belongs to — `administration`, `developer`, `default`, … Reported for every mode that has roles; only non-default modes are writable here.\n",
+      ),
+    role: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/admin/modes.go:52-59 — one central (user, mode, role) assignment.\n",
+  );
 
 export type ModeRoleAssignment = zod.input<typeof ModeRoleAssignment>;
 export type ModeRoleAssignmentOutput = zod.output<typeof ModeRoleAssignment>;

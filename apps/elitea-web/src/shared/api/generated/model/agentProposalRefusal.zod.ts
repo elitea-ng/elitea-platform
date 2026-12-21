@@ -40,12 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentProposalRefusal = zod.object({
-  "error": zod.string(),
-  "code": zod.enum(['not_found', 'proposal_decided', 'proposal_decision_forbidden', 'copy_forbidden', 'not_your_new_agent'])
-}).describe('NOTE(W2): internal/api/v2/agentproposals/handler.go, writeError.\n');
+export const AgentProposalRefusal = zod
+  .object({
+    error: zod.string(),
+    code: zod.enum([
+      "not_found",
+      "proposal_decided",
+      "proposal_decision_forbidden",
+      "copy_forbidden",
+      "not_your_new_agent",
+    ]),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentproposals/handler.go, writeError.\n",
+  );
 
 export type AgentProposalRefusal = zod.input<typeof AgentProposalRefusal>;
-export type AgentProposalRefusalOutput = zod.output<typeof AgentProposalRefusal>;
+export type AgentProposalRefusalOutput = zod.output<
+  typeof AgentProposalRefusal
+>;

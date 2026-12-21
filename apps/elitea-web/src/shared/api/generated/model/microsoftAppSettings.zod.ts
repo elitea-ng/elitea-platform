@@ -40,11 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MicrosoftAppSettings = zod.object({
-  "custom_apps": zod.boolean().describe('Whether a credential may use Custom app mode. On by default.')
-}).describe('The platform setting microsoft.custom_apps.');
+export const MicrosoftAppSettings = zod
+  .object({
+    custom_apps: zod
+      .boolean()
+      .describe("Whether a credential may use Custom app mode. On by default."),
+  })
+  .describe("The platform setting microsoft.custom_apps.");
 
 export type MicrosoftAppSettings = zod.input<typeof MicrosoftAppSettings>;
-export type MicrosoftAppSettingsOutput = zod.output<typeof MicrosoftAppSettings>;
+export type MicrosoftAppSettingsOutput = zod.output<
+  typeof MicrosoftAppSettings
+>;

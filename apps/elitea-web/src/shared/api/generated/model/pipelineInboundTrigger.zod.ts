@@ -40,35 +40,142 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ChatUnattendedRequest } from './chatUnattendedRequest.zod';
+import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
 
-export const PipelineInboundTrigger = zod.object({
-  "configured": zod.boolean().describe('Whether this pipeline version has a trigger row at all.'),
-  "token_id": zod.string().optional().describe('The PUBLIC half of the credential, and the only part in the inbound URL path. It is unguessable on its own account so an inbound caller cannot enumerate a deployment\'s pipelines.\n'),
-  "url": zod.string().optional().describe('The inbound URL WITHOUT the secret. Present on every read.\n'),
-  "secret": zod.string().optional().describe('The credential itself. Present ONLY on the create/rotate response and on the reveal response, both of which require the write permission. Absent — not empty — everywhere else.\n'),
-  "secret_url": zod.string().optional().describe('`url` with the secret in the `token` query parameter, which is the complete thing a person copies. The header form is preferred and is what the trigger documentation shows first: a URL is written to proxy logs, and a credential in one outlives the request.\n'),
-  "created_by": zod.int().optional().describe('The user an inbound run executes as. Their project permission is re-resolved on EVERY inbound call, so a trigger grants no more than its creator still has.\n'),
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
-  "rotated_at": zod.iso.datetime({"offset":true}).optional().describe('When the credential was last replaced. Absent if never.'),
-  "revoked_at": zod.iso.datetime({"offset":true}).optional().describe('When the trigger was revoked. The row is kept rather than deleted so "was this live last Tuesday" has an answer; the inbound path refuses any row where this is set.\n'),
-  "last_used_at": zod.iso.datetime({"offset":true}).optional().describe('When an inbound call last presented a correct secret.'),
-  "auth_mode": zod.enum(['token', 'hmac_sha256', 'standard_webhooks_hmac']).optional().describe('How this trigger\'s inbound calls are authenticated. `token` is the bearer secret in one of the five carriers. `hmac_sha256` verifies HMAC-SHA256 of the RAW request body under the same secret, read from `signature_header` — which is what a GitHub repository webhook sends, and it sends no `Authorization` header at all. `standard_webhooks_hmac` verifies a Standard Webhooks signature (HMAC-SHA256 of `webhook-id.webhook-timestamp.body`, sent as `webhook-signature: v1,<base64>`, inside a five-minute window), which is what a GitLab webhook with a signing token sends. Its secret has the `whsec_` form that specification defines.\nThe mode is a property of the stored row. Nothing a caller sends can select it, and a signing trigger does NOT also accept the bearer secret: accepting both would mean the stricter setting bought nothing.\n'),
-  "signature_header": zod.string().optional().describe('The header the sender signs into, for the two signing modes (`webhook-signature` for `standard_webhooks_hmac`). It is configuration, not a credential — the sender chooses to send it — so it is on the plain read as well, which is what lets the settings dialog say which header to configure without revealing anything.\n'),
-  "provider": zod.enum(['custom', 'github', 'gitlab']).optional().describe('The preset a create named, and the URL SUFFIX that follows from it (`github` gives a url ending in `/github`, which is the shape a GitHub webhook form expects, and `gitlab` one ending in `/gitlab`). It selects nothing at call time: the inbound path checks a suffix it is given AGAINST this value and refuses a mismatch rather than reading a mode out of the URL.\n'),
-  "target_kind": zod.string().optional().describe('`pipeline` or `agent`: the kind of version the credential was issued for. An inbound call is refused with the one 401 when the version is now of the other kind, because a version update can change `agent_type`. A create or a rotation records the current kind. Client contract 1.138: `external_condition_recheck` for the optional re-check webhook of a wait for CI. Client contract 1.34: `workspace_thread` when each call starts a cloud turn on a handed-off Local work thread (`conversation_uuid`) in place of a run of the version. The version stays the anchor of the setting and of its mandate.\n'),
-  "conversation_uuid": zod.uuid().optional().describe('Client contract 1.34. `workspace_thread` only: the handed-off Local work thread each occurrence starts a cloud turn on.\n'),
-  "prompt": zod.string().optional().describe('Client contract 1.34. `workspace_thread` only: the message each occurrence starts the turn with.\n'),
-  "grant": ChatUnattendedRequest.optional(),
-  "last_execution_id": zod.string().optional().describe('Client contract 1.34. The execution the last admitted call started. Its outcome comes as the `run_finished` notification.\n'),
-  "last_run_status": zod.string().optional().describe('Client contract 1.114 (issue 3552). The outcome of the run `last_execution_id` names, resolved when this is read from the run\'s answer: `running`; `awaiting_approval` (parked at a step that needs a person, such as a review node or a sensitive tool under `notify_and_wait`; it waits, it has not ended); `succeeded`; `failed`; or `stopped` (a person stopped it). `last_result` records only the fire, so a run that stopped at an approval step was `dispatched` like one that finished. Absent before the run wrote its answer, and from a server before this contract; a client then shows the fire result alone.\n'),
-  "last_run_error_code": zod.string().optional().describe('Client contract 1.114. With `last_run_status: failed`, the typed reason the run ended with, when it has one (for example `approval_required_unattended`: a step needed an approval and no person was there to give it).\n'),
-  "last_run_conversation_uuid": zod.uuid().optional().describe('Client contract 1.114. The conversation the run wrote its answer in, so the reader can open the run.\n'),
-  "events": zod.array(zod.string()).optional().describe('The provider events this trigger admits, read from `X-GitHub-Event` or `X-Gitlab-Event`. Absent means every event. A new GitHub or GitLab trigger on an AGENT version, or with `target_kind: workspace_thread`, admits only push and pull or merge request events unless its writer sets a list. A delivery of another event is answered 204 and starts no run. The event header is not signed, so this is a cost control, not an authentication step.\n'),
-  "allow_variable_overrides": zod.boolean().optional().describe('Whether the inbound body\'s `variables` may give new values to the agent\'s declared variables. Absent means false. A variable is substituted into the agent\'s instructions, so a caller can change instruction text only when the trigger opts in.\n'),
-  "on_approval_required": zod.enum(['fail', 'skip', 'notify_and_wait']).optional().describe('What a run does at a step that needs a person\'s approval (a sensitive tool or a review node), when no person is there. `fail` ends the run with `approval_required_unattended`. `skip` refuses the step, and the model reads that it was skipped. `notify_and_wait` pauses the run, notifies its owner, and ends it with `approval_timed_out` when nobody answers in time. A run never approves on its own. The value shown is the trigger\'s own value, else the platform default `approvals.unattended_default` (default `fail`). Each run keeps the value it started with.\n')
-}).describe('One pipeline version\'s inbound trigger. `configured: false` with no other field is the answer for a pipeline that has none, and is a 200 rather than a 404 because "no trigger yet" is the normal state of almost every pipeline (triggers.go GetTrigger, :96-115).\n');
+export const PipelineInboundTrigger = zod
+  .object({
+    configured: zod
+      .boolean()
+      .describe("Whether this pipeline version has a trigger row at all."),
+    token_id: zod
+      .string()
+      .optional()
+      .describe(
+        "The PUBLIC half of the credential, and the only part in the inbound URL path. It is unguessable on its own account so an inbound caller cannot enumerate a deployment's pipelines.\n",
+      ),
+    url: zod
+      .string()
+      .optional()
+      .describe("The inbound URL WITHOUT the secret. Present on every read.\n"),
+    secret: zod
+      .string()
+      .optional()
+      .describe(
+        "The credential itself. Present ONLY on the create/rotate response and on the reveal response, both of which require the write permission. Absent — not empty — everywhere else.\n",
+      ),
+    secret_url: zod
+      .string()
+      .optional()
+      .describe(
+        "`url` with the secret in the `token` query parameter, which is the complete thing a person copies. The header form is preferred and is what the trigger documentation shows first: a URL is written to proxy logs, and a credential in one outlives the request.\n",
+      ),
+    created_by: zod
+      .int()
+      .optional()
+      .describe(
+        "The user an inbound run executes as. Their project permission is re-resolved on EVERY inbound call, so a trigger grants no more than its creator still has.\n",
+      ),
+    created_at: zod.iso.datetime({ offset: true }).optional(),
+    rotated_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe("When the credential was last replaced. Absent if never."),
+    revoked_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        'When the trigger was revoked. The row is kept rather than deleted so "was this live last Tuesday" has an answer; the inbound path refuses any row where this is set.\n',
+      ),
+    last_used_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe("When an inbound call last presented a correct secret."),
+    auth_mode: zod
+      .enum(["token", "hmac_sha256", "standard_webhooks_hmac"])
+      .optional()
+      .describe(
+        "How this trigger's inbound calls are authenticated. `token` is the bearer secret in one of the five carriers. `hmac_sha256` verifies HMAC-SHA256 of the RAW request body under the same secret, read from `signature_header` — which is what a GitHub repository webhook sends, and it sends no `Authorization` header at all. `standard_webhooks_hmac` verifies a Standard Webhooks signature (HMAC-SHA256 of `webhook-id.webhook-timestamp.body`, sent as `webhook-signature: v1,<base64>`, inside a five-minute window), which is what a GitLab webhook with a signing token sends. Its secret has the `whsec_` form that specification defines.\nThe mode is a property of the stored row. Nothing a caller sends can select it, and a signing trigger does NOT also accept the bearer secret: accepting both would mean the stricter setting bought nothing.\n",
+      ),
+    signature_header: zod
+      .string()
+      .optional()
+      .describe(
+        "The header the sender signs into, for the two signing modes (`webhook-signature` for `standard_webhooks_hmac`). It is configuration, not a credential — the sender chooses to send it — so it is on the plain read as well, which is what lets the settings dialog say which header to configure without revealing anything.\n",
+      ),
+    provider: zod
+      .enum(["custom", "github", "gitlab"])
+      .optional()
+      .describe(
+        "The preset a create named, and the URL SUFFIX that follows from it (`github` gives a url ending in `/github`, which is the shape a GitHub webhook form expects, and `gitlab` one ending in `/gitlab`). It selects nothing at call time: the inbound path checks a suffix it is given AGAINST this value and refuses a mismatch rather than reading a mode out of the URL.\n",
+      ),
+    target_kind: zod
+      .string()
+      .optional()
+      .describe(
+        "`pipeline` or `agent`: the kind of version the credential was issued for. An inbound call is refused with the one 401 when the version is now of the other kind, because a version update can change `agent_type`. A create or a rotation records the current kind. Client contract 1.138: `external_condition_recheck` for the optional re-check webhook of a wait for CI. Client contract 1.34: `workspace_thread` when each call starts a cloud turn on a handed-off Local work thread (`conversation_uuid`) in place of a run of the version. The version stays the anchor of the setting and of its mandate.\n",
+      ),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.34. `workspace_thread` only: the handed-off Local work thread each occurrence starts a cloud turn on.\n",
+      ),
+    prompt: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.34. `workspace_thread` only: the message each occurrence starts the turn with.\n",
+      ),
+    grant: ChatUnattendedRequest.optional(),
+    last_execution_id: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.34. The execution the last admitted call started. Its outcome comes as the `run_finished` notification.\n",
+      ),
+    last_run_status: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.114 (issue 3552). The outcome of the run `last_execution_id` names, resolved when this is read from the run's answer: `running`; `awaiting_approval` (parked at a step that needs a person, such as a review node or a sensitive tool under `notify_and_wait`; it waits, it has not ended); `succeeded`; `failed`; or `stopped` (a person stopped it). `last_result` records only the fire, so a run that stopped at an approval step was `dispatched` like one that finished. Absent before the run wrote its answer, and from a server before this contract; a client then shows the fire result alone.\n",
+      ),
+    last_run_error_code: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.114. With `last_run_status: failed`, the typed reason the run ended with, when it has one (for example `approval_required_unattended`: a step needed an approval and no person was there to give it).\n",
+      ),
+    last_run_conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.114. The conversation the run wrote its answer in, so the reader can open the run.\n",
+      ),
+    events: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The provider events this trigger admits, read from `X-GitHub-Event` or `X-Gitlab-Event`. Absent means every event. A new GitHub or GitLab trigger on an AGENT version, or with `target_kind: workspace_thread`, admits only push and pull or merge request events unless its writer sets a list. A delivery of another event is answered 204 and starts no run. The event header is not signed, so this is a cost control, not an authentication step.\n",
+      ),
+    allow_variable_overrides: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the inbound body's `variables` may give new values to the agent's declared variables. Absent means false. A variable is substituted into the agent's instructions, so a caller can change instruction text only when the trigger opts in.\n",
+      ),
+    on_approval_required: zod
+      .enum(["fail", "skip", "notify_and_wait"])
+      .optional()
+      .describe(
+        "What a run does at a step that needs a person's approval (a sensitive tool or a review node), when no person is there. `fail` ends the run with `approval_required_unattended`. `skip` refuses the step, and the model reads that it was skipped. `notify_and_wait` pauses the run, notifies its owner, and ends it with `approval_timed_out` when nobody answers in time. A run never approves on its own. The value shown is the trigger's own value, else the platform default `approvals.unattended_default` (default `fail`). Each run keeps the value it started with.\n",
+      ),
+  })
+  .describe(
+    'One pipeline version\'s inbound trigger. `configured: false` with no other field is the answer for a pipeline that has none, and is a 200 rather than a 404 because "no trigger yet" is the normal state of almost every pipeline (triggers.go GetTrigger, :96-115).\n',
+  );
 
 export type PipelineInboundTrigger = zod.input<typeof PipelineInboundTrigger>;
-export type PipelineInboundTriggerOutput = zod.output<typeof PipelineInboundTrigger>;
+export type PipelineInboundTriggerOutput = zod.output<
+  typeof PipelineInboundTrigger
+>;

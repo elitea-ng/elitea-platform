@@ -40,13 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdminConsoleItemAccess = zod.object({
-  "id": zod.string().describe('The item id of the console item table (internal/adminaccess/console.go).'),
-  "label_key": zod.string().describe('The i18n key of the item\'s label.'),
-  "level": zod.enum(['read', 'write']).describe('`write` when the caller holds a write or approve permission of the item, `read` when only read ones.\n')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/console.go:151 — one item the caller can open.\n');
+export const AdminConsoleItemAccess = zod
+  .object({
+    id: zod
+      .string()
+      .describe(
+        "The item id of the console item table (internal/adminaccess/console.go).",
+      ),
+    label_key: zod.string().describe("The i18n key of the item's label."),
+    level: zod
+      .enum(["read", "write"])
+      .describe(
+        "`write` when the caller holds a write or approve permission of the item, `read` when only read ones.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:151 — one item the caller can open.\n",
+  );
 
 export type AdminConsoleItemAccess = zod.input<typeof AdminConsoleItemAccess>;
-export type AdminConsoleItemAccessOutput = zod.output<typeof AdminConsoleItemAccess>;
+export type AdminConsoleItemAccessOutput = zod.output<
+  typeof AdminConsoleItemAccess
+>;

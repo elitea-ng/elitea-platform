@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const IconRef = zod.object({
-  "name": zod.string().describe('The stored file name. It is also the DELETE path segment.'),
-  "url": zod.string().describe('The path the browser loads the icon from, `/icons/{project}/{name}`. That route is served OUTSIDE the authenticated group, because an `<img src>` carries no Authorization header.\n')
-}).describe('NOTE(W2): one row of a gallery listing — internal/api/v2/eliteacore/skill_icon.go:160-166 and internal/api/v2/eliteacore/handler.go (ListProjectIcons).\n');
+export const IconRef = zod
+  .object({
+    name: zod
+      .string()
+      .describe("The stored file name. It is also the DELETE path segment."),
+    url: zod
+      .string()
+      .describe(
+        "The path the browser loads the icon from, `/icons/{project}/{name}`. That route is served OUTSIDE the authenticated group, because an `<img src>` carries no Authorization header.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): one row of a gallery listing — internal/api/v2/eliteacore/skill_icon.go:160-166 and internal/api/v2/eliteacore/handler.go (ListProjectIcons).\n",
+  );
 
 export type IconRef = zod.input<typeof IconRef>;
 export type IconRefOutput = zod.output<typeof IconRef>;

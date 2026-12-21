@@ -40,15 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PipelineInboundTriggerRunAccepted = zod.object({
-  "execution_id": zod.string(),
-  "conversation_id": zod.string().describe('The transcript the run is recorded in.'),
-  "project_id": zod.int(),
-  "version_id": zod.int(),
-  "events_url": zod.string().describe('The durable event stream for this execution — the same path the browser subscribes to. Poll or subscribe to follow the run.\n')
-}).describe('The inbound call\'s answer (inbound.go Trigger, :195-201). It reports that the run was ADMITTED; the run has not finished and will not finish inside this request.\n');
+export const PipelineInboundTriggerRunAccepted = zod
+  .object({
+    execution_id: zod.string(),
+    conversation_id: zod
+      .string()
+      .describe("The transcript the run is recorded in."),
+    project_id: zod.int(),
+    version_id: zod.int(),
+    events_url: zod
+      .string()
+      .describe(
+        "The durable event stream for this execution — the same path the browser subscribes to. Poll or subscribe to follow the run.\n",
+      ),
+  })
+  .describe(
+    "The inbound call's answer (inbound.go Trigger, :195-201). It reports that the run was ADMITTED; the run has not finished and will not finish inside this request.\n",
+  );
 
-export type PipelineInboundTriggerRunAccepted = zod.input<typeof PipelineInboundTriggerRunAccepted>;
-export type PipelineInboundTriggerRunAcceptedOutput = zod.output<typeof PipelineInboundTriggerRunAccepted>;
+export type PipelineInboundTriggerRunAccepted = zod.input<
+  typeof PipelineInboundTriggerRunAccepted
+>;
+export type PipelineInboundTriggerRunAcceptedOutput = zod.output<
+  typeof PipelineInboundTriggerRunAccepted
+>;

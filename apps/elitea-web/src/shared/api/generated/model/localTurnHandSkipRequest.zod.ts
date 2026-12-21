@@ -40,16 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const localTurnHandSkipRequestHandIdsMax = 16;
 
+export const LocalTurnHandSkipRequest = zod
+  .object({
+    hand_ids: zod
+      .array(zod.uuid())
+      .min(1)
+      .max(localTurnHandSkipRequestHandIdsMax),
+    code: zod
+      .enum(["stopped_by_person", "skipped_by_person"])
+      .describe("The person stopped the exchange, or skipped these agents."),
+  })
+  .describe(
+    "Client contract 1.68 (ADR-0061 decision 2c). NOTE(W2): internal/api/v2/localturns/handfloor.go:56 (`skipBody`).",
+  );
 
-
-export const LocalTurnHandSkipRequest = zod.object({
-  "hand_ids": zod.array(zod.uuid()).min(1).max(localTurnHandSkipRequestHandIdsMax),
-  "code": zod.enum(['stopped_by_person', 'skipped_by_person']).describe('The person stopped the exchange, or skipped these agents.')
-}).describe('Client contract 1.68 (ADR-0061 decision 2c). NOTE(W2): internal/api/v2/localturns/handfloor.go:56 (`skipBody`).');
-
-export type LocalTurnHandSkipRequest = zod.input<typeof LocalTurnHandSkipRequest>;
-export type LocalTurnHandSkipRequestOutput = zod.output<typeof LocalTurnHandSkipRequest>;
+export type LocalTurnHandSkipRequest = zod.input<
+  typeof LocalTurnHandSkipRequest
+>;
+export type LocalTurnHandSkipRequestOutput = zod.output<
+  typeof LocalTurnHandSkipRequest
+>;

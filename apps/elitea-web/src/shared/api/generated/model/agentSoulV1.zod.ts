@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentSoulV1DisplayNameMax = 64;
 
@@ -72,23 +72,72 @@ export const agentSoulV1ProactiveGoalsMax = 16;
 
 export const agentSoulV1BodyMax = 16384;
 
-
-
-export const AgentSoulV1 = zod.object({
-  "schema": zod.enum(['elitea.soul/v1']).describe('The document version. Always `elitea.soul/v1`.'),
-  "display_name": zod.string().min(1).max(agentSoulV1DisplayNameMax).optional().describe('The name shown in chat; it may differ from the agent\'s name.'),
-  "pronouns": zod.string().min(1).max(agentSoulV1PronounsMax).optional(),
-  "role": zod.string().min(1).max(agentSoulV1RoleMax).optional().describe('One line, shown in the participant list.'),
-  "voice": zod.array(zod.string().min(1).max(agentSoulV1VoiceItemMax)).max(agentSoulV1VoiceMax).optional(),
-  "values": zod.array(zod.string().min(1).max(agentSoulV1ValuesItemMax)).max(agentSoulV1ValuesMax).optional(),
-  "boundaries": zod.array(zod.string().min(1).max(agentSoulV1BoundariesItemMax)).max(agentSoulV1BoundariesMax).optional().describe('What the agent declines or always escalates.'),
-  "relationships": zod.array(zod.object({
-  "agent": zod.string().min(1).max(agentSoulV1RelationshipsItemAgentMax).describe('A registry id or a name.'),
-  "stance": zod.string().min(1).max(agentSoulV1RelationshipsItemStanceMax)
-})).max(agentSoulV1RelationshipsMax).optional().describe('How the agent treats other agents and people.'),
-  "proactive_goals": zod.array(zod.string().min(1).max(agentSoulV1ProactiveGoalsItemMax)).max(agentSoulV1ProactiveGoalsMax).optional().describe('Read only by the heartbeat (ADR-0050 decision 2); not part of the prompt.'),
-  "body": zod.string().max(agentSoulV1BodyMax).optional().describe('Free-form markdown, the text after the front matter of SOUL.md. The whole soul\'s 16384-byte text bound (every string value, `schema` included) is the tighter limit in practice.\n')
-}).describe('ADR-0050 decision 1a: an agent version\'s soul document, the JSON form of a `SOUL.md` file (YAML front matter holding every key but `body`, then `body` as the markdown after the closing `---`). It shapes how the agent speaks and behaves and GRANTS NOTHING: no key names a tool, a toolkit, a credential, a secret, a permission or a scope, and Main refuses an unknown key outright (400 `soul_capability_key` for a capability-shaped one, `soul_invalid` for any other), so a soul can never be read as a grant. At most 16384 bytes of text: the UTF-8 bytes of every string value (keys not counted) are summed, which reads the same in every client and in SOUL.md (400 `soul_too_large`). Prompt order: platform system text, organization guardrails, the soul, the instructions, recalled memory. `proactive_goals` is not put into the prompt; the heartbeat reads it. Self-contained (no $ref, no `nullable`) so it is valid JSON Schema as written.\n');
+export const AgentSoulV1 = zod
+  .object({
+    schema: zod
+      .enum(["elitea.soul/v1"])
+      .describe("The document version. Always `elitea.soul/v1`."),
+    display_name: zod
+      .string()
+      .min(1)
+      .max(agentSoulV1DisplayNameMax)
+      .optional()
+      .describe("The name shown in chat; it may differ from the agent's name."),
+    pronouns: zod.string().min(1).max(agentSoulV1PronounsMax).optional(),
+    role: zod
+      .string()
+      .min(1)
+      .max(agentSoulV1RoleMax)
+      .optional()
+      .describe("One line, shown in the participant list."),
+    voice: zod
+      .array(zod.string().min(1).max(agentSoulV1VoiceItemMax))
+      .max(agentSoulV1VoiceMax)
+      .optional(),
+    values: zod
+      .array(zod.string().min(1).max(agentSoulV1ValuesItemMax))
+      .max(agentSoulV1ValuesMax)
+      .optional(),
+    boundaries: zod
+      .array(zod.string().min(1).max(agentSoulV1BoundariesItemMax))
+      .max(agentSoulV1BoundariesMax)
+      .optional()
+      .describe("What the agent declines or always escalates."),
+    relationships: zod
+      .array(
+        zod.object({
+          agent: zod
+            .string()
+            .min(1)
+            .max(agentSoulV1RelationshipsItemAgentMax)
+            .describe("A registry id or a name."),
+          stance: zod
+            .string()
+            .min(1)
+            .max(agentSoulV1RelationshipsItemStanceMax),
+        }),
+      )
+      .max(agentSoulV1RelationshipsMax)
+      .optional()
+      .describe("How the agent treats other agents and people."),
+    proactive_goals: zod
+      .array(zod.string().min(1).max(agentSoulV1ProactiveGoalsItemMax))
+      .max(agentSoulV1ProactiveGoalsMax)
+      .optional()
+      .describe(
+        "Read only by the heartbeat (ADR-0050 decision 2); not part of the prompt.",
+      ),
+    body: zod
+      .string()
+      .max(agentSoulV1BodyMax)
+      .optional()
+      .describe(
+        "Free-form markdown, the text after the front matter of SOUL.md. The whole soul's 16384-byte text bound (every string value, `schema` included) is the tighter limit in practice.\n",
+      ),
+  })
+  .describe(
+    "ADR-0050 decision 1a: an agent version's soul document, the JSON form of a `SOUL.md` file (YAML front matter holding every key but `body`, then `body` as the markdown after the closing `---`). It shapes how the agent speaks and behaves and GRANTS NOTHING: no key names a tool, a toolkit, a credential, a secret, a permission or a scope, and Main refuses an unknown key outright (400 `soul_capability_key` for a capability-shaped one, `soul_invalid` for any other), so a soul can never be read as a grant. At most 16384 bytes of text: the UTF-8 bytes of every string value (keys not counted) are summed, which reads the same in every client and in SOUL.md (400 `soul_too_large`). Prompt order: platform system text, organization guardrails, the soul, the instructions, recalled memory. `proactive_goals` is not put into the prompt; the heartbeat reads it. Self-contained (no $ref, no `nullable`) so it is valid JSON Schema as written.\n",
+  );
 
 export type AgentSoulV1 = zod.input<typeof AgentSoulV1>;
 export type AgentSoulV1Output = zod.output<typeof AgentSoulV1>;

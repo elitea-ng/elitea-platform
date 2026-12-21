@@ -40,13 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ObjectSummary } from './objectSummary.zod';
+import * as zod from "zod";
+import { ObjectSummary } from "./objectSummary.zod";
 
 export const ListObjectsResponse = zod.object({
-  "objects": zod.array(ObjectSummary),
-  "common_prefixes": zod.array(zod.string()),
-  "next_cursor": zod.string().optional().describe('Omitted when the listing is exhausted (S9).')
+  objects: zod.array(ObjectSummary),
+  common_prefixes: zod.array(zod.string()),
+  next_cursor: zod
+    .string()
+    .optional()
+    .describe("Omitted when the listing is exhausted (S9)."),
 });
 
 export type ListObjectsResponse = zod.input<typeof ListObjectsResponse>;

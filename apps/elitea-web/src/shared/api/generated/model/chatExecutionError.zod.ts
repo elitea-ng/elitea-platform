@@ -40,22 +40,61 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BlockedNotice } from './blockedNotice.zod';
+import * as zod from "zod";
+import { BlockedNotice } from "./blockedNotice.zod";
 
-export const ChatExecutionError = zod.object({
-  "error": zod.string(),
-  "message": zod.string().optional(),
-  "retryable": zod.boolean().optional(),
-  "reason": zod.string().optional().describe('Client contract 1.30. With `unattended_grant_refused`, why (see LocalTurnError).'),
-  "field": zod.string().optional().describe('Client contract 1.30. With `unattended_grant_refused`, the refused request field.'),
-  "tool": zod.string().optional().describe('Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`.'),
-  "code": zod.string().optional().describe('Client contract 1.123. The typed code of a refusal that has one, for example `execution_suspended` (HTTP 409) when an active suspension covers the run (ADR-0041 decision 1; internal/application/safety/suspension.go `SuspendedError.Body`).'),
-  "scope": zod.string().optional().describe('Client contract 1.123. With `execution_suspended`, the scope of the suspension that refused the start: `platform`, `project`, `agent` or `toolkit_type`. Administrators read it; a client shows `blocked_notice` instead.'),
-  "scope_key": zod.string().optional().describe('Client contract 1.123. With `execution_suspended`, the key of the scope (the project or agent id, or the toolkit type); absent for the platform scope.'),
-  "suspension_id": zod.int().optional().describe('Client contract 1.123. With `execution_suspended`, the id of the suspension.'),
-  "blocked_notice": BlockedNotice.optional()
-}).describe('A refused send, regenerate or continue. NOTE(W2): internal/api/v2/agentexecution/route.go:558 (`writeStartError`) and :601 (`writeUnsupported`). `error` is a machine code for 409 and 422 (`agent_regeneration_pending`, `agent_hitl_already_resolved`, `project_skills_limit`, `project_skills_too_large`, `project_skill_name_conflict`, `project_skill_unknown`, `project_skills_forbidden`, `agent_authorization_already_resolved`, `agent_output_limit_already_resolved`, `unsupported_agent_execution`, `agent_target_required`) and a message otherwise; the idempotency conflict is a 409 whose `error` is the message "Agent execution request conflicts with an existing turn". A start an active suspension refuses is a 409 whose `error` equals `message` (a sentence for the person) and whose machine code is `code: execution_suspended` (client contract 1.123, internal/application/safety/suspension.go `SuspendedError.Body`); read `code`, never `error`, to recognise it.\n');
+export const ChatExecutionError = zod
+  .object({
+    error: zod.string(),
+    message: zod.string().optional(),
+    retryable: zod.boolean().optional(),
+    reason: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.30. With `unattended_grant_refused`, why (see LocalTurnError).",
+      ),
+    field: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.30. With `unattended_grant_refused`, the refused request field.",
+      ),
+    tool: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`.",
+      ),
+    code: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.123. The typed code of a refusal that has one, for example `execution_suspended` (HTTP 409) when an active suspension covers the run (ADR-0041 decision 1; internal/application/safety/suspension.go `SuspendedError.Body`).",
+      ),
+    scope: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.123. With `execution_suspended`, the scope of the suspension that refused the start: `platform`, `project`, `agent` or `toolkit_type`. Administrators read it; a client shows `blocked_notice` instead.",
+      ),
+    scope_key: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.123. With `execution_suspended`, the key of the scope (the project or agent id, or the toolkit type); absent for the platform scope.",
+      ),
+    suspension_id: zod
+      .int()
+      .optional()
+      .describe(
+        "Client contract 1.123. With `execution_suspended`, the id of the suspension.",
+      ),
+    blocked_notice: BlockedNotice.optional(),
+  })
+  .describe(
+    'A refused send, regenerate or continue. NOTE(W2): internal/api/v2/agentexecution/route.go:558 (`writeStartError`) and :601 (`writeUnsupported`). `error` is a machine code for 409 and 422 (`agent_regeneration_pending`, `agent_hitl_already_resolved`, `project_skills_limit`, `project_skills_too_large`, `project_skill_name_conflict`, `project_skill_unknown`, `project_skills_forbidden`, `agent_authorization_already_resolved`, `agent_output_limit_already_resolved`, `unsupported_agent_execution`, `agent_target_required`) and a message otherwise; the idempotency conflict is a 409 whose `error` is the message "Agent execution request conflicts with an existing turn". A start an active suspension refuses is a 409 whose `error` equals `message` (a sentence for the person) and whose machine code is `code: execution_suspended` (client contract 1.123, internal/application/safety/suspension.go `SuspendedError.Body`); read `code`, never `error`, to recognise it.\n',
+  );
 
 export type ChatExecutionError = zod.input<typeof ChatExecutionError>;
 export type ChatExecutionErrorOutput = zod.output<typeof ChatExecutionError>;

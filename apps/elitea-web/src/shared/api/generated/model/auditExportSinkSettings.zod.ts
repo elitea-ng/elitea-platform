@@ -40,14 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AuditExportSinkSettings = zod.object({
-  "administrator_sinks_enabled": zod.boolean().describe('The operator switch main.auditExport.administratorSinks.enabled.'),
-  "deployment_identity_mode": zod.enum(['identified', 'pseudonymous']),
-  "allowed_target_hosts": zod.array(zod.string()).describe('The hosts of main.auditExport.allowedTargets[], without credential fingerprints.'),
-  "backfill_max_age_seconds": zod.int()
+  administrator_sinks_enabled: zod
+    .boolean()
+    .describe(
+      "The operator switch main.auditExport.administratorSinks.enabled.",
+    ),
+  deployment_identity_mode: zod.enum(["identified", "pseudonymous"]),
+  allowed_target_hosts: zod
+    .array(zod.string())
+    .describe(
+      "The hosts of main.auditExport.allowedTargets[], without credential fingerprints.",
+    ),
+  backfill_max_age_seconds: zod.int(),
 });
 
 export type AuditExportSinkSettings = zod.input<typeof AuditExportSinkSettings>;
-export type AuditExportSinkSettingsOutput = zod.output<typeof AuditExportSinkSettings>;
+export type AuditExportSinkSettingsOutput = zod.output<
+  typeof AuditExportSinkSettings
+>;

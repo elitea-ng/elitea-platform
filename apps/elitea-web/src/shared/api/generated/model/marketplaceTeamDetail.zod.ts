@@ -40,20 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceTeamMember } from './marketplaceTeamMember.zod';
+import * as zod from "zod";
+import { MarketplaceTeamMember } from "./marketplaceTeamMember.zod";
 
 export const marketplaceTeamDetailLeadPositionMin = 0;
 export const marketplaceTeamDetailLeadPositionMax = 16;
 
-
-
-export const MarketplaceTeamDetail = zod.object({
-  "version_id": zod.string().describe('The team listing version these members belong to.'),
-  "floor_policy": zod.string().describe('`addressed` or `lead`.'),
-  "lead_position": zod.int().min(marketplaceTeamDetailLeadPositionMin).max(marketplaceTeamDetailLeadPositionMax).describe('The lead member\'s position under `lead`; 0 under `addressed`.'),
-  "members": zod.array(MarketplaceTeamMember)
-}).describe('The team part of a team listing\'s page (internal/marketplace/teams.go).\n');
+export const MarketplaceTeamDetail = zod
+  .object({
+    version_id: zod
+      .string()
+      .describe("The team listing version these members belong to."),
+    floor_policy: zod.string().describe("`addressed` or `lead`."),
+    lead_position: zod
+      .int()
+      .min(marketplaceTeamDetailLeadPositionMin)
+      .max(marketplaceTeamDetailLeadPositionMax)
+      .describe(
+        "The lead member's position under `lead`; 0 under `addressed`.",
+      ),
+    members: zod.array(MarketplaceTeamMember),
+  })
+  .describe(
+    "The team part of a team listing's page (internal/marketplace/teams.go).\n",
+  );
 
 export type MarketplaceTeamDetail = zod.input<typeof MarketplaceTeamDetail>;
-export type MarketplaceTeamDetailOutput = zod.output<typeof MarketplaceTeamDetail>;
+export type MarketplaceTeamDetailOutput = zod.output<
+  typeof MarketplaceTeamDetail
+>;

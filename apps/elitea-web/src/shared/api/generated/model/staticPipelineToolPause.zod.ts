@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { StaticPipelinePauseProof } from './staticPipelinePauseProof.zod';
+import * as zod from "zod";
+import { StaticPipelinePauseProof } from "./staticPipelinePauseProof.zod";
 
 export const staticPipelineToolPauseToolCallIdMax = 512;
 
@@ -51,15 +51,24 @@ export const staticPipelineToolPauseOriginalBatchEventIdMax = 512;
 
 export const staticPipelineToolPauseOriginalOrdinalMax = 16;
 
-
-
 export const StaticPipelineToolPause = zod.object({
-  "tool_call_id": zod.string().min(1).max(staticPipelineToolPauseToolCallIdMax),
-  "child_thread_id": zod.string().min(1).max(staticPipelineToolPauseChildThreadIdMax),
-  "original_batch_event_id": zod.string().min(1).max(staticPipelineToolPauseOriginalBatchEventIdMax),
-  "original_ordinal": zod.int().min(1).max(staticPipelineToolPauseOriginalOrdinalMax),
-  "proof": StaticPipelinePauseProof
+  tool_call_id: zod.string().min(1).max(staticPipelineToolPauseToolCallIdMax),
+  child_thread_id: zod
+    .string()
+    .min(1)
+    .max(staticPipelineToolPauseChildThreadIdMax),
+  original_batch_event_id: zod
+    .string()
+    .min(1)
+    .max(staticPipelineToolPauseOriginalBatchEventIdMax),
+  original_ordinal: zod
+    .int()
+    .min(1)
+    .max(staticPipelineToolPauseOriginalOrdinalMax),
+  proof: StaticPipelinePauseProof,
 });
 
 export type StaticPipelineToolPause = zod.input<typeof StaticPipelineToolPause>;
-export type StaticPipelineToolPauseOutput = zod.output<typeof StaticPipelineToolPause>;
+export type StaticPipelineToolPauseOutput = zod.output<
+  typeof StaticPipelineToolPause
+>;

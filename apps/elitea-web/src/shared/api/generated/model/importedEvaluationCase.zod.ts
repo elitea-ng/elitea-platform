@@ -40,14 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ImportedEvaluationCase = zod.object({
-  "input": zod.string(),
-  "variables": zod.record(zod.string(), zod.unknown()).optional(),
-  "expected_output": zod.string().nullish().describe('Absent or null is no expected answer.'),
-  "excluded": zod.boolean().optional()
+  input: zod.string(),
+  variables: zod.record(zod.string(), zod.unknown()).optional(),
+  expected_output: zod
+    .string()
+    .nullish()
+    .describe("Absent or null is no expected answer."),
+  excluded: zod.boolean().optional(),
 });
 
 export type ImportedEvaluationCase = zod.input<typeof ImportedEvaluationCase>;
-export type ImportedEvaluationCaseOutput = zod.output<typeof ImportedEvaluationCase>;
+export type ImportedEvaluationCaseOutput = zod.output<
+  typeof ImportedEvaluationCase
+>;

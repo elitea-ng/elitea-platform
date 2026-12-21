@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SealedCredentialBoundUser = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "email": zod.string()
-}).describe('NOTE(W2): internal/api/v2/adminaccess/sealed_credentials.go (boundAccountBody). The account the credential signs in as: the person it is bound to, or the reserved break-glass account `break-glass@centry.user` for an unbound credential.\n');
+export const SealedCredentialBoundUser = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+    email: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/sealed_credentials.go (boundAccountBody). The account the credential signs in as: the person it is bound to, or the reserved break-glass account `break-glass@centry.user` for an unbound credential.\n",
+  );
 
-export type SealedCredentialBoundUser = zod.input<typeof SealedCredentialBoundUser>;
-export type SealedCredentialBoundUserOutput = zod.output<typeof SealedCredentialBoundUser>;
+export type SealedCredentialBoundUser = zod.input<
+  typeof SealedCredentialBoundUser
+>;
+export type SealedCredentialBoundUserOutput = zod.output<
+  typeof SealedCredentialBoundUser
+>;

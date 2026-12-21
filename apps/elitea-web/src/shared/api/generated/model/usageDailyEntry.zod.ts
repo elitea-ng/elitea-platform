@@ -40,16 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const UsageDailyEntry = zod.object({
-  "date": zod.iso.date().describe('The UTC calendar day, the zone billing periods are computed in.'),
-  "spend": zod.number().nullish().describe('USD for the day. REMOVED for a caller who may not see amounts, like\nevery other money field.\n'),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "reasoning_tokens": zod.int().optional().describe('The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n'),
-  "total_tokens": zod.int(),
-  "api_requests": zod.int()
+  date: zod.iso
+    .date()
+    .describe(
+      "The UTC calendar day, the zone billing periods are computed in.",
+    ),
+  spend: zod
+    .number()
+    .nullish()
+    .describe(
+      "USD for the day. REMOVED for a caller who may not see amounts, like\nevery other money field.\n",
+    ),
+  prompt_tokens: zod.int(),
+  completion_tokens: zod.int(),
+  reasoning_tokens: zod
+    .int()
+    .optional()
+    .describe(
+      "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n",
+    ),
+  total_tokens: zod.int(),
+  api_requests: zod.int(),
 });
 
 export type UsageDailyEntry = zod.input<typeof UsageDailyEntry>;

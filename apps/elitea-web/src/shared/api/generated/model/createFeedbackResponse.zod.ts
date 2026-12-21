@@ -40,11 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const CreateFeedbackResponse = zod.object({
-  "id": zod.int().describe('Id of the stored feedback row.')
-}).describe('201 body of the feedback POST (internal/api/v2/social/feedback.go, currentFeedbackCreateResponse).\n');
+export const CreateFeedbackResponse = zod
+  .object({
+    id: zod.int().describe("Id of the stored feedback row."),
+  })
+  .describe(
+    "201 body of the feedback POST (internal/api/v2/social/feedback.go, currentFeedbackCreateResponse).\n",
+  );
 
 export type CreateFeedbackResponse = zod.input<typeof CreateFeedbackResponse>;
-export type CreateFeedbackResponseOutput = zod.output<typeof CreateFeedbackResponse>;
+export type CreateFeedbackResponseOutput = zod.output<
+  typeof CreateFeedbackResponse
+>;

@@ -40,17 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { StaticPipelineToolPause } from './staticPipelineToolPause.zod';
+import * as zod from "zod";
+import { StaticPipelineToolPause } from "./staticPipelineToolPause.zod";
 
 export const staticPipelineToolInventoryPausesMax = 16;
 
+export const StaticPipelineToolInventory = zod
+  .object({
+    revision: zod.literal(1),
+    pauses: zod
+      .array(StaticPipelineToolPause)
+      .min(1)
+      .max(staticPipelineToolInventoryPausesMax),
+  })
+  .describe(
+    "Original saved-pipeline pauses under an Agent or Pipeline root, at most 16 total. Each batch/ordinal pair, pause ID, and child/tool pair is unique.",
+  );
 
-
-export const StaticPipelineToolInventory = zod.object({
-  "revision": zod.literal(1),
-  "pauses": zod.array(StaticPipelineToolPause).min(1).max(staticPipelineToolInventoryPausesMax)
-}).describe('Original saved-pipeline pauses under an Agent or Pipeline root, at most 16 total. Each batch/ordinal pair, pause ID, and child/tool pair is unique.');
-
-export type StaticPipelineToolInventory = zod.input<typeof StaticPipelineToolInventory>;
-export type StaticPipelineToolInventoryOutput = zod.output<typeof StaticPipelineToolInventory>;
+export type StaticPipelineToolInventory = zod.input<
+  typeof StaticPipelineToolInventory
+>;
+export type StaticPipelineToolInventoryOutput = zod.output<
+  typeof StaticPipelineToolInventory
+>;

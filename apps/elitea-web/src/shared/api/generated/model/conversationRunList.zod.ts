@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationRun } from './conversationRun.zod';
+import * as zod from "zod";
+import { ConversationRun } from "./conversationRun.zod";
 
 export const ConversationRunList = zod.object({
-  "conversation_uuid": zod.string(),
-  "runs": zod.array(ConversationRun)
+  conversation_uuid: zod.string(),
+  runs: zod.array(ConversationRun),
 });
 
 export type ConversationRunList = zod.input<typeof ConversationRunList>;

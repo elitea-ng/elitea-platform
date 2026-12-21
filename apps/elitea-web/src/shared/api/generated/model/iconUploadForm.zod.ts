@@ -40,13 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const IconUploadForm = zod.object({
-  "file": zod.instanceof(Blob).describe('The image. 512 KB is the cap for both families.'),
-  "width": zod.int().optional().describe('The requested box width. 64 by default. It is clamped to 64 for skill icons and to 512 for project icons — project_icon.py\'s MAX_DIMENSION really is different from upload_skill_icon.py\'s.\n'),
-  "height": zod.int().optional().describe('The requested box height. Same defaults and clamps as width.')
-}).describe('NOTE(W2): the multipart form both upload routes read — internal/api/v2/eliteacore/skill_icon.go:245-283 and internal/api/v2/eliteacore/handler.go (CreateProjectIcon). The file part is named `file`; a request without it is a 400 and stores nothing.\n');
+export const IconUploadForm = zod
+  .object({
+    file: zod
+      .instanceof(Blob)
+      .describe("The image. 512 KB is the cap for both families."),
+    width: zod
+      .int()
+      .optional()
+      .describe(
+        "The requested box width. 64 by default. It is clamped to 64 for skill icons and to 512 for project icons — project_icon.py's MAX_DIMENSION really is different from upload_skill_icon.py's.\n",
+      ),
+    height: zod
+      .int()
+      .optional()
+      .describe("The requested box height. Same defaults and clamps as width."),
+  })
+  .describe(
+    "NOTE(W2): the multipart form both upload routes read — internal/api/v2/eliteacore/skill_icon.go:245-283 and internal/api/v2/eliteacore/handler.go (CreateProjectIcon). The file part is named `file`; a request without it is a 400 and stores nothing.\n",
+  );
 
 export type IconUploadForm = zod.input<typeof IconUploadForm>;
 export type IconUploadFormOutput = zod.output<typeof IconUploadForm>;

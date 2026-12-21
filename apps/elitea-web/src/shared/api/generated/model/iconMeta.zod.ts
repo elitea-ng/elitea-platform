@@ -40,15 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const IconMeta = zod.object({
-  "name": zod.string().describe('The GENERATED file name, never the uploaded one. It becomes a path segment of a public URL, so its extension comes from an allowlist.\n'),
-  "url": zod.string(),
-  "size": zod.string().describe('The requested thumbnail box as `WxH`. It is what the CLIENT asked for, clamped — this service re-encodes nothing, so it is not a promise about the stored pixels.\n'),
-  "initial_file_size": zod.string().describe('The uploaded size, formatted by social/utils/image_utils.py\'s sizeof_fmt.'),
-  "resulting_file_size": zod.string().describe('The stored size, in the same format.')
-}).describe('NOTE(W2): the object social/rpc/process_image.py:save_image returns and both upload routes answer — internal/api/v2/eliteacore/skill_icon.go:311-317 and internal/api/v2/eliteacore/handler.go (CreateProjectIcon). A caller PUTs this back, unchanged, to bind the icon to an entity.\n');
+export const IconMeta = zod
+  .object({
+    name: zod
+      .string()
+      .describe(
+        "The GENERATED file name, never the uploaded one. It becomes a path segment of a public URL, so its extension comes from an allowlist.\n",
+      ),
+    url: zod.string(),
+    size: zod
+      .string()
+      .describe(
+        "The requested thumbnail box as `WxH`. It is what the CLIENT asked for, clamped — this service re-encodes nothing, so it is not a promise about the stored pixels.\n",
+      ),
+    initial_file_size: zod
+      .string()
+      .describe(
+        "The uploaded size, formatted by social/utils/image_utils.py's sizeof_fmt.",
+      ),
+    resulting_file_size: zod
+      .string()
+      .describe("The stored size, in the same format."),
+  })
+  .describe(
+    "NOTE(W2): the object social/rpc/process_image.py:save_image returns and both upload routes answer — internal/api/v2/eliteacore/skill_icon.go:311-317 and internal/api/v2/eliteacore/handler.go (CreateProjectIcon). A caller PUTs this back, unchanged, to bind the icon to an entity.\n",
+  );
 
 export type IconMeta = zod.input<typeof IconMeta>;
 export type IconMetaOutput = zod.output<typeof IconMeta>;

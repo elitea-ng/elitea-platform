@@ -40,14 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentGateOverrideReasonMax = 200;
 
-
-
 export const AgentGateOverride = zod.object({
-  "reason": zod.string().min(1).max(agentGateOverrideReasonMax)
+  reason: zod.string().min(1).max(agentGateOverrideReasonMax),
 });
 
 export type AgentGateOverride = zod.input<typeof AgentGateOverride>;

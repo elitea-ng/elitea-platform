@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AttachmentMessageItem } from './attachmentMessageItem.zod';
-import { DelegationNotice } from './delegationNotice.zod';
-import { GroundingIndicator } from './groundingIndicator.zod';
-import { MessageInvokedSkill } from './messageInvokedSkill.zod';
-import { SubAgentLane } from './subAgentLane.zod';
+import * as zod from "zod";
+import { AttachmentMessageItem } from "./attachmentMessageItem.zod";
+import { DelegationNotice } from "./delegationNotice.zod";
+import { GroundingIndicator } from "./groundingIndicator.zod";
+import { MessageInvokedSkill } from "./messageInvokedSkill.zod";
+import { SubAgentLane } from "./subAgentLane.zod";
 
 export const conversationMessageAddressedToMax = 64;
 
@@ -53,36 +53,123 @@ export const conversationMessageMetadataSubagentsV1Max = 24;
 
 export const conversationMessageMetadataDelegationNoticesV1Max = 16;
 
-
-
-export const ConversationMessage = zod.object({
-  "id": zod.string().describe('The message group\'s numeric id, as a string. Tombstones carry it as an integer.'),
-  "uid": zod.string().describe('The message group\'s UUID. For an assistant answer this is the `response_message_id` the send returned.'),
-  "conversation_id": zod.string(),
-  "role": zod.string().describe('`user` or `assistant`.'),
-  "content": zod.string(),
-  "content_type": zod.string().optional(),
-  "author_participant_id": zod.int().optional(),
-  "sent_to_id": zod.int().optional().describe('Deprecated in client contract 1.38: read `addressed_to`. Kept for one release; it is the single addressee when there is one.'),
-  "reply_to_id": zod.int().optional(),
-  "author_kind": zod.enum(['human', 'agent', 'ephemeral_agent', 'system']).optional().describe('Client contract 1.38: the author participant\'s kind when the message was written. A message an attachment wrote (a toolkit answer) is `agent`.'),
-  "addressed_to": zod.array(zod.int()).max(conversationMessageAddressedToMax).optional().describe('Client contract 1.38: the participant ids the message is for. Empty is everyone. The frames of the run that writes an answer carry the same list.'),
-  "visibility": zod.enum(['all', 'side']).optional().describe('Client contract 1.38: `side` is agent-to-agent talk, shown collapsed.'),
-  "cause": zod.enum(['human_message', 'agent_mention', 'heartbeat', 'delegation', 'system']).optional().describe('Client contract 1.38: what started the message. Absent when unknown.'),
-  "metadata": zod.object({
-  "mentioned_user_ids": zod.array(zod.int()).optional().describe('Client contract 1.14. On a user\'s message: the user ids the sender tagged (the send\'s `user_ids`), deduplicated, in the order sent, at most 64. Absent when the message tags nobody and on messages sent before 1.14. These are who was TAGGED, not who was notified: notification only reaches project members other than the sender.'),
-  "mentions_everyone": zod.boolean().optional().describe('Client contract 1.14. On a user\'s message: true when it tagged `@everyone` (the send\'s `sending_to_everyone`); absent otherwise.'),
-  "grounding": GroundingIndicator.optional(),
-  "invoked_skills": zod.array(MessageInvokedSkill).optional().describe('On an answer: the skills the run applied, each once. Client contract 1.121 (ADR-0050 amendment 3, decision 7) adds the skills the model loaded from the skill catalogue, marked `loaded_by_model` with the skill version it read. Absent when the run applied none.'),
-  "subagents_v1": zod.array(SubAgentLane).max(conversationMessageMetadataSubagentsV1Max).optional().describe('Client contract 1.48 (ADR-0050 decision 4). On a cloud answer whose agent started temporary sub-agents (`spawn_agent`): one lane per child, as its `agent_subagent` frames left it. Show each under the `spawn_agent` tool row whose call id is its `parent_call_id`, with its display name and a "temporary" badge. Absent when the answer started none.'),
-  "delegation_notices_v1": zod.array(DelegationNotice).max(conversationMessageMetadataDelegationNoticesV1Max).optional().describe('Client contract 1.60 (ADR-0044 Amendment 1). On an answer whose agent had a delegation refused or narrowed: one notice per call, as its `delegation_refused` and `delegation_narrowed` frames left them, with `can_review` and `editors` derived for the viewer. Show each at the callee\'s tool-call row (`id` is its `tool_run_id`). Absent when none.')
-}).optional(),
-  "message_items": zod.array(AttachmentMessageItem).optional().describe('Omitted, not empty, for a group with no attachments.'),
-  "is_streaming": zod.boolean().optional().describe('Present (true) only while the turn is in flight.'),
-  "task_id": zod.string().optional().describe('The in-flight turn\'s execution id; present only with `is_streaming`.'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true}).optional().describe('When the group was last rewritten (an answer finalised or regenerated). Omitted when never.')
-}).describe('One message group of a transcript. NOTE(W2): internal/api/v2/conversations/handler.go:74 (`Message`). Delta rows (`changes_since`) use the same projection, byte for byte.\n');
+export const ConversationMessage = zod
+  .object({
+    id: zod
+      .string()
+      .describe(
+        "The message group's numeric id, as a string. Tombstones carry it as an integer.",
+      ),
+    uid: zod
+      .string()
+      .describe(
+        "The message group's UUID. For an assistant answer this is the `response_message_id` the send returned.",
+      ),
+    conversation_id: zod.string(),
+    role: zod.string().describe("`user` or `assistant`."),
+    content: zod.string(),
+    content_type: zod.string().optional(),
+    author_participant_id: zod.int().optional(),
+    sent_to_id: zod
+      .int()
+      .optional()
+      .describe(
+        "Deprecated in client contract 1.38: read `addressed_to`. Kept for one release; it is the single addressee when there is one.",
+      ),
+    reply_to_id: zod.int().optional(),
+    author_kind: zod
+      .enum(["human", "agent", "ephemeral_agent", "system"])
+      .optional()
+      .describe(
+        "Client contract 1.38: the author participant's kind when the message was written. A message an attachment wrote (a toolkit answer) is `agent`.",
+      ),
+    addressed_to: zod
+      .array(zod.int())
+      .max(conversationMessageAddressedToMax)
+      .optional()
+      .describe(
+        "Client contract 1.38: the participant ids the message is for. Empty is everyone. The frames of the run that writes an answer carry the same list.",
+      ),
+    visibility: zod
+      .enum(["all", "side"])
+      .optional()
+      .describe(
+        "Client contract 1.38: `side` is agent-to-agent talk, shown collapsed.",
+      ),
+    cause: zod
+      .enum([
+        "human_message",
+        "agent_mention",
+        "heartbeat",
+        "delegation",
+        "system",
+      ])
+      .optional()
+      .describe(
+        "Client contract 1.38: what started the message. Absent when unknown.",
+      ),
+    metadata: zod
+      .object({
+        mentioned_user_ids: zod
+          .array(zod.int())
+          .optional()
+          .describe(
+            "Client contract 1.14. On a user's message: the user ids the sender tagged (the send's `user_ids`), deduplicated, in the order sent, at most 64. Absent when the message tags nobody and on messages sent before 1.14. These are who was TAGGED, not who was notified: notification only reaches project members other than the sender.",
+          ),
+        mentions_everyone: zod
+          .boolean()
+          .optional()
+          .describe(
+            "Client contract 1.14. On a user's message: true when it tagged `@everyone` (the send's `sending_to_everyone`); absent otherwise.",
+          ),
+        grounding: GroundingIndicator.optional(),
+        invoked_skills: zod
+          .array(MessageInvokedSkill)
+          .optional()
+          .describe(
+            "On an answer: the skills the run applied, each once. Client contract 1.121 (ADR-0050 amendment 3, decision 7) adds the skills the model loaded from the skill catalogue, marked `loaded_by_model` with the skill version it read. Absent when the run applied none.",
+          ),
+        subagents_v1: zod
+          .array(SubAgentLane)
+          .max(conversationMessageMetadataSubagentsV1Max)
+          .optional()
+          .describe(
+            'Client contract 1.48 (ADR-0050 decision 4). On a cloud answer whose agent started temporary sub-agents (`spawn_agent`): one lane per child, as its `agent_subagent` frames left it. Show each under the `spawn_agent` tool row whose call id is its `parent_call_id`, with its display name and a "temporary" badge. Absent when the answer started none.',
+          ),
+        delegation_notices_v1: zod
+          .array(DelegationNotice)
+          .max(conversationMessageMetadataDelegationNoticesV1Max)
+          .optional()
+          .describe(
+            "Client contract 1.60 (ADR-0044 Amendment 1). On an answer whose agent had a delegation refused or narrowed: one notice per call, as its `delegation_refused` and `delegation_narrowed` frames left them, with `can_review` and `editors` derived for the viewer. Show each at the callee's tool-call row (`id` is its `tool_run_id`). Absent when none.",
+          ),
+      })
+      .optional(),
+    message_items: zod
+      .array(AttachmentMessageItem)
+      .optional()
+      .describe("Omitted, not empty, for a group with no attachments."),
+    is_streaming: zod
+      .boolean()
+      .optional()
+      .describe("Present (true) only while the turn is in flight."),
+    task_id: zod
+      .string()
+      .optional()
+      .describe(
+        "The in-flight turn's execution id; present only with `is_streaming`.",
+      ),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "When the group was last rewritten (an answer finalised or regenerated). Omitted when never.",
+      ),
+  })
+  .describe(
+    "One message group of a transcript. NOTE(W2): internal/api/v2/conversations/handler.go:74 (`Message`). Delta rows (`changes_since`) use the same projection, byte for byte.\n",
+  );
 
 export type ConversationMessage = zod.input<typeof ConversationMessage>;
 export type ConversationMessageOutput = zod.output<typeof ConversationMessage>;

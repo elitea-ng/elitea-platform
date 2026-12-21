@@ -40,18 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const EvalCaseSource = zod.object({
-  "message_id": zod.uuid().describe('The id of the answer. addEvalDatasetCaseFromTurn takes it.'),
-  "conversation_id": zod.string(),
-  "conversation_name": zod.string(),
-  "is_private": zod.boolean().describe('Not every project member can open this chat.'),
-  "input": zod.string().describe('The question, cut to 600 characters.'),
-  "expected_output": zod.string().describe('The answer, cut to 600 characters.'),
-  "truncated": zod.boolean().describe('At least one text is longer than its preview. The case gets the whole text.'),
-  "created_at": zod.iso.datetime({"offset":true})
-}).describe('One finished answer of the agent and the question it answers.');
+export const EvalCaseSource = zod
+  .object({
+    message_id: zod
+      .uuid()
+      .describe("The id of the answer. addEvalDatasetCaseFromTurn takes it."),
+    conversation_id: zod.string(),
+    conversation_name: zod.string(),
+    is_private: zod
+      .boolean()
+      .describe("Not every project member can open this chat."),
+    input: zod.string().describe("The question, cut to 600 characters."),
+    expected_output: zod
+      .string()
+      .describe("The answer, cut to 600 characters."),
+    truncated: zod
+      .boolean()
+      .describe(
+        "At least one text is longer than its preview. The case gets the whole text.",
+      ),
+    created_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe("One finished answer of the agent and the question it answers.");
 
 export type EvalCaseSource = zod.input<typeof EvalCaseSource>;
 export type EvalCaseSourceOutput = zod.output<typeof EvalCaseSource>;

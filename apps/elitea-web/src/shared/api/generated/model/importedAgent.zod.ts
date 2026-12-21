@@ -40,24 +40,36 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
-import { ImportedAgentModel } from './importedAgentModel.zod';
+import * as zod from "zod";
+import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
+import { ImportedAgentModel } from "./importedAgentModel.zod";
 
-export const ImportedAgent = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "owner_id": zod.string().describe('Target project id (quirk — not a user id).'),
-  "versions": zod.array(zod.object({
-  "id": zod.string(),
-  "application_id": zod.string(),
-  "name": zod.string(),
-  "status": zod.string()
-})),
-  "version_details": zod.union([ApplicationVersionDetail,zod.null()]).describe('Key ALWAYS present in the marshaled map — null only when every version insert failed (versionDetails stays nil, handler.go:2555).\n'),
-  "model": ImportedAgentModel.optional()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:2663-2670 — version_details unconditionally present (hence required+nullable).\n');
+export const ImportedAgent = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    description: zod.string(),
+    owner_id: zod
+      .string()
+      .describe("Target project id (quirk — not a user id)."),
+    versions: zod.array(
+      zod.object({
+        id: zod.string(),
+        application_id: zod.string(),
+        name: zod.string(),
+        status: zod.string(),
+      }),
+    ),
+    version_details: zod
+      .union([ApplicationVersionDetail, zod.null()])
+      .describe(
+        "Key ALWAYS present in the marshaled map — null only when every version insert failed (versionDetails stays nil, handler.go:2555).\n",
+      ),
+    model: ImportedAgentModel.optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go:2663-2670 — version_details unconditionally present (hence required+nullable).\n",
+  );
 
 export type ImportedAgent = zod.input<typeof ImportedAgent>;
 export type ImportedAgentOutput = zod.output<typeof ImportedAgent>;

@@ -40,24 +40,61 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const executionInterruptDecisionRequestRequestIdRegExp = new RegExp('^[0-9a-f]{64}$');
+export const executionInterruptDecisionRequestRequestIdRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
 
 export const executionInterruptDecisionRequestValueMax = 8192;
 
-
-export const executionInterruptDecisionRequestValueRegExp = new RegExp('^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$');
-export const executionInterruptDecisionRequestCredentialRefRegExp = new RegExp('^[A-Za-z0-9_-]{16,128}$');
-
+export const executionInterruptDecisionRequestValueRegExp = new RegExp(
+  "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]*$",
+);
+export const executionInterruptDecisionRequestCredentialRefRegExp = new RegExp(
+  "^[A-Za-z0-9_-]{16,128}$",
+);
 
 export const ExecutionInterruptDecisionRequest = zod.object({
-  "request_id": zod.string().regex(executionInterruptDecisionRequestRequestIdRegExp).describe('Idempotency key; the same id with the same bytes replays the recorded decision.'),
-  "expected_revision": zod.int().min(1).describe('The `revision` of the card the caller is answering.'),
-  "action": zod.enum(['approve', 'reject', 'edit', 'block_with_comment', 'answer', 'authorize', 'skip', 'continue']),
-  "value": zod.string().max(executionInterruptDecisionRequestValueMax).regex(executionInterruptDecisionRequestValueRegExp).describe('Empty for approve, reject, authorize and skip; non-empty for edit, block_with_comment, answer and continue.'),
-  "credential_ref": zod.string().regex(executionInterruptDecisionRequestCredentialRefRegExp).optional().describe('Token-store reference; required with `authorize`, forbidden otherwise. Never a secret.')
+  request_id: zod
+    .string()
+    .regex(executionInterruptDecisionRequestRequestIdRegExp)
+    .describe(
+      "Idempotency key; the same id with the same bytes replays the recorded decision.",
+    ),
+  expected_revision: zod
+    .int()
+    .min(1)
+    .describe("The `revision` of the card the caller is answering."),
+  action: zod.enum([
+    "approve",
+    "reject",
+    "edit",
+    "block_with_comment",
+    "answer",
+    "authorize",
+    "skip",
+    "continue",
+  ]),
+  value: zod
+    .string()
+    .max(executionInterruptDecisionRequestValueMax)
+    .regex(executionInterruptDecisionRequestValueRegExp)
+    .describe(
+      "Empty for approve, reject, authorize and skip; non-empty for edit, block_with_comment, answer and continue.",
+    ),
+  credential_ref: zod
+    .string()
+    .regex(executionInterruptDecisionRequestCredentialRefRegExp)
+    .optional()
+    .describe(
+      "Token-store reference; required with `authorize`, forbidden otherwise. Never a secret.",
+    ),
 });
 
-export type ExecutionInterruptDecisionRequest = zod.input<typeof ExecutionInterruptDecisionRequest>;
-export type ExecutionInterruptDecisionRequestOutput = zod.output<typeof ExecutionInterruptDecisionRequest>;
+export type ExecutionInterruptDecisionRequest = zod.input<
+  typeof ExecutionInterruptDecisionRequest
+>;
+export type ExecutionInterruptDecisionRequestOutput = zod.output<
+  typeof ExecutionInterruptDecisionRequest
+>;

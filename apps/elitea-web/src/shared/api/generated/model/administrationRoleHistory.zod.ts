@@ -40,14 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdministrationAccessHistoryEntry } from './administrationAccessHistoryEntry.zod';
+import * as zod from "zod";
+import { AdministrationAccessHistoryEntry } from "./administrationAccessHistoryEntry.zod";
 
-export const AdministrationRoleHistory = zod.object({
-  "total": zod.int().describe('The entries that match the filter, over every page.'),
-  "rows": zod.array(AdministrationAccessHistoryEntry),
-  "next_cursor": zod.string().nullable().describe('The cursor of the next page; null on the last one.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/history.go (accessHistoryBody).\n');
+export const AdministrationRoleHistory = zod
+  .object({
+    total: zod
+      .int()
+      .describe("The entries that match the filter, over every page."),
+    rows: zod.array(AdministrationAccessHistoryEntry),
+    next_cursor: zod
+      .string()
+      .nullable()
+      .describe("The cursor of the next page; null on the last one."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/history.go (accessHistoryBody).\n",
+  );
 
-export type AdministrationRoleHistory = zod.input<typeof AdministrationRoleHistory>;
-export type AdministrationRoleHistoryOutput = zod.output<typeof AdministrationRoleHistory>;
+export type AdministrationRoleHistory = zod.input<
+  typeof AdministrationRoleHistory
+>;
+export type AdministrationRoleHistoryOutput = zod.output<
+  typeof AdministrationRoleHistory
+>;

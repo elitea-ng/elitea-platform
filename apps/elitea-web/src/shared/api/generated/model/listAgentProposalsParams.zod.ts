@@ -40,20 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAgentProposalsParamsLimitMin = 0;
 export const listAgentProposalsParamsLimitMax = 100;
 
 export const listAgentProposalsParamsOffsetMin = 0;
 
-
 export const ListAgentProposalsParams = zod.object({
-  "status": zod.enum(['proposed', 'created', 'dismissed', 'all']).optional(),
-  "conversation_uuid": zod.uuid().optional(),
-  "limit": zod.int().min(listAgentProposalsParamsLimitMin).max(listAgentProposalsParamsLimitMax).optional(),
-  "offset": zod.int().min(listAgentProposalsParamsOffsetMin).optional()
-})
+  status: zod.enum(["proposed", "created", "dismissed", "all"]).optional(),
+  conversation_uuid: zod.uuid().optional(),
+  limit: zod
+    .int()
+    .min(listAgentProposalsParamsLimitMin)
+    .max(listAgentProposalsParamsLimitMax)
+    .optional(),
+  offset: zod.int().min(listAgentProposalsParamsOffsetMin).optional(),
+});
 
-export type ListAgentProposalsParams = zod.input<typeof ListAgentProposalsParams>;
-export type ListAgentProposalsParamsOutput = zod.output<typeof ListAgentProposalsParams>;
+export type ListAgentProposalsParams = zod.input<
+  typeof ListAgentProposalsParams
+>;
+export type ListAgentProposalsParamsOutput = zod.output<
+  typeof ListAgentProposalsParams
+>;

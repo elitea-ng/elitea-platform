@@ -40,13 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AuditHeatmapMetadata } from './auditHeatmapMetadata.zod';
-import { AuditHeatmapSeries } from './auditHeatmapSeries.zod';
+import * as zod from "zod";
+import { AuditHeatmapMetadata } from "./auditHeatmapMetadata.zod";
+import { AuditHeatmapSeries } from "./auditHeatmapSeries.zod";
 
 export const AuditHeatmap = zod.object({
-  "data": zod.array(AuditHeatmapSeries).describe('Five series, one per duration band.'),
-  "metadata": AuditHeatmapMetadata
+  data: zod
+    .array(AuditHeatmapSeries)
+    .describe("Five series, one per duration band."),
+  metadata: AuditHeatmapMetadata,
 });
 
 export type AuditHeatmap = zod.input<typeof AuditHeatmap>;

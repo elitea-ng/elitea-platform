@@ -40,15 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ToolkitExport = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "type": zod.string(),
-  "import_uuid": zod.string(),
-  "settings": zod.record(zod.string(), zod.unknown())
-}).describe('NOTE(W2): internal/api/v2/eliteacore/export_import.go:81-84.\n');
+export const ToolkitExport = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+    type: zod.string(),
+    import_uuid: zod.string(),
+    settings: zod.record(zod.string(), zod.unknown()),
+  })
+  .describe("NOTE(W2): internal/api/v2/eliteacore/export_import.go:81-84.\n");
 
 export type ToolkitExport = zod.input<typeof ToolkitExport>;
 export type ToolkitExportOutput = zod.output<typeof ToolkitExport>;

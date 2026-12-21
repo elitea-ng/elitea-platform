@@ -40,17 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ListAgentsWithSkill200 = zod.object({
-  "total": zod.int().optional(),
-  "rows": zod.array(zod.object({
-  "application_id": zod.int().optional(),
-  "name": zod.string().optional(),
-  "entity_version_id": zod.int().optional(),
-  "icon_meta": zod.record(zod.string(), zod.unknown()).nullish()
-})).optional()
-})
+  total: zod.int().optional(),
+  rows: zod
+    .array(
+      zod.object({
+        application_id: zod.int().optional(),
+        name: zod.string().optional(),
+        entity_version_id: zod.int().optional(),
+        icon_meta: zod.record(zod.string(), zod.unknown()).nullish(),
+      }),
+    )
+    .optional(),
+});
 
 export type ListAgentsWithSkill200 = zod.input<typeof ListAgentsWithSkill200>;
-export type ListAgentsWithSkill200Output = zod.output<typeof ListAgentsWithSkill200>;
+export type ListAgentsWithSkill200Output = zod.output<
+  typeof ListAgentsWithSkill200
+>;

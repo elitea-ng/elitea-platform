@@ -40,15 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const decideAgentWorkforceAppealBodyNoteMax = 4000;
 
-
 export const DecideAgentWorkforceAppealBody = zod.object({
-  "grant": zod.boolean(),
-  "note": zod.string().max(decideAgentWorkforceAppealBodyNoteMax).optional()
-})
+  grant: zod.boolean(),
+  note: zod.string().max(decideAgentWorkforceAppealBodyNoteMax).optional(),
+});
 
-export type DecideAgentWorkforceAppealBody = zod.input<typeof DecideAgentWorkforceAppealBody>;
-export type DecideAgentWorkforceAppealBodyOutput = zod.output<typeof DecideAgentWorkforceAppealBody>;
+export type DecideAgentWorkforceAppealBody = zod.input<
+  typeof DecideAgentWorkforceAppealBody
+>;
+export type DecideAgentWorkforceAppealBodyOutput = zod.output<
+  typeof DecideAgentWorkforceAppealBody
+>;

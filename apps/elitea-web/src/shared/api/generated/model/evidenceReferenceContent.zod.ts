@@ -40,23 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const EvidenceReferenceContent = zod.object({
-  "signal_event_id": zod.uuid(),
-  "run_id": zod.string(),
-  "step_id": zod.string(),
-  "side": zod.enum(['inputs', 'outputs']),
-  "status": zod.enum(['stored', 'expired', 'empty', 'not_stored']),
-  "digest": zod.string().nullable(),
-  "media_type": zod.string(),
-  "truncated": zod.boolean(),
-  "filtered": zod.boolean(),
-  "encoding": zod.enum(['utf-8', 'base64']).nullable(),
-  "content": zod.string().nullable(),
-  "expired_at": zod.iso.datetime({"offset":true}).nullable(),
-  "policy": zod.string().nullable()
-}).describe('The referenced side of one step, as RunStepContent, and the event id of the signal the reference was resolved through.\n');
+export const EvidenceReferenceContent = zod
+  .object({
+    signal_event_id: zod.uuid(),
+    run_id: zod.string(),
+    step_id: zod.string(),
+    side: zod.enum(["inputs", "outputs"]),
+    status: zod.enum(["stored", "expired", "empty", "not_stored"]),
+    digest: zod.string().nullable(),
+    media_type: zod.string(),
+    truncated: zod.boolean(),
+    filtered: zod.boolean(),
+    encoding: zod.enum(["utf-8", "base64"]).nullable(),
+    content: zod.string().nullable(),
+    expired_at: zod.iso.datetime({ offset: true }).nullable(),
+    policy: zod.string().nullable(),
+  })
+  .describe(
+    "The referenced side of one step, as RunStepContent, and the event id of the signal the reference was resolved through.\n",
+  );
 
-export type EvidenceReferenceContent = zod.input<typeof EvidenceReferenceContent>;
-export type EvidenceReferenceContentOutput = zod.output<typeof EvidenceReferenceContent>;
+export type EvidenceReferenceContent = zod.input<
+  typeof EvidenceReferenceContent
+>;
+export type EvidenceReferenceContentOutput = zod.output<
+  typeof EvidenceReferenceContent
+>;

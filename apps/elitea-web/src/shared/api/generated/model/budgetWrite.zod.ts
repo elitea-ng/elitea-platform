@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const budgetWriteMonthlyLimitMin = 0;
 
@@ -48,14 +48,33 @@ export const budgetWriteEnabledDefault = true;
 export const budgetWriteCurrencyDefault = `USD`;
 export const budgetWriteSoftAlertPctMax = 100;
 
-
-
-export const BudgetWrite = zod.object({
-  "monthly_limit": zod.number().min(budgetWriteMonthlyLimitMin).nullish().describe('Ceiling in USD. Null, or absent, means no ceiling.'),
-  "enabled": zod.boolean().default(budgetWriteEnabledDefault).describe('False marks the scope deliberately exempt, so it stays unlimited\nwhatever monthly_limit says.\n'),
-  "currency": zod.enum(['USD']).default(budgetWriteCurrencyDefault).describe('Anything other than USD is rejected with a 400.'),
-  "soft_alert_pct": zod.int().min(1).max(budgetWriteSoftAlertPctMax).optional().describe('Percent-of-limit at which this scope warns. Omitted leaves the\nstored threshold untouched.\n')
-}).describe('The write payload shared by the project and member budget PUTs.');
+export const BudgetWrite = zod
+  .object({
+    monthly_limit: zod
+      .number()
+      .min(budgetWriteMonthlyLimitMin)
+      .nullish()
+      .describe("Ceiling in USD. Null, or absent, means no ceiling."),
+    enabled: zod
+      .boolean()
+      .default(budgetWriteEnabledDefault)
+      .describe(
+        "False marks the scope deliberately exempt, so it stays unlimited\nwhatever monthly_limit says.\n",
+      ),
+    currency: zod
+      .enum(["USD"])
+      .default(budgetWriteCurrencyDefault)
+      .describe("Anything other than USD is rejected with a 400."),
+    soft_alert_pct: zod
+      .int()
+      .min(1)
+      .max(budgetWriteSoftAlertPctMax)
+      .optional()
+      .describe(
+        "Percent-of-limit at which this scope warns. Omitted leaves the\nstored threshold untouched.\n",
+      ),
+  })
+  .describe("The write payload shared by the project and member budget PUTs.");
 
 export type BudgetWrite = zod.input<typeof BudgetWrite>;
 export type BudgetWriteOutput = zod.output<typeof BudgetWrite>;

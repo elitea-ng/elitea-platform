@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const PinConversationSkillHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type PinConversationSkillHeaders = zod.input<typeof PinConversationSkillHeaders>;
-export type PinConversationSkillHeadersOutput = zod.output<typeof PinConversationSkillHeaders>;
+export type PinConversationSkillHeaders = zod.input<
+  typeof PinConversationSkillHeaders
+>;
+export type PinConversationSkillHeadersOutput = zod.output<
+  typeof PinConversationSkillHeaders
+>;

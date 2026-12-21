@@ -40,9 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConnectorToolCategory = zod.enum(['read', 'write', 'delete', 'external_send', 'payment', 'code_execution']).describe('The ADR-0041 tool category. A tool declared without one is write.');
+export const ConnectorToolCategory = zod
+  .enum([
+    "read",
+    "write",
+    "delete",
+    "external_send",
+    "payment",
+    "code_execution",
+  ])
+  .describe(
+    "The ADR-0041 tool category. A tool declared without one is write.",
+  );
 
 export type ConnectorToolCategory = zod.input<typeof ConnectorToolCategory>;
-export type ConnectorToolCategoryOutput = zod.output<typeof ConnectorToolCategory>;
+export type ConnectorToolCategoryOutput = zod.output<
+  typeof ConnectorToolCategory
+>;

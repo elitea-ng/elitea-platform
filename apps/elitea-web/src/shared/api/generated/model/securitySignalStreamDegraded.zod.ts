@@ -40,11 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecuritySignalStreamDegraded = zod.object({
-  "reason": zod.string().describe('`publish_failing` (the replica\'s feed failed to publish a frame and has not published one since) or `subscription_down` (the replica\'s connection to the live-update server is down). A client treats an unknown reason as degraded.\n')
-}).describe('The data of an `event: security_signal.degraded` frame of the security signal live feed (`streamSecuritySignals`, issue 3760): the stream is open but cannot be trusted to carry a new signal. It is sent when the stream opens and on every heartbeat while it holds.\n');
+export const SecuritySignalStreamDegraded = zod
+  .object({
+    reason: zod
+      .string()
+      .describe(
+        "`publish_failing` (the replica's feed failed to publish a frame and has not published one since) or `subscription_down` (the replica's connection to the live-update server is down). A client treats an unknown reason as degraded.\n",
+      ),
+  })
+  .describe(
+    "The data of an `event: security_signal.degraded` frame of the security signal live feed (`streamSecuritySignals`, issue 3760): the stream is open but cannot be trusted to carry a new signal. It is sent when the stream opens and on every heartbeat while it holds.\n",
+  );
 
-export type SecuritySignalStreamDegraded = zod.input<typeof SecuritySignalStreamDegraded>;
-export type SecuritySignalStreamDegradedOutput = zod.output<typeof SecuritySignalStreamDegraded>;
+export type SecuritySignalStreamDegraded = zod.input<
+  typeof SecuritySignalStreamDegraded
+>;
+export type SecuritySignalStreamDegradedOutput = zod.output<
+  typeof SecuritySignalStreamDegraded
+>;

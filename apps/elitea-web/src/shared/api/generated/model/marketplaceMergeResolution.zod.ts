@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceMergeResolution = zod.object({
-  "choice": zod.string().describe('`theirs`, `ours` or `edit`.'),
-  "value": zod.unknown().optional()
-}).describe('How one field is resolved (internal/api/v2/eliteacore/marketplace_upstream.go).\n');
+export const MarketplaceMergeResolution = zod
+  .object({
+    choice: zod.string().describe("`theirs`, `ours` or `edit`."),
+    value: zod.unknown().optional(),
+  })
+  .describe(
+    "How one field is resolved (internal/api/v2/eliteacore/marketplace_upstream.go).\n",
+  );
 
-export type MarketplaceMergeResolution = zod.input<typeof MarketplaceMergeResolution>;
-export type MarketplaceMergeResolutionOutput = zod.output<typeof MarketplaceMergeResolution>;
+export type MarketplaceMergeResolution = zod.input<
+  typeof MarketplaceMergeResolution
+>;
+export type MarketplaceMergeResolutionOutput = zod.output<
+  typeof MarketplaceMergeResolution
+>;

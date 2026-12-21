@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const BatchReplaceVersionReferencesParams = zod.object({
-  "delete_old": zod.boolean().optional()
-})
+  delete_old: zod.boolean().optional(),
+});
 
-export type BatchReplaceVersionReferencesParams = zod.input<typeof BatchReplaceVersionReferencesParams>;
-export type BatchReplaceVersionReferencesParamsOutput = zod.output<typeof BatchReplaceVersionReferencesParams>;
+export type BatchReplaceVersionReferencesParams = zod.input<
+  typeof BatchReplaceVersionReferencesParams
+>;
+export type BatchReplaceVersionReferencesParamsOutput = zod.output<
+  typeof BatchReplaceVersionReferencesParams
+>;

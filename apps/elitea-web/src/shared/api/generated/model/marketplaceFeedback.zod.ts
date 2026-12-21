@@ -40,25 +40,47 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceFeedbackItem } from './marketplaceFeedbackItem.zod';
-import { MarketplaceRatingBucket } from './marketplaceRatingBucket.zod';
-import { MarketplaceReviewVersion } from './marketplaceReviewVersion.zod';
-import { MarketplaceSignalsSet } from './marketplaceSignalsSet.zod';
+import * as zod from "zod";
+import { MarketplaceFeedbackItem } from "./marketplaceFeedbackItem.zod";
+import { MarketplaceRatingBucket } from "./marketplaceRatingBucket.zod";
+import { MarketplaceReviewVersion } from "./marketplaceReviewVersion.zod";
+import { MarketplaceSignalsSet } from "./marketplaceSignalsSet.zod";
 
-export const MarketplaceFeedback = zod.object({
-  "items": zod.array(MarketplaceFeedbackItem),
-  "total": zod.int(),
-  "versions": zod.array(MarketplaceRatingBucket).describe('One bucket per version, newest first.'),
-  "overall": MarketplaceRatingBucket,
-  "signals": MarketplaceSignalsSet,
-  "review_versions": zod.array(MarketplaceReviewVersion).describe('The versions the caller\'s project hired. Empty when it never hired the listing.'),
-  "can_review": zod.boolean().describe('The caller\'s project hired the listing and the caller is not its publisher.'),
-  "my_review": zod.union([MarketplaceFeedbackItem,zod.null()]).describe('The caller\'s own review, wherever it falls in the list. Null when they wrote none.'),
-  "can_reply": zod.boolean().describe('The caller is the publisher.'),
-  "can_flag": zod.boolean().describe('The caller is the publisher or an administrator.'),
-  "can_moderate": zod.boolean().describe('The caller is a platform administrator and may hide an item.')
-}).describe('The Feedback section of a listing (internal/api/v2/eliteacore/marketplace_feedback.go).\n');
+export const MarketplaceFeedback = zod
+  .object({
+    items: zod.array(MarketplaceFeedbackItem),
+    total: zod.int(),
+    versions: zod
+      .array(MarketplaceRatingBucket)
+      .describe("One bucket per version, newest first."),
+    overall: MarketplaceRatingBucket,
+    signals: MarketplaceSignalsSet,
+    review_versions: zod
+      .array(MarketplaceReviewVersion)
+      .describe(
+        "The versions the caller's project hired. Empty when it never hired the listing.",
+      ),
+    can_review: zod
+      .boolean()
+      .describe(
+        "The caller's project hired the listing and the caller is not its publisher.",
+      ),
+    my_review: zod
+      .union([MarketplaceFeedbackItem, zod.null()])
+      .describe(
+        "The caller's own review, wherever it falls in the list. Null when they wrote none.",
+      ),
+    can_reply: zod.boolean().describe("The caller is the publisher."),
+    can_flag: zod
+      .boolean()
+      .describe("The caller is the publisher or an administrator."),
+    can_moderate: zod
+      .boolean()
+      .describe("The caller is a platform administrator and may hide an item."),
+  })
+  .describe(
+    "The Feedback section of a listing (internal/api/v2/eliteacore/marketplace_feedback.go).\n",
+  );
 
 export type MarketplaceFeedback = zod.input<typeof MarketplaceFeedback>;
 export type MarketplaceFeedbackOutput = zod.output<typeof MarketplaceFeedback>;

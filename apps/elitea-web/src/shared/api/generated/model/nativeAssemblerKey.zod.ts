@@ -40,16 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const nativeAssemblerKeyKeyIdRegExp = new RegExp('^[0-9a-f]{16}$');
+export const nativeAssemblerKeyKeyIdRegExp = new RegExp("^[0-9a-f]{16}$");
 
-
-export const NativeAssemblerKey = zod.object({
-  "key_id": zod.string().regex(nativeAssemblerKeyKeyIdRegExp).describe('The hex of the first 8 bytes of SHA-256 of the key.'),
-  "registered_at": zod.iso.datetime({"offset":true}),
-  "replaced": zod.boolean().optional().describe('A registration replaced the device\'s previous key (PUT only; absent otherwise).')
-}).describe('A device\'s assembler key, by id only. NOTE(W2): internal/api/nativeauth/assembler_key.go:54.');
+export const NativeAssemblerKey = zod
+  .object({
+    key_id: zod
+      .string()
+      .regex(nativeAssemblerKeyKeyIdRegExp)
+      .describe("The hex of the first 8 bytes of SHA-256 of the key."),
+    registered_at: zod.iso.datetime({ offset: true }),
+    replaced: zod
+      .boolean()
+      .optional()
+      .describe(
+        "A registration replaced the device's previous key (PUT only; absent otherwise).",
+      ),
+  })
+  .describe(
+    "A device's assembler key, by id only. NOTE(W2): internal/api/nativeauth/assembler_key.go:54.",
+  );
 
 export type NativeAssemblerKey = zod.input<typeof NativeAssemblerKey>;
 export type NativeAssemblerKeyOutput = zod.output<typeof NativeAssemblerKey>;

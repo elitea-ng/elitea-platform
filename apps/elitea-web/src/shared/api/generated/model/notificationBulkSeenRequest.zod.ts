@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NotificationBulkSeenRequest = zod.object({
-  "ids": zod.union([zod.string(),zod.array(zod.int())]).describe('The string `all`, or an array of notification ids.'),
-  "is_seen": zod.boolean()
-}).describe('NOTE(W2): internal/api/v2/notifications/api.go:383 (`decodeCurrentNotificationBulkUpdate`).');
+export const NotificationBulkSeenRequest = zod
+  .object({
+    ids: zod
+      .union([zod.string(), zod.array(zod.int())])
+      .describe("The string `all`, or an array of notification ids."),
+    is_seen: zod.boolean(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/notifications/api.go:383 (`decodeCurrentNotificationBulkUpdate`).",
+  );
 
-export type NotificationBulkSeenRequest = zod.input<typeof NotificationBulkSeenRequest>;
-export type NotificationBulkSeenRequestOutput = zod.output<typeof NotificationBulkSeenRequest>;
+export type NotificationBulkSeenRequest = zod.input<
+  typeof NotificationBulkSeenRequest
+>;
+export type NotificationBulkSeenRequestOutput = zod.output<
+  typeof NotificationBulkSeenRequest
+>;

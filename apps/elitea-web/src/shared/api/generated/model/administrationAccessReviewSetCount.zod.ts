@@ -40,16 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const administrationAccessReviewSetCountRowsMin = 0;
 
-
-
 export const AdministrationAccessReviewSetCount = zod.object({
-  "set": zod.enum(['role_holders', 'role_history', 'tokens', 'elevations']),
-  "rows": zod.int().min(administrationAccessReviewSetCountRowsMin).describe('The rows of the set in that export.')
+  set: zod.enum(["role_holders", "role_history", "tokens", "elevations"]),
+  rows: zod
+    .int()
+    .min(administrationAccessReviewSetCountRowsMin)
+    .describe("The rows of the set in that export."),
 });
 
-export type AdministrationAccessReviewSetCount = zod.input<typeof AdministrationAccessReviewSetCount>;
-export type AdministrationAccessReviewSetCountOutput = zod.output<typeof AdministrationAccessReviewSetCount>;
+export type AdministrationAccessReviewSetCount = zod.input<
+  typeof AdministrationAccessReviewSetCount
+>;
+export type AdministrationAccessReviewSetCountOutput = zod.output<
+  typeof AdministrationAccessReviewSetCount
+>;

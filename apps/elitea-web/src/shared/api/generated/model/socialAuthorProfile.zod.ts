@@ -40,22 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MemoryContextManagement } from './memoryContextManagement.zod';
-import { MemorySummarization } from './memorySummarization.zod';
+import * as zod from "zod";
+import { MemoryContextManagement } from "./memoryContextManagement.zod";
+import { MemorySummarization } from "./memorySummarization.zod";
 
-export const SocialAuthorProfile = zod.object({
-  "id": zod.string().describe('NOTE(W2): scanned from su.user_id (social/handler.go:88) but unconditionally overwritten with intToStr(0) at :114, then replaced with the auth-context user.ID at :118-120 whenever it reads "0" or "" — which it always does. Bug-for-bug: this field is ALWAYS auth.User.ID, never the DB row\'s su.user_id.\n'),
-  "name": zod.string(),
-  "email": zod.string(),
-  "avatar": zod.string(),
-  "description": zod.string(),
-  "personal_project_id": zod.string(),
-  "personalization": zod.unknown().nullish().describe('Arbitrary user-defined personalization payload.'),
-  "default_context_management": MemoryContextManagement.optional(),
-  "default_summarization": MemorySummarization.optional(),
-  "provider_refs": zod.array(zod.string()).optional().describe('The caller\'s own federated identity references, exactly as public.auth_core__user_provider.provider_ref stores them (`oidc:<sub>`, `saml:<nameid>`, or a bare subject the legacy runtime wrote). An operator copies one of these into the deployment\'s `identity.initial_global_admins` to make a global administrator, which previously needed a SELECT against the production database. Absent when the account holds none: a Form password login creates no provider row. Never another user\'s — the read is keyed on the authenticated principal\'s own user id.\n')
-}).describe('NOTE(W2): AuthorResponse struct (internal/api/v2/social/handler.go:41-49), served by GetAuthor (:51-123). All string fields except personalization are present with a `""` fallback on both the "row found" and "no row / query error" paths (:98-121) — the query error path is a swallowed fallback, always 200, never surfaced as an error.\n');
+export const SocialAuthorProfile = zod
+  .object({
+    id: zod
+      .string()
+      .describe(
+        'NOTE(W2): scanned from su.user_id (social/handler.go:88) but unconditionally overwritten with intToStr(0) at :114, then replaced with the auth-context user.ID at :118-120 whenever it reads "0" or "" — which it always does. Bug-for-bug: this field is ALWAYS auth.User.ID, never the DB row\'s su.user_id.\n',
+      ),
+    name: zod.string(),
+    email: zod.string(),
+    avatar: zod.string(),
+    description: zod.string(),
+    personal_project_id: zod.string(),
+    personalization: zod
+      .unknown()
+      .nullish()
+      .describe("Arbitrary user-defined personalization payload."),
+    default_context_management: MemoryContextManagement.optional(),
+    default_summarization: MemorySummarization.optional(),
+    provider_refs: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The caller's own federated identity references, exactly as public.auth_core__user_provider.provider_ref stores them (`oidc:<sub>`, `saml:<nameid>`, or a bare subject the legacy runtime wrote). An operator copies one of these into the deployment's `identity.initial_global_admins` to make a global administrator, which previously needed a SELECT against the production database. Absent when the account holds none: a Form password login creates no provider row. Never another user's — the read is keyed on the authenticated principal's own user id.\n",
+      ),
+  })
+  .describe(
+    'NOTE(W2): AuthorResponse struct (internal/api/v2/social/handler.go:41-49), served by GetAuthor (:51-123). All string fields except personalization are present with a `""` fallback on both the "row found" and "no row / query error" paths (:98-121) — the query error path is a swallowed fallback, always 200, never surfaced as an error.\n',
+  );
 
 export type SocialAuthorProfile = zod.input<typeof SocialAuthorProfile>;
 export type SocialAuthorProfileOutput = zod.output<typeof SocialAuthorProfile>;

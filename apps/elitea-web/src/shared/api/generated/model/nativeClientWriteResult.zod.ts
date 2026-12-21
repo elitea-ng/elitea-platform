@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeClientWriteResult = zod.object({
-  "client_id": zod.string(),
-  "revoked_devices": zod.int().describe('Devices revoked by this write.')
-}).describe('NOTE(W2) internal/api/nativeauth/admin.go:107.');
+export const NativeClientWriteResult = zod
+  .object({
+    client_id: zod.string(),
+    revoked_devices: zod.int().describe("Devices revoked by this write."),
+  })
+  .describe("NOTE(W2) internal/api/nativeauth/admin.go:107.");
 
 export type NativeClientWriteResult = zod.input<typeof NativeClientWriteResult>;
-export type NativeClientWriteResultOutput = zod.output<typeof NativeClientWriteResult>;
+export type NativeClientWriteResultOutput = zod.output<
+  typeof NativeClientWriteResult
+>;

@@ -40,13 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PredictUsage = zod.object({
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int()
-}).describe('NOTE(W2) internal/domain/predict/types.go:24-28.');
+export const PredictUsage = zod
+  .object({
+    prompt_tokens: zod.int(),
+    completion_tokens: zod.int(),
+    total_tokens: zod.int(),
+  })
+  .describe("NOTE(W2) internal/domain/predict/types.go:24-28.");
 
 export type PredictUsage = zod.input<typeof PredictUsage>;
 export type PredictUsageOutput = zod.output<typeof PredictUsage>;

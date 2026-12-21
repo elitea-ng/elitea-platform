@@ -40,20 +40,59 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConversationForkedFrom = zod.object({
-  "conversation_id": zod.int().describe('The source conversation\'s numeric id.'),
-  "conversation_uuid": zod.uuid().optional().describe('The source conversation\'s UUID.'),
-  "message_id": zod.int().optional().describe('The numeric id of the fork point message group. Absent when the whole conversation was forked.\n'),
-  "message_uuid": zod.uuid().optional().describe('The UUID of the fork point message group, when there is one.'),
-  "mode": zod.string().optional().describe('`fork` or `rewind` (forkConversation\'s `mode`). A fork made before rewinds existed reads `fork`. A client lists the source of a rewind under it as the earlier attempt.\n'),
-  "cut_message_uuid": zod.uuid().optional().describe('The UUID of this conversation\'s copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind\'s branch summary after it when it rebuilds its session from the server.\n'),
-  "branch_summary": zod.object({
-  "version": zod.int().describe('Always 1.')
-}).optional().describe('getConversation of a rewind only. What the abandoned turns after the fork point tried, in the runtime\'s shared v1 context summary record (`version` 1, at most 32 KiB): the request\'s `branch_summary`, or one the server built from those turns\' text.\n'),
-  "name": zod.string().optional().describe('getConversation only. The source conversation\'s current name. Present only when the source still exists and the reader can see it; a client shows the "Forked from" link only then.\n')
-}).describe('Client contract 1.11. The conversation this conversation was forked from (forkConversation), and the fork point. Absent when the conversation is not a fork. The source can be deleted, or become invisible to the reader, later; then the ids stay and `name` is absent.\n');
+export const ConversationForkedFrom = zod
+  .object({
+    conversation_id: zod
+      .int()
+      .describe("The source conversation's numeric id."),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe("The source conversation's UUID."),
+    message_id: zod
+      .int()
+      .optional()
+      .describe(
+        "The numeric id of the fork point message group. Absent when the whole conversation was forked.\n",
+      ),
+    message_uuid: zod
+      .uuid()
+      .optional()
+      .describe("The UUID of the fork point message group, when there is one."),
+    mode: zod
+      .string()
+      .optional()
+      .describe(
+        "`fork` or `rewind` (forkConversation's `mode`). A fork made before rewinds existed reads `fork`. A client lists the source of a rewind under it as the earlier attempt.\n",
+      ),
+    cut_message_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "The UUID of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.\n",
+      ),
+    branch_summary: zod
+      .object({
+        version: zod.int().describe("Always 1."),
+      })
+      .optional()
+      .describe(
+        "getConversation of a rewind only. What the abandoned turns after the fork point tried, in the runtime's shared v1 context summary record (`version` 1, at most 32 KiB): the request's `branch_summary`, or one the server built from those turns' text.\n",
+      ),
+    name: zod
+      .string()
+      .optional()
+      .describe(
+        'getConversation only. The source conversation\'s current name. Present only when the source still exists and the reader can see it; a client shows the "Forked from" link only then.\n',
+      ),
+  })
+  .describe(
+    "Client contract 1.11. The conversation this conversation was forked from (forkConversation), and the fork point. Absent when the conversation is not a fork. The source can be deleted, or become invisible to the reader, later; then the ids stay and `name` is absent.\n",
+  );
 
 export type ConversationForkedFrom = zod.input<typeof ConversationForkedFrom>;
-export type ConversationForkedFromOutput = zod.output<typeof ConversationForkedFrom>;
+export type ConversationForkedFromOutput = zod.output<
+  typeof ConversationForkedFrom
+>;

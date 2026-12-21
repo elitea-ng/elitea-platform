@@ -40,36 +40,55 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationForkedFrom } from './conversationForkedFrom.zod';
-import { ConversationParticipant } from './conversationParticipant.zod';
-import { EditorTestContext } from './editorTestContext.zod';
-import { EditorTestRunsPage } from './editorTestRunsPage.zod';
+import * as zod from "zod";
+import { ConversationForkedFrom } from "./conversationForkedFrom.zod";
+import { ConversationParticipant } from "./conversationParticipant.zod";
+import { EditorTestContext } from "./editorTestContext.zod";
+import { EditorTestRunsPage } from "./editorTestRunsPage.zod";
 
-export const ConversationDetail = zod.object({
-  "id": zod.string(),
-  "uuid": zod.uuid().optional(),
-  "project_id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().optional(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string(),
-  "message_count": zod.int(),
-  "source": zod.string().optional(),
-  "instructions": zod.string().optional(),
-  "folder_id": zod.string().nullish().describe('Null when the conversation sits outside every folder.'),
-  "workspace_executor": zod.string().optional().describe('Who runs the thread\'s turns now (ADR-0034): `local` (also when the thread was never sent), `cloud` (the cloud executor owns a handed-off Local work thread) or `returning` (a take back is under way).'),
-  "is_private": zod.boolean().describe('Always present; a row that cannot say reads as private.'),
-  "forked_from": ConversationForkedFrom.optional(),
-  "meta": zod.object({
-  "editor_test": EditorTestContext.optional(),
-  "is_hidden": zod.boolean().optional()
-}),
-  "participants": zod.array(ConversationParticipant),
-  "message_groups": zod.array(zod.record(zod.string(), zod.unknown())).optional().describe('Present only when `messages_limit` > 0. The legacy message-group projection (items and their details). Prefer the message list (listConversationMessages) for a transcript: it is the read that supports `changes_since`. Each group carries `role` (`user` or `assistant`, from its author\'s participant row, as the message list\'s `role` is): a fork copies another member\'s questions without making that member a participant of the fork, so the participant list alone cannot tell such a question from an answer.\n'),
-  "editor_test_runs": EditorTestRunsPage.optional()
-}).describe('One conversation with its participants, and with its newest message groups when `messages_limit` is set. NOTE(W2): internal/api/v2/conversations/handler.go:581 (`Get`); the map is built at :604-628.\n');
+export const ConversationDetail = zod
+  .object({
+    id: zod.string(),
+    uuid: zod.uuid().optional(),
+    project_id: zod.string(),
+    name: zod.string(),
+    description: zod.string().optional(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+    created_by: zod.string(),
+    message_count: zod.int(),
+    source: zod.string().optional(),
+    instructions: zod.string().optional(),
+    folder_id: zod
+      .string()
+      .nullish()
+      .describe("Null when the conversation sits outside every folder."),
+    workspace_executor: zod
+      .string()
+      .optional()
+      .describe(
+        "Who runs the thread's turns now (ADR-0034): `local` (also when the thread was never sent), `cloud` (the cloud executor owns a handed-off Local work thread) or `returning` (a take back is under way).",
+      ),
+    is_private: zod
+      .boolean()
+      .describe("Always present; a row that cannot say reads as private."),
+    forked_from: ConversationForkedFrom.optional(),
+    meta: zod.object({
+      editor_test: EditorTestContext.optional(),
+      is_hidden: zod.boolean().optional(),
+    }),
+    participants: zod.array(ConversationParticipant),
+    message_groups: zod
+      .array(zod.record(zod.string(), zod.unknown()))
+      .optional()
+      .describe(
+        "Present only when `messages_limit` > 0. The legacy message-group projection (items and their details). Prefer the message list (listConversationMessages) for a transcript: it is the read that supports `changes_since`. Each group carries `role` (`user` or `assistant`, from its author's participant row, as the message list's `role` is): a fork copies another member's questions without making that member a participant of the fork, so the participant list alone cannot tell such a question from an answer.\n",
+      ),
+    editor_test_runs: EditorTestRunsPage.optional(),
+  })
+  .describe(
+    "One conversation with its participants, and with its newest message groups when `messages_limit` is set. NOTE(W2): internal/api/v2/conversations/handler.go:581 (`Get`); the map is built at :604-628.\n",
+  );
 
 export type ConversationDetail = zod.input<typeof ConversationDetail>;
 export type ConversationDetailOutput = zod.output<typeof ConversationDetail>;

@@ -40,16 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const MicrosoftLoginStartRequest = zod.object({
-  "project_id": zod.int(),
-  "credential_id": zod.string().describe('The uuid of a saved Microsoft credential in the project.'),
-  "client_kind": zod.string().describe('web (a popup that redeems with the session), desktop (the system browser and a loopback listener) or mobile (the system browser session and the app\'s custom scheme).'),
-  "client_challenge": zod.string().optional().describe('Desktop and mobile only. BASE64URL(SHA256(verifier)), 43 characters; the client keeps the verifier and sends it only to redeem. A web sign-in sends none.'),
-  "loopback_port": zod.int().optional().describe('Desktop only. The port, 1024 to 65535, of the 127.0.0.1 listener the callback page returns to.'),
-  "redirect_scheme": zod.string().optional().describe('Mobile only. The app\'s custom scheme (the scheme of the active brand manifest); empty means elitea.')
+  project_id: zod.int(),
+  credential_id: zod
+    .string()
+    .describe("The uuid of a saved Microsoft credential in the project."),
+  client_kind: zod
+    .string()
+    .describe(
+      "web (a popup that redeems with the session), desktop (the system browser and a loopback listener) or mobile (the system browser session and the app's custom scheme).",
+    ),
+  client_challenge: zod
+    .string()
+    .optional()
+    .describe(
+      "Desktop and mobile only. BASE64URL(SHA256(verifier)), 43 characters; the client keeps the verifier and sends it only to redeem. A web sign-in sends none.",
+    ),
+  loopback_port: zod
+    .int()
+    .optional()
+    .describe(
+      "Desktop only. The port, 1024 to 65535, of the 127.0.0.1 listener the callback page returns to.",
+    ),
+  redirect_scheme: zod
+    .string()
+    .optional()
+    .describe(
+      "Mobile only. The app's custom scheme (the scheme of the active brand manifest); empty means elitea.",
+    ),
 });
 
-export type MicrosoftLoginStartRequest = zod.input<typeof MicrosoftLoginStartRequest>;
-export type MicrosoftLoginStartRequestOutput = zod.output<typeof MicrosoftLoginStartRequest>;
+export type MicrosoftLoginStartRequest = zod.input<
+  typeof MicrosoftLoginStartRequest
+>;
+export type MicrosoftLoginStartRequestOutput = zod.output<
+  typeof MicrosoftLoginStartRequest
+>;

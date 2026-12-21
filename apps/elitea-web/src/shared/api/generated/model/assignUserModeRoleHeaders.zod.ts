@@ -40,12 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AssignUserModeRoleHeaders = zod.object({
-  "Elitea-Reason-Code": zod.enum(['incident', 'request', 'maintenance', 'correction', 'offboarding', 'other']).optional().describe('Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.'),
-  "Elitea-Reason": zod.string().optional()
-})
+  "Elitea-Reason-Code": zod
+    .enum([
+      "incident",
+      "request",
+      "maintenance",
+      "correction",
+      "offboarding",
+      "other",
+    ])
+    .optional()
+    .describe(
+      "Why a dangerous administration action is made (ADR-0059 decision 6, R3.8a). `other` needs a reason text.",
+    ),
+  "Elitea-Reason": zod.string().optional(),
+});
 
-export type AssignUserModeRoleHeaders = zod.input<typeof AssignUserModeRoleHeaders>;
-export type AssignUserModeRoleHeadersOutput = zod.output<typeof AssignUserModeRoleHeaders>;
+export type AssignUserModeRoleHeaders = zod.input<
+  typeof AssignUserModeRoleHeaders
+>;
+export type AssignUserModeRoleHeadersOutput = zod.output<
+  typeof AssignUserModeRoleHeaders
+>;

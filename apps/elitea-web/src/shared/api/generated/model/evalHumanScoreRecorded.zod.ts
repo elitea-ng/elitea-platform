@@ -40,15 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalHumanScore } from './evalHumanScore.zod';
-import { EvalRunResult } from './evalRunResult.zod';
+import * as zod from "zod";
+import { EvalHumanScore } from "./evalHumanScore.zod";
+import { EvalRunResult } from "./evalRunResult.zod";
 
 export const EvalHumanScoreRecorded = zod.object({
-  "human_score": EvalHumanScore,
-  "result": EvalRunResult,
-  "headline_score": zod.number().nullable().describe('The run\'s headline after this score.')
+  human_score: EvalHumanScore,
+  result: EvalRunResult,
+  headline_score: zod
+    .number()
+    .nullable()
+    .describe("The run's headline after this score."),
 });
 
 export type EvalHumanScoreRecorded = zod.input<typeof EvalHumanScoreRecorded>;
-export type EvalHumanScoreRecordedOutput = zod.output<typeof EvalHumanScoreRecorded>;
+export type EvalHumanScoreRecordedOutput = zod.output<
+  typeof EvalHumanScoreRecorded
+>;

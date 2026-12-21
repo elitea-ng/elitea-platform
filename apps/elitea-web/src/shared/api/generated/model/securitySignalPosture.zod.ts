@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SecuritySignalPostureEntry } from './securitySignalPostureEntry.zod';
+import * as zod from "zod";
+import { SecuritySignalPostureEntry } from "./securitySignalPostureEntry.zod";
 
 export const SecuritySignalPosture = zod.object({
-  "entries": zod.array(SecuritySignalPostureEntry)
+  entries: zod.array(SecuritySignalPostureEntry),
 });
 
 export type SecuritySignalPosture = zod.input<typeof SecuritySignalPosture>;
-export type SecuritySignalPostureOutput = zod.output<typeof SecuritySignalPosture>;
+export type SecuritySignalPostureOutput = zod.output<
+  typeof SecuritySignalPosture
+>;

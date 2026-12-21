@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const TracingCollectResponse = zod.object({
-  "received": zod.int().describe('Number of trace batches in the request.'),
-  "spans_created": zod.int().describe('Total OTel spans created (parents + children).')
-}).describe('internal/api/v2/tracing/handler.go\'s Collect 200 response.');
+export const TracingCollectResponse = zod
+  .object({
+    received: zod.int().describe("Number of trace batches in the request."),
+    spans_created: zod
+      .int()
+      .describe("Total OTel spans created (parents + children)."),
+  })
+  .describe("internal/api/v2/tracing/handler.go's Collect 200 response.");
 
 export type TracingCollectResponse = zod.input<typeof TracingCollectResponse>;
-export type TracingCollectResponseOutput = zod.output<typeof TracingCollectResponse>;
+export type TracingCollectResponseOutput = zod.output<
+  typeof TracingCollectResponse
+>;

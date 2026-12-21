@@ -40,11 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ModerationStatusParams = zod.object({
-  "issue_type": zod.string().optional()
-})
+  issue_type: zod.string().optional(),
+});
 
 export type ModerationStatusParams = zod.input<typeof ModerationStatusParams>;
-export type ModerationStatusParamsOutput = zod.output<typeof ModerationStatusParams>;
+export type ModerationStatusParamsOutput = zod.output<
+  typeof ModerationStatusParams
+>;

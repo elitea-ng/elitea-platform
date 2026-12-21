@@ -40,20 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
+import * as zod from "zod";
+import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
 
-export const ClientFrameAgentToolOutputChunk = ClientFrameEnvelope.and(zod.object({
-  "content": zod.string().optional(),
-  "response_metadata": zod.object({
-  "tool_output_chunk": zod.object({
-  "tool_call_id": zod.string().describe('The `tool_run_id` of the call the slice belongs to.'),
-  "index": zod.int(),
-  "total": zod.int(),
-  "tool_output_sha256": zod.string()
-})
-})
-})).describe('One slice of a tool result too large for one frame. `content` is the slice; the slices of one call arrive in `index` order before its `agent_tool_end`. Not terminal. NOTE(W2): internal/transport/runtimegrpc/nodeevent/tool_output_chunk.go:52.');
+export const ClientFrameAgentToolOutputChunk = ClientFrameEnvelope.and(
+  zod.object({
+    content: zod.string().optional(),
+    response_metadata: zod.object({
+      tool_output_chunk: zod.object({
+        tool_call_id: zod
+          .string()
+          .describe("The `tool_run_id` of the call the slice belongs to."),
+        index: zod.int(),
+        total: zod.int(),
+        tool_output_sha256: zod.string(),
+      }),
+    }),
+  }),
+).describe(
+  "One slice of a tool result too large for one frame. `content` is the slice; the slices of one call arrive in `index` order before its `agent_tool_end`. Not terminal. NOTE(W2): internal/transport/runtimegrpc/nodeevent/tool_output_chunk.go:52.",
+);
 
-export type ClientFrameAgentToolOutputChunk = zod.input<typeof ClientFrameAgentToolOutputChunk>;
-export type ClientFrameAgentToolOutputChunkOutput = zod.output<typeof ClientFrameAgentToolOutputChunk>;
+export type ClientFrameAgentToolOutputChunk = zod.input<
+  typeof ClientFrameAgentToolOutputChunk
+>;
+export type ClientFrameAgentToolOutputChunkOutput = zod.output<
+  typeof ClientFrameAgentToolOutputChunk
+>;

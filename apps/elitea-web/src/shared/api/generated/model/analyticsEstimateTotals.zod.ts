@@ -40,17 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AnalyticsEstimateTotals = zod.object({
-  "calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int(),
-  "input_cost": zod.number().optional().describe('Prompt tokens at the catalogue rate, an exact decimal. Absent when cost_dimension_available is false.\n'),
-  "output_cost": zod.number().optional().describe('Completion tokens at the catalogue rate, an exact decimal.'),
-  "total_cost": zod.number().optional().describe('input_cost plus output_cost, added in the database.')
+  calls: zod.int(),
+  prompt_tokens: zod.int(),
+  completion_tokens: zod.int(),
+  total_tokens: zod.int(),
+  input_cost: zod
+    .number()
+    .optional()
+    .describe(
+      "Prompt tokens at the catalogue rate, an exact decimal. Absent when cost_dimension_available is false.\n",
+    ),
+  output_cost: zod
+    .number()
+    .optional()
+    .describe("Completion tokens at the catalogue rate, an exact decimal."),
+  total_cost: zod
+    .number()
+    .optional()
+    .describe("input_cost plus output_cost, added in the database."),
 });
 
 export type AnalyticsEstimateTotals = zod.input<typeof AnalyticsEstimateTotals>;
-export type AnalyticsEstimateTotalsOutput = zod.output<typeof AnalyticsEstimateTotals>;
+export type AnalyticsEstimateTotalsOutput = zod.output<
+  typeof AnalyticsEstimateTotals
+>;

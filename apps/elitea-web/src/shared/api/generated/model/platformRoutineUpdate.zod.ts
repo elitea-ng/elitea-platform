@@ -40,16 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const platformRoutineUpdateScheduleMax = 64;
 
-
-
-export const PlatformRoutineUpdate = zod.object({
-  "enabled": zod.boolean().optional(),
-  "schedule": zod.string().max(platformRoutineUpdateScheduleMax).optional()
-}).describe('Absent fields are left alone. An empty `schedule` removes the override and puts the default back in force.\n');
+export const PlatformRoutineUpdate = zod
+  .object({
+    enabled: zod.boolean().optional(),
+    schedule: zod.string().max(platformRoutineUpdateScheduleMax).optional(),
+  })
+  .describe(
+    "Absent fields are left alone. An empty `schedule` removes the override and puts the default back in force.\n",
+  );
 
 export type PlatformRoutineUpdate = zod.input<typeof PlatformRoutineUpdate>;
-export type PlatformRoutineUpdateOutput = zod.output<typeof PlatformRoutineUpdate>;
+export type PlatformRoutineUpdateOutput = zod.output<
+  typeof PlatformRoutineUpdate
+>;

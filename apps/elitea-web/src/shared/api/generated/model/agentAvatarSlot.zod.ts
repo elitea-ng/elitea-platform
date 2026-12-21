@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentAvatarSlotUrlMax = 160;
 
@@ -48,14 +48,36 @@ export const agentAvatarSlotPosterUrlMax = 160;
 
 export const agentAvatarSlotGeneratedByMax = 256;
 
-
-
-export const AgentAvatarSlot = zod.object({
-  "url": zod.string().max(agentAvatarSlotUrlMax).describe('`/api/v2/agent_media/{project_id}/{sha256}.{ext}`, the url the upload or the generation answered.\n'),
-  "media_type": zod.string().optional().describe('Derived from the url\'s extension on every write (image/png, image/jpeg, image/webp, image/svg+xml, video/mp4, video/webm); a value the client sends is ignored.\n'),
-  "poster_url": zod.string().max(agentAvatarSlotPosterUrlMax).optional().describe('The still a video shows before it plays and under reduced motion. Required for MP4 and WebM; dropped for any other file.\n'),
-  "generated_by": zod.string().max(agentAvatarSlotGeneratedByMax).optional().describe('The model that generated the file, when it was generated.')
-}).describe('One avatar pack slot. `still` takes PNG, JPEG, WebP or SVG; the other slots take a still, an animated WebP, or a muted MP4 (H.264) or WebM (VP9 or AV1). Every animation is at most 4 s, 512 px and 2 MiB, and an animated WebP loops forever.\n');
+export const AgentAvatarSlot = zod
+  .object({
+    url: zod
+      .string()
+      .max(agentAvatarSlotUrlMax)
+      .describe(
+        "`/api/v2/agent_media/{project_id}/{sha256}.{ext}`, the url the upload or the generation answered.\n",
+      ),
+    media_type: zod
+      .string()
+      .optional()
+      .describe(
+        "Derived from the url's extension on every write (image/png, image/jpeg, image/webp, image/svg+xml, video/mp4, video/webm); a value the client sends is ignored.\n",
+      ),
+    poster_url: zod
+      .string()
+      .max(agentAvatarSlotPosterUrlMax)
+      .optional()
+      .describe(
+        "The still a video shows before it plays and under reduced motion. Required for MP4 and WebM; dropped for any other file.\n",
+      ),
+    generated_by: zod
+      .string()
+      .max(agentAvatarSlotGeneratedByMax)
+      .optional()
+      .describe("The model that generated the file, when it was generated."),
+  })
+  .describe(
+    "One avatar pack slot. `still` takes PNG, JPEG, WebP or SVG; the other slots take a still, an animated WebP, or a muted MP4 (H.264) or WebM (VP9 or AV1). Every animation is at most 4 s, 512 px and 2 MiB, and an animated WebP loops forever.\n",
+  );
 
 export type AgentAvatarSlot = zod.input<typeof AgentAvatarSlot>;
 export type AgentAvatarSlotOutput = zod.output<typeof AgentAvatarSlot>;

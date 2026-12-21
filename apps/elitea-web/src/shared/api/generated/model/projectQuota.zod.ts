@@ -40,25 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectQuota = zod.object({
-  "id": zod.int(),
-  "project_id": zod.int(),
-  "data_retention_limit": zod.int().nullish(),
-  "test_duration_limit": zod.int().nullish(),
-  "cpu_limit": zod.int().nullish(),
-  "memory_limit": zod.int().nullish(),
-  "last_update_time": zod.string().nullish().describe('Start of the current 30-day quota window, UTC.'),
-  "dast_scans": zod.int().nullish(),
-  "sast_scans": zod.int().nullish(),
-  "vcu_hard_limit": zod.int().nullish(),
-  "vcu_soft_limit": zod.int().nullish(),
-  "vcu_limit_total_block": zod.boolean().optional(),
-  "storage_hard_limit": zod.int().nullish().describe('Gigabytes.'),
-  "storage_soft_limit": zod.int().nullish().describe('Gigabytes.'),
-  "storage_limit_total_block": zod.boolean().optional()
-}).describe('centry.project_quota. `-1` is the unlimited sentinel; a null column was\nnever configured. The vcu_* and storage_* triples are the only ones the\nPUT writes.\n');
+export const ProjectQuota = zod
+  .object({
+    id: zod.int(),
+    project_id: zod.int(),
+    data_retention_limit: zod.int().nullish(),
+    test_duration_limit: zod.int().nullish(),
+    cpu_limit: zod.int().nullish(),
+    memory_limit: zod.int().nullish(),
+    last_update_time: zod
+      .string()
+      .nullish()
+      .describe("Start of the current 30-day quota window, UTC."),
+    dast_scans: zod.int().nullish(),
+    sast_scans: zod.int().nullish(),
+    vcu_hard_limit: zod.int().nullish(),
+    vcu_soft_limit: zod.int().nullish(),
+    vcu_limit_total_block: zod.boolean().optional(),
+    storage_hard_limit: zod.int().nullish().describe("Gigabytes."),
+    storage_soft_limit: zod.int().nullish().describe("Gigabytes."),
+    storage_limit_total_block: zod.boolean().optional(),
+  })
+  .describe(
+    "centry.project_quota. `-1` is the unlimited sentinel; a null column was\nnever configured. The vcu_* and storage_* triples are the only ones the\nPUT writes.\n",
+  );
 
 export type ProjectQuota = zod.input<typeof ProjectQuota>;
 export type ProjectQuotaOutput = zod.output<typeof ProjectQuota>;

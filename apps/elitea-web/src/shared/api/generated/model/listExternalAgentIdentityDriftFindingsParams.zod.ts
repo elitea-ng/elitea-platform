@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listExternalAgentIdentityDriftFindingsParamsProviderMax = 32;
 
@@ -48,12 +48,25 @@ export const listExternalAgentIdentityDriftFindingsParamsLimitMax = 200;
 
 export const listExternalAgentIdentityDriftFindingsParamsOffsetMin = 0;
 
-
 export const ListExternalAgentIdentityDriftFindingsParams = zod.object({
-  "provider": zod.string().max(listExternalAgentIdentityDriftFindingsParamsProviderMax).optional(),
-  "limit": zod.int().min(1).max(listExternalAgentIdentityDriftFindingsParamsLimitMax).optional(),
-  "offset": zod.int().min(listExternalAgentIdentityDriftFindingsParamsOffsetMin).optional()
-})
+  provider: zod
+    .string()
+    .max(listExternalAgentIdentityDriftFindingsParamsProviderMax)
+    .optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listExternalAgentIdentityDriftFindingsParamsLimitMax)
+    .optional(),
+  offset: zod
+    .int()
+    .min(listExternalAgentIdentityDriftFindingsParamsOffsetMin)
+    .optional(),
+});
 
-export type ListExternalAgentIdentityDriftFindingsParams = zod.input<typeof ListExternalAgentIdentityDriftFindingsParams>;
-export type ListExternalAgentIdentityDriftFindingsParamsOutput = zod.output<typeof ListExternalAgentIdentityDriftFindingsParams>;
+export type ListExternalAgentIdentityDriftFindingsParams = zod.input<
+  typeof ListExternalAgentIdentityDriftFindingsParams
+>;
+export type ListExternalAgentIdentityDriftFindingsParamsOutput = zod.output<
+  typeof ListExternalAgentIdentityDriftFindingsParams
+>;

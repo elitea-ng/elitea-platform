@@ -40,19 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const LocalChildTurnInterrupt = zod.object({
-  "interrupt_id": zod.string().nullish(),
-  "guardrail_type": zod.string().nullish(),
-  "message": zod.string().nullish(),
-  "policy_message": zod.string().nullish(),
-  "action_label": zod.string().nullish(),
-  "available_actions": zod.array(zod.string()).nullish(),
-  "tool_name": zod.string().nullish(),
-  "toolkit_name": zod.string().nullish(),
-  "toolkit_type": zod.string().nullish()
-}).describe('A child paused for a person\'s decision: the fields of its `hitl_interrupt` (the chat HITL shape) the decision needs; the tool\'s arguments are never relayed.');
+export const LocalChildTurnInterrupt = zod
+  .object({
+    interrupt_id: zod.string().nullish(),
+    guardrail_type: zod.string().nullish(),
+    message: zod.string().nullish(),
+    policy_message: zod.string().nullish(),
+    action_label: zod.string().nullish(),
+    available_actions: zod.array(zod.string()).nullish(),
+    tool_name: zod.string().nullish(),
+    toolkit_name: zod.string().nullish(),
+    toolkit_type: zod.string().nullish(),
+  })
+  .describe(
+    "A child paused for a person's decision: the fields of its `hitl_interrupt` (the chat HITL shape) the decision needs; the tool's arguments are never relayed.",
+  );
 
 export type LocalChildTurnInterrupt = zod.input<typeof LocalChildTurnInterrupt>;
-export type LocalChildTurnInterruptOutput = zod.output<typeof LocalChildTurnInterrupt>;
+export type LocalChildTurnInterruptOutput = zod.output<
+  typeof LocalChildTurnInterrupt
+>;

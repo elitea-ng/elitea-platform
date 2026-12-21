@@ -40,17 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AuditExportSinkTestResult = zod.object({
-  "sink_id": zod.uuid(),
-  "event_id": zod.uuid(),
-  "outcome": zod.enum(['delivered', 'refused', 'failed']),
-  "status": zod.int().describe('The receiver\'s HTTP status; 0 when no answer came.'),
-  "message": zod.string(),
-  "delivery_seq": zod.int().describe('The delivery_seq the event took; 0 when it was not delivered.'),
-  "tested_at": zod.iso.datetime({"offset":true})
-}).describe('What the receiver answered to the platform.sink_test event. The message never holds a secret or a header value.');
+export const AuditExportSinkTestResult = zod
+  .object({
+    sink_id: zod.uuid(),
+    event_id: zod.uuid(),
+    outcome: zod.enum(["delivered", "refused", "failed"]),
+    status: zod
+      .int()
+      .describe("The receiver's HTTP status; 0 when no answer came."),
+    message: zod.string(),
+    delivery_seq: zod
+      .int()
+      .describe(
+        "The delivery_seq the event took; 0 when it was not delivered.",
+      ),
+    tested_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "What the receiver answered to the platform.sink_test event. The message never holds a secret or a header value.",
+  );
 
-export type AuditExportSinkTestResult = zod.input<typeof AuditExportSinkTestResult>;
-export type AuditExportSinkTestResultOutput = zod.output<typeof AuditExportSinkTestResult>;
+export type AuditExportSinkTestResult = zod.input<
+  typeof AuditExportSinkTestResult
+>;
+export type AuditExportSinkTestResultOutput = zod.output<
+  typeof AuditExportSinkTestResult
+>;

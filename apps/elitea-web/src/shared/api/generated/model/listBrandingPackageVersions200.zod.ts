@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BrandingPackageVersion } from './brandingPackageVersion.zod';
+import * as zod from "zod";
+import { BrandingPackageVersion } from "./brandingPackageVersion.zod";
 
 export const ListBrandingPackageVersions200 = zod.object({
-  "versions": zod.array(BrandingPackageVersion)
-})
+  versions: zod.array(BrandingPackageVersion),
+});
 
-export type ListBrandingPackageVersions200 = zod.input<typeof ListBrandingPackageVersions200>;
-export type ListBrandingPackageVersions200Output = zod.output<typeof ListBrandingPackageVersions200>;
+export type ListBrandingPackageVersions200 = zod.input<
+  typeof ListBrandingPackageVersions200
+>;
+export type ListBrandingPackageVersions200Output = zod.output<
+  typeof ListBrandingPackageVersions200
+>;

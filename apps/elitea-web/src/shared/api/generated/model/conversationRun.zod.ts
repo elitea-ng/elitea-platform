@@ -40,15 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ConversationRun = zod.object({
-  "run_id": zod.string(),
-  "message_id": zod.string().nullable(),
-  "steps": zod.int(),
-  "anchored": zod.boolean(),
-  "started_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
+  run_id: zod.string(),
+  message_id: zod.string().nullable(),
+  steps: zod.int(),
+  anchored: zod.boolean(),
+  started_at: zod.iso.datetime({ offset: true }),
+  updated_at: zod.iso.datetime({ offset: true }),
 });
 
 export type ConversationRun = zod.input<typeof ConversationRun>;

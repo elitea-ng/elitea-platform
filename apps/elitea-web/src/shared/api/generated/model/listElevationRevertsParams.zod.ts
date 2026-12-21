@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listElevationRevertsParamsOpenDefault = false;
 export const listElevationRevertsParamsLimitDefault = 50;
@@ -49,12 +49,22 @@ export const listElevationRevertsParamsLimitMax = 200;
 export const listElevationRevertsParamsOffsetDefault = 0;
 export const listElevationRevertsParamsOffsetMin = 0;
 
-
 export const ListElevationRevertsParams = zod.object({
-  "open": zod.boolean().default(listElevationRevertsParamsOpenDefault),
-  "limit": zod.int().min(1).max(listElevationRevertsParamsLimitMax).default(listElevationRevertsParamsLimitDefault),
-  "offset": zod.int().min(listElevationRevertsParamsOffsetMin).default(listElevationRevertsParamsOffsetDefault)
-})
+  open: zod.boolean().default(listElevationRevertsParamsOpenDefault),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listElevationRevertsParamsLimitMax)
+    .default(listElevationRevertsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listElevationRevertsParamsOffsetMin)
+    .default(listElevationRevertsParamsOffsetDefault),
+});
 
-export type ListElevationRevertsParams = zod.input<typeof ListElevationRevertsParams>;
-export type ListElevationRevertsParamsOutput = zod.output<typeof ListElevationRevertsParams>;
+export type ListElevationRevertsParams = zod.input<
+  typeof ListElevationRevertsParams
+>;
+export type ListElevationRevertsParamsOutput = zod.output<
+  typeof ListElevationRevertsParams
+>;

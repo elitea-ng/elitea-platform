@@ -40,16 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const BatchDeleteObjectsResponse = zod.object({
-  "deleted": zod.array(zod.string()),
-  "failed": zod.array(zod.object({
-  "key": zod.string(),
-  "code": zod.enum(['NotFound', 'AlreadyExists', 'AccessDenied', 'InvalidArgument', 'InvalidKey', 'TooLarge', 'QuotaExceeded', 'PreconditionFailed', 'NotImplemented', 'Internal']),
-  "message": zod.string()
-}))
+  deleted: zod.array(zod.string()),
+  failed: zod.array(
+    zod.object({
+      key: zod.string(),
+      code: zod.enum([
+        "NotFound",
+        "AlreadyExists",
+        "AccessDenied",
+        "InvalidArgument",
+        "InvalidKey",
+        "TooLarge",
+        "QuotaExceeded",
+        "PreconditionFailed",
+        "NotImplemented",
+        "Internal",
+      ]),
+      message: zod.string(),
+    }),
+  ),
 });
 
-export type BatchDeleteObjectsResponse = zod.input<typeof BatchDeleteObjectsResponse>;
-export type BatchDeleteObjectsResponseOutput = zod.output<typeof BatchDeleteObjectsResponse>;
+export type BatchDeleteObjectsResponse = zod.input<
+  typeof BatchDeleteObjectsResponse
+>;
+export type BatchDeleteObjectsResponseOutput = zod.output<
+  typeof BatchDeleteObjectsResponse
+>;

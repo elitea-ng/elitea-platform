@@ -40,17 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentHeartbeatRelease = zod.object({
-  "release_id": zod.int(),
-  "version_id": zod.int(),
-  "mode": zod.enum(['off', 'heartbeat']),
-  "interval": zod.string(),
-  "quiet_hours": zod.string().optional(),
-  "act_target": zod.string(),
-  "goal_count": zod.int().describe('How many soul proactive_goals the release has.')
-}).describe('NOTE(W2) internal/api/v2/agentheartbeat/handler.go:130 (ReleaseView).');
+export const AgentHeartbeatRelease = zod
+  .object({
+    release_id: zod.int(),
+    version_id: zod.int(),
+    mode: zod.enum(["off", "heartbeat"]),
+    interval: zod.string(),
+    quiet_hours: zod.string().optional(),
+    act_target: zod.string(),
+    goal_count: zod
+      .int()
+      .describe("How many soul proactive_goals the release has."),
+  })
+  .describe(
+    "NOTE(W2) internal/api/v2/agentheartbeat/handler.go:130 (ReleaseView).",
+  );
 
 export type AgentHeartbeatRelease = zod.input<typeof AgentHeartbeatRelease>;
-export type AgentHeartbeatReleaseOutput = zod.output<typeof AgentHeartbeatRelease>;
+export type AgentHeartbeatReleaseOutput = zod.output<
+  typeof AgentHeartbeatRelease
+>;

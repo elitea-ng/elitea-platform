@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectGroup = zod.object({
-  "id": zod.int(),
-  "name": zod.string()
-}).describe('NOTE(W2): internal/api/v2/projects/handler.go — the Group struct.\n');
+export const ProjectGroup = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/projects/handler.go — the Group struct.\n",
+  );
 
 export type ProjectGroup = zod.input<typeof ProjectGroup>;
 export type ProjectGroupOutput = zod.output<typeof ProjectGroup>;

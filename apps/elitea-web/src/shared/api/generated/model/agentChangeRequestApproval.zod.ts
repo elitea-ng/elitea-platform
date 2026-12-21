@@ -40,14 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AgentChangeRequestApproval = zod.object({
-  "approver_id": zod.int(),
-  "holds_governance_role": zod.boolean(),
-  "note": zod.string(),
-  "created_at": zod.iso.datetime({"offset":true})
+  approver_id: zod.int(),
+  holds_governance_role: zod.boolean(),
+  note: zod.string(),
+  created_at: zod.iso.datetime({ offset: true }),
 });
 
-export type AgentChangeRequestApproval = zod.input<typeof AgentChangeRequestApproval>;
-export type AgentChangeRequestApprovalOutput = zod.output<typeof AgentChangeRequestApproval>;
+export type AgentChangeRequestApproval = zod.input<
+  typeof AgentChangeRequestApproval
+>;
+export type AgentChangeRequestApprovalOutput = zod.output<
+  typeof AgentChangeRequestApproval
+>;

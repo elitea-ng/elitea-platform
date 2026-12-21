@@ -40,16 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const SupportPredictResponse = zod.object({
-  "task_id": zod.string().optional(),
-  "execution_id": zod.string(),
-  "command_id": zod.string().optional(),
-  "response_message_id": zod.string().optional(),
-  "events_url": zod.string().describe('The SSE stream to subscribe to for this turn, identical in shape to the one the chat surface uses. The reference streamed this over socket.io (`sio/support.py`); this service has no socket.io server.\n'),
-  "created": zod.boolean().optional()
+  task_id: zod.string().optional(),
+  execution_id: zod.string(),
+  command_id: zod.string().optional(),
+  response_message_id: zod.string().optional(),
+  events_url: zod
+    .string()
+    .describe(
+      "The SSE stream to subscribe to for this turn, identical in shape to the one the chat surface uses. The reference streamed this over socket.io (`sio/support.py`); this service has no socket.io server.\n",
+    ),
+  created: zod.boolean().optional(),
 });
 
 export type SupportPredictResponse = zod.input<typeof SupportPredictResponse>;
-export type SupportPredictResponseOutput = zod.output<typeof SupportPredictResponse>;
+export type SupportPredictResponseOutput = zod.output<
+  typeof SupportPredictResponse
+>;

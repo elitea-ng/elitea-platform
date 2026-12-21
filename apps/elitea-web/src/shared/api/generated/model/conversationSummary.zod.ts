@@ -40,33 +40,92 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationActivity } from './conversationActivity.zod';
-import { ConversationArchivedBy } from './conversationArchivedBy.zod';
-import { ConversationForkedFrom } from './conversationForkedFrom.zod';
+import * as zod from "zod";
+import { ConversationActivity } from "./conversationActivity.zod";
+import { ConversationArchivedBy } from "./conversationArchivedBy.zod";
+import { ConversationForkedFrom } from "./conversationForkedFrom.zod";
 
-export const ConversationSummary = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "created_at": zod.string(),
-  "updated_at": zod.string(),
-  "duration": zod.int().describe('Always -1 today; see the schema description.'),
-  "message_groups_count": zod.int(),
-  "workspace_executor": zod.string().optional().describe('Client contract 1.8 (ADR-0034). Who runs the thread\'s turns now: `local`, `cloud` or `returning`. A handoff transition re-delivers the row in the `changes_since` delta.'),
-  "is_pinned": zod.boolean().describe('Client contract 1.4. The conversation is pinned in its project: the project holds a conversation pin for it (pinEntity with entity_type `conversation`, the pin the web app\'s "Pin on top" sets). A pin is shared by the project, not kept per member, and the row never says who pinned it. A pin or unpin re-delivers the row in the `changes_since` delta; it does not change `updated_at`. A server before 1.4 omits the field, which means not pinned.\n'),
-  "is_archived": zod.boolean().describe('Client contract 1.10. The conversation is archived in its project (archiveConversation). The archive is shared by the project, as the pin is: every member who can see the row sees the same value. An archived row keeps its `is_pinned`; a client leaves archived rows out of its pinned section. An archive or unarchive re-delivers the row in the `changes_since` delta of every member who can see it; it does not change `updated_at`. A server before 1.10 omits the field, which means not archived.\n'),
-  "archived_by": ConversationArchivedBy.optional(),
-  "archived_at": zod.iso.datetime({"offset":true}).optional().describe('Client contract 1.10. When the conversation was archived, in UTC. Present only when `is_archived` is true.\n'),
-  "uuid": zod.uuid().optional().describe('Client contract 1.11. The conversation\'s UUID, the id the chat send and the attachment routes take.\n'),
-  "source": zod.string().optional().describe('Client contract 1.11. The conversation\'s origin (`elitea` for a chat, `local_work` for a Local work thread).\n'),
-  "forked_from": ConversationForkedFrom.optional(),
-  "forked_messages": zod.record(zod.string(), zod.uuid()).optional().describe('Client contract 1.11, forkConversation\'s answer only. Maps the UUID of each message group the fork copied to the UUID of its copy in the new conversation; empty when nothing was copied. A client that recorded message ids of the source (the desktop\'s turn history) rewrites them with it. No other read carries it.\n'),
-  "activity": ConversationActivity.optional(),
-  "last_activity_at": zod.iso.datetime({"offset":true}).optional().describe('Client contract 1.12. The last write of any message of the conversation (a message, the start of a turn, or a change of its state), in UTC. The creation time when the conversation has no message.\n'),
-  "has_attachments": zod.boolean().optional().describe('Whether a message of the conversation carries a file (an upload or an agent-produced file). Only the conversation list rows of the rail carry it (issue 3748); the row menu enables "Export with attachments (.zip)" on it. Absent means false.\n'),
-  "unread": zod.boolean().optional().describe('Client contract 1.12. For the CALLER: an answer of the conversation (a message that no user participant wrote, that does not stream, including a pause for the user) changed after the caller\'s read marker (markConversationRead). A message of a user never makes the conversation unread. The value is personal: two members can see different values on the same row. A server before 1.12 omits the field, which means read.\n'),
-  "meta": zod.record(zod.string(), zod.unknown()).nullish().describe('Carries `single_participant` (the entity this conversation was filtered by, when entity_name/entity_meta_id were sent) among other conversation-level flags (`is_hidden`, etc).\n')
-}).describe('One row of listConversations — the run-history panel\'s (issue #868) light projection of a conversation. `duration` is a placeholder: internal/api/v2/conversations/handler.go\'s List always answers `-1` for it (no per-conversation duration is computed server-side yet); a caller wanting a displayed duration derives one from created_at/updated_at instead of trusting this field.\n');
+export const ConversationSummary = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+    created_at: zod.string(),
+    updated_at: zod.string(),
+    duration: zod
+      .int()
+      .describe("Always -1 today; see the schema description."),
+    message_groups_count: zod.int(),
+    workspace_executor: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.8 (ADR-0034). Who runs the thread's turns now: `local`, `cloud` or `returning`. A handoff transition re-delivers the row in the `changes_since` delta.",
+      ),
+    is_pinned: zod
+      .boolean()
+      .describe(
+        'Client contract 1.4. The conversation is pinned in its project: the project holds a conversation pin for it (pinEntity with entity_type `conversation`, the pin the web app\'s "Pin on top" sets). A pin is shared by the project, not kept per member, and the row never says who pinned it. A pin or unpin re-delivers the row in the `changes_since` delta; it does not change `updated_at`. A server before 1.4 omits the field, which means not pinned.\n',
+      ),
+    is_archived: zod
+      .boolean()
+      .describe(
+        "Client contract 1.10. The conversation is archived in its project (archiveConversation). The archive is shared by the project, as the pin is: every member who can see the row sees the same value. An archived row keeps its `is_pinned`; a client leaves archived rows out of its pinned section. An archive or unarchive re-delivers the row in the `changes_since` delta of every member who can see it; it does not change `updated_at`. A server before 1.10 omits the field, which means not archived.\n",
+      ),
+    archived_by: ConversationArchivedBy.optional(),
+    archived_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Client contract 1.10. When the conversation was archived, in UTC. Present only when `is_archived` is true.\n",
+      ),
+    uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.11. The conversation's UUID, the id the chat send and the attachment routes take.\n",
+      ),
+    source: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.11. The conversation's origin (`elitea` for a chat, `local_work` for a Local work thread).\n",
+      ),
+    forked_from: ConversationForkedFrom.optional(),
+    forked_messages: zod
+      .record(zod.string(), zod.uuid())
+      .optional()
+      .describe(
+        "Client contract 1.11, forkConversation's answer only. Maps the UUID of each message group the fork copied to the UUID of its copy in the new conversation; empty when nothing was copied. A client that recorded message ids of the source (the desktop's turn history) rewrites them with it. No other read carries it.\n",
+      ),
+    activity: ConversationActivity.optional(),
+    last_activity_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Client contract 1.12. The last write of any message of the conversation (a message, the start of a turn, or a change of its state), in UTC. The creation time when the conversation has no message.\n",
+      ),
+    has_attachments: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a message of the conversation carries a file (an upload or an agent-produced file). Only the conversation list rows of the rail carry it (issue 3748); the row menu enables "Export with attachments (.zip)" on it. Absent means false.\n',
+      ),
+    unread: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.12. For the CALLER: an answer of the conversation (a message that no user participant wrote, that does not stream, including a pause for the user) changed after the caller's read marker (markConversationRead). A message of a user never makes the conversation unread. The value is personal: two members can see different values on the same row. A server before 1.12 omits the field, which means read.\n",
+      ),
+    meta: zod
+      .record(zod.string(), zod.unknown())
+      .nullish()
+      .describe(
+        "Carries `single_participant` (the entity this conversation was filtered by, when entity_name/entity_meta_id were sent) among other conversation-level flags (`is_hidden`, etc).\n",
+      ),
+  })
+  .describe(
+    "One row of listConversations — the run-history panel's (issue #868) light projection of a conversation. `duration` is a placeholder: internal/api/v2/conversations/handler.go's List always answers `-1` for it (no per-conversation duration is computed server-side yet); a caller wanting a displayed duration derives one from created_at/updated_at instead of trusting this field.\n",
+  );
 
 export type ConversationSummary = zod.input<typeof ConversationSummary>;
 export type ConversationSummaryOutput = zod.output<typeof ConversationSummary>;

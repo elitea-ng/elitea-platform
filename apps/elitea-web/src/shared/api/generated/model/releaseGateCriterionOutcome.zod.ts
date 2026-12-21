@@ -40,19 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ReleaseGateCriterionOutcome = zod.object({
-  "dimension_id": zod.string(),
-  "kind": zod.enum(['threshold', 'no_worse_than']),
-  "min_score": zod.number().optional(),
-  "max_drop": zod.number().optional(),
-  "status": zod.enum(['passed', 'failed', 'not_applicable', 'not_evaluated']),
-  "score": zod.number().nullable(),
-  "baseline": zod.number().nullable(),
-  "required": zod.number().nullable(),
-  "note": zod.string().optional()
-}).describe('NOTE(W2): internal/releasegate/types.go, CriterionOutcome.\n');
+export const ReleaseGateCriterionOutcome = zod
+  .object({
+    dimension_id: zod.string(),
+    kind: zod.enum(["threshold", "no_worse_than"]),
+    min_score: zod.number().optional(),
+    max_drop: zod.number().optional(),
+    status: zod.enum(["passed", "failed", "not_applicable", "not_evaluated"]),
+    score: zod.number().nullable(),
+    baseline: zod.number().nullable(),
+    required: zod.number().nullable(),
+    note: zod.string().optional(),
+  })
+  .describe("NOTE(W2): internal/releasegate/types.go, CriterionOutcome.\n");
 
-export type ReleaseGateCriterionOutcome = zod.input<typeof ReleaseGateCriterionOutcome>;
-export type ReleaseGateCriterionOutcomeOutput = zod.output<typeof ReleaseGateCriterionOutcome>;
+export type ReleaseGateCriterionOutcome = zod.input<
+  typeof ReleaseGateCriterionOutcome
+>;
+export type ReleaseGateCriterionOutcomeOutput = zod.output<
+  typeof ReleaseGateCriterionOutcome
+>;

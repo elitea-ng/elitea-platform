@@ -40,12 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SecuritySignalSummary } from './securitySignalSummary.zod';
+import * as zod from "zod";
+import { SecuritySignalSummary } from "./securitySignalSummary.zod";
 
 export const SecuritySignalList = zod.object({
-  "signals": zod.array(SecuritySignalSummary),
-  "next_cursor": zod.string().nullable().describe('Pass as cursor to read the next page; null on the last page.')
+  signals: zod.array(SecuritySignalSummary),
+  next_cursor: zod
+    .string()
+    .nullable()
+    .describe("Pass as cursor to read the next page; null on the last page."),
 });
 
 export type SecuritySignalList = zod.input<typeof SecuritySignalList>;

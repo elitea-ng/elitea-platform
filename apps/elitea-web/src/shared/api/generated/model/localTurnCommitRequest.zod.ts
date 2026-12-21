@@ -40,12 +40,10 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { LocalTurnConsult } from './localTurnConsult.zod';
-import { LocalTurnHITLExchange } from './localTurnHITLExchange.zod';
-import { LocalTurnWorkReport } from './localTurnWorkReport.zod';
-
-
+import * as zod from "zod";
+import { LocalTurnConsult } from "./localTurnConsult.zod";
+import { LocalTurnHITLExchange } from "./localTurnHITLExchange.zod";
+import { LocalTurnWorkReport } from "./localTurnWorkReport.zod";
 
 export const localTurnCommitRequestSteeringMessagesMax = 10;
 
@@ -59,32 +57,104 @@ export const localTurnCommitRequestConsultsMax = 3;
 
 export const localTurnCommitRequestSignalContractMin = 0;
 
-
-
-export const LocalTurnCommitRequest = zod.object({
-  "user_message": zod.object({
-  "content": zod.string().min(1).describe('The question as the user sent it, at most 256 KiB.')
-}),
-  "steering_messages": zod.array(zod.object({
-  "content": zod.string().min(1).describe('The message as the person sent it, 1 to 16384 bytes of UTF-8, not blank.')
-})).max(localTurnCommitRequestSteeringMessagesMax).optional().describe('Client contract 1.27. The steering messages the turn took while it ran (the person sent them mid-turn and the agent read them at a safe point), in the order the agent took them; absent or empty when none. Each one is stored as a user message of the conversation directly after the question (the question\'s `created_at`, a larger id), with `meta.steering` `{origin: local, response_message_id}`, in the same transaction as the turn. They are part of the commit body, so a retry must send them again; the audit holds their SHA-256, never the text.'),
-  "assistant_message": zod.object({
-  "content": zod.string().describe('The final answer text, at most 1 MiB; may be empty for a failed turn.'),
-  "is_error": zod.boolean().optional().describe('The turn failed; `error` says why.'),
-  "error": zod.string().optional().describe('At most 4 KiB, only with `is_error`.'),
-  "model_name": zod.string().max(localTurnCommitRequestAssistantMessageModelNameMax).optional().describe('Client contract 1.17. The model the turn ran on: the agent\'s own, or the chat model the person chose for the turn. Stored as the answer\'s `meta.model_name`, as a cloud turn\'s answer carries it; absent leaves it out.')
-}),
-  "tool_calls": zod.record(zod.string(), zod.record(zod.string(), zod.unknown())).optional().describe('The turn\'s tool steps, keyed by run id (at most 512), in the shape the runtime streams as `response_metadata.tool_calls`: `run_id`, `tool_name`, `tool_inputs`, `tool_output`, `finish_reason`, `error`, `timestamp_start`, `timestamp_finish`, `metadata`, `tool_meta`. Stored as trace steps (listMessageTraces). Client contract 1.41 (ADR-0047 decision 9): a desktop computer call\'s entry may carry `computer_step`, its step record (`v`, `tool`, `outcome`, `bundle_id`, `window_title`, `action`, `ref`, `text` as `{chars, digest}` only (`digest` is `hmac-sha256:` under a random per-turn key that never leaves the device, so it cannot be brute-forced into the text), `screenshot` as `{taken, mime, bytes, width, height, zoom, digest, uploaded, artifact}`). It is stored as an ADR-0042 run step record of the turn (kind `tool_call`, the object as its summary); keys outside that list are dropped, so no typed text reaches the record, and a record that is not an object or is too large is dropped without refusing the commit. A computer call\'s `tool_inputs` hold `text_chars` and `text_digest` (or `value_chars` and `value_digest`) instead of the typed text. Client contract 1.42 (ADR-0048 decision 9): a desktop browser pane call\'s entry may carry `browser_step` instead, its step record (`v`, `tool`, `outcome` (`ok` or the browser error code, such as `user_active` or `user_in_control`), `host`, `path` (the URL path, never its query or fragment), `ref`, `role`, `name`, `text` as `{chars, digest}` only, `screenshot` as `{taken, mime, bytes, width, height}`), stored the same way (toolkit `browser`); a `browser_type` call\'s `tool_inputs` hold `text_chars` and `text_digest` instead of the text. Client contract 1.79 (ADR-0058 E9.8a): `computer_step` and `browser_step` gain `outcome_kind`, a closed enumeration beside the free-text `outcome`: `ok`, `declined` (the person declined a hand-over or a request), `refused_secure_field`, `refused_policy` (a policy or rule denial: the computer app deny list, a denied chord or menu item, a local tool `denied`), `refused_scheme`, `refused_egress`, `rejected` (the person or a rule rejected the call) or `failed` (any other failure). A refused local tool call (files, shell) carries `local_step`, `{v, tool, outcome_kind}` only, stored the same way (toolkit `local`); a local call that ran has none. An `outcome_kind` outside the enumeration is dropped from the stored record and counted, never refused. Adding a value is additive; removing one is breaking.'),
-  "thinking_steps": zod.array(zod.record(zod.string(), zod.unknown())).max(localTurnCommitRequestThinkingStepsMax).optional().describe('The turn\'s model steps, in the shape the runtime streams as `response_metadata.thinking_steps` (`type`, `text`, `thinking`, `timestamp_start`, `timestamp_finish`, `message.response_metadata`).'),
-  "hitl_exchanges": zod.array(LocalTurnHITLExchange).max(localTurnCommitRequestHitlExchangesMax).optional(),
-  "chain_outcome": zod.enum(['completed', 'failed', 'waiting', 'limit_reached', 'cancelled']).optional().describe('Client contract 1.30. On the last turn of an unattended chain: how the chain ended. Main stores it once on the chain.'),
-  "local_work": LocalTurnWorkReport.optional(),
-  "context_summary": zod.object({
-  "version": zod.int().describe('Always 1.')
-}).optional().describe('Client contract 1.18. The latest context summary the turn\'s model requests started from or made, in the runtime\'s shared v1 record (`version` 1, at most 32 KiB). Stored as the answer\'s `meta.context_summary`, for the cloud executor that takes the thread over; absent or null leaves it out.'),
-  "consults": zod.array(LocalTurnConsult).max(localTurnCommitRequestConsultsMax).optional().describe('Client contract 1.68 (ADR-0061 decision 3e). The thread members the turn consulted locally, in call order. Main writes each as two side messages before the answer: the question by the turn\'s agent and the reply by the consulted agent, with cause `delegation`. A consult of no local agent of the thread (outside it, the turn\'s own agent, a cloud member) is left out and the answer is still stored; a consult in a cloud agent\'s turn answers 400 `invalid_local_turn`. Part of the commit\'s identity: a retried commit sends the same list.'),
-  "signal_contract": zod.int().min(localTurnCommitRequestSignalContractMin).optional().describe('Client contract 1.79 (ADR-0058 E9.8a). What the commit\'s step records can report: `1` when every `computer_step`, `browser_step` and refused local call\'s `local_step` carries an `outcome_kind`. Absent is a desktop from before: its commit is accepted exactly as before and yields no device signal. A negative value answers 400 `invalid_local_turn`. Not part of the commit\'s identity.')
-}).describe('Client contract 1.5. NOTE(W2): internal/api/v2/localturns/route.go:96 (`commitBody`). One JSON value of at most 8 MiB.');
+export const LocalTurnCommitRequest = zod
+  .object({
+    user_message: zod.object({
+      content: zod
+        .string()
+        .min(1)
+        .describe("The question as the user sent it, at most 256 KiB."),
+    }),
+    steering_messages: zod
+      .array(
+        zod.object({
+          content: zod
+            .string()
+            .min(1)
+            .describe(
+              "The message as the person sent it, 1 to 16384 bytes of UTF-8, not blank.",
+            ),
+        }),
+      )
+      .max(localTurnCommitRequestSteeringMessagesMax)
+      .optional()
+      .describe(
+        "Client contract 1.27. The steering messages the turn took while it ran (the person sent them mid-turn and the agent read them at a safe point), in the order the agent took them; absent or empty when none. Each one is stored as a user message of the conversation directly after the question (the question's `created_at`, a larger id), with `meta.steering` `{origin: local, response_message_id}`, in the same transaction as the turn. They are part of the commit body, so a retry must send them again; the audit holds their SHA-256, never the text.",
+      ),
+    assistant_message: zod.object({
+      content: zod
+        .string()
+        .describe(
+          "The final answer text, at most 1 MiB; may be empty for a failed turn.",
+        ),
+      is_error: zod
+        .boolean()
+        .optional()
+        .describe("The turn failed; `error` says why."),
+      error: zod
+        .string()
+        .optional()
+        .describe("At most 4 KiB, only with `is_error`."),
+      model_name: zod
+        .string()
+        .max(localTurnCommitRequestAssistantMessageModelNameMax)
+        .optional()
+        .describe(
+          "Client contract 1.17. The model the turn ran on: the agent's own, or the chat model the person chose for the turn. Stored as the answer's `meta.model_name`, as a cloud turn's answer carries it; absent leaves it out.",
+        ),
+    }),
+    tool_calls: zod
+      .record(zod.string(), zod.record(zod.string(), zod.unknown()))
+      .optional()
+      .describe(
+        "The turn's tool steps, keyed by run id (at most 512), in the shape the runtime streams as `response_metadata.tool_calls`: `run_id`, `tool_name`, `tool_inputs`, `tool_output`, `finish_reason`, `error`, `timestamp_start`, `timestamp_finish`, `metadata`, `tool_meta`. Stored as trace steps (listMessageTraces). Client contract 1.41 (ADR-0047 decision 9): a desktop computer call's entry may carry `computer_step`, its step record (`v`, `tool`, `outcome`, `bundle_id`, `window_title`, `action`, `ref`, `text` as `{chars, digest}` only (`digest` is `hmac-sha256:` under a random per-turn key that never leaves the device, so it cannot be brute-forced into the text), `screenshot` as `{taken, mime, bytes, width, height, zoom, digest, uploaded, artifact}`). It is stored as an ADR-0042 run step record of the turn (kind `tool_call`, the object as its summary); keys outside that list are dropped, so no typed text reaches the record, and a record that is not an object or is too large is dropped without refusing the commit. A computer call's `tool_inputs` hold `text_chars` and `text_digest` (or `value_chars` and `value_digest`) instead of the typed text. Client contract 1.42 (ADR-0048 decision 9): a desktop browser pane call's entry may carry `browser_step` instead, its step record (`v`, `tool`, `outcome` (`ok` or the browser error code, such as `user_active` or `user_in_control`), `host`, `path` (the URL path, never its query or fragment), `ref`, `role`, `name`, `text` as `{chars, digest}` only, `screenshot` as `{taken, mime, bytes, width, height}`), stored the same way (toolkit `browser`); a `browser_type` call's `tool_inputs` hold `text_chars` and `text_digest` instead of the text. Client contract 1.79 (ADR-0058 E9.8a): `computer_step` and `browser_step` gain `outcome_kind`, a closed enumeration beside the free-text `outcome`: `ok`, `declined` (the person declined a hand-over or a request), `refused_secure_field`, `refused_policy` (a policy or rule denial: the computer app deny list, a denied chord or menu item, a local tool `denied`), `refused_scheme`, `refused_egress`, `rejected` (the person or a rule rejected the call) or `failed` (any other failure). A refused local tool call (files, shell) carries `local_step`, `{v, tool, outcome_kind}` only, stored the same way (toolkit `local`); a local call that ran has none. An `outcome_kind` outside the enumeration is dropped from the stored record and counted, never refused. Adding a value is additive; removing one is breaking.",
+      ),
+    thinking_steps: zod
+      .array(zod.record(zod.string(), zod.unknown()))
+      .max(localTurnCommitRequestThinkingStepsMax)
+      .optional()
+      .describe(
+        "The turn's model steps, in the shape the runtime streams as `response_metadata.thinking_steps` (`type`, `text`, `thinking`, `timestamp_start`, `timestamp_finish`, `message.response_metadata`).",
+      ),
+    hitl_exchanges: zod
+      .array(LocalTurnHITLExchange)
+      .max(localTurnCommitRequestHitlExchangesMax)
+      .optional(),
+    chain_outcome: zod
+      .enum(["completed", "failed", "waiting", "limit_reached", "cancelled"])
+      .optional()
+      .describe(
+        "Client contract 1.30. On the last turn of an unattended chain: how the chain ended. Main stores it once on the chain.",
+      ),
+    local_work: LocalTurnWorkReport.optional(),
+    context_summary: zod
+      .object({
+        version: zod.int().describe("Always 1."),
+      })
+      .optional()
+      .describe(
+        "Client contract 1.18. The latest context summary the turn's model requests started from or made, in the runtime's shared v1 record (`version` 1, at most 32 KiB). Stored as the answer's `meta.context_summary`, for the cloud executor that takes the thread over; absent or null leaves it out.",
+      ),
+    consults: zod
+      .array(LocalTurnConsult)
+      .max(localTurnCommitRequestConsultsMax)
+      .optional()
+      .describe(
+        "Client contract 1.68 (ADR-0061 decision 3e). The thread members the turn consulted locally, in call order. Main writes each as two side messages before the answer: the question by the turn's agent and the reply by the consulted agent, with cause `delegation`. A consult of no local agent of the thread (outside it, the turn's own agent, a cloud member) is left out and the answer is still stored; a consult in a cloud agent's turn answers 400 `invalid_local_turn`. Part of the commit's identity: a retried commit sends the same list.",
+      ),
+    signal_contract: zod
+      .int()
+      .min(localTurnCommitRequestSignalContractMin)
+      .optional()
+      .describe(
+        "Client contract 1.79 (ADR-0058 E9.8a). What the commit's step records can report: `1` when every `computer_step`, `browser_step` and refused local call's `local_step` carries an `outcome_kind`. Absent is a desktop from before: its commit is accepted exactly as before and yields no device signal. A negative value answers 400 `invalid_local_turn`. Not part of the commit's identity.",
+      ),
+  })
+  .describe(
+    "Client contract 1.5. NOTE(W2): internal/api/v2/localturns/route.go:96 (`commitBody`). One JSON value of at most 8 MiB.",
+  );
 
 export type LocalTurnCommitRequest = zod.input<typeof LocalTurnCommitRequest>;
-export type LocalTurnCommitRequestOutput = zod.output<typeof LocalTurnCommitRequest>;
+export type LocalTurnCommitRequestOutput = zod.output<
+  typeof LocalTurnCommitRequest
+>;

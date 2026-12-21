@@ -40,21 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AnalyticsEstimateEvaluationAgent = zod.object({
-  "application_id": zod.string().describe('Empty for a run whose row is gone or names no agent.'),
-  "name": zod.string(),
-  "runs": zod.int(),
-  "calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int(),
-  "priced": zod.boolean(),
-  "input_cost": zod.number().optional(),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional()
-}).describe('One evaluated agent\'s evaluation spend in the window.');
+export const AnalyticsEstimateEvaluationAgent = zod
+  .object({
+    application_id: zod
+      .string()
+      .describe("Empty for a run whose row is gone or names no agent."),
+    name: zod.string(),
+    runs: zod.int(),
+    calls: zod.int(),
+    prompt_tokens: zod.int(),
+    completion_tokens: zod.int(),
+    total_tokens: zod.int(),
+    priced: zod.boolean(),
+    input_cost: zod.number().optional(),
+    output_cost: zod.number().optional(),
+    total_cost: zod.number().optional(),
+  })
+  .describe("One evaluated agent's evaluation spend in the window.");
 
-export type AnalyticsEstimateEvaluationAgent = zod.input<typeof AnalyticsEstimateEvaluationAgent>;
-export type AnalyticsEstimateEvaluationAgentOutput = zod.output<typeof AnalyticsEstimateEvaluationAgent>;
+export type AnalyticsEstimateEvaluationAgent = zod.input<
+  typeof AnalyticsEstimateEvaluationAgent
+>;
+export type AnalyticsEstimateEvaluationAgentOutput = zod.output<
+  typeof AnalyticsEstimateEvaluationAgent
+>;

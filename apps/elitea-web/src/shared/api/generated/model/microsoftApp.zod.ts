@@ -40,32 +40,60 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MicrosoftAppChecklist } from './microsoftAppChecklist.zod';
+import * as zod from "zod";
+import { MicrosoftAppChecklist } from "./microsoftAppChecklist.zod";
 
-export const MicrosoftApp = zod.object({
-  "id": zod.uuid().describe('The oauth_app_id a credential names.'),
-  "name": zod.string(),
-  "description": zod.string(),
-  "provider": zod.string().describe('Always entra.'),
-  "client_id": zod.string().describe('The Entra application (client) ID.'),
-  "authority": zod.string().describe('https://login.microsoftonline.com/{tenant}.'),
-  "secret_set": zod.boolean(),
-  "secret_expires_at": zod.string().nullable().describe('The expiry an administrator entered, RFC 3339.'),
-  "credential_types": zod.array(zod.string()),
-  "scope_ceiling": zod.record(zod.string(), zod.array(zod.string())).describe('Per credential type, the Graph permissions an administrator saved. A type with none saved has its least-privilege default.'),
-  "effective_ceiling": zod.record(zod.string(), zod.array(zod.string())).describe('Per credential type, the permissions the app may ask for now (the saved ceiling or the default). Dataverse has none.'),
-  "auto_refresh_token": zod.boolean().describe('Whether sign-in asks for offline_access.'),
-  "project_scope": zod.string().describe('all or selected.'),
-  "project_ids": zod.array(zod.int()),
-  "state": zod.string().describe('draft (no secret yet), active, disabled or needs_attention.'),
-  "state_reason": zod.string().describe('A stable code for needs_attention, for example secret_unreadable.'),
-  "managed_by": zod.string().optional().describe('helm for a row the chart seeds.'),
-  "created_at": zod.string(),
-  "updated_at": zod.string(),
-  "revision": zod.int(),
-  "checklist": MicrosoftAppChecklist
-}).describe('A registered Microsoft Entra app (Default app). The client secret is write-only: a read says whether one is set and when it expires, never the value.\n');
+export const MicrosoftApp = zod
+  .object({
+    id: zod.uuid().describe("The oauth_app_id a credential names."),
+    name: zod.string(),
+    description: zod.string(),
+    provider: zod.string().describe("Always entra."),
+    client_id: zod.string().describe("The Entra application (client) ID."),
+    authority: zod
+      .string()
+      .describe("https://login.microsoftonline.com/{tenant}."),
+    secret_set: zod.boolean(),
+    secret_expires_at: zod
+      .string()
+      .nullable()
+      .describe("The expiry an administrator entered, RFC 3339."),
+    credential_types: zod.array(zod.string()),
+    scope_ceiling: zod
+      .record(zod.string(), zod.array(zod.string()))
+      .describe(
+        "Per credential type, the Graph permissions an administrator saved. A type with none saved has its least-privilege default.",
+      ),
+    effective_ceiling: zod
+      .record(zod.string(), zod.array(zod.string()))
+      .describe(
+        "Per credential type, the permissions the app may ask for now (the saved ceiling or the default). Dataverse has none.",
+      ),
+    auto_refresh_token: zod
+      .boolean()
+      .describe("Whether sign-in asks for offline_access."),
+    project_scope: zod.string().describe("all or selected."),
+    project_ids: zod.array(zod.int()),
+    state: zod
+      .string()
+      .describe("draft (no secret yet), active, disabled or needs_attention."),
+    state_reason: zod
+      .string()
+      .describe(
+        "A stable code for needs_attention, for example secret_unreadable.",
+      ),
+    managed_by: zod
+      .string()
+      .optional()
+      .describe("helm for a row the chart seeds."),
+    created_at: zod.string(),
+    updated_at: zod.string(),
+    revision: zod.int(),
+    checklist: MicrosoftAppChecklist,
+  })
+  .describe(
+    "A registered Microsoft Entra app (Default app). The client secret is write-only: a read says whether one is set and when it expires, never the value.\n",
+  );
 
 export type MicrosoftApp = zod.input<typeof MicrosoftApp>;
 export type MicrosoftAppOutput = zod.output<typeof MicrosoftApp>;

@@ -40,17 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const RecommendationsResponse = zod.object({
-  "applications": zod.array(zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "likes": zod.int()
-})),
-  "total": zod.int()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:1729-1734. The limit/days query params are accepted but not read by the handler.\n');
+export const RecommendationsResponse = zod
+  .object({
+    applications: zod.array(
+      zod.object({
+        id: zod.string(),
+        name: zod.string(),
+        description: zod.string(),
+        likes: zod.int(),
+      }),
+    ),
+    total: zod.int(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go:1729-1734. The limit/days query params are accepted but not read by the handler.\n",
+  );
 
 export type RecommendationsResponse = zod.input<typeof RecommendationsResponse>;
-export type RecommendationsResponseOutput = zod.output<typeof RecommendationsResponse>;
+export type RecommendationsResponseOutput = zod.output<
+  typeof RecommendationsResponse
+>;

@@ -40,16 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AccessReasonCode } from './accessReasonCode.zod';
-
-
-
+import * as zod from "zod";
+import { AccessReasonCode } from "./accessReasonCode.zod";
 
 export const EvidenceReferenceResolveRequest = zod.object({
-  "reference": zod.string().min(1).describe('The `signal.evidence.ref` of an exported signal.'),
-  "reason_code": AccessReasonCode.optional()
+  reference: zod
+    .string()
+    .min(1)
+    .describe("The `signal.evidence.ref` of an exported signal."),
+  reason_code: AccessReasonCode.optional(),
 });
 
-export type EvidenceReferenceResolveRequest = zod.input<typeof EvidenceReferenceResolveRequest>;
-export type EvidenceReferenceResolveRequestOutput = zod.output<typeof EvidenceReferenceResolveRequest>;
+export type EvidenceReferenceResolveRequest = zod.input<
+  typeof EvidenceReferenceResolveRequest
+>;
+export type EvidenceReferenceResolveRequestOutput = zod.output<
+  typeof EvidenceReferenceResolveRequest
+>;

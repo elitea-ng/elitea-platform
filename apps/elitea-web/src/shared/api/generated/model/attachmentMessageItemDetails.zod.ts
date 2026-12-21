@@ -40,17 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AttachmentMessageItemDetails = zod.object({
-  "id": zod.int(),
-  "item_type": zod.string(),
-  "name": zod.string().describe('The stored object name, `{conversation_uuid}/{file name}`.'),
-  "bucket": zod.string(),
-  "filepath": zod.string().describe('`/{bucket}/{name}` — the value a chat send\'s `payload.attachments[].filepath` carried.'),
-  "attachment_type": zod.string().describe('`image` or `document`; read it, do not enumerate it.'),
-  "content": zod.array(zod.record(zod.string(), zod.unknown())).describe('The content chunks the model was given: a `{type: text, text}` header chunk and, for an image embedded for the model, `{type: image_url, image_url: {url: data:...}}` — a client may render that data URL as a thumbnail without a download. Empty when nothing was recorded.')
+  id: zod.int(),
+  item_type: zod.string(),
+  name: zod
+    .string()
+    .describe("The stored object name, `{conversation_uuid}/{file name}`."),
+  bucket: zod.string(),
+  filepath: zod
+    .string()
+    .describe(
+      "`/{bucket}/{name}` — the value a chat send's `payload.attachments[].filepath` carried.",
+    ),
+  attachment_type: zod
+    .string()
+    .describe("`image` or `document`; read it, do not enumerate it."),
+  content: zod
+    .array(zod.record(zod.string(), zod.unknown()))
+    .describe(
+      "The content chunks the model was given: a `{type: text, text}` header chunk and, for an image embedded for the model, `{type: image_url, image_url: {url: data:...}}` — a client may render that data URL as a thumbnail without a download. Empty when nothing was recorded.",
+    ),
 });
 
-export type AttachmentMessageItemDetails = zod.input<typeof AttachmentMessageItemDetails>;
-export type AttachmentMessageItemDetailsOutput = zod.output<typeof AttachmentMessageItemDetails>;
+export type AttachmentMessageItemDetails = zod.input<
+  typeof AttachmentMessageItemDetails
+>;
+export type AttachmentMessageItemDetailsOutput = zod.output<
+  typeof AttachmentMessageItemDetails
+>;

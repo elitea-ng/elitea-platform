@@ -40,21 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const RunStepRun = zod.object({
-  "run_id": zod.string(),
-  "project_id": zod.int(),
-  "application_id": zod.int().nullable(),
-  "conversation_uuid": zod.string().nullable(),
-  "message_id": zod.string().nullable(),
-  "steps": zod.int(),
-  "head_hash": zod.string(),
-  "anchored_seq": zod.int(),
-  "anchored_at": zod.iso.datetime({"offset":true}).nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('A run\'s head: its step count, the hash of its last step, and how far its chain is anchored in the tenant\'s security audit chain.\n');
+export const RunStepRun = zod
+  .object({
+    run_id: zod.string(),
+    project_id: zod.int(),
+    application_id: zod.int().nullable(),
+    conversation_uuid: zod.string().nullable(),
+    message_id: zod.string().nullable(),
+    steps: zod.int(),
+    head_hash: zod.string(),
+    anchored_seq: zod.int(),
+    anchored_at: zod.iso.datetime({ offset: true }).nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "A run's head: its step count, the hash of its last step, and how far its chain is anchored in the tenant's security audit chain.\n",
+  );
 
 export type RunStepRun = zod.input<typeof RunStepRun>;
 export type RunStepRunOutput = zod.output<typeof RunStepRun>;

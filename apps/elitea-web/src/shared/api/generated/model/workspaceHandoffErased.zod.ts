@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceHandoffErased = zod.object({
-  "state": zod.string(),
-  "epoch": zod.int()
-}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:336 (`erase`).');
+export const WorkspaceHandoffErased = zod
+  .object({
+    state: zod.string(),
+    epoch: zod.int(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:336 (`erase`).",
+  );
 
 export type WorkspaceHandoffErased = zod.input<typeof WorkspaceHandoffErased>;
-export type WorkspaceHandoffErasedOutput = zod.output<typeof WorkspaceHandoffErased>;
+export type WorkspaceHandoffErasedOutput = zod.output<
+  typeof WorkspaceHandoffErased
+>;

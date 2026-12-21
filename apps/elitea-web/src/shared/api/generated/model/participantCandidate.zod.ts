@@ -40,14 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ParticipantCandidate = zod.object({
-  "user_id": zod.int().describe('The USER id — `entity_meta.id` of a user participant and a `user_ids` mention entry.'),
-  "name": zod.string(),
-  "email": zod.string().optional(),
-  "already_participant": zod.boolean()
-}).describe('A project member. NOTE(W2): internal/api/v2/conversations/candidates.go:40 (`ParticipantCandidate`).');
+export const ParticipantCandidate = zod
+  .object({
+    user_id: zod
+      .int()
+      .describe(
+        "The USER id — `entity_meta.id` of a user participant and a `user_ids` mention entry.",
+      ),
+    name: zod.string(),
+    email: zod.string().optional(),
+    already_participant: zod.boolean(),
+  })
+  .describe(
+    "A project member. NOTE(W2): internal/api/v2/conversations/candidates.go:40 (`ParticipantCandidate`).",
+  );
 
 export type ParticipantCandidate = zod.input<typeof ParticipantCandidate>;
-export type ParticipantCandidateOutput = zod.output<typeof ParticipantCandidate>;
+export type ParticipantCandidateOutput = zod.output<
+  typeof ParticipantCandidate
+>;

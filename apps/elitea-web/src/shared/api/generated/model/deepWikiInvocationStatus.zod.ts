@@ -40,21 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const DeepWikiInvocationStatus = zod.object({
-  "invocation_id": zod.string().optional(),
-  "status": zod.enum(['Started', 'InProgress', 'Completed', 'Error']),
-  "result": zod.string().optional().describe('A JSON *string* holding the list of result objects. It is a string\non the wire, not an object — the provider\'s frozen contract.\n'),
-  "result_type": zod.enum(['String']).optional(),
-  "error_category": zod.string().optional(),
-  "error_type": zod.string().optional(),
-  "custom_events": zod.array(zod.object({
-  "data": zod.object({
-  "message": zod.string().optional()
-}).optional()
-})).optional().describe('Progress events accumulated since the previous poll. Read-once: a\ncaller that misses a poll does not see them again.\n')
-}).describe('One of three provider shapes, passed through unchanged: pending\n(`Started`), running (`InProgress`, with any `custom_events` drained by\nthis read), or terminal. A failed TOOL is HTTP 200 with\n`status: "Error"` plus `error_category` and `error_type`; only\ntransport failures use the error envelope.\n');
+export const DeepWikiInvocationStatus = zod
+  .object({
+    invocation_id: zod.string().optional(),
+    status: zod.enum(["Started", "InProgress", "Completed", "Error"]),
+    result: zod
+      .string()
+      .optional()
+      .describe(
+        "A JSON *string* holding the list of result objects. It is a string\non the wire, not an object — the provider's frozen contract.\n",
+      ),
+    result_type: zod.enum(["String"]).optional(),
+    error_category: zod.string().optional(),
+    error_type: zod.string().optional(),
+    custom_events: zod
+      .array(
+        zod.object({
+          data: zod
+            .object({
+              message: zod.string().optional(),
+            })
+            .optional(),
+        }),
+      )
+      .optional()
+      .describe(
+        "Progress events accumulated since the previous poll. Read-once: a\ncaller that misses a poll does not see them again.\n",
+      ),
+  })
+  .describe(
+    'One of three provider shapes, passed through unchanged: pending\n(`Started`), running (`InProgress`, with any `custom_events` drained by\nthis read), or terminal. A failed TOOL is HTTP 200 with\n`status: "Error"` plus `error_category` and `error_type`; only\ntransport failures use the error envelope.\n',
+  );
 
-export type DeepWikiInvocationStatus = zod.input<typeof DeepWikiInvocationStatus>;
-export type DeepWikiInvocationStatusOutput = zod.output<typeof DeepWikiInvocationStatus>;
+export type DeepWikiInvocationStatus = zod.input<
+  typeof DeepWikiInvocationStatus
+>;
+export type DeepWikiInvocationStatusOutput = zod.output<
+  typeof DeepWikiInvocationStatus
+>;

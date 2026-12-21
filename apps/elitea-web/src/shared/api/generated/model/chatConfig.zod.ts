@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ChatConfig = zod.object({
-  "models": zod.array(zod.object({
-  "name": zod.string(),
-  "config_type": zod.string()
-})),
-  "default_model": zod.string().describe('First configured model title; "" when none.')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:301-338.\n');
+export const ChatConfig = zod
+  .object({
+    models: zod.array(
+      zod.object({
+        name: zod.string(),
+        config_type: zod.string(),
+      }),
+    ),
+    default_model: zod
+      .string()
+      .describe('First configured model title; "" when none.'),
+  })
+  .describe("NOTE(W2): internal/api/v2/eliteacore/handler.go:301-338.\n");
 
 export type ChatConfig = zod.input<typeof ChatConfig>;
 export type ChatConfigOutput = zod.output<typeof ChatConfig>;

@@ -40,15 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PublishedAgent } from './publishedAgent.zod';
+import * as zod from "zod";
+import { PublishedAgent } from "./publishedAgent.zod";
 
-export const PublishedAgentsListing = zod.object({
-  "items": zod.array(PublishedAgent),
-  "total": zod.int().describe('Published agents in the public project, before paging.'),
-  "page": zod.int(),
-  "page_size": zod.int()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/admin_published_agents.go:110-115.\n');
+export const PublishedAgentsListing = zod
+  .object({
+    items: zod.array(PublishedAgent),
+    total: zod
+      .int()
+      .describe("Published agents in the public project, before paging."),
+    page: zod.int(),
+    page_size: zod.int(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/admin_published_agents.go:110-115.\n",
+  );
 
 export type PublishedAgentsListing = zod.input<typeof PublishedAgentsListing>;
-export type PublishedAgentsListingOutput = zod.output<typeof PublishedAgentsListing>;
+export type PublishedAgentsListingOutput = zod.output<
+  typeof PublishedAgentsListing
+>;

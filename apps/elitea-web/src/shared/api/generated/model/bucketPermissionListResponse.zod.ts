@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BucketPermissionRow } from './bucketPermissionRow.zod';
+import * as zod from "zod";
+import { BucketPermissionRow } from "./bucketPermissionRow.zod";
 
 export const BucketPermissionListResponse = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(BucketPermissionRow)
+  total: zod.int(),
+  rows: zod.array(BucketPermissionRow),
 });
 
-export type BucketPermissionListResponse = zod.input<typeof BucketPermissionListResponse>;
-export type BucketPermissionListResponseOutput = zod.output<typeof BucketPermissionListResponse>;
+export type BucketPermissionListResponse = zod.input<
+  typeof BucketPermissionListResponse
+>;
+export type BucketPermissionListResponseOutput = zod.output<
+  typeof BucketPermissionListResponse
+>;

@@ -40,14 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PredictRequest = zod.object({
-  "input": zod.string().optional(),
-  "variables": zod.record(zod.string(), zod.unknown()).optional(),
-  "stream": zod.boolean().optional().describe('When true the response is text/event-stream, not JSON.'),
-  "mode": zod.string().optional()
-}).describe('NOTE(W2): internal/domain/predict/types.go:5-13, decoded in internal/api/v2/predict/handler.go:41-49.\n');
+export const PredictRequest = zod
+  .object({
+    input: zod.string().optional(),
+    variables: zod.record(zod.string(), zod.unknown()).optional(),
+    stream: zod
+      .boolean()
+      .optional()
+      .describe("When true the response is text/event-stream, not JSON."),
+    mode: zod.string().optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/domain/predict/types.go:5-13, decoded in internal/api/v2/predict/handler.go:41-49.\n",
+  );
 
 export type PredictRequest = zod.input<typeof PredictRequest>;
 export type PredictRequestOutput = zod.output<typeof PredictRequest>;

@@ -40,15 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const updateConversationInternalToolsRequestInternalToolsMax = 64;
 
+export const UpdateConversationInternalToolsRequest = zod
+  .object({
+    internal_tools: zod
+      .array(zod.string())
+      .max(updateConversationInternalToolsRequestInternalToolsMax)
+      .describe("The whole new list of internal tool names; `[]` clears it."),
+  })
+  .describe(
+    "The body of updateConversationInternalTools. NOTE(W2): internal/api/v2/conversations/internal_tools.go:67 (the decoded body; unknown keys are refused).\n",
+  );
 
-
-export const UpdateConversationInternalToolsRequest = zod.object({
-  "internal_tools": zod.array(zod.string()).max(updateConversationInternalToolsRequestInternalToolsMax).describe('The whole new list of internal tool names; `[]` clears it.')
-}).describe('The body of updateConversationInternalTools. NOTE(W2): internal/api/v2/conversations/internal_tools.go:67 (the decoded body; unknown keys are refused).\n');
-
-export type UpdateConversationInternalToolsRequest = zod.input<typeof UpdateConversationInternalToolsRequest>;
-export type UpdateConversationInternalToolsRequestOutput = zod.output<typeof UpdateConversationInternalToolsRequest>;
+export type UpdateConversationInternalToolsRequest = zod.input<
+  typeof UpdateConversationInternalToolsRequest
+>;
+export type UpdateConversationInternalToolsRequestOutput = zod.output<
+  typeof UpdateConversationInternalToolsRequest
+>;

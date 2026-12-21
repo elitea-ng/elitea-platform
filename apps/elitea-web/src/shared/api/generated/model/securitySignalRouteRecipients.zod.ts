@@ -40,15 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecuritySignalRouteRecipients = zod.object({
-  "kind": zod.enum(['permission', 'roles', 'users']),
-  "permission": zod.string().nullable(),
-  "roles": zod.array(zod.string()),
-  "user_ids": zod.array(zod.int()).describe('The named users. A read answers them only to a caller who holds security.signals.manage; a reader gets an empty list and user_count.\n'),
-  "user_count": zod.int().optional().describe('How many named users the route reaches, on every read; a write ignores it.\n')
-}).describe('Who a route reaches: exactly one kind. permission is the holders of a central permission; roles the holders of administration-mode roles; users named users by user id (the editor shows their names through the user lookup; the route never stores a name or an address).\n');
+export const SecuritySignalRouteRecipients = zod
+  .object({
+    kind: zod.enum(["permission", "roles", "users"]),
+    permission: zod.string().nullable(),
+    roles: zod.array(zod.string()),
+    user_ids: zod
+      .array(zod.int())
+      .describe(
+        "The named users. A read answers them only to a caller who holds security.signals.manage; a reader gets an empty list and user_count.\n",
+      ),
+    user_count: zod
+      .int()
+      .optional()
+      .describe(
+        "How many named users the route reaches, on every read; a write ignores it.\n",
+      ),
+  })
+  .describe(
+    "Who a route reaches: exactly one kind. permission is the holders of a central permission; roles the holders of administration-mode roles; users named users by user id (the editor shows their names through the user lookup; the route never stores a name or an address).\n",
+  );
 
-export type SecuritySignalRouteRecipients = zod.input<typeof SecuritySignalRouteRecipients>;
-export type SecuritySignalRouteRecipientsOutput = zod.output<typeof SecuritySignalRouteRecipients>;
+export type SecuritySignalRouteRecipients = zod.input<
+  typeof SecuritySignalRouteRecipients
+>;
+export type SecuritySignalRouteRecipientsOutput = zod.output<
+  typeof SecuritySignalRouteRecipients
+>;

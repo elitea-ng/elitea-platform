@@ -40,13 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PersonalAccessTokenScopeOption = zod.object({
-  "name": zod.string().describe('The administration permission.'),
-  "area": zod.string().describe('Its console area (`people_access`, `projects`, `models_spend`, `agents_governance`, `security` or `platform`).\n'),
-  "class": zod.string().describe('`read`, `write` or `approve`.')
-}).describe('NOTE(W2): internal/api/v2/auth/token_admin_scopes.go (tokenScopeOption).\n');
+export const PersonalAccessTokenScopeOption = zod
+  .object({
+    name: zod.string().describe("The administration permission."),
+    area: zod
+      .string()
+      .describe(
+        "Its console area (`people_access`, `projects`, `models_spend`, `agents_governance`, `security` or `platform`).\n",
+      ),
+    class: zod.string().describe("`read`, `write` or `approve`."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/auth/token_admin_scopes.go (tokenScopeOption).\n",
+  );
 
-export type PersonalAccessTokenScopeOption = zod.input<typeof PersonalAccessTokenScopeOption>;
-export type PersonalAccessTokenScopeOptionOutput = zod.output<typeof PersonalAccessTokenScopeOption>;
+export type PersonalAccessTokenScopeOption = zod.input<
+  typeof PersonalAccessTokenScopeOption
+>;
+export type PersonalAccessTokenScopeOptionOutput = zod.output<
+  typeof PersonalAccessTokenScopeOption
+>;

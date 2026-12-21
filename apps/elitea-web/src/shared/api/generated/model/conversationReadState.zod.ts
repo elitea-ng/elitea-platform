@@ -40,14 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConversationReadState = zod.object({
-  "conversation_id": zod.int().describe('The conversation\'s numeric id.'),
-  "read_at": zod.iso.datetime({"offset":true}).describe('The read marker, in UTC. It never moves back: a read of an older message keeps the newer marker.\n'),
-  "last_read_message_id": zod.int().optional().describe('The numeric id of the message group the marker points to. Absent when the conversation has no message.\n'),
-  "unread": zod.boolean().describe('The row\'s `unread` for the caller after the read. It is true when the caller read up to a message that is older than the newest answer.\n')
-}).describe('Client contract 1.12. The caller\'s read marker of a conversation after markConversationRead.\n');
+export const ConversationReadState = zod
+  .object({
+    conversation_id: zod.int().describe("The conversation's numeric id."),
+    read_at: zod.iso
+      .datetime({ offset: true })
+      .describe(
+        "The read marker, in UTC. It never moves back: a read of an older message keeps the newer marker.\n",
+      ),
+    last_read_message_id: zod
+      .int()
+      .optional()
+      .describe(
+        "The numeric id of the message group the marker points to. Absent when the conversation has no message.\n",
+      ),
+    unread: zod
+      .boolean()
+      .describe(
+        "The row's `unread` for the caller after the read. It is true when the caller read up to a message that is older than the newest answer.\n",
+      ),
+  })
+  .describe(
+    "Client contract 1.12. The caller's read marker of a conversation after markConversationRead.\n",
+  );
 
 export type ConversationReadState = zod.input<typeof ConversationReadState>;
-export type ConversationReadStateOutput = zod.output<typeof ConversationReadState>;
+export type ConversationReadStateOutput = zod.output<
+  typeof ConversationReadState
+>;

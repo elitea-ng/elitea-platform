@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentAnalytics } from './agentAnalytics.zod';
+import * as zod from "zod";
+import { AgentAnalytics } from "./agentAnalytics.zod";
 
-export const AnalyticsAgentsList = zod.object({
-  "items": zod.array(AgentAnalytics)
-}).describe('NOTE(W2) internal/api/v2/analytics/handler.go:89.');
+export const AnalyticsAgentsList = zod
+  .object({
+    items: zod.array(AgentAnalytics),
+  })
+  .describe("NOTE(W2) internal/api/v2/analytics/handler.go:89.");
 
 export type AnalyticsAgentsList = zod.input<typeof AnalyticsAgentsList>;
 export type AnalyticsAgentsListOutput = zod.output<typeof AnalyticsAgentsList>;

@@ -40,11 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentCertificationState } from './agentCertificationState.zod';
-import { AgentRiskTier } from './agentRiskTier.zod';
-
-
+import * as zod from "zod";
+import { AgentCertificationState } from "./agentCertificationState.zod";
+import { AgentRiskTier } from "./agentRiskTier.zod";
 
 export const listAdminAgentRegistryParamsLimitDefault = 100;
 export const listAdminAgentRegistryParamsLimitMin = 0;
@@ -54,14 +52,24 @@ export const listAdminAgentRegistryParamsOffsetMin = 0;
 
 export const listAdminAgentRegistryParamsFormatDefault = `json`;
 export const ListAdminAgentRegistryParams = zod.object({
-  "tier": AgentRiskTier.optional(),
-  "state": AgentCertificationState.optional(),
-  "owner_id": zod.int().min(1).optional(),
-  "project_id": zod.int().min(1).optional(),
-  "limit": zod.int().min(listAdminAgentRegistryParamsLimitMin).max(listAdminAgentRegistryParamsLimitMax).default(listAdminAgentRegistryParamsLimitDefault),
-  "offset": zod.int().min(listAdminAgentRegistryParamsOffsetMin).optional(),
-  "format": zod.enum(['json', 'csv']).default(listAdminAgentRegistryParamsFormatDefault)
-})
+  tier: AgentRiskTier.optional(),
+  state: AgentCertificationState.optional(),
+  owner_id: zod.int().min(1).optional(),
+  project_id: zod.int().min(1).optional(),
+  limit: zod
+    .int()
+    .min(listAdminAgentRegistryParamsLimitMin)
+    .max(listAdminAgentRegistryParamsLimitMax)
+    .default(listAdminAgentRegistryParamsLimitDefault),
+  offset: zod.int().min(listAdminAgentRegistryParamsOffsetMin).optional(),
+  format: zod
+    .enum(["json", "csv"])
+    .default(listAdminAgentRegistryParamsFormatDefault),
+});
 
-export type ListAdminAgentRegistryParams = zod.input<typeof ListAdminAgentRegistryParams>;
-export type ListAdminAgentRegistryParamsOutput = zod.output<typeof ListAdminAgentRegistryParams>;
+export type ListAdminAgentRegistryParams = zod.input<
+  typeof ListAdminAgentRegistryParams
+>;
+export type ListAdminAgentRegistryParamsOutput = zod.output<
+  typeof ListAdminAgentRegistryParams
+>;

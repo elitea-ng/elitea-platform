@@ -40,33 +40,123 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ChatUnattendedRequest } from './chatUnattendedRequest.zod';
+import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
 
-export const PipelineSchedule = zod.object({
-  "configured": zod.boolean(),
-  "cron": zod.string().optional().describe('A FIVE-FIELD cron expression. Names such as `@daily` are refused: the parser that validates this write is the same one that fires the row, and an expression it cannot parse would silently never fire.\n'),
-  "active": zod.boolean().describe('Whether the platform scheduler will fire this row.'),
-  "input": zod.string().optional().describe('The text a scheduled run puts in front of the pipeline.'),
-  "author_id": zod.int().optional().describe('Who a scheduled run executes as. Re-validated at FIRE time, not at save time. Saving the schedule sets it to the caller, so a person cannot retarget somebody else\'s identity onto a new time.\n'),
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
-  "updated_at": zod.iso.datetime({"offset":true}).optional(),
-  "last_run": zod.iso.datetime({"offset":true}).optional().describe('Stamped ONLY on a real dispatch. A maintenance window or a skipped overlap leaves it alone, so the row is due exactly once when the reason clears rather than once per missed minute. The one exception is `skipped_thread_busy`: it stamps `last_run` and uses up the occurrence, so the next attempt is the next cron time.\n'),
-  "last_result": zod.enum(['dispatched', 'skipped_overlap', 'skipped_unauthorized', 'skipped_missing_version', 'skipped_mandate_required', 'skipped_mandate_not_usable', 'skipped_mandate_scope', 'skipped_thread_busy', 'failed']).optional().describe('The outcome of the most recent fire attempt.'),
-  "last_result_detail": zod.string().optional().describe('One sentence saying why, for every non-dispatch outcome.'),
-  "last_result_at": zod.iso.datetime({"offset":true}).optional(),
-  "last_execution_id": zod.string().optional().describe('The execution the last dispatch admitted. For a `workspace_thread` schedule the overlap check reads it: while that run, or the chain it started, still goes, an occurrence records `skipped_overlap`.\n'),
-  "last_run_status": zod.string().optional().describe('Client contract 1.114 (issue 3552). The outcome of the run `last_execution_id` names, resolved when this is read from the run\'s answer: `running`; `awaiting_approval` (parked at a step that needs a person, such as a review node or a sensitive tool under `notify_and_wait`; it waits, it has not ended); `succeeded`; `failed`; or `stopped` (a person stopped it). `last_result` records only the fire, so a run that stopped at an approval step was `dispatched` like one that finished. Absent before the run wrote its answer, and from a server before this contract; a client then shows the fire result alone.\n'),
-  "last_run_error_code": zod.string().optional().describe('Client contract 1.114. With `last_run_status: failed`, the typed reason the run ended with, when it has one (for example `approval_required_unattended`: a step needed an approval and no person was there to give it).\n'),
-  "last_run_conversation_uuid": zod.uuid().optional().describe('Client contract 1.114. The conversation the run wrote its answer in, so the reader can open the run.\n'),
-  "target_kind": zod.string().optional().describe('Client contract 1.34. `pipeline` (the version runs) or `workspace_thread` (each occurrence starts a cloud turn on a handed-off Local work thread, ADR-0045 decision 9). An occurrence on a thread that is not idle in the cloud records `skipped_thread_busy`, starts nothing and uses up the occurrence (the next attempt is the next cron time). A thread that is gone records `skipped_missing_version`. An author who is no longer a user participant of the thread records `skipped_unauthorized`.\n'),
-  "conversation_uuid": zod.uuid().optional().describe('Client contract 1.34. `workspace_thread` only: the handed-off Local work thread each occurrence starts a cloud turn on.\n'),
-  "prompt": zod.string().optional().describe('Client contract 1.34. `workspace_thread` only: the message each occurrence starts the turn with.\n'),
-  "grant": ChatUnattendedRequest.optional(),
-  "next_run": zod.iso.datetime({"offset":true}).optional().describe('COMPUTED, not stored, and computed with the parser that will fire the row — so the preview cannot disagree with the behaviour. Absent when the stored expression cannot be parsed.\n'),
-  "on_approval_required": zod.enum(['fail', 'skip', 'notify_and_wait']).optional().describe('What a run does at a step that needs a person\'s approval (a sensitive tool or a review node), when no person is there. `fail` ends the run with `approval_required_unattended`. `skip` refuses the step, and the model reads that it was skipped. `notify_and_wait` pauses the run, notifies its owner, and ends it with `approval_timed_out` when nobody answers in time. A run never approves on its own. The value shown is the schedule\'s own value, else the platform default `approvals.unattended_default` (default `fail`). Each run keeps the value it started with.\n'),
-  "timezone": zod.string().nullish().describe('Client contract 1.133. The IANA time zone the cron is evaluated in, for example `Europe/Berlin`. Absent or null is UTC, which is what every schedule saved before 1.133 uses. `next_run` is computed in this zone. A local time the clock skips (the spring change) runs once at the instant the clock jumps, and a local time the clock repeats (the autumn change) runs once, at its first occurrence.\n')
-}).describe('One pipeline version\'s cron schedule (schedules.go scheduleView). `configured: false` is the answer for a pipeline with no schedule. `grant` is the stored grant of a `workspace_thread` schedule, with the default filled in when none was saved.\n');
+export const PipelineSchedule = zod
+  .object({
+    configured: zod.boolean(),
+    cron: zod
+      .string()
+      .optional()
+      .describe(
+        "A FIVE-FIELD cron expression. Names such as `@daily` are refused: the parser that validates this write is the same one that fires the row, and an expression it cannot parse would silently never fire.\n",
+      ),
+    active: zod
+      .boolean()
+      .describe("Whether the platform scheduler will fire this row."),
+    input: zod
+      .string()
+      .optional()
+      .describe("The text a scheduled run puts in front of the pipeline."),
+    author_id: zod
+      .int()
+      .optional()
+      .describe(
+        "Who a scheduled run executes as. Re-validated at FIRE time, not at save time. Saving the schedule sets it to the caller, so a person cannot retarget somebody else's identity onto a new time.\n",
+      ),
+    created_at: zod.iso.datetime({ offset: true }).optional(),
+    updated_at: zod.iso.datetime({ offset: true }).optional(),
+    last_run: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Stamped ONLY on a real dispatch. A maintenance window or a skipped overlap leaves it alone, so the row is due exactly once when the reason clears rather than once per missed minute. The one exception is `skipped_thread_busy`: it stamps `last_run` and uses up the occurrence, so the next attempt is the next cron time.\n",
+      ),
+    last_result: zod
+      .enum([
+        "dispatched",
+        "skipped_overlap",
+        "skipped_unauthorized",
+        "skipped_missing_version",
+        "skipped_mandate_required",
+        "skipped_mandate_not_usable",
+        "skipped_mandate_scope",
+        "skipped_thread_busy",
+        "failed",
+      ])
+      .optional()
+      .describe("The outcome of the most recent fire attempt."),
+    last_result_detail: zod
+      .string()
+      .optional()
+      .describe("One sentence saying why, for every non-dispatch outcome."),
+    last_result_at: zod.iso.datetime({ offset: true }).optional(),
+    last_execution_id: zod
+      .string()
+      .optional()
+      .describe(
+        "The execution the last dispatch admitted. For a `workspace_thread` schedule the overlap check reads it: while that run, or the chain it started, still goes, an occurrence records `skipped_overlap`.\n",
+      ),
+    last_run_status: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.114 (issue 3552). The outcome of the run `last_execution_id` names, resolved when this is read from the run's answer: `running`; `awaiting_approval` (parked at a step that needs a person, such as a review node or a sensitive tool under `notify_and_wait`; it waits, it has not ended); `succeeded`; `failed`; or `stopped` (a person stopped it). `last_result` records only the fire, so a run that stopped at an approval step was `dispatched` like one that finished. Absent before the run wrote its answer, and from a server before this contract; a client then shows the fire result alone.\n",
+      ),
+    last_run_error_code: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.114. With `last_run_status: failed`, the typed reason the run ended with, when it has one (for example `approval_required_unattended`: a step needed an approval and no person was there to give it).\n",
+      ),
+    last_run_conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.114. The conversation the run wrote its answer in, so the reader can open the run.\n",
+      ),
+    target_kind: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.34. `pipeline` (the version runs) or `workspace_thread` (each occurrence starts a cloud turn on a handed-off Local work thread, ADR-0045 decision 9). An occurrence on a thread that is not idle in the cloud records `skipped_thread_busy`, starts nothing and uses up the occurrence (the next attempt is the next cron time). A thread that is gone records `skipped_missing_version`. An author who is no longer a user participant of the thread records `skipped_unauthorized`.\n",
+      ),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.34. `workspace_thread` only: the handed-off Local work thread each occurrence starts a cloud turn on.\n",
+      ),
+    prompt: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.34. `workspace_thread` only: the message each occurrence starts the turn with.\n",
+      ),
+    grant: ChatUnattendedRequest.optional(),
+    next_run: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "COMPUTED, not stored, and computed with the parser that will fire the row — so the preview cannot disagree with the behaviour. Absent when the stored expression cannot be parsed.\n",
+      ),
+    on_approval_required: zod
+      .enum(["fail", "skip", "notify_and_wait"])
+      .optional()
+      .describe(
+        "What a run does at a step that needs a person's approval (a sensitive tool or a review node), when no person is there. `fail` ends the run with `approval_required_unattended`. `skip` refuses the step, and the model reads that it was skipped. `notify_and_wait` pauses the run, notifies its owner, and ends it with `approval_timed_out` when nobody answers in time. A run never approves on its own. The value shown is the schedule's own value, else the platform default `approvals.unattended_default` (default `fail`). Each run keeps the value it started with.\n",
+      ),
+    timezone: zod
+      .string()
+      .nullish()
+      .describe(
+        "Client contract 1.133. The IANA time zone the cron is evaluated in, for example `Europe/Berlin`. Absent or null is UTC, which is what every schedule saved before 1.133 uses. `next_run` is computed in this zone. A local time the clock skips (the spring change) runs once at the instant the clock jumps, and a local time the clock repeats (the autumn change) runs once, at its first occurrence.\n",
+      ),
+  })
+  .describe(
+    "One pipeline version's cron schedule (schedules.go scheduleView). `configured: false` is the answer for a pipeline with no schedule. `grant` is the stored grant of a `workspace_thread` schedule, with the default filled in when none was saved.\n",
+  );
 
 export type PipelineSchedule = zod.input<typeof PipelineSchedule>;
 export type PipelineScheduleOutput = zod.output<typeof PipelineSchedule>;

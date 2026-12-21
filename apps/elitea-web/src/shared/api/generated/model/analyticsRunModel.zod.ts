@@ -40,25 +40,58 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AnalyticsRunModel = zod.object({
-  "provider": zod.string(),
-  "model": zod.string(),
-  "llm_calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "reasoning_tokens": zod.int().optional().describe('The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a provider that reports none and for a call logged before shared migration 0225.\n'),
-  "total_tokens": zod.int(),
-  "errors": zod.int().describe('Calls the gateway answered with status 400 or higher.'),
-  "avg_duration_ms": zod.number(),
-  "unpriced_calls": zod.int().describe('Calls the price catalogue does not price. Their tokens count; their money does not.'),
-  "input_cost": zod.number().optional().describe('Prompt tokens at each call\'s catalogue rate, an exact decimal. ABSENT when no call in the scope is priced.\n'),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional().describe('The model estimate plus tool_cost. Present when a call is priced or a metered tool operation was billed.\n'),
-  "tool_calls": zod.int().optional().describe('Metered tool operations (web search, web fetch, host lookups) settled in the scope. They are not model calls and carry no tokens.\n'),
-  "tool_cost": zod.number().optional().describe('What the gateway billed for tool_calls, an exact decimal. Billed, not estimated. ABSENT when there was no tool call.\n')
-}).describe('One (provider, model) inside a run.');
+export const AnalyticsRunModel = zod
+  .object({
+    provider: zod.string(),
+    model: zod.string(),
+    llm_calls: zod.int(),
+    prompt_tokens: zod.int(),
+    completion_tokens: zod.int(),
+    reasoning_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a provider that reports none and for a call logged before shared migration 0225.\n",
+      ),
+    total_tokens: zod.int(),
+    errors: zod
+      .int()
+      .describe("Calls the gateway answered with status 400 or higher."),
+    avg_duration_ms: zod.number(),
+    unpriced_calls: zod
+      .int()
+      .describe(
+        "Calls the price catalogue does not price. Their tokens count; their money does not.",
+      ),
+    input_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "Prompt tokens at each call's catalogue rate, an exact decimal. ABSENT when no call in the scope is priced.\n",
+      ),
+    output_cost: zod.number().optional(),
+    total_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "The model estimate plus tool_cost. Present when a call is priced or a metered tool operation was billed.\n",
+      ),
+    tool_calls: zod
+      .int()
+      .optional()
+      .describe(
+        "Metered tool operations (web search, web fetch, host lookups) settled in the scope. They are not model calls and carry no tokens.\n",
+      ),
+    tool_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "What the gateway billed for tool_calls, an exact decimal. Billed, not estimated. ABSENT when there was no tool call.\n",
+      ),
+  })
+  .describe("One (provider, model) inside a run.");
 
 export type AnalyticsRunModel = zod.input<typeof AnalyticsRunModel>;
 export type AnalyticsRunModelOutput = zod.output<typeof AnalyticsRunModel>;

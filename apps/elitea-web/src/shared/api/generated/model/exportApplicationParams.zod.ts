@@ -40,14 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ExportApplicationParams = zod.object({
-  "fork": zod.boolean().optional(),
-  "as_file": zod.boolean().optional(),
-  "follow_version_ids": zod.array(zod.int()).optional(),
-  "format": zod.enum(['json', 'md']).optional()
-})
+  fork: zod.boolean().optional(),
+  as_file: zod.boolean().optional(),
+  follow_version_ids: zod.array(zod.int()).optional(),
+  format: zod.enum(["json", "md"]).optional(),
+});
 
 export type ExportApplicationParams = zod.input<typeof ExportApplicationParams>;
-export type ExportApplicationParamsOutput = zod.output<typeof ExportApplicationParams>;
+export type ExportApplicationParamsOutput = zod.output<
+  typeof ExportApplicationParams
+>;

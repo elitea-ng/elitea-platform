@@ -40,16 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const localTurnProjectInstructionsReportFilesMax = 200;
 
+export const LocalTurnProjectInstructionsReport = zod
+  .object({
+    applied: zod.boolean().describe("The turn's prompt carried the files."),
+    files: zod
+      .array(zod.string())
+      .max(localTurnProjectInstructionsReportFilesMax)
+      .describe("The files found, workspace-relative, the root's first."),
+  })
+  .describe(
+    "Client contract 1.70 (issue 3130). Present when the turn's folder held project instruction files (AGENTS.md, SOUL.md): whether the thread applied them, so a later reader can tell. `applied` is false when the person turned the thread's \"Respect AGENTS.md\" off. Stored on the answer as `local_work.project_instructions` with at most 20 files (cut to 400 bytes); web and mobile show it read-only. What the client reports; the server cannot verify it. NOTE(W2): internal/application/localturn/localturn.go:382 (`ProjectInstructionsReport`).",
+  );
 
-
-export const LocalTurnProjectInstructionsReport = zod.object({
-  "applied": zod.boolean().describe('The turn\'s prompt carried the files.'),
-  "files": zod.array(zod.string()).max(localTurnProjectInstructionsReportFilesMax).describe('The files found, workspace-relative, the root\'s first.')
-}).describe('Client contract 1.70 (issue 3130). Present when the turn\'s folder held project instruction files (AGENTS.md, SOUL.md): whether the thread applied them, so a later reader can tell. `applied` is false when the person turned the thread\'s "Respect AGENTS.md" off. Stored on the answer as `local_work.project_instructions` with at most 20 files (cut to 400 bytes); web and mobile show it read-only. What the client reports; the server cannot verify it. NOTE(W2): internal/application/localturn/localturn.go:382 (`ProjectInstructionsReport`).');
-
-export type LocalTurnProjectInstructionsReport = zod.input<typeof LocalTurnProjectInstructionsReport>;
-export type LocalTurnProjectInstructionsReportOutput = zod.output<typeof LocalTurnProjectInstructionsReport>;
+export type LocalTurnProjectInstructionsReport = zod.input<
+  typeof LocalTurnProjectInstructionsReport
+>;
+export type LocalTurnProjectInstructionsReportOutput = zod.output<
+  typeof LocalTurnProjectInstructionsReport
+>;

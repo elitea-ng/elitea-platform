@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const localWorkPolicyBrowserAllowDomainsItemMax = 253;
 
@@ -50,38 +50,161 @@ export const localWorkPolicyBrowserDenyDomainsItemMax = 253;
 
 export const localWorkPolicyBrowserDenyDomainsMax = 200;
 
-
-
-export const LocalWorkPolicy = zod.object({
-  "allowed": zod.boolean().describe('Local work is permitted. Default false.'),
-  "shell": zod.boolean().describe('Local turns may run shell commands. Default true.'),
-  "max_sandbox_mode": zod.string().describe('The widest sandbox mode a local command may use: `read-only`, `workspace-write` (the default) or `full-access`. A user may always choose a narrower one. Treat an unknown value as `read-only`.'),
-  "network": zod.boolean().describe('Sandboxed local commands may reach the network. Default false.'),
-  "command_allow": zod.array(zod.string()).describe('Command patterns that run without asking the user. At most 200 patterns of at most 512 bytes. Applied before workspace and user rules.'),
-  "command_deny": zod.array(zod.string()).describe('Command patterns that never run. A deny wins over an allow. Same bounds.'),
-  "path_deny": zod.array(zod.string()).describe('Path patterns local tools must not read or write. Same bounds.'),
-  "local_mcp": zod.boolean().describe('The user may configure local (stdio) MCP servers. Default false.'),
-  "local_index": zod.boolean().describe('The app may build a local index of a workspace. Default true.'),
-  "cloud_sync": zod.boolean().describe('A workspace folder may be synced to an artifact bucket. Default false.'),
-  "memory_write": zod.boolean().describe('Local turns may save to the user\'s cloud memory. Recall is always allowed. Default true.'),
-  "cloud_handoff": zod.boolean().describe('Client contract 1.8 (ADR-0034 decision 11). A Local work thread may be sent to the cloud executor. Default false. The server refuses a send while it is false; the platform and project settings narrow it further.'),
-  "index_local_embeddings": zod.boolean().describe('Client contract 1.9. The user may add vectors to a local index with an embedding model that runs on the device (nothing leaves it). Default true. Embeddings stay off per workspace until the user turns them on and picks a model.'),
-  "index_remote_embeddings": zod.boolean().describe('Client contract 1.9. The user may embed a local index through this deployment\'s /llm/v1/embeddings route, which receives the workspace\'s text. Default false. While it is false the app drops the vectors made that way.'),
-  "index_model_mirror_url": zod.string().describe('Client contract 1.9. Where the app downloads the on-device embedding models from instead of Hugging Face: an https base URL laid out as the Hugging Face CDN (<base>/<repo>/resolve/<revision>/<file>). Empty (the default) is Hugging Face. Every file is checked against the SHA-256 the app pins.'),
-  "web": zod.boolean().optional().describe('Client contract 1.22. Local turns may use the web toolkit (web_search, web_fetch), which sends the turn\'s queries and URLs to third-party providers. Absent or false is off (the default); the server also refuses a remote web call of a turn while it is false (403 local_work_policy_refused).'),
-  "host_intel": zod.boolean().optional().describe('Client contract 1.22. Local turns may use the host_intel toolkit (internet host search and lookup through Shodan). Absent or false is off (the default); the server refuses a remote host_intel call while it is false.'),
-  "computer_use": zod.boolean().optional().describe('Client contract 1.36 (ADR-0047 decision 3). Local turns may see and act on the user\'s other applications through the platform\'s accessibility interface. Absent or false is off (the default): the app does not offer the computer tools and denies their calls. The user also turns it on per device and approves each application; an unattended run never acts on one.'),
-  "computer_use_apps_allow": zod.array(zod.string()).optional().describe('Client contract 1.36. When not empty, the only applications computer use may read or act on, by bundle id (com.apple.mail) or bundle id prefix (com.example.*). At most 200 entries of at most 255 bytes. Absent or empty: no ceiling. A ceiling, not an approval: the user is still asked per application.'),
-  "computer_use_apps_deny": zod.array(zod.string()).optional().describe('Client contract 1.36. Applications computer use never reads or acts on, by bundle id or prefix, whatever the allow list says. The app always adds its own platform list (itself, password managers, terminals, Screen Time, the login window and the security panes of System Settings), which no policy removes. Same bounds.'),
-  "browser": zod.boolean().optional().describe('Client contract 1.39 (ADR-0048 decision 8). The desktop browser pane and its toolset exist for local threads. Default true. Only with `allowed`.'),
-  "browser_agent": zod.boolean().optional().describe('Client contract 1.39. The agent may drive the browser pane; off, the person can still browse. Default true. Only with `browser`.'),
-  "browser_allow_domains": zod.array(zod.string().max(localWorkPolicyBrowserAllowDomainsItemMax)).max(localWorkPolicyBrowserAllowDomainsMax).optional().describe('Client contract 1.39. When non-empty, the only hosts the pane loads: `example.com` (it and every host under it) or `*.example.com` (only the hosts under it), lowercase, no scheme, port or address. A ceiling, not an approval. A stored list whose every entry is invalid is sent as `["no-host.elitea.invalid"]`, never as no ceiling.'),
-  "browser_deny_domains": zod.array(zod.string().max(localWorkPolicyBrowserDenyDomainsItemMax)).max(localWorkPolicyBrowserDenyDomainsMax).optional().describe('Client contract 1.39. Hosts the pane never loads, in the same form. A deny wins over an allow.'),
-  "browser_http": zod.boolean().optional().describe('Client contract 1.39. Plain `http` pages may load. Default false.'),
-  "browser_private_network": zod.boolean().optional().describe('Client contract 1.39. Loopback and private addresses (and the names private by definition, `localhost`, `.local`, ...) may load. Link-local and the other forbidden ranges never do. Default false.'),
-  "folder_trust": zod.boolean().optional().describe('Client contract 1.67 (ADR-0061 decision 5b). A person may mark one desktop folder trusted ("no sandbox"): its commands then run as the person\'s own processes, still under approvals, the person\'s rules and `command_deny`. Default true, but effective only while `max_sandbox_mode` is `full-access` and `network` and `shell` are true. When the policy stops allowing it, the desktop suspends every trusted folder until the person confirms again. Absent reads as false on the desktop.'),
-  "full_auto": zod.boolean().optional().describe('Client contract 1.69 (ADR-0061 amendment of 2026-11-26). A person may run a desktop thread in Full auto: it answers every approval question Bypass answers, and also those the trusted folder\'s "read untrusted, then act" gate asks, except a built-in hard-deny list. Default true. False hides the mode, the desktop refuses a turn in it and decides as Bypass. Absent reads as false on the desktop.')
-}).describe('Client contract 1.5 (ADR-0029 decision 6). What a desktop app may do on the user\'s machine. The desktop enforces every field. The server enforces only `allowed`: it refuses a local turn start while it is false. A local turn\'s audit records what the client reports, which the server cannot verify. NOTE(W2): internal/platformconfig/nativeclientpolicy.go:110 (`LocalWorkPolicy`).');
+export const LocalWorkPolicy = zod
+  .object({
+    allowed: zod.boolean().describe("Local work is permitted. Default false."),
+    shell: zod
+      .boolean()
+      .describe("Local turns may run shell commands. Default true."),
+    max_sandbox_mode: zod
+      .string()
+      .describe(
+        "The widest sandbox mode a local command may use: `read-only`, `workspace-write` (the default) or `full-access`. A user may always choose a narrower one. Treat an unknown value as `read-only`.",
+      ),
+    network: zod
+      .boolean()
+      .describe(
+        "Sandboxed local commands may reach the network. Default false.",
+      ),
+    command_allow: zod
+      .array(zod.string())
+      .describe(
+        "Command patterns that run without asking the user. At most 200 patterns of at most 512 bytes. Applied before workspace and user rules.",
+      ),
+    command_deny: zod
+      .array(zod.string())
+      .describe(
+        "Command patterns that never run. A deny wins over an allow. Same bounds.",
+      ),
+    path_deny: zod
+      .array(zod.string())
+      .describe(
+        "Path patterns local tools must not read or write. Same bounds.",
+      ),
+    local_mcp: zod
+      .boolean()
+      .describe(
+        "The user may configure local (stdio) MCP servers. Default false.",
+      ),
+    local_index: zod
+      .boolean()
+      .describe(
+        "The app may build a local index of a workspace. Default true.",
+      ),
+    cloud_sync: zod
+      .boolean()
+      .describe(
+        "A workspace folder may be synced to an artifact bucket. Default false.",
+      ),
+    memory_write: zod
+      .boolean()
+      .describe(
+        "Local turns may save to the user's cloud memory. Recall is always allowed. Default true.",
+      ),
+    cloud_handoff: zod
+      .boolean()
+      .describe(
+        "Client contract 1.8 (ADR-0034 decision 11). A Local work thread may be sent to the cloud executor. Default false. The server refuses a send while it is false; the platform and project settings narrow it further.",
+      ),
+    index_local_embeddings: zod
+      .boolean()
+      .describe(
+        "Client contract 1.9. The user may add vectors to a local index with an embedding model that runs on the device (nothing leaves it). Default true. Embeddings stay off per workspace until the user turns them on and picks a model.",
+      ),
+    index_remote_embeddings: zod
+      .boolean()
+      .describe(
+        "Client contract 1.9. The user may embed a local index through this deployment's /llm/v1/embeddings route, which receives the workspace's text. Default false. While it is false the app drops the vectors made that way.",
+      ),
+    index_model_mirror_url: zod
+      .string()
+      .describe(
+        "Client contract 1.9. Where the app downloads the on-device embedding models from instead of Hugging Face: an https base URL laid out as the Hugging Face CDN (<base>/<repo>/resolve/<revision>/<file>). Empty (the default) is Hugging Face. Every file is checked against the SHA-256 the app pins.",
+      ),
+    web: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.22. Local turns may use the web toolkit (web_search, web_fetch), which sends the turn's queries and URLs to third-party providers. Absent or false is off (the default); the server also refuses a remote web call of a turn while it is false (403 local_work_policy_refused).",
+      ),
+    host_intel: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.22. Local turns may use the host_intel toolkit (internet host search and lookup through Shodan). Absent or false is off (the default); the server refuses a remote host_intel call while it is false.",
+      ),
+    computer_use: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.36 (ADR-0047 decision 3). Local turns may see and act on the user's other applications through the platform's accessibility interface. Absent or false is off (the default): the app does not offer the computer tools and denies their calls. The user also turns it on per device and approves each application; an unattended run never acts on one.",
+      ),
+    computer_use_apps_allow: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Client contract 1.36. When not empty, the only applications computer use may read or act on, by bundle id (com.apple.mail) or bundle id prefix (com.example.*). At most 200 entries of at most 255 bytes. Absent or empty: no ceiling. A ceiling, not an approval: the user is still asked per application.",
+      ),
+    computer_use_apps_deny: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Client contract 1.36. Applications computer use never reads or acts on, by bundle id or prefix, whatever the allow list says. The app always adds its own platform list (itself, password managers, terminals, Screen Time, the login window and the security panes of System Settings), which no policy removes. Same bounds.",
+      ),
+    browser: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.39 (ADR-0048 decision 8). The desktop browser pane and its toolset exist for local threads. Default true. Only with `allowed`.",
+      ),
+    browser_agent: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.39. The agent may drive the browser pane; off, the person can still browse. Default true. Only with `browser`.",
+      ),
+    browser_allow_domains: zod
+      .array(zod.string().max(localWorkPolicyBrowserAllowDomainsItemMax))
+      .max(localWorkPolicyBrowserAllowDomainsMax)
+      .optional()
+      .describe(
+        'Client contract 1.39. When non-empty, the only hosts the pane loads: `example.com` (it and every host under it) or `*.example.com` (only the hosts under it), lowercase, no scheme, port or address. A ceiling, not an approval. A stored list whose every entry is invalid is sent as `["no-host.elitea.invalid"]`, never as no ceiling.',
+      ),
+    browser_deny_domains: zod
+      .array(zod.string().max(localWorkPolicyBrowserDenyDomainsItemMax))
+      .max(localWorkPolicyBrowserDenyDomainsMax)
+      .optional()
+      .describe(
+        "Client contract 1.39. Hosts the pane never loads, in the same form. A deny wins over an allow.",
+      ),
+    browser_http: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.39. Plain `http` pages may load. Default false.",
+      ),
+    browser_private_network: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.39. Loopback and private addresses (and the names private by definition, `localhost`, `.local`, ...) may load. Link-local and the other forbidden ranges never do. Default false.",
+      ),
+    folder_trust: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.67 (ADR-0061 decision 5b). A person may mark one desktop folder trusted (\"no sandbox\"): its commands then run as the person's own processes, still under approvals, the person's rules and `command_deny`. Default true, but effective only while `max_sandbox_mode` is `full-access` and `network` and `shell` are true. When the policy stops allowing it, the desktop suspends every trusted folder until the person confirms again. Absent reads as false on the desktop.",
+      ),
+    full_auto: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Client contract 1.69 (ADR-0061 amendment of 2026-11-26). A person may run a desktop thread in Full auto: it answers every approval question Bypass answers, and also those the trusted folder\'s "read untrusted, then act" gate asks, except a built-in hard-deny list. Default true. False hides the mode, the desktop refuses a turn in it and decides as Bypass. Absent reads as false on the desktop.',
+      ),
+  })
+  .describe(
+    "Client contract 1.5 (ADR-0029 decision 6). What a desktop app may do on the user's machine. The desktop enforces every field. The server enforces only `allowed`: it refuses a local turn start while it is false. A local turn's audit records what the client reports, which the server cannot verify. NOTE(W2): internal/platformconfig/nativeclientpolicy.go:110 (`LocalWorkPolicy`).",
+  );
 
 export type LocalWorkPolicy = zod.input<typeof LocalWorkPolicy>;
 export type LocalWorkPolicyOutput = zod.output<typeof LocalWorkPolicy>;

@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationRelease } from './applicationRelease.zod';
+import * as zod from "zod";
+import { ApplicationRelease } from "./applicationRelease.zod";
 
-export const ApplicationReleaseRollback = zod.object({
-  "from": ApplicationRelease,
-  "to": ApplicationRelease,
-  "reason": zod.string()
-}).describe('NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.Rollback.\n');
+export const ApplicationReleaseRollback = zod
+  .object({
+    from: ApplicationRelease,
+    to: ApplicationRelease,
+    reason: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.Rollback.\n",
+  );
 
-export type ApplicationReleaseRollback = zod.input<typeof ApplicationReleaseRollback>;
-export type ApplicationReleaseRollbackOutput = zod.output<typeof ApplicationReleaseRollback>;
+export type ApplicationReleaseRollback = zod.input<
+  typeof ApplicationReleaseRollback
+>;
+export type ApplicationReleaseRollbackOutput = zod.output<
+  typeof ApplicationReleaseRollback
+>;

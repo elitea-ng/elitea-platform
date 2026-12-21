@@ -40,26 +40,75 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AnalyticsAutomatedActivity = zod.object({
-  "trigger_origin": zod.string().describe('How the runs started. One of schedule, webhook, index or idle_compaction (an agent\'s idle compaction run, ADR-0050 decision 9b2).'),
-  "executions": zod.int(),
-  "users": zod.int().describe('The people the unattended runs executed as.'),
-  "llm_calls": zod.int().describe('Completed calls (status below 400), the row set of kpis.llm_calls. This row is a share of that total.\n'),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "reasoning_tokens": zod.int().optional().describe('The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a provider that reports none and for a call logged before shared migration 0225.\n'),
-  "total_tokens": zod.int(),
-  "errors": zod.int().describe('Failed attempts (status 400 or higher). llm_calls leaves them out, as kpis.llm_calls does.\n'),
-  "avg_duration_ms": zod.number(),
-  "unpriced_calls": zod.int().describe('Calls the price catalogue does not price. Their tokens count; their money does not.'),
-  "input_cost": zod.number().optional().describe('Prompt tokens at each call\'s catalogue rate, an exact decimal. ABSENT when no call in the scope is priced.\n'),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional().describe('The model estimate plus tool_cost. Present when a call is priced or a metered tool operation was billed.\n'),
-  "tool_calls": zod.int().optional().describe('Metered tool operations (web search, web fetch, host lookups) settled in the scope. They are not model calls and carry no tokens.\n'),
-  "tool_cost": zod.number().optional().describe('What the gateway billed for tool_calls, an exact decimal. Billed, not estimated. ABSENT when there was no tool call.\n')
-}).describe('One unattended trigger origin\'s calls in the window (legacy issues 6802 and 6881). These calls are excluded from every active-user figure and still counted in every total. A call is unattended only when the run\'s actor made it inside the run\'s lifetime. executions and users count every run and person with an attempt.\n');
+export const AnalyticsAutomatedActivity = zod
+  .object({
+    trigger_origin: zod
+      .string()
+      .describe(
+        "How the runs started. One of schedule, webhook, index or idle_compaction (an agent's idle compaction run, ADR-0050 decision 9b2).",
+      ),
+    executions: zod.int(),
+    users: zod.int().describe("The people the unattended runs executed as."),
+    llm_calls: zod
+      .int()
+      .describe(
+        "Completed calls (status below 400), the row set of kpis.llm_calls. This row is a share of that total.\n",
+      ),
+    prompt_tokens: zod.int(),
+    completion_tokens: zod.int(),
+    reasoning_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a provider that reports none and for a call logged before shared migration 0225.\n",
+      ),
+    total_tokens: zod.int(),
+    errors: zod
+      .int()
+      .describe(
+        "Failed attempts (status 400 or higher). llm_calls leaves them out, as kpis.llm_calls does.\n",
+      ),
+    avg_duration_ms: zod.number(),
+    unpriced_calls: zod
+      .int()
+      .describe(
+        "Calls the price catalogue does not price. Their tokens count; their money does not.",
+      ),
+    input_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "Prompt tokens at each call's catalogue rate, an exact decimal. ABSENT when no call in the scope is priced.\n",
+      ),
+    output_cost: zod.number().optional(),
+    total_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "The model estimate plus tool_cost. Present when a call is priced or a metered tool operation was billed.\n",
+      ),
+    tool_calls: zod
+      .int()
+      .optional()
+      .describe(
+        "Metered tool operations (web search, web fetch, host lookups) settled in the scope. They are not model calls and carry no tokens.\n",
+      ),
+    tool_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "What the gateway billed for tool_calls, an exact decimal. Billed, not estimated. ABSENT when there was no tool call.\n",
+      ),
+  })
+  .describe(
+    "One unattended trigger origin's calls in the window (legacy issues 6802 and 6881). These calls are excluded from every active-user figure and still counted in every total. A call is unattended only when the run's actor made it inside the run's lifetime. executions and users count every run and person with an attempt.\n",
+  );
 
-export type AnalyticsAutomatedActivity = zod.input<typeof AnalyticsAutomatedActivity>;
-export type AnalyticsAutomatedActivityOutput = zod.output<typeof AnalyticsAutomatedActivity>;
+export type AnalyticsAutomatedActivity = zod.input<
+  typeof AnalyticsAutomatedActivity
+>;
+export type AnalyticsAutomatedActivityOutput = zod.output<
+  typeof AnalyticsAutomatedActivity
+>;

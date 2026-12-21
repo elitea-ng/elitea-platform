@@ -40,18 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
+import * as zod from "zod";
+import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
 
-export const ApplicationUpdatedResponse = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "icon": zod.string(),
-  "owner_id": zod.string(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "version_details": ApplicationVersionDetail.optional()
-}).describe('NOTE(W2): Update response map, internal/api/v2/applications/handler.go:575-611.\n');
+export const ApplicationUpdatedResponse = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    description: zod.string(),
+    icon: zod.string(),
+    owner_id: zod.string(),
+    created_at: zod.iso.datetime({ offset: true }),
+    version_details: ApplicationVersionDetail.optional(),
+  })
+  .describe(
+    "NOTE(W2): Update response map, internal/api/v2/applications/handler.go:575-611.\n",
+  );
 
-export type ApplicationUpdatedResponse = zod.input<typeof ApplicationUpdatedResponse>;
-export type ApplicationUpdatedResponseOutput = zod.output<typeof ApplicationUpdatedResponse>;
+export type ApplicationUpdatedResponse = zod.input<
+  typeof ApplicationUpdatedResponse
+>;
+export type ApplicationUpdatedResponseOutput = zod.output<
+  typeof ApplicationUpdatedResponse
+>;

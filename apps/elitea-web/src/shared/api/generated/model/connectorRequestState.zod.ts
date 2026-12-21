@@ -40,9 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConnectorRequestState = zod.enum(['draft', 'submitted', 'approved', 'rejected', 'withdrawn']);
+export const ConnectorRequestState = zod.enum([
+  "draft",
+  "submitted",
+  "approved",
+  "rejected",
+  "withdrawn",
+]);
 
 export type ConnectorRequestState = zod.input<typeof ConnectorRequestState>;
-export type ConnectorRequestStateOutput = zod.output<typeof ConnectorRequestState>;
+export type ConnectorRequestStateOutput = zod.output<
+  typeof ConnectorRequestState
+>;

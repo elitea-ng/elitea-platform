@@ -40,28 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AuditSpan = zod.object({
-  "id": zod.int(),
-  "timestamp": zod.iso.datetime({"offset":true}).nullable(),
-  "user_id": zod.int().nullable(),
-  "user_email": zod.string().nullable().describe('Null for a person whose account no longer exists, shown as "Deleted user" with `user_id`.'),
-  "project_id": zod.int().nullable(),
-  "event_type": zod.string().describe('A type of the audit event vocabulary (internal/audit/event_types.go), or a legacy type an earlier runtime stored.'),
-  "action": zod.string(),
-  "http_method": zod.string().nullable(),
-  "http_route": zod.string().nullable(),
-  "status_code": zod.int().nullable(),
-  "duration_ms": zod.number().nullable(),
-  "is_error": zod.boolean(),
-  "entity_name": zod.string().nullable(),
-  "tool_name": zod.string().nullable().describe('No current writer fills it.'),
-  "model_name": zod.string().nullable().describe('No current writer fills it.'),
-  "trace_id": zod.string().nullable(),
-  "span_id": zod.string().nullable(),
-  "parent_span_id": zod.string().nullable()
-}).describe('One centry.audit_events row. `user_email` is resolved when read: the current email of the account `user_id` names, null when that account no longer exists (a deleted or erased person), and the stored actor label for a row with no `user_id`. A row written before shared 0301 may have no `trace_id` and `span_id`. A session lifecycle row (type `session`) has no HTTP fields; its `entity_name` is `provider=<plane>`, then ` idp=<provider key>` when the sign-in went through a configured identity provider, then ` reason=<idle|absolute>` for an expiry. No row carries a session secret or cookie value.');
+export const AuditSpan = zod
+  .object({
+    id: zod.int(),
+    timestamp: zod.iso.datetime({ offset: true }).nullable(),
+    user_id: zod.int().nullable(),
+    user_email: zod
+      .string()
+      .nullable()
+      .describe(
+        'Null for a person whose account no longer exists, shown as "Deleted user" with `user_id`.',
+      ),
+    project_id: zod.int().nullable(),
+    event_type: zod
+      .string()
+      .describe(
+        "A type of the audit event vocabulary (internal/audit/event_types.go), or a legacy type an earlier runtime stored.",
+      ),
+    action: zod.string(),
+    http_method: zod.string().nullable(),
+    http_route: zod.string().nullable(),
+    status_code: zod.int().nullable(),
+    duration_ms: zod.number().nullable(),
+    is_error: zod.boolean(),
+    entity_name: zod.string().nullable(),
+    tool_name: zod.string().nullable().describe("No current writer fills it."),
+    model_name: zod.string().nullable().describe("No current writer fills it."),
+    trace_id: zod.string().nullable(),
+    span_id: zod.string().nullable(),
+    parent_span_id: zod.string().nullable(),
+  })
+  .describe(
+    "One centry.audit_events row. `user_email` is resolved when read: the current email of the account `user_id` names, null when that account no longer exists (a deleted or erased person), and the stored actor label for a row with no `user_id`. A row written before shared 0301 may have no `trace_id` and `span_id`. A session lifecycle row (type `session`) has no HTTP fields; its `entity_name` is `provider=<plane>`, then ` idp=<provider key>` when the sign-in went through a configured identity provider, then ` reason=<idle|absolute>` for an expiry. No row carries a session secret or cookie value.",
+  );
 
 export type AuditSpan = zod.input<typeof AuditSpan>;
 export type AuditSpanOutput = zod.output<typeof AuditSpan>;

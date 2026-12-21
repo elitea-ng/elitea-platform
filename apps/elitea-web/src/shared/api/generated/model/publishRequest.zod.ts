@@ -40,19 +40,44 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const publishRequestVersionNameRegExp = new RegExp('^[a-zA-Z0-9._-]+$');
+export const publishRequestVersionNameRegExp = new RegExp("^[a-zA-Z0-9._-]+$");
 export const publishRequestReleaseNotesMax = 4000;
 
-
-
-export const PublishRequest = zod.object({
-  "version_name": zod.string().regex(publishRequestVersionNameRegExp),
-  "validation_token": zod.string().optional().describe('The approval token validateForPublish issued for THIS version. When present and valid, inline validation is skipped. It is a signed grant, not a shape: a token nobody issued, one issued for another version, an expired one and one whose agent was edited afterwards are each refused with 400 `validation_token_invalid` and a `msg` saying which.\n'),
-  "category": zod.enum(['Business Analyst', 'Quality Assurance', 'Development', 'DevOps', 'Project Management', 'Knowledge & Documentation', 'Elitea', 'Epam', 'Other']).optional(),
-  "release_notes": zod.string().max(publishRequestReleaseNotesMax).optional().describe('What changed in this version. The listing page shows it per version (ADR-0051). A publish through a change request uses the request summary.\n')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:446-450; category whitelist at :512-516.\n');
+export const PublishRequest = zod
+  .object({
+    version_name: zod.string().regex(publishRequestVersionNameRegExp),
+    validation_token: zod
+      .string()
+      .optional()
+      .describe(
+        "The approval token validateForPublish issued for THIS version. When present and valid, inline validation is skipped. It is a signed grant, not a shape: a token nobody issued, one issued for another version, an expired one and one whose agent was edited afterwards are each refused with 400 `validation_token_invalid` and a `msg` saying which.\n",
+      ),
+    category: zod
+      .enum([
+        "Business Analyst",
+        "Quality Assurance",
+        "Development",
+        "DevOps",
+        "Project Management",
+        "Knowledge & Documentation",
+        "Elitea",
+        "Epam",
+        "Other",
+      ])
+      .optional(),
+    release_notes: zod
+      .string()
+      .max(publishRequestReleaseNotesMax)
+      .optional()
+      .describe(
+        "What changed in this version. The listing page shows it per version (ADR-0051). A publish through a change request uses the request summary.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go:446-450; category whitelist at :512-516.\n",
+  );
 
 export type PublishRequest = zod.input<typeof PublishRequest>;
 export type PublishRequestOutput = zod.output<typeof PublishRequest>;

@@ -40,17 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { LocalTurnFloorAgent } from './localTurnFloorAgent.zod';
+import * as zod from "zod";
+import { LocalTurnFloorAgent } from "./localTurnFloorAgent.zod";
 
-export const LocalTurnHandOffStarted = zod.object({
-  "hand_id": zod.uuid(),
-  "from_participant_id": zod.int().describe('The agent that handed the floor.'),
-  "from_name": zod.string().describe('Its name in the thread; may be empty.'),
-  "message": zod.string().describe('The handing agent\'s message, as stored for the side row.'),
-  "user_input": zod.string().describe('The turn\'s model input: the message framed as data from another agent (the cloud\'s untrusted preamble and a fenced copy of the message). The desktop sends it to the model as it is and never builds it.'),
-  "agents": zod.array(LocalTurnFloorAgent).describe('The thread\'s agent participants, in participant order.')
-}).describe('Client contract 1.68 (ADR-0061 decision 3c). The hand-off a handed turn (`floor_turn.hand_id`) starts. NOTE(W2): internal/api/v2/localturns/route.go:161 (`handOffStarted`).');
+export const LocalTurnHandOffStarted = zod
+  .object({
+    hand_id: zod.uuid(),
+    from_participant_id: zod.int().describe("The agent that handed the floor."),
+    from_name: zod.string().describe("Its name in the thread; may be empty."),
+    message: zod
+      .string()
+      .describe("The handing agent's message, as stored for the side row."),
+    user_input: zod
+      .string()
+      .describe(
+        "The turn's model input: the message framed as data from another agent (the cloud's untrusted preamble and a fenced copy of the message). The desktop sends it to the model as it is and never builds it.",
+      ),
+    agents: zod
+      .array(LocalTurnFloorAgent)
+      .describe("The thread's agent participants, in participant order."),
+  })
+  .describe(
+    "Client contract 1.68 (ADR-0061 decision 3c). The hand-off a handed turn (`floor_turn.hand_id`) starts. NOTE(W2): internal/api/v2/localturns/route.go:161 (`handOffStarted`).",
+  );
 
 export type LocalTurnHandOffStarted = zod.input<typeof LocalTurnHandOffStarted>;
-export type LocalTurnHandOffStartedOutput = zod.output<typeof LocalTurnHandOffStarted>;
+export type LocalTurnHandOffStartedOutput = zod.output<
+  typeof LocalTurnHandOffStarted
+>;

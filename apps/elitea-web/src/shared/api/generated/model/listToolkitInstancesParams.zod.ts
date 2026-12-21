@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listToolkitInstancesParamsLimitDefault = 20;
 export const listToolkitInstancesParamsLimitMax = 1000;
@@ -54,14 +54,27 @@ export const listToolkitInstancesParamsTypeItemMax = 64;
 
 export const listToolkitInstancesParamsTypeMax = 32;
 
-
 export const ListToolkitInstancesParams = zod.object({
-  "limit": zod.int().min(1).max(listToolkitInstancesParamsLimitMax).default(listToolkitInstancesParamsLimitDefault),
-  "offset": zod.int().min(listToolkitInstancesParamsOffsetMin).default(listToolkitInstancesParamsOffsetDefault),
-  "mcp": zod.boolean().optional(),
-  "query": zod.string().max(listToolkitInstancesParamsQueryMax).optional(),
-  "type": zod.array(zod.string().max(listToolkitInstancesParamsTypeItemMax)).max(listToolkitInstancesParamsTypeMax).optional()
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(listToolkitInstancesParamsLimitMax)
+    .default(listToolkitInstancesParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listToolkitInstancesParamsOffsetMin)
+    .default(listToolkitInstancesParamsOffsetDefault),
+  mcp: zod.boolean().optional(),
+  query: zod.string().max(listToolkitInstancesParamsQueryMax).optional(),
+  type: zod
+    .array(zod.string().max(listToolkitInstancesParamsTypeItemMax))
+    .max(listToolkitInstancesParamsTypeMax)
+    .optional(),
+});
 
-export type ListToolkitInstancesParams = zod.input<typeof ListToolkitInstancesParams>;
-export type ListToolkitInstancesParamsOutput = zod.output<typeof ListToolkitInstancesParams>;
+export type ListToolkitInstancesParams = zod.input<
+  typeof ListToolkitInstancesParams
+>;
+export type ListToolkitInstancesParamsOutput = zod.output<
+  typeof ListToolkitInstancesParams
+>;

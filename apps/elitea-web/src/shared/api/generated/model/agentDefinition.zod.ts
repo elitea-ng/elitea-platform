@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentSoulV1 } from './agentSoulV1.zod';
+import * as zod from "zod";
+import { AgentSoulV1 } from "./agentSoulV1.zod";
 
 export const agentDefinitionNameMax = 32;
 
@@ -55,45 +55,94 @@ export const agentDefinitionConversationStartersItemMax = 768;
 
 export const agentDefinitionConversationStartersMax = 4;
 
-
 export const agentDefinitionLlmSettingsTemperatureMin = 0;
 export const agentDefinitionLlmSettingsTemperatureMax = 2;
 
-
-export const agentDefinitionVariablesItemNameRegExp = new RegExp('^[A-Za-z_][A-Za-z0-9_]{0,63}$');
+export const agentDefinitionVariablesItemNameRegExp = new RegExp(
+  "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+);
 export const agentDefinitionVariablesMax = 32;
 
-
-
-
-
-export const AgentDefinition = zod.object({
-  "name": zod.string().min(1).max(agentDefinitionNameMax).describe('A short, specific name.'),
-  "description": zod.string().min(1).max(agentDefinitionDescriptionMax),
-  "instructions": zod.string().min(1).max(agentDefinitionInstructionsMax).describe('The agent\'s system prompt, in Markdown.'),
-  "welcome_message": zod.string().max(agentDefinitionWelcomeMessageMax).optional(),
-  "conversation_starters": zod.array(zod.string().min(1).max(agentDefinitionConversationStartersItemMax)).max(agentDefinitionConversationStartersMax).optional(),
-  "llm_settings": zod.object({
-  "model_name": zod.string().min(1).optional(),
-  "temperature": zod.number().min(agentDefinitionLlmSettingsTemperatureMin).max(agentDefinitionLlmSettingsTemperatureMax).optional(),
-  "max_tokens": zod.int().min(1).optional(),
-  "reasoning_effort": zod.enum(['auto', 'high', 'low', 'max', 'medium', 'off', 'xhigh']).optional().describe('ADR-0038 decision 1. auto lets the runtime choose per step; off asks for no thinking. Absent means auto on a model whose catalogue row declares a reasoning_control.\n')
-}).optional().describe('The model the agent runs on. Absent means the project default.'),
-  "variables": zod.array(zod.object({
-  "name": zod.string().regex(agentDefinitionVariablesItemNameRegExp),
-  "value": zod.string().optional()
-})).max(agentDefinitionVariablesMax).optional(),
-  "soul": AgentSoulV1.optional().describe('The agent\'s persona (ADR-0050 decision 1a). The schema route serves it inlined, so the served schema stays self-contained.\n'),
-  "tools": zod.array(zod.object({
-  "id": zod.string().min(1),
-  "name": zod.string().optional(),
-  "type": zod.string().optional()
-})).optional().describe('References to existing project toolkits. Attaching them is a human step in review.'),
-  "skills": zod.array(zod.object({
-  "id": zod.string().min(1),
-  "name": zod.string().optional()
-})).optional().describe('References to existing project skills.')
-}).describe('ADR-0037 decision 5: the intended cloud agent, as a conversational builder produces it. It is NOT the database passthrough (ApplicationVersionDetail); the review form maps it onto the reviewed create-application body. Served as JSON Schema by getAgentSchema and compiled into the validator both draft routes run before they answer (internal/api/v2/drafts/schema.go), so this component is the one source. No `nullable`, so it is valid JSON Schema as written; its one $ref (`soul`, to the self-contained AgentSoulV1) is inlined by the schema route.\n');
+export const AgentDefinition = zod
+  .object({
+    name: zod
+      .string()
+      .min(1)
+      .max(agentDefinitionNameMax)
+      .describe("A short, specific name."),
+    description: zod.string().min(1).max(agentDefinitionDescriptionMax),
+    instructions: zod
+      .string()
+      .min(1)
+      .max(agentDefinitionInstructionsMax)
+      .describe("The agent's system prompt, in Markdown."),
+    welcome_message: zod
+      .string()
+      .max(agentDefinitionWelcomeMessageMax)
+      .optional(),
+    conversation_starters: zod
+      .array(
+        zod.string().min(1).max(agentDefinitionConversationStartersItemMax),
+      )
+      .max(agentDefinitionConversationStartersMax)
+      .optional(),
+    llm_settings: zod
+      .object({
+        model_name: zod.string().min(1).optional(),
+        temperature: zod
+          .number()
+          .min(agentDefinitionLlmSettingsTemperatureMin)
+          .max(agentDefinitionLlmSettingsTemperatureMax)
+          .optional(),
+        max_tokens: zod.int().min(1).optional(),
+        reasoning_effort: zod
+          .enum(["auto", "high", "low", "max", "medium", "off", "xhigh"])
+          .optional()
+          .describe(
+            "ADR-0038 decision 1. auto lets the runtime choose per step; off asks for no thinking. Absent means auto on a model whose catalogue row declares a reasoning_control.\n",
+          ),
+      })
+      .optional()
+      .describe(
+        "The model the agent runs on. Absent means the project default.",
+      ),
+    variables: zod
+      .array(
+        zod.object({
+          name: zod.string().regex(agentDefinitionVariablesItemNameRegExp),
+          value: zod.string().optional(),
+        }),
+      )
+      .max(agentDefinitionVariablesMax)
+      .optional(),
+    soul: AgentSoulV1.optional().describe(
+      "The agent's persona (ADR-0050 decision 1a). The schema route serves it inlined, so the served schema stays self-contained.\n",
+    ),
+    tools: zod
+      .array(
+        zod.object({
+          id: zod.string().min(1),
+          name: zod.string().optional(),
+          type: zod.string().optional(),
+        }),
+      )
+      .optional()
+      .describe(
+        "References to existing project toolkits. Attaching them is a human step in review.",
+      ),
+    skills: zod
+      .array(
+        zod.object({
+          id: zod.string().min(1),
+          name: zod.string().optional(),
+        }),
+      )
+      .optional()
+      .describe("References to existing project skills."),
+  })
+  .describe(
+    "ADR-0037 decision 5: the intended cloud agent, as a conversational builder produces it. It is NOT the database passthrough (ApplicationVersionDetail); the review form maps it onto the reviewed create-application body. Served as JSON Schema by getAgentSchema and compiled into the validator both draft routes run before they answer (internal/api/v2/drafts/schema.go), so this component is the one source. No `nullable`, so it is valid JSON Schema as written; its one $ref (`soul`, to the self-contained AgentSoulV1) is inlined by the schema route.\n",
+  );
 
 export type AgentDefinition = zod.input<typeof AgentDefinition>;
 export type AgentDefinitionOutput = zod.output<typeof AgentDefinition>;

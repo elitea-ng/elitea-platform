@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetUserProjectPermissionsParams = zod.object({
-  "old_format": zod.boolean().optional()
-})
+  old_format: zod.boolean().optional(),
+});
 
-export type GetUserProjectPermissionsParams = zod.input<typeof GetUserProjectPermissionsParams>;
-export type GetUserProjectPermissionsParamsOutput = zod.output<typeof GetUserProjectPermissionsParams>;
+export type GetUserProjectPermissionsParams = zod.input<
+  typeof GetUserProjectPermissionsParams
+>;
+export type GetUserProjectPermissionsParamsOutput = zod.output<
+  typeof GetUserProjectPermissionsParams
+>;

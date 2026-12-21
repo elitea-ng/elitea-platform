@@ -40,13 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ClientHealthKind = zod.object({
-  "kind": zod.string().describe('web, desktop or mobile.'),
-  "policy": zod.string().describe('The kind\'s client_telemetry policy: forbidden, default_off, default_on or required; unknown while the section cannot be read. With no report, it tells a forbidden kind, a kind that is off by default, and a quiet kind apart.\n'),
-  "reports": zod.int(),
-  "reporting_users": zod.int().describe('The distinct people of this kind who reported.')
+  kind: zod.string().describe("web, desktop or mobile."),
+  policy: zod
+    .string()
+    .describe(
+      "The kind's client_telemetry policy: forbidden, default_off, default_on or required; unknown while the section cannot be read. With no report, it tells a forbidden kind, a kind that is off by default, and a quiet kind apart.\n",
+    ),
+  reports: zod.int(),
+  reporting_users: zod
+    .int()
+    .describe("The distinct people of this kind who reported."),
 });
 
 export type ClientHealthKind = zod.input<typeof ClientHealthKind>;

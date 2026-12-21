@@ -40,22 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { VersionWriteRequest } from './versionWriteRequest.zod';
+import * as zod from "zod";
+import { VersionWriteRequest } from "./versionWriteRequest.zod";
 
 export const applicationCreateRequestNameMax = 128;
 
 export const applicationCreateRequestDescriptionMax = 2000;
 
-
-
 export const ApplicationCreateRequest = zod.object({
-  "name": zod.string().max(applicationCreateRequestNameMax).optional(),
-  "description": zod.string().max(applicationCreateRequestDescriptionMax).optional(),
-  "type": zod.string().optional(),
-  "icon": zod.string().optional(),
-  "versions": zod.array(VersionWriteRequest).optional().describe('Only versions[0] is honoured; it seeds the first version (internal/api/v2/applications/handler.go:374-463).\n')
+  name: zod.string().max(applicationCreateRequestNameMax).optional(),
+  description: zod
+    .string()
+    .max(applicationCreateRequestDescriptionMax)
+    .optional(),
+  type: zod.string().optional(),
+  icon: zod.string().optional(),
+  versions: zod
+    .array(VersionWriteRequest)
+    .optional()
+    .describe(
+      "Only versions[0] is honoured; it seeds the first version (internal/api/v2/applications/handler.go:374-463).\n",
+    ),
 });
 
-export type ApplicationCreateRequest = zod.input<typeof ApplicationCreateRequest>;
-export type ApplicationCreateRequestOutput = zod.output<typeof ApplicationCreateRequest>;
+export type ApplicationCreateRequest = zod.input<
+  typeof ApplicationCreateRequest
+>;
+export type ApplicationCreateRequestOutput = zod.output<
+  typeof ApplicationCreateRequest
+>;

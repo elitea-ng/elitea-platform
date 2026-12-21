@@ -40,15 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecuritySignalRuleSettings = zod.object({
-  "enabled": zod.boolean(),
-  "threshold": zod.int().describe('Distinct members (runs, projects, accounts) the rule needs in its window; the floor of a rule with a baseline.'),
-  "window_seconds": zod.int(),
-  "min_confidence": zod.string().describe('One of low, medium, high.'),
-  "multiple": zod.number().nullable().describe('The baseline multiple of a rule with a baseline (derived.authn_spray); null for any other rule.')
-}).describe('The tunable values of one security signal rule.');
+export const SecuritySignalRuleSettings = zod
+  .object({
+    enabled: zod.boolean(),
+    threshold: zod
+      .int()
+      .describe(
+        "Distinct members (runs, projects, accounts) the rule needs in its window; the floor of a rule with a baseline.",
+      ),
+    window_seconds: zod.int(),
+    min_confidence: zod.string().describe("One of low, medium, high."),
+    multiple: zod
+      .number()
+      .nullable()
+      .describe(
+        "The baseline multiple of a rule with a baseline (derived.authn_spray); null for any other rule.",
+      ),
+  })
+  .describe("The tunable values of one security signal rule.");
 
-export type SecuritySignalRuleSettings = zod.input<typeof SecuritySignalRuleSettings>;
-export type SecuritySignalRuleSettingsOutput = zod.output<typeof SecuritySignalRuleSettings>;
+export type SecuritySignalRuleSettings = zod.input<
+  typeof SecuritySignalRuleSettings
+>;
+export type SecuritySignalRuleSettingsOutput = zod.output<
+  typeof SecuritySignalRuleSettings
+>;

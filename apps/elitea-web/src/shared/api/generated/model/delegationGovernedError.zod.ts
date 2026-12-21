@@ -40,13 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const DelegationGovernedError = zod.object({
-  "error": zod.string(),
-  "code": zod.string().optional().describe('`DELEGATION_GOVERNED` when the grant is approved through its change request.'),
-  "change_request_id": zod.int().optional().describe('The change request to approve.')
-}).describe('The 409 of approveDelegationGrant under the governed profile, or the plain error body of any other 409.\n');
+export const DelegationGovernedError = zod
+  .object({
+    error: zod.string(),
+    code: zod
+      .string()
+      .optional()
+      .describe(
+        "`DELEGATION_GOVERNED` when the grant is approved through its change request.",
+      ),
+    change_request_id: zod
+      .int()
+      .optional()
+      .describe("The change request to approve."),
+  })
+  .describe(
+    "The 409 of approveDelegationGrant under the governed profile, or the plain error body of any other 409.\n",
+  );
 
 export type DelegationGovernedError = zod.input<typeof DelegationGovernedError>;
-export type DelegationGovernedErrorOutput = zod.output<typeof DelegationGovernedError>;
+export type DelegationGovernedErrorOutput = zod.output<
+  typeof DelegationGovernedError
+>;

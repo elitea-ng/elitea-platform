@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const DeleteConversationAttachmentHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type DeleteConversationAttachmentHeaders = zod.input<typeof DeleteConversationAttachmentHeaders>;
-export type DeleteConversationAttachmentHeadersOutput = zod.output<typeof DeleteConversationAttachmentHeaders>;
+export type DeleteConversationAttachmentHeaders = zod.input<
+  typeof DeleteConversationAttachmentHeaders
+>;
+export type DeleteConversationAttachmentHeadersOutput = zod.output<
+  typeof DeleteConversationAttachmentHeaders
+>;

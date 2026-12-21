@@ -40,16 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
-
-
-
+import * as zod from "zod";
 
 export const CredentialReferenceToolkitRequest = zod.object({
-  "project_id": zod.int().min(1),
-  "toolkit_id": zod.int().min(1)
+  project_id: zod.int().min(1),
+  toolkit_id: zod.int().min(1),
 });
 
-export type CredentialReferenceToolkitRequest = zod.input<typeof CredentialReferenceToolkitRequest>;
-export type CredentialReferenceToolkitRequestOutput = zod.output<typeof CredentialReferenceToolkitRequest>;
+export type CredentialReferenceToolkitRequest = zod.input<
+  typeof CredentialReferenceToolkitRequest
+>;
+export type CredentialReferenceToolkitRequestOutput = zod.output<
+  typeof CredentialReferenceToolkitRequest
+>;

@@ -40,15 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetAnalyticsToolDetailParams = zod.object({
-  "tool_id": zod.string().optional(),
-  "toolkit_id": zod.string().optional(),
-  "tool_name": zod.string().optional(),
-  "date_from": zod.iso.date().optional(),
-  "date_to": zod.iso.date().optional()
-})
+  tool_id: zod.string().optional(),
+  toolkit_id: zod.string().optional(),
+  tool_name: zod.string().optional(),
+  date_from: zod.iso.date().optional(),
+  date_to: zod.iso.date().optional(),
+});
 
-export type GetAnalyticsToolDetailParams = zod.input<typeof GetAnalyticsToolDetailParams>;
-export type GetAnalyticsToolDetailParamsOutput = zod.output<typeof GetAnalyticsToolDetailParams>;
+export type GetAnalyticsToolDetailParams = zod.input<
+  typeof GetAnalyticsToolDetailParams
+>;
+export type GetAnalyticsToolDetailParamsOutput = zod.output<
+  typeof GetAnalyticsToolDetailParams
+>;

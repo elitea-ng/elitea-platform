@@ -40,13 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalDatasetCase } from './evalDatasetCase.zod';
+import * as zod from "zod";
+import { EvalDatasetCase } from "./evalDatasetCase.zod";
 
-export const EvalDatasetImportResult = zod.object({
-  "imported": zod.int(),
-  "cases": zod.array(EvalDatasetCase)
-}).describe('The cases one import stored. All rows of the file, or the import was refused.');
+export const EvalDatasetImportResult = zod
+  .object({
+    imported: zod.int(),
+    cases: zod.array(EvalDatasetCase),
+  })
+  .describe(
+    "The cases one import stored. All rows of the file, or the import was refused.",
+  );
 
 export type EvalDatasetImportResult = zod.input<typeof EvalDatasetImportResult>;
-export type EvalDatasetImportResultOutput = zod.output<typeof EvalDatasetImportResult>;
+export type EvalDatasetImportResultOutput = zod.output<
+  typeof EvalDatasetImportResult
+>;

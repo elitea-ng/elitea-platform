@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAuditSpansParamsLimitDefault = 50;
 export const listAuditSpansParamsOffsetDefault = 0;
@@ -50,27 +50,29 @@ export const listAuditSpansParamsIncludeTotalDefault = true;
 export const listAuditSpansParamsSortByDefault = `timestamp`;
 export const listAuditSpansParamsSortOrderDefault = `desc`;
 export const ListAuditSpansParams = zod.object({
-  "limit": zod.int().default(listAuditSpansParamsLimitDefault),
-  "offset": zod.int().default(listAuditSpansParamsOffsetDefault),
-  "cursor": zod.string().max(listAuditSpansParamsCursorMax).optional(),
-  "include_total": zod.boolean().default(listAuditSpansParamsIncludeTotalDefault),
-  "sort_by": zod.string().default(listAuditSpansParamsSortByDefault),
-  "sort_order": zod.string().default(listAuditSpansParamsSortOrderDefault),
-  "search": zod.string().optional(),
-  "tab": zod.string().optional(),
-  "event_type": zod.string().optional(),
-  "http_method": zod.string().optional(),
-  "is_error": zod.string().optional(),
-  "user_id": zod.int().optional(),
-  "project_id": zod.int().optional(),
-  "trace_id": zod.string().optional(),
-  "entity_name": zod.string().optional(),
-  "action": zod.string().optional(),
-  "date_from": zod.string().optional(),
-  "date_to": zod.string().optional(),
-  "duration_min": zod.number().optional(),
-  "duration_max": zod.number().optional()
-})
+  limit: zod.int().default(listAuditSpansParamsLimitDefault),
+  offset: zod.int().default(listAuditSpansParamsOffsetDefault),
+  cursor: zod.string().max(listAuditSpansParamsCursorMax).optional(),
+  include_total: zod.boolean().default(listAuditSpansParamsIncludeTotalDefault),
+  sort_by: zod.string().default(listAuditSpansParamsSortByDefault),
+  sort_order: zod.string().default(listAuditSpansParamsSortOrderDefault),
+  search: zod.string().optional(),
+  tab: zod.string().optional(),
+  event_type: zod.string().optional(),
+  http_method: zod.string().optional(),
+  is_error: zod.string().optional(),
+  user_id: zod.int().optional(),
+  project_id: zod.int().optional(),
+  trace_id: zod.string().optional(),
+  entity_name: zod.string().optional(),
+  action: zod.string().optional(),
+  date_from: zod.string().optional(),
+  date_to: zod.string().optional(),
+  duration_min: zod.number().optional(),
+  duration_max: zod.number().optional(),
+});
 
 export type ListAuditSpansParams = zod.input<typeof ListAuditSpansParams>;
-export type ListAuditSpansParamsOutput = zod.output<typeof ListAuditSpansParams>;
+export type ListAuditSpansParamsOutput = zod.output<
+  typeof ListAuditSpansParams
+>;

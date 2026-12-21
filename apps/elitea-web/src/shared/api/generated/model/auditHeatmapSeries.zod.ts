@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AuditHeatmapPoint } from './auditHeatmapPoint.zod';
+import * as zod from "zod";
+import { AuditHeatmapPoint } from "./auditHeatmapPoint.zod";
 
 export const AuditHeatmapSeries = zod.object({
-  "id": zod.string().describe('The duration band, longest first: `>10s`, `1-10s`, `100ms-1s`, `10-100ms`, `<10ms`. A client maps the label back to its millisecond bounds for a drill-down.'),
-  "data": zod.array(AuditHeatmapPoint).describe('One point per bucket of the window, in time order.')
+  id: zod
+    .string()
+    .describe(
+      "The duration band, longest first: `>10s`, `1-10s`, `100ms-1s`, `10-100ms`, `<10ms`. A client maps the label back to its millisecond bounds for a drill-down.",
+    ),
+  data: zod
+    .array(AuditHeatmapPoint)
+    .describe("One point per bucket of the window, in time order."),
 });
 
 export type AuditHeatmapSeries = zod.input<typeof AuditHeatmapSeries>;

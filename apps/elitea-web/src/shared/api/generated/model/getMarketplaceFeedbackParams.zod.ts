@@ -40,20 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getMarketplaceFeedbackParamsLimitMin = 0;
 export const getMarketplaceFeedbackParamsLimitMax = 50;
 
 export const getMarketplaceFeedbackParamsOffsetMin = 0;
 
-
 export const GetMarketplaceFeedbackParams = zod.object({
-  "version_id": zod.string().optional(),
-  "kind": zod.string().optional(),
-  "limit": zod.int().min(getMarketplaceFeedbackParamsLimitMin).max(getMarketplaceFeedbackParamsLimitMax).optional(),
-  "offset": zod.int().min(getMarketplaceFeedbackParamsOffsetMin).optional()
-})
+  version_id: zod.string().optional(),
+  kind: zod.string().optional(),
+  limit: zod
+    .int()
+    .min(getMarketplaceFeedbackParamsLimitMin)
+    .max(getMarketplaceFeedbackParamsLimitMax)
+    .optional(),
+  offset: zod.int().min(getMarketplaceFeedbackParamsOffsetMin).optional(),
+});
 
-export type GetMarketplaceFeedbackParams = zod.input<typeof GetMarketplaceFeedbackParams>;
-export type GetMarketplaceFeedbackParamsOutput = zod.output<typeof GetMarketplaceFeedbackParams>;
+export type GetMarketplaceFeedbackParams = zod.input<
+  typeof GetMarketplaceFeedbackParams
+>;
+export type GetMarketplaceFeedbackParamsOutput = zod.output<
+  typeof GetMarketplaceFeedbackParams
+>;

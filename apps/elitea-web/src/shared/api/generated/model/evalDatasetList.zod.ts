@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalDataset } from './evalDataset.zod';
+import * as zod from "zod";
+import { EvalDataset } from "./evalDataset.zod";
 
-export const EvalDatasetList = zod.object({
-  "rows": zod.array(EvalDataset),
-  "total": zod.int()
-}).describe('The `{rows,total}` envelope every /elitea_core project listing uses.\n');
+export const EvalDatasetList = zod
+  .object({
+    rows: zod.array(EvalDataset),
+    total: zod.int(),
+  })
+  .describe(
+    "The `{rows,total}` envelope every /elitea_core project listing uses.\n",
+  );
 
 export type EvalDatasetList = zod.input<typeof EvalDatasetList>;
 export type EvalDatasetListOutput = zod.output<typeof EvalDatasetList>;

@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetAnalyticsUserDetailParams = zod.object({
-  "user_id": zod.string().optional(),
-  "date_from": zod.iso.date().optional(),
-  "date_to": zod.iso.date().optional()
-})
+  user_id: zod.string().optional(),
+  date_from: zod.iso.date().optional(),
+  date_to: zod.iso.date().optional(),
+});
 
-export type GetAnalyticsUserDetailParams = zod.input<typeof GetAnalyticsUserDetailParams>;
-export type GetAnalyticsUserDetailParamsOutput = zod.output<typeof GetAnalyticsUserDetailParams>;
+export type GetAnalyticsUserDetailParams = zod.input<
+  typeof GetAnalyticsUserDetailParams
+>;
+export type GetAnalyticsUserDetailParamsOutput = zod.output<
+  typeof GetAnalyticsUserDetailParams
+>;

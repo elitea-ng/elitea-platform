@@ -40,16 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { StaticPipelinePauseDescendant } from './staticPipelinePauseDescendant.zod';
+import * as zod from "zod";
+import { StaticPipelinePauseDescendant } from "./staticPipelinePauseDescendant.zod";
 
-export const staticPipelinePauseProofPauseIdRegExp = new RegExp('^pipeline-static:sha256:[0-9a-f]{64}$');
+export const staticPipelinePauseProofPauseIdRegExp = new RegExp(
+  "^pipeline-static:sha256:[0-9a-f]{64}$",
+);
 export const staticPipelinePauseProofCheckpointIdMax = 256;
 
 export const staticPipelinePauseProofNodeNameMax = 128;
 
-export const staticPipelinePauseProofDefinitionDigestRegExp = new RegExp('^sha256:[0-9a-f]{64}$');
-export const staticPipelinePauseProofNodeDigestRegExp = new RegExp('^sha256:[0-9a-f]{64}$');
+export const staticPipelinePauseProofDefinitionDigestRegExp = new RegExp(
+  "^sha256:[0-9a-f]{64}$",
+);
+export const staticPipelinePauseProofNodeDigestRegExp = new RegExp(
+  "^sha256:[0-9a-f]{64}$",
+);
 export const staticPipelinePauseProofPendingNodesItemMax = 128;
 
 export const staticPipelinePauseProofPendingNodesMax = 128;
@@ -59,20 +65,40 @@ export const staticPipelinePauseProofStepMax = 2147483647;
 
 export const staticPipelinePauseProofDescendantPathMax = 8;
 
+export const StaticPipelinePauseProof = zod
+  .object({
+    revision: zod.literal(1),
+    pause_id: zod.string().regex(staticPipelinePauseProofPauseIdRegExp),
+    checkpoint_id: zod
+      .string()
+      .min(1)
+      .max(staticPipelinePauseProofCheckpointIdMax),
+    kind: zod.enum(["before", "after"]),
+    node_name: zod.string().min(1).max(staticPipelinePauseProofNodeNameMax),
+    definition_digest: zod
+      .string()
+      .regex(staticPipelinePauseProofDefinitionDigestRegExp),
+    node_digest: zod.string().regex(staticPipelinePauseProofNodeDigestRegExp),
+    pending_nodes: zod
+      .array(
+        zod.string().min(1).max(staticPipelinePauseProofPendingNodesItemMax),
+      )
+      .max(staticPipelinePauseProofPendingNodesMax),
+    step: zod
+      .int()
+      .min(staticPipelinePauseProofStepMin)
+      .max(staticPipelinePauseProofStepMax),
+    descendant_path: zod
+      .array(StaticPipelinePauseDescendant)
+      .max(staticPipelinePauseProofDescendantPathMax),
+  })
+  .describe(
+    "Original persisted static occurrence. Echo only pause_id when continuing; never send this proof.",
+  );
 
-
-export const StaticPipelinePauseProof = zod.object({
-  "revision": zod.literal(1),
-  "pause_id": zod.string().regex(staticPipelinePauseProofPauseIdRegExp),
-  "checkpoint_id": zod.string().min(1).max(staticPipelinePauseProofCheckpointIdMax),
-  "kind": zod.enum(['before', 'after']),
-  "node_name": zod.string().min(1).max(staticPipelinePauseProofNodeNameMax),
-  "definition_digest": zod.string().regex(staticPipelinePauseProofDefinitionDigestRegExp),
-  "node_digest": zod.string().regex(staticPipelinePauseProofNodeDigestRegExp),
-  "pending_nodes": zod.array(zod.string().min(1).max(staticPipelinePauseProofPendingNodesItemMax)).max(staticPipelinePauseProofPendingNodesMax),
-  "step": zod.int().min(staticPipelinePauseProofStepMin).max(staticPipelinePauseProofStepMax),
-  "descendant_path": zod.array(StaticPipelinePauseDescendant).max(staticPipelinePauseProofDescendantPathMax)
-}).describe('Original persisted static occurrence. Echo only pause_id when continuing; never send this proof.');
-
-export type StaticPipelinePauseProof = zod.input<typeof StaticPipelinePauseProof>;
-export type StaticPipelinePauseProofOutput = zod.output<typeof StaticPipelinePauseProof>;
+export type StaticPipelinePauseProof = zod.input<
+  typeof StaticPipelinePauseProof
+>;
+export type StaticPipelinePauseProofOutput = zod.output<
+  typeof StaticPipelinePauseProof
+>;

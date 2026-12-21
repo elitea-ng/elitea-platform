@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentMediaRefusal = zod.object({
-  "error": zod.string(),
-  "code": zod.string()
-}).describe('NOTE(W2): internal/api/v2/agentmediaapi/handler.go, writeRefusal. `avatar_media_invalid` is a file the validator refused (the reason names the rule); the other codes name a missing dependency or a bad request.\n');
+export const AgentMediaRefusal = zod
+  .object({
+    error: zod.string(),
+    code: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentmediaapi/handler.go, writeRefusal. `avatar_media_invalid` is a file the validator refused (the reason names the rule); the other codes name a missing dependency or a bad request.\n",
+  );
 
 export type AgentMediaRefusal = zod.input<typeof AgentMediaRefusal>;
 export type AgentMediaRefusalOutput = zod.output<typeof AgentMediaRefusal>;

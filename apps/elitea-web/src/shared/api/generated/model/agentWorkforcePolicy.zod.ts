@@ -40,29 +40,46 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentWorkforceRule } from './agentWorkforceRule.zod';
+import * as zod from "zod";
+import { AgentWorkforceRule } from "./agentWorkforceRule.zod";
 
 export const AgentWorkforcePolicy = zod.object({
-  "project_id": zod.int(),
-  "saved": zod.boolean().describe('An agent manager saved a policy (false is the defaults, everything off).'),
-  "auto_hire_enabled": zod.boolean(),
-  "min_successful_runs": zod.int(),
-  "max_auto_hired": zod.int(),
-  "auto_dismiss_enabled": zod.boolean(),
-  "auto_dismiss_rules": zod.array(AgentWorkforceRule),
-  "grace_days": zod.int(),
-  "updated_by": zod.int().nullable(),
-  "updated_at": zod.iso.datetime({"offset":true}).nullable(),
-  "auto_feedback_enabled": zod.boolean(),
-  "auto_feedback_by": zod.int().nullable().describe('The person who turned auto_feedback on; an automatic report is recorded under them.'),
-  "listing_min_reviews": zod.int(),
-  "listing_min_rating": zod.number(),
-  "listing_max_dismissal_rate": zod.number(),
-  "default_rules": zod.array(AgentWorkforceRule).describe('The platform\'s starting rules.'),
-  "open_auto_hired": zod.int().describe('Automatically hired agents nobody kept yet.'),
-  "can_manage": zod.boolean().describe('The caller holds agents.workforce.manage here.')
+  project_id: zod.int(),
+  saved: zod
+    .boolean()
+    .describe(
+      "An agent manager saved a policy (false is the defaults, everything off).",
+    ),
+  auto_hire_enabled: zod.boolean(),
+  min_successful_runs: zod.int(),
+  max_auto_hired: zod.int(),
+  auto_dismiss_enabled: zod.boolean(),
+  auto_dismiss_rules: zod.array(AgentWorkforceRule),
+  grace_days: zod.int(),
+  updated_by: zod.int().nullable(),
+  updated_at: zod.iso.datetime({ offset: true }).nullable(),
+  auto_feedback_enabled: zod.boolean(),
+  auto_feedback_by: zod
+    .int()
+    .nullable()
+    .describe(
+      "The person who turned auto_feedback on; an automatic report is recorded under them.",
+    ),
+  listing_min_reviews: zod.int(),
+  listing_min_rating: zod.number(),
+  listing_max_dismissal_rate: zod.number(),
+  default_rules: zod
+    .array(AgentWorkforceRule)
+    .describe("The platform's starting rules."),
+  open_auto_hired: zod
+    .int()
+    .describe("Automatically hired agents nobody kept yet."),
+  can_manage: zod
+    .boolean()
+    .describe("The caller holds agents.workforce.manage here."),
 });
 
 export type AgentWorkforcePolicy = zod.input<typeof AgentWorkforcePolicy>;
-export type AgentWorkforcePolicyOutput = zod.output<typeof AgentWorkforcePolicy>;
+export type AgentWorkforcePolicyOutput = zod.output<
+  typeof AgentWorkforcePolicy
+>;

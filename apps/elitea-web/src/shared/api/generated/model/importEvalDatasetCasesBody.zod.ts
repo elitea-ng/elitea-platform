@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ImportEvalDatasetCasesBody = zod.object({
-  "file": zod.instanceof(Blob)
-})
+  file: zod.instanceof(Blob),
+});
 
-export type ImportEvalDatasetCasesBody = zod.input<typeof ImportEvalDatasetCasesBody>;
-export type ImportEvalDatasetCasesBodyOutput = zod.output<typeof ImportEvalDatasetCasesBody>;
+export type ImportEvalDatasetCasesBody = zod.input<
+  typeof ImportEvalDatasetCasesBody
+>;
+export type ImportEvalDatasetCasesBodyOutput = zod.output<
+  typeof ImportEvalDatasetCasesBody
+>;

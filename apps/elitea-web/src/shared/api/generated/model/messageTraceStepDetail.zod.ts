@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MessageTraceStep } from './messageTraceStep.zod';
+import * as zod from "zod";
+import { MessageTraceStep } from "./messageTraceStep.zod";
 
-export const MessageTraceStepDetail = MessageTraceStep.and(zod.object({
-  "tool_inputs": zod.unknown().nullish(),
-  "tool_output": zod.string().nullish(),
-  "text": zod.string().nullish(),
-  "thinking": zod.string().nullish()
-}).describe('The heavy fields, fetched one step at a time.'));
+export const MessageTraceStepDetail = MessageTraceStep.and(
+  zod
+    .object({
+      tool_inputs: zod.unknown().nullish(),
+      tool_output: zod.string().nullish(),
+      text: zod.string().nullish(),
+      thinking: zod.string().nullish(),
+    })
+    .describe("The heavy fields, fetched one step at a time."),
+);
 
 export type MessageTraceStepDetail = zod.input<typeof MessageTraceStepDetail>;
-export type MessageTraceStepDetailOutput = zod.output<typeof MessageTraceStepDetail>;
+export type MessageTraceStepDetailOutput = zod.output<
+  typeof MessageTraceStepDetail
+>;

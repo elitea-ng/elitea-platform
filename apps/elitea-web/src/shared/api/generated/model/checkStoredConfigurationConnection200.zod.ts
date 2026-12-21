@@ -40,13 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const CheckStoredConfigurationConnection200 = zod.object({
-  "success": zod.boolean().describe('Always true on this response.'),
-  "message": zod.string(),
-  "reason": zod.enum(['ok', 'auth_failed', 'unreachable', 'unsupported_type']).optional().describe('The machine-readable verdict of a TOOLKIT credential probe: one of ok, auth_failed, unreachable, unsupported_type (internal/api/v2/configurations/ toolkit_check.go). Absent for an ai_credentials provider, whose own reason vocabulary is already collapsed into message by the gateway path. Read message for the text; switch on this only where it is present.\n')
-})
+  success: zod.boolean().describe("Always true on this response."),
+  message: zod.string(),
+  reason: zod
+    .enum(["ok", "auth_failed", "unreachable", "unsupported_type"])
+    .optional()
+    .describe(
+      "The machine-readable verdict of a TOOLKIT credential probe: one of ok, auth_failed, unreachable, unsupported_type (internal/api/v2/configurations/ toolkit_check.go). Absent for an ai_credentials provider, whose own reason vocabulary is already collapsed into message by the gateway path. Read message for the text; switch on this only where it is present.\n",
+    ),
+});
 
-export type CheckStoredConfigurationConnection200 = zod.input<typeof CheckStoredConfigurationConnection200>;
-export type CheckStoredConfigurationConnection200Output = zod.output<typeof CheckStoredConfigurationConnection200>;
+export type CheckStoredConfigurationConnection200 = zod.input<
+  typeof CheckStoredConfigurationConnection200
+>;
+export type CheckStoredConfigurationConnection200Output = zod.output<
+  typeof CheckStoredConfigurationConnection200
+>;

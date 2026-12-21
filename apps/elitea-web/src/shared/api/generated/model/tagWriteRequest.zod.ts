@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const TagWriteRequest = zod.object({
-  "name": zod.string().describe('The tag\'s name, which is its identity: `tags.name` is unique per tenant schema. It is trimmed, and a blank one is refused with 400 (the column is NOT NULL).\n'),
-  "data": zod.unknown().nullish()
-}).describe('The create body. `id` is not accepted: the store keys on the name.\n');
+export const TagWriteRequest = zod
+  .object({
+    name: zod
+      .string()
+      .describe(
+        "The tag's name, which is its identity: `tags.name` is unique per tenant schema. It is trimmed, and a blank one is refused with 400 (the column is NOT NULL).\n",
+      ),
+    data: zod.unknown().nullish(),
+  })
+  .describe(
+    "The create body. `id` is not accepted: the store keys on the name.\n",
+  );
 
 export type TagWriteRequest = zod.input<typeof TagWriteRequest>;
 export type TagWriteRequestOutput = zod.output<typeof TagWriteRequest>;

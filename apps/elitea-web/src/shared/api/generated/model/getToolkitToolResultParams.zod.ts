@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getToolkitToolResultParamsLookupDefault = `execution`;
 export const GetToolkitToolResultParams = zod.object({
-  "lookup": zod.enum(['execution', 'request']).default(getToolkitToolResultParamsLookupDefault)
-})
+  lookup: zod
+    .enum(["execution", "request"])
+    .default(getToolkitToolResultParamsLookupDefault),
+});
 
-export type GetToolkitToolResultParams = zod.input<typeof GetToolkitToolResultParams>;
-export type GetToolkitToolResultParamsOutput = zod.output<typeof GetToolkitToolResultParams>;
+export type GetToolkitToolResultParams = zod.input<
+  typeof GetToolkitToolResultParams
+>;
+export type GetToolkitToolResultParamsOutput = zod.output<
+  typeof GetToolkitToolResultParams
+>;

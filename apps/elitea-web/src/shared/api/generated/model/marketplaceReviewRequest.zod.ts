@@ -40,19 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const marketplaceReviewRequestRatingMax = 5;
 
 export const marketplaceReviewRequestBodyMax = 2000;
 
+export const MarketplaceReviewRequest = zod
+  .object({
+    version_id: zod
+      .string()
+      .optional()
+      .describe(
+        "A version the project hired. Omitted means the newest one it hired.",
+      ),
+    rating: zod.int().min(1).max(marketplaceReviewRequestRatingMax),
+    body: zod.string().max(marketplaceReviewRequestBodyMax).optional(),
+  })
+  .describe(
+    "A person's review of a listing their project hired. A second request edits it (internal/api/v2/eliteacore/marketplace_feedback.go).\n",
+  );
 
-
-export const MarketplaceReviewRequest = zod.object({
-  "version_id": zod.string().optional().describe('A version the project hired. Omitted means the newest one it hired.'),
-  "rating": zod.int().min(1).max(marketplaceReviewRequestRatingMax),
-  "body": zod.string().max(marketplaceReviewRequestBodyMax).optional()
-}).describe('A person\'s review of a listing their project hired. A second request edits it (internal/api/v2/eliteacore/marketplace_feedback.go).\n');
-
-export type MarketplaceReviewRequest = zod.input<typeof MarketplaceReviewRequest>;
-export type MarketplaceReviewRequestOutput = zod.output<typeof MarketplaceReviewRequest>;
+export type MarketplaceReviewRequest = zod.input<
+  typeof MarketplaceReviewRequest
+>;
+export type MarketplaceReviewRequestOutput = zod.output<
+  typeof MarketplaceReviewRequest
+>;

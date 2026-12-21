@@ -40,21 +40,34 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeDevice = zod.object({
-  "id": zod.uuid(),
-  "client_id": zod.string(),
-  "client_name": zod.string(),
-  "device_name": zod.string().describe('The name the app claimed at sign-in.'),
-  "platform": zod.string().describe('ios, android, macos, windows, linux or other.'),
-  "client_version": zod.string(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "last_seen_at": zod.iso.datetime({"offset":true}),
-  "revoked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "revoke_reason": zod.string().nullable().describe('signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed or expired.'),
-  "current": zod.boolean().describe('The device whose token authenticated this request.')
-}).describe('One native device session (refresh-token family). NOTE(W2): internal/api/nativeauth/devices.go:36 (`UserDevice`).');
+export const NativeDevice = zod
+  .object({
+    id: zod.uuid(),
+    client_id: zod.string(),
+    client_name: zod.string(),
+    device_name: zod.string().describe("The name the app claimed at sign-in."),
+    platform: zod
+      .string()
+      .describe("ios, android, macos, windows, linux or other."),
+    client_version: zod.string(),
+    created_at: zod.iso.datetime({ offset: true }),
+    last_seen_at: zod.iso.datetime({ offset: true }),
+    revoked_at: zod.iso.datetime({ offset: true }).nullable(),
+    revoke_reason: zod
+      .string()
+      .nullable()
+      .describe(
+        "signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed or expired.",
+      ),
+    current: zod
+      .boolean()
+      .describe("The device whose token authenticated this request."),
+  })
+  .describe(
+    "One native device session (refresh-token family). NOTE(W2): internal/api/nativeauth/devices.go:36 (`UserDevice`).",
+  );
 
 export type NativeDevice = zod.input<typeof NativeDevice>;
 export type NativeDeviceOutput = zod.output<typeof NativeDevice>;

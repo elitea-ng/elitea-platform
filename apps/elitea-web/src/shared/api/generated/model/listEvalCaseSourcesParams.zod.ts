@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listEvalCaseSourcesParamsKindDefault = `chats`;
 export const listEvalCaseSourcesParamsQueryMax = 200;
@@ -52,13 +52,26 @@ export const listEvalCaseSourcesParamsOffsetDefault = 0;
 export const listEvalCaseSourcesParamsOffsetMin = 0;
 export const listEvalCaseSourcesParamsOffsetMax = 1000;
 
-
 export const ListEvalCaseSourcesParams = zod.object({
-  "kind": zod.enum(['chats', 'runs']).default(listEvalCaseSourcesParamsKindDefault),
-  "query": zod.string().max(listEvalCaseSourcesParamsQueryMax).optional(),
-  "limit": zod.int().min(1).max(listEvalCaseSourcesParamsLimitMax).default(listEvalCaseSourcesParamsLimitDefault),
-  "offset": zod.int().min(listEvalCaseSourcesParamsOffsetMin).max(listEvalCaseSourcesParamsOffsetMax).default(listEvalCaseSourcesParamsOffsetDefault)
-})
+  kind: zod
+    .enum(["chats", "runs"])
+    .default(listEvalCaseSourcesParamsKindDefault),
+  query: zod.string().max(listEvalCaseSourcesParamsQueryMax).optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listEvalCaseSourcesParamsLimitMax)
+    .default(listEvalCaseSourcesParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listEvalCaseSourcesParamsOffsetMin)
+    .max(listEvalCaseSourcesParamsOffsetMax)
+    .default(listEvalCaseSourcesParamsOffsetDefault),
+});
 
-export type ListEvalCaseSourcesParams = zod.input<typeof ListEvalCaseSourcesParams>;
-export type ListEvalCaseSourcesParamsOutput = zod.output<typeof ListEvalCaseSourcesParams>;
+export type ListEvalCaseSourcesParams = zod.input<
+  typeof ListEvalCaseSourcesParams
+>;
+export type ListEvalCaseSourcesParamsOutput = zod.output<
+  typeof ListEvalCaseSourcesParams
+>;

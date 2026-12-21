@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { RunBriefCondition } from './runBriefCondition.zod';
+import * as zod from "zod";
+import { RunBriefCondition } from "./runBriefCondition.zod";
 
 export const runBriefGoalMax = 300;
 
@@ -55,15 +55,31 @@ export const runBriefAssumptionsItemMax = 200;
 
 export const runBriefAssumptionsMax = 5;
 
-
-
-export const RunBrief = zod.object({
-  "goal": zod.string().max(runBriefGoalMax).describe('The outcome, in one sentence.'),
-  "done_when": zod.array(RunBriefCondition).max(runBriefDoneWhenMax).describe('The conditions that show the work is done. Empty means the chain has no goal check.'),
-  "constraints": zod.array(zod.string().max(runBriefConstraintsItemMax)).max(runBriefConstraintsMax).describe('Things that must not change.'),
-  "assumptions": zod.array(zod.string().max(runBriefAssumptionsItemMax)).max(runBriefAssumptionsMax).describe('The defaults that the agent takes for gaps.'),
-  "ambiguity": zod.string().describe('`low`, `medium` or `high`.')
-}).describe('Client contract 1.31 (ADR-0045 decision 11). The run brief that the small model wrote from the person\'s request. Main validated it and bounded each field; it never changes after it is stored. Render every field as plain text. NOTE(W2): internal/application/runbrief/brief.go (`Brief`).');
+export const RunBrief = zod
+  .object({
+    goal: zod
+      .string()
+      .max(runBriefGoalMax)
+      .describe("The outcome, in one sentence."),
+    done_when: zod
+      .array(RunBriefCondition)
+      .max(runBriefDoneWhenMax)
+      .describe(
+        "The conditions that show the work is done. Empty means the chain has no goal check.",
+      ),
+    constraints: zod
+      .array(zod.string().max(runBriefConstraintsItemMax))
+      .max(runBriefConstraintsMax)
+      .describe("Things that must not change."),
+    assumptions: zod
+      .array(zod.string().max(runBriefAssumptionsItemMax))
+      .max(runBriefAssumptionsMax)
+      .describe("The defaults that the agent takes for gaps."),
+    ambiguity: zod.string().describe("`low`, `medium` or `high`."),
+  })
+  .describe(
+    "Client contract 1.31 (ADR-0045 decision 11). The run brief that the small model wrote from the person's request. Main validated it and bounded each field; it never changes after it is stored. Render every field as plain text. NOTE(W2): internal/application/runbrief/brief.go (`Brief`).",
+  );
 
 export type RunBrief = zod.input<typeof RunBrief>;
 export type RunBriefOutput = zod.output<typeof RunBrief>;

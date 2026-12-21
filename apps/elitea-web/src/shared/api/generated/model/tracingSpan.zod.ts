@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const TracingSpan = zod.object({
-  "name": zod.string().optional(),
-  "duration_ms": zod.number().nullish(),
-  "metadata": zod.record(zod.string(), zod.unknown()).optional()
-}).describe('internal/api/v2/tracing/handler.go\'s spanData — one child span within a TracingTraceBatch.\n');
+export const TracingSpan = zod
+  .object({
+    name: zod.string().optional(),
+    duration_ms: zod.number().nullish(),
+    metadata: zod.record(zod.string(), zod.unknown()).optional(),
+  })
+  .describe(
+    "internal/api/v2/tracing/handler.go's spanData — one child span within a TracingTraceBatch.\n",
+  );
 
 export type TracingSpan = zod.input<typeof TracingSpan>;
 export type TracingSpanOutput = zod.output<typeof TracingSpan>;

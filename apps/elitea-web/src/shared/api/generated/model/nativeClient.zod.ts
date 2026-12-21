@@ -40,18 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeClient = zod.object({
-  "client_id": zod.string(),
-  "display_name": zod.string(),
-  "redirect_uris": zod.array(zod.string()),
-  "enabled": zod.boolean(),
-  "min_client_version": zod.string().describe('This client\'s own minimum version, empty for none. It can only raise the native_client_policy minimum, never lower it.'),
-  "source": zod.string().describe('Which layer decides the client: db or file.'),
-  "overridden_file": zod.boolean().describe('A database row that shadows a file entry.'),
-  "active_devices": zod.int()
-}).describe('One registered native client, merged from the file and database layers. NOTE(W2): internal/nativeauth/registry.go:38 (`Client`) and internal/api/nativeauth/admin.go:28 (`AdminClientRow`).');
+export const NativeClient = zod
+  .object({
+    client_id: zod.string(),
+    display_name: zod.string(),
+    redirect_uris: zod.array(zod.string()),
+    enabled: zod.boolean(),
+    min_client_version: zod
+      .string()
+      .describe(
+        "This client's own minimum version, empty for none. It can only raise the native_client_policy minimum, never lower it.",
+      ),
+    source: zod
+      .string()
+      .describe("Which layer decides the client: db or file."),
+    overridden_file: zod
+      .boolean()
+      .describe("A database row that shadows a file entry."),
+    active_devices: zod.int(),
+  })
+  .describe(
+    "One registered native client, merged from the file and database layers. NOTE(W2): internal/nativeauth/registry.go:38 (`Client`) and internal/api/nativeauth/admin.go:28 (`AdminClientRow`).",
+  );
 
 export type NativeClient = zod.input<typeof NativeClient>;
 export type NativeClientOutput = zod.output<typeof NativeClient>;

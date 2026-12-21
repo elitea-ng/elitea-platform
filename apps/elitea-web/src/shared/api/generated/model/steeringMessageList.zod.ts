@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SteeringMessage } from './steeringMessage.zod';
+import * as zod from "zod";
+import { SteeringMessage } from "./steeringMessage.zod";
 
-export const SteeringMessageList = zod.object({
-  "items": zod.array(SteeringMessage)
-}).describe('The steering messages of one turn, oldest first. NOTE(W2): internal/api/v2/agentexecution/steering.go:175 (`list`).\n');
+export const SteeringMessageList = zod
+  .object({
+    items: zod.array(SteeringMessage),
+  })
+  .describe(
+    "The steering messages of one turn, oldest first. NOTE(W2): internal/api/v2/agentexecution/steering.go:175 (`list`).\n",
+  );
 
 export type SteeringMessageList = zod.input<typeof SteeringMessageList>;
 export type SteeringMessageListOutput = zod.output<typeof SteeringMessageList>;

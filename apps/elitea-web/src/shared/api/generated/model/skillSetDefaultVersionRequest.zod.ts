@@ -40,11 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillSetDefaultVersionRequest = zod.object({
-  "version_id": zod.union([zod.string(),zod.int()]).describe('The version to mark default. Numeric or string; must name a version of this skill.')
-}).describe('setDefaultVersion\'s body (internal/api/v2/skills/handler.go SetDefaultVersion). Before issue 874 this URL was bound to the generic skill-update handler, which read no `version_id` key and wrote the skill\'s own name to "" on every call.\n');
+export const SkillSetDefaultVersionRequest = zod
+  .object({
+    version_id: zod
+      .union([zod.string(), zod.int()])
+      .describe(
+        "The version to mark default. Numeric or string; must name a version of this skill.",
+      ),
+  })
+  .describe(
+    "setDefaultVersion's body (internal/api/v2/skills/handler.go SetDefaultVersion). Before issue 874 this URL was bound to the generic skill-update handler, which read no `version_id` key and wrote the skill's own name to \"\" on every call.\n",
+  );
 
-export type SkillSetDefaultVersionRequest = zod.input<typeof SkillSetDefaultVersionRequest>;
-export type SkillSetDefaultVersionRequestOutput = zod.output<typeof SkillSetDefaultVersionRequest>;
+export type SkillSetDefaultVersionRequest = zod.input<
+  typeof SkillSetDefaultVersionRequest
+>;
+export type SkillSetDefaultVersionRequestOutput = zod.output<
+  typeof SkillSetDefaultVersionRequest
+>;

@@ -40,14 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PermissionTrimmingItemKind } from './permissionTrimmingItemKind.zod';
+import * as zod from "zod";
+import { PermissionTrimmingItemKind } from "./permissionTrimmingItemKind.zod";
 
 export const PermissionTrimmingRemoveResult = zod.object({
-  "kind": PermissionTrimmingItemKind,
-  "key": zod.string(),
-  "removed_at": zod.iso.datetime({"offset":true})
+  kind: PermissionTrimmingItemKind,
+  key: zod.string(),
+  removed_at: zod.iso.datetime({ offset: true }),
 });
 
-export type PermissionTrimmingRemoveResult = zod.input<typeof PermissionTrimmingRemoveResult>;
-export type PermissionTrimmingRemoveResultOutput = zod.output<typeof PermissionTrimmingRemoveResult>;
+export type PermissionTrimmingRemoveResult = zod.input<
+  typeof PermissionTrimmingRemoveResult
+>;
+export type PermissionTrimmingRemoveResultOutput = zod.output<
+  typeof PermissionTrimmingRemoveResult
+>;

@@ -40,17 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DelegationReviewCaller } from './delegationReviewCaller.zod';
+import * as zod from "zod";
+import { DelegationReviewCaller } from "./delegationReviewCaller.zod";
 
-export const DelegationReviewProject = zod.object({
-  "project_id": zod.int(),
-  "project_name": zod.string(),
-  "pending": zod.int(),
-  "legacy": zod.int().describe('How many of the pending grants the migration of existing compositions wrote.'),
-  "stale": zod.int(),
-  "callers": zod.array(DelegationReviewCaller).describe('The calling agents with the most delegations to review (at most 20).')
-}).describe('One project\'s share of the delegations that await review.');
+export const DelegationReviewProject = zod
+  .object({
+    project_id: zod.int(),
+    project_name: zod.string(),
+    pending: zod.int(),
+    legacy: zod
+      .int()
+      .describe(
+        "How many of the pending grants the migration of existing compositions wrote.",
+      ),
+    stale: zod.int(),
+    callers: zod
+      .array(DelegationReviewCaller)
+      .describe(
+        "The calling agents with the most delegations to review (at most 20).",
+      ),
+  })
+  .describe("One project's share of the delegations that await review.");
 
 export type DelegationReviewProject = zod.input<typeof DelegationReviewProject>;
-export type DelegationReviewProjectOutput = zod.output<typeof DelegationReviewProject>;
+export type DelegationReviewProjectOutput = zod.output<
+  typeof DelegationReviewProject
+>;

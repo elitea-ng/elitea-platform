@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const MicrosoftAppError = zod.object({
-  "error": zod.string(),
-  "field": zod.string().optional()
+  error: zod.string(),
+  field: zod.string().optional(),
 });
 
 export type MicrosoftAppError = zod.input<typeof MicrosoftAppError>;

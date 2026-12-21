@@ -40,24 +40,42 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ValidationIssue } from './validationIssue.zod';
+import * as zod from "zod";
+import { ValidationIssue } from "./validationIssue.zod";
 
-export const PublishValidationResult = zod.object({
-  "status": zod.enum(['PASS', 'WARN', 'FAIL']).optional(),
-  "critical_issues": zod.array(ValidationIssue).optional(),
-  "warnings": zod.array(ValidationIssue).optional(),
-  "recommendations": zod.array(ValidationIssue).optional(),
-  "summary": zod.string().optional(),
-  "counts": zod.object({
-  "critical": zod.int().optional(),
-  "warnings": zod.int().optional(),
-  "suggestions": zod.int().optional()
-}).optional(),
-  "ai_validation_available": zod.boolean().optional(),
-  "validation_token": zod.string().nullish().describe('The approval token issued for non-FAIL results; null on FAIL. Pass it to publishApplication to skip re-validation. It is signed, bound to the version it was issued for and to that version\'s content, and it expires; a version edited after the check invalidates it.\n'),
-  "issues": zod.array(ValidationIssue).optional().describe('Present only in publishApplication\'s 422 body (handler.go:556-565) and in the deterministic short-circuit 422s (500-509, 518-527, 610-618), where it may be the ONLY key.\n')
-}).describe('NOTE(W2): built by runPublishValidation (internal/api/v2/eliteacore/handler.go:1155-1182). validateForPublish\'s own 200/422 always carries status..validation_token; the publishApplication 422 short-circuits carry only `issues`. No field is therefore marked required.\n');
+export const PublishValidationResult = zod
+  .object({
+    status: zod.enum(["PASS", "WARN", "FAIL"]).optional(),
+    critical_issues: zod.array(ValidationIssue).optional(),
+    warnings: zod.array(ValidationIssue).optional(),
+    recommendations: zod.array(ValidationIssue).optional(),
+    summary: zod.string().optional(),
+    counts: zod
+      .object({
+        critical: zod.int().optional(),
+        warnings: zod.int().optional(),
+        suggestions: zod.int().optional(),
+      })
+      .optional(),
+    ai_validation_available: zod.boolean().optional(),
+    validation_token: zod
+      .string()
+      .nullish()
+      .describe(
+        "The approval token issued for non-FAIL results; null on FAIL. Pass it to publishApplication to skip re-validation. It is signed, bound to the version it was issued for and to that version's content, and it expires; a version edited after the check invalidates it.\n",
+      ),
+    issues: zod
+      .array(ValidationIssue)
+      .optional()
+      .describe(
+        "Present only in publishApplication's 422 body (handler.go:556-565) and in the deterministic short-circuit 422s (500-509, 518-527, 610-618), where it may be the ONLY key.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): built by runPublishValidation (internal/api/v2/eliteacore/handler.go:1155-1182). validateForPublish's own 200/422 always carries status..validation_token; the publishApplication 422 short-circuits carry only `issues`. No field is therefore marked required.\n",
+  );
 
 export type PublishValidationResult = zod.input<typeof PublishValidationResult>;
-export type PublishValidationResultOutput = zod.output<typeof PublishValidationResult>;
+export type PublishValidationResultOutput = zod.output<
+  typeof PublishValidationResult
+>;

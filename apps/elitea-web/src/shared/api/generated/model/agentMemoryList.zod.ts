@@ -40,21 +40,39 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentMemoryEntry } from './agentMemoryEntry.zod';
+import * as zod from "zod";
+import { AgentMemoryEntry } from "./agentMemoryEntry.zod";
 
-export const AgentMemoryList = zod.object({
-  "rows": zod.array(AgentMemoryEntry),
-  "total": zod.int(),
-  "people": zod.array(zod.object({
-  "id": zod.int(),
-  "name": zod.string()
-})).describe('The names of the people the rows are about or were written by, by user id. A user without a name is left out.'),
-  "can_manage": zod.boolean().describe('The caller may edit, pin and archive any entry.'),
-  "can_delete": zod.boolean().describe('The caller may delete any entry and clear the memory.'),
-  "can_approve": zod.boolean().describe('The caller may approve or reject pending entries.'),
-  "opted_out": zod.boolean().describe('The caller turned off "remember things about me" for this agent.')
-}).describe('NOTE(W2): internal/api/v2/agentmemory/handler.go, List.\n');
+export const AgentMemoryList = zod
+  .object({
+    rows: zod.array(AgentMemoryEntry),
+    total: zod.int(),
+    people: zod
+      .array(
+        zod.object({
+          id: zod.int(),
+          name: zod.string(),
+        }),
+      )
+      .describe(
+        "The names of the people the rows are about or were written by, by user id. A user without a name is left out.",
+      ),
+    can_manage: zod
+      .boolean()
+      .describe("The caller may edit, pin and archive any entry."),
+    can_delete: zod
+      .boolean()
+      .describe("The caller may delete any entry and clear the memory."),
+    can_approve: zod
+      .boolean()
+      .describe("The caller may approve or reject pending entries."),
+    opted_out: zod
+      .boolean()
+      .describe(
+        'The caller turned off "remember things about me" for this agent.',
+      ),
+  })
+  .describe("NOTE(W2): internal/api/v2/agentmemory/handler.go, List.\n");
 
 export type AgentMemoryList = zod.input<typeof AgentMemoryList>;
 export type AgentMemoryListOutput = zod.output<typeof AgentMemoryList>;

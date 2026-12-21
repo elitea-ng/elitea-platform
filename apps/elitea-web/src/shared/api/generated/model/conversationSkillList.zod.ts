@@ -40,15 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationSkillPin } from './conversationSkillPin.zod';
+import * as zod from "zod";
+import { ConversationSkillPin } from "./conversationSkillPin.zod";
 
-export const ConversationSkillList = zod.object({
-  "rows": zod.array(ConversationSkillPin),
-  "total": zod.int(),
-  "max": zod.int().describe('How many skills a conversation may hold (five, shared with the skills one message invokes).'),
-  "model_skills": zod.boolean().describe('Client contract 1.121 (ADR-0050 amendment 3, decision 3). The conversation\'s "Let the model use project skills": true unless the conversation turned it off. Off means pins and picks only, for every agent and model of the conversation, the Orchestrator included. Changed with updateConversationSkillSettings.\n')
-}).describe('The skills pinned to a conversation, oldest first.');
+export const ConversationSkillList = zod
+  .object({
+    rows: zod.array(ConversationSkillPin),
+    total: zod.int(),
+    max: zod
+      .int()
+      .describe(
+        "How many skills a conversation may hold (five, shared with the skills one message invokes).",
+      ),
+    model_skills: zod
+      .boolean()
+      .describe(
+        'Client contract 1.121 (ADR-0050 amendment 3, decision 3). The conversation\'s "Let the model use project skills": true unless the conversation turned it off. Off means pins and picks only, for every agent and model of the conversation, the Orchestrator included. Changed with updateConversationSkillSettings.\n',
+      ),
+  })
+  .describe("The skills pinned to a conversation, oldest first.");
 
 export type ConversationSkillList = zod.input<typeof ConversationSkillList>;
-export type ConversationSkillListOutput = zod.output<typeof ConversationSkillList>;
+export type ConversationSkillListOutput = zod.output<
+  typeof ConversationSkillList
+>;

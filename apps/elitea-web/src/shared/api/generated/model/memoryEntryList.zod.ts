@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MemoryEntry } from './memoryEntry.zod';
+import * as zod from "zod";
+import { MemoryEntry } from "./memoryEntry.zod";
 
 export const MemoryEntryList = zod.object({
-  "items": zod.array(MemoryEntry),
-  "total": zod.int()
+  items: zod.array(MemoryEntry),
+  total: zod.int(),
 });
 
 export type MemoryEntryList = zod.input<typeof MemoryEntryList>;

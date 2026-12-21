@@ -40,13 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const SecuritySignalDetector = zod.object({
-  "component": zod.string(),
-  "name": zod.string(),
-  "type": zod.string()
+  component: zod.string(),
+  name: zod.string(),
+  type: zod.string(),
 });
 
 export type SecuritySignalDetector = zod.input<typeof SecuritySignalDetector>;
-export type SecuritySignalDetectorOutput = zod.output<typeof SecuritySignalDetector>;
+export type SecuritySignalDetectorOutput = zod.output<
+  typeof SecuritySignalDetector
+>;

@@ -40,19 +40,46 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecuritySignalRuleDryRunMatch = zod.object({
-  "fired_at": zod.iso.datetime({"offset":true}),
-  "window_start": zod.iso.datetime({"offset":true}),
-  "group_kinds": zod.string().describe('The kinds of the group key joined by "+", for example subject or subject+target.'),
-  "group_key": zod.string().describe('The first 16 hex digits of the fire group\'s digest.'),
-  "subject": zod.string().nullable().describe('"<type>:<id>" of the group subject; a person by a subject surrogate.'),
-  "target": zod.string().nullable().describe('"<type>:<id>" of the group target.'),
-  "half": zod.string().nullable().describe('The half of a rule that counts several things.'),
-  "members": zod.int().describe('The distinct members that reached the threshold.'),
-  "contributing_signal_ids": zod.array(zod.uuid())
-}).describe('One fire the draft would have made: when, the group by the kinds of its key, a pseudonym of the key, the subject or target as the ledger stores them (a person by a subject surrogate, never a user id), and the contributing signals (at most 20).\n');
+export const SecuritySignalRuleDryRunMatch = zod
+  .object({
+    fired_at: zod.iso.datetime({ offset: true }),
+    window_start: zod.iso.datetime({ offset: true }),
+    group_kinds: zod
+      .string()
+      .describe(
+        'The kinds of the group key joined by "+", for example subject or subject+target.',
+      ),
+    group_key: zod
+      .string()
+      .describe("The first 16 hex digits of the fire group's digest."),
+    subject: zod
+      .string()
+      .nullable()
+      .describe(
+        '"<type>:<id>" of the group subject; a person by a subject surrogate.',
+      ),
+    target: zod
+      .string()
+      .nullable()
+      .describe('"<type>:<id>" of the group target.'),
+    half: zod
+      .string()
+      .nullable()
+      .describe("The half of a rule that counts several things."),
+    members: zod
+      .int()
+      .describe("The distinct members that reached the threshold."),
+    contributing_signal_ids: zod.array(zod.uuid()),
+  })
+  .describe(
+    "One fire the draft would have made: when, the group by the kinds of its key, a pseudonym of the key, the subject or target as the ledger stores them (a person by a subject surrogate, never a user id), and the contributing signals (at most 20).\n",
+  );
 
-export type SecuritySignalRuleDryRunMatch = zod.input<typeof SecuritySignalRuleDryRunMatch>;
-export type SecuritySignalRuleDryRunMatchOutput = zod.output<typeof SecuritySignalRuleDryRunMatch>;
+export type SecuritySignalRuleDryRunMatch = zod.input<
+  typeof SecuritySignalRuleDryRunMatch
+>;
+export type SecuritySignalRuleDryRunMatchOutput = zod.output<
+  typeof SecuritySignalRuleDryRunMatch
+>;

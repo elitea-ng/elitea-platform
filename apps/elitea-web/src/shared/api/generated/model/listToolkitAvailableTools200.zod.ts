@@ -40,15 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ListToolkitAvailableTools200 = zod.object({
-  "tools": zod.array(zod.object({
-  "name": zod.string(),
-  "description": zod.string()
-})),
-  "args_schemas": zod.record(zod.string(), zod.record(zod.string(), zod.unknown()))
-})
+  tools: zod.array(
+    zod.object({
+      name: zod.string(),
+      description: zod.string(),
+    }),
+  ),
+  args_schemas: zod.record(
+    zod.string(),
+    zod.record(zod.string(), zod.unknown()),
+  ),
+});
 
-export type ListToolkitAvailableTools200 = zod.input<typeof ListToolkitAvailableTools200>;
-export type ListToolkitAvailableTools200Output = zod.output<typeof ListToolkitAvailableTools200>;
+export type ListToolkitAvailableTools200 = zod.input<
+  typeof ListToolkitAvailableTools200
+>;
+export type ListToolkitAvailableTools200Output = zod.output<
+  typeof ListToolkitAvailableTools200
+>;

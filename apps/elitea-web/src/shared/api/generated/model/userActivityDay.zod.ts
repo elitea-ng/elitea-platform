@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const UserActivityDay = zod.object({
-  "date": zod.iso.date().describe('The UTC day.'),
-  "model_calls": zod.int().describe('The completed model calls the person made that day, in any project.'),
-  "runs_with_model_calls": zod.int().describe('The distinct runs those calls were made for; a run that made no model call is not counted.')
+  date: zod.iso.date().describe("The UTC day."),
+  model_calls: zod
+    .int()
+    .describe(
+      "The completed model calls the person made that day, in any project.",
+    ),
+  runs_with_model_calls: zod
+    .int()
+    .describe(
+      "The distinct runs those calls were made for; a run that made no model call is not counted.",
+    ),
 });
 
 export type UserActivityDay = zod.input<typeof UserActivityDay>;

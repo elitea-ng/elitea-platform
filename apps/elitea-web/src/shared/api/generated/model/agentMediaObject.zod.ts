@@ -40,18 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentMediaObject = zod.object({
-  "url": zod.string(),
-  "media_type": zod.string(),
-  "format": zod.string().describe('png, jpeg, webp, webp_animated, svg, mp4 or webm, read from the bytes.'),
-  "width": zod.int().describe('0 for an SVG.'),
-  "height": zod.int().describe('0 for an SVG.'),
-  "duration_ms": zod.int().describe('One loop\'s length; 0 for a still.'),
-  "bytes": zod.int(),
-  "generated_by": zod.string().optional()
-}).describe('NOTE(W2): internal/api/v2/agentmediaapi/handler.go, MediaObject. One stored, validated media file.\n');
+export const AgentMediaObject = zod
+  .object({
+    url: zod.string(),
+    media_type: zod.string(),
+    format: zod
+      .string()
+      .describe(
+        "png, jpeg, webp, webp_animated, svg, mp4 or webm, read from the bytes.",
+      ),
+    width: zod.int().describe("0 for an SVG."),
+    height: zod.int().describe("0 for an SVG."),
+    duration_ms: zod.int().describe("One loop's length; 0 for a still."),
+    bytes: zod.int(),
+    generated_by: zod.string().optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentmediaapi/handler.go, MediaObject. One stored, validated media file.\n",
+  );
 
 export type AgentMediaObject = zod.input<typeof AgentMediaObject>;
 export type AgentMediaObjectOutput = zod.output<typeof AgentMediaObject>;

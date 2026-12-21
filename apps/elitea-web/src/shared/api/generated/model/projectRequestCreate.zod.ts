@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectRequestCreate = zod.object({
-  "name": zod.string().describe('The requested project\'s name. Stored as `entity_id`.'),
-  "description": zod.string().describe('The requester\'s justification for the new project.')
-}).describe('internal/api/v2/moderation/project_requests.go\'s `projectRequestCreateBody`. `project_id` (the caller\'s own personal project) and `issue_type` ("Project Request") are never client fields — the server fills both.\n');
+export const ProjectRequestCreate = zod
+  .object({
+    name: zod
+      .string()
+      .describe("The requested project's name. Stored as `entity_id`."),
+    description: zod
+      .string()
+      .describe("The requester's justification for the new project."),
+  })
+  .describe(
+    "internal/api/v2/moderation/project_requests.go's `projectRequestCreateBody`. `project_id` (the caller's own personal project) and `issue_type` (\"Project Request\") are never client fields — the server fills both.\n",
+  );
 
 export type ProjectRequestCreate = zod.input<typeof ProjectRequestCreate>;
-export type ProjectRequestCreateOutput = zod.output<typeof ProjectRequestCreate>;
+export type ProjectRequestCreateOutput = zod.output<
+  typeof ProjectRequestCreate
+>;

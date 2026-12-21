@@ -40,25 +40,42 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceRequirements } from './marketplaceRequirements.zod';
+import * as zod from "zod";
+import { MarketplaceRequirements } from "./marketplaceRequirements.zod";
 
 export const marketplaceTeamMemberPositionMax = 16;
 
-
-
-export const MarketplaceTeamMember = zod.object({
-  "position": zod.int().min(1).max(marketplaceTeamMemberPositionMax).describe('The member\'s place in the roster.'),
-  "listing_id": zod.string().describe('The member\'s agent listing.'),
-  "version_id": zod.string().describe('The member listing version the team pins.'),
-  "name": zod.string(),
-  "description": zod.string(),
-  "icon_url": zod.string().nullable(),
-  "version_name": zod.string(),
-  "hireable": zod.boolean().describe('The member\'s listing is listed and its pinned version neither yanked nor withdrawn.'),
-  "requirements": MarketplaceRequirements,
-  "hired_application_id": zod.string().nullable().describe('The project\'s agent installed from the same listing version, which a team install reuses instead of hiring again; null when none.\n')
-}).describe('One member of a team listing (internal/marketplace/teams.go).\n');
+export const MarketplaceTeamMember = zod
+  .object({
+    position: zod
+      .int()
+      .min(1)
+      .max(marketplaceTeamMemberPositionMax)
+      .describe("The member's place in the roster."),
+    listing_id: zod.string().describe("The member's agent listing."),
+    version_id: zod
+      .string()
+      .describe("The member listing version the team pins."),
+    name: zod.string(),
+    description: zod.string(),
+    icon_url: zod.string().nullable(),
+    version_name: zod.string(),
+    hireable: zod
+      .boolean()
+      .describe(
+        "The member's listing is listed and its pinned version neither yanked nor withdrawn.",
+      ),
+    requirements: MarketplaceRequirements,
+    hired_application_id: zod
+      .string()
+      .nullable()
+      .describe(
+        "The project's agent installed from the same listing version, which a team install reuses instead of hiring again; null when none.\n",
+      ),
+  })
+  .describe("One member of a team listing (internal/marketplace/teams.go).\n");
 
 export type MarketplaceTeamMember = zod.input<typeof MarketplaceTeamMember>;
-export type MarketplaceTeamMemberOutput = zod.output<typeof MarketplaceTeamMember>;
+export type MarketplaceTeamMemberOutput = zod.output<
+  typeof MarketplaceTeamMember
+>;

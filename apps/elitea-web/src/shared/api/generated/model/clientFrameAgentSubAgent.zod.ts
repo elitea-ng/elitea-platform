@@ -40,34 +40,57 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
+import * as zod from "zod";
+import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
 
-export const ClientFrameAgentSubAgent = ClientFrameEnvelope.and(zod.object({
-  "response_metadata": zod.object({
-  "subagent_v1": zod.object({
-  "kind": zod.enum(['started', 'resumed', 'tool_start', 'tool_end', 'text', 'finished']),
-  "agent_id": zod.string(),
-  "parent_call_id": zod.string().optional(),
-  "ordinal": zod.int().optional(),
-  "label": zod.string().optional(),
-  "display_name": zod.string().optional(),
-  "avatar": zod.string().optional(),
-  "call_id": zod.string().optional(),
-  "tool": zod.string().optional(),
-  "args_summary": zod.string().optional(),
-  "ok": zod.boolean().optional(),
-  "summary": zod.string().optional(),
-  "text": zod.string().optional(),
-  "status": zod.enum(['running', 'completed', 'failed', 'budget_exhausted', 'cancelled']).optional(),
-  "steps": zod.int().optional(),
-  "input_tokens": zod.int().optional(),
-  "output_tokens": zod.int().optional(),
-  "result": zod.string().optional(),
-  "error": zod.string().optional()
-})
-})
-})).describe('Client contract 1.48 (ADR-0050 decision 4). One step of a temporary sub-agent a cloud run started with `spawn_agent`: `response_metadata.subagent_v1.kind` is `started` (with its `parent_call_id`, `ordinal`, `label`, `display_name` and `avatar`), `resumed`, `tool_start` (`call_id`, `tool`, `args_summary`), `tool_end` (`call_id`, `ok`, `summary`), `text` or `finished` (`status`, `steps`, tokens, `result`, `error`). Fold them into one lane per `agent_id` under the `spawn_agent` row; the answer keeps the same lanes as `metadata.subagents_v1`. A client that does not know the frame ignores it. Not terminal. Untrusted text: render it as plain text.');
+export const ClientFrameAgentSubAgent = ClientFrameEnvelope.and(
+  zod.object({
+    response_metadata: zod.object({
+      subagent_v1: zod.object({
+        kind: zod.enum([
+          "started",
+          "resumed",
+          "tool_start",
+          "tool_end",
+          "text",
+          "finished",
+        ]),
+        agent_id: zod.string(),
+        parent_call_id: zod.string().optional(),
+        ordinal: zod.int().optional(),
+        label: zod.string().optional(),
+        display_name: zod.string().optional(),
+        avatar: zod.string().optional(),
+        call_id: zod.string().optional(),
+        tool: zod.string().optional(),
+        args_summary: zod.string().optional(),
+        ok: zod.boolean().optional(),
+        summary: zod.string().optional(),
+        text: zod.string().optional(),
+        status: zod
+          .enum([
+            "running",
+            "completed",
+            "failed",
+            "budget_exhausted",
+            "cancelled",
+          ])
+          .optional(),
+        steps: zod.int().optional(),
+        input_tokens: zod.int().optional(),
+        output_tokens: zod.int().optional(),
+        result: zod.string().optional(),
+        error: zod.string().optional(),
+      }),
+    }),
+  }),
+).describe(
+  "Client contract 1.48 (ADR-0050 decision 4). One step of a temporary sub-agent a cloud run started with `spawn_agent`: `response_metadata.subagent_v1.kind` is `started` (with its `parent_call_id`, `ordinal`, `label`, `display_name` and `avatar`), `resumed`, `tool_start` (`call_id`, `tool`, `args_summary`), `tool_end` (`call_id`, `ok`, `summary`), `text` or `finished` (`status`, `steps`, tokens, `result`, `error`). Fold them into one lane per `agent_id` under the `spawn_agent` row; the answer keeps the same lanes as `metadata.subagents_v1`. A client that does not know the frame ignores it. Not terminal. Untrusted text: render it as plain text.",
+);
 
-export type ClientFrameAgentSubAgent = zod.input<typeof ClientFrameAgentSubAgent>;
-export type ClientFrameAgentSubAgentOutput = zod.output<typeof ClientFrameAgentSubAgent>;
+export type ClientFrameAgentSubAgent = zod.input<
+  typeof ClientFrameAgentSubAgent
+>;
+export type ClientFrameAgentSubAgentOutput = zod.output<
+  typeof ClientFrameAgentSubAgent
+>;

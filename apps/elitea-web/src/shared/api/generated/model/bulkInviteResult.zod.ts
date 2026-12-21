@@ -40,18 +40,48 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const BulkInviteResult = zod.object({
-  "user_id": zod.int(),
-  "user_email": zod.string().describe('Empty when the id resolved to no account.'),
-  "project_id": zod.int(),
-  "project_name": zod.string().describe('Empty when the id resolved to no project.'),
-  "status": zod.enum(['ok', 'error']).describe('The coarse verdict. `ok` covers both `added` and `already_member`: the account holds the role in the project either way.\n'),
-  "outcome": zod.enum(['added', 'already_member', 'unknown_user', 'unknown_project', 'unknown_role', 'system_user', 'personal_project', 'failed']).describe('The machine-readable reason. The legacy runtime returned one English log blob for the whole batch, so a console could not tell "added" from "was already a member" without matching on prose.\n'),
-  "msg": zod.string().describe('The same outcome in English, for a log pane.'),
-  "provisional": zod.boolean().optional().describe('ADR-0059 R2.12b: true when the membership was given under the caller\'s elevation. It is provisional: in effect while that elevation is active, never a row of the project\'s members, standing only once the elevation\'s review confirms it.\n')
-}).describe('NOTE(W2): internal/api/v2/admin/invites_bulk.go:121-129. One (user, project) pair\'s outcome.\n');
+export const BulkInviteResult = zod
+  .object({
+    user_id: zod.int(),
+    user_email: zod
+      .string()
+      .describe("Empty when the id resolved to no account."),
+    project_id: zod.int(),
+    project_name: zod
+      .string()
+      .describe("Empty when the id resolved to no project."),
+    status: zod
+      .enum(["ok", "error"])
+      .describe(
+        "The coarse verdict. `ok` covers both `added` and `already_member`: the account holds the role in the project either way.\n",
+      ),
+    outcome: zod
+      .enum([
+        "added",
+        "already_member",
+        "unknown_user",
+        "unknown_project",
+        "unknown_role",
+        "system_user",
+        "personal_project",
+        "failed",
+      ])
+      .describe(
+        'The machine-readable reason. The legacy runtime returned one English log blob for the whole batch, so a console could not tell "added" from "was already a member" without matching on prose.\n',
+      ),
+    msg: zod.string().describe("The same outcome in English, for a log pane."),
+    provisional: zod
+      .boolean()
+      .optional()
+      .describe(
+        "ADR-0059 R2.12b: true when the membership was given under the caller's elevation. It is provisional: in effect while that elevation is active, never a row of the project's members, standing only once the elevation's review confirms it.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/admin/invites_bulk.go:121-129. One (user, project) pair's outcome.\n",
+  );
 
 export type BulkInviteResult = zod.input<typeof BulkInviteResult>;
 export type BulkInviteResultOutput = zod.output<typeof BulkInviteResult>;

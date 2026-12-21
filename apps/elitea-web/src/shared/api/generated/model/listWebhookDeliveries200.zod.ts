@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WebhookDelivery } from './webhookDelivery.zod';
+import * as zod from "zod";
+import { WebhookDelivery } from "./webhookDelivery.zod";
 
 export const ListWebhookDeliveries200 = zod.object({
-  "items": zod.array(WebhookDelivery)
-})
+  items: zod.array(WebhookDelivery),
+});
 
-export type ListWebhookDeliveries200 = zod.input<typeof ListWebhookDeliveries200>;
-export type ListWebhookDeliveries200Output = zod.output<typeof ListWebhookDeliveries200>;
+export type ListWebhookDeliveries200 = zod.input<
+  typeof ListWebhookDeliveries200
+>;
+export type ListWebhookDeliveries200Output = zod.output<
+  typeof ListWebhookDeliveries200
+>;

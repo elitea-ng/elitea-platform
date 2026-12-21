@@ -40,13 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentContextSettings = zod.object({
-  "history": zod.string().optional().describe('One of full, since_joined, addressed_only, none (validated by Main, no enum: the values collide with generated constants). Which visible messages of the conversation the agent sees (ADR-0050 decision 9b). full: all of them. since_joined: what was said after the agent joined, and its own answers. addressed_only: messages addressed to it, its own answers, and the messages those replied to. none: the current message only.\n'),
-  "include_side_talk": zod.string().optional().describe('One of party, none. party: side talk the agent wrote or was addressed in. none: no side talk. Side talk between two other agents is never in its view.\n'),
-  "activity_notes": zod.boolean().optional().describe('Stored and validated; the notes come with turn taking (issue 1611).')
-}).describe('NOTE(W2): internal/domain/contextview/contextview.go, Parse.\n');
+export const AgentContextSettings = zod
+  .object({
+    history: zod
+      .string()
+      .optional()
+      .describe(
+        "One of full, since_joined, addressed_only, none (validated by Main, no enum: the values collide with generated constants). Which visible messages of the conversation the agent sees (ADR-0050 decision 9b). full: all of them. since_joined: what was said after the agent joined, and its own answers. addressed_only: messages addressed to it, its own answers, and the messages those replied to. none: the current message only.\n",
+      ),
+    include_side_talk: zod
+      .string()
+      .optional()
+      .describe(
+        "One of party, none. party: side talk the agent wrote or was addressed in. none: no side talk. Side talk between two other agents is never in its view.\n",
+      ),
+    activity_notes: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Stored and validated; the notes come with turn taking (issue 1611).",
+      ),
+  })
+  .describe("NOTE(W2): internal/domain/contextview/contextview.go, Parse.\n");
 
 export type AgentContextSettings = zod.input<typeof AgentContextSettings>;
-export type AgentContextSettingsOutput = zod.output<typeof AgentContextSettings>;
+export type AgentContextSettingsOutput = zod.output<
+  typeof AgentContextSettings
+>;

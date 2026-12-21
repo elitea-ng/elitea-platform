@@ -40,8 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
+import * as zod from "zod";
 
 export const listAdministrationRoleHistoryParamsLimitDefault = 50;
 export const listAdministrationRoleHistoryParamsLimitMax = 200;
@@ -50,17 +49,35 @@ export const listAdministrationRoleHistoryParamsOffsetDefault = 0;
 export const listAdministrationRoleHistoryParamsOffsetMin = 0;
 export const listAdministrationRoleHistoryParamsOffsetMax = 10000;
 
-
 export const ListAdministrationRoleHistoryParams = zod.object({
-  "user_id": zod.int().min(1).optional(),
-  "role": zod.string().optional(),
-  "kind": zod.enum(['role_grant', 'elevation', 'central_override', 'access_review_export']).optional(),
-  "from": zod.iso.datetime({"offset":true}).optional(),
-  "to": zod.iso.datetime({"offset":true}).optional(),
-  "limit": zod.int().min(1).max(listAdministrationRoleHistoryParamsLimitMax).default(listAdministrationRoleHistoryParamsLimitDefault),
-  "cursor": zod.string().optional(),
-  "offset": zod.int().min(listAdministrationRoleHistoryParamsOffsetMin).max(listAdministrationRoleHistoryParamsOffsetMax).default(listAdministrationRoleHistoryParamsOffsetDefault)
-})
+  user_id: zod.int().min(1).optional(),
+  role: zod.string().optional(),
+  kind: zod
+    .enum([
+      "role_grant",
+      "elevation",
+      "central_override",
+      "access_review_export",
+    ])
+    .optional(),
+  from: zod.iso.datetime({ offset: true }).optional(),
+  to: zod.iso.datetime({ offset: true }).optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listAdministrationRoleHistoryParamsLimitMax)
+    .default(listAdministrationRoleHistoryParamsLimitDefault),
+  cursor: zod.string().optional(),
+  offset: zod
+    .int()
+    .min(listAdministrationRoleHistoryParamsOffsetMin)
+    .max(listAdministrationRoleHistoryParamsOffsetMax)
+    .default(listAdministrationRoleHistoryParamsOffsetDefault),
+});
 
-export type ListAdministrationRoleHistoryParams = zod.input<typeof ListAdministrationRoleHistoryParams>;
-export type ListAdministrationRoleHistoryParamsOutput = zod.output<typeof ListAdministrationRoleHistoryParams>;
+export type ListAdministrationRoleHistoryParams = zod.input<
+  typeof ListAdministrationRoleHistoryParams
+>;
+export type ListAdministrationRoleHistoryParamsOutput = zod.output<
+  typeof ListAdministrationRoleHistoryParams
+>;

@@ -40,21 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceListingSummary } from './marketplaceListingSummary.zod';
-import { MarketplaceTeamDetail } from './marketplaceTeamDetail.zod';
-import { MarketplaceVersion } from './marketplaceVersion.zod';
+import * as zod from "zod";
+import { MarketplaceListingSummary } from "./marketplaceListingSummary.zod";
+import { MarketplaceTeamDetail } from "./marketplaceTeamDetail.zod";
+import { MarketplaceVersion } from "./marketplaceVersion.zod";
 
-export const MarketplaceListingDetail = zod.object({
-  "listing": MarketplaceListingSummary,
-  "welcome_message": zod.string().optional(),
-  "conversation_starters": zod.array(zod.string()).optional(),
-  "soul_summary": zod.string().optional(),
-  "versions": zod.array(MarketplaceVersion).describe('Newest first. Withdrawn versions show only to the publisher and the administrator.'),
-  "can_manage": zod.boolean().describe('The caller is the publisher and may deprecate or yank a version.'),
-  "can_moderate": zod.boolean().describe('The caller is a platform administrator and may yank, delist and feature.'),
-  "team": MarketplaceTeamDetail.optional()
-}).describe('The listing page read (internal/marketplace/search.go Get). A team listing (kind `team`) also carries `team`: its current version\'s members, each resolved as its own listing.\n');
+export const MarketplaceListingDetail = zod
+  .object({
+    listing: MarketplaceListingSummary,
+    welcome_message: zod.string().optional(),
+    conversation_starters: zod.array(zod.string()).optional(),
+    soul_summary: zod.string().optional(),
+    versions: zod
+      .array(MarketplaceVersion)
+      .describe(
+        "Newest first. Withdrawn versions show only to the publisher and the administrator.",
+      ),
+    can_manage: zod
+      .boolean()
+      .describe(
+        "The caller is the publisher and may deprecate or yank a version.",
+      ),
+    can_moderate: zod
+      .boolean()
+      .describe(
+        "The caller is a platform administrator and may yank, delist and feature.",
+      ),
+    team: MarketplaceTeamDetail.optional(),
+  })
+  .describe(
+    "The listing page read (internal/marketplace/search.go Get). A team listing (kind `team`) also carries `team`: its current version's members, each resolved as its own listing.\n",
+  );
 
-export type MarketplaceListingDetail = zod.input<typeof MarketplaceListingDetail>;
-export type MarketplaceListingDetailOutput = zod.output<typeof MarketplaceListingDetail>;
+export type MarketplaceListingDetail = zod.input<
+  typeof MarketplaceListingDetail
+>;
+export type MarketplaceListingDetailOutput = zod.output<
+  typeof MarketplaceListingDetail
+>;

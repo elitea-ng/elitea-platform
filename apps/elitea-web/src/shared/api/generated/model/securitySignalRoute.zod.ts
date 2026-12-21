@@ -40,27 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SecuritySignalRouteRecipients } from './securitySignalRouteRecipients.zod';
+import * as zod from "zod";
+import { SecuritySignalRouteRecipients } from "./securitySignalRouteRecipients.zod";
 
-export const SecuritySignalRoute = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "enabled": zod.boolean(),
-  "is_default": zod.boolean().describe('The default route; it cannot be deleted or narrowed below the floor types.'),
-  "min_severity": zod.string(),
-  "min_confidence": zod.string(),
-  "categories": zod.array(zod.string()),
-  "project_ids": zod.array(zod.int()),
-  "include_floor_types": zod.boolean(),
-  "include_derived": zod.boolean(),
-  "recipients": SecuritySignalRouteRecipients,
-  "channels": zod.array(zod.string()),
-  "rate_cap_per_hour": zod.int(),
-  "digest_hour_utc": zod.int(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('One notification route (ADR-0058 decision 9).');
+export const SecuritySignalRoute = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+    enabled: zod.boolean(),
+    is_default: zod
+      .boolean()
+      .describe(
+        "The default route; it cannot be deleted or narrowed below the floor types.",
+      ),
+    min_severity: zod.string(),
+    min_confidence: zod.string(),
+    categories: zod.array(zod.string()),
+    project_ids: zod.array(zod.int()),
+    include_floor_types: zod.boolean(),
+    include_derived: zod.boolean(),
+    recipients: SecuritySignalRouteRecipients,
+    channels: zod.array(zod.string()),
+    rate_cap_per_hour: zod.int(),
+    digest_hour_utc: zod.int(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe("One notification route (ADR-0058 decision 9).");
 
 export type SecuritySignalRoute = zod.input<typeof SecuritySignalRoute>;
 export type SecuritySignalRouteOutput = zod.output<typeof SecuritySignalRoute>;

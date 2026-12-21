@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ListToolkitInstancesHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type ListToolkitInstancesHeaders = zod.input<typeof ListToolkitInstancesHeaders>;
-export type ListToolkitInstancesHeadersOutput = zod.output<typeof ListToolkitInstancesHeaders>;
+export type ListToolkitInstancesHeaders = zod.input<
+  typeof ListToolkitInstancesHeaders
+>;
+export type ListToolkitInstancesHeadersOutput = zod.output<
+  typeof ListToolkitInstancesHeaders
+>;

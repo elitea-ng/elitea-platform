@@ -40,10 +40,10 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentBreakerOverride } from './agentBreakerOverride.zod';
-import { AgentCertificationState } from './agentCertificationState.zod';
-import { AgentRiskTier } from './agentRiskTier.zod';
+import * as zod from "zod";
+import { AgentBreakerOverride } from "./agentBreakerOverride.zod";
+import { AgentCertificationState } from "./agentCertificationState.zod";
+import { AgentRiskTier } from "./agentRiskTier.zod";
 
 export const agentRegistryRecordIntendedUseMax = 2000;
 
@@ -51,28 +51,39 @@ export const agentRegistryRecordOutOfScopeUseMax = 2000;
 
 export const agentRegistryRecordDataClassesMax = 32;
 
-
-
-export const AgentRegistryRecord = zod.object({
-  "project_id": zod.int(),
-  "application_id": zod.int(),
-  "application_name": zod.string(),
-  "business_owner_id": zod.int().nullable(),
-  "technical_owner_id": zod.int().nullable(),
-  "risk_tier": AgentRiskTier,
-  "intended_use": zod.string().max(agentRegistryRecordIntendedUseMax),
-  "out_of_scope_use": zod.string().max(agentRegistryRecordOutOfScopeUseMax),
-  "data_classes": zod.array(zod.string()).max(agentRegistryRecordDataClassesMax),
-  "certification_state": AgentCertificationState,
-  "certified_release_id": zod.int().nullable(),
-  "certified_at": zod.iso.datetime({"offset":true}).nullable(),
-  "recertify_by": zod.iso.datetime({"offset":true}).nullable(),
-  "state_reason": zod.string().describe('Why the state last moved: recertify_window, new_release, release_toolkit_drifted, evaluation_regressed, recertify_by_passed, lapse_action_suspend, lapse_action_warn, or the reason an external tool gave.\n'),
-  "state_changed_at": zod.iso.datetime({"offset":true}),
-  "suspension_id": zod.int().nullable().describe('The active agent suspension (kill switch), of any source.'),
-  "circuit_breaker": AgentBreakerOverride,
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, RegistryRecord.\n');
+export const AgentRegistryRecord = zod
+  .object({
+    project_id: zod.int(),
+    application_id: zod.int(),
+    application_name: zod.string(),
+    business_owner_id: zod.int().nullable(),
+    technical_owner_id: zod.int().nullable(),
+    risk_tier: AgentRiskTier,
+    intended_use: zod.string().max(agentRegistryRecordIntendedUseMax),
+    out_of_scope_use: zod.string().max(agentRegistryRecordOutOfScopeUseMax),
+    data_classes: zod
+      .array(zod.string())
+      .max(agentRegistryRecordDataClassesMax),
+    certification_state: AgentCertificationState,
+    certified_release_id: zod.int().nullable(),
+    certified_at: zod.iso.datetime({ offset: true }).nullable(),
+    recertify_by: zod.iso.datetime({ offset: true }).nullable(),
+    state_reason: zod
+      .string()
+      .describe(
+        "Why the state last moved: recertify_window, new_release, release_toolkit_drifted, evaluation_regressed, recertify_by_passed, lapse_action_suspend, lapse_action_warn, or the reason an external tool gave.\n",
+      ),
+    state_changed_at: zod.iso.datetime({ offset: true }),
+    suspension_id: zod
+      .int()
+      .nullable()
+      .describe("The active agent suspension (kill switch), of any source."),
+    circuit_breaker: AgentBreakerOverride,
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, RegistryRecord.\n",
+  );
 
 export type AgentRegistryRecord = zod.input<typeof AgentRegistryRecord>;
 export type AgentRegistryRecordOutput = zod.output<typeof AgentRegistryRecord>;

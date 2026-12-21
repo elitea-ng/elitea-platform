@@ -40,14 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DraftLlmSettings } from './draftLlmSettings.zod';
+import * as zod from "zod";
+import { DraftLlmSettings } from "./draftLlmSettings.zod";
 
 export const GenerateProjectContextDraftRequest = zod.object({
-  "user_description": zod.string().describe('What the project is, in plain text. Required and non-blank.'),
-  "current_project_background": zod.string().optional().describe('The Project Background as it stands. When present the draft is generated in EDIT mode - the model refines this content instead of writing from nothing. This is the one edit mode that is served, because it carries its own prior content and needs no repository read.\n'),
-  "llm_settings": DraftLlmSettings.optional()
+  user_description: zod
+    .string()
+    .describe("What the project is, in plain text. Required and non-blank."),
+  current_project_background: zod
+    .string()
+    .optional()
+    .describe(
+      "The Project Background as it stands. When present the draft is generated in EDIT mode - the model refines this content instead of writing from nothing. This is the one edit mode that is served, because it carries its own prior content and needs no repository read.\n",
+    ),
+  llm_settings: DraftLlmSettings.optional(),
 });
 
-export type GenerateProjectContextDraftRequest = zod.input<typeof GenerateProjectContextDraftRequest>;
-export type GenerateProjectContextDraftRequestOutput = zod.output<typeof GenerateProjectContextDraftRequest>;
+export type GenerateProjectContextDraftRequest = zod.input<
+  typeof GenerateProjectContextDraftRequest
+>;
+export type GenerateProjectContextDraftRequestOutput = zod.output<
+  typeof GenerateProjectContextDraftRequest
+>;

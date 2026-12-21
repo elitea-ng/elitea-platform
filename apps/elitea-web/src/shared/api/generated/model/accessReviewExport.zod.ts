@@ -40,24 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AccessReviewCounts } from './accessReviewCounts.zod';
-import { AccessReviewElevation } from './accessReviewElevation.zod';
-import { AccessReviewPeriod } from './accessReviewPeriod.zod';
-import { AccessReviewRoleChange } from './accessReviewRoleChange.zod';
-import { AccessReviewRoleHolder } from './accessReviewRoleHolder.zod';
-import { AccessReviewToken } from './accessReviewToken.zod';
+import * as zod from "zod";
+import { AccessReviewCounts } from "./accessReviewCounts.zod";
+import { AccessReviewElevation } from "./accessReviewElevation.zod";
+import { AccessReviewPeriod } from "./accessReviewPeriod.zod";
+import { AccessReviewRoleChange } from "./accessReviewRoleChange.zod";
+import { AccessReviewRoleHolder } from "./accessReviewRoleHolder.zod";
+import { AccessReviewToken } from "./accessReviewToken.zod";
 
-export const AccessReviewExport = zod.object({
-  "generated_at": zod.iso.datetime({"offset":true}),
-  "period": AccessReviewPeriod,
-  "sets": zod.array(zod.string()),
-  "counts": AccessReviewCounts,
-  "role_holders": zod.array(AccessReviewRoleHolder).optional(),
-  "role_history": zod.array(AccessReviewRoleChange).optional(),
-  "tokens": zod.array(AccessReviewToken).optional(),
-  "elevations": zod.array(AccessReviewElevation).optional()
-}).describe('The access review export as JSON (ADR-0059 R4.3). A set that was not asked for is absent; an asked set with no row is an empty array.\n');
+export const AccessReviewExport = zod
+  .object({
+    generated_at: zod.iso.datetime({ offset: true }),
+    period: AccessReviewPeriod,
+    sets: zod.array(zod.string()),
+    counts: AccessReviewCounts,
+    role_holders: zod.array(AccessReviewRoleHolder).optional(),
+    role_history: zod.array(AccessReviewRoleChange).optional(),
+    tokens: zod.array(AccessReviewToken).optional(),
+    elevations: zod.array(AccessReviewElevation).optional(),
+  })
+  .describe(
+    "The access review export as JSON (ADR-0059 R4.3). A set that was not asked for is absent; an asked set with no row is an empty array.\n",
+  );
 
 export type AccessReviewExport = zod.input<typeof AccessReviewExport>;
 export type AccessReviewExportOutput = zod.output<typeof AccessReviewExport>;

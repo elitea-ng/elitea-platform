@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listMessageTracesParamsLimitDefault = 2000;
 export const listMessageTracesParamsLimitMax = 2000;
@@ -51,18 +51,32 @@ export const listMessageTracesParamsExecutionIdMax = 256;
 
 export const listMessageTracesParamsExecutionGenerationMax = 256;
 
-
 export const ListMessageTracesParams = zod.object({
-  "message_group_id": zod.int().optional(),
-  "message_group_ids": zod.string().optional(),
-  "kind": zod.string().optional(),
-  "limit": zod.int().max(listMessageTracesParamsLimitMax).default(listMessageTracesParamsLimitDefault),
-  "offset": zod.int().default(listMessageTracesParamsOffsetDefault),
-  "include_total": zod.boolean().default(listMessageTracesParamsIncludeTotalDefault),
-  "execution_id": zod.string().min(1).max(listMessageTracesParamsExecutionIdMax).optional(),
-  "execution_generation": zod.string().min(1).max(listMessageTracesParamsExecutionGenerationMax).optional(),
-  "response_message_id": zod.uuid().optional()
-})
+  message_group_id: zod.int().optional(),
+  message_group_ids: zod.string().optional(),
+  kind: zod.string().optional(),
+  limit: zod
+    .int()
+    .max(listMessageTracesParamsLimitMax)
+    .default(listMessageTracesParamsLimitDefault),
+  offset: zod.int().default(listMessageTracesParamsOffsetDefault),
+  include_total: zod
+    .boolean()
+    .default(listMessageTracesParamsIncludeTotalDefault),
+  execution_id: zod
+    .string()
+    .min(1)
+    .max(listMessageTracesParamsExecutionIdMax)
+    .optional(),
+  execution_generation: zod
+    .string()
+    .min(1)
+    .max(listMessageTracesParamsExecutionGenerationMax)
+    .optional(),
+  response_message_id: zod.uuid().optional(),
+});
 
 export type ListMessageTracesParams = zod.input<typeof ListMessageTracesParams>;
-export type ListMessageTracesParamsOutput = zod.output<typeof ListMessageTracesParams>;
+export type ListMessageTracesParamsOutput = zod.output<
+  typeof ListMessageTracesParams
+>;

@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetToolkitToolResult202 = zod.object({
-  "pending": zod.boolean(),
-  "task_id": zod.string()
-})
+  pending: zod.boolean(),
+  task_id: zod.string(),
+});
 
 export type GetToolkitToolResult202 = zod.input<typeof GetToolkitToolResult202>;
-export type GetToolkitToolResult202Output = zod.output<typeof GetToolkitToolResult202>;
+export type GetToolkitToolResult202Output = zod.output<
+  typeof GetToolkitToolResult202
+>;

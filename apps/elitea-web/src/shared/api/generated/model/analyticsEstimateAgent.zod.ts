@@ -40,20 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AnalyticsEstimateAgent = zod.object({
-  "application_id": zod.string(),
-  "name": zod.string(),
-  "calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int(),
-  "priced": zod.boolean().describe('False when the catalogue prices none of this agent\'s calls. The row keeps its token counts and omits its money.\n'),
-  "input_cost": zod.number().optional(),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional()
-}).describe('One agent\'s LLM spend in the window (issue #875), from gateway.llm_request_logs.execution_id resolved through elitea_runtime.execution_jobs into the tenant chat projection — the same correlation AgentAnalytics reports as counts, priced through gateway.gateway_models.\n');
+export const AnalyticsEstimateAgent = zod
+  .object({
+    application_id: zod.string(),
+    name: zod.string(),
+    calls: zod.int(),
+    prompt_tokens: zod.int(),
+    completion_tokens: zod.int(),
+    total_tokens: zod.int(),
+    priced: zod
+      .boolean()
+      .describe(
+        "False when the catalogue prices none of this agent's calls. The row keeps its token counts and omits its money.\n",
+      ),
+    input_cost: zod.number().optional(),
+    output_cost: zod.number().optional(),
+    total_cost: zod.number().optional(),
+  })
+  .describe(
+    "One agent's LLM spend in the window (issue #875), from gateway.llm_request_logs.execution_id resolved through elitea_runtime.execution_jobs into the tenant chat projection — the same correlation AgentAnalytics reports as counts, priced through gateway.gateway_models.\n",
+  );
 
 export type AnalyticsEstimateAgent = zod.input<typeof AnalyticsEstimateAgent>;
-export type AnalyticsEstimateAgentOutput = zod.output<typeof AnalyticsEstimateAgent>;
+export type AnalyticsEstimateAgentOutput = zod.output<
+  typeof AnalyticsEstimateAgent
+>;

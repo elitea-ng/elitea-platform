@@ -40,23 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentMemorySettingsRecallMaxEntriesMax = 50;
 
 export const agentMemorySettingsRecallMaxTokensMin = 100;
 export const agentMemorySettingsRecallMaxTokensMax = 8000;
 
-
-
-export const AgentMemorySettings = zod.object({
-  "enabled": zod.boolean().optional(),
-  "write": zod.enum(['auto_attended', 'auto', 'review', 'off']).optional().describe('auto_attended: active when a person started the turn and nothing came from tool output, else pending (always active in a personal project). auto: always active. review: always pending until a person approves. off: recall only.\n'),
-  "recall": zod.object({
-  "max_entries": zod.int().min(1).max(agentMemorySettingsRecallMaxEntriesMax).optional(),
-  "max_tokens": zod.int().min(agentMemorySettingsRecallMaxTokensMin).max(agentMemorySettingsRecallMaxTokensMax).optional()
-}).optional()
-}).describe('NOTE(W2): internal/domain/agentmemory/agentmemory.go, Parse.\n');
+export const AgentMemorySettings = zod
+  .object({
+    enabled: zod.boolean().optional(),
+    write: zod
+      .enum(["auto_attended", "auto", "review", "off"])
+      .optional()
+      .describe(
+        "auto_attended: active when a person started the turn and nothing came from tool output, else pending (always active in a personal project). auto: always active. review: always pending until a person approves. off: recall only.\n",
+      ),
+    recall: zod
+      .object({
+        max_entries: zod
+          .int()
+          .min(1)
+          .max(agentMemorySettingsRecallMaxEntriesMax)
+          .optional(),
+        max_tokens: zod
+          .int()
+          .min(agentMemorySettingsRecallMaxTokensMin)
+          .max(agentMemorySettingsRecallMaxTokensMax)
+          .optional(),
+      })
+      .optional(),
+  })
+  .describe("NOTE(W2): internal/domain/agentmemory/agentmemory.go, Parse.\n");
 
 export type AgentMemorySettings = zod.input<typeof AgentMemorySettings>;
 export type AgentMemorySettingsOutput = zod.output<typeof AgentMemorySettings>;

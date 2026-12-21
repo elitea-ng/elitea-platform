@@ -40,16 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const resolvedToolkitRefRefRegExp = new RegExp('^tkr1_[0-9a-f]{32}$');
+export const resolvedToolkitRefRefRegExp = new RegExp("^tkr1_[0-9a-f]{32}$");
 
-
-export const ResolvedToolkitRef = zod.object({
-  "toolkit_id": zod.int().describe('The saved toolkit, or 0 for a `platform_mcp` server (client contract 1.16), whose `ref` is derived with the server\'s type.'),
-  "project_id": zod.int(),
-  "ref": zod.string().regex(resolvedToolkitRefRefRegExp)
-}).describe('The opaque reference of one saved toolkit as attached to this agent version in this project. `ref` is stable for that attachment, carries no credential and grants nothing: executeRemoteToolkitTool recomputes it from the version a call names and refuses a mismatch. NOTE(W2): internal/infra/storage/client_application_version.go:284 (`ClientToolkitRef`).');
+export const ResolvedToolkitRef = zod
+  .object({
+    toolkit_id: zod
+      .int()
+      .describe(
+        "The saved toolkit, or 0 for a `platform_mcp` server (client contract 1.16), whose `ref` is derived with the server's type.",
+      ),
+    project_id: zod.int(),
+    ref: zod.string().regex(resolvedToolkitRefRefRegExp),
+  })
+  .describe(
+    "The opaque reference of one saved toolkit as attached to this agent version in this project. `ref` is stable for that attachment, carries no credential and grants nothing: executeRemoteToolkitTool recomputes it from the version a call names and refuses a mismatch. NOTE(W2): internal/infra/storage/client_application_version.go:284 (`ClientToolkitRef`).",
+  );
 
 export type ResolvedToolkitRef = zod.input<typeof ResolvedToolkitRef>;
 export type ResolvedToolkitRefOutput = zod.output<typeof ResolvedToolkitRef>;

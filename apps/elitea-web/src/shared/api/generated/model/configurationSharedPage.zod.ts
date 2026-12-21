@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConfigurationRow } from './configurationRow.zod';
+import * as zod from "zod";
+import { ConfigurationRow } from "./configurationRow.zod";
 
-export const ConfigurationSharedPage = zod.object({
-  "items": zod.array(ConfigurationRow),
-  "total": zod.int(),
-  "offset": zod.int().optional(),
-  "limit": zod.int().optional()
-}).describe('NOTE(W2): the `shared` block, read from the PUBLIC project\'s schema. `compat` always emits the block and leaves it empty when no public project is configured; `reviewed` omits the key instead.\n');
+export const ConfigurationSharedPage = zod
+  .object({
+    items: zod.array(ConfigurationRow),
+    total: zod.int(),
+    offset: zod.int().optional(),
+    limit: zod.int().optional(),
+  })
+  .describe(
+    "NOTE(W2): the `shared` block, read from the PUBLIC project's schema. `compat` always emits the block and leaves it empty when no public project is configured; `reviewed` omits the key instead.\n",
+  );
 
 export type ConfigurationSharedPage = zod.input<typeof ConfigurationSharedPage>;
-export type ConfigurationSharedPageOutput = zod.output<typeof ConfigurationSharedPage>;
+export type ConfigurationSharedPageOutput = zod.output<
+  typeof ConfigurationSharedPage
+>;

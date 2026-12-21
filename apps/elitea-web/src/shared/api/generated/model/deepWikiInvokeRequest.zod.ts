@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const DeepWikiInvokeRequest = zod.object({
-  "configuration": zod.object({
-  "parameters": zod.record(zod.string(), zod.unknown()).optional()
-}).optional(),
-  "parameters": zod.record(zod.string(), zod.unknown()).optional()
-}).describe('The provider\'s invocation envelope. `configuration.parameters` carries\nthe toolkit configuration and `parameters` the tool arguments; a tool\nargument overrides a configuration value only when it is truthy, which\nis the provider\'s own merge rule.\n\nCredentials are NOT supplied here. The facade resolves them from the\nproject\'s stored configuration and injects them before proxying.\n');
+export const DeepWikiInvokeRequest = zod
+  .object({
+    configuration: zod
+      .object({
+        parameters: zod.record(zod.string(), zod.unknown()).optional(),
+      })
+      .optional(),
+    parameters: zod.record(zod.string(), zod.unknown()).optional(),
+  })
+  .describe(
+    "The provider's invocation envelope. `configuration.parameters` carries\nthe toolkit configuration and `parameters` the tool arguments; a tool\nargument overrides a configuration value only when it is truthy, which\nis the provider's own merge rule.\n\nCredentials are NOT supplied here. The facade resolves them from the\nproject's stored configuration and injects them before proxying.\n",
+  );
 
 export type DeepWikiInvokeRequest = zod.input<typeof DeepWikiInvokeRequest>;
-export type DeepWikiInvokeRequestOutput = zod.output<typeof DeepWikiInvokeRequest>;
+export type DeepWikiInvokeRequestOutput = zod.output<
+  typeof DeepWikiInvokeRequest
+>;

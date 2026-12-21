@@ -40,11 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PushSubscriptionSaved = zod.object({
-  "id": zod.uuid()
-}).describe('Client contract 1.32. NOTE(W2): internal/api/v2/notifications/push.go (`subscribe`).');
+export const PushSubscriptionSaved = zod
+  .object({
+    id: zod.uuid(),
+  })
+  .describe(
+    "Client contract 1.32. NOTE(W2): internal/api/v2/notifications/push.go (`subscribe`).",
+  );
 
 export type PushSubscriptionSaved = zod.input<typeof PushSubscriptionSaved>;
-export type PushSubscriptionSavedOutput = zod.output<typeof PushSubscriptionSaved>;
+export type PushSubscriptionSavedOutput = zod.output<
+  typeof PushSubscriptionSaved
+>;

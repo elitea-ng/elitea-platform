@@ -40,23 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const feedbackItemRatingMin = 0;
 export const feedbackItemRatingMax = 5;
 
-
-
-export const FeedbackItem = zod.object({
-  "id": zod.int(),
-  "user_id": zod.int(),
-  "project_id": zod.int().nullable().describe('The project the feedback was submitted in. Null on rows written before the column existed; those are listed to their author only.\n'),
-  "referrer": zod.string().nullable(),
-  "description": zod.string(),
-  "rating": zod.int().min(feedbackItemRatingMin).max(feedbackItemRatingMax),
-  "user_agent": zod.string().nullable(),
-  "created_at": zod.string().describe('ISO-8601 timestamp without an offset, as stored.')
-}).describe('One row of centry.social_feedbacks (internal/infra/db/repos/social_feedbacks.go, FeedbackRow).\n');
+export const FeedbackItem = zod
+  .object({
+    id: zod.int(),
+    user_id: zod.int(),
+    project_id: zod
+      .int()
+      .nullable()
+      .describe(
+        "The project the feedback was submitted in. Null on rows written before the column existed; those are listed to their author only.\n",
+      ),
+    referrer: zod.string().nullable(),
+    description: zod.string(),
+    rating: zod.int().min(feedbackItemRatingMin).max(feedbackItemRatingMax),
+    user_agent: zod.string().nullable(),
+    created_at: zod
+      .string()
+      .describe("ISO-8601 timestamp without an offset, as stored."),
+  })
+  .describe(
+    "One row of centry.social_feedbacks (internal/infra/db/repos/social_feedbacks.go, FeedbackRow).\n",
+  );
 
 export type FeedbackItem = zod.input<typeof FeedbackItem>;
 export type FeedbackItemOutput = zod.output<typeof FeedbackItem>;

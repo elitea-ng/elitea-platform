@@ -40,22 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
+import * as zod from "zod";
 
 export const listAgentWorkforceProposalsParamsLimitMin = 0;
 export const listAgentWorkforceProposalsParamsLimitMax = 100;
 
 export const listAgentWorkforceProposalsParamsOffsetMin = 0;
 
-
 export const ListAgentWorkforceProposalsParams = zod.object({
-  "status": zod.string().optional(),
-  "application_id": zod.int().min(1).optional(),
-  "kind": zod.string().optional(),
-  "limit": zod.int().min(listAgentWorkforceProposalsParamsLimitMin).max(listAgentWorkforceProposalsParamsLimitMax).optional(),
-  "offset": zod.int().min(listAgentWorkforceProposalsParamsOffsetMin).optional()
-})
+  status: zod.string().optional(),
+  application_id: zod.int().min(1).optional(),
+  kind: zod.string().optional(),
+  limit: zod
+    .int()
+    .min(listAgentWorkforceProposalsParamsLimitMin)
+    .max(listAgentWorkforceProposalsParamsLimitMax)
+    .optional(),
+  offset: zod.int().min(listAgentWorkforceProposalsParamsOffsetMin).optional(),
+});
 
-export type ListAgentWorkforceProposalsParams = zod.input<typeof ListAgentWorkforceProposalsParams>;
-export type ListAgentWorkforceProposalsParamsOutput = zod.output<typeof ListAgentWorkforceProposalsParams>;
+export type ListAgentWorkforceProposalsParams = zod.input<
+  typeof ListAgentWorkforceProposalsParams
+>;
+export type ListAgentWorkforceProposalsParamsOutput = zod.output<
+  typeof ListAgentWorkforceProposalsParams
+>;

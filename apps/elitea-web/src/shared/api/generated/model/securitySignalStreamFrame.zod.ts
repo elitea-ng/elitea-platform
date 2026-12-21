@@ -40,14 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecuritySignalStreamFrame = zod.object({
-  "signal_id": zod.uuid().describe('The signal\'s event id.'),
-  "project_id": zod.int().nullable().describe('The owning project; null for the platform partition.'),
-  "type": zod.string().describe('The signal type.'),
-  "severity": zod.enum(['info', 'low', 'medium', 'high', 'critical'])
-}).describe('One frame of the security signal live feed (`streamSecuritySignals`, ADR-0058 E5.12): ids and enums only, never content. Read the signal through the read routes.\n');
+export const SecuritySignalStreamFrame = zod
+  .object({
+    signal_id: zod.uuid().describe("The signal's event id."),
+    project_id: zod
+      .int()
+      .nullable()
+      .describe("The owning project; null for the platform partition."),
+    type: zod.string().describe("The signal type."),
+    severity: zod.enum(["info", "low", "medium", "high", "critical"]),
+  })
+  .describe(
+    "One frame of the security signal live feed (`streamSecuritySignals`, ADR-0058 E5.12): ids and enums only, never content. Read the signal through the read routes.\n",
+  );
 
-export type SecuritySignalStreamFrame = zod.input<typeof SecuritySignalStreamFrame>;
-export type SecuritySignalStreamFrameOutput = zod.output<typeof SecuritySignalStreamFrame>;
+export type SecuritySignalStreamFrame = zod.input<
+  typeof SecuritySignalStreamFrame
+>;
+export type SecuritySignalStreamFrameOutput = zod.output<
+  typeof SecuritySignalStreamFrame
+>;

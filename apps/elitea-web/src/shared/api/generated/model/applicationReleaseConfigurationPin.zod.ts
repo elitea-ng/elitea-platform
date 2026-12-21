@@ -40,17 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ApplicationReleaseConfigurationPin = zod.object({
-  "path": zod.string().describe('JSON Pointer of the reference in the toolkit settings.'),
-  "elitea_title": zod.string(),
-  "private": zod.boolean(),
-  "credential_reference_id": zod.string().optional(),
-  "configuration_uuid": zod.string().optional(),
-  "project_id": zod.int().optional(),
-  "data_sha256": zod.string().optional()
-}).describe('One configuration reference in a toolkit\'s settings. A private reference resolves in the personal project of the user who runs the agent, so only its path and title are pinned. A non-private one pins the configuration it resolved to and the SHA-256 of its data (configuration_uuid empty when it resolved to none).\n');
+export const ApplicationReleaseConfigurationPin = zod
+  .object({
+    path: zod
+      .string()
+      .describe("JSON Pointer of the reference in the toolkit settings."),
+    elitea_title: zod.string(),
+    private: zod.boolean(),
+    credential_reference_id: zod.string().optional(),
+    configuration_uuid: zod.string().optional(),
+    project_id: zod.int().optional(),
+    data_sha256: zod.string().optional(),
+  })
+  .describe(
+    "One configuration reference in a toolkit's settings. A private reference resolves in the personal project of the user who runs the agent, so only its path and title are pinned. A non-private one pins the configuration it resolved to and the SHA-256 of its data (configuration_uuid empty when it resolved to none).\n",
+  );
 
-export type ApplicationReleaseConfigurationPin = zod.input<typeof ApplicationReleaseConfigurationPin>;
-export type ApplicationReleaseConfigurationPinOutput = zod.output<typeof ApplicationReleaseConfigurationPin>;
+export type ApplicationReleaseConfigurationPin = zod.input<
+  typeof ApplicationReleaseConfigurationPin
+>;
+export type ApplicationReleaseConfigurationPinOutput = zod.output<
+  typeof ApplicationReleaseConfigurationPin
+>;

@@ -40,13 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConnectorRequest } from './connectorRequest.zod';
+import * as zod from "zod";
+import { ConnectorRequest } from "./connectorRequest.zod";
 
 export const ConnectorRequestList = zod.object({
-  "rows": zod.array(ConnectorRequest),
-  "total": zod.int()
+  rows: zod.array(ConnectorRequest),
+  total: zod.int(),
 });
 
 export type ConnectorRequestList = zod.input<typeof ConnectorRequestList>;
-export type ConnectorRequestListOutput = zod.output<typeof ConnectorRequestList>;
+export type ConnectorRequestListOutput = zod.output<
+  typeof ConnectorRequestList
+>;

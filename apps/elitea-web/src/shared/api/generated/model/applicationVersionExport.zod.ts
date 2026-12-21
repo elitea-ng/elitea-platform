@@ -40,39 +40,58 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentSoulV1 } from './agentSoulV1.zod';
-import { ConversationStarters } from './conversationStarters.zod';
-import { ExportedSkillReference } from './exportedSkillReference.zod';
-import { LlmSettings } from './llmSettings.zod';
-import { SelectedTools } from './selectedTools.zod';
-import { VersionMeta } from './versionMeta.zod';
-import { VersionTag } from './versionTag.zod';
-import { VersionVariable } from './versionVariable.zod';
+import * as zod from "zod";
+import { AgentSoulV1 } from "./agentSoulV1.zod";
+import { ConversationStarters } from "./conversationStarters.zod";
+import { ExportedSkillReference } from "./exportedSkillReference.zod";
+import { LlmSettings } from "./llmSettings.zod";
+import { SelectedTools } from "./selectedTools.zod";
+import { VersionMeta } from "./versionMeta.zod";
+import { VersionTag } from "./versionTag.zod";
+import { VersionVariable } from "./versionVariable.zod";
 
-export const ApplicationVersionExport = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "status": zod.string(),
-  "application_id": zod.string(),
-  "author_id": zod.string(),
-  "agent_type": zod.string(),
-  "instructions": zod.string(),
-  "welcome_message": zod.string(),
-  "soul": AgentSoulV1.optional().describe('ADR-0050 decision 1a: the version\'s soul document. Absent when the version has none; the import and the fork write it back as read.\n'),
-  "llm_settings": LlmSettings,
-  "conversation_starters": ConversationStarters,
-  "meta": VersionMeta,
-  "tools": zod.array(zod.object({
-  "import_uuid": zod.string(),
-  "selected_tools": SelectedTools
-})),
-  "variables": zod.array(VersionVariable),
-  "tags": zod.array(VersionTag),
-  "skills": zod.array(ExportedSkillReference).describe('The skill attachments of this version. The key is ALWAYS present, and the array is empty when the version carries no attachment (internal/api/v2/eliteacore/export_import.go:364-382, written into the version entry at :169-185). Each entry names a skill in the document\'s top-level `skills` array. The import and the fork read this array to write the `entity_skill_mapping` rows of the version they create (internal/api/v2/eliteacore/import_skills.go:397-461).\n'),
-  "is_forked": zod.boolean(),
-  "import_version_uuid": zod.string().optional().describe('Present only when the version row has a uuid.')
-}).describe('NOTE(W2): ExportImportGet version entry, internal/api/v2/eliteacore/export_import.go:176-188.\n');
+export const ApplicationVersionExport = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    status: zod.string(),
+    application_id: zod.string(),
+    author_id: zod.string(),
+    agent_type: zod.string(),
+    instructions: zod.string(),
+    welcome_message: zod.string(),
+    soul: AgentSoulV1.optional().describe(
+      "ADR-0050 decision 1a: the version's soul document. Absent when the version has none; the import and the fork write it back as read.\n",
+    ),
+    llm_settings: LlmSettings,
+    conversation_starters: ConversationStarters,
+    meta: VersionMeta,
+    tools: zod.array(
+      zod.object({
+        import_uuid: zod.string(),
+        selected_tools: SelectedTools,
+      }),
+    ),
+    variables: zod.array(VersionVariable),
+    tags: zod.array(VersionTag),
+    skills: zod
+      .array(ExportedSkillReference)
+      .describe(
+        "The skill attachments of this version. The key is ALWAYS present, and the array is empty when the version carries no attachment (internal/api/v2/eliteacore/export_import.go:364-382, written into the version entry at :169-185). Each entry names a skill in the document's top-level `skills` array. The import and the fork read this array to write the `entity_skill_mapping` rows of the version they create (internal/api/v2/eliteacore/import_skills.go:397-461).\n",
+      ),
+    is_forked: zod.boolean(),
+    import_version_uuid: zod
+      .string()
+      .optional()
+      .describe("Present only when the version row has a uuid."),
+  })
+  .describe(
+    "NOTE(W2): ExportImportGet version entry, internal/api/v2/eliteacore/export_import.go:176-188.\n",
+  );
 
-export type ApplicationVersionExport = zod.input<typeof ApplicationVersionExport>;
-export type ApplicationVersionExportOutput = zod.output<typeof ApplicationVersionExport>;
+export type ApplicationVersionExport = zod.input<
+  typeof ApplicationVersionExport
+>;
+export type ApplicationVersionExportOutput = zod.output<
+  typeof ApplicationVersionExport
+>;

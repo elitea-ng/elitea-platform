@@ -40,16 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const EvalEnhanceDatasetChange = zod.object({
-  "case_id": zod.string(),
-  "dataset_id": zod.string(),
-  "input": zod.string().describe('The case input, cut to its display cap.'),
-  "current_expected_output": zod.string().nullable(),
-  "expected_output": zod.string(),
-  "rationale": zod.string()
+  case_id: zod.string(),
+  dataset_id: zod.string(),
+  input: zod.string().describe("The case input, cut to its display cap."),
+  current_expected_output: zod.string().nullable(),
+  expected_output: zod.string(),
+  rationale: zod.string(),
 });
 
-export type EvalEnhanceDatasetChange = zod.input<typeof EvalEnhanceDatasetChange>;
-export type EvalEnhanceDatasetChangeOutput = zod.output<typeof EvalEnhanceDatasetChange>;
+export type EvalEnhanceDatasetChange = zod.input<
+  typeof EvalEnhanceDatasetChange
+>;
+export type EvalEnhanceDatasetChangeOutput = zod.output<
+  typeof EvalEnhanceDatasetChange
+>;

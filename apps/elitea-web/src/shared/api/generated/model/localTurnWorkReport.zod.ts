@@ -40,37 +40,76 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { LocalTurnCommand } from './localTurnCommand.zod';
-import { LocalTurnFullAutoReport } from './localTurnFullAutoReport.zod';
-import { LocalTurnProjectInstructionsReport } from './localTurnProjectInstructionsReport.zod';
+import * as zod from "zod";
+import { LocalTurnCommand } from "./localTurnCommand.zod";
+import { LocalTurnFullAutoReport } from "./localTurnFullAutoReport.zod";
+import { LocalTurnProjectInstructionsReport } from "./localTurnProjectInstructionsReport.zod";
 
 export const localTurnWorkReportCommandsMax = 500;
 
 export const localTurnWorkReportPathsTouchedMax = 2000;
 
-
 export const localTurnWorkReportMemoriesSavedMax = 500;
-
 
 export const localTurnWorkReportMemoriesDeletedMax = 500;
 
 export const localTurnWorkReportHostCommandsMin = 0;
 
-
-
-export const LocalTurnWorkReport = zod.object({
-  "sandbox_mode": zod.string().optional().describe('The sandbox mode the turn used, `read-only`, `workspace-write` or `full-access`.'),
-  "enforcement": zod.string().optional().describe('`full`, `partial` or `none`: how far the device could enforce the sandbox.'),
-  "commands": zod.array(LocalTurnCommand).max(localTurnWorkReportCommandsMax).optional(),
-  "paths_touched": zod.array(zod.string()).max(localTurnWorkReportPathsTouchedMax).optional(),
-  "memories_saved": zod.array(zod.int().min(1)).max(localTurnWorkReportMemoriesSavedMax).optional().describe('Client contract 1.20. The ids of the memories the turn\'s save_memory calls created, in call order; absent when none. Stored on `local_work` (at most 200, with `memories_saved_total`) and counted in the commit\'s audit entry.'),
-  "memories_deleted": zod.array(zod.int().min(1)).max(localTurnWorkReportMemoriesDeletedMax).optional().describe('Client contract 1.20. The ids of the memories the turn\'s delete_memory calls removed, in call order; absent when none. Stored and audited as `memories_saved` is.'),
-  "host_commands": zod.int().min(localTurnWorkReportHostCommandsMin).optional().describe('Client contract 1.67 (ADR-0061 decision 5i). How many of the turn\'s commands ran outside the OS sandbox in a trusted folder. Absent when none. When above 0 the stored `local_work` carries `ran_outside_sandbox: true`. As everything here, what the client reports; the server cannot verify it.'),
-  "trusted": zod.boolean().optional().describe('Client contract 1.67. The turn\'s folder was trusted (and not suspended) when the turn ran. Absent when it was not.'),
-  "full_auto": LocalTurnFullAutoReport.optional(),
-  "project_instructions": LocalTurnProjectInstructionsReport.optional()
-}).describe('What the client reports it did on the device. Stored on the answer as `local_work` with at most 50 commands and 200 paths (cut to 300 and 400 bytes) plus the reported totals. NOTE(W2): internal/application/localturn/localturn.go:199 (`LocalWorkReport`).');
+export const LocalTurnWorkReport = zod
+  .object({
+    sandbox_mode: zod
+      .string()
+      .optional()
+      .describe(
+        "The sandbox mode the turn used, `read-only`, `workspace-write` or `full-access`.",
+      ),
+    enforcement: zod
+      .string()
+      .optional()
+      .describe(
+        "`full`, `partial` or `none`: how far the device could enforce the sandbox.",
+      ),
+    commands: zod
+      .array(LocalTurnCommand)
+      .max(localTurnWorkReportCommandsMax)
+      .optional(),
+    paths_touched: zod
+      .array(zod.string())
+      .max(localTurnWorkReportPathsTouchedMax)
+      .optional(),
+    memories_saved: zod
+      .array(zod.int().min(1))
+      .max(localTurnWorkReportMemoriesSavedMax)
+      .optional()
+      .describe(
+        "Client contract 1.20. The ids of the memories the turn's save_memory calls created, in call order; absent when none. Stored on `local_work` (at most 200, with `memories_saved_total`) and counted in the commit's audit entry.",
+      ),
+    memories_deleted: zod
+      .array(zod.int().min(1))
+      .max(localTurnWorkReportMemoriesDeletedMax)
+      .optional()
+      .describe(
+        "Client contract 1.20. The ids of the memories the turn's delete_memory calls removed, in call order; absent when none. Stored and audited as `memories_saved` is.",
+      ),
+    host_commands: zod
+      .int()
+      .min(localTurnWorkReportHostCommandsMin)
+      .optional()
+      .describe(
+        "Client contract 1.67 (ADR-0061 decision 5i). How many of the turn's commands ran outside the OS sandbox in a trusted folder. Absent when none. When above 0 the stored `local_work` carries `ran_outside_sandbox: true`. As everything here, what the client reports; the server cannot verify it.",
+      ),
+    trusted: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.67. The turn's folder was trusted (and not suspended) when the turn ran. Absent when it was not.",
+      ),
+    full_auto: LocalTurnFullAutoReport.optional(),
+    project_instructions: LocalTurnProjectInstructionsReport.optional(),
+  })
+  .describe(
+    "What the client reports it did on the device. Stored on the answer as `local_work` with at most 50 commands and 200 paths (cut to 300 and 400 bytes) plus the reported totals. NOTE(W2): internal/application/localturn/localturn.go:199 (`LocalWorkReport`).",
+  );
 
 export type LocalTurnWorkReport = zod.input<typeof LocalTurnWorkReport>;
 export type LocalTurnWorkReportOutput = zod.output<typeof LocalTurnWorkReport>;

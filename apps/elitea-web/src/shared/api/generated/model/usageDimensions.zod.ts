@@ -40,20 +40,51 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { UsageDailyEntry } from './usageDailyEntry.zod';
-import { UsageModelEntry } from './usageModelEntry.zod';
+import * as zod from "zod";
+import { UsageDailyEntry } from "./usageDailyEntry.zod";
+import { UsageModelEntry } from "./usageModelEntry.zod";
 
-export const UsageDimensions = zod.object({
-  "usage_events_available": zod.boolean().describe('Whether the ledger holds any row for this scope in this period.\nFALSE means no data, which is NOT the same claim as no calls — the\naccumulated `spend` may still be non-zero for a period that began\nbefore the ledger did.\n'),
-  "prompt_tokens": zod.int().optional().describe('Provider-reported prompt tokens for the period. Never estimated.'),
-  "completion_tokens": zod.int().optional(),
-  "reasoning_tokens": zod.int().optional().describe('The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n'),
-  "total_tokens": zod.int().optional(),
-  "api_requests": zod.int().optional().describe('Billed requests in the period.'),
-  "daily": zod.array(UsageDailyEntry).optional().describe('One entry per day that had at least one call. Days with no calls are\nomitted rather than zero-filled: the period runs to the end of the\ncalendar month, and a zero for a day nobody could have used yet is a\nclaim about the future.\n'),
-  "models": zod.array(UsageModelEntry).optional().describe('One entry per (provider, model) billed in the period, ordered by spend.')
-}).describe('The per-model, per-day and per-token views, from the per-request usage\nledger (issue #320). Before that ledger existed the platform kept one\naccumulated figure per scope and period, and these views could not be\npopulated at all.\n\nEvery field except `usage_events_available` is ABSENT when the ledger\nholds no row for the scope in this period. Read the flag first.\n');
+export const UsageDimensions = zod
+  .object({
+    usage_events_available: zod
+      .boolean()
+      .describe(
+        "Whether the ledger holds any row for this scope in this period.\nFALSE means no data, which is NOT the same claim as no calls — the\naccumulated `spend` may still be non-zero for a period that began\nbefore the ledger did.\n",
+      ),
+    prompt_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "Provider-reported prompt tokens for the period. Never estimated.",
+      ),
+    completion_tokens: zod.int().optional(),
+    reasoning_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n",
+      ),
+    total_tokens: zod.int().optional(),
+    api_requests: zod
+      .int()
+      .optional()
+      .describe("Billed requests in the period."),
+    daily: zod
+      .array(UsageDailyEntry)
+      .optional()
+      .describe(
+        "One entry per day that had at least one call. Days with no calls are\nomitted rather than zero-filled: the period runs to the end of the\ncalendar month, and a zero for a day nobody could have used yet is a\nclaim about the future.\n",
+      ),
+    models: zod
+      .array(UsageModelEntry)
+      .optional()
+      .describe(
+        "One entry per (provider, model) billed in the period, ordered by spend.",
+      ),
+  })
+  .describe(
+    "The per-model, per-day and per-token views, from the per-request usage\nledger (issue #320). Before that ledger existed the platform kept one\naccumulated figure per scope and period, and these views could not be\npopulated at all.\n\nEvery field except `usage_events_available` is ABSENT when the ledger\nholds no row for the scope in this period. Read the flag first.\n",
+  );
 
 export type UsageDimensions = zod.input<typeof UsageDimensions>;
 export type UsageDimensionsOutput = zod.output<typeof UsageDimensions>;

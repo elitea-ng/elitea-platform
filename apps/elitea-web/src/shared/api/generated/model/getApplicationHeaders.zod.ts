@@ -40,11 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetApplicationHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
 export type GetApplicationHeaders = zod.input<typeof GetApplicationHeaders>;
-export type GetApplicationHeadersOutput = zod.output<typeof GetApplicationHeaders>;
+export type GetApplicationHeadersOutput = zod.output<
+  typeof GetApplicationHeaders
+>;

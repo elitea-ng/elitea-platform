@@ -40,20 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkerEgressReachedHost } from './workerEgressReachedHost.zod';
-import { WorkerEgressRefusedHost } from './workerEgressRefusedHost.zod';
+import * as zod from "zod";
+import { WorkerEgressReachedHost } from "./workerEgressReachedHost.zod";
+import { WorkerEgressRefusedHost } from "./workerEgressRefusedHost.zod";
 
-export const WorkerEgressHostsResponse = zod.object({
-  "days": zod.int(),
-  "since": zod.iso.datetime({"offset":true}),
-  "source": zod.enum(['worker', 'proxy', 'all']),
-  "project_id": zod.int().nullable(),
-  "reached": zod.array(WorkerEgressReachedHost),
-  "refused": zod.array(WorkerEgressRefusedHost),
-  "reached_truncated": zod.boolean(),
-  "refused_truncated": zod.boolean()
-}).describe('The hosts runs reached and were refused in the window, per project, agent and host, most used first. Each list holds at most 5000 rows; the matching truncated flag says when it was cut. The window can only reach as far back as the stored summaries are kept (ELITEA_EGRESS_AUDIT_RETENTION_DAYS, default 30).\n');
+export const WorkerEgressHostsResponse = zod
+  .object({
+    days: zod.int(),
+    since: zod.iso.datetime({ offset: true }),
+    source: zod.enum(["worker", "proxy", "all"]),
+    project_id: zod.int().nullable(),
+    reached: zod.array(WorkerEgressReachedHost),
+    refused: zod.array(WorkerEgressRefusedHost),
+    reached_truncated: zod.boolean(),
+    refused_truncated: zod.boolean(),
+  })
+  .describe(
+    "The hosts runs reached and were refused in the window, per project, agent and host, most used first. Each list holds at most 5000 rows; the matching truncated flag says when it was cut. The window can only reach as far back as the stored summaries are kept (ELITEA_EGRESS_AUDIT_RETENTION_DAYS, default 30).\n",
+  );
 
-export type WorkerEgressHostsResponse = zod.input<typeof WorkerEgressHostsResponse>;
-export type WorkerEgressHostsResponseOutput = zod.output<typeof WorkerEgressHostsResponse>;
+export type WorkerEgressHostsResponse = zod.input<
+  typeof WorkerEgressHostsResponse
+>;
+export type WorkerEgressHostsResponseOutput = zod.output<
+  typeof WorkerEgressHostsResponse
+>;

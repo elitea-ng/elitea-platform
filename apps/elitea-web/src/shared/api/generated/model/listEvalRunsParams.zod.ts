@@ -40,19 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listEvalRunsParamsLimitDefault = 50;
 export const listEvalRunsParamsLimitMax = 200;
 
-
 export const ListEvalRunsParams = zod.object({
-  "application_id": zod.int().optional(),
-  "dataset_id": zod.string().optional(),
-  "limit": zod.int().min(1).max(listEvalRunsParamsLimitMax).default(listEvalRunsParamsLimitDefault),
-  "before_run_id": zod.string().optional(),
-  "scored_only": zod.boolean().optional()
-})
+  application_id: zod.int().optional(),
+  dataset_id: zod.string().optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listEvalRunsParamsLimitMax)
+    .default(listEvalRunsParamsLimitDefault),
+  before_run_id: zod.string().optional(),
+  scored_only: zod.boolean().optional(),
+});
 
 export type ListEvalRunsParams = zod.input<typeof ListEvalRunsParams>;
 export type ListEvalRunsParamsOutput = zod.output<typeof ListEvalRunsParams>;

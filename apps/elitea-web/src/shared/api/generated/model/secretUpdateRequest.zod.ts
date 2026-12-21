@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecretUpdateRequest = zod.object({
-  "name": zod.string().optional(),
-  "value": zod.string()
-}).describe('`name` is the NEW name — sending a different one renames the secret addressed by the `{name}` path parameter. Omitting it (or sending "") keeps the path name (handler.go\'s Update).\n');
+export const SecretUpdateRequest = zod
+  .object({
+    name: zod.string().optional(),
+    value: zod.string(),
+  })
+  .describe(
+    '`name` is the NEW name — sending a different one renames the secret addressed by the `{name}` path parameter. Omitting it (or sending "") keeps the path name (handler.go\'s Update).\n',
+  );
 
 export type SecretUpdateRequest = zod.input<typeof SecretUpdateRequest>;
 export type SecretUpdateRequestOutput = zod.output<typeof SecretUpdateRequest>;

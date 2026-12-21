@@ -40,20 +40,56 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PersonalAccessToken = zod.object({
-  "id": zod.int(),
-  "uuid": zod.string().nullable().describe('The identifier the GET and the DELETE address the token by.'),
-  "expires": zod.iso.datetime({"offset":true}).nullable().describe('Null means the key never expires.'),
-  "user_id": zod.int(),
-  "name": zod.string().nullable().describe('Null is a real stored value here, distinct from an absent key: the create refuses a body with no `name` and accepts an explicit null.\n'),
-  "project_id": zod.int().nullable().describe('The project this key bills, or null when the key is unbound. It is reported WITHOUT omitempty so a client can tell "unbound" from "a server that does not know about bindings".\n'),
-  "token": zod.string().describe('THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token created now has the form `elitea_pat_<id>_<secret>` (issue 2960): the server stores only a hash of the secret, so every read shows `elitea_pat_<id>_…` and no part of the secret. A token created before has the legacy signed form; the server never signs it again (issue 2961), so a read shows `…` alone. Both read forms are display hints, not credentials. Treat the value as opaque.\n'),
-  "format": zod.string().describe('`v2` for a token of the `elitea_pat_` form, `legacy` for one of the legacy signed form (issue 2961). A client shows a "legacy format" badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject, the default since issue 4192, refuses it.\n'),
-  "admin_access": zod.string().describe('The token\'s administration access (ADR-0059 decision 7): `none` (no administration permission, the default of a new token), or `scoped` (only `admin_scopes`, intersected with what the owner holds at each request). `inherit` (the owner\'s whole set) ended on 2026-12-20: a row that still reads it holds nothing.\n'),
-  "admin_scopes": zod.array(zod.string()).describe('The administration permissions of a `scoped` token, sorted. Empty for `none`. A scope the owner no longer holds stays listed and opens nothing.\n')
-}).describe('NOTE(W2): internal/api/v2/auth/tokens.go:42-66 (the `Token` struct) and presentToken, which decides whether `token` is revealed.\n');
+export const PersonalAccessToken = zod
+  .object({
+    id: zod.int(),
+    uuid: zod
+      .string()
+      .nullable()
+      .describe("The identifier the GET and the DELETE address the token by."),
+    expires: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe("Null means the key never expires."),
+    user_id: zod.int(),
+    name: zod
+      .string()
+      .nullable()
+      .describe(
+        "Null is a real stored value here, distinct from an absent key: the create refuses a body with no `name` and accepts an explicit null.\n",
+      ),
+    project_id: zod
+      .int()
+      .nullable()
+      .describe(
+        'The project this key bills, or null when the key is unbound. It is reported WITHOUT omitempty so a client can tell "unbound" from "a server that does not know about bindings".\n',
+      ),
+    token: zod
+      .string()
+      .describe(
+        "THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token created now has the form `elitea_pat_<id>_<secret>` (issue 2960): the server stores only a hash of the secret, so every read shows `elitea_pat_<id>_…` and no part of the secret. A token created before has the legacy signed form; the server never signs it again (issue 2961), so a read shows `…` alone. Both read forms are display hints, not credentials. Treat the value as opaque.\n",
+      ),
+    format: zod
+      .string()
+      .describe(
+        '`v2` for a token of the `elitea_pat_` form, `legacy` for one of the legacy signed form (issue 2961). A client shows a "legacy format" badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject, the default since issue 4192, refuses it.\n',
+      ),
+    admin_access: zod
+      .string()
+      .describe(
+        "The token's administration access (ADR-0059 decision 7): `none` (no administration permission, the default of a new token), or `scoped` (only `admin_scopes`, intersected with what the owner holds at each request). `inherit` (the owner's whole set) ended on 2026-12-20: a row that still reads it holds nothing.\n",
+      ),
+    admin_scopes: zod
+      .array(zod.string())
+      .describe(
+        "The administration permissions of a `scoped` token, sorted. Empty for `none`. A scope the owner no longer holds stays listed and opens nothing.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/auth/tokens.go:42-66 (the `Token` struct) and presentToken, which decides whether `token` is revealed.\n",
+  );
 
 export type PersonalAccessToken = zod.input<typeof PersonalAccessToken>;
 export type PersonalAccessTokenOutput = zod.output<typeof PersonalAccessToken>;

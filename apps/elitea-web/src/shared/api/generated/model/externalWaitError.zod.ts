@@ -40,16 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const externalWaitErrorMessageMax = 512;
 
-
-
 export const ExternalWaitError = zod.object({
-  "error": zod.string().describe('`external_wait_not_found`, `external_wait_not_open`, `external_wait_check_too_soon` or `external_wait_invalid_request`.'),
-  "message": zod.string().min(1).max(externalWaitErrorMessageMax),
-  "retryable": zod.boolean()
+  error: zod
+    .string()
+    .describe(
+      "`external_wait_not_found`, `external_wait_not_open`, `external_wait_check_too_soon` or `external_wait_invalid_request`.",
+    ),
+  message: zod.string().min(1).max(externalWaitErrorMessageMax),
+  retryable: zod.boolean(),
 });
 
 export type ExternalWaitError = zod.input<typeof ExternalWaitError>;

@@ -40,19 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
-
-
+import * as zod from "zod";
 
 export const copyAgentMemoryBodyEntryIdsMax = 200;
 
-
 export const CopyAgentMemoryBody = zod.object({
-  "source_project_id": zod.int().min(1),
-  "source_application_id": zod.int().min(1),
-  "entry_ids": zod.array(zod.int().min(1)).max(copyAgentMemoryBodyEntryIdsMax).optional()
-})
+  source_project_id: zod.int().min(1),
+  source_application_id: zod.int().min(1),
+  entry_ids: zod
+    .array(zod.int().min(1))
+    .max(copyAgentMemoryBodyEntryIdsMax)
+    .optional(),
+});
 
 export type CopyAgentMemoryBody = zod.input<typeof CopyAgentMemoryBody>;
 export type CopyAgentMemoryBodyOutput = zod.output<typeof CopyAgentMemoryBody>;

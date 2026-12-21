@@ -40,18 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkerEgressRefusedHost = zod.object({
-  "project_id": zod.int(),
-  "agent_id": zod.int().nullable(),
-  "host": zod.string(),
-  "port": zod.int(),
-  "reason": zod.string(),
-  "count": zod.int(),
-  "executions": zod.int(),
-  "last_seen": zod.iso.datetime({"offset":true})
-}).describe('One host refused for the runs of one project and agent. `reason` is the refusal code, for example egress_host_not_allowed (outside the run\'s worker egress allowlist) or an SSRF refusal; `port` is 0 when the request named none that could be parsed.\n');
+export const WorkerEgressRefusedHost = zod
+  .object({
+    project_id: zod.int(),
+    agent_id: zod.int().nullable(),
+    host: zod.string(),
+    port: zod.int(),
+    reason: zod.string(),
+    count: zod.int(),
+    executions: zod.int(),
+    last_seen: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "One host refused for the runs of one project and agent. `reason` is the refusal code, for example egress_host_not_allowed (outside the run's worker egress allowlist) or an SSRF refusal; `port` is 0 when the request named none that could be parsed.\n",
+  );
 
 export type WorkerEgressRefusedHost = zod.input<typeof WorkerEgressRefusedHost>;
-export type WorkerEgressRefusedHostOutput = zod.output<typeof WorkerEgressRefusedHost>;
+export type WorkerEgressRefusedHostOutput = zod.output<
+  typeof WorkerEgressRefusedHost
+>;

@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MessageContextViewEntry = zod.object({
-  "message_id": zod.uuid(),
-  "reason": zod.string().nullable(),
-  "author_name": zod.string().nullable(),
-  "author_kind": zod.string().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}).nullable()
-}).describe('One visible message of the conversation, in transcript order. `reason` is null when the message was in the view, else `side_talk_of_others`, `side_talk_off`, `history_none`, `before_joined` or `not_addressed`. The author fields are null when the message was deleted after the turn. No message body. NOTE(W2): internal/infra/db/repos/context_views.go:42 (`ContextViewEntry`).\n');
+export const MessageContextViewEntry = zod
+  .object({
+    message_id: zod.uuid(),
+    reason: zod.string().nullable(),
+    author_name: zod.string().nullable(),
+    author_kind: zod.string().nullable(),
+    created_at: zod.iso.datetime({ offset: true }).nullable(),
+  })
+  .describe(
+    "One visible message of the conversation, in transcript order. `reason` is null when the message was in the view, else `side_talk_of_others`, `side_talk_off`, `history_none`, `before_joined` or `not_addressed`. The author fields are null when the message was deleted after the turn. No message body. NOTE(W2): internal/infra/db/repos/context_views.go:42 (`ContextViewEntry`).\n",
+  );
 
 export type MessageContextViewEntry = zod.input<typeof MessageContextViewEntry>;
-export type MessageContextViewEntryOutput = zod.output<typeof MessageContextViewEntry>;
+export type MessageContextViewEntryOutput = zod.output<
+  typeof MessageContextViewEntry
+>;

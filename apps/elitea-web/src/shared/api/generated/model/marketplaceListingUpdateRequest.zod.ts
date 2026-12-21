@@ -40,17 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const marketplaceListingUpdateRequestReasonMax = 500;
 
+export const MarketplaceListingUpdateRequest = zod
+  .object({
+    featured: zod
+      .boolean()
+      .optional()
+      .describe("The editorial flag. Administrator only."),
+    state: zod
+      .string()
+      .optional()
+      .describe("`listed` or `delisted`. Administrator only."),
+    reason: zod
+      .string()
+      .max(marketplaceListingUpdateRequestReasonMax)
+      .optional(),
+  })
+  .describe(
+    "Administrator edits of a listing (internal/api/v2/eliteacore/marketplace_manage.go).\n",
+  );
 
-
-export const MarketplaceListingUpdateRequest = zod.object({
-  "featured": zod.boolean().optional().describe('The editorial flag. Administrator only.'),
-  "state": zod.string().optional().describe('`listed` or `delisted`. Administrator only.'),
-  "reason": zod.string().max(marketplaceListingUpdateRequestReasonMax).optional()
-}).describe('Administrator edits of a listing (internal/api/v2/eliteacore/marketplace_manage.go).\n');
-
-export type MarketplaceListingUpdateRequest = zod.input<typeof MarketplaceListingUpdateRequest>;
-export type MarketplaceListingUpdateRequestOutput = zod.output<typeof MarketplaceListingUpdateRequest>;
+export type MarketplaceListingUpdateRequest = zod.input<
+  typeof MarketplaceListingUpdateRequest
+>;
+export type MarketplaceListingUpdateRequestOutput = zod.output<
+  typeof MarketplaceListingUpdateRequest
+>;

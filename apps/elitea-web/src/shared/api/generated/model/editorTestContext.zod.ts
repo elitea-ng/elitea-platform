@@ -40,21 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const editorTestContextActorIdRegExp = new RegExp('^[1-9][0-9]*$');
-export const editorTestContextProjectIdRegExp = new RegExp('^[1-9][0-9]*$');
-export const editorTestContextApplicationIdRegExp = new RegExp('^[1-9][0-9]*$');
-export const editorTestContextApplicationVersionIdRegExp = new RegExp('^[1-9][0-9]*$');
+export const editorTestContextActorIdRegExp = new RegExp("^[1-9][0-9]*$");
+export const editorTestContextProjectIdRegExp = new RegExp("^[1-9][0-9]*$");
+export const editorTestContextApplicationIdRegExp = new RegExp("^[1-9][0-9]*$");
+export const editorTestContextApplicationVersionIdRegExp = new RegExp(
+  "^[1-9][0-9]*$",
+);
 
-
-export const EditorTestContext = zod.object({
-  "revision": zod.literal(1),
-  "actor_id": zod.string().regex(editorTestContextActorIdRegExp),
-  "project_id": zod.string().regex(editorTestContextProjectIdRegExp),
-  "application_id": zod.string().regex(editorTestContextApplicationIdRegExp),
-  "application_version_id": zod.string().regex(editorTestContextApplicationVersionIdRegExp)
-}).describe('Immutable Test identity. Main derives actor and project from authenticated authority.');
+export const EditorTestContext = zod
+  .object({
+    revision: zod.literal(1),
+    actor_id: zod.string().regex(editorTestContextActorIdRegExp),
+    project_id: zod.string().regex(editorTestContextProjectIdRegExp),
+    application_id: zod.string().regex(editorTestContextApplicationIdRegExp),
+    application_version_id: zod
+      .string()
+      .regex(editorTestContextApplicationVersionIdRegExp),
+  })
+  .describe(
+    "Immutable Test identity. Main derives actor and project from authenticated authority.",
+  );
 
 export type EditorTestContext = zod.input<typeof EditorTestContext>;
 export type EditorTestContextOutput = zod.output<typeof EditorTestContext>;

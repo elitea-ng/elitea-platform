@@ -40,13 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PresignUploadPartResponse = zod.object({
-  "part_number": zod.int(),
-  "url": zod.string().describe('A presigned PUT URL for this part only.'),
-  "expires_at": zod.iso.datetime({"offset":true}).describe('Never later than the parent grant\'s own expires_at — a part URL cannot outlive the upload session it belongs to.\n')
-}).describe('Response for POST .../grants/{projectID}/{grantID}/parts/{partNumber} (S16).\n');
+export const PresignUploadPartResponse = zod
+  .object({
+    part_number: zod.int(),
+    url: zod.string().describe("A presigned PUT URL for this part only."),
+    expires_at: zod.iso
+      .datetime({ offset: true })
+      .describe(
+        "Never later than the parent grant's own expires_at — a part URL cannot outlive the upload session it belongs to.\n",
+      ),
+  })
+  .describe(
+    "Response for POST .../grants/{projectID}/{grantID}/parts/{partNumber} (S16).\n",
+  );
 
-export type PresignUploadPartResponse = zod.input<typeof PresignUploadPartResponse>;
-export type PresignUploadPartResponseOutput = zod.output<typeof PresignUploadPartResponse>;
+export type PresignUploadPartResponse = zod.input<
+  typeof PresignUploadPartResponse
+>;
+export type PresignUploadPartResponseOutput = zod.output<
+  typeof PresignUploadPartResponse
+>;

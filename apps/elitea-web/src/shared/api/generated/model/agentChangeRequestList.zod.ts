@@ -40,13 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentChangeRequest } from './agentChangeRequest.zod';
+import * as zod from "zod";
+import { AgentChangeRequest } from "./agentChangeRequest.zod";
 
-export const AgentChangeRequestList = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(AgentChangeRequest)
-}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.ListChangeRequests.\n');
+export const AgentChangeRequestList = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(AgentChangeRequest),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.ListChangeRequests.\n",
+  );
 
 export type AgentChangeRequestList = zod.input<typeof AgentChangeRequestList>;
-export type AgentChangeRequestListOutput = zod.output<typeof AgentChangeRequestList>;
+export type AgentChangeRequestListOutput = zod.output<
+  typeof AgentChangeRequestList
+>;

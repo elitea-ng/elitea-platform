@@ -40,18 +40,39 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdminAuthUserRow = zod.object({
-  "id": zod.int(),
-  "name": zod.string().describe('The account name, or its e-mail address when it has none.'),
-  "email": zod.string(),
-  "last_login": zod.string().nullable().describe('ISO-8601 to the second, or null for an account that has never signed in.'),
-  "suspended": zod.boolean(),
-  "is_admin": zod.boolean().describe('Legacy field. True when the account holds any administration role (`admin_roles` is not empty).'),
-  "is_active": zod.boolean().describe('Legacy field. The inverse of `suspended`.'),
-  "admin_roles": zod.array(zod.string()).describe('Every administration role the account holds, sorted by name: no role ranks above another (ADR-0059 R0.13). Empty for an account with no administration role.\n')
-}).describe('NOTE(W2): internal/api/v2/admin/users.go:203-216 — one account of the deployment.\n');
+export const AdminAuthUserRow = zod
+  .object({
+    id: zod.int(),
+    name: zod
+      .string()
+      .describe("The account name, or its e-mail address when it has none."),
+    email: zod.string(),
+    last_login: zod
+      .string()
+      .nullable()
+      .describe(
+        "ISO-8601 to the second, or null for an account that has never signed in.",
+      ),
+    suspended: zod.boolean(),
+    is_admin: zod
+      .boolean()
+      .describe(
+        "Legacy field. True when the account holds any administration role (`admin_roles` is not empty).",
+      ),
+    is_active: zod
+      .boolean()
+      .describe("Legacy field. The inverse of `suspended`."),
+    admin_roles: zod
+      .array(zod.string())
+      .describe(
+        "Every administration role the account holds, sorted by name: no role ranks above another (ADR-0059 R0.13). Empty for an account with no administration role.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/admin/users.go:203-216 — one account of the deployment.\n",
+  );
 
 export type AdminAuthUserRow = zod.input<typeof AdminAuthUserRow>;
 export type AdminAuthUserRowOutput = zod.output<typeof AdminAuthUserRow>;

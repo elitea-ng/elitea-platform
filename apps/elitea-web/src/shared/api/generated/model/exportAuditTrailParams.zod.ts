@@ -40,32 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const exportAuditTrailParamsFormatDefault = `csv`;
 export const exportAuditTrailParamsViewDefault = `spans`;
 export const exportAuditTrailParamsSortByDefault = `timestamp`;
 export const exportAuditTrailParamsSortOrderDefault = `desc`;
 export const ExportAuditTrailParams = zod.object({
-  "format": zod.enum(['csv', 'json']).default(exportAuditTrailParamsFormatDefault),
-  "view": zod.enum(['spans', 'traces']).default(exportAuditTrailParamsViewDefault),
-  "sort_by": zod.string().default(exportAuditTrailParamsSortByDefault),
-  "sort_order": zod.string().default(exportAuditTrailParamsSortOrderDefault),
-  "search": zod.string().optional(),
-  "tab": zod.string().optional(),
-  "event_type": zod.string().optional(),
-  "http_method": zod.string().optional(),
-  "is_error": zod.string().optional(),
-  "user_id": zod.int().optional(),
-  "project_id": zod.int().optional(),
-  "trace_id": zod.string().optional(),
-  "entity_name": zod.string().optional(),
-  "action": zod.string().optional(),
-  "date_from": zod.string().optional(),
-  "date_to": zod.string().optional(),
-  "duration_min": zod.number().optional(),
-  "duration_max": zod.number().optional()
-})
+  format: zod
+    .enum(["csv", "json"])
+    .default(exportAuditTrailParamsFormatDefault),
+  view: zod
+    .enum(["spans", "traces"])
+    .default(exportAuditTrailParamsViewDefault),
+  sort_by: zod.string().default(exportAuditTrailParamsSortByDefault),
+  sort_order: zod.string().default(exportAuditTrailParamsSortOrderDefault),
+  search: zod.string().optional(),
+  tab: zod.string().optional(),
+  event_type: zod.string().optional(),
+  http_method: zod.string().optional(),
+  is_error: zod.string().optional(),
+  user_id: zod.int().optional(),
+  project_id: zod.int().optional(),
+  trace_id: zod.string().optional(),
+  entity_name: zod.string().optional(),
+  action: zod.string().optional(),
+  date_from: zod.string().optional(),
+  date_to: zod.string().optional(),
+  duration_min: zod.number().optional(),
+  duration_max: zod.number().optional(),
+});
 
 export type ExportAuditTrailParams = zod.input<typeof ExportAuditTrailParams>;
-export type ExportAuditTrailParamsOutput = zod.output<typeof ExportAuditTrailParams>;
+export type ExportAuditTrailParamsOutput = zod.output<
+  typeof ExportAuditTrailParams
+>;

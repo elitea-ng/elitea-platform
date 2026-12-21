@@ -40,16 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const clientErrorReportAcceptedDroppedFieldsMin = 0;
 
+export const ClientErrorReportAccepted = zod
+  .object({
+    accepted: zod.boolean(),
+    dropped_fields: zod
+      .int()
+      .min(clientErrorReportAcceptedDroppedFieldsMin)
+      .describe("How many fields the server's checks dropped."),
+  })
+  .describe("NOTE(W2) internal/api/v2/telemetry/handler.go:150.");
 
-
-export const ClientErrorReportAccepted = zod.object({
-  "accepted": zod.boolean(),
-  "dropped_fields": zod.int().min(clientErrorReportAcceptedDroppedFieldsMin).describe('How many fields the server\'s checks dropped.')
-}).describe('NOTE(W2) internal/api/v2/telemetry/handler.go:150.');
-
-export type ClientErrorReportAccepted = zod.input<typeof ClientErrorReportAccepted>;
-export type ClientErrorReportAcceptedOutput = zod.output<typeof ClientErrorReportAccepted>;
+export type ClientErrorReportAccepted = zod.input<
+  typeof ClientErrorReportAccepted
+>;
+export type ClientErrorReportAcceptedOutput = zod.output<
+  typeof ClientErrorReportAccepted
+>;

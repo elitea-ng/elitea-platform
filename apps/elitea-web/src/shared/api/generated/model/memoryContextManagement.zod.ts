@@ -40,21 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const memoryContextManagementMaxContextTokensMin = 1000;
 
 export const memoryContextManagementPreserveRecentMessagesMax = 99;
 
-
-
-export const MemoryContextManagement = zod.object({
-  "enabled": zod.boolean().optional(),
-  "budget_mode": zod.enum(['balanced', 'full']).optional().describe('Balanced caps the combined context window at 272000 tokens or the model window, whichever is smaller. Full uses the model window. Both reserve model output and a safety margin before calculating usable input. Absent legacy selections resolve to balanced.\n'),
-  "max_context_tokens": zod.int().min(memoryContextManagementMaxContextTokensMin).optional().describe('Legacy preference. New execution budgets use budget_mode.'),
-  "preserve_recent_messages": zod.int().min(1).max(memoryContextManagementPreserveRecentMessagesMax).optional(),
-  "enable_context_editing": zod.boolean().optional()
-}).describe('The user\'s default context-management settings, stored in centry.social_users.default_context_management (jsonb) and edited by Settings > Memory. Every property is optional: absent means "the user has no opinion", which resolves to the platform default, and is a different answer from an explicit false or zero. Ranges are enforced on write (internal/domain/contextsettings); an out-of-range value is refused with {"error", "field"}. `enable_context_editing` is not in the legacy runtime\'s ContextManagementModel but IS read out of the same dict by set_context_strategy, and the Memory page has always sent it.\n');
+export const MemoryContextManagement = zod
+  .object({
+    enabled: zod.boolean().optional(),
+    budget_mode: zod
+      .enum(["balanced", "full"])
+      .optional()
+      .describe(
+        "Balanced caps the combined context window at 272000 tokens or the model window, whichever is smaller. Full uses the model window. Both reserve model output and a safety margin before calculating usable input. Absent legacy selections resolve to balanced.\n",
+      ),
+    max_context_tokens: zod
+      .int()
+      .min(memoryContextManagementMaxContextTokensMin)
+      .optional()
+      .describe("Legacy preference. New execution budgets use budget_mode."),
+    preserve_recent_messages: zod
+      .int()
+      .min(1)
+      .max(memoryContextManagementPreserveRecentMessagesMax)
+      .optional(),
+    enable_context_editing: zod.boolean().optional(),
+  })
+  .describe(
+    'The user\'s default context-management settings, stored in centry.social_users.default_context_management (jsonb) and edited by Settings > Memory. Every property is optional: absent means "the user has no opinion", which resolves to the platform default, and is a different answer from an explicit false or zero. Ranges are enforced on write (internal/domain/contextsettings); an out-of-range value is refused with {"error", "field"}. `enable_context_editing` is not in the legacy runtime\'s ContextManagementModel but IS read out of the same dict by set_context_strategy, and the Memory page has always sent it.\n',
+  );
 
 export type MemoryContextManagement = zod.input<typeof MemoryContextManagement>;
-export type MemoryContextManagementOutput = zod.output<typeof MemoryContextManagement>;
+export type MemoryContextManagementOutput = zod.output<
+  typeof MemoryContextManagement
+>;

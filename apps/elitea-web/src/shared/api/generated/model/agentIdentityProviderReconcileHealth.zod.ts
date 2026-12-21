@@ -40,19 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentIdentityProviderReconcileHealthConsecutiveFailuresMin = 0;
 
+export const AgentIdentityProviderReconcileHealth = zod
+  .object({
+    provider: zod.string(),
+    consecutive_failures: zod
+      .int()
+      .min(agentIdentityProviderReconcileHealthConsecutiveFailuresMin),
+    admission_denied: zod.boolean(),
+    last_pass_at: zod.iso.datetime({ offset: true }).nullable(),
+    last_success_at: zod.iso.datetime({ offset: true }).nullable(),
+  })
+  .describe(
+    "The reconcile health of one identity provider. While admission_denied is true (the policy's outage threshold of consecutive failed passes was reached), new agent sessions for the provider are denied.\n",
+  );
 
-
-export const AgentIdentityProviderReconcileHealth = zod.object({
-  "provider": zod.string(),
-  "consecutive_failures": zod.int().min(agentIdentityProviderReconcileHealthConsecutiveFailuresMin),
-  "admission_denied": zod.boolean(),
-  "last_pass_at": zod.iso.datetime({"offset":true}).nullable(),
-  "last_success_at": zod.iso.datetime({"offset":true}).nullable()
-}).describe('The reconcile health of one identity provider. While admission_denied is true (the policy\'s outage threshold of consecutive failed passes was reached), new agent sessions for the provider are denied.\n');
-
-export type AgentIdentityProviderReconcileHealth = zod.input<typeof AgentIdentityProviderReconcileHealth>;
-export type AgentIdentityProviderReconcileHealthOutput = zod.output<typeof AgentIdentityProviderReconcileHealth>;
+export type AgentIdentityProviderReconcileHealth = zod.input<
+  typeof AgentIdentityProviderReconcileHealth
+>;
+export type AgentIdentityProviderReconcileHealthOutput = zod.output<
+  typeof AgentIdentityProviderReconcileHealth
+>;

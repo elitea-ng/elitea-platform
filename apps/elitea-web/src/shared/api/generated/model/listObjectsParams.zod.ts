@@ -40,14 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ListObjectsParams = zod.object({
-  "prefix": zod.string().optional(),
-  "delimiter": zod.string().optional(),
-  "limit": zod.int().optional(),
-  "cursor": zod.string().optional()
-})
+  prefix: zod.string().optional(),
+  delimiter: zod.string().optional(),
+  limit: zod.int().optional(),
+  cursor: zod.string().optional(),
+});
 
 export type ListObjectsParams = zod.input<typeof ListObjectsParams>;
 export type ListObjectsParamsOutput = zod.output<typeof ListObjectsParams>;

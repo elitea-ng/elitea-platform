@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PublicApplicationTag = zod.object({
-  "id": zod.int(),
-  "name": zod.string()
-}).describe('One tag of the published version, as the catalogue row carries it (internal/api/v2/eliteacore/public_applications.go). Only the id and the name are aggregated — the tag\'s `data` jsonb is not read here.\n');
+export const PublicApplicationTag = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+  })
+  .describe(
+    "One tag of the published version, as the catalogue row carries it (internal/api/v2/eliteacore/public_applications.go). Only the id and the name are aggregated — the tag's `data` jsonb is not read here.\n",
+  );
 
 export type PublicApplicationTag = zod.input<typeof PublicApplicationTag>;
-export type PublicApplicationTagOutput = zod.output<typeof PublicApplicationTag>;
+export type PublicApplicationTagOutput = zod.output<
+  typeof PublicApplicationTag
+>;

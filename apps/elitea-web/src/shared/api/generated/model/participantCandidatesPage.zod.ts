@@ -40,14 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ParticipantCandidate } from './participantCandidate.zod';
+import * as zod from "zod";
+import { ParticipantCandidate } from "./participantCandidate.zod";
 
-export const ParticipantCandidatesPage = zod.object({
-  "rows": zod.array(ParticipantCandidate),
-  "next_cursor": zod.string().nullable().describe('Pass as `cursor` for the next page; null on the last page.'),
-  "has_more": zod.boolean()
-}).describe('One page of participant candidates. NOTE(W2): internal/api/v2/conversations/candidates.go:75 (`participantCandidatesPage`).');
+export const ParticipantCandidatesPage = zod
+  .object({
+    rows: zod.array(ParticipantCandidate),
+    next_cursor: zod
+      .string()
+      .nullable()
+      .describe("Pass as `cursor` for the next page; null on the last page."),
+    has_more: zod.boolean(),
+  })
+  .describe(
+    "One page of participant candidates. NOTE(W2): internal/api/v2/conversations/candidates.go:75 (`participantCandidatesPage`).",
+  );
 
-export type ParticipantCandidatesPage = zod.input<typeof ParticipantCandidatesPage>;
-export type ParticipantCandidatesPageOutput = zod.output<typeof ParticipantCandidatesPage>;
+export type ParticipantCandidatesPage = zod.input<
+  typeof ParticipantCandidatesPage
+>;
+export type ParticipantCandidatesPageOutput = zod.output<
+  typeof ParticipantCandidatesPage
+>;

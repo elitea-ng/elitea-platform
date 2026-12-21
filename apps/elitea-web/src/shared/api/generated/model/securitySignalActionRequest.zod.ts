@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const securitySignalActionRequestNoteMax = 500;
 
@@ -49,14 +49,48 @@ export const securitySignalActionRequestDurationSecondsMax = 86400;
 
 export const securitySignalActionRequestRequestsPerMinMax = 60;
 
+export const SecuritySignalActionRequest = zod
+  .object({
+    reason_code: zod
+      .enum([
+        "expected_activity",
+        "test_traffic",
+        "detector_error",
+        "confirmed_abuse",
+        "other",
+      ])
+      .optional(),
+    note: zod
+      .string()
+      .max(securitySignalActionRequestNoteMax)
+      .optional()
+      .describe(
+        "Optional, at most 500 characters and no control characters. Write no personal data.",
+      ),
+    duration_seconds: zod
+      .int()
+      .min(securitySignalActionRequestDurationSecondsMin)
+      .max(securitySignalActionRequestDurationSecondsMax)
+      .optional()
+      .describe(
+        "How long the throttle lasts; one hour when absent. It always ends by itself.",
+      ),
+    requests_per_min: zod
+      .int()
+      .min(1)
+      .max(securitySignalActionRequestRequestsPerMinMax)
+      .optional()
+      .describe(
+        "The person's LLM request ceiling while throttled; 5 when absent.",
+      ),
+  })
+  .describe(
+    "The optional reason of a response action, and the optional bounds of a throttle_user (no other action takes them).\n",
+  );
 
-
-export const SecuritySignalActionRequest = zod.object({
-  "reason_code": zod.enum(['expected_activity', 'test_traffic', 'detector_error', 'confirmed_abuse', 'other']).optional(),
-  "note": zod.string().max(securitySignalActionRequestNoteMax).optional().describe('Optional, at most 500 characters and no control characters. Write no personal data.'),
-  "duration_seconds": zod.int().min(securitySignalActionRequestDurationSecondsMin).max(securitySignalActionRequestDurationSecondsMax).optional().describe('How long the throttle lasts; one hour when absent. It always ends by itself.'),
-  "requests_per_min": zod.int().min(1).max(securitySignalActionRequestRequestsPerMinMax).optional().describe('The person\'s LLM request ceiling while throttled; 5 when absent.')
-}).describe('The optional reason of a response action, and the optional bounds of a throttle_user (no other action takes them).\n');
-
-export type SecuritySignalActionRequest = zod.input<typeof SecuritySignalActionRequest>;
-export type SecuritySignalActionRequestOutput = zod.output<typeof SecuritySignalActionRequest>;
+export type SecuritySignalActionRequest = zod.input<
+  typeof SecuritySignalActionRequest
+>;
+export type SecuritySignalActionRequestOutput = zod.output<
+  typeof SecuritySignalActionRequest
+>;

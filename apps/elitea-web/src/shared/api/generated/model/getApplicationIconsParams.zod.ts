@@ -40,16 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getApplicationIconsParamsLimitDefault = 20;
 export const getApplicationIconsParamsLimitMax = 1000;
 
 export const getApplicationIconsParamsSkipDefault = 0;
 export const GetApplicationIconsParams = zod.object({
-  "limit": zod.int().min(1).max(getApplicationIconsParamsLimitMax).default(getApplicationIconsParamsLimitDefault),
-  "skip": zod.int().default(getApplicationIconsParamsSkipDefault)
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(getApplicationIconsParamsLimitMax)
+    .default(getApplicationIconsParamsLimitDefault),
+  skip: zod.int().default(getApplicationIconsParamsSkipDefault),
+});
 
-export type GetApplicationIconsParams = zod.input<typeof GetApplicationIconsParams>;
-export type GetApplicationIconsParamsOutput = zod.output<typeof GetApplicationIconsParams>;
+export type GetApplicationIconsParams = zod.input<
+  typeof GetApplicationIconsParams
+>;
+export type GetApplicationIconsParamsOutput = zod.output<
+  typeof GetApplicationIconsParams
+>;

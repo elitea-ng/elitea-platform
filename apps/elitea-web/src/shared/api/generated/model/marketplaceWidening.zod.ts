@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceWidening = zod.object({
-  "kind": zod.string().describe('`tool_added`, `capability_added`, `requirement_added` or `tier_raised`.'),
-  "detail": zod.string()
-}).describe('One way a target version holds more than the pinned one; any of them always needs a person (internal/marketplace/upgrade.go).\n');
+export const MarketplaceWidening = zod
+  .object({
+    kind: zod
+      .string()
+      .describe(
+        "`tool_added`, `capability_added`, `requirement_added` or `tier_raised`.",
+      ),
+    detail: zod.string(),
+  })
+  .describe(
+    "One way a target version holds more than the pinned one; any of them always needs a person (internal/marketplace/upgrade.go).\n",
+  );
 
 export type MarketplaceWidening = zod.input<typeof MarketplaceWidening>;
 export type MarketplaceWideningOutput = zod.output<typeof MarketplaceWidening>;

@@ -40,21 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const marketplaceRatingBucketDistributionMin = 5;
 export const marketplaceRatingBucketDistributionMax = 5;
 
-
-
-export const MarketplaceRatingBucket = zod.object({
-  "version_id": zod.string().describe('`0` for every version together.'),
-  "version_name": zod.string(),
-  "rating_avg": zod.number().nullable(),
-  "rating_count": zod.int(),
-  "distribution": zod.array(zod.int()).min(marketplaceRatingBucketDistributionMin).max(marketplaceRatingBucketDistributionMax).describe('The number of reviews with one star, two, three, four and five.'),
-  "report_count": zod.int().describe('Visible workforce reports.')
-}).describe('The rating distribution of one version, from the visible reviews (internal/marketplace/feedback.go RatingBucket).\n');
+export const MarketplaceRatingBucket = zod
+  .object({
+    version_id: zod.string().describe("`0` for every version together."),
+    version_name: zod.string(),
+    rating_avg: zod.number().nullable(),
+    rating_count: zod.int(),
+    distribution: zod
+      .array(zod.int())
+      .min(marketplaceRatingBucketDistributionMin)
+      .max(marketplaceRatingBucketDistributionMax)
+      .describe(
+        "The number of reviews with one star, two, three, four and five.",
+      ),
+    report_count: zod.int().describe("Visible workforce reports."),
+  })
+  .describe(
+    "The rating distribution of one version, from the visible reviews (internal/marketplace/feedback.go RatingBucket).\n",
+  );
 
 export type MarketplaceRatingBucket = zod.input<typeof MarketplaceRatingBucket>;
-export type MarketplaceRatingBucketOutput = zod.output<typeof MarketplaceRatingBucket>;
+export type MarketplaceRatingBucketOutput = zod.output<
+  typeof MarketplaceRatingBucket
+>;

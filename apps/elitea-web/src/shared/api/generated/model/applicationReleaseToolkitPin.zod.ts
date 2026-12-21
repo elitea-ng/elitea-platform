@@ -40,19 +40,36 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationReleaseConfigurationPin } from './applicationReleaseConfigurationPin.zod';
+import * as zod from "zod";
+import { ApplicationReleaseConfigurationPin } from "./applicationReleaseConfigurationPin.zod";
 
-export const ApplicationReleaseToolkitPin = zod.object({
-  "index": zod.int(),
-  "toolkit_id": zod.int(),
-  "type": zod.string(),
-  "settings_sha256": zod.string().describe('SHA-256 of the stored toolkit settings (canonical JSON).'),
-  "projected_settings_sha256": zod.string().describe('SHA-256 of the settings the definition carried (the agent\'s selection applied).'),
-  "selected_tools": zod.unknown().nullable().describe('The agent\'s tool selection for this toolkit, or null.'),
-  "configurations": zod.array(ApplicationReleaseConfigurationPin),
-  "credential_reference_ids": zod.array(zod.string())
-}).describe('One toolkit of a release, by its position in the definition. Digests and identifiers only, never a setting value.\n');
+export const ApplicationReleaseToolkitPin = zod
+  .object({
+    index: zod.int(),
+    toolkit_id: zod.int(),
+    type: zod.string(),
+    settings_sha256: zod
+      .string()
+      .describe("SHA-256 of the stored toolkit settings (canonical JSON)."),
+    projected_settings_sha256: zod
+      .string()
+      .describe(
+        "SHA-256 of the settings the definition carried (the agent's selection applied).",
+      ),
+    selected_tools: zod
+      .unknown()
+      .nullable()
+      .describe("The agent's tool selection for this toolkit, or null."),
+    configurations: zod.array(ApplicationReleaseConfigurationPin),
+    credential_reference_ids: zod.array(zod.string()),
+  })
+  .describe(
+    "One toolkit of a release, by its position in the definition. Digests and identifiers only, never a setting value.\n",
+  );
 
-export type ApplicationReleaseToolkitPin = zod.input<typeof ApplicationReleaseToolkitPin>;
-export type ApplicationReleaseToolkitPinOutput = zod.output<typeof ApplicationReleaseToolkitPin>;
+export type ApplicationReleaseToolkitPin = zod.input<
+  typeof ApplicationReleaseToolkitPin
+>;
+export type ApplicationReleaseToolkitPinOutput = zod.output<
+  typeof ApplicationReleaseToolkitPin
+>;

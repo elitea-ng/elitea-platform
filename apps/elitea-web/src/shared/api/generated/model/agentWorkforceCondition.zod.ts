@@ -40,18 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentWorkforceConditionValueMin = 0;
 export const agentWorkforceConditionValueMax = 1000000000;
 
-
-
 export const AgentWorkforceCondition = zod.object({
-  "metric": zod.string().describe('runs_30d, failed_30d, cap_reached_30d, failure_rate_30d, breaker_trips_7d, approval_rejections_30d, guardrail_hits_30d, spend_ratio (spend against the project median), thumbs_down_30d, unused_days, auto_hired (1 or 0) or probation_failed (1 or 0).\n'),
-  "op": zod.string().describe('>=, >, <=, < or ='),
-  "value": zod.number().min(agentWorkforceConditionValueMin).max(agentWorkforceConditionValueMax)
+  metric: zod
+    .string()
+    .describe(
+      "runs_30d, failed_30d, cap_reached_30d, failure_rate_30d, breaker_trips_7d, approval_rejections_30d, guardrail_hits_30d, spend_ratio (spend against the project median), thumbs_down_30d, unused_days, auto_hired (1 or 0) or probation_failed (1 or 0).\n",
+    ),
+  op: zod.string().describe(">=, >, <=, < or ="),
+  value: zod
+    .number()
+    .min(agentWorkforceConditionValueMin)
+    .max(agentWorkforceConditionValueMax),
 });
 
 export type AgentWorkforceCondition = zod.input<typeof AgentWorkforceCondition>;
-export type AgentWorkforceConditionOutput = zod.output<typeof AgentWorkforceCondition>;
+export type AgentWorkforceConditionOutput = zod.output<
+  typeof AgentWorkforceCondition
+>;

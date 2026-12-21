@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const staticPipelinePauseDescendantNodeNameMax = 128;
 
@@ -48,13 +48,18 @@ export const staticPipelinePauseDescendantThreadIdMax = 1024;
 
 export const staticPipelinePauseDescendantCheckpointIdMax = 256;
 
-
-
 export const StaticPipelinePauseDescendant = zod.object({
-  "node_name": zod.string().min(1).max(staticPipelinePauseDescendantNodeNameMax),
-  "thread_id": zod.string().min(1).max(staticPipelinePauseDescendantThreadIdMax),
-  "checkpoint_id": zod.string().min(1).max(staticPipelinePauseDescendantCheckpointIdMax)
+  node_name: zod.string().min(1).max(staticPipelinePauseDescendantNodeNameMax),
+  thread_id: zod.string().min(1).max(staticPipelinePauseDescendantThreadIdMax),
+  checkpoint_id: zod
+    .string()
+    .min(1)
+    .max(staticPipelinePauseDescendantCheckpointIdMax),
 });
 
-export type StaticPipelinePauseDescendant = zod.input<typeof StaticPipelinePauseDescendant>;
-export type StaticPipelinePauseDescendantOutput = zod.output<typeof StaticPipelinePauseDescendant>;
+export type StaticPipelinePauseDescendant = zod.input<
+  typeof StaticPipelinePauseDescendant
+>;
+export type StaticPipelinePauseDescendantOutput = zod.output<
+  typeof StaticPipelinePauseDescendant
+>;

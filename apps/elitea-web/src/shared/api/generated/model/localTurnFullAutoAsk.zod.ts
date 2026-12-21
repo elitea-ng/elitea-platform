@@ -40,14 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const LocalTurnFullAutoAsk = zod.object({
-  "command": zod.string().describe('The tool and what it ran; stored cut to 300 bytes.'),
-  "reason": zod.string().optional().describe('Why it would have been asked; stored cut to 300 bytes.'),
-  "tainted": zod.boolean().optional().describe('The trusted folder\'s "read untrusted, then act" gate asked it (Bypass would not have answered it).'),
-  "held": zod.boolean().optional().describe('On the hard-deny list: Full auto did not answer it (asked, or declined at once in an unattended turn).')
+  command: zod
+    .string()
+    .describe("The tool and what it ran; stored cut to 300 bytes."),
+  reason: zod
+    .string()
+    .optional()
+    .describe("Why it would have been asked; stored cut to 300 bytes."),
+  tainted: zod
+    .boolean()
+    .optional()
+    .describe(
+      'The trusted folder\'s "read untrusted, then act" gate asked it (Bypass would not have answered it).',
+    ),
+  held: zod
+    .boolean()
+    .optional()
+    .describe(
+      "On the hard-deny list: Full auto did not answer it (asked, or declined at once in an unattended turn).",
+    ),
 });
 
 export type LocalTurnFullAutoAsk = zod.input<typeof LocalTurnFullAutoAsk>;
-export type LocalTurnFullAutoAskOutput = zod.output<typeof LocalTurnFullAutoAsk>;
+export type LocalTurnFullAutoAskOutput = zod.output<
+  typeof LocalTurnFullAutoAsk
+>;

@@ -40,15 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const elevationAcknowledgeInputNoteMax = 4000;
 
+export const ElevationAcknowledgeInput = zod
+  .object({
+    note: zod
+      .string()
+      .min(1)
+      .max(elevationAcknowledgeInputNoteMax)
+      .describe(
+        "What is known about the elevation nobody independent could review. Kept in the record only; the security event carries its id and length, never its text.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/acknowledge.go (acknowledgeBody). The note of an acknowledgement.\n",
+  );
 
-
-export const ElevationAcknowledgeInput = zod.object({
-  "note": zod.string().min(1).max(elevationAcknowledgeInputNoteMax).describe('What is known about the elevation nobody independent could review. Kept in the record only; the security event carries its id and length, never its text.\n')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/acknowledge.go (acknowledgeBody). The note of an acknowledgement.\n');
-
-export type ElevationAcknowledgeInput = zod.input<typeof ElevationAcknowledgeInput>;
-export type ElevationAcknowledgeInputOutput = zod.output<typeof ElevationAcknowledgeInput>;
+export type ElevationAcknowledgeInput = zod.input<
+  typeof ElevationAcknowledgeInput
+>;
+export type ElevationAcknowledgeInputOutput = zod.output<
+  typeof ElevationAcknowledgeInput
+>;

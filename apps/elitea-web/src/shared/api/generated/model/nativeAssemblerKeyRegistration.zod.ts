@@ -40,12 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeAssemblerKeyRegistration = zod.object({
-  "public_key": zod.string().describe('The 32-byte Ed25519 public key, base64url (padding optional).'),
-  "proof": zod.string().describe('The Ed25519 signature (64 bytes, base64url) by the key over `elitea-assembler-key-v1`, the device id in lower case and the key as unpadded base64url, joined by newlines.')
-}).describe('A desktop assembler key registration (ADR-0058 E9.10a). NOTE(W2): internal/api/nativeauth/assembler_key.go:48.');
+export const NativeAssemblerKeyRegistration = zod
+  .object({
+    public_key: zod
+      .string()
+      .describe(
+        "The 32-byte Ed25519 public key, base64url (padding optional).",
+      ),
+    proof: zod
+      .string()
+      .describe(
+        "The Ed25519 signature (64 bytes, base64url) by the key over `elitea-assembler-key-v1`, the device id in lower case and the key as unpadded base64url, joined by newlines.",
+      ),
+  })
+  .describe(
+    "A desktop assembler key registration (ADR-0058 E9.10a). NOTE(W2): internal/api/nativeauth/assembler_key.go:48.",
+  );
 
-export type NativeAssemblerKeyRegistration = zod.input<typeof NativeAssemblerKeyRegistration>;
-export type NativeAssemblerKeyRegistrationOutput = zod.output<typeof NativeAssemblerKeyRegistration>;
+export type NativeAssemblerKeyRegistration = zod.input<
+  typeof NativeAssemblerKeyRegistration
+>;
+export type NativeAssemblerKeyRegistrationOutput = zod.output<
+  typeof NativeAssemblerKeyRegistration
+>;

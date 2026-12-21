@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ClearAgentMemory200 = zod.object({
-  "cleared": zod.int()
-})
+  cleared: zod.int(),
+});
 
 export type ClearAgentMemory200 = zod.input<typeof ClearAgentMemory200>;
 export type ClearAgentMemory200Output = zod.output<typeof ClearAgentMemory200>;

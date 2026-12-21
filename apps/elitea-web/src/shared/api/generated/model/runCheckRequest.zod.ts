@@ -40,17 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const runCheckRequestChainRootExecutionIdRegExp = new RegExp('^[0-9a-f]{32}$');
-export const runCheckRequestExecutionIdRegExp = new RegExp('^[0-9a-f]{32}$');
+export const runCheckRequestChainRootExecutionIdRegExp = new RegExp(
+  "^[0-9a-f]{32}$",
+);
+export const runCheckRequestExecutionIdRegExp = new RegExp("^[0-9a-f]{32}$");
 
-
-export const RunCheckRequest = zod.object({
-  "chain_root_execution_id": zod.string().regex(runCheckRequestChainRootExecutionIdRegExp).describe('The chain\'s first turn.'),
-  "execution_id": zod.string().regex(runCheckRequestExecutionIdRegExp).describe('The turn that would end the chain.'),
-  "transcript": zod.string().describe('The chain\'s local transcript excerpt. Main keeps its newest 32 KiB.')
-}).describe('Client contract 1.31. NOTE(W2): internal/api/v2/localturns/runbrief.go (`runCheckBody`).');
+export const RunCheckRequest = zod
+  .object({
+    chain_root_execution_id: zod
+      .string()
+      .regex(runCheckRequestChainRootExecutionIdRegExp)
+      .describe("The chain's first turn."),
+    execution_id: zod
+      .string()
+      .regex(runCheckRequestExecutionIdRegExp)
+      .describe("The turn that would end the chain."),
+    transcript: zod
+      .string()
+      .describe(
+        "The chain's local transcript excerpt. Main keeps its newest 32 KiB.",
+      ),
+  })
+  .describe(
+    "Client contract 1.31. NOTE(W2): internal/api/v2/localturns/runbrief.go (`runCheckBody`).",
+  );
 
 export type RunCheckRequest = zod.input<typeof RunCheckRequest>;
 export type RunCheckRequestOutput = zod.output<typeof RunCheckRequest>;

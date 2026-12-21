@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ElevationPerson } from './elevationPerson.zod';
+import * as zod from "zod";
+import { ElevationPerson } from "./elevationPerson.zod";
 
-export const ElevationReviewerChange = zod.object({
-  "person": ElevationPerson,
-  "actor": ElevationPerson,
-  "action": zod.string().describe('`role_removed`, `suspended` or `deleted`.'),
-  "at": zod.iso.datetime({"offset":true})
-}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go:183-188 (reviewerChangeView). A change to a reviewer while the review was pending, by a super_admin; the person stays eligible.\n');
+export const ElevationReviewerChange = zod
+  .object({
+    person: ElevationPerson,
+    actor: ElevationPerson,
+    action: zod.string().describe("`role_removed`, `suspended` or `deleted`."),
+    at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/reviews.go:183-188 (reviewerChangeView). A change to a reviewer while the review was pending, by a super_admin; the person stays eligible.\n",
+  );
 
 export type ElevationReviewerChange = zod.input<typeof ElevationReviewerChange>;
-export type ElevationReviewerChangeOutput = zod.output<typeof ElevationReviewerChange>;
+export type ElevationReviewerChangeOutput = zod.output<
+  typeof ElevationReviewerChange
+>;

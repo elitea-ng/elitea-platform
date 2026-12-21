@@ -40,17 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const releaseGateOverrideReasonMax = 200;
 
-
-
-export const ReleaseGateOverride = zod.object({
-  "actor_id": zod.int(),
-  "reason": zod.string().max(releaseGateOverrideReasonMax),
-  "at": zod.iso.datetime({"offset":true})
-}).describe('NOTE(W2): internal/releasegate/types.go, Override.\n');
+export const ReleaseGateOverride = zod
+  .object({
+    actor_id: zod.int(),
+    reason: zod.string().max(releaseGateOverrideReasonMax),
+    at: zod.iso.datetime({ offset: true }),
+  })
+  .describe("NOTE(W2): internal/releasegate/types.go, Override.\n");
 
 export type ReleaseGateOverride = zod.input<typeof ReleaseGateOverride>;
 export type ReleaseGateOverrideOutput = zod.output<typeof ReleaseGateOverride>;

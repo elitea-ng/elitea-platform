@@ -40,15 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SkillFieldError } from './skillFieldError.zod';
-import { SkillValidationResult } from './skillValidationResult.zod';
+import * as zod from "zod";
+import { SkillFieldError } from "./skillFieldError.zod";
+import { SkillValidationResult } from "./skillValidationResult.zod";
 
 export const PublishSkill400 = zod.object({
-  "error": zod.union([zod.string(),zod.array(SkillFieldError)]).optional().describe('A refusal code, or the pydantic-style field-error list the version_name checks emit (internal/api/v2/skillpublish/publish.go:66-80).'),
-  "msg": zod.string().optional(),
-  "validation_result": SkillValidationResult.optional()
-})
+  error: zod
+    .union([zod.string(), zod.array(SkillFieldError)])
+    .optional()
+    .describe(
+      "A refusal code, or the pydantic-style field-error list the version_name checks emit (internal/api/v2/skillpublish/publish.go:66-80).",
+    ),
+  msg: zod.string().optional(),
+  validation_result: SkillValidationResult.optional(),
+});
 
 export type PublishSkill400 = zod.input<typeof PublishSkill400>;
 export type PublishSkill400Output = zod.output<typeof PublishSkill400>;

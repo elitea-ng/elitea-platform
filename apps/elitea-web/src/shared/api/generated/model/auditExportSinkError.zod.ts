@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AuditExportSinkError = zod.object({
-  "error": zod.string().describe('A message that names the field or the secret, never a value.'),
-  "code": zod.string().describe('A stable code: sink_store_unavailable, administrator_sinks_disabled, sink_not_found, sink_not_administrator, sink_name_invalid, sink_name_taken, sink_type_immutable, invalid_sink_definition, sink_target_not_allowed, sink_credential_not_approved, sink_fingerprint_key_unavailable, sink_secret_unknown, sink_secret_invalid, sink_secret_required, sink_secret_key_unavailable, invalid_identity_mode, reidentify_forbidden, reidentify_reason_required, sink_reason_too_long, sink_no_actor, invalid_request, sink_test_rate_limited, sink_test_unavailable, backfill_reason_required, backfill_reason_too_long, backfill_start_too_old, backfill_start_in_future, backfill_sink_not_found, backfill_sink_not_started, redrive_sink_not_found, redrive_range_invalid, redrive_no_actor, redrive_sink_disabled; on the project routes also project_sinks_disabled, sink_above_identity_ceiling, sink_above_content_ceiling, project_sink_unsupported and invalid_project_id.\n')
+  error: zod
+    .string()
+    .describe("A message that names the field or the secret, never a value."),
+  code: zod
+    .string()
+    .describe(
+      "A stable code: sink_store_unavailable, administrator_sinks_disabled, sink_not_found, sink_not_administrator, sink_name_invalid, sink_name_taken, sink_type_immutable, invalid_sink_definition, sink_target_not_allowed, sink_credential_not_approved, sink_fingerprint_key_unavailable, sink_secret_unknown, sink_secret_invalid, sink_secret_required, sink_secret_key_unavailable, invalid_identity_mode, reidentify_forbidden, reidentify_reason_required, sink_reason_too_long, sink_no_actor, invalid_request, sink_test_rate_limited, sink_test_unavailable, backfill_reason_required, backfill_reason_too_long, backfill_start_too_old, backfill_start_in_future, backfill_sink_not_found, backfill_sink_not_started, redrive_sink_not_found, redrive_range_invalid, redrive_no_actor, redrive_sink_disabled; on the project routes also project_sinks_disabled, sink_above_identity_ceiling, sink_above_content_ceiling, project_sink_unsupported and invalid_project_id.\n",
+    ),
 });
 
 export type AuditExportSinkError = zod.input<typeof AuditExportSinkError>;
-export type AuditExportSinkErrorOutput = zod.output<typeof AuditExportSinkError>;
+export type AuditExportSinkErrorOutput = zod.output<
+  typeof AuditExportSinkError
+>;

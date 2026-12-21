@@ -40,9 +40,9 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentBreakerOverride } from './agentBreakerOverride.zod';
-import { AgentRiskTier } from './agentRiskTier.zod';
+import * as zod from "zod";
+import { AgentBreakerOverride } from "./agentBreakerOverride.zod";
+import { AgentRiskTier } from "./agentRiskTier.zod";
 
 export const agentRegistryUpdateBusinessOwnerIdMin = 0;
 
@@ -52,20 +52,39 @@ export const agentRegistryUpdateIntendedUseMax = 2000;
 
 export const agentRegistryUpdateOutOfScopeUseMax = 2000;
 
-export const agentRegistryUpdateDataClassesItemRegExp = new RegExp('^[a-z0-9][a-z0-9_.-]{0,63}$');
+export const agentRegistryUpdateDataClassesItemRegExp = new RegExp(
+  "^[a-z0-9][a-z0-9_.-]{0,63}$",
+);
 export const agentRegistryUpdateDataClassesMax = 32;
 
-
-
-export const AgentRegistryUpdate = zod.object({
-  "business_owner_id": zod.int().min(agentRegistryUpdateBusinessOwnerIdMin).optional().describe('0 clears the owner.'),
-  "technical_owner_id": zod.int().min(agentRegistryUpdateTechnicalOwnerIdMin).optional().describe('0 clears the owner.'),
-  "risk_tier": AgentRiskTier.optional(),
-  "intended_use": zod.string().max(agentRegistryUpdateIntendedUseMax).optional(),
-  "out_of_scope_use": zod.string().max(agentRegistryUpdateOutOfScopeUseMax).optional(),
-  "data_classes": zod.array(zod.string().regex(agentRegistryUpdateDataClassesItemRegExp)).max(agentRegistryUpdateDataClassesMax).optional(),
-  "circuit_breaker": AgentBreakerOverride.optional()
-}).describe('An absent field is unchanged.');
+export const AgentRegistryUpdate = zod
+  .object({
+    business_owner_id: zod
+      .int()
+      .min(agentRegistryUpdateBusinessOwnerIdMin)
+      .optional()
+      .describe("0 clears the owner."),
+    technical_owner_id: zod
+      .int()
+      .min(agentRegistryUpdateTechnicalOwnerIdMin)
+      .optional()
+      .describe("0 clears the owner."),
+    risk_tier: AgentRiskTier.optional(),
+    intended_use: zod
+      .string()
+      .max(agentRegistryUpdateIntendedUseMax)
+      .optional(),
+    out_of_scope_use: zod
+      .string()
+      .max(agentRegistryUpdateOutOfScopeUseMax)
+      .optional(),
+    data_classes: zod
+      .array(zod.string().regex(agentRegistryUpdateDataClassesItemRegExp))
+      .max(agentRegistryUpdateDataClassesMax)
+      .optional(),
+    circuit_breaker: AgentBreakerOverride.optional(),
+  })
+  .describe("An absent field is unchanged.");
 
 export type AgentRegistryUpdate = zod.input<typeof AgentRegistryUpdate>;
 export type AgentRegistryUpdateOutput = zod.output<typeof AgentRegistryUpdate>;

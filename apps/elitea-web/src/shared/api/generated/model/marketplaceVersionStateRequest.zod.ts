@@ -40,17 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const marketplaceVersionStateRequestReasonMax = 500;
 
+export const MarketplaceVersionStateRequest = zod
+  .object({
+    state: zod
+      .string()
+      .describe(
+        "`available`, `deprecated` or `yanked`. The publisher may set any; an administrator may yank.",
+      ),
+    reason: zod
+      .string()
+      .max(marketplaceVersionStateRequestReasonMax)
+      .optional(),
+    suspend: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Also suspend the installed agents that hold the version, with the reason `listing_yanked` (ADR-0041). Only a platform administrator, and only with a yank.",
+      ),
+  })
+  .describe(
+    "Change a version's state (internal/api/v2/eliteacore/marketplace_manage.go).\n",
+  );
 
-
-export const MarketplaceVersionStateRequest = zod.object({
-  "state": zod.string().describe('`available`, `deprecated` or `yanked`. The publisher may set any; an administrator may yank.'),
-  "reason": zod.string().max(marketplaceVersionStateRequestReasonMax).optional(),
-  "suspend": zod.boolean().optional().describe('Also suspend the installed agents that hold the version, with the reason `listing_yanked` (ADR-0041). Only a platform administrator, and only with a yank.')
-}).describe('Change a version\'s state (internal/api/v2/eliteacore/marketplace_manage.go).\n');
-
-export type MarketplaceVersionStateRequest = zod.input<typeof MarketplaceVersionStateRequest>;
-export type MarketplaceVersionStateRequestOutput = zod.output<typeof MarketplaceVersionStateRequest>;
+export type MarketplaceVersionStateRequest = zod.input<
+  typeof MarketplaceVersionStateRequest
+>;
+export type MarketplaceVersionStateRequestOutput = zod.output<
+  typeof MarketplaceVersionStateRequest
+>;

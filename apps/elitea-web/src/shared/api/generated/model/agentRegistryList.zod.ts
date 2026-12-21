@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentRegistryRecord } from './agentRegistryRecord.zod';
+import * as zod from "zod";
+import { AgentRegistryRecord } from "./agentRegistryRecord.zod";
 
-export const AgentRegistryList = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(AgentRegistryRecord)
-}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.AdminRegistry.\n');
+export const AgentRegistryList = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(AgentRegistryRecord),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, Handler.AdminRegistry.\n",
+  );
 
 export type AgentRegistryList = zod.input<typeof AgentRegistryList>;
 export type AgentRegistryListOutput = zod.output<typeof AgentRegistryList>;

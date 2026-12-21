@@ -40,19 +40,56 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const BackgroundJob = zod.object({
-  "task_id": zod.string().describe('The execution id for a runtime job, the invocation id for a scheduled occurrence, the row id for an evaluation run.\n'),
-  "kind": zod.enum(['index', 'agent', 'toolkit', 'execution', 'schedule', 'eval']),
-  "name": zod.string().describe('The capability id for a runtime job, the schedule job id for an occurrence, the agent id for an evaluation run.\n'),
-  "status": zod.string().describe('The source\'s own state vocabulary, plus one value no table holds - CANCELLING, for a runtime job that has been asked to stop and has not stopped yet.\n'),
-  "started_at": zod.iso.datetime({"offset":true}).nullish(),
-  "finished_at": zod.iso.datetime({"offset":true}).nullish(),
-  "project_id": zod.int().nullish().describe('Null for a scheduled occurrence, which belongs to no project.'),
-  "user": zod.string().optional().describe('The stored actor identifier, empty for a job with no interactive principal.\n'),
-  "cancellable": zod.boolean().describe('Whether the cancel route would accept THIS row. Computed per row, so the page renders the control only where it works.\n')
-}).describe('One row of the admin Tasks table. `task_id`, `status`, `started_at` and `user` carry the legacy listing\'s names verbatim (legacy/plugins/admin/api/v2/tasks.py:94-108); the rest are new, because the legacy runtime had one kind of task, one project, no completion time, and a stop button it always offered.\n');
+export const BackgroundJob = zod
+  .object({
+    task_id: zod
+      .string()
+      .describe(
+        "The execution id for a runtime job, the invocation id for a scheduled occurrence, the row id for an evaluation run.\n",
+      ),
+    kind: zod.enum([
+      "index",
+      "agent",
+      "toolkit",
+      "execution",
+      "schedule",
+      "eval",
+    ]),
+    name: zod
+      .string()
+      .describe(
+        "The capability id for a runtime job, the schedule job id for an occurrence, the agent id for an evaluation run.\n",
+      ),
+    status: zod
+      .string()
+      .describe(
+        "The source's own state vocabulary, plus one value no table holds - CANCELLING, for a runtime job that has been asked to stop and has not stopped yet.\n",
+      ),
+    started_at: zod.iso.datetime({ offset: true }).nullish(),
+    finished_at: zod.iso.datetime({ offset: true }).nullish(),
+    project_id: zod
+      .int()
+      .nullish()
+      .describe(
+        "Null for a scheduled occurrence, which belongs to no project.",
+      ),
+    user: zod
+      .string()
+      .optional()
+      .describe(
+        "The stored actor identifier, empty for a job with no interactive principal.\n",
+      ),
+    cancellable: zod
+      .boolean()
+      .describe(
+        "Whether the cancel route would accept THIS row. Computed per row, so the page renders the control only where it works.\n",
+      ),
+  })
+  .describe(
+    "One row of the admin Tasks table. `task_id`, `status`, `started_at` and `user` carry the legacy listing's names verbatim (legacy/plugins/admin/api/v2/tasks.py:94-108); the rest are new, because the legacy runtime had one kind of task, one project, no completion time, and a stop button it always offered.\n",
+  );
 
 export type BackgroundJob = zod.input<typeof BackgroundJob>;
 export type BackgroundJobOutput = zod.output<typeof BackgroundJob>;

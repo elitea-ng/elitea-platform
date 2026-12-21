@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { Bucket } from './bucket.zod';
+import * as zod from "zod";
+import { Bucket } from "./bucket.zod";
 
 export const BucketListResponse = zod.object({
-  "buckets": zod.array(Bucket)
+  buckets: zod.array(Bucket),
 });
 
 export type BucketListResponse = zod.input<typeof BucketListResponse>;

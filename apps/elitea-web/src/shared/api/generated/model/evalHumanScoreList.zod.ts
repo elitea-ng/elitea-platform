@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalHumanScore } from './evalHumanScore.zod';
+import * as zod from "zod";
+import { EvalHumanScore } from "./evalHumanScore.zod";
 
 export const EvalHumanScoreList = zod.object({
-  "rows": zod.array(EvalHumanScore),
-  "total": zod.int()
+  rows: zod.array(EvalHumanScore),
+  total: zod.int(),
 });
 
 export type EvalHumanScoreList = zod.input<typeof EvalHumanScoreList>;

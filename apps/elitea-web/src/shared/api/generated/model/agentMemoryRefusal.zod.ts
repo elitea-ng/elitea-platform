@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentMemoryRefusal = zod.object({
-  "error": zod.string(),
-  "code": zod.enum(['not_found', 'memory_change_forbidden', 'memory_entry_invalid'])
-}).describe('NOTE(W2): internal/api/v2/agentmemory/handler.go, writeError.\n');
+export const AgentMemoryRefusal = zod
+  .object({
+    error: zod.string(),
+    code: zod.enum([
+      "not_found",
+      "memory_change_forbidden",
+      "memory_entry_invalid",
+    ]),
+  })
+  .describe("NOTE(W2): internal/api/v2/agentmemory/handler.go, writeError.\n");
 
 export type AgentMemoryRefusal = zod.input<typeof AgentMemoryRefusal>;
 export type AgentMemoryRefusalOutput = zod.output<typeof AgentMemoryRefusal>;

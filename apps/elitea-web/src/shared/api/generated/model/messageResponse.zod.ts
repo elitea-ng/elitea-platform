@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MessageResponse = zod.object({
-  "msg": zod.string()
-}).describe('The compatibility acknowledgement shape existing clients read — a single `msg` string, as the legacy runtime returns it.\n');
+export const MessageResponse = zod
+  .object({
+    msg: zod.string(),
+  })
+  .describe(
+    "The compatibility acknowledgement shape existing clients read — a single `msg` string, as the legacy runtime returns it.\n",
+  );
 
 export type MessageResponse = zod.input<typeof MessageResponse>;
 export type MessageResponseOutput = zod.output<typeof MessageResponse>;

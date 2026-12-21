@@ -40,25 +40,44 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalEnhanceDatasetChange } from './evalEnhanceDatasetChange.zod';
-import { EvalEnhanceDimensionChange } from './evalEnhanceDimensionChange.zod';
+import * as zod from "zod";
+import { EvalEnhanceDatasetChange } from "./evalEnhanceDatasetChange.zod";
+import { EvalEnhanceDimensionChange } from "./evalEnhanceDimensionChange.zod";
 
-export const EvalEnhanceProposal = zod.object({
-  "run_id": zod.string(),
-  "application_id": zod.int().nullish(),
-  "application_version_id": zod.int().nullish(),
-  "summary": zod.string(),
-  "analysed_rows": zod.int().describe('The missed (case, dimension) results sent to the model.'),
-  "missed_rows": zod.int().describe('All missed results. Larger than `analysed_rows` when the evidence was cut to its cap, worst scores kept.\n'),
-  "instruction_patch": zod.object({
-  "rationale": zod.string(),
-  "instructions": zod.string().describe('The complete new instructions, not a diff.')
-}).nullable(),
-  "instruction_patch_unavailable": zod.string().optional().describe('Present when no instruction patch was requested or accepted because the instructions are longer than one proposal can rewrite whole.\n'),
-  "dimension_changes": zod.array(EvalEnhanceDimensionChange),
-  "dataset_changes": zod.array(EvalEnhanceDatasetChange)
-}).describe('The Enhance with AI proposal for one finished run. It is data only: the client saves each accepted fix through the normal routes.\n');
+export const EvalEnhanceProposal = zod
+  .object({
+    run_id: zod.string(),
+    application_id: zod.int().nullish(),
+    application_version_id: zod.int().nullish(),
+    summary: zod.string(),
+    analysed_rows: zod
+      .int()
+      .describe("The missed (case, dimension) results sent to the model."),
+    missed_rows: zod
+      .int()
+      .describe(
+        "All missed results. Larger than `analysed_rows` when the evidence was cut to its cap, worst scores kept.\n",
+      ),
+    instruction_patch: zod
+      .object({
+        rationale: zod.string(),
+        instructions: zod
+          .string()
+          .describe("The complete new instructions, not a diff."),
+      })
+      .nullable(),
+    instruction_patch_unavailable: zod
+      .string()
+      .optional()
+      .describe(
+        "Present when no instruction patch was requested or accepted because the instructions are longer than one proposal can rewrite whole.\n",
+      ),
+    dimension_changes: zod.array(EvalEnhanceDimensionChange),
+    dataset_changes: zod.array(EvalEnhanceDatasetChange),
+  })
+  .describe(
+    "The Enhance with AI proposal for one finished run. It is data only: the client saves each accepted fix through the normal routes.\n",
+  );
 
 export type EvalEnhanceProposal = zod.input<typeof EvalEnhanceProposal>;
 export type EvalEnhanceProposalOutput = zod.output<typeof EvalEnhanceProposal>;

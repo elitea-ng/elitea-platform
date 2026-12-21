@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listPublicApplicationsParamsLimitDefault = 20;
 export const listPublicApplicationsParamsLimitMax = 1000;
@@ -52,16 +52,31 @@ export const listPublicApplicationsParamsAgentsTypeDefault = `all`;
 export const listPublicApplicationsParamsSortByDefault = `created_at`;
 export const listPublicApplicationsParamsSortOrderDefault = `desc`;
 export const ListPublicApplicationsParams = zod.object({
-  "limit": zod.int().min(1).max(listPublicApplicationsParamsLimitMax).default(listPublicApplicationsParamsLimitDefault),
-  "offset": zod.int().min(listPublicApplicationsParamsOffsetMin).default(listPublicApplicationsParamsOffsetDefault),
-  "category": zod.string().optional(),
-  "query": zod.string().optional(),
-  "statuses": zod.string().optional(),
-  "agents_type": zod.string().default(listPublicApplicationsParamsAgentsTypeDefault),
-  "sort_by": zod.string().default(listPublicApplicationsParamsSortByDefault),
-  "sort_order": zod.string().default(listPublicApplicationsParamsSortOrderDefault),
-  "my_liked": zod.boolean().optional()
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(listPublicApplicationsParamsLimitMax)
+    .default(listPublicApplicationsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listPublicApplicationsParamsOffsetMin)
+    .default(listPublicApplicationsParamsOffsetDefault),
+  category: zod.string().optional(),
+  query: zod.string().optional(),
+  statuses: zod.string().optional(),
+  agents_type: zod
+    .string()
+    .default(listPublicApplicationsParamsAgentsTypeDefault),
+  sort_by: zod.string().default(listPublicApplicationsParamsSortByDefault),
+  sort_order: zod
+    .string()
+    .default(listPublicApplicationsParamsSortOrderDefault),
+  my_liked: zod.boolean().optional(),
+});
 
-export type ListPublicApplicationsParams = zod.input<typeof ListPublicApplicationsParams>;
-export type ListPublicApplicationsParamsOutput = zod.output<typeof ListPublicApplicationsParams>;
+export type ListPublicApplicationsParams = zod.input<
+  typeof ListPublicApplicationsParams
+>;
+export type ListPublicApplicationsParamsOutput = zod.output<
+  typeof ListPublicApplicationsParams
+>;

@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const LocalTurnScreenshotStored = zod.object({
-  "filepath": zod.string().describe('`/{bucket}/{conversation_uuid}/computer-screenshot-{execution_id}-{id}.png|.jpg`, the chat attachment path; a taken name gets a number.'),
-  "file_size": zod.int()
-}).describe('Client contract 1.41. Where the screenshot is stored.');
+export const LocalTurnScreenshotStored = zod
+  .object({
+    filepath: zod
+      .string()
+      .describe(
+        "`/{bucket}/{conversation_uuid}/computer-screenshot-{execution_id}-{id}.png|.jpg`, the chat attachment path; a taken name gets a number.",
+      ),
+    file_size: zod.int(),
+  })
+  .describe("Client contract 1.41. Where the screenshot is stored.");
 
-export type LocalTurnScreenshotStored = zod.input<typeof LocalTurnScreenshotStored>;
-export type LocalTurnScreenshotStoredOutput = zod.output<typeof LocalTurnScreenshotStored>;
+export type LocalTurnScreenshotStored = zod.input<
+  typeof LocalTurnScreenshotStored
+>;
+export type LocalTurnScreenshotStoredOutput = zod.output<
+  typeof LocalTurnScreenshotStored
+>;

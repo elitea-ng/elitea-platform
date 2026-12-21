@@ -40,18 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AnalyticsEstimateDay = zod.object({
-  "date": zod.string().describe('The UTC day, as YYYY-MM-DD.'),
-  "calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int(),
-  "input_cost": zod.number().optional(),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional()
+  date: zod.string().describe("The UTC day, as YYYY-MM-DD."),
+  calls: zod.int(),
+  prompt_tokens: zod.int(),
+  completion_tokens: zod.int(),
+  total_tokens: zod.int(),
+  input_cost: zod.number().optional(),
+  output_cost: zod.number().optional(),
+  total_cost: zod.number().optional(),
 });
 
 export type AnalyticsEstimateDay = zod.input<typeof AnalyticsEstimateDay>;
-export type AnalyticsEstimateDayOutput = zod.output<typeof AnalyticsEstimateDay>;
+export type AnalyticsEstimateDayOutput = zod.output<
+  typeof AnalyticsEstimateDay
+>;

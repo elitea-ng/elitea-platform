@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceUpgradePolicy = zod.object({
-  "policy": zod.string().describe('`pinned`, `notify` or `auto`.')
-}).describe('The upgrade policy of an installed agent (internal/api/v2/eliteacore/marketplace_upgrade.go).\n');
+export const MarketplaceUpgradePolicy = zod
+  .object({
+    policy: zod.string().describe("`pinned`, `notify` or `auto`."),
+  })
+  .describe(
+    "The upgrade policy of an installed agent (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",
+  );
 
-export type MarketplaceUpgradePolicy = zod.input<typeof MarketplaceUpgradePolicy>;
-export type MarketplaceUpgradePolicyOutput = zod.output<typeof MarketplaceUpgradePolicy>;
+export type MarketplaceUpgradePolicy = zod.input<
+  typeof MarketplaceUpgradePolicy
+>;
+export type MarketplaceUpgradePolicyOutput = zod.output<
+  typeof MarketplaceUpgradePolicy
+>;

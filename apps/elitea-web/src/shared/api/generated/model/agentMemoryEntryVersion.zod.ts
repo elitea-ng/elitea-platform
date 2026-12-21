@@ -40,20 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentMemoryKind } from './agentMemoryKind.zod';
-import { AgentMemoryStatus } from './agentMemoryStatus.zod';
+import * as zod from "zod";
+import { AgentMemoryKind } from "./agentMemoryKind.zod";
+import { AgentMemoryStatus } from "./agentMemoryStatus.zod";
 
-export const AgentMemoryEntryVersion = zod.object({
-  "version": zod.int(),
-  "kind": AgentMemoryKind,
-  "content": zod.string(),
-  "status": AgentMemoryStatus,
-  "pinned": zod.boolean(),
-  "written_by_kind": zod.enum(['agent', 'person']),
-  "written_by_user_id": zod.int().nullable(),
-  "created_at": zod.iso.datetime({"offset":true})
-}).describe('NOTE(W2): internal/infra/db/repos/agent_memory.go, AgentMemoryVersion.\n');
+export const AgentMemoryEntryVersion = zod
+  .object({
+    version: zod.int(),
+    kind: AgentMemoryKind,
+    content: zod.string(),
+    status: AgentMemoryStatus,
+    pinned: zod.boolean(),
+    written_by_kind: zod.enum(["agent", "person"]),
+    written_by_user_id: zod.int().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "NOTE(W2): internal/infra/db/repos/agent_memory.go, AgentMemoryVersion.\n",
+  );
 
 export type AgentMemoryEntryVersion = zod.input<typeof AgentMemoryEntryVersion>;
-export type AgentMemoryEntryVersionOutput = zod.output<typeof AgentMemoryEntryVersion>;
+export type AgentMemoryEntryVersionOutput = zod.output<
+  typeof AgentMemoryEntryVersion
+>;

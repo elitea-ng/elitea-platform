@@ -40,14 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ProjectIconMeta } from './projectIconMeta.zod';
+import * as zod from "zod";
+import { ProjectIconMeta } from "./projectIconMeta.zod";
 
-export const ProjectInfoUpdateResponse = zod.object({
-  "ok": zod.boolean().describe('Always true on a 200. A failure answers 4xx/5xx instead.'),
-  "name": zod.string().optional().describe('Present ONLY when the request renamed the project.'),
-  "icon_meta": ProjectIconMeta.optional().describe('Present ONLY when the request wrote the icon.')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go, UpdateProjectInfo — the response echoes what was written and nothing else.\n');
+export const ProjectInfoUpdateResponse = zod
+  .object({
+    ok: zod
+      .boolean()
+      .describe("Always true on a 200. A failure answers 4xx/5xx instead."),
+    name: zod
+      .string()
+      .optional()
+      .describe("Present ONLY when the request renamed the project."),
+    icon_meta: ProjectIconMeta.optional().describe(
+      "Present ONLY when the request wrote the icon.",
+    ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go, UpdateProjectInfo — the response echoes what was written and nothing else.\n",
+  );
 
-export type ProjectInfoUpdateResponse = zod.input<typeof ProjectInfoUpdateResponse>;
-export type ProjectInfoUpdateResponseOutput = zod.output<typeof ProjectInfoUpdateResponse>;
+export type ProjectInfoUpdateResponse = zod.input<
+  typeof ProjectInfoUpdateResponse
+>;
+export type ProjectInfoUpdateResponseOutput = zod.output<
+  typeof ProjectInfoUpdateResponse
+>;

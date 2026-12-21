@@ -40,15 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PublishSuccessResponse = zod.object({
-  "public_agent_id": zod.string(),
-  "release_id": zod.string().optional().describe('The release this publish recorded (listApplicationReleases), in the publish transaction: a publish whose release cannot be recorded fails whole with 500. Absent only when the deployment records no releases.\n'),
-  "public_version_id": zod.string(),
-  "version_name": zod.string(),
-  "source_version_id": zod.string().describe('The DRAFT this publish was made from — the same id the published row\'s own `meta.source_version_id` carries, so the two answers to "where did this come from?" agree inside one response. It used to repeat `public_version_id`, the row the request had just created, and a client following it back to the author\'s editable version arrived at the published copy.\n')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go, Handler.Publish.\n');
+export const PublishSuccessResponse = zod
+  .object({
+    public_agent_id: zod.string(),
+    release_id: zod
+      .string()
+      .optional()
+      .describe(
+        "The release this publish recorded (listApplicationReleases), in the publish transaction: a publish whose release cannot be recorded fails whole with 500. Absent only when the deployment records no releases.\n",
+      ),
+    public_version_id: zod.string(),
+    version_name: zod.string(),
+    source_version_id: zod
+      .string()
+      .describe(
+        "The DRAFT this publish was made from — the same id the published row's own `meta.source_version_id` carries, so the two answers to \"where did this come from?\" agree inside one response. It used to repeat `public_version_id`, the row the request had just created, and a client following it back to the author's editable version arrived at the published copy.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go, Handler.Publish.\n",
+  );
 
 export type PublishSuccessResponse = zod.input<typeof PublishSuccessResponse>;
-export type PublishSuccessResponseOutput = zod.output<typeof PublishSuccessResponse>;
+export type PublishSuccessResponseOutput = zod.output<
+  typeof PublishSuccessResponse
+>;

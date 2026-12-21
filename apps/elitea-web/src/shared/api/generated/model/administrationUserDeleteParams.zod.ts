@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AdministrationUserDeleteParams = zod.object({
-  "id[]": zod.array(zod.int())
-})
+  "id[]": zod.array(zod.int()),
+});
 
-export type AdministrationUserDeleteParams = zod.input<typeof AdministrationUserDeleteParams>;
-export type AdministrationUserDeleteParamsOutput = zod.output<typeof AdministrationUserDeleteParams>;
+export type AdministrationUserDeleteParams = zod.input<
+  typeof AdministrationUserDeleteParams
+>;
+export type AdministrationUserDeleteParamsOutput = zod.output<
+  typeof AdministrationUserDeleteParams
+>;

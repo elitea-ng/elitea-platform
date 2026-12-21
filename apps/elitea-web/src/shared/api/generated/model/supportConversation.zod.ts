@@ -40,19 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const SupportConversation = zod.object({
-  "id": zod.int(),
-  "uuid": zod.uuid(),
-  "name": zod.string(),
-  "is_private": zod.boolean().optional(),
-  "author_id": zod.int(),
-  "source": zod.string().describe('Always `support` on this surface.'),
-  "meta": zod.record(zod.string(), zod.unknown()).optional(),
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
-  "updated_at": zod.iso.datetime({"offset":true}).optional(),
-  "message_groups_count": zod.int().optional()
+  id: zod.int(),
+  uuid: zod.uuid(),
+  name: zod.string(),
+  is_private: zod.boolean().optional(),
+  author_id: zod.int(),
+  source: zod.string().describe("Always `support` on this surface."),
+  meta: zod.record(zod.string(), zod.unknown()).optional(),
+  created_at: zod.iso.datetime({ offset: true }).optional(),
+  updated_at: zod.iso.datetime({ offset: true }).optional(),
+  message_groups_count: zod.int().optional(),
 });
 
 export type SupportConversation = zod.input<typeof SupportConversation>;

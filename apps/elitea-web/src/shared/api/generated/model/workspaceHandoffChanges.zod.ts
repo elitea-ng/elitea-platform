@@ -40,19 +40,54 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceChangeSet } from './workspaceChangeSet.zod';
-import { WorkspaceTurnChanges } from './workspaceTurnChanges.zod';
+import * as zod from "zod";
+import { WorkspaceChangeSet } from "./workspaceChangeSet.zod";
+import { WorkspaceTurnChanges } from "./workspaceTurnChanges.zod";
 
-export const WorkspaceHandoffChanges = zod.object({
-  "handoff_id": zod.uuid().nullish().describe('The current handoff; null when the thread has none.'),
-  "base_sha": zod.string().nullish().describe('The handoff snapshot (`refs/elitea/handoff/N`) the cumulative set is measured from.'),
-  "head_sha": zod.string().nullish().describe('The cloud tip (`refs/elitea/cloud`); null before the first cloud turn.'),
-  "complete": zod.boolean().describe('Every turn from the snapshot to the tip has its changes recorded.'),
-  "cumulative": zod.union([WorkspaceChangeSet,zod.null()]).optional().describe('What the turns changed since the snapshot, as of `cumulative_commit`; null when no turn has a record.'),
-  "cumulative_commit": zod.string().nullish().describe('The commit `cumulative` belongs to (read its diffs at it): `head_sha`, or the newest recorded turn when the tip has no record.'),
-  "turns": zod.array(WorkspaceTurnChanges).describe('The cloud turns on the live chain, oldest first.')
-}).describe('Contract 1.26. The files a cloud thread\'s turns changed. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).');
+export const WorkspaceHandoffChanges = zod
+  .object({
+    handoff_id: zod
+      .uuid()
+      .nullish()
+      .describe("The current handoff; null when the thread has none."),
+    base_sha: zod
+      .string()
+      .nullish()
+      .describe(
+        "The handoff snapshot (`refs/elitea/handoff/N`) the cumulative set is measured from.",
+      ),
+    head_sha: zod
+      .string()
+      .nullish()
+      .describe(
+        "The cloud tip (`refs/elitea/cloud`); null before the first cloud turn.",
+      ),
+    complete: zod
+      .boolean()
+      .describe(
+        "Every turn from the snapshot to the tip has its changes recorded.",
+      ),
+    cumulative: zod
+      .union([WorkspaceChangeSet, zod.null()])
+      .optional()
+      .describe(
+        "What the turns changed since the snapshot, as of `cumulative_commit`; null when no turn has a record.",
+      ),
+    cumulative_commit: zod
+      .string()
+      .nullish()
+      .describe(
+        "The commit `cumulative` belongs to (read its diffs at it): `head_sha`, or the newest recorded turn when the tip has no record.",
+      ),
+    turns: zod
+      .array(WorkspaceTurnChanges)
+      .describe("The cloud turns on the live chain, oldest first."),
+  })
+  .describe(
+    "Contract 1.26. The files a cloud thread's turns changed. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).",
+  );
 
 export type WorkspaceHandoffChanges = zod.input<typeof WorkspaceHandoffChanges>;
-export type WorkspaceHandoffChangesOutput = zod.output<typeof WorkspaceHandoffChanges>;
+export type WorkspaceHandoffChangesOutput = zod.output<
+  typeof WorkspaceHandoffChanges
+>;

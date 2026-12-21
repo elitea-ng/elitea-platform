@@ -40,17 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { Notification } from './notification.zod';
-import { SyncTombstone } from './syncTombstone.zod';
+import * as zod from "zod";
+import { Notification } from "./notification.zod";
+import { SyncTombstone } from "./syncTombstone.zod";
 
-export const NotificationListing = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(Notification).optional(),
-  "tombstones": zod.array(SyncTombstone).optional().describe('Delta mode only. Notifications deleted since the cursor.'),
-  "next_cursor": zod.string().optional().describe('Delta mode only. See ConversationListing.next_cursor.'),
-  "has_more": zod.boolean().optional().describe('Delta mode only. See ConversationListing.has_more.')
-}).describe('`total` alone with `only_total=true`; `total` and `rows` otherwise. With `changes_since` (ADR-0025 WP6) `tombstones`, `next_cursor` and `has_more` are added and `total` counts all of the caller\'s notifications. NOTE(W2): internal/api/v2/notifications/api.go:202 and :561.\n');
+export const NotificationListing = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(Notification).optional(),
+    tombstones: zod
+      .array(SyncTombstone)
+      .optional()
+      .describe("Delta mode only. Notifications deleted since the cursor."),
+    next_cursor: zod
+      .string()
+      .optional()
+      .describe("Delta mode only. See ConversationListing.next_cursor."),
+    has_more: zod
+      .boolean()
+      .optional()
+      .describe("Delta mode only. See ConversationListing.has_more."),
+  })
+  .describe(
+    "`total` alone with `only_total=true`; `total` and `rows` otherwise. With `changes_since` (ADR-0025 WP6) `tombstones`, `next_cursor` and `has_more` are added and `total` counts all of the caller's notifications. NOTE(W2): internal/api/v2/notifications/api.go:202 and :561.\n",
+  );
 
 export type NotificationListing = zod.input<typeof NotificationListing>;
 export type NotificationListingOutput = zod.output<typeof NotificationListing>;

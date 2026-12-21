@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceSignals } from './marketplaceSignals.zod';
+import * as zod from "zod";
+import { MarketplaceSignals } from "./marketplaceSignals.zod";
 
-export const MarketplaceSignalsSet = zod.object({
-  "listing": MarketplaceSignals,
-  "versions": zod.record(zod.string(), MarketplaceSignals).describe('By version id. A version that was never hired has no entry.')
-}).describe('The signals of a listing and of each version (internal/marketplace/signals.go).\n');
+export const MarketplaceSignalsSet = zod
+  .object({
+    listing: MarketplaceSignals,
+    versions: zod
+      .record(zod.string(), MarketplaceSignals)
+      .describe("By version id. A version that was never hired has no entry."),
+  })
+  .describe(
+    "The signals of a listing and of each version (internal/marketplace/signals.go).\n",
+  );
 
 export type MarketplaceSignalsSet = zod.input<typeof MarketplaceSignalsSet>;
-export type MarketplaceSignalsSetOutput = zod.output<typeof MarketplaceSignalsSet>;
+export type MarketplaceSignalsSetOutput = zod.output<
+  typeof MarketplaceSignalsSet
+>;

@@ -40,14 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AnalyticsUsageFigures } from './analyticsUsageFigures.zod';
+import * as zod from "zod";
+import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
 
-export const AnalyticsEvaluationCase = zod.object({
-  "case_id": zod.string(),
-  "agent": AnalyticsUsageFigures,
-  "judge": AnalyticsUsageFigures
-}).describe('One case of an evaluation run, the agent turn and the judge calls apart.');
+export const AnalyticsEvaluationCase = zod
+  .object({
+    case_id: zod.string(),
+    agent: AnalyticsUsageFigures,
+    judge: AnalyticsUsageFigures,
+  })
+  .describe(
+    "One case of an evaluation run, the agent turn and the judge calls apart.",
+  );
 
 export type AnalyticsEvaluationCase = zod.input<typeof AnalyticsEvaluationCase>;
-export type AnalyticsEvaluationCaseOutput = zod.output<typeof AnalyticsEvaluationCase>;
+export type AnalyticsEvaluationCaseOutput = zod.output<
+  typeof AnalyticsEvaluationCase
+>;

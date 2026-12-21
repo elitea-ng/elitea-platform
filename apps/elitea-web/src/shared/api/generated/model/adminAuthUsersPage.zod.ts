@@ -40,17 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdminAuthUserRow } from './adminAuthUserRow.zod';
+import * as zod from "zod";
+import { AdminAuthUserRow } from "./adminAuthUserRow.zod";
 
-export const AdminAuthUsersPage = zod.object({
-  "rows": zod.array(AdminAuthUserRow),
-  "total": zod.int().describe('The rows that match the filter, over every page.'),
-  "counts": zod.object({
-  "platform": zod.int(),
-  "system": zod.int()
-}).describe('Over every account, unfiltered; it labels the page\'s two tabs.')
-}).describe('NOTE(W2): internal/api/v2/admin/users.go:235-242.\n');
+export const AdminAuthUsersPage = zod
+  .object({
+    rows: zod.array(AdminAuthUserRow),
+    total: zod
+      .int()
+      .describe("The rows that match the filter, over every page."),
+    counts: zod
+      .object({
+        platform: zod.int(),
+        system: zod.int(),
+      })
+      .describe(
+        "Over every account, unfiltered; it labels the page's two tabs.",
+      ),
+  })
+  .describe("NOTE(W2): internal/api/v2/admin/users.go:235-242.\n");
 
 export type AdminAuthUsersPage = zod.input<typeof AdminAuthUsersPage>;
 export type AdminAuthUsersPageOutput = zod.output<typeof AdminAuthUsersPage>;

@@ -40,24 +40,54 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdministrationAccessReviewSetCount } from './administrationAccessReviewSetCount.zod';
+import * as zod from "zod";
+import { AdministrationAccessReviewSetCount } from "./administrationAccessReviewSetCount.zod";
 
-export const AdministrationAccessReviewExportEntry = zod.object({
-  "kind": zod.enum(['access_review_export']),
-  "id": zod.int().describe('The id of the admin audit row.'),
-  "occurred_at": zod.iso.datetime({"offset":true}),
-  "actor_user_id": zod.int().nullable(),
-  "actor_name": zod.string().nullable(),
-  "actor_email": zod.string().nullable(),
-  "source": zod.string().nullable().describe('`console` for a browser session, `scim` for a SCIM client, `api` for any other credential; null when the credential was not recorded.\n'),
-  "credential_kind": zod.string().nullable().describe('The `credential_kind` of the audit row.'),
-  "acting_roles": zod.array(zod.string()).describe('The standing administration roles of the person who ran it.'),
-  "format": zod.string().nullable().describe('`csv` or `json`.'),
-  "sets": zod.array(AdministrationAccessReviewSetCount).describe('The sets exported, in export order, each with its row count.'),
-  "period_from": zod.iso.datetime({"offset":true}).nullable().describe('The first instant of the exported period; null for an open start.'),
-  "period_to": zod.iso.datetime({"offset":true}).nullable().describe('The first instant after the exported period; null for an open end.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/history_sources.go (accessReviewEntry) — one run of the access review export (`GET /admin/entitlements/access_review`), read from the admin audit row the export writes (centry.audit_events with entity type `access_review`). `format` is null and `sets` empty for a row whose text this server cannot read.\n');
+export const AdministrationAccessReviewExportEntry = zod
+  .object({
+    kind: zod.enum(["access_review_export"]),
+    id: zod.int().describe("The id of the admin audit row."),
+    occurred_at: zod.iso.datetime({ offset: true }),
+    actor_user_id: zod.int().nullable(),
+    actor_name: zod.string().nullable(),
+    actor_email: zod.string().nullable(),
+    source: zod
+      .string()
+      .nullable()
+      .describe(
+        "`console` for a browser session, `scim` for a SCIM client, `api` for any other credential; null when the credential was not recorded.\n",
+      ),
+    credential_kind: zod
+      .string()
+      .nullable()
+      .describe("The `credential_kind` of the audit row."),
+    acting_roles: zod
+      .array(zod.string())
+      .describe("The standing administration roles of the person who ran it."),
+    format: zod.string().nullable().describe("`csv` or `json`."),
+    sets: zod
+      .array(AdministrationAccessReviewSetCount)
+      .describe("The sets exported, in export order, each with its row count."),
+    period_from: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "The first instant of the exported period; null for an open start.",
+      ),
+    period_to: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "The first instant after the exported period; null for an open end.",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/history_sources.go (accessReviewEntry) — one run of the access review export (`GET /admin/entitlements/access_review`), read from the admin audit row the export writes (centry.audit_events with entity type `access_review`). `format` is null and `sets` empty for a row whose text this server cannot read.\n",
+  );
 
-export type AdministrationAccessReviewExportEntry = zod.input<typeof AdministrationAccessReviewExportEntry>;
-export type AdministrationAccessReviewExportEntryOutput = zod.output<typeof AdministrationAccessReviewExportEntry>;
+export type AdministrationAccessReviewExportEntry = zod.input<
+  typeof AdministrationAccessReviewExportEntry
+>;
+export type AdministrationAccessReviewExportEntryOutput = zod.output<
+  typeof AdministrationAccessReviewExportEntry
+>;

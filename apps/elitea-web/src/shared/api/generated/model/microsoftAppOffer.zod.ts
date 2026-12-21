@@ -40,15 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MicrosoftAppOffer = zod.object({
-  "id": zod.uuid(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "auto_refresh_token": zod.boolean(),
-  "scope_ceiling": zod.array(zod.string()).describe('The permissions the app allows for the credential type; empty for Dataverse.')
-}).describe('A Default app a credential form may offer. It carries no client id, authority or secret.');
+export const MicrosoftAppOffer = zod
+  .object({
+    id: zod.uuid(),
+    name: zod.string(),
+    description: zod.string(),
+    auto_refresh_token: zod.boolean(),
+    scope_ceiling: zod
+      .array(zod.string())
+      .describe(
+        "The permissions the app allows for the credential type; empty for Dataverse.",
+      ),
+  })
+  .describe(
+    "A Default app a credential form may offer. It carries no client id, authority or secret.",
+  );
 
 export type MicrosoftAppOffer = zod.input<typeof MicrosoftAppOffer>;
 export type MicrosoftAppOfferOutput = zod.output<typeof MicrosoftAppOffer>;

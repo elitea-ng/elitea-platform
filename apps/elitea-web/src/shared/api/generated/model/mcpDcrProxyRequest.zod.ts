@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const mcpDcrProxyRequestRedirectUrisMax = 32;
 
@@ -48,22 +48,36 @@ export const mcpDcrProxyRequestGrantTypesMax = 32;
 
 export const mcpDcrProxyRequestResponseTypesMax = 32;
 
-
-
-export const McpDcrProxyRequest = zod.object({
-  "registration_endpoint": zod.url(),
-  "token_endpoint": zod.url().optional().describe('Required when registration issues a secret. Main binds the stored client to this endpoint.'),
-  "resource": zod.url().optional(),
-  "redirect_uris": zod.array(zod.url()).min(1).max(mcpDcrProxyRequestRedirectUrisMax),
-  "client_name": zod.string().optional(),
-  "grant_types": zod.array(zod.string()).max(mcpDcrProxyRequestGrantTypesMax).optional(),
-  "response_types": zod.array(zod.string()).max(mcpDcrProxyRequestResponseTypesMax).optional(),
-  "token_endpoint_auth_method": zod.string().optional(),
-  "application_type": zod.string().optional(),
-  "scope": zod.string().optional(),
-  "software_id": zod.string().optional(),
-  "software_version": zod.string().optional()
-}).describe('Register an OAuth client. DCR does not replace user consent.');
+export const McpDcrProxyRequest = zod
+  .object({
+    registration_endpoint: zod.url(),
+    token_endpoint: zod
+      .url()
+      .optional()
+      .describe(
+        "Required when registration issues a secret. Main binds the stored client to this endpoint.",
+      ),
+    resource: zod.url().optional(),
+    redirect_uris: zod
+      .array(zod.url())
+      .min(1)
+      .max(mcpDcrProxyRequestRedirectUrisMax),
+    client_name: zod.string().optional(),
+    grant_types: zod
+      .array(zod.string())
+      .max(mcpDcrProxyRequestGrantTypesMax)
+      .optional(),
+    response_types: zod
+      .array(zod.string())
+      .max(mcpDcrProxyRequestResponseTypesMax)
+      .optional(),
+    token_endpoint_auth_method: zod.string().optional(),
+    application_type: zod.string().optional(),
+    scope: zod.string().optional(),
+    software_id: zod.string().optional(),
+    software_version: zod.string().optional(),
+  })
+  .describe("Register an OAuth client. DCR does not replace user consent.");
 
 export type McpDcrProxyRequest = zod.input<typeof McpDcrProxyRequest>;
 export type McpDcrProxyRequestOutput = zod.output<typeof McpDcrProxyRequest>;

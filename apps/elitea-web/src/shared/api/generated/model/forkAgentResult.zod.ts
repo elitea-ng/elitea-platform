@@ -40,24 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
+import * as zod from "zod";
+import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
 
-export const ForkAgentResult = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "owner_id": zod.string().describe('Target project id (quirk — not a user id).'),
-  "webhook_secret": zod.unknown().nullable().describe('Deprecated, and always null. An agent\'s webhook is its inbound trigger, whose secret is in the vault and is never part of a version or fork payload.\n'),
-  "versions": zod.array(zod.object({
-  "id": zod.string(),
-  "application_id": zod.string(),
-  "name": zod.string(),
-  "status": zod.string()
-})),
-  "version_details": zod.union([ApplicationVersionDetail,zod.null()]).describe('Key ALWAYS present (null when no versions were created) — unconditionally set in the agentResult map (handler.go:3375-3383).\n'),
-  "version_id": zod.string().optional()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:3375-3387 — version_details is required+nullable (always marshaled); only version_id is genuinely conditional (:3384-3386).\n');
+export const ForkAgentResult = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    description: zod.string(),
+    owner_id: zod
+      .string()
+      .describe("Target project id (quirk — not a user id)."),
+    webhook_secret: zod
+      .unknown()
+      .nullable()
+      .describe(
+        "Deprecated, and always null. An agent's webhook is its inbound trigger, whose secret is in the vault and is never part of a version or fork payload.\n",
+      ),
+    versions: zod.array(
+      zod.object({
+        id: zod.string(),
+        application_id: zod.string(),
+        name: zod.string(),
+        status: zod.string(),
+      }),
+    ),
+    version_details: zod
+      .union([ApplicationVersionDetail, zod.null()])
+      .describe(
+        "Key ALWAYS present (null when no versions were created) — unconditionally set in the agentResult map (handler.go:3375-3383).\n",
+      ),
+    version_id: zod.string().optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go:3375-3387 — version_details is required+nullable (always marshaled); only version_id is genuinely conditional (:3384-3386).\n",
+  );
 
 export type ForkAgentResult = zod.input<typeof ForkAgentResult>;
 export type ForkAgentResultOutput = zod.output<typeof ForkAgentResult>;

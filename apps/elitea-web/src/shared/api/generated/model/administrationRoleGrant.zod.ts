@@ -40,25 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdministrationRoleGrant = zod.object({
-  "kind": zod.enum(['role_grant']),
-  "id": zod.int(),
-  "user_id": zod.int(),
-  "user_name": zod.string().nullable(),
-  "user_email": zod.string().nullable(),
-  "role_name": zod.string(),
-  "role_mode": zod.string(),
-  "action": zod.string().describe('`granted` or `revoked`.'),
-  "actor_user_id": zod.int().nullable().describe('The account that made the change; null for `bootstrap` and `migration`.'),
-  "actor_name": zod.string().nullable(),
-  "actor_email": zod.string().nullable(),
-  "occurred_at": zod.iso.datetime({"offset":true}),
-  "reason": zod.string().nullable(),
-  "source": zod.string().describe('`console`, `api`, `scim`, `migration`, `bootstrap`, `operator` or `review`.\n'),
-  "source_ref": zod.string().nullable().describe('A reference within the source, such as a SCIM binding id.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/history_sources.go (roleGrantEntry) — one row of elitea_auth.admin_role_grants (shared 0260).\n');
+export const AdministrationRoleGrant = zod
+  .object({
+    kind: zod.enum(["role_grant"]),
+    id: zod.int(),
+    user_id: zod.int(),
+    user_name: zod.string().nullable(),
+    user_email: zod.string().nullable(),
+    role_name: zod.string(),
+    role_mode: zod.string(),
+    action: zod.string().describe("`granted` or `revoked`."),
+    actor_user_id: zod
+      .int()
+      .nullable()
+      .describe(
+        "The account that made the change; null for `bootstrap` and `migration`.",
+      ),
+    actor_name: zod.string().nullable(),
+    actor_email: zod.string().nullable(),
+    occurred_at: zod.iso.datetime({ offset: true }),
+    reason: zod.string().nullable(),
+    source: zod
+      .string()
+      .describe(
+        "`console`, `api`, `scim`, `migration`, `bootstrap`, `operator` or `review`.\n",
+      ),
+    source_ref: zod
+      .string()
+      .nullable()
+      .describe("A reference within the source, such as a SCIM binding id."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/history_sources.go (roleGrantEntry) — one row of elitea_auth.admin_role_grants (shared 0260).\n",
+  );
 
 export type AdministrationRoleGrant = zod.input<typeof AdministrationRoleGrant>;
-export type AdministrationRoleGrantOutput = zod.output<typeof AdministrationRoleGrant>;
+export type AdministrationRoleGrantOutput = zod.output<
+  typeof AdministrationRoleGrant
+>;

@@ -40,29 +40,75 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConfigurationRow = zod.object({
-  "id": zod.int().optional().describe('The `configuration` row id. BOTH handlers emit it.'),
-  "uuid": zod.string().optional().describe('BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead.\n'),
-  "project_id": zod.int().describe('BOTH, and a NUMBER on both. It was a string on `compat` until the two were aligned, and a client comparing the two routes with `===` broke on exactly one deployment.\n'),
-  "elitea_title": zod.string().optional().describe('BOTH. The row\'s stored title, and the name every reader resolves a credential by: a toolkit stores the reference `{"github_configuration": {"elitea_title": …}}`, and the credential picker builds its options from this field. `compat` served the column as `name` alone until the two were aligned, so against that handler the picker offered nothing to link.\n'),
-  "name": zod.string().optional().describe('`compat` only, and the same column it also serves as `elitea_title`. Kept for the clients that already read it.\n'),
-  "label": zod.string().nullish().describe('BOTH. `compat` omits the key when the column is empty; `reviewed` emits null.\n'),
-  "type": zod.string().describe('The credential type, for example `sharepoint`.'),
-  "section": zod.string().describe('The catalogue section the type belongs to. The list is filtered on it, one request per section.\n'),
-  "data": zod.record(zod.string(), zod.unknown()).optional(),
-  "meta": zod.record(zod.string(), zod.unknown()).optional(),
-  "shared": zod.boolean().describe('BOTH. True when the row is published to the public project.'),
-  "status_ok": zod.boolean().describe('BOTH. The admission verdict for the row. It is NOT a live connection check.\n'),
-  "status_logs": zod.string().nullish().describe('BOTH. Why `status_ok` is what it is.'),
-  "source": zod.string().describe('BOTH. Which writer created the row.'),
-  "author_id": zod.int().nullish().describe('BOTH.'),
-  "created_at": zod.string().describe('BOTH.'),
-  "updated_at": zod.string().nullish().describe('BOTH.'),
-  "is_pinned": zod.boolean().optional().describe('`reviewed` only.'),
-  "options": zod.record(zod.string(), zod.unknown()).optional()
-}).describe('NOTE(W2): the union of internal/api/v2/configurations/handler.go\'s Configuration (compat) and internal/api/v2/configurations/dto.go\'s CurrentConfigurationDTO (reviewed).\n');
+export const ConfigurationRow = zod
+  .object({
+    id: zod
+      .int()
+      .optional()
+      .describe("The `configuration` row id. BOTH handlers emit it."),
+    uuid: zod
+      .string()
+      .optional()
+      .describe(
+        "BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead.\n",
+      ),
+    project_id: zod
+      .int()
+      .describe(
+        "BOTH, and a NUMBER on both. It was a string on `compat` until the two were aligned, and a client comparing the two routes with `===` broke on exactly one deployment.\n",
+      ),
+    elitea_title: zod
+      .string()
+      .optional()
+      .describe(
+        'BOTH. The row\'s stored title, and the name every reader resolves a credential by: a toolkit stores the reference `{"github_configuration": {"elitea_title": …}}`, and the credential picker builds its options from this field. `compat` served the column as `name` alone until the two were aligned, so against that handler the picker offered nothing to link.\n',
+      ),
+    name: zod
+      .string()
+      .optional()
+      .describe(
+        "`compat` only, and the same column it also serves as `elitea_title`. Kept for the clients that already read it.\n",
+      ),
+    label: zod
+      .string()
+      .nullish()
+      .describe(
+        "BOTH. `compat` omits the key when the column is empty; `reviewed` emits null.\n",
+      ),
+    type: zod
+      .string()
+      .describe("The credential type, for example `sharepoint`."),
+    section: zod
+      .string()
+      .describe(
+        "The catalogue section the type belongs to. The list is filtered on it, one request per section.\n",
+      ),
+    data: zod.record(zod.string(), zod.unknown()).optional(),
+    meta: zod.record(zod.string(), zod.unknown()).optional(),
+    shared: zod
+      .boolean()
+      .describe("BOTH. True when the row is published to the public project."),
+    status_ok: zod
+      .boolean()
+      .describe(
+        "BOTH. The admission verdict for the row. It is NOT a live connection check.\n",
+      ),
+    status_logs: zod
+      .string()
+      .nullish()
+      .describe("BOTH. Why `status_ok` is what it is."),
+    source: zod.string().describe("BOTH. Which writer created the row."),
+    author_id: zod.int().nullish().describe("BOTH."),
+    created_at: zod.string().describe("BOTH."),
+    updated_at: zod.string().nullish().describe("BOTH."),
+    is_pinned: zod.boolean().optional().describe("`reviewed` only."),
+    options: zod.record(zod.string(), zod.unknown()).optional(),
+  })
+  .describe(
+    "NOTE(W2): the union of internal/api/v2/configurations/handler.go's Configuration (compat) and internal/api/v2/configurations/dto.go's CurrentConfigurationDTO (reviewed).\n",
+  );
 
 export type ConfigurationRow = zod.input<typeof ConfigurationRow>;
 export type ConfigurationRowOutput = zod.output<typeof ConfigurationRow>;

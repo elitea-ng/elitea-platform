@@ -40,23 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MessageContextViewCompaction } from './messageContextViewCompaction.zod';
-import { MessageContextViewEntry } from './messageContextViewEntry.zod';
+import * as zod from "zod";
+import { MessageContextViewCompaction } from "./messageContextViewCompaction.zod";
+import { MessageContextViewEntry } from "./messageContextViewEntry.zod";
 
-export const MessageContextView = zod.object({
-  "message_id": zod.uuid(),
-  "reader_participant_id": zod.int(),
-  "reader_name": zod.string().nullable(),
-  "history": zod.string().describe('`full`, `since_joined`, `addressed_only` or `none`.'),
-  "include_side_talk": zod.string().describe('`party` or `none`.'),
-  "participant_history": zod.string().nullable(),
-  "window_tokens": zod.int(),
-  "digest": zod.string().describe('The lowercase hex SHA-256 view digest.'),
-  "recorded_at": zod.iso.datetime({"offset":true}),
-  "entries": zod.array(MessageContextViewEntry),
-  "compaction": zod.union([MessageContextViewCompaction,zod.null()])
-}).describe('The view one agent answer was given (ADR-0050 decision 9, issue 1669): what Main sent the answering agent as the conversation on that turn. `history` is the mode after the participant\'s own mode; `participant_history` is the participant\'s own setting ("share history from: now" is `since_joined`), null when unset. `compaction` is the answer\'s last context measurement, null when the runtime reported none. NOTE(W2): internal/infra/db/repos/context_views.go:63 (`ContextView`).\n');
+export const MessageContextView = zod
+  .object({
+    message_id: zod.uuid(),
+    reader_participant_id: zod.int(),
+    reader_name: zod.string().nullable(),
+    history: zod
+      .string()
+      .describe("`full`, `since_joined`, `addressed_only` or `none`."),
+    include_side_talk: zod.string().describe("`party` or `none`."),
+    participant_history: zod.string().nullable(),
+    window_tokens: zod.int(),
+    digest: zod.string().describe("The lowercase hex SHA-256 view digest."),
+    recorded_at: zod.iso.datetime({ offset: true }),
+    entries: zod.array(MessageContextViewEntry),
+    compaction: zod.union([MessageContextViewCompaction, zod.null()]),
+  })
+  .describe(
+    "The view one agent answer was given (ADR-0050 decision 9, issue 1669): what Main sent the answering agent as the conversation on that turn. `history` is the mode after the participant's own mode; `participant_history` is the participant's own setting (\"share history from: now\" is `since_joined`), null when unset. `compaction` is the answer's last context measurement, null when the runtime reported none. NOTE(W2): internal/infra/db/repos/context_views.go:63 (`ContextView`).\n",
+  );
 
 export type MessageContextView = zod.input<typeof MessageContextView>;
 export type MessageContextViewOutput = zod.output<typeof MessageContextView>;

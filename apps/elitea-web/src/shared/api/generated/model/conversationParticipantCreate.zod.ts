@@ -40,22 +40,58 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConversationParticipantCreate = zod.object({
-  "entity_name": zod.string().describe('`user`, `application`, `pipeline`, `toolkit`, `llm` or `dummy`.'),
-  "entity_meta": zod.object({
-  "id": zod.int().optional().describe('The user, application, pipeline or toolkit id.'),
-  "project_id": zod.int().optional().describe('The owning project of an application, pipeline or toolkit; defaults to the path project.'),
-  "name": zod.string().optional().describe('The display name of an application, pipeline or toolkit.'),
-  "user_name": zod.string().optional().describe('A user\'s display name.'),
-  "model_name": zod.string().optional().describe('An `llm` participant\'s model.')
-}),
-  "entity_settings": zod.object({
-  "version_id": zod.int().optional().describe('The application or pipeline version to run.'),
-  "context_history": zod.string().nullish().describe('One of since_joined or full (no enum: the values collide with generated constants). ADR-0050 decision 9b: `since_joined` is "share history from: now" when an agent is added; the agent sees only what was said after it joined, plus its own answers. Absent or `full` is the version\'s own `meta.context.history`. It only narrows a version that sees everything. Any other value is refused 422.\n')
-}).optional()
-}).describe('One participant to add (see `addConversationParticipants` for the keys each kind needs). NOTE(W2): internal/api/v2/conversations/participant_settings.go:131 (`Participant.Validate`).');
+export const ConversationParticipantCreate = zod
+  .object({
+    entity_name: zod
+      .string()
+      .describe(
+        "`user`, `application`, `pipeline`, `toolkit`, `llm` or `dummy`.",
+      ),
+    entity_meta: zod.object({
+      id: zod
+        .int()
+        .optional()
+        .describe("The user, application, pipeline or toolkit id."),
+      project_id: zod
+        .int()
+        .optional()
+        .describe(
+          "The owning project of an application, pipeline or toolkit; defaults to the path project.",
+        ),
+      name: zod
+        .string()
+        .optional()
+        .describe("The display name of an application, pipeline or toolkit."),
+      user_name: zod.string().optional().describe("A user's display name."),
+      model_name: zod
+        .string()
+        .optional()
+        .describe("An `llm` participant's model."),
+    }),
+    entity_settings: zod
+      .object({
+        version_id: zod
+          .int()
+          .optional()
+          .describe("The application or pipeline version to run."),
+        context_history: zod
+          .string()
+          .nullish()
+          .describe(
+            'One of since_joined or full (no enum: the values collide with generated constants). ADR-0050 decision 9b: `since_joined` is "share history from: now" when an agent is added; the agent sees only what was said after it joined, plus its own answers. Absent or `full` is the version\'s own `meta.context.history`. It only narrows a version that sees everything. Any other value is refused 422.\n',
+          ),
+      })
+      .optional(),
+  })
+  .describe(
+    "One participant to add (see `addConversationParticipants` for the keys each kind needs). NOTE(W2): internal/api/v2/conversations/participant_settings.go:131 (`Participant.Validate`).",
+  );
 
-export type ConversationParticipantCreate = zod.input<typeof ConversationParticipantCreate>;
-export type ConversationParticipantCreateOutput = zod.output<typeof ConversationParticipantCreate>;
+export type ConversationParticipantCreate = zod.input<
+  typeof ConversationParticipantCreate
+>;
+export type ConversationParticipantCreateOutput = zod.output<
+  typeof ConversationParticipantCreate
+>;

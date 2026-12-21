@@ -40,21 +40,76 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AnalyticsKpis = zod.object({
-  "ai_active_users": zod.number().optional().describe('Distinct identities that called a model in the window, from gateway.llm_request_logs (shared migration 0099). CALLERS, not members: it includes a removed member, a global administrator and a service token, all of which are real usage and none of which appear in total_project_users. It is therefore NOT the numerator of adoption_rate — see active_project_members.\n'),
-  "active_project_members": zod.number().optional().describe('The intersection of ai_active_users and the project\'s membership, and the numerator of adoption_rate. Absent whenever total_project_users is: the two are measured in one statement, because a numerator and a denominator taken from two snapshots can disagree.\n'),
-  "total_project_users": zod.number().optional().describe('The project\'s distinct membership. ABSENT when the identity tables (public.auth_core__user_role / auth_core__project_role) are not present — they belong to another corpus, and an adoption rate over an invented denominator is a percentage of nothing.\n'),
-  "adoption_rate": zod.number().optional().describe('active_project_members / total_project_users, as a percentage to one decimal. Absent whenever its denominator is, and for a project whose membership is zero. It cannot exceed 100 — its numerator is a subset of its denominator by construction, which the earlier ai_active_users / total_project_users form was not (a project with one member and three non-member callers reported 300).\n'),
-  "llm_calls": zod.number().optional().describe('Requests the gateway served in the window. A real per-call count — NOT the budget accumulator\'s count of billing periods, which /analytics_costs is careful to publish as `rows`.\n'),
-  "total_tokens": zod.number().optional().describe('Prompt plus completion tokens, summed over the window.'),
-  "unique_users": zod.number().optional().describe('NO PRODUCER, and the reason changed. "Active in the project by any means" needs a source of non-LLM activity. centry.audit_events is no longer READ-ONLY from this service — issue 615 gave it a writer (internal/audit/postgres.go:23, driven by internal/api/middleware/audit.go) — but that writer records ADMINISTRATIVE and security-relevant requests only. It skips content CRUD, it skips every successful GET and it skips the /llm path, so a count over it measures administration, not project activity. Never emitted today.\n'),
-  "tool_runs": zod.number().optional().describe('NO PRODUCER. p_<id>.chat_message_trace_step records a tool_name but no toolkit_id and covers chat turns only, so a count built from it would silently exclude every tool call made outside a chat. Never emitted today.\n'),
-  "chat_msgs": zod.number().optional().describe('NO PRODUCER. Never emitted today.'),
-  "agent_runs": zod.number().optional().describe('NO PRODUCER. It used to be emitted as a copy of llm_calls, which is a LARGER claim than zero: it asserts that every LLM call is an agent run. elitea_runtime.execution_jobs is project-scoped by two different columns and records no token or duration figures. Never emitted today.\n'),
-  "total_cost": zod.number().optional().describe('NOT EMITTED BY THIS ENDPOINT. Money has one producer (gateway.llm_budget_accumulators) and one view of it (/analytics_costs), which carries the scope rules that stop it double-counting a user-scope row into its own project\'s total. A second view here could disagree with the first.\n')
-}).describe('The overview KPI block. Every key present is a figure the server measured; every key absent is one nothing in this platform produces. Source: internal/api/v2/analytics/handler.go\'s Usage.\n');
+export const AnalyticsKpis = zod
+  .object({
+    ai_active_users: zod
+      .number()
+      .optional()
+      .describe(
+        "Distinct identities that called a model in the window, from gateway.llm_request_logs (shared migration 0099). CALLERS, not members: it includes a removed member, a global administrator and a service token, all of which are real usage and none of which appear in total_project_users. It is therefore NOT the numerator of adoption_rate — see active_project_members.\n",
+      ),
+    active_project_members: zod
+      .number()
+      .optional()
+      .describe(
+        "The intersection of ai_active_users and the project's membership, and the numerator of adoption_rate. Absent whenever total_project_users is: the two are measured in one statement, because a numerator and a denominator taken from two snapshots can disagree.\n",
+      ),
+    total_project_users: zod
+      .number()
+      .optional()
+      .describe(
+        "The project's distinct membership. ABSENT when the identity tables (public.auth_core__user_role / auth_core__project_role) are not present — they belong to another corpus, and an adoption rate over an invented denominator is a percentage of nothing.\n",
+      ),
+    adoption_rate: zod
+      .number()
+      .optional()
+      .describe(
+        "active_project_members / total_project_users, as a percentage to one decimal. Absent whenever its denominator is, and for a project whose membership is zero. It cannot exceed 100 — its numerator is a subset of its denominator by construction, which the earlier ai_active_users / total_project_users form was not (a project with one member and three non-member callers reported 300).\n",
+      ),
+    llm_calls: zod
+      .number()
+      .optional()
+      .describe(
+        "Requests the gateway served in the window. A real per-call count — NOT the budget accumulator's count of billing periods, which /analytics_costs is careful to publish as `rows`.\n",
+      ),
+    total_tokens: zod
+      .number()
+      .optional()
+      .describe("Prompt plus completion tokens, summed over the window."),
+    unique_users: zod
+      .number()
+      .optional()
+      .describe(
+        'NO PRODUCER, and the reason changed. "Active in the project by any means" needs a source of non-LLM activity. centry.audit_events is no longer READ-ONLY from this service — issue 615 gave it a writer (internal/audit/postgres.go:23, driven by internal/api/middleware/audit.go) — but that writer records ADMINISTRATIVE and security-relevant requests only. It skips content CRUD, it skips every successful GET and it skips the /llm path, so a count over it measures administration, not project activity. Never emitted today.\n',
+      ),
+    tool_runs: zod
+      .number()
+      .optional()
+      .describe(
+        "NO PRODUCER. p_<id>.chat_message_trace_step records a tool_name but no toolkit_id and covers chat turns only, so a count built from it would silently exclude every tool call made outside a chat. Never emitted today.\n",
+      ),
+    chat_msgs: zod
+      .number()
+      .optional()
+      .describe("NO PRODUCER. Never emitted today."),
+    agent_runs: zod
+      .number()
+      .optional()
+      .describe(
+        "NO PRODUCER. It used to be emitted as a copy of llm_calls, which is a LARGER claim than zero: it asserts that every LLM call is an agent run. elitea_runtime.execution_jobs is project-scoped by two different columns and records no token or duration figures. Never emitted today.\n",
+      ),
+    total_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "NOT EMITTED BY THIS ENDPOINT. Money has one producer (gateway.llm_budget_accumulators) and one view of it (/analytics_costs), which carries the scope rules that stop it double-counting a user-scope row into its own project's total. A second view here could disagree with the first.\n",
+      ),
+  })
+  .describe(
+    "The overview KPI block. Every key present is a figure the server measured; every key absent is one nothing in this platform produces. Source: internal/api/v2/analytics/handler.go's Usage.\n",
+  );
 
 export type AnalyticsKpis = zod.input<typeof AnalyticsKpis>;
 export type AnalyticsKpisOutput = zod.output<typeof AnalyticsKpis>;

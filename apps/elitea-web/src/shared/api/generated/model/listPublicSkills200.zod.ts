@@ -40,13 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PublicSkillListItem } from './publicSkillListItem.zod';
+import * as zod from "zod";
+import { PublicSkillListItem } from "./publicSkillListItem.zod";
 
 export const ListPublicSkills200 = zod.object({
-  "total": zod.int().optional(),
-  "rows": zod.array(PublicSkillListItem).optional()
-})
+  total: zod.int().optional(),
+  rows: zod.array(PublicSkillListItem).optional(),
+});
 
 export type ListPublicSkills200 = zod.input<typeof ListPublicSkills200>;
 export type ListPublicSkills200Output = zod.output<typeof ListPublicSkills200>;

@@ -40,13 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ProjectIconMeta } from './projectIconMeta.zod';
+import * as zod from "zod";
+import { ProjectIconMeta } from "./projectIconMeta.zod";
 
-export const ProjectInfoUpdateRequest = zod.object({
-  "name": zod.string().optional().describe('The new project name. An empty string is treated as absent, so it renames nothing.\n'),
-  "icon_meta": ProjectIconMeta.optional().describe('ABSENT leaves the icon alone. Explicit null CLEARS it. The two are different requests and the handler tests presence, not nil-ness.\n')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go, UpdateProjectInfo — the body is decoded into a map and only these two keys are read.\n');
+export const ProjectInfoUpdateRequest = zod
+  .object({
+    name: zod
+      .string()
+      .optional()
+      .describe(
+        "The new project name. An empty string is treated as absent, so it renames nothing.\n",
+      ),
+    icon_meta: ProjectIconMeta.optional().describe(
+      "ABSENT leaves the icon alone. Explicit null CLEARS it. The two are different requests and the handler tests presence, not nil-ness.\n",
+    ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go, UpdateProjectInfo — the body is decoded into a map and only these two keys are read.\n",
+  );
 
-export type ProjectInfoUpdateRequest = zod.input<typeof ProjectInfoUpdateRequest>;
-export type ProjectInfoUpdateRequestOutput = zod.output<typeof ProjectInfoUpdateRequest>;
+export type ProjectInfoUpdateRequest = zod.input<
+  typeof ProjectInfoUpdateRequest
+>;
+export type ProjectInfoUpdateRequestOutput = zod.output<
+  typeof ProjectInfoUpdateRequest
+>;

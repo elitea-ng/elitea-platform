@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listSupportConversationsParamsLimitDefault = 20;
 export const listSupportConversationsParamsLimitMax = 100;
@@ -48,12 +48,22 @@ export const listSupportConversationsParamsLimitMax = 100;
 export const listSupportConversationsParamsOffsetDefault = 0;
 export const listSupportConversationsParamsOffsetMin = 0;
 
-
 export const ListSupportConversationsParams = zod.object({
-  "limit": zod.int().min(1).max(listSupportConversationsParamsLimitMax).default(listSupportConversationsParamsLimitDefault),
-  "offset": zod.int().min(listSupportConversationsParamsOffsetMin).default(listSupportConversationsParamsOffsetDefault),
-  "q": zod.string().optional()
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(listSupportConversationsParamsLimitMax)
+    .default(listSupportConversationsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listSupportConversationsParamsOffsetMin)
+    .default(listSupportConversationsParamsOffsetDefault),
+  q: zod.string().optional(),
+});
 
-export type ListSupportConversationsParams = zod.input<typeof ListSupportConversationsParams>;
-export type ListSupportConversationsParamsOutput = zod.output<typeof ListSupportConversationsParams>;
+export type ListSupportConversationsParams = zod.input<
+  typeof ListSupportConversationsParams
+>;
+export type ListSupportConversationsParamsOutput = zod.output<
+  typeof ListSupportConversationsParams
+>;

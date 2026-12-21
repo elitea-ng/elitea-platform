@@ -40,40 +40,59 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AuditExportSinkSecretStatus } from './auditExportSinkSecretStatus.zod';
-import { ProjectAuditExportSinkFilter } from './projectAuditExportSinkFilter.zod';
+import * as zod from "zod";
+import { AuditExportSinkSecretStatus } from "./auditExportSinkSecretStatus.zod";
+import { ProjectAuditExportSinkFilter } from "./projectAuditExportSinkFilter.zod";
 
-export const ProjectAuditExportSink = zod.object({
-  "id": zod.uuid(),
-  "name": zod.string().describe('The bare name the project gave the sink.'),
-  "type": zod.enum(['webhook']),
-  "enabled": zod.boolean(),
-  "target": zod.string().describe('The receiver URL.'),
-  "format": zod.enum(['elitea', 'ocsf']),
-  "framing": zod.enum(['envelope', 'json_array', 'ndjson']),
-  "max_batch_bytes": zod.int().nullable(),
-  "auth_mode": zod.enum(['hmac', 'static_header', 'static_header_hmac', 'oauth2_client_credentials']),
-  "options": zod.record(zod.string(), zod.unknown()).describe('The non-secret options of a webhook sink.'),
-  "identity_mode": zod.enum(['identified', 'pseudonymous']),
-  "filter": ProjectAuditExportSinkFilter,
-  "content_level": zod.enum(['metadata', 'reference', 'excerpt']),
-  "secrets": zod.array(AuditExportSinkSecretStatus),
-  "secrets_set": zod.array(zod.string()),
-  "delivery": zod.enum(['active', 'disabled', 'project_sinks_disabled']).describe('Whether the export delivers to the sink; project_sinks_disabled while the platform setting is off.'),
-  "health": zod.enum(['ok', 'paused']),
-  "paused_reason": zod.enum(['credential_refused']).nullable(),
-  "paused_since": zod.iso.datetime({"offset":true}).nullable(),
-  "last_error_class": zod.enum(['credential_refused', 'transient', 'permanent']).nullable(),
-  "last_error_at": zod.iso.datetime({"offset":true}).nullable(),
-  "last_success_at": zod.iso.datetime({"offset":true}).nullable(),
-  "dead_letters": zod.int(),
-  "version": zod.int(),
-  "created_by": zod.int().nullable(),
-  "updated_by": zod.int().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('One export sink of the project (ADR-0058 section 6, E4.13a), by its bare name. It never holds a secret value: `secrets` and `secrets_set` name the secrets that are set.\n');
+export const ProjectAuditExportSink = zod
+  .object({
+    id: zod.uuid(),
+    name: zod.string().describe("The bare name the project gave the sink."),
+    type: zod.enum(["webhook"]),
+    enabled: zod.boolean(),
+    target: zod.string().describe("The receiver URL."),
+    format: zod.enum(["elitea", "ocsf"]),
+    framing: zod.enum(["envelope", "json_array", "ndjson"]),
+    max_batch_bytes: zod.int().nullable(),
+    auth_mode: zod.enum([
+      "hmac",
+      "static_header",
+      "static_header_hmac",
+      "oauth2_client_credentials",
+    ]),
+    options: zod
+      .record(zod.string(), zod.unknown())
+      .describe("The non-secret options of a webhook sink."),
+    identity_mode: zod.enum(["identified", "pseudonymous"]),
+    filter: ProjectAuditExportSinkFilter,
+    content_level: zod.enum(["metadata", "reference", "excerpt"]),
+    secrets: zod.array(AuditExportSinkSecretStatus),
+    secrets_set: zod.array(zod.string()),
+    delivery: zod
+      .enum(["active", "disabled", "project_sinks_disabled"])
+      .describe(
+        "Whether the export delivers to the sink; project_sinks_disabled while the platform setting is off.",
+      ),
+    health: zod.enum(["ok", "paused"]),
+    paused_reason: zod.enum(["credential_refused"]).nullable(),
+    paused_since: zod.iso.datetime({ offset: true }).nullable(),
+    last_error_class: zod
+      .enum(["credential_refused", "transient", "permanent"])
+      .nullable(),
+    last_error_at: zod.iso.datetime({ offset: true }).nullable(),
+    last_success_at: zod.iso.datetime({ offset: true }).nullable(),
+    dead_letters: zod.int(),
+    version: zod.int(),
+    created_by: zod.int().nullable(),
+    updated_by: zod.int().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "One export sink of the project (ADR-0058 section 6, E4.13a), by its bare name. It never holds a secret value: `secrets` and `secrets_set` name the secrets that are set.\n",
+  );
 
 export type ProjectAuditExportSink = zod.input<typeof ProjectAuditExportSink>;
-export type ProjectAuditExportSinkOutput = zod.output<typeof ProjectAuditExportSink>;
+export type ProjectAuditExportSinkOutput = zod.output<
+  typeof ProjectAuditExportSink
+>;

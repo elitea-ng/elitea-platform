@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillFieldError = zod.object({
-  "loc": zod.array(zod.string()).optional(),
-  "msg": zod.string().optional(),
-  "type": zod.string().optional()
-}).describe('One pydantic-style field error, as the version_name guards emit them (internal/api/v2/skillpublish/publish.go:66-80).\n');
+export const SkillFieldError = zod
+  .object({
+    loc: zod.array(zod.string()).optional(),
+    msg: zod.string().optional(),
+    type: zod.string().optional(),
+  })
+  .describe(
+    "One pydantic-style field error, as the version_name guards emit them (internal/api/v2/skillpublish/publish.go:66-80).\n",
+  );
 
 export type SkillFieldError = zod.input<typeof SkillFieldError>;
 export type SkillFieldErrorOutput = zod.output<typeof SkillFieldError>;

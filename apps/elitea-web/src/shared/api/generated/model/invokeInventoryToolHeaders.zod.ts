@@ -40,16 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const invokeInventoryToolHeadersXEliteaInventoryChatMax = 64;
 
-export const invokeInventoryToolHeadersXEliteaInventoryToolkitRegExp = new RegExp('^[0-9]+$');
+export const invokeInventoryToolHeadersXEliteaInventoryToolkitRegExp =
+  new RegExp("^[0-9]+$");
 
 export const InvokeInventoryToolHeaders = zod.object({
-  "X-Elitea-Inventory-Chat": zod.string().max(invokeInventoryToolHeadersXEliteaInventoryChatMax).optional(),
-  "X-Elitea-Inventory-Toolkit": zod.string().regex(invokeInventoryToolHeadersXEliteaInventoryToolkitRegExp).optional()
-})
+  "X-Elitea-Inventory-Chat": zod
+    .string()
+    .max(invokeInventoryToolHeadersXEliteaInventoryChatMax)
+    .optional(),
+  "X-Elitea-Inventory-Toolkit": zod
+    .string()
+    .regex(invokeInventoryToolHeadersXEliteaInventoryToolkitRegExp)
+    .optional(),
+});
 
-export type InvokeInventoryToolHeaders = zod.input<typeof InvokeInventoryToolHeaders>;
-export type InvokeInventoryToolHeadersOutput = zod.output<typeof InvokeInventoryToolHeaders>;
+export type InvokeInventoryToolHeaders = zod.input<
+  typeof InvokeInventoryToolHeaders
+>;
+export type InvokeInventoryToolHeadersOutput = zod.output<
+  typeof InvokeInventoryToolHeaders
+>;

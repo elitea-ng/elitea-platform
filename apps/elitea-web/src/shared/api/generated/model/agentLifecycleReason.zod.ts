@@ -40,15 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentLifecycleReasonReasonMax = 500;
 
-
-
 export const AgentLifecycleReason = zod.object({
-  "reason": zod.string().max(agentLifecycleReasonReasonMax).optional()
+  reason: zod.string().max(agentLifecycleReasonReasonMax).optional(),
 });
 
 export type AgentLifecycleReason = zod.input<typeof AgentLifecycleReason>;
-export type AgentLifecycleReasonOutput = zod.output<typeof AgentLifecycleReason>;
+export type AgentLifecycleReasonOutput = zod.output<
+  typeof AgentLifecycleReason
+>;

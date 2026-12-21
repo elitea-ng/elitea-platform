@@ -40,15 +40,46 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ApplicationReleaseRefusal = zod.object({
-  "error": zod.string().describe('The code again: some clients read error only.'),
-  "code": zod.enum(['release_not_found', 'release_toolkit_drifted', 'application_not_published', 'release_already_published', 'release_withdrawn', 'release_withdrawn_dependencies_removed', 'change_request_required']),
-  "message": zod.string(),
-  "reason": zod.enum(['toolkit_set_changed', 'toolkit_missing', 'toolkit_settings_changed', 'configuration_missing', 'configuration_changed', 'definition_mismatch']).optional().describe('Set for release_toolkit_drifted.'),
-  "toolkit_id": zod.int().optional().describe('Set for release_toolkit_drifted when one toolkit drifted.')
-}).describe('NOTE(W2): internal/domain/agentrelease/refusal.go, HTTPRefusal, and internal/api/v2/agentreleases/handler.go, writeError. A run start that names a release answers the same body for 404 and 409.\n');
+export const ApplicationReleaseRefusal = zod
+  .object({
+    error: zod
+      .string()
+      .describe("The code again: some clients read error only."),
+    code: zod.enum([
+      "release_not_found",
+      "release_toolkit_drifted",
+      "application_not_published",
+      "release_already_published",
+      "release_withdrawn",
+      "release_withdrawn_dependencies_removed",
+      "change_request_required",
+    ]),
+    message: zod.string(),
+    reason: zod
+      .enum([
+        "toolkit_set_changed",
+        "toolkit_missing",
+        "toolkit_settings_changed",
+        "configuration_missing",
+        "configuration_changed",
+        "definition_mismatch",
+      ])
+      .optional()
+      .describe("Set for release_toolkit_drifted."),
+    toolkit_id: zod
+      .int()
+      .optional()
+      .describe("Set for release_toolkit_drifted when one toolkit drifted."),
+  })
+  .describe(
+    "NOTE(W2): internal/domain/agentrelease/refusal.go, HTTPRefusal, and internal/api/v2/agentreleases/handler.go, writeError. A run start that names a release answers the same body for 404 and 409.\n",
+  );
 
-export type ApplicationReleaseRefusal = zod.input<typeof ApplicationReleaseRefusal>;
-export type ApplicationReleaseRefusalOutput = zod.output<typeof ApplicationReleaseRefusal>;
+export type ApplicationReleaseRefusal = zod.input<
+  typeof ApplicationReleaseRefusal
+>;
+export type ApplicationReleaseRefusalOutput = zod.output<
+  typeof ApplicationReleaseRefusal
+>;

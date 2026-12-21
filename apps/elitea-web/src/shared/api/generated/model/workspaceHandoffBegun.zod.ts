@@ -40,19 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceHandoffLimits } from './workspaceHandoffLimits.zod';
-import { WorkspaceNullableRefMap } from './workspaceNullableRefMap.zod';
+import * as zod from "zod";
+import { WorkspaceHandoffLimits } from "./workspaceHandoffLimits.zod";
+import { WorkspaceNullableRefMap } from "./workspaceNullableRefMap.zod";
 
-export const WorkspaceHandoffBegun = zod.object({
-  "handoff_id": zod.uuid(),
-  "epoch": zod.int(),
-  "state": zod.string(),
-  "allowed_refs": zod.array(zod.string()),
-  "expected_old": WorkspaceNullableRefMap,
-  "limits": WorkspaceHandoffLimits,
-  "expires_at": zod.iso.datetime({"offset":true})
-}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:245 (`begin`).');
+export const WorkspaceHandoffBegun = zod
+  .object({
+    handoff_id: zod.uuid(),
+    epoch: zod.int(),
+    state: zod.string(),
+    allowed_refs: zod.array(zod.string()),
+    expected_old: WorkspaceNullableRefMap,
+    limits: WorkspaceHandoffLimits,
+    expires_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:245 (`begin`).",
+  );
 
 export type WorkspaceHandoffBegun = zod.input<typeof WorkspaceHandoffBegun>;
-export type WorkspaceHandoffBegunOutput = zod.output<typeof WorkspaceHandoffBegun>;
+export type WorkspaceHandoffBegunOutput = zod.output<
+  typeof WorkspaceHandoffBegun
+>;

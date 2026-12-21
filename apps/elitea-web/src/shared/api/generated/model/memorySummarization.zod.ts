@@ -40,25 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const memorySummarizationSummaryTriggerRatioExclusiveMin = 0;
 export const memorySummarizationSummaryTriggerRatioMax = 1;
 
-
 export const memorySummarizationTargetSummaryTokensMin = 100;
 
-
-
-export const MemorySummarization = zod.object({
-  "enable_summarization": zod.boolean().optional(),
-  "summary_instructions": zod.string().optional(),
-  "summary_model_name": zod.string().optional(),
-  "summary_model_project_id": zod.int().optional(),
-  "summary_trigger_ratio": zod.number().gt(memorySummarizationSummaryTriggerRatioExclusiveMin).max(memorySummarizationSummaryTriggerRatioMax).optional(),
-  "min_messages_for_summary": zod.int().min(1).optional(),
-  "target_summary_tokens": zod.int().min(memorySummarizationTargetSummaryTokensMin).optional()
-}).describe('The user\'s default summarization settings, stored in centry.social_users.default_summarization (jsonb) and edited by Settings > Memory. The legacy runtime\'s SummarizationModel, field for field. Three of these flatten into a conversation\'s `context_strategy.summary_llm_settings` when one is resolved: summary_model_name -> model_name, summary_model_project_id -> model_project_id, target_summary_tokens -> max_tokens.\n');
+export const MemorySummarization = zod
+  .object({
+    enable_summarization: zod.boolean().optional(),
+    summary_instructions: zod.string().optional(),
+    summary_model_name: zod.string().optional(),
+    summary_model_project_id: zod.int().optional(),
+    summary_trigger_ratio: zod
+      .number()
+      .gt(memorySummarizationSummaryTriggerRatioExclusiveMin)
+      .max(memorySummarizationSummaryTriggerRatioMax)
+      .optional(),
+    min_messages_for_summary: zod.int().min(1).optional(),
+    target_summary_tokens: zod
+      .int()
+      .min(memorySummarizationTargetSummaryTokensMin)
+      .optional(),
+  })
+  .describe(
+    "The user's default summarization settings, stored in centry.social_users.default_summarization (jsonb) and edited by Settings > Memory. The legacy runtime's SummarizationModel, field for field. Three of these flatten into a conversation's `context_strategy.summary_llm_settings` when one is resolved: summary_model_name -> model_name, summary_model_project_id -> model_project_id, target_summary_tokens -> max_tokens.\n",
+  );
 
 export type MemorySummarization = zod.input<typeof MemorySummarization>;
 export type MemorySummarizationOutput = zod.output<typeof MemorySummarization>;

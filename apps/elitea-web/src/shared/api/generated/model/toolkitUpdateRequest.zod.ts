@@ -40,21 +40,33 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const toolkitUpdateRequestNameMax = 128;
 
 export const toolkitUpdateRequestDescriptionMax = 2000;
 
-
-
-export const ToolkitUpdateRequest = zod.object({
-  "name": zod.string().min(1).max(toolkitUpdateRequestNameMax).optional(),
-  "type": zod.string().optional(),
-  "description": zod.string().max(toolkitUpdateRequestDescriptionMax).optional(),
-  "meta": zod.record(zod.string(), zod.unknown()).optional().describe('Toolkit metadata, including MCP sharing options and index schedules. This replaces the stored object; preserve other metadata when editing.\n'),
-  "settings": zod.record(zod.string(), zod.unknown()).optional()
-}).describe('NOTE(1c): all fields optional — `pgRepo.UpdateToolkit` applies only the keys present. Must NOT contain `has_relation`: that key makes the handler dispatch to a different operation entirely (tool↔entity relation, see the `updateToolkit` description and issue #38).\n');
+export const ToolkitUpdateRequest = zod
+  .object({
+    name: zod.string().min(1).max(toolkitUpdateRequestNameMax).optional(),
+    type: zod.string().optional(),
+    description: zod
+      .string()
+      .max(toolkitUpdateRequestDescriptionMax)
+      .optional(),
+    meta: zod
+      .record(zod.string(), zod.unknown())
+      .optional()
+      .describe(
+        "Toolkit metadata, including MCP sharing options and index schedules. This replaces the stored object; preserve other metadata when editing.\n",
+      ),
+    settings: zod.record(zod.string(), zod.unknown()).optional(),
+  })
+  .describe(
+    "NOTE(1c): all fields optional — `pgRepo.UpdateToolkit` applies only the keys present. Must NOT contain `has_relation`: that key makes the handler dispatch to a different operation entirely (tool↔entity relation, see the `updateToolkit` description and issue #38).\n",
+  );
 
 export type ToolkitUpdateRequest = zod.input<typeof ToolkitUpdateRequest>;
-export type ToolkitUpdateRequestOutput = zod.output<typeof ToolkitUpdateRequest>;
+export type ToolkitUpdateRequestOutput = zod.output<
+  typeof ToolkitUpdateRequest
+>;

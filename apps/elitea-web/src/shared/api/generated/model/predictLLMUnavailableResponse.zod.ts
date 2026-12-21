@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const PredictLLMUnavailableResponse = zod.object({
-  "error": zod.string().describe('Human-readable message naming the missing configuration.'),
-  "code": zod.string().describe('Always llm_gateway_not_configured. A machine-readable code distinct from any upstream failure, so an operator can tell an unconfigured deployment from a broken one.\n')
+  error: zod
+    .string()
+    .describe("Human-readable message naming the missing configuration."),
+  code: zod
+    .string()
+    .describe(
+      "Always llm_gateway_not_configured. A machine-readable code distinct from any upstream failure, so an operator can tell an unconfigured deployment from a broken one.\n",
+    ),
 });
 
-export type PredictLLMUnavailableResponse = zod.input<typeof PredictLLMUnavailableResponse>;
-export type PredictLLMUnavailableResponseOutput = zod.output<typeof PredictLLMUnavailableResponse>;
+export type PredictLLMUnavailableResponse = zod.input<
+  typeof PredictLLMUnavailableResponse
+>;
+export type PredictLLMUnavailableResponseOutput = zod.output<
+  typeof PredictLLMUnavailableResponse
+>;

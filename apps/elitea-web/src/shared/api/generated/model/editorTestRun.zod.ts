@@ -40,28 +40,40 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EditorTestInputReference } from './editorTestInputReference.zod';
+import * as zod from "zod";
+import { EditorTestInputReference } from "./editorTestInputReference.zod";
 
-
-
-
-export const EditorTestRun = zod.object({
-  "response_message_id": zod.uuid(),
-  "response_message_group_id": zod.int().min(1).optional().describe('Original response group for this execution and generation. Never substitute a newer response.'),
-  "trace_available": zod.boolean().optional().describe('Visible persisted trace exists and the original response still matches this execution and generation. Omission on older Main versions means unavailable.'),
-  "question_id": zod.uuid(),
-  "execution_id": zod.string(),
-  "execution_generation": zod.string(),
-  "phase": zod.enum(['RUNNING', 'PAUSED', 'TERMINAL']),
-  "state": zod.string(),
-  "desired_state": zod.string(),
-  "admitted_at": zod.iso.datetime({"offset":true}),
-  "settled_at": zod.iso.datetime({"offset":true}).nullish(),
-  "input_reference": EditorTestInputReference,
-  "can_control": zod.boolean(),
-  "events_url": zod.string().optional()
-}).describe('Existing admitted run. Reading or observing this row creates no work.');
+export const EditorTestRun = zod
+  .object({
+    response_message_id: zod.uuid(),
+    response_message_group_id: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        "Original response group for this execution and generation. Never substitute a newer response.",
+      ),
+    trace_available: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Visible persisted trace exists and the original response still matches this execution and generation. Omission on older Main versions means unavailable.",
+      ),
+    question_id: zod.uuid(),
+    execution_id: zod.string(),
+    execution_generation: zod.string(),
+    phase: zod.enum(["RUNNING", "PAUSED", "TERMINAL"]),
+    state: zod.string(),
+    desired_state: zod.string(),
+    admitted_at: zod.iso.datetime({ offset: true }),
+    settled_at: zod.iso.datetime({ offset: true }).nullish(),
+    input_reference: EditorTestInputReference,
+    can_control: zod.boolean(),
+    events_url: zod.string().optional(),
+  })
+  .describe(
+    "Existing admitted run. Reading or observing this row creates no work.",
+  );
 
 export type EditorTestRun = zod.input<typeof EditorTestRun>;
 export type EditorTestRunOutput = zod.output<typeof EditorTestRun>;

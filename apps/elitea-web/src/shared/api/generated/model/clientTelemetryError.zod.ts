@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ClientTelemetryError = zod.object({
-  "error": zod.string().describe('telemetry_forbidden, telemetry_level_not_allowed, telemetry_invalid_report, telemetry_report_too_large, telemetry_rate_limited or invalid_client_version.'),
-  "error_description": zod.string().optional()
-}).describe('A refusal of the client telemetry route. NOTE(W2): internal/api/v2/telemetry/handler.go:163.');
+export const ClientTelemetryError = zod
+  .object({
+    error: zod
+      .string()
+      .describe(
+        "telemetry_forbidden, telemetry_level_not_allowed, telemetry_invalid_report, telemetry_report_too_large, telemetry_rate_limited or invalid_client_version.",
+      ),
+    error_description: zod.string().optional(),
+  })
+  .describe(
+    "A refusal of the client telemetry route. NOTE(W2): internal/api/v2/telemetry/handler.go:163.",
+  );
 
 export type ClientTelemetryError = zod.input<typeof ClientTelemetryError>;
-export type ClientTelemetryErrorOutput = zod.output<typeof ClientTelemetryError>;
+export type ClientTelemetryErrorOutput = zod.output<
+  typeof ClientTelemetryError
+>;

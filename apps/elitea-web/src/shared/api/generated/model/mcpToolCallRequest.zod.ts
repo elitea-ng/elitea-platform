@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const McpToolCallRequest = zod.object({
-  "server": zod.string().describe('Name of the registered MCP server to dispatch to.'),
-  "tool_call_id": zod.string(),
-  "tool_timeout_sec": zod.int().optional(),
-  "params": zod.record(zod.string(), zod.unknown()).describe('Arguments forwarded verbatim to the tool.')
-}).describe('NOTE(W2): the body the legacy runtime\'s `McpToolCallPostBody` accepts (legacy/plugins/elitea_core/models/mcp.py). Documented for completeness; internal/api/v2/mcp/registry.go:96 does not read it, because the endpoint refuses unconditionally and a 400 for a malformed body would imply a well-formed one would be dispatched.\n');
+export const McpToolCallRequest = zod
+  .object({
+    server: zod
+      .string()
+      .describe("Name of the registered MCP server to dispatch to."),
+    tool_call_id: zod.string(),
+    tool_timeout_sec: zod.int().optional(),
+    params: zod
+      .record(zod.string(), zod.unknown())
+      .describe("Arguments forwarded verbatim to the tool."),
+  })
+  .describe(
+    "NOTE(W2): the body the legacy runtime's `McpToolCallPostBody` accepts (legacy/plugins/elitea_core/models/mcp.py). Documented for completeness; internal/api/v2/mcp/registry.go:96 does not read it, because the endpoint refuses unconditionally and a 400 for a malformed body would imply a well-formed one would be dispatched.\n",
+  );
 
 export type McpToolCallRequest = zod.input<typeof McpToolCallRequest>;
 export type McpToolCallRequestOutput = zod.output<typeof McpToolCallRequest>;

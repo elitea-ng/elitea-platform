@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const pushSubscriptionDeleteRequestEndpointMax = 2048;
 
+export const PushSubscriptionDeleteRequest = zod
+  .object({
+    endpoint: zod.string().max(pushSubscriptionDeleteRequestEndpointMax),
+  })
+  .describe(
+    "Client contract 1.32. NOTE(W2): internal/api/v2/notifications/push.go (`unsubscribe`).",
+  );
 
-
-export const PushSubscriptionDeleteRequest = zod.object({
-  "endpoint": zod.string().max(pushSubscriptionDeleteRequestEndpointMax)
-}).describe('Client contract 1.32. NOTE(W2): internal/api/v2/notifications/push.go (`unsubscribe`).');
-
-export type PushSubscriptionDeleteRequest = zod.input<typeof PushSubscriptionDeleteRequest>;
-export type PushSubscriptionDeleteRequestOutput = zod.output<typeof PushSubscriptionDeleteRequest>;
+export type PushSubscriptionDeleteRequest = zod.input<
+  typeof PushSubscriptionDeleteRequest
+>;
+export type PushSubscriptionDeleteRequestOutput = zod.output<
+  typeof PushSubscriptionDeleteRequest
+>;

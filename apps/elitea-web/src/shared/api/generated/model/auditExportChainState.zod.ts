@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AuditExportChainBreak } from './auditExportChainBreak.zod';
+import * as zod from "zod";
+import { AuditExportChainBreak } from "./auditExportChainBreak.zod";
 
 export const AuditExportChainState = zod.object({
-  "breaks": zod.array(AuditExportChainBreak)
+  breaks: zod.array(AuditExportChainBreak),
 });
 
 export type AuditExportChainState = zod.input<typeof AuditExportChainState>;
-export type AuditExportChainStateOutput = zod.output<typeof AuditExportChainState>;
+export type AuditExportChainStateOutput = zod.output<
+  typeof AuditExportChainState
+>;

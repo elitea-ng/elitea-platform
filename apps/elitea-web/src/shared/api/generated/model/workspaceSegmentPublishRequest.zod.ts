@@ -40,18 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceRefUpdate } from './workspaceRefUpdate.zod';
+import * as zod from "zod";
+import { WorkspaceRefUpdate } from "./workspaceRefUpdate.zod";
 
-export const WorkspaceSegmentPublishRequest = zod.object({
-  "epoch": zod.int(),
-  "kind": zod.string().describe('`COMPACT` (a full segment, no prerequisites; it supersedes every earlier segment) or `PUSH` (incremental, on the live COMPACT; 1 to 8 sha1 `prerequisites`, each a current ref value of the thread).'),
-  "segment_sha256": zod.string(),
-  "bytes": zod.int(),
-  "prerequisites": zod.array(zod.string()).optional(),
-  "refs": zod.array(WorkspaceRefUpdate),
-  "object_format": zod.string().describe('`sha1` in this version.')
-}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:558 (`publishBody`).');
+export const WorkspaceSegmentPublishRequest = zod
+  .object({
+    epoch: zod.int(),
+    kind: zod
+      .string()
+      .describe(
+        "`COMPACT` (a full segment, no prerequisites; it supersedes every earlier segment) or `PUSH` (incremental, on the live COMPACT; 1 to 8 sha1 `prerequisites`, each a current ref value of the thread).",
+      ),
+    segment_sha256: zod.string(),
+    bytes: zod.int(),
+    prerequisites: zod.array(zod.string()).optional(),
+    refs: zod.array(WorkspaceRefUpdate),
+    object_format: zod.string().describe("`sha1` in this version."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:558 (`publishBody`).",
+  );
 
-export type WorkspaceSegmentPublishRequest = zod.input<typeof WorkspaceSegmentPublishRequest>;
-export type WorkspaceSegmentPublishRequestOutput = zod.output<typeof WorkspaceSegmentPublishRequest>;
+export type WorkspaceSegmentPublishRequest = zod.input<
+  typeof WorkspaceSegmentPublishRequest
+>;
+export type WorkspaceSegmentPublishRequestOutput = zod.output<
+  typeof WorkspaceSegmentPublishRequest
+>;

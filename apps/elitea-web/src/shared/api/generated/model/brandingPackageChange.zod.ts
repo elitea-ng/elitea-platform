@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const BrandingPackageChange = zod.object({
-  "key": zod.string(),
-  "current": zod.unknown().optional().describe('The current value of the key (any JSON).'),
-  "incoming": zod.unknown().optional().describe('The value the package would set (any JSON).')
+  key: zod.string(),
+  current: zod
+    .unknown()
+    .optional()
+    .describe("The current value of the key (any JSON)."),
+  incoming: zod
+    .unknown()
+    .optional()
+    .describe("The value the package would set (any JSON)."),
 });
 
 export type BrandingPackageChange = zod.input<typeof BrandingPackageChange>;
-export type BrandingPackageChangeOutput = zod.output<typeof BrandingPackageChange>;
+export type BrandingPackageChangeOutput = zod.output<
+  typeof BrandingPackageChange
+>;

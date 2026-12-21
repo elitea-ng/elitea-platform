@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ExternalWaitChecks } from './externalWaitChecks.zod';
+import * as zod from "zod";
+import { ExternalWaitChecks } from "./externalWaitChecks.zod";
 
 export const ExternalWaitCheckResult = zod.object({
-  "wait_id": zod.uuid(),
-  "state": zod.string().describe('`waiting`, or `decided` when the check found the condition decided.'),
-  "last_checked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "checks": zod.union([ExternalWaitChecks,zod.null()])
+  wait_id: zod.uuid(),
+  state: zod
+    .string()
+    .describe(
+      "`waiting`, or `decided` when the check found the condition decided.",
+    ),
+  last_checked_at: zod.iso.datetime({ offset: true }).nullable(),
+  checks: zod.union([ExternalWaitChecks, zod.null()]),
 });
 
 export type ExternalWaitCheckResult = zod.input<typeof ExternalWaitCheckResult>;
-export type ExternalWaitCheckResultOutput = zod.output<typeof ExternalWaitCheckResult>;
+export type ExternalWaitCheckResultOutput = zod.output<
+  typeof ExternalWaitCheckResult
+>;

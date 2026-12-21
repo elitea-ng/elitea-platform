@@ -40,13 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const SkillDraft = zod.object({
-  "name": zod.string().describe('Slugified to lowercase letters, digits and hyphens, at most 64 characters. A model answer that cannot be salvaged into a valid slug - or that contains a reserved word - is a 422.\n'),
-  "description": zod.string(),
-  "instructions": zod.string(),
-  "tags": zod.array(zod.string()).describe('Never null. An empty list when the model suggested none.')
+  name: zod
+    .string()
+    .describe(
+      "Slugified to lowercase letters, digits and hyphens, at most 64 characters. A model answer that cannot be salvaged into a valid slug - or that contains a reserved word - is a 422.\n",
+    ),
+  description: zod.string(),
+  instructions: zod.string(),
+  tags: zod
+    .array(zod.string())
+    .describe("Never null. An empty list when the model suggested none."),
 });
 
 export type SkillDraft = zod.input<typeof SkillDraft>;

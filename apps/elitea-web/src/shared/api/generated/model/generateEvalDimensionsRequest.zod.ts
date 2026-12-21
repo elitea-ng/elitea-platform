@@ -40,18 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DraftLlmSettings } from './draftLlmSettings.zod';
+import * as zod from "zod";
+import { DraftLlmSettings } from "./draftLlmSettings.zod";
 
 export const generateEvalDimensionsRequestUserDescriptionMax = 4000;
 
-
-
 export const GenerateEvalDimensionsRequest = zod.object({
-  "application_version_id": zod.int().describe('The saved agent version whose instructions are read.'),
-  "user_description": zod.string().max(generateEvalDimensionsRequestUserDescriptionMax).optional().describe('What the person wants to measure. Optional.'),
-  "llm_settings": DraftLlmSettings.optional()
+  application_version_id: zod
+    .int()
+    .describe("The saved agent version whose instructions are read."),
+  user_description: zod
+    .string()
+    .max(generateEvalDimensionsRequestUserDescriptionMax)
+    .optional()
+    .describe("What the person wants to measure. Optional."),
+  llm_settings: DraftLlmSettings.optional(),
 });
 
-export type GenerateEvalDimensionsRequest = zod.input<typeof GenerateEvalDimensionsRequest>;
-export type GenerateEvalDimensionsRequestOutput = zod.output<typeof GenerateEvalDimensionsRequest>;
+export type GenerateEvalDimensionsRequest = zod.input<
+  typeof GenerateEvalDimensionsRequest
+>;
+export type GenerateEvalDimensionsRequestOutput = zod.output<
+  typeof GenerateEvalDimensionsRequest
+>;

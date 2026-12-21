@@ -40,21 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
-
-
+import * as zod from "zod";
 
 export const agentTeamMemberNameMax = 256;
 
-
-
-export const AgentTeamMember = zod.object({
-  "application_id": zod.int().min(1),
-  "project_id": zod.int().min(1).describe('The project that owns the agent (the team\'s own, or the public catalogue).'),
-  "version_id": zod.int().min(1),
-  "name": zod.string().max(agentTeamMemberNameMax).describe('The agent\'s name when the team was saved.')
-}).describe('One agent of a saved team (issue 1620). NOTE(W2): internal/api/v2/agentteams/handler.go:89 (`MemberJSON`).\n');
+export const AgentTeamMember = zod
+  .object({
+    application_id: zod.int().min(1),
+    project_id: zod
+      .int()
+      .min(1)
+      .describe(
+        "The project that owns the agent (the team's own, or the public catalogue).",
+      ),
+    version_id: zod.int().min(1),
+    name: zod
+      .string()
+      .max(agentTeamMemberNameMax)
+      .describe("The agent's name when the team was saved."),
+  })
+  .describe(
+    "One agent of a saved team (issue 1620). NOTE(W2): internal/api/v2/agentteams/handler.go:89 (`MemberJSON`).\n",
+  );
 
 export type AgentTeamMember = zod.input<typeof AgentTeamMember>;
 export type AgentTeamMemberOutput = zod.output<typeof AgentTeamMember>;

@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const PipelineTriggerUpdateRequest = zod.object({
-  "enabled": zod.boolean().optional(),
-  "schedule": zod.unknown().optional(),
-  "type": zod.string().optional()
+  enabled: zod.boolean().optional(),
+  schedule: zod.unknown().optional(),
+  type: zod.string().optional(),
 });
 
-export type PipelineTriggerUpdateRequest = zod.input<typeof PipelineTriggerUpdateRequest>;
-export type PipelineTriggerUpdateRequestOutput = zod.output<typeof PipelineTriggerUpdateRequest>;
+export type PipelineTriggerUpdateRequest = zod.input<
+  typeof PipelineTriggerUpdateRequest
+>;
+export type PipelineTriggerUpdateRequestOutput = zod.output<
+  typeof PipelineTriggerUpdateRequest
+>;

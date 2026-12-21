@@ -40,19 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentWorkforceNarrowing } from './agentWorkforceNarrowing.zod';
-
+import * as zod from "zod";
+import { AgentWorkforceNarrowing } from "./agentWorkforceNarrowing.zod";
 
 export const proposeAgentWorkforceStageBodyRationaleMax = 4000;
 
-
 export const ProposeAgentWorkforceStageBody = zod.object({
-  "application_id": zod.int().min(1),
-  "stage": zod.string().describe('watch, demote, suspend, retire or delete'),
-  "rationale": zod.string().min(1).max(proposeAgentWorkforceStageBodyRationaleMax),
-  "narrowing": AgentWorkforceNarrowing.optional()
-})
+  application_id: zod.int().min(1),
+  stage: zod.string().describe("watch, demote, suspend, retire or delete"),
+  rationale: zod
+    .string()
+    .min(1)
+    .max(proposeAgentWorkforceStageBodyRationaleMax),
+  narrowing: AgentWorkforceNarrowing.optional(),
+});
 
-export type ProposeAgentWorkforceStageBody = zod.input<typeof ProposeAgentWorkforceStageBody>;
-export type ProposeAgentWorkforceStageBodyOutput = zod.output<typeof ProposeAgentWorkforceStageBody>;
+export type ProposeAgentWorkforceStageBody = zod.input<
+  typeof ProposeAgentWorkforceStageBody
+>;
+export type ProposeAgentWorkforceStageBodyOutput = zod.output<
+  typeof ProposeAgentWorkforceStageBody
+>;

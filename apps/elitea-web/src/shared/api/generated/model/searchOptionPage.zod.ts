@@ -40,16 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SearchOption } from './searchOption.zod';
+import * as zod from "zod";
+import { SearchOption } from "./searchOption.zod";
 
 export const searchOptionPageTotalMin = 0;
 
-
-
 export const SearchOptionPage = zod.object({
-  "total": zod.int().min(searchOptionPageTotalMin),
-  "rows": zod.array(SearchOption)
+  total: zod.int().min(searchOptionPageTotalMin),
+  rows: zod.array(SearchOption),
 });
 
 export type SearchOptionPage = zod.input<typeof SearchOptionPage>;

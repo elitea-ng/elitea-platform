@@ -40,19 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const DeepWikiSlots = zod.object({
-  "available": zod.int(),
-  "total": zod.int(),
-  "active": zod.int(),
-  "can_start": zod.boolean(),
-  "canStart": zod.boolean().optional(),
-  "mode": zod.string().describe('`subprocess` or `jobs`.'),
-  "note": zod.string().optional(),
-  "namespace": zod.string().optional(),
-  "error": zod.string().optional().describe('Present when capacity could not be determined. The provider answers\n`can_start: false` in that case rather than reporting per-pod\nnumbers, so an outage cannot read as healthy capacity.\n')
-}).describe('Generation capacity, passed through from the provider verbatim.\n`can_start` and `canStart` are both present: the provider emits both\nand the vendored SPA reads the alias.\n');
+export const DeepWikiSlots = zod
+  .object({
+    available: zod.int(),
+    total: zod.int(),
+    active: zod.int(),
+    can_start: zod.boolean(),
+    canStart: zod.boolean().optional(),
+    mode: zod.string().describe("`subprocess` or `jobs`."),
+    note: zod.string().optional(),
+    namespace: zod.string().optional(),
+    error: zod
+      .string()
+      .optional()
+      .describe(
+        "Present when capacity could not be determined. The provider answers\n`can_start: false` in that case rather than reporting per-pod\nnumbers, so an outage cannot read as healthy capacity.\n",
+      ),
+  })
+  .describe(
+    "Generation capacity, passed through from the provider verbatim.\n`can_start` and `canStart` are both present: the provider emits both\nand the vendored SPA reads the alias.\n",
+  );
 
 export type DeepWikiSlots = zod.input<typeof DeepWikiSlots>;
 export type DeepWikiSlotsOutput = zod.output<typeof DeepWikiSlots>;

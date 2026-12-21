@@ -40,18 +40,47 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentLifecycleRefusal = zod.object({
-  "error": zod.string().describe('The code again: some clients read error only.'),
-  "code": zod.string().describe('change_request_required, change_request_not_required, self_approval_refused, approver_role_required, change_request_already_approved, release_gate_pending, release_gate_failed, release_gate_not_overridable, attestation_missing, change_request_state_conflict, change_request_open, change_request_stale, change_request_proposer_only, agent_not_certifiable, registry_owner_required, tier_lowering_requires_governance, governance_role_required, circuit_breaker_override_loosens, invalid_request or not_found. A publish refusal of the candidate keeps the publish route\'s code.\n'),
-  "message": zod.string(),
-  "failures": zod.array(zod.string()).optional().describe('release_gate_failed only, the gate\'s failure codes.'),
-  "missing": zod.array(zod.string()).optional().describe('attestation_missing only, the missing kinds.'),
-  "risk_tier": zod.string().optional().describe('change_request_required and change_request_not_required.'),
-  "required_approvals": zod.int().optional().describe('change_request_required only.'),
-  "fields": zod.array(zod.string()).optional().describe('circuit_breaker_override_loosens only, the override fields that are looser than the tier default.')
-}).describe('NOTE(W2): internal/api/v2/agentlifecycle/handler.go, writeError.\n');
+export const AgentLifecycleRefusal = zod
+  .object({
+    error: zod
+      .string()
+      .describe("The code again: some clients read error only."),
+    code: zod
+      .string()
+      .describe(
+        "change_request_required, change_request_not_required, self_approval_refused, approver_role_required, change_request_already_approved, release_gate_pending, release_gate_failed, release_gate_not_overridable, attestation_missing, change_request_state_conflict, change_request_open, change_request_stale, change_request_proposer_only, agent_not_certifiable, registry_owner_required, tier_lowering_requires_governance, governance_role_required, circuit_breaker_override_loosens, invalid_request or not_found. A publish refusal of the candidate keeps the publish route's code.\n",
+      ),
+    message: zod.string(),
+    failures: zod
+      .array(zod.string())
+      .optional()
+      .describe("release_gate_failed only, the gate's failure codes."),
+    missing: zod
+      .array(zod.string())
+      .optional()
+      .describe("attestation_missing only, the missing kinds."),
+    risk_tier: zod
+      .string()
+      .optional()
+      .describe("change_request_required and change_request_not_required."),
+    required_approvals: zod
+      .int()
+      .optional()
+      .describe("change_request_required only."),
+    fields: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "circuit_breaker_override_loosens only, the override fields that are looser than the tier default.",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentlifecycle/handler.go, writeError.\n",
+  );
 
 export type AgentLifecycleRefusal = zod.input<typeof AgentLifecycleRefusal>;
-export type AgentLifecycleRefusalOutput = zod.output<typeof AgentLifecycleRefusal>;
+export type AgentLifecycleRefusalOutput = zod.output<
+  typeof AgentLifecycleRefusal
+>;

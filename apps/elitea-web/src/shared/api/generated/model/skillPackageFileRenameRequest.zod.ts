@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillPackageFileRenameRequest = zod.object({
-  "new_path": zod.string()
-}).describe('Target normalized POSIX relative path for renaming a skill package file.');
+export const SkillPackageFileRenameRequest = zod
+  .object({
+    new_path: zod.string(),
+  })
+  .describe(
+    "Target normalized POSIX relative path for renaming a skill package file.",
+  );
 
-export type SkillPackageFileRenameRequest = zod.input<typeof SkillPackageFileRenameRequest>;
-export type SkillPackageFileRenameRequestOutput = zod.output<typeof SkillPackageFileRenameRequest>;
+export type SkillPackageFileRenameRequest = zod.input<
+  typeof SkillPackageFileRenameRequest
+>;
+export type SkillPackageFileRenameRequestOutput = zod.output<
+  typeof SkillPackageFileRenameRequest
+>;

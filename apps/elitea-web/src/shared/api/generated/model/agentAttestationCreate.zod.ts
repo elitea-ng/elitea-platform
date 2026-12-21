@@ -40,31 +40,50 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentAttestationSubjectType } from './agentAttestationSubjectType.zod';
+import * as zod from "zod";
+import { AgentAttestationSubjectType } from "./agentAttestationSubjectType.zod";
 
-export const agentAttestationCreateCustomKindRegExp = new RegExp('^[a-z0-9][a-z0-9_.-]{0,63}$');
-export const agentAttestationCreateSubjectIdRegExp = new RegExp('^[A-Za-z0-9-]{1,64}$');
+export const agentAttestationCreateCustomKindRegExp = new RegExp(
+  "^[a-z0-9][a-z0-9_.-]{0,63}$",
+);
+export const agentAttestationCreateSubjectIdRegExp = new RegExp(
+  "^[A-Za-z0-9-]{1,64}$",
+);
 export const agentAttestationCreateAttesterMax = 256;
-
 
 export const agentAttestationCreateEvidenceUrlMax = 2048;
 
 export const agentAttestationCreateNoteMax = 2000;
 
-
-
 export const AgentAttestationCreate = zod.object({
-  "kind": zod.enum(['architecture', 'legal', 'model_risk', 'data_owner', 'data_accuracy', 'custom']),
-  "custom_kind": zod.string().regex(agentAttestationCreateCustomKindRegExp).optional().describe('Required for kind custom; empty otherwise.'),
-  "subject_type": AgentAttestationSubjectType,
-  "subject_id": zod.string().regex(agentAttestationCreateSubjectIdRegExp).describe('The numeric id of an agent or a release; the reference of a toolkit or an index.'),
-  "attester": zod.string().min(1).max(agentAttestationCreateAttesterMax),
-  "attester_user_id": zod.int().min(1).optional(),
-  "valid_until": zod.iso.datetime({"offset":true}).optional(),
-  "evidence_url": zod.url().max(agentAttestationCreateEvidenceUrlMax).optional(),
-  "note": zod.string().max(agentAttestationCreateNoteMax).optional()
+  kind: zod.enum([
+    "architecture",
+    "legal",
+    "model_risk",
+    "data_owner",
+    "data_accuracy",
+    "custom",
+  ]),
+  custom_kind: zod
+    .string()
+    .regex(agentAttestationCreateCustomKindRegExp)
+    .optional()
+    .describe("Required for kind custom; empty otherwise."),
+  subject_type: AgentAttestationSubjectType,
+  subject_id: zod
+    .string()
+    .regex(agentAttestationCreateSubjectIdRegExp)
+    .describe(
+      "The numeric id of an agent or a release; the reference of a toolkit or an index.",
+    ),
+  attester: zod.string().min(1).max(agentAttestationCreateAttesterMax),
+  attester_user_id: zod.int().min(1).optional(),
+  valid_until: zod.iso.datetime({ offset: true }).optional(),
+  evidence_url: zod.url().max(agentAttestationCreateEvidenceUrlMax).optional(),
+  note: zod.string().max(agentAttestationCreateNoteMax).optional(),
 });
 
 export type AgentAttestationCreate = zod.input<typeof AgentAttestationCreate>;
-export type AgentAttestationCreateOutput = zod.output<typeof AgentAttestationCreate>;
+export type AgentAttestationCreateOutput = zod.output<
+  typeof AgentAttestationCreate
+>;

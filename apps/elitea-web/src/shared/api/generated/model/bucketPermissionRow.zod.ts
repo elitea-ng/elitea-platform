@@ -40,14 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BucketPermissionMap } from './bucketPermissionMap.zod';
+import * as zod from "zod";
+import { BucketPermissionMap } from "./bucketPermissionMap.zod";
 
 export const BucketPermissionRow = zod.object({
-  "user_id": zod.int().describe('The project member the exceptions apply to.'),
-  "name": zod.string().optional().describe('The member\'s display name, empty when the user row is gone.'),
-  "email": zod.string().optional().describe('The member\'s e-mail, empty when the user row is gone.'),
-  "bucket_permissions": BucketPermissionMap
+  user_id: zod.int().describe("The project member the exceptions apply to."),
+  name: zod
+    .string()
+    .optional()
+    .describe("The member's display name, empty when the user row is gone."),
+  email: zod
+    .string()
+    .optional()
+    .describe("The member's e-mail, empty when the user row is gone."),
+  bucket_permissions: BucketPermissionMap,
 });
 
 export type BucketPermissionRow = zod.input<typeof BucketPermissionRow>;

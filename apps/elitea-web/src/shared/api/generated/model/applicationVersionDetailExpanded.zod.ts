@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationVersionDetail } from './applicationVersionDetail.zod';
-import { AttachedSkill } from './attachedSkill.zod';
+import * as zod from "zod";
+import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
+import { AttachedSkill } from "./attachedSkill.zod";
 
-export const ApplicationVersionDetailExpanded = ApplicationVersionDetail.and(zod.object({
-  "icon_meta": zod.record(zod.string(), zod.unknown()).optional(),
-  "attached_skills": zod.array(AttachedSkill).optional()
-})).describe('NOTE(#336): the body-less PATCH response — the expanded, secret-resolved version detail elitea-sdk fetches through `get_app_version_details` (elitea_sdk/runtime/clients/client.py:681-688). It adds `icon_meta` and `attached_skills` to the shared version detail, and its `tools[].settings` carry configurations already resolved against the project secret vault.\n');
+export const ApplicationVersionDetailExpanded = ApplicationVersionDetail.and(
+  zod.object({
+    icon_meta: zod.record(zod.string(), zod.unknown()).optional(),
+    attached_skills: zod.array(AttachedSkill).optional(),
+  }),
+).describe(
+  "NOTE(#336): the body-less PATCH response — the expanded, secret-resolved version detail elitea-sdk fetches through `get_app_version_details` (elitea_sdk/runtime/clients/client.py:681-688). It adds `icon_meta` and `attached_skills` to the shared version detail, and its `tools[].settings` carry configurations already resolved against the project secret vault.\n",
+);
 
-export type ApplicationVersionDetailExpanded = zod.input<typeof ApplicationVersionDetailExpanded>;
-export type ApplicationVersionDetailExpandedOutput = zod.output<typeof ApplicationVersionDetailExpanded>;
+export type ApplicationVersionDetailExpanded = zod.input<
+  typeof ApplicationVersionDetailExpanded
+>;
+export type ApplicationVersionDetailExpandedOutput = zod.output<
+  typeof ApplicationVersionDetailExpanded
+>;

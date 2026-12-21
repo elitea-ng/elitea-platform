@@ -40,11 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const BrandingSettingsSave = zod.object({
-  "values": zod.record(zod.string(), zod.unknown()).describe('Keys of the `branding` section (product_name, brand_hue, font_family, logo_full, ...). An empty string or 0 inherits from the layer below.')
+  values: zod
+    .record(zod.string(), zod.unknown())
+    .describe(
+      "Keys of the `branding` section (product_name, brand_hue, font_family, logo_full, ...). An empty string or 0 inherits from the layer below.",
+    ),
 });
 
 export type BrandingSettingsSave = zod.input<typeof BrandingSettingsSave>;
-export type BrandingSettingsSaveOutput = zod.output<typeof BrandingSettingsSave>;
+export type BrandingSettingsSaveOutput = zod.output<
+  typeof BrandingSettingsSave
+>;

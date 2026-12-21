@@ -40,16 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectCloudExecutorSwitch = zod.object({
-  "project_id": zod.int(),
-  "platform_enabled": zod.boolean().describe('cloud_executor.enabled. While false the project is off whatever it says.'),
-  "project_default_enabled": zod.boolean().describe('cloud_executor.project_default_enabled, what a project that set nothing gets.'),
-  "explicit": zod.boolean().nullable().describe('The project\'s own value; null follows the default.'),
-  "source": zod.string().describe('`explicit` or `default`: where the project\'s value comes from.'),
-  "enabled": zod.boolean().describe('The platform switch and the project\'s value together. The handoff policy still adds the device switch and the storage and executor checks (see getWorkspaceHandoffPolicy).')
-}).describe('A project\'s Send to cloud switch with the layers that decide it. NOTE(W2): internal/application/workspacehandoff/project_switch.go:39.');
+export const ProjectCloudExecutorSwitch = zod
+  .object({
+    project_id: zod.int(),
+    platform_enabled: zod
+      .boolean()
+      .describe(
+        "cloud_executor.enabled. While false the project is off whatever it says.",
+      ),
+    project_default_enabled: zod
+      .boolean()
+      .describe(
+        "cloud_executor.project_default_enabled, what a project that set nothing gets.",
+      ),
+    explicit: zod
+      .boolean()
+      .nullable()
+      .describe("The project's own value; null follows the default."),
+    source: zod
+      .string()
+      .describe(
+        "`explicit` or `default`: where the project's value comes from.",
+      ),
+    enabled: zod
+      .boolean()
+      .describe(
+        "The platform switch and the project's value together. The handoff policy still adds the device switch and the storage and executor checks (see getWorkspaceHandoffPolicy).",
+      ),
+  })
+  .describe(
+    "A project's Send to cloud switch with the layers that decide it. NOTE(W2): internal/application/workspacehandoff/project_switch.go:39.",
+  );
 
-export type ProjectCloudExecutorSwitch = zod.input<typeof ProjectCloudExecutorSwitch>;
-export type ProjectCloudExecutorSwitchOutput = zod.output<typeof ProjectCloudExecutorSwitch>;
+export type ProjectCloudExecutorSwitch = zod.input<
+  typeof ProjectCloudExecutorSwitch
+>;
+export type ProjectCloudExecutorSwitchOutput = zod.output<
+  typeof ProjectCloudExecutorSwitch
+>;

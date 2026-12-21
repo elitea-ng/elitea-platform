@@ -40,15 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
-
+import * as zod from "zod";
 
 export const ListProjectUserActivityParams = zod.object({
-  "project_id": zod.int().min(1),
-  "date_from": zod.string().optional(),
-  "date_to": zod.string().optional()
-})
+  project_id: zod.int().min(1),
+  date_from: zod.string().optional(),
+  date_to: zod.string().optional(),
+});
 
-export type ListProjectUserActivityParams = zod.input<typeof ListProjectUserActivityParams>;
-export type ListProjectUserActivityParamsOutput = zod.output<typeof ListProjectUserActivityParams>;
+export type ListProjectUserActivityParams = zod.input<
+  typeof ListProjectUserActivityParams
+>;
+export type ListProjectUserActivityParamsOutput = zod.output<
+  typeof ListProjectUserActivityParams
+>;

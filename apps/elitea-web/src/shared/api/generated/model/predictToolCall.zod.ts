@@ -40,16 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PredictToolCall = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "input": zod.string(),
-  "output": zod.string().optional(),
-  "status": zod.string(),
-  "duration_ms": zod.int().optional()
-}).describe('NOTE(W2) internal/domain/predict/types.go:30-37.');
+export const PredictToolCall = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    input: zod.string(),
+    output: zod.string().optional(),
+    status: zod.string(),
+    duration_ms: zod.int().optional(),
+  })
+  .describe("NOTE(W2) internal/domain/predict/types.go:30-37.");
 
 export type PredictToolCall = zod.input<typeof PredictToolCall>;
 export type PredictToolCallOutput = zod.output<typeof PredictToolCall>;

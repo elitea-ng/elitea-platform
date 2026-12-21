@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalCaseSource } from './evalCaseSource.zod';
+import * as zod from "zod";
+import { EvalCaseSource } from "./evalCaseSource.zod";
 
 export const EvalCaseSourceList = zod.object({
-  "rows": zod.array(EvalCaseSource),
-  "has_more": zod.boolean()
+  rows: zod.array(EvalCaseSource),
+  has_more: zod.boolean(),
 });
 
 export type EvalCaseSourceList = zod.input<typeof EvalCaseSourceList>;

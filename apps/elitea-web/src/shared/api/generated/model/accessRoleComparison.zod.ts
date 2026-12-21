@@ -40,17 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AccessRoleComparedItem } from './accessRoleComparedItem.zod';
-import { AccessRoleComparedPermissions } from './accessRoleComparedPermissions.zod';
-import { AccessRoleSummary } from './accessRoleSummary.zod';
+import * as zod from "zod";
+import { AccessRoleComparedItem } from "./accessRoleComparedItem.zod";
+import { AccessRoleComparedPermissions } from "./accessRoleComparedPermissions.zod";
+import { AccessRoleSummary } from "./accessRoleSummary.zod";
 
-export const AccessRoleComparison = zod.object({
-  "a": AccessRoleSummary,
-  "b": AccessRoleSummary,
-  "items": zod.array(AccessRoleComparedItem).describe('In console order.'),
-  "permissions": AccessRoleComparedPermissions
-}).describe('NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:87 — two administration roles side by side.\n');
+export const AccessRoleComparison = zod
+  .object({
+    a: AccessRoleSummary,
+    b: AccessRoleSummary,
+    items: zod.array(AccessRoleComparedItem).describe("In console order."),
+    permissions: AccessRoleComparedPermissions,
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:87 — two administration roles side by side.\n",
+  );
 
 export type AccessRoleComparison = zod.input<typeof AccessRoleComparison>;
-export type AccessRoleComparisonOutput = zod.output<typeof AccessRoleComparison>;
+export type AccessRoleComparisonOutput = zod.output<
+  typeof AccessRoleComparison
+>;

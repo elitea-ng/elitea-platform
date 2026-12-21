@@ -40,16 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
-import { ClientFrameMcpAuthorizationRequest } from './clientFrameMcpAuthorizationRequest.zod';
+import * as zod from "zod";
+import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
+import { ClientFrameMcpAuthorizationRequest } from "./clientFrameMcpAuthorizationRequest.zod";
 
-export const ClientFrameMcpAuthorizationRequired = ClientFrameEnvelope.and(zod.object({
-  "response_metadata": ClientFrameMcpAuthorizationRequest.and(zod.object({
-  "thread_id": zod.string().nullish(),
-  "authorization_requests": zod.array(ClientFrameMcpAuthorizationRequest).nullish()
-}))
-})).describe('A toolkit needs the user to sign in; the tool has not run. Sent as progress first; the frame that carries `response_metadata.authorization_requests` is terminal. Continue with `agent.continue.authorization.v1` (authorize or skip).');
+export const ClientFrameMcpAuthorizationRequired = ClientFrameEnvelope.and(
+  zod.object({
+    response_metadata: ClientFrameMcpAuthorizationRequest.and(
+      zod.object({
+        thread_id: zod.string().nullish(),
+        authorization_requests: zod
+          .array(ClientFrameMcpAuthorizationRequest)
+          .nullish(),
+      }),
+    ),
+  }),
+).describe(
+  "A toolkit needs the user to sign in; the tool has not run. Sent as progress first; the frame that carries `response_metadata.authorization_requests` is terminal. Continue with `agent.continue.authorization.v1` (authorize or skip).",
+);
 
-export type ClientFrameMcpAuthorizationRequired = zod.input<typeof ClientFrameMcpAuthorizationRequired>;
-export type ClientFrameMcpAuthorizationRequiredOutput = zod.output<typeof ClientFrameMcpAuthorizationRequired>;
+export type ClientFrameMcpAuthorizationRequired = zod.input<
+  typeof ClientFrameMcpAuthorizationRequired
+>;
+export type ClientFrameMcpAuthorizationRequiredOutput = zod.output<
+  typeof ClientFrameMcpAuthorizationRequired
+>;

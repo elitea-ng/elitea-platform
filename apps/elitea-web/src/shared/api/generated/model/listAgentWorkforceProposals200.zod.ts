@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentWorkforceProposal } from './agentWorkforceProposal.zod';
+import * as zod from "zod";
+import { AgentWorkforceProposal } from "./agentWorkforceProposal.zod";
 
 export const ListAgentWorkforceProposals200 = zod.object({
-  "rows": zod.array(AgentWorkforceProposal),
-  "total": zod.int()
-})
+  rows: zod.array(AgentWorkforceProposal),
+  total: zod.int(),
+});
 
-export type ListAgentWorkforceProposals200 = zod.input<typeof ListAgentWorkforceProposals200>;
-export type ListAgentWorkforceProposals200Output = zod.output<typeof ListAgentWorkforceProposals200>;
+export type ListAgentWorkforceProposals200 = zod.input<
+  typeof ListAgentWorkforceProposals200
+>;
+export type ListAgentWorkforceProposals200Output = zod.output<
+  typeof ListAgentWorkforceProposals200
+>;

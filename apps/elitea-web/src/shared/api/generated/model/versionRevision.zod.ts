@@ -40,21 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationReleaseChange } from './applicationReleaseChange.zod';
+import * as zod from "zod";
+import { ApplicationReleaseChange } from "./applicationReleaseChange.zod";
 
-
-
-
-export const VersionRevision = zod.object({
-  "id": zod.int(),
-  "revision": zod.int().min(1),
-  "kind": zod.enum(['baseline', 'save']).describe('baseline is the state the first save found; save is one save.'),
-  "actor_id": zod.int().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "snapshot": zod.record(zod.string(), zod.unknown()).describe('The version fields after the save (name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, meta, pipeline_settings).'),
-  "diff": zod.array(ApplicationReleaseChange)
-}).describe('NOTE(W2): internal/api/v2/agentreleases/handler.go, Revision.\n');
+export const VersionRevision = zod
+  .object({
+    id: zod.int(),
+    revision: zod.int().min(1),
+    kind: zod
+      .enum(["baseline", "save"])
+      .describe(
+        "baseline is the state the first save found; save is one save.",
+      ),
+    actor_id: zod.int().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    snapshot: zod
+      .record(zod.string(), zod.unknown())
+      .describe(
+        "The version fields after the save (name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, meta, pipeline_settings).",
+      ),
+    diff: zod.array(ApplicationReleaseChange),
+  })
+  .describe("NOTE(W2): internal/api/v2/agentreleases/handler.go, Revision.\n");
 
 export type VersionRevision = zod.input<typeof VersionRevision>;
 export type VersionRevisionOutput = zod.output<typeof VersionRevision>;

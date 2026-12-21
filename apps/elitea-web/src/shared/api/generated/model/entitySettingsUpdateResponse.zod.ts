@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ParticipantSettingsRequest } from './participantSettingsRequest.zod';
+import * as zod from "zod";
+import { ParticipantSettingsRequest } from "./participantSettingsRequest.zod";
 
-export const EntitySettingsUpdateResponse = zod.object({
-  "entity_settings": ParticipantSettingsRequest.describe('Echo of the (possibly llm_settings-stripped) request body.')
-}).describe('NOTE(W2): internal/api/v2/conversations/handler.go:624.\n');
+export const EntitySettingsUpdateResponse = zod
+  .object({
+    entity_settings: ParticipantSettingsRequest.describe(
+      "Echo of the (possibly llm_settings-stripped) request body.",
+    ),
+  })
+  .describe("NOTE(W2): internal/api/v2/conversations/handler.go:624.\n");
 
-export type EntitySettingsUpdateResponse = zod.input<typeof EntitySettingsUpdateResponse>;
-export type EntitySettingsUpdateResponseOutput = zod.output<typeof EntitySettingsUpdateResponse>;
+export type EntitySettingsUpdateResponse = zod.input<
+  typeof EntitySettingsUpdateResponse
+>;
+export type EntitySettingsUpdateResponseOutput = zod.output<
+  typeof EntitySettingsUpdateResponse
+>;

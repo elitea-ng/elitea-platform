@@ -40,21 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ReleaseGateRegressedCase } from './releaseGateRegressedCase.zod';
+import * as zod from "zod";
+import { ReleaseGateRegressedCase } from "./releaseGateRegressedCase.zod";
 
-export const ReleaseGateFailure = zod.object({
-  "code": zod.enum(['gate_run_errored', 'gate_run_cancelled', 'gate_run_missing', 'gate_suite_not_runnable', 'gate_dimension_unscored', 'gate_dimension_incomplete', 'gate_threshold_not_met', 'gate_score_regressed', 'gate_regression', 'gate_schedule_actor_refused', 'gate_start_failed']),
-  "dataset_id": zod.int().optional(),
-  "role": zod.enum(['candidate', 'baseline']).optional(),
-  "eval_run_id": zod.int().optional(),
-  "dimension_id": zod.string().optional(),
-  "score": zod.number().optional(),
-  "baseline": zod.number().optional(),
-  "required": zod.number().optional(),
-  "cases": zod.array(ReleaseGateRegressedCase).optional().describe('Set for gate_regression.'),
-  "message": zod.string()
-}).describe('NOTE(W2): internal/releasegate/types.go, GateFailure.\n');
+export const ReleaseGateFailure = zod
+  .object({
+    code: zod.enum([
+      "gate_run_errored",
+      "gate_run_cancelled",
+      "gate_run_missing",
+      "gate_suite_not_runnable",
+      "gate_dimension_unscored",
+      "gate_dimension_incomplete",
+      "gate_threshold_not_met",
+      "gate_score_regressed",
+      "gate_regression",
+      "gate_schedule_actor_refused",
+      "gate_start_failed",
+    ]),
+    dataset_id: zod.int().optional(),
+    role: zod.enum(["candidate", "baseline"]).optional(),
+    eval_run_id: zod.int().optional(),
+    dimension_id: zod.string().optional(),
+    score: zod.number().optional(),
+    baseline: zod.number().optional(),
+    required: zod.number().optional(),
+    cases: zod
+      .array(ReleaseGateRegressedCase)
+      .optional()
+      .describe("Set for gate_regression."),
+    message: zod.string(),
+  })
+  .describe("NOTE(W2): internal/releasegate/types.go, GateFailure.\n");
 
 export type ReleaseGateFailure = zod.input<typeof ReleaseGateFailure>;
 export type ReleaseGateFailureOutput = zod.output<typeof ReleaseGateFailure>;

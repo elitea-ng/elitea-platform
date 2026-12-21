@@ -40,11 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const CommitLocalTurnHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
 export type CommitLocalTurnHeaders = zod.input<typeof CommitLocalTurnHeaders>;
-export type CommitLocalTurnHeadersOutput = zod.output<typeof CommitLocalTurnHeaders>;
+export type CommitLocalTurnHeadersOutput = zod.output<
+  typeof CommitLocalTurnHeaders
+>;

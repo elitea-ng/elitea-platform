@@ -40,20 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ReleaseGateCriterion } from './releaseGateCriterion.zod';
+import * as zod from "zod";
+import { ReleaseGateCriterion } from "./releaseGateCriterion.zod";
 
-export const ReleaseGateSuite = zod.object({
-  "application_id": zod.int(),
-  "dataset_id": zod.int(),
-  "release_gate": zod.boolean().describe('false after an unmark; the other fields are then absent.'),
-  "regression": zod.boolean().optional(),
-  "criteria": zod.array(ReleaseGateCriterion).optional(),
-  "reevaluate_every_days": zod.int().nullish(),
-  "updated_by": zod.int().nullish(),
-  "updated_at": zod.iso.datetime({"offset":true}).optional(),
-  "dataset_missing": zod.boolean().optional().describe('The dataset was deleted after it was marked. A gate fails this suite with gate_suite_not_runnable.')
-}).describe('NOTE(W2): internal/api/v2/releasegates/handler.go, Suite.\n');
+export const ReleaseGateSuite = zod
+  .object({
+    application_id: zod.int(),
+    dataset_id: zod.int(),
+    release_gate: zod
+      .boolean()
+      .describe("false after an unmark; the other fields are then absent."),
+    regression: zod.boolean().optional(),
+    criteria: zod.array(ReleaseGateCriterion).optional(),
+    reevaluate_every_days: zod.int().nullish(),
+    updated_by: zod.int().nullish(),
+    updated_at: zod.iso.datetime({ offset: true }).optional(),
+    dataset_missing: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The dataset was deleted after it was marked. A gate fails this suite with gate_suite_not_runnable.",
+      ),
+  })
+  .describe("NOTE(W2): internal/api/v2/releasegates/handler.go, Suite.\n");
 
 export type ReleaseGateSuite = zod.input<typeof ReleaseGateSuite>;
 export type ReleaseGateSuiteOutput = zod.output<typeof ReleaseGateSuite>;

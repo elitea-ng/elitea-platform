@@ -40,10 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ProjectContextDraft = zod.object({
-  "project_background": zod.string().describe('Markdown, truncated to 2500 characters - the cap on project_context.content, so a draft this route returns can always be saved.\n')
+  project_background: zod
+    .string()
+    .describe(
+      "Markdown, truncated to 2500 characters - the cap on project_context.content, so a draft this route returns can always be saved.\n",
+    ),
 });
 
 export type ProjectContextDraft = zod.input<typeof ProjectContextDraft>;

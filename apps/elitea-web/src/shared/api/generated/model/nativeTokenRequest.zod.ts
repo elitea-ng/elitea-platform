@@ -40,17 +40,42 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeTokenRequest = zod.object({
-  "grant_type": zod.string().describe('authorization_code or refresh_token.'),
-  "client_id": zod.string(),
-  "code": zod.string().optional().describe('The authorization code (authorization_code grant).'),
-  "redirect_uri": zod.string().optional().describe('The redirect URI the code was issued to (authorization_code grant).'),
-  "code_verifier": zod.string().optional().describe('The PKCE verifier, 43 to 128 unreserved characters (authorization_code grant).'),
-  "refresh_token": zod.string().optional().describe('The current refresh token (refresh_token grant).'),
-  "client_version": zod.string().optional().describe('The client\'s version, recorded on the device (refresh_token grant).')
-}).describe('The token request form. NOTE(W2): internal/api/nativeauth/token.go:40 (`tokenParameters`).');
+export const NativeTokenRequest = zod
+  .object({
+    grant_type: zod.string().describe("authorization_code or refresh_token."),
+    client_id: zod.string(),
+    code: zod
+      .string()
+      .optional()
+      .describe("The authorization code (authorization_code grant)."),
+    redirect_uri: zod
+      .string()
+      .optional()
+      .describe(
+        "The redirect URI the code was issued to (authorization_code grant).",
+      ),
+    code_verifier: zod
+      .string()
+      .optional()
+      .describe(
+        "The PKCE verifier, 43 to 128 unreserved characters (authorization_code grant).",
+      ),
+    refresh_token: zod
+      .string()
+      .optional()
+      .describe("The current refresh token (refresh_token grant)."),
+    client_version: zod
+      .string()
+      .optional()
+      .describe(
+        "The client's version, recorded on the device (refresh_token grant).",
+      ),
+  })
+  .describe(
+    "The token request form. NOTE(W2): internal/api/nativeauth/token.go:40 (`tokenParameters`).",
+  );
 
 export type NativeTokenRequest = zod.input<typeof NativeTokenRequest>;
 export type NativeTokenRequestOutput = zod.output<typeof NativeTokenRequest>;

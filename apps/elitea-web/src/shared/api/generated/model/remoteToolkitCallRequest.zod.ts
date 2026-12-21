@@ -40,29 +40,67 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { RemoteToolkitCallConfirmation } from './remoteToolkitCallConfirmation.zod';
+import * as zod from "zod";
+import { RemoteToolkitCallConfirmation } from "./remoteToolkitCallConfirmation.zod";
 
-export const remoteToolkitCallRequestExecutionIdRegExp = new RegExp('^[0-9a-f]{32}$');
+export const remoteToolkitCallRequestExecutionIdRegExp = new RegExp(
+  "^[0-9a-f]{32}$",
+);
 
-
-export const remoteToolkitCallRequestToolkitRefRegExp = new RegExp('^tkr1_[0-9a-f]{32}$');
+export const remoteToolkitCallRequestToolkitRefRegExp = new RegExp(
+  "^tkr1_[0-9a-f]{32}$",
+);
 
 export const remoteToolkitCallRequestRequestIdMax = 128;
 
+export const RemoteToolkitCallRequest = zod
+  .object({
+    execution_id: zod
+      .string()
+      .regex(remoteToolkitCallRequestExecutionIdRegExp)
+      .describe(
+        "The live local turn (startLocalTurn's `execution_id`) this call belongs to.",
+      ),
+    application_id: zod
+      .int()
+      .min(1)
+      .describe(
+        "The agent the desktop is running in that turn (the turn's agent, or a nested agent it reaches).",
+      ),
+    version_id: zod
+      .int()
+      .min(1)
+      .describe(
+        "That agent's version, as resolveApplicationVersion resolved it.",
+      ),
+    toolkit_ref: zod
+      .string()
+      .regex(remoteToolkitCallRequestToolkitRefRegExp)
+      .describe(
+        "The toolkit's `toolkit_ref.ref` from resolveApplicationVersion of that version.",
+      ),
+    tool_name: zod.string().min(1),
+    arguments: zod.record(zod.string(), zod.unknown()).optional(),
+    confirmation: RemoteToolkitCallConfirmation.optional(),
+    request_id: zod
+      .string()
+      .max(remoteToolkitCallRequestRequestIdMax)
+      .optional()
+      .describe("Makes a retry replay the same run, like Idempotency-Key."),
+    mcp_authorization_reference: zod
+      .string()
+      .optional()
+      .describe(
+        "The reference an MCP authorisation answered, for the retry after it.",
+      ),
+  })
+  .describe(
+    "One remote tool call, inside one live local turn. Settings, credentials and a model are never accepted (unknown fields are refused): a toolkit that calls a model uses the running version's `llm_settings`, resolved against the project's model catalogue. NOTE(W2): internal/api/v2/desktopops/remote_toolkit.go:190 (`remoteToolkitBody`).",
+  );
 
-
-export const RemoteToolkitCallRequest = zod.object({
-  "execution_id": zod.string().regex(remoteToolkitCallRequestExecutionIdRegExp).describe('The live local turn (startLocalTurn\'s `execution_id`) this call belongs to.'),
-  "application_id": zod.int().min(1).describe('The agent the desktop is running in that turn (the turn\'s agent, or a nested agent it reaches).'),
-  "version_id": zod.int().min(1).describe('That agent\'s version, as resolveApplicationVersion resolved it.'),
-  "toolkit_ref": zod.string().regex(remoteToolkitCallRequestToolkitRefRegExp).describe('The toolkit\'s `toolkit_ref.ref` from resolveApplicationVersion of that version.'),
-  "tool_name": zod.string().min(1),
-  "arguments": zod.record(zod.string(), zod.unknown()).optional(),
-  "confirmation": RemoteToolkitCallConfirmation.optional(),
-  "request_id": zod.string().max(remoteToolkitCallRequestRequestIdMax).optional().describe('Makes a retry replay the same run, like Idempotency-Key.'),
-  "mcp_authorization_reference": zod.string().optional().describe('The reference an MCP authorisation answered, for the retry after it.')
-}).describe('One remote tool call, inside one live local turn. Settings, credentials and a model are never accepted (unknown fields are refused): a toolkit that calls a model uses the running version\'s `llm_settings`, resolved against the project\'s model catalogue. NOTE(W2): internal/api/v2/desktopops/remote_toolkit.go:190 (`remoteToolkitBody`).');
-
-export type RemoteToolkitCallRequest = zod.input<typeof RemoteToolkitCallRequest>;
-export type RemoteToolkitCallRequestOutput = zod.output<typeof RemoteToolkitCallRequest>;
+export type RemoteToolkitCallRequest = zod.input<
+  typeof RemoteToolkitCallRequest
+>;
+export type RemoteToolkitCallRequestOutput = zod.output<
+  typeof RemoteToolkitCallRequest
+>;

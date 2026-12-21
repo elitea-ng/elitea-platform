@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PermissionTrimmingItemKind } from './permissionTrimmingItemKind.zod';
+import * as zod from "zod";
+import { PermissionTrimmingItemKind } from "./permissionTrimmingItemKind.zod";
 
 export const permissionTrimmingRemoveRequestProjectIdMin = 0;
 
@@ -49,14 +49,25 @@ export const permissionTrimmingRemoveRequestApplicationIdMin = 0;
 
 export const permissionTrimmingRemoveRequestKeyMax = 1024;
 
-
-
 export const PermissionTrimmingRemoveRequest = zod.object({
-  "project_id": zod.int().min(permissionTrimmingRemoveRequestProjectIdMin).optional().describe('Required on the admin route (0 with a platform egress key); the path names it on the project route.'),
-  "application_id": zod.int().min(permissionTrimmingRemoveRequestApplicationIdMin).optional(),
-  "kind": PermissionTrimmingItemKind,
-  "key": zod.string().min(1).max(permissionTrimmingRemoveRequestKeyMax)
+  project_id: zod
+    .int()
+    .min(permissionTrimmingRemoveRequestProjectIdMin)
+    .optional()
+    .describe(
+      "Required on the admin route (0 with a platform egress key); the path names it on the project route.",
+    ),
+  application_id: zod
+    .int()
+    .min(permissionTrimmingRemoveRequestApplicationIdMin)
+    .optional(),
+  kind: PermissionTrimmingItemKind,
+  key: zod.string().min(1).max(permissionTrimmingRemoveRequestKeyMax),
 });
 
-export type PermissionTrimmingRemoveRequest = zod.input<typeof PermissionTrimmingRemoveRequest>;
-export type PermissionTrimmingRemoveRequestOutput = zod.output<typeof PermissionTrimmingRemoveRequest>;
+export type PermissionTrimmingRemoveRequest = zod.input<
+  typeof PermissionTrimmingRemoveRequest
+>;
+export type PermissionTrimmingRemoveRequestOutput = zod.output<
+  typeof PermissionTrimmingRemoveRequest
+>;

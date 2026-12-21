@@ -40,13 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdministrationRoleHolder } from './administrationRoleHolder.zod';
+import * as zod from "zod";
+import { AdministrationRoleHolder } from "./administrationRoleHolder.zod";
 
-export const AdministrationRoleHolders = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(AdministrationRoleHolder)
-}).describe('NOTE(W2): internal/api/v2/admin/access_read.go:63.\n');
+export const AdministrationRoleHolders = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(AdministrationRoleHolder),
+  })
+  .describe("NOTE(W2): internal/api/v2/admin/access_read.go:63.\n");
 
-export type AdministrationRoleHolders = zod.input<typeof AdministrationRoleHolders>;
-export type AdministrationRoleHoldersOutput = zod.output<typeof AdministrationRoleHolders>;
+export type AdministrationRoleHolders = zod.input<
+  typeof AdministrationRoleHolders
+>;
+export type AdministrationRoleHoldersOutput = zod.output<
+  typeof AdministrationRoleHolders
+>;

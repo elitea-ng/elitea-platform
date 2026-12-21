@@ -40,38 +40,88 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const delegationNoticeMissingMax = 16;
 
 export const delegationNoticeEditorsMax = 3;
 
-
-
-export const DelegationNotice = zod.object({
-  "id": zod.string().describe('The `tool_run_id` of the call the notice answers; it sits at that row.'),
-  "kind": zod.enum(['refused', 'narrowed']),
-  "reason": zod.enum(['no_grant', 'stale', 'principal', 'depth']).describe('`no_grant`: the edge has no approved grant and the run enforces them. `stale`: the callee holds something its approved grant does not cover (drift), so it ran without it ("used without the new toolkit"). `principal`: the person or mandate the run acts for may not use it; an editor cannot fix it, so there is no Review delegation. `depth`: the delegation would pass the maximum depth.'),
-  "code": zod.enum(['DELEGATION_GRANT_MISSING', 'DELEGATION_DEPTH_EXCEEDED']).optional().describe('Present on a refusal.'),
-  "edge": zod.object({
-  "caller_id": zod.int().optional().describe('The calling saved agent; absent when the caller has no saved identity.'),
-  "caller_name": zod.string().optional(),
-  "callee_id": zod.int().optional(),
-  "callee_name": zod.string(),
-  "kind": zod.enum(['agent_tool', 'pipeline_child', 'sub_agent', 'pipeline_node'])
-}),
-  "missing": zod.array(zod.object({
-  "kind": zod.enum(['toolkit', 'tool', 'credential', 'data_class', 'egress_host']),
-  "name": zod.string(),
-  "toolkit": zod.string().optional()
-})).max(delegationNoticeMissingMax).describe('What the callee needs (a refusal) or held beyond its grant (a narrowing).'),
-  "missing_total": zod.int().optional().describe('How many there were when more than `missing` lists.'),
-  "grant_id": zod.int().optional(),
-  "depth": zod.int().optional(),
-  "max_depth": zod.int().optional(),
-  "can_review": zod.boolean().optional().describe('Derived for the viewer when the notice is served, never stored: true when the viewer may edit agents in the project and so may open the grant review (Review delegation). Always false for `principal` and `depth`. Absent from a server that cannot say; show the notice without the action.'),
-  "editors": zod.array(zod.string()).max(delegationNoticeEditorsMax).optional().describe('When `can_review` is false: the people to ask (the caller\'s registry owners, else its owner), by display name.')
-}).describe('Client contract 1.60 (ADR-0044 Amendment 1, A1.2 rule 5). A delegation the run refused (`kind: refused`) or narrowed (`kind: narrowed`), shown in the chat at the callee\'s place: "Agent2 could not use git from Agent1. This delegation is not approved." It carries names and ids only, never a credential value or a tool argument. The model keeps reading the same typed refusal as the tool result. Untrusted text: render it as plain text.');
+export const DelegationNotice = zod
+  .object({
+    id: zod
+      .string()
+      .describe(
+        "The `tool_run_id` of the call the notice answers; it sits at that row.",
+      ),
+    kind: zod.enum(["refused", "narrowed"]),
+    reason: zod
+      .enum(["no_grant", "stale", "principal", "depth"])
+      .describe(
+        '`no_grant`: the edge has no approved grant and the run enforces them. `stale`: the callee holds something its approved grant does not cover (drift), so it ran without it ("used without the new toolkit"). `principal`: the person or mandate the run acts for may not use it; an editor cannot fix it, so there is no Review delegation. `depth`: the delegation would pass the maximum depth.',
+      ),
+    code: zod
+      .enum(["DELEGATION_GRANT_MISSING", "DELEGATION_DEPTH_EXCEEDED"])
+      .optional()
+      .describe("Present on a refusal."),
+    edge: zod.object({
+      caller_id: zod
+        .int()
+        .optional()
+        .describe(
+          "The calling saved agent; absent when the caller has no saved identity.",
+        ),
+      caller_name: zod.string().optional(),
+      callee_id: zod.int().optional(),
+      callee_name: zod.string(),
+      kind: zod.enum([
+        "agent_tool",
+        "pipeline_child",
+        "sub_agent",
+        "pipeline_node",
+      ]),
+    }),
+    missing: zod
+      .array(
+        zod.object({
+          kind: zod.enum([
+            "toolkit",
+            "tool",
+            "credential",
+            "data_class",
+            "egress_host",
+          ]),
+          name: zod.string(),
+          toolkit: zod.string().optional(),
+        }),
+      )
+      .max(delegationNoticeMissingMax)
+      .describe(
+        "What the callee needs (a refusal) or held beyond its grant (a narrowing).",
+      ),
+    missing_total: zod
+      .int()
+      .optional()
+      .describe("How many there were when more than `missing` lists."),
+    grant_id: zod.int().optional(),
+    depth: zod.int().optional(),
+    max_depth: zod.int().optional(),
+    can_review: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Derived for the viewer when the notice is served, never stored: true when the viewer may edit agents in the project and so may open the grant review (Review delegation). Always false for `principal` and `depth`. Absent from a server that cannot say; show the notice without the action.",
+      ),
+    editors: zod
+      .array(zod.string())
+      .max(delegationNoticeEditorsMax)
+      .optional()
+      .describe(
+        "When `can_review` is false: the people to ask (the caller's registry owners, else its owner), by display name.",
+      ),
+  })
+  .describe(
+    'Client contract 1.60 (ADR-0044 Amendment 1, A1.2 rule 5). A delegation the run refused (`kind: refused`) or narrowed (`kind: narrowed`), shown in the chat at the callee\'s place: "Agent2 could not use git from Agent1. This delegation is not approved." It carries names and ids only, never a credential value or a tool argument. The model keeps reading the same typed refusal as the tool result. Untrusted text: render it as plain text.',
+  );
 
 export type DelegationNotice = zod.input<typeof DelegationNotice>;
 export type DelegationNoticeOutput = zod.output<typeof DelegationNotice>;

@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientFrameEnvelope } from './clientFrameEnvelope.zod';
-import { ClientFrameToolCall } from './clientFrameToolCall.zod';
+import * as zod from "zod";
+import { ClientFrameEnvelope } from "./clientFrameEnvelope.zod";
+import { ClientFrameToolCall } from "./clientFrameToolCall.zod";
 
-export const ClientFrameAgentToolPaused = ClientFrameEnvelope.and(zod.object({
-  "response_metadata": ClientFrameToolCall
-})).describe('Contract 1.2. A tool call paused for the user — a sensitive tool waiting for approval, or a clarifying question — instead of finishing. It is NOT a failure: `error` is null and `finish_reason` is `awaiting_approval`, `awaiting_input` or `interrupted`. The pause itself arrives next as `agent_hitl_interrupt`. A server before 1.2 sent `agent_tool_error` for the same call. Not terminal. NOTE(W2): services/elitea-worker-python/src/elitea_worker/handlers/agent_events.py `_tool_pause`.');
+export const ClientFrameAgentToolPaused = ClientFrameEnvelope.and(
+  zod.object({
+    response_metadata: ClientFrameToolCall,
+  }),
+).describe(
+  "Contract 1.2. A tool call paused for the user — a sensitive tool waiting for approval, or a clarifying question — instead of finishing. It is NOT a failure: `error` is null and `finish_reason` is `awaiting_approval`, `awaiting_input` or `interrupted`. The pause itself arrives next as `agent_hitl_interrupt`. A server before 1.2 sent `agent_tool_error` for the same call. Not terminal. NOTE(W2): services/elitea-worker-python/src/elitea_worker/handlers/agent_events.py `_tool_pause`.",
+);
 
-export type ClientFrameAgentToolPaused = zod.input<typeof ClientFrameAgentToolPaused>;
-export type ClientFrameAgentToolPausedOutput = zod.output<typeof ClientFrameAgentToolPaused>;
+export type ClientFrameAgentToolPaused = zod.input<
+  typeof ClientFrameAgentToolPaused
+>;
+export type ClientFrameAgentToolPausedOutput = zod.output<
+  typeof ClientFrameAgentToolPaused
+>;

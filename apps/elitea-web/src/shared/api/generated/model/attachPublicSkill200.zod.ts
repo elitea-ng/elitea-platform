@@ -40,18 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AttachPublicSkill200 = zod.object({
-  "results": zod.array(zod.object({
-  "agent_version_id": zod.int().optional(),
-  "ok": zod.boolean().optional(),
-  "http_status": zod.int().optional(),
-  "error": zod.string().optional()
-})).optional(),
-  "skill_id": zod.int().optional().describe('The project\'s own copy of the skill (forked now, or earlier).'),
-  "skill_version_id": zod.int().optional().describe('The copy\'s version that holds the published text.')
-})
+  results: zod
+    .array(
+      zod.object({
+        agent_version_id: zod.int().optional(),
+        ok: zod.boolean().optional(),
+        http_status: zod.int().optional(),
+        error: zod.string().optional(),
+      }),
+    )
+    .optional(),
+  skill_id: zod
+    .int()
+    .optional()
+    .describe("The project's own copy of the skill (forked now, or earlier)."),
+  skill_version_id: zod
+    .int()
+    .optional()
+    .describe("The copy's version that holds the published text."),
+});
 
 export type AttachPublicSkill200 = zod.input<typeof AttachPublicSkill200>;
-export type AttachPublicSkill200Output = zod.output<typeof AttachPublicSkill200>;
+export type AttachPublicSkill200Output = zod.output<
+  typeof AttachPublicSkill200
+>;

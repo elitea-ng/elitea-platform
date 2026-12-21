@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ElevationRevert } from './elevationRevert.zod';
+import * as zod from "zod";
+import { ElevationRevert } from "./elevationRevert.zod";
 
-export const ElevationRevertList = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(ElevationRevert)
-}).describe('NOTE(W2): internal/api/v2/adminaccess/reviews.go:229-232 (revertListBody).\n');
+export const ElevationRevertList = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(ElevationRevert),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/reviews.go:229-232 (revertListBody).\n",
+  );
 
 export type ElevationRevertList = zod.input<typeof ElevationRevertList>;
 export type ElevationRevertListOutput = zod.output<typeof ElevationRevertList>;

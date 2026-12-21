@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceBinding } from './marketplaceBinding.zod';
+import * as zod from "zod";
+import { MarketplaceBinding } from "./marketplaceBinding.zod";
 
-export const MarketplaceBindingsRequest = zod.object({
-  "bindings": zod.array(MarketplaceBinding)
-}).describe('The bindings of an installed or forked agent after the person edits them (internal/api/v2/eliteacore/marketplace_bindings.go).\n');
+export const MarketplaceBindingsRequest = zod
+  .object({
+    bindings: zod.array(MarketplaceBinding),
+  })
+  .describe(
+    "The bindings of an installed or forked agent after the person edits them (internal/api/v2/eliteacore/marketplace_bindings.go).\n",
+  );
 
-export type MarketplaceBindingsRequest = zod.input<typeof MarketplaceBindingsRequest>;
-export type MarketplaceBindingsRequestOutput = zod.output<typeof MarketplaceBindingsRequest>;
+export type MarketplaceBindingsRequest = zod.input<
+  typeof MarketplaceBindingsRequest
+>;
+export type MarketplaceBindingsRequestOutput = zod.output<
+  typeof MarketplaceBindingsRequest
+>;

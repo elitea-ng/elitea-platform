@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 )
 
 // The import (issue 4138) and the cases from chat turns (issue 4139), through
@@ -177,14 +178,18 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	router := newCaseSourcesRouter(pool)
 	private := seedTurn(t, pool, "private", seededTurn{question: "q", answer: "a", private: true})
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
-	ctx := context.Background()
-	var role int
-	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'admin')
-		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`).Scan(&role); err != nil {
-		t.Fatalf("seed role: %v", err)
+	// The tenant harness has no role tables; the access rule reads these two.
+	if _, err := pool.Exec(context.Background(), `
+		CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
+		WITH role AS (INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'admin') RETURNING id)
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT 1, 77, id FROM role`); err != nil {
+		t.Fatalf("seed administrator: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 77, $1)`, role); err != nil {
-		t.Fatalf("seed assignment: %v", err)
+	// The administrator really is one: the listing rule shows the chat.
+	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "77"}), pool, "1")
+	if err != nil || !scope.Admin {
+		t.Fatalf("user 77 is not an administrator: %+v, %v", scope, err)
 	}
 	if got := turnNames(listTurns(t, router, "77", "")); got != "" {
 		t.Errorf("an administrator sees %q", got)
@@ -222,8 +227,12 @@ func TestCaseTurnsListOnlyFinishedAnswersOfThisAgent(t *testing.T) {
 	}
 	for name, turn := range refused {
 		id := seedTurn(t, pool, name, turn)
-		if response := promote(t, router, "42", dataset.ID, id); response.Code != http.StatusNotFound {
-			t.Errorf("%s: promote answered %d, want 404", name, response.Code)
+		want := http.StatusNotFound
+		if name == "blank" { // The reader may know why: the answer has no text.
+			want = http.StatusBadRequest
+		}
+		if response := promote(t, router, "42", dataset.ID, id); response.Code != want {
+			t.Errorf("%s: promote answered %d, want %d", name, response.Code, want)
 		}
 	}
 	seedTurn(t, pool, "chat", usable(seededTurn{question: "100% sure?"}))

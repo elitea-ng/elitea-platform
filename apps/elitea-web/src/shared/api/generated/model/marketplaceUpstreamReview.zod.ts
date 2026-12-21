@@ -40,26 +40,51 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationReleaseChange } from './applicationReleaseChange.zod';
-import { MarketplaceMergeField } from './marketplaceMergeField.zod';
-import { MarketplacePlanVersion } from './marketplacePlanVersion.zod';
-import { MarketplaceWidening } from './marketplaceWidening.zod';
+import * as zod from "zod";
+import { ApplicationReleaseChange } from "./applicationReleaseChange.zod";
+import { MarketplaceMergeField } from "./marketplaceMergeField.zod";
+import { MarketplacePlanVersion } from "./marketplacePlanVersion.zod";
+import { MarketplaceWidening } from "./marketplaceWidening.zod";
 
-export const MarketplaceUpstreamReview = zod.object({
-  "mode": zod.string().describe('`three_way`, or `two_way` for a fork with no origin version.'),
-  "listing_id": zod.string(),
-  "listing_name": zod.string(),
-  "base": zod.union([MarketplacePlanVersion,zod.null()]).optional().describe('The version the fork came from; absent in a two-way review.'),
-  "theirs": MarketplacePlanVersion,
-  "fields": zod.array(MarketplaceMergeField),
-  "changes": zod.array(ApplicationReleaseChange).describe('What upstream changed from the base to theirs (agentrelease.Diff); empty in a two-way review.'),
-  "widening": zod.array(MarketplaceWidening).describe('What upstream now asks for that the base did not. The fork\'s own tools are not merged.'),
-  "needs_approval": zod.boolean(),
-  "hireable": zod.boolean(),
-  "our_version_name": zod.string(),
-  "open_change_request": zod.boolean().describe('The fork already has an open change request, so a merge cannot be proposed.')
-}).describe('The three-way view of an upstream update (internal/api/v2/eliteacore/marketplace_upstream.go).\n');
+export const MarketplaceUpstreamReview = zod
+  .object({
+    mode: zod
+      .string()
+      .describe("`three_way`, or `two_way` for a fork with no origin version."),
+    listing_id: zod.string(),
+    listing_name: zod.string(),
+    base: zod
+      .union([MarketplacePlanVersion, zod.null()])
+      .optional()
+      .describe("The version the fork came from; absent in a two-way review."),
+    theirs: MarketplacePlanVersion,
+    fields: zod.array(MarketplaceMergeField),
+    changes: zod
+      .array(ApplicationReleaseChange)
+      .describe(
+        "What upstream changed from the base to theirs (agentrelease.Diff); empty in a two-way review.",
+      ),
+    widening: zod
+      .array(MarketplaceWidening)
+      .describe(
+        "What upstream now asks for that the base did not. The fork's own tools are not merged.",
+      ),
+    needs_approval: zod.boolean(),
+    hireable: zod.boolean(),
+    our_version_name: zod.string(),
+    open_change_request: zod
+      .boolean()
+      .describe(
+        "The fork already has an open change request, so a merge cannot be proposed.",
+      ),
+  })
+  .describe(
+    "The three-way view of an upstream update (internal/api/v2/eliteacore/marketplace_upstream.go).\n",
+  );
 
-export type MarketplaceUpstreamReview = zod.input<typeof MarketplaceUpstreamReview>;
-export type MarketplaceUpstreamReviewOutput = zod.output<typeof MarketplaceUpstreamReview>;
+export type MarketplaceUpstreamReview = zod.input<
+  typeof MarketplaceUpstreamReview
+>;
+export type MarketplaceUpstreamReviewOutput = zod.output<
+  typeof MarketplaceUpstreamReview
+>;

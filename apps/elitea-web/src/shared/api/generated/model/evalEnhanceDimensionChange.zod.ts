@@ -40,18 +40,36 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const EvalEnhanceDimensionChange = zod.object({
-  "dimension_id": zod.string(),
-  "dimension_name": zod.string(),
-  "description": zod.string().optional(),
-  "default_target": zod.number().optional(),
-  "default_target_operator": zod.string().optional().describe('One of the comparison operators >=, >, <=, <, ==. Present with default_target.'),
-  "rationale": zod.string(),
-  "run_target": zod.number().optional().describe('The target the run\'s results were judged against, as frozen in the run. A target change writes the library default and applies to new runs.\n'),
-  "run_target_operator": zod.string().optional()
-}).describe('A rubric and/or target change. A field left out is a field to keep.');
+export const EvalEnhanceDimensionChange = zod
+  .object({
+    dimension_id: zod.string(),
+    dimension_name: zod.string(),
+    description: zod.string().optional(),
+    default_target: zod.number().optional(),
+    default_target_operator: zod
+      .string()
+      .optional()
+      .describe(
+        "One of the comparison operators >=, >, <=, <, ==. Present with default_target.",
+      ),
+    rationale: zod.string(),
+    run_target: zod
+      .number()
+      .optional()
+      .describe(
+        "The target the run's results were judged against, as frozen in the run. A target change writes the library default and applies to new runs.\n",
+      ),
+    run_target_operator: zod.string().optional(),
+  })
+  .describe(
+    "A rubric and/or target change. A field left out is a field to keep.",
+  );
 
-export type EvalEnhanceDimensionChange = zod.input<typeof EvalEnhanceDimensionChange>;
-export type EvalEnhanceDimensionChangeOutput = zod.output<typeof EvalEnhanceDimensionChange>;
+export type EvalEnhanceDimensionChange = zod.input<
+  typeof EvalEnhanceDimensionChange
+>;
+export type EvalEnhanceDimensionChangeOutput = zod.output<
+  typeof EvalEnhanceDimensionChange
+>;

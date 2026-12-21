@@ -40,26 +40,76 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AuthorDetail = zod.object({
-  "id": zod.int().optional().describe('`strconv.Atoi` of the `{author_id}` path parameter (handler.go:428); silently 0 if the path segment isn\'t numeric (the parse error is ignored).\n'),
-  "name": zod.string().optional(),
-  "email": zod.string().optional(),
-  "avatar": zod.string().optional(),
-  "title": zod.string().optional().describe('Always "" — hardcoded (handler.go:431).'),
-  "description": zod.string().optional(),
-  "total_conversations": zod.int().optional().describe('Always 0 — hardcoded stub (handler.go:432).'),
-  "public_conversations": zod.int().optional().describe('Always 0 — hardcoded stub (handler.go:432).'),
-  "public_applications": zod.int().optional().describe('Always 0 — hardcoded stub (handler.go:433).'),
-  "total_applications": zod.int().optional().describe('Real `COUNT(*)` of non-pipeline applications owned by this author, summed across every project schema the author belongs to (handler.go:397-421, query at :414).\n'),
-  "public_pipelines": zod.int().optional().describe('Always 0 — hardcoded stub (handler.go:434).'),
-  "total_pipelines": zod.int().optional().describe('Real COUNT(*) of pipeline-type applications (handler.go:417).'),
-  "total_toolkits": zod.int().optional().describe('Real COUNT(*) of elitea_tools rows authored (handler.go:420).'),
-  "public_collections": zod.int().optional().describe('Always 0 — hardcoded stub (handler.go:435).'),
-  "total_collections": zod.int().optional().describe('Real COUNT(*) of prompt_collections rows authored (handler.go:423).'),
-  "rewards": zod.int().optional().describe('Always 0 — hardcoded stub (handler.go:436).')
-}).describe('NOTE(W2): eliteacore.Author (internal/api/v2/eliteacore/handler.go:380-438, fields at :429-437) — NOT internal/api/v2/social\'s ListAuthors/GetAuthor, a different handler/package despite the similar name. BUG-FOR-BUG: on no-matching-author or any DB error, the handler writes a bare `{}` with 200 (:392-395) instead of a 404 — every property above is therefore genuinely optional (no `required` list); a real author response always includes all of them.\n');
+export const AuthorDetail = zod
+  .object({
+    id: zod
+      .int()
+      .optional()
+      .describe(
+        "`strconv.Atoi` of the `{author_id}` path parameter (handler.go:428); silently 0 if the path segment isn't numeric (the parse error is ignored).\n",
+      ),
+    name: zod.string().optional(),
+    email: zod.string().optional(),
+    avatar: zod.string().optional(),
+    title: zod
+      .string()
+      .optional()
+      .describe('Always "" — hardcoded (handler.go:431).'),
+    description: zod.string().optional(),
+    total_conversations: zod
+      .int()
+      .optional()
+      .describe("Always 0 — hardcoded stub (handler.go:432)."),
+    public_conversations: zod
+      .int()
+      .optional()
+      .describe("Always 0 — hardcoded stub (handler.go:432)."),
+    public_applications: zod
+      .int()
+      .optional()
+      .describe("Always 0 — hardcoded stub (handler.go:433)."),
+    total_applications: zod
+      .int()
+      .optional()
+      .describe(
+        "Real `COUNT(*)` of non-pipeline applications owned by this author, summed across every project schema the author belongs to (handler.go:397-421, query at :414).\n",
+      ),
+    public_pipelines: zod
+      .int()
+      .optional()
+      .describe("Always 0 — hardcoded stub (handler.go:434)."),
+    total_pipelines: zod
+      .int()
+      .optional()
+      .describe(
+        "Real COUNT(*) of pipeline-type applications (handler.go:417).",
+      ),
+    total_toolkits: zod
+      .int()
+      .optional()
+      .describe(
+        "Real COUNT(*) of elitea_tools rows authored (handler.go:420).",
+      ),
+    public_collections: zod
+      .int()
+      .optional()
+      .describe("Always 0 — hardcoded stub (handler.go:435)."),
+    total_collections: zod
+      .int()
+      .optional()
+      .describe(
+        "Real COUNT(*) of prompt_collections rows authored (handler.go:423).",
+      ),
+    rewards: zod
+      .int()
+      .optional()
+      .describe("Always 0 — hardcoded stub (handler.go:436)."),
+  })
+  .describe(
+    "NOTE(W2): eliteacore.Author (internal/api/v2/eliteacore/handler.go:380-438, fields at :429-437) — NOT internal/api/v2/social's ListAuthors/GetAuthor, a different handler/package despite the similar name. BUG-FOR-BUG: on no-matching-author or any DB error, the handler writes a bare `{}` with 200 (:392-395) instead of a 404 — every property above is therefore genuinely optional (no `required` list); a real author response always includes all of them.\n",
+  );
 
 export type AuthorDetail = zod.input<typeof AuthorDetail>;
 export type AuthorDetailOutput = zod.output<typeof AuthorDetail>;

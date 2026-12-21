@@ -40,29 +40,57 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceForgeCredential } from './workspaceForgeCredential.zod';
-import { WorkspaceHandoffCloudRun } from './workspaceHandoffCloudRun.zod';
-import { WorkspaceHandoffStats } from './workspaceHandoffStats.zod';
+import * as zod from "zod";
+import { WorkspaceForgeCredential } from "./workspaceForgeCredential.zod";
+import { WorkspaceHandoffCloudRun } from "./workspaceHandoffCloudRun.zod";
+import { WorkspaceHandoffStats } from "./workspaceHandoffStats.zod";
 
-export const WorkspaceHandoffState = zod.object({
-  "state": zod.string().describe('LOCAL, HANDING_OFF, CLOUD_IDLE, CLOUD_RUNNING or RECLAIMING.'),
-  "epoch": zod.int(),
-  "reclaim_pending": zod.boolean().optional(),
-  "rest_pending": zod.boolean().optional().describe('Contract 1.25. True while the owner\'s desktop may take back the cloud turns the last release left (LOCAL, within the return grace `delete_after`), and during that take back (RECLAIMING).'),
-  "handoff_id": zod.uuid().optional(),
-  "device_name": zod.string().optional(),
-  "history_mode": zod.string().optional(),
-  "has_upstream": zod.boolean().optional(),
-  "stats": WorkspaceHandoffStats.optional(),
-  "cloud_sha": zod.string().nullish(),
-  "updated_at": zod.iso.datetime({"offset":true}).optional(),
-  "delete_after": zod.iso.datetime({"offset":true}).nullish(),
-  "workspace_bytes": zod.int().optional(),
-  "pull_request_credential": zod.union([WorkspaceForgeCredential,zod.null()]).optional().describe('Contract 1.29. The GitHub or GitLab configuration the owner chose for the cloud executor\'s pushes and pull requests; null when none.'),
-  "take_back_when_done": zod.boolean().optional().describe('Contract 1.33 (ADR-0045 decision 8). The owner asked, at send, that the desktop take the thread back by itself when its cloud run completes. Main never takes a thread back by itself: the owner\'s desktop reads this flag and `last_cloud_run` and takes the thread back. Cleared by a take back, a release, an expiry or an erase.'),
-  "last_cloud_run": zod.union([WorkspaceHandoffCloudRun,zod.null()]).optional().describe('Contract 1.33. The last finished cloud chain or cloud turn of the current handoff; null while none finished, outside CLOUD_IDLE and CLOUD_RUNNING, and whenever `take_back_when_done` is false (only the take back reads it, so the polled banner does not pay for it).')
-}).describe('The banner state; only `state` and `epoch` when the thread has no handoff. NOTE(W2): internal/api/v2/workspacehandoff/route.go:288 (`state`).');
+export const WorkspaceHandoffState = zod
+  .object({
+    state: zod
+      .string()
+      .describe("LOCAL, HANDING_OFF, CLOUD_IDLE, CLOUD_RUNNING or RECLAIMING."),
+    epoch: zod.int(),
+    reclaim_pending: zod.boolean().optional(),
+    rest_pending: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Contract 1.25. True while the owner's desktop may take back the cloud turns the last release left (LOCAL, within the return grace `delete_after`), and during that take back (RECLAIMING).",
+      ),
+    handoff_id: zod.uuid().optional(),
+    device_name: zod.string().optional(),
+    history_mode: zod.string().optional(),
+    has_upstream: zod.boolean().optional(),
+    stats: WorkspaceHandoffStats.optional(),
+    cloud_sha: zod.string().nullish(),
+    updated_at: zod.iso.datetime({ offset: true }).optional(),
+    delete_after: zod.iso.datetime({ offset: true }).nullish(),
+    workspace_bytes: zod.int().optional(),
+    pull_request_credential: zod
+      .union([WorkspaceForgeCredential, zod.null()])
+      .optional()
+      .describe(
+        "Contract 1.29. The GitHub or GitLab configuration the owner chose for the cloud executor's pushes and pull requests; null when none.",
+      ),
+    take_back_when_done: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Contract 1.33 (ADR-0045 decision 8). The owner asked, at send, that the desktop take the thread back by itself when its cloud run completes. Main never takes a thread back by itself: the owner's desktop reads this flag and `last_cloud_run` and takes the thread back. Cleared by a take back, a release, an expiry or an erase.",
+      ),
+    last_cloud_run: zod
+      .union([WorkspaceHandoffCloudRun, zod.null()])
+      .optional()
+      .describe(
+        "Contract 1.33. The last finished cloud chain or cloud turn of the current handoff; null while none finished, outside CLOUD_IDLE and CLOUD_RUNNING, and whenever `take_back_when_done` is false (only the take back reads it, so the polled banner does not pay for it).",
+      ),
+  })
+  .describe(
+    "The banner state; only `state` and `epoch` when the thread has no handoff. NOTE(W2): internal/api/v2/workspacehandoff/route.go:288 (`state`).",
+  );
 
 export type WorkspaceHandoffState = zod.input<typeof WorkspaceHandoffState>;
-export type WorkspaceHandoffStateOutput = zod.output<typeof WorkspaceHandoffState>;
+export type WorkspaceHandoffStateOutput = zod.output<
+  typeof WorkspaceHandoffState
+>;

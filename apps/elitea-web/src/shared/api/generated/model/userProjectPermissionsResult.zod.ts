@@ -40,17 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { UserProjectRoleMap } from './userProjectRoleMap.zod';
+import * as zod from "zod";
+import { UserProjectRoleMap } from "./userProjectRoleMap.zod";
 
-export const UserProjectPermissionsResult = zod.object({
-  "role_map": UserProjectRoleMap,
-  "projects": zod.int().describe('How many projects the save was applied to.'),
-  "roles_created": zod.int(),
-  "granted": zod.int(),
-  "revoked": zod.int(),
-  "roles_assigned": zod.int().describe('Role assignments added to existing members by ?append_user_role.')
-}).describe('NOTE(W2): internal/api/v2/admin/user_project_permissions.go:180-187. `role_map` is the reference\'s own response field; the counters are what make a no-op distinguishable from a save.\n');
+export const UserProjectPermissionsResult = zod
+  .object({
+    role_map: UserProjectRoleMap,
+    projects: zod.int().describe("How many projects the save was applied to."),
+    roles_created: zod.int(),
+    granted: zod.int(),
+    revoked: zod.int(),
+    roles_assigned: zod
+      .int()
+      .describe(
+        "Role assignments added to existing members by ?append_user_role.",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/admin/user_project_permissions.go:180-187. `role_map` is the reference's own response field; the counters are what make a no-op distinguishable from a save.\n",
+  );
 
-export type UserProjectPermissionsResult = zod.input<typeof UserProjectPermissionsResult>;
-export type UserProjectPermissionsResultOutput = zod.output<typeof UserProjectPermissionsResult>;
+export type UserProjectPermissionsResult = zod.input<
+  typeof UserProjectPermissionsResult
+>;
+export type UserProjectPermissionsResultOutput = zod.output<
+  typeof UserProjectPermissionsResult
+>;

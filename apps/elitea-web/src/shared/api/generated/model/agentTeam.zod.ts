@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentTeamMember } from './agentTeamMember.zod';
+import * as zod from "zod";
+import { AgentTeamMember } from "./agentTeamMember.zod";
 
 export const agentTeamNameMax = 128;
 
@@ -51,20 +51,26 @@ export const agentTeamLeadPositionMax = 16;
 
 export const agentTeamMembersMax = 16;
 
-
-
-export const AgentTeam = zod.object({
-  "id": zod.int(),
-  "project_id": zod.int(),
-  "name": zod.string().max(agentTeamNameMax),
-  "description": zod.string().max(agentTeamDescriptionMax),
-  "floor_policy": zod.string().describe('`addressed` or `lead`, as the conversation floor (meta.floor).'),
-  "lead_position": zod.int().min(1).max(agentTeamLeadPositionMax).nullable(),
-  "members": zod.array(AgentTeamMember).max(agentTeamMembersMax),
-  "created_by": zod.int(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('A saved team: a project\'s roster of agents with its floor policy and lead (ADR-0050 decision 8, issue 1620). `lead_position` is the 1-based position of the lead member, null under `addressed`. NOTE(W2): internal/api/v2/agentteams/handler.go:97 (`TeamJSON`).\n');
+export const AgentTeam = zod
+  .object({
+    id: zod.int(),
+    project_id: zod.int(),
+    name: zod.string().max(agentTeamNameMax),
+    description: zod.string().max(agentTeamDescriptionMax),
+    floor_policy: zod
+      .string()
+      .describe(
+        "`addressed` or `lead`, as the conversation floor (meta.floor).",
+      ),
+    lead_position: zod.int().min(1).max(agentTeamLeadPositionMax).nullable(),
+    members: zod.array(AgentTeamMember).max(agentTeamMembersMax),
+    created_by: zod.int(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "A saved team: a project's roster of agents with its floor policy and lead (ADR-0050 decision 8, issue 1620). `lead_position` is the 1-based position of the lead member, null under `addressed`. NOTE(W2): internal/api/v2/agentteams/handler.go:97 (`TeamJSON`).\n",
+  );
 
 export type AgentTeam = zod.input<typeof AgentTeam>;
 export type AgentTeamOutput = zod.output<typeof AgentTeam>;

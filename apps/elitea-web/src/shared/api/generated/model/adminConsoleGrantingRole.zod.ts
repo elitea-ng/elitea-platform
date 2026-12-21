@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdminConsoleGrantingRole = zod.object({
-  "name": zod.string(),
-  "display_name": zod.string().optional(),
-  "built_in": zod.boolean(),
-  "level": zod.enum(['read', 'write'])
-}).describe('NOTE(W2): internal/api/v2/adminaccess/console.go:182 — a role that opens the item, at the level it opens it.\n');
+export const AdminConsoleGrantingRole = zod
+  .object({
+    name: zod.string(),
+    display_name: zod.string().optional(),
+    built_in: zod.boolean(),
+    level: zod.enum(["read", "write"]),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:182 — a role that opens the item, at the level it opens it.\n",
+  );
 
-export type AdminConsoleGrantingRole = zod.input<typeof AdminConsoleGrantingRole>;
-export type AdminConsoleGrantingRoleOutput = zod.output<typeof AdminConsoleGrantingRole>;
+export type AdminConsoleGrantingRole = zod.input<
+  typeof AdminConsoleGrantingRole
+>;
+export type AdminConsoleGrantingRoleOutput = zod.output<
+  typeof AdminConsoleGrantingRole
+>;

@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceFeedbackActionResult = zod.object({
-  "id": zod.string(),
-  "action": zod.string()
-}).describe('The step that was applied (internal/api/v2/eliteacore/marketplace_feedback.go).\n');
+export const MarketplaceFeedbackActionResult = zod
+  .object({
+    id: zod.string(),
+    action: zod.string(),
+  })
+  .describe(
+    "The step that was applied (internal/api/v2/eliteacore/marketplace_feedback.go).\n",
+  );
 
-export type MarketplaceFeedbackActionResult = zod.input<typeof MarketplaceFeedbackActionResult>;
-export type MarketplaceFeedbackActionResultOutput = zod.output<typeof MarketplaceFeedbackActionResult>;
+export type MarketplaceFeedbackActionResult = zod.input<
+  typeof MarketplaceFeedbackActionResult
+>;
+export type MarketplaceFeedbackActionResultOutput = zod.output<
+  typeof MarketplaceFeedbackActionResult
+>;

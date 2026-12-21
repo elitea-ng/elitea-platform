@@ -40,11 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ReasonRefusal = zod.object({
-  "error": zod.string(),
-  "code": zod.enum(['reason_invalid', 'reason_required']).optional().describe('reason_required when a dangerous action carries no reason code; reason_invalid when the reason is what the server refused.')
+  error: zod.string(),
+  code: zod
+    .enum(["reason_invalid", "reason_required"])
+    .optional()
+    .describe(
+      "reason_required when a dangerous action carries no reason code; reason_invalid when the reason is what the server refused.",
+    ),
 });
 
 export type ReasonRefusal = zod.input<typeof ReasonRefusal>;

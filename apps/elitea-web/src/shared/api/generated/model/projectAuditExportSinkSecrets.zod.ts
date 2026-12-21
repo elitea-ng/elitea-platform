@@ -40,15 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectAuditExportSinkSecrets = zod.object({
-  "hmac_keys": zod.string().optional(),
-  "static_headers": zod.string().optional(),
-  "pseudonym_key": zod.string().optional().describe('Generated when absent.'),
-  "oauth_client_secret": zod.string().optional(),
-  "oauth_client_key": zod.string().optional()
-}).describe('The write-only secrets of a webhook sink, by name. Sealed and never returned.');
+export const ProjectAuditExportSinkSecrets = zod
+  .object({
+    hmac_keys: zod.string().optional(),
+    static_headers: zod.string().optional(),
+    pseudonym_key: zod.string().optional().describe("Generated when absent."),
+    oauth_client_secret: zod.string().optional(),
+    oauth_client_key: zod.string().optional(),
+  })
+  .describe(
+    "The write-only secrets of a webhook sink, by name. Sealed and never returned.",
+  );
 
-export type ProjectAuditExportSinkSecrets = zod.input<typeof ProjectAuditExportSinkSecrets>;
-export type ProjectAuditExportSinkSecretsOutput = zod.output<typeof ProjectAuditExportSinkSecrets>;
+export type ProjectAuditExportSinkSecrets = zod.input<
+  typeof ProjectAuditExportSinkSecrets
+>;
+export type ProjectAuditExportSinkSecretsOutput = zod.output<
+  typeof ProjectAuditExportSinkSecrets
+>;

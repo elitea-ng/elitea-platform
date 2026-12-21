@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { VersionRevision } from './versionRevision.zod';
+import * as zod from "zod";
+import { VersionRevision } from "./versionRevision.zod";
 
-export const VersionRevisionList = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(VersionRevision)
-}).describe('NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.Revisions.\n');
+export const VersionRevisionList = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(VersionRevision),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/agentreleases/handler.go, Handler.Revisions.\n",
+  );
 
 export type VersionRevisionList = zod.input<typeof VersionRevisionList>;
 export type VersionRevisionListOutput = zod.output<typeof VersionRevisionList>;

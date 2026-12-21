@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const executionInterruptCardDisplayMessageMax = 8192;
 
@@ -60,7 +60,9 @@ export const executionInterruptCardDisplayToolCallIdMax = 512;
 
 export const executionInterruptCardDisplayToolArgsJsonMax = 16384;
 
-export const executionInterruptCardDisplayArgumentDigestRegExp = new RegExp('^sha256:[0-9a-f]{64}$');
+export const executionInterruptCardDisplayArgumentDigestRegExp = new RegExp(
+  "^sha256:[0-9a-f]{64}$",
+);
 export const executionInterruptCardDisplayPolicyMessageMax = 2048;
 
 export const executionInterruptCardDisplayInteractionTypeMax = 64;
@@ -70,27 +72,97 @@ export const executionInterruptCardDisplayEditStateKeyMax = 128;
 export const executionInterruptCardDisplayServerUrlMin = 9;
 export const executionInterruptCardDisplayServerUrlMax = 2048;
 
+export const executionInterruptCardDisplayServerUrlRegExp = new RegExp(
+  "^https:/",
+);
 
-export const executionInterruptCardDisplayServerUrlRegExp = new RegExp('^https:/');
+export const ExecutionInterruptCardDisplay = zod
+  .object({
+    message: zod.string().min(1).max(executionInterruptCardDisplayMessageMax),
+    guardrail_type: zod.enum([
+      "sensitive_tool",
+      "pipeline_hitl",
+      "pipeline_static",
+      "clarifying_question",
+      "mcp_auth",
+      "external_condition",
+    ]),
+    node_name: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayNodeNameMax)
+      .optional(),
+    tool_name: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayToolNameMax)
+      .optional(),
+    toolkit_name: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayToolkitNameMax)
+      .optional(),
+    toolkit_id: zod
+      .int()
+      .min(1)
+      .max(executionInterruptCardDisplayToolkitIdMax)
+      .optional()
+      .describe(
+        "The frozen toolkit of a delegated sign-in card (FU-250). Only a card that names it can be authorized; a card raised before it offers Skip only.",
+      ),
+    toolkit_type: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayToolkitTypeMax)
+      .optional(),
+    action_label: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayActionLabelMax)
+      .optional(),
+    tool_call_id: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayToolCallIdMax)
+      .optional(),
+    tool_args_json: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayToolArgsJsonMax)
+      .optional(),
+    argument_digest: zod
+      .string()
+      .regex(executionInterruptCardDisplayArgumentDigestRegExp)
+      .optional(),
+    policy_message: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayPolicyMessageMax)
+      .optional(),
+    interaction_type: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayInteractionTypeMax)
+      .optional(),
+    edit_state_key: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayEditStateKeyMax)
+      .optional(),
+    server_url: zod
+      .string()
+      .min(executionInterruptCardDisplayServerUrlMin)
+      .max(executionInterruptCardDisplayServerUrlMax)
+      .regex(executionInterruptCardDisplayServerUrlRegExp)
+      .optional(),
+  })
+  .describe(
+    "Only fields today's card shows. Headers, tokens, resource metadata and checkpoint ids are never in a card. argument_digest is the worker's digest of the call's arguments before masking (the approval ledger evidence); a card from an earlier worker has none.",
+  );
 
-
-export const ExecutionInterruptCardDisplay = zod.object({
-  "message": zod.string().min(1).max(executionInterruptCardDisplayMessageMax),
-  "guardrail_type": zod.enum(['sensitive_tool', 'pipeline_hitl', 'pipeline_static', 'clarifying_question', 'mcp_auth', 'external_condition']),
-  "node_name": zod.string().min(1).max(executionInterruptCardDisplayNodeNameMax).optional(),
-  "tool_name": zod.string().min(1).max(executionInterruptCardDisplayToolNameMax).optional(),
-  "toolkit_name": zod.string().min(1).max(executionInterruptCardDisplayToolkitNameMax).optional(),
-  "toolkit_id": zod.int().min(1).max(executionInterruptCardDisplayToolkitIdMax).optional().describe('The frozen toolkit of a delegated sign-in card (FU-250). Only a card that names it can be authorized; a card raised before it offers Skip only.'),
-  "toolkit_type": zod.string().min(1).max(executionInterruptCardDisplayToolkitTypeMax).optional(),
-  "action_label": zod.string().min(1).max(executionInterruptCardDisplayActionLabelMax).optional(),
-  "tool_call_id": zod.string().min(1).max(executionInterruptCardDisplayToolCallIdMax).optional(),
-  "tool_args_json": zod.string().min(1).max(executionInterruptCardDisplayToolArgsJsonMax).optional(),
-  "argument_digest": zod.string().regex(executionInterruptCardDisplayArgumentDigestRegExp).optional(),
-  "policy_message": zod.string().min(1).max(executionInterruptCardDisplayPolicyMessageMax).optional(),
-  "interaction_type": zod.string().min(1).max(executionInterruptCardDisplayInteractionTypeMax).optional(),
-  "edit_state_key": zod.string().min(1).max(executionInterruptCardDisplayEditStateKeyMax).optional(),
-  "server_url": zod.string().min(executionInterruptCardDisplayServerUrlMin).max(executionInterruptCardDisplayServerUrlMax).regex(executionInterruptCardDisplayServerUrlRegExp).optional()
-}).describe('Only fields today\'s card shows. Headers, tokens, resource metadata and checkpoint ids are never in a card. argument_digest is the worker\'s digest of the call\'s arguments before masking (the approval ledger evidence); a card from an earlier worker has none.');
-
-export type ExecutionInterruptCardDisplay = zod.input<typeof ExecutionInterruptCardDisplay>;
-export type ExecutionInterruptCardDisplayOutput = zod.output<typeof ExecutionInterruptCardDisplay>;
+export type ExecutionInterruptCardDisplay = zod.input<
+  typeof ExecutionInterruptCardDisplay
+>;
+export type ExecutionInterruptCardDisplayOutput = zod.output<
+  typeof ExecutionInterruptCardDisplay
+>;

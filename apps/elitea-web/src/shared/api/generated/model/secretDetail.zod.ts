@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecretDetail = zod.object({
-  "name": zod.string(),
-  "secret_name": zod.string(),
-  "is_default": zod.boolean(),
-  "is_hidden": zod.boolean().describe('True when the secret was found in `hidden_secrets`.'),
-  "value": zod.string().describe('The plaintext secret value.')
-}).describe('The single-secret GET response — the ONLY endpoint in this domain that returns plaintext.\n');
+export const SecretDetail = zod
+  .object({
+    name: zod.string(),
+    secret_name: zod.string(),
+    is_default: zod.boolean(),
+    is_hidden: zod
+      .boolean()
+      .describe("True when the secret was found in `hidden_secrets`."),
+    value: zod.string().describe("The plaintext secret value."),
+  })
+  .describe(
+    "The single-secret GET response — the ONLY endpoint in this domain that returns plaintext.\n",
+  );
 
 export type SecretDetail = zod.input<typeof SecretDetail>;
 export type SecretDetailOutput = zod.output<typeof SecretDetail>;

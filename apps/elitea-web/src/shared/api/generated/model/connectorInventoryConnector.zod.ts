@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConnectorTargetKind } from './connectorTargetKind.zod';
+import * as zod from "zod";
+import { ConnectorTargetKind } from "./connectorTargetKind.zod";
 
 export const ConnectorInventoryConnector = zod.object({
-  "target_kind": ConnectorTargetKind,
-  "target": zod.string(),
-  "toolkit_type": zod.string(),
-  "project_ids": zod.array(zod.int()).describe('The projects whose toolkits use the connector.')
+  target_kind: ConnectorTargetKind,
+  target: zod.string(),
+  toolkit_type: zod.string(),
+  project_ids: zod
+    .array(zod.int())
+    .describe("The projects whose toolkits use the connector."),
 });
 
-export type ConnectorInventoryConnector = zod.input<typeof ConnectorInventoryConnector>;
-export type ConnectorInventoryConnectorOutput = zod.output<typeof ConnectorInventoryConnector>;
+export type ConnectorInventoryConnector = zod.input<
+  typeof ConnectorInventoryConnector
+>;
+export type ConnectorInventoryConnectorOutput = zod.output<
+  typeof ConnectorInventoryConnector
+>;

@@ -40,11 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdminMessageResponse = zod.object({
-  "message": zod.string()
-}).describe('NOTE(issue 151): every administration-mode message and error body is `{"message": "..."}` (internal/api/v2/secrets/admin.go), NOT the `{"error": "..."}` of ErrorResponse.\n');
+export const AdminMessageResponse = zod
+  .object({
+    message: zod.string(),
+  })
+  .describe(
+    'NOTE(issue 151): every administration-mode message and error body is `{"message": "..."}` (internal/api/v2/secrets/admin.go), NOT the `{"error": "..."}` of ErrorResponse.\n',
+  );
 
 export type AdminMessageResponse = zod.input<typeof AdminMessageResponse>;
-export type AdminMessageResponseOutput = zod.output<typeof AdminMessageResponse>;
+export type AdminMessageResponseOutput = zod.output<
+  typeof AdminMessageResponse
+>;

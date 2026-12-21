@@ -40,15 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConnectorRequestState } from './connectorRequestState.zod';
-
-
+import * as zod from "zod";
+import { ConnectorRequestState } from "./connectorRequestState.zod";
 
 export const ListAdminConnectorRequestsParams = zod.object({
-  "state": ConnectorRequestState.optional(),
-  "project_id": zod.int().min(1).optional()
-})
+  state: ConnectorRequestState.optional(),
+  project_id: zod.int().min(1).optional(),
+});
 
-export type ListAdminConnectorRequestsParams = zod.input<typeof ListAdminConnectorRequestsParams>;
-export type ListAdminConnectorRequestsParamsOutput = zod.output<typeof ListAdminConnectorRequestsParams>;
+export type ListAdminConnectorRequestsParams = zod.input<
+  typeof ListAdminConnectorRequestsParams
+>;
+export type ListAdminConnectorRequestsParamsOutput = zod.output<
+  typeof ListAdminConnectorRequestsParams
+>;

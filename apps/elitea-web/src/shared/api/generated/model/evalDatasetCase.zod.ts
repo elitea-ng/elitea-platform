@@ -40,20 +40,37 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const EvalDatasetCase = zod.object({
-  "id": zod.string(),
-  "dataset_id": zod.string(),
-  "input": zod.string(),
-  "variables": zod.record(zod.string(), zod.unknown()).describe('Substituted into `input` as `{{name}}`. Never null: the client spreads this object.\n'),
-  "expected_output": zod.string().nullable().describe('`null` means the author stated no expected answer, which is NOT the same as an expected answer of "". A judge told to compare against "" marks every non-empty answer wrong.\n'),
-  "source_type": zod.enum(['manual', 'import', 'conversation']),
-  "order_index": zod.int(),
-  "excluded": zod.boolean().describe('`true` keeps the case in the dataset but out of every new run. A run start freezes the active case ids into its snapshot.\n'),
-  "created_at": zod.string().optional(),
-  "updated_at": zod.string().optional()
-}).describe('One evaluation case: what the agent is asked, the template variables it is asked with, and the answer the author expected if they stated one.\n');
+export const EvalDatasetCase = zod
+  .object({
+    id: zod.string(),
+    dataset_id: zod.string(),
+    input: zod.string(),
+    variables: zod
+      .record(zod.string(), zod.unknown())
+      .describe(
+        "Substituted into `input` as `{{name}}`. Never null: the client spreads this object.\n",
+      ),
+    expected_output: zod
+      .string()
+      .nullable()
+      .describe(
+        '`null` means the author stated no expected answer, which is NOT the same as an expected answer of "". A judge told to compare against "" marks every non-empty answer wrong.\n',
+      ),
+    source_type: zod.enum(["manual", "import", "conversation"]),
+    order_index: zod.int(),
+    excluded: zod
+      .boolean()
+      .describe(
+        "`true` keeps the case in the dataset but out of every new run. A run start freezes the active case ids into its snapshot.\n",
+      ),
+    created_at: zod.string().optional(),
+    updated_at: zod.string().optional(),
+  })
+  .describe(
+    "One evaluation case: what the agent is asked, the template variables it is asked with, and the answer the author expected if they stated one.\n",
+  );
 
 export type EvalDatasetCase = zod.input<typeof EvalDatasetCase>;
 export type EvalDatasetCaseOutput = zod.output<typeof EvalDatasetCase>;

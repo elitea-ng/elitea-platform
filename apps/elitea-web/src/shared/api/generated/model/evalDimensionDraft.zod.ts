@@ -40,24 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const evalDimensionDraftNameMax = 128;
 
-
-
-export const EvalDimensionDraft = zod.object({
-  "name": zod.string().max(evalDimensionDraftNameMax),
-  "description": zod.string().describe('The rubric, which is also the AI judge\'s prompt.'),
-  "allowed_engines": zod.array(zod.enum(['ai', 'human'])),
-  "scale_type": zod.enum(['binary', 'ordinal', 'continuous']),
-  "scale_min": zod.number(),
-  "scale_max": zod.number(),
-  "polarity": zod.enum(['higher_better', 'lower_better']),
-  "default_weight": zod.number(),
-  "default_target": zod.number().nullable(),
-  "default_target_operator": zod.string().describe('One of `>=`, `>`, `<=`, `<` and `==`, or empty when there is no target.')
-}).describe('A proposed dimension. It has no scope and no code; the person who saves it sets the scope.');
+export const EvalDimensionDraft = zod
+  .object({
+    name: zod.string().max(evalDimensionDraftNameMax),
+    description: zod
+      .string()
+      .describe("The rubric, which is also the AI judge's prompt."),
+    allowed_engines: zod.array(zod.enum(["ai", "human"])),
+    scale_type: zod.enum(["binary", "ordinal", "continuous"]),
+    scale_min: zod.number(),
+    scale_max: zod.number(),
+    polarity: zod.enum(["higher_better", "lower_better"]),
+    default_weight: zod.number(),
+    default_target: zod.number().nullable(),
+    default_target_operator: zod
+      .string()
+      .describe(
+        "One of `>=`, `>`, `<=`, `<` and `==`, or empty when there is no target.",
+      ),
+  })
+  .describe(
+    "A proposed dimension. It has no scope and no code; the person who saves it sets the scope.",
+  );
 
 export type EvalDimensionDraft = zod.input<typeof EvalDimensionDraft>;
 export type EvalDimensionDraftOutput = zod.output<typeof EvalDimensionDraft>;

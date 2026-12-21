@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceHandoffEnvLimits = zod.object({
-  "max_vars": zod.int(),
-  "max_bytes": zod.int()
-}).describe('The harvest\'s caps.');
+export const WorkspaceHandoffEnvLimits = zod
+  .object({
+    max_vars: zod.int(),
+    max_bytes: zod.int(),
+  })
+  .describe("The harvest's caps.");
 
-export type WorkspaceHandoffEnvLimits = zod.input<typeof WorkspaceHandoffEnvLimits>;
-export type WorkspaceHandoffEnvLimitsOutput = zod.output<typeof WorkspaceHandoffEnvLimits>;
+export type WorkspaceHandoffEnvLimits = zod.input<
+  typeof WorkspaceHandoffEnvLimits
+>;
+export type WorkspaceHandoffEnvLimitsOutput = zod.output<
+  typeof WorkspaceHandoffEnvLimits
+>;

@@ -40,23 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentAvatarSlot } from './agentAvatarSlot.zod';
+import * as zod from "zod";
+import { AgentAvatarSlot } from "./agentAvatarSlot.zod";
 
-export const AgentAvatarPackV1 = zod.object({
-  "schema": zod.string().describe('The document version. Always `elitea.avatar_pack/v1`.'),
-  "slots": zod.object({
-  "still": AgentAvatarSlot,
-  "idle": AgentAvatarSlot.optional(),
-  "thinking": AgentAvatarSlot.optional(),
-  "speaking": AgentAvatarSlot.optional(),
-  "working": AgentAvatarSlot.optional(),
-  "waiting": AgentAvatarSlot.optional(),
-  "success": AgentAvatarSlot.optional(),
-  "error": AgentAvatarSlot.optional(),
-  "waking": AgentAvatarSlot.optional()
-})
-}).describe('ADR-0050 decision 6: an agent version\'s avatar pack. Each slot names one uploaded media file for one state; only `still` is required, and a client animates a state with no slot from the still with the default motion pack. Lottie and Rive are not accepted.\n');
+export const AgentAvatarPackV1 = zod
+  .object({
+    schema: zod
+      .string()
+      .describe("The document version. Always `elitea.avatar_pack/v1`."),
+    slots: zod.object({
+      still: AgentAvatarSlot,
+      idle: AgentAvatarSlot.optional(),
+      thinking: AgentAvatarSlot.optional(),
+      speaking: AgentAvatarSlot.optional(),
+      working: AgentAvatarSlot.optional(),
+      waiting: AgentAvatarSlot.optional(),
+      success: AgentAvatarSlot.optional(),
+      error: AgentAvatarSlot.optional(),
+      waking: AgentAvatarSlot.optional(),
+    }),
+  })
+  .describe(
+    "ADR-0050 decision 6: an agent version's avatar pack. Each slot names one uploaded media file for one state; only `still` is required, and a client animates a state with no slot from the still with the default motion pack. Lottie and Rive are not accepted.\n",
+  );
 
 export type AgentAvatarPackV1 = zod.input<typeof AgentAvatarPackV1>;
 export type AgentAvatarPackV1Output = zod.output<typeof AgentAvatarPackV1>;

@@ -40,15 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const GroupsListResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.int(),
-  "name": zod.string()
-})),
-  "total": zod.int()
-}).describe('NOTE(W2): internal/api/v2/projects/handler.go:104-130.\n');
+export const GroupsListResponse = zod
+  .object({
+    items: zod.array(
+      zod.object({
+        id: zod.int(),
+        name: zod.string(),
+      }),
+    ),
+    total: zod.int(),
+  })
+  .describe("NOTE(W2): internal/api/v2/projects/handler.go:104-130.\n");
 
 export type GroupsListResponse = zod.input<typeof GroupsListResponse>;
 export type GroupsListResponseOutput = zod.output<typeof GroupsListResponse>;

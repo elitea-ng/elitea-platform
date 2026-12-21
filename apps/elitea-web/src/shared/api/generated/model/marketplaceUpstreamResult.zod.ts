@@ -40,16 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceUpstreamResult = zod.object({
-  "application_id": zod.string(),
-  "draft_version_id": zod.string().describe('The new draft of the fork that holds the merge.'),
-  "version_id": zod.string(),
-  "applied": zod.boolean().describe('The fork\'s origin moved to the version (a low-tier fork, recorded as approved by the person who merged).'),
-  "awaiting_approval": zod.boolean(),
-  "change_request_id": zod.string().optional()
-}).describe('What the merge wrote (internal/api/v2/eliteacore/marketplace_upstream.go).\n');
+export const MarketplaceUpstreamResult = zod
+  .object({
+    application_id: zod.string(),
+    draft_version_id: zod
+      .string()
+      .describe("The new draft of the fork that holds the merge."),
+    version_id: zod.string(),
+    applied: zod
+      .boolean()
+      .describe(
+        "The fork's origin moved to the version (a low-tier fork, recorded as approved by the person who merged).",
+      ),
+    awaiting_approval: zod.boolean(),
+    change_request_id: zod.string().optional(),
+  })
+  .describe(
+    "What the merge wrote (internal/api/v2/eliteacore/marketplace_upstream.go).\n",
+  );
 
-export type MarketplaceUpstreamResult = zod.input<typeof MarketplaceUpstreamResult>;
-export type MarketplaceUpstreamResultOutput = zod.output<typeof MarketplaceUpstreamResult>;
+export type MarketplaceUpstreamResult = zod.input<
+  typeof MarketplaceUpstreamResult
+>;
+export type MarketplaceUpstreamResultOutput = zod.output<
+  typeof MarketplaceUpstreamResult
+>;

@@ -40,22 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const entityFolderNameMax = 128;
 
-
-
-export const EntityFolder = zod.object({
-  "id": zod.string(),
-  "kind": zod.string().describe('The list: agent, pipeline, skill, toolkit or mcp.'),
-  "name": zod.string().max(entityFolderNameMax),
-  "position": zod.int(),
-  "item_ids": zod.array(zod.int()),
-  "created_by": zod.string().optional().describe('The user who made the folder. Audit only; it gates nothing.'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('A project folder of one list (agents, pipelines, skills, toolkits or MCPs), shared with every member of the project. `item_ids` are the ids of the entities inside it. An entity is in at most one folder; one in no folder sits at the root. Folders sort by `position` DESCENDING.\n');
+export const EntityFolder = zod
+  .object({
+    id: zod.string(),
+    kind: zod
+      .string()
+      .describe("The list: agent, pipeline, skill, toolkit or mcp."),
+    name: zod.string().max(entityFolderNameMax),
+    position: zod.int(),
+    item_ids: zod.array(zod.int()),
+    created_by: zod
+      .string()
+      .optional()
+      .describe("The user who made the folder. Audit only; it gates nothing."),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "A project folder of one list (agents, pipelines, skills, toolkits or MCPs), shared with every member of the project. `item_ids` are the ids of the entities inside it. An entity is in at most one folder; one in no folder sits at the root. Folders sort by `position` DESCENDING.\n",
+  );
 
 export type EntityFolder = zod.input<typeof EntityFolder>;
 export type EntityFolderOutput = zod.output<typeof EntityFolder>;

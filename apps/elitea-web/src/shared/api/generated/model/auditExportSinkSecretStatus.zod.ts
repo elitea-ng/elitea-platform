@@ -40,13 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AuditExportSinkSecretStatus = zod.object({
-  "name": zod.string().describe('The secret name: hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token, oauth_client_secret, oauth_client_key or client_key.'),
-  "set": zod.boolean(),
-  "updated_at": zod.iso.datetime({"offset":true}).nullable()
-}).describe('Whether one secret of the sink is set. A secret value is write-only and never returned.');
+export const AuditExportSinkSecretStatus = zod
+  .object({
+    name: zod
+      .string()
+      .describe(
+        "The secret name: hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token, oauth_client_secret, oauth_client_key or client_key.",
+      ),
+    set: zod.boolean(),
+    updated_at: zod.iso.datetime({ offset: true }).nullable(),
+  })
+  .describe(
+    "Whether one secret of the sink is set. A secret value is write-only and never returned.",
+  );
 
-export type AuditExportSinkSecretStatus = zod.input<typeof AuditExportSinkSecretStatus>;
-export type AuditExportSinkSecretStatusOutput = zod.output<typeof AuditExportSinkSecretStatus>;
+export type AuditExportSinkSecretStatus = zod.input<
+  typeof AuditExportSinkSecretStatus
+>;
+export type AuditExportSinkSecretStatusOutput = zod.output<
+  typeof AuditExportSinkSecretStatus
+>;

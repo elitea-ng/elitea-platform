@@ -40,13 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceBinding = zod.object({
-  "requirement_key": zod.string(),
-  "toolkit_id": zod.string().optional().describe('The project toolkit, agent or skill that satisfies the requirement.'),
-  "disabled": zod.boolean().optional().describe('Hire without it. The tools that need it stay unavailable.')
-}).describe('Binds one requirement of the chosen version to the project (internal/api/v2/eliteacore/marketplace_hire.go).\n');
+export const MarketplaceBinding = zod
+  .object({
+    requirement_key: zod.string(),
+    toolkit_id: zod
+      .string()
+      .optional()
+      .describe(
+        "The project toolkit, agent or skill that satisfies the requirement.",
+      ),
+    disabled: zod
+      .boolean()
+      .optional()
+      .describe("Hire without it. The tools that need it stay unavailable."),
+  })
+  .describe(
+    "Binds one requirement of the chosen version to the project (internal/api/v2/eliteacore/marketplace_hire.go).\n",
+  );
 
 export type MarketplaceBinding = zod.input<typeof MarketplaceBinding>;
 export type MarketplaceBindingOutput = zod.output<typeof MarketplaceBinding>;

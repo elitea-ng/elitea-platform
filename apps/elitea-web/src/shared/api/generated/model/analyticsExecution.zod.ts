@@ -40,30 +40,51 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AnalyticsErrorCodeCount } from './analyticsErrorCodeCount.zod';
-import { AnalyticsRunModel } from './analyticsRunModel.zod';
-import { AnalyticsRunUser } from './analyticsRunUser.zod';
-import { AnalyticsUsageFigures } from './analyticsUsageFigures.zod';
-import { ToolAnalytics } from './toolAnalytics.zod';
+import * as zod from "zod";
+import { AnalyticsErrorCodeCount } from "./analyticsErrorCodeCount.zod";
+import { AnalyticsRunModel } from "./analyticsRunModel.zod";
+import { AnalyticsRunUser } from "./analyticsRunUser.zod";
+import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
+import { ToolAnalytics } from "./toolAnalytics.zod";
 
-export const AnalyticsExecution = zod.object({
-  "execution_id": zod.string(),
-  "capability_id": zod.string(),
-  "trigger_origin": zod.string().describe('How the run started. One of manual, api, schedule, webhook, index or idle_compaction.'),
-  "actor_user_id": zod.string(),
-  "state": zod.string(),
-  "admitted_at": zod.iso.datetime({"offset":true}),
-  "settled_at": zod.iso.datetime({"offset":true}).optional(),
-  "available": zod.boolean().describe('False when the figures cannot be measured. Every figure key is then absent.'),
-  "unavailable_reason": zod.string().optional().describe('before_attribution or log_pruned. Present only when available is false.'),
-  "totals": AnalyticsUsageFigures.optional(),
-  "by_model": zod.array(AnalyticsRunModel).optional(),
-  "by_user": zod.array(AnalyticsRunUser).optional(),
-  "by_error_code": zod.array(AnalyticsErrorCodeCount).optional(),
-  "tool_dimension_available": zod.boolean().describe('False when this database records no tool calls (shared migration 0119).'),
-  "tools": zod.array(ToolAnalytics).optional()
-}).describe('One runtime execution\'s analytics. Source internal/domain/analytics/runs.go.');
+export const AnalyticsExecution = zod
+  .object({
+    execution_id: zod.string(),
+    capability_id: zod.string(),
+    trigger_origin: zod
+      .string()
+      .describe(
+        "How the run started. One of manual, api, schedule, webhook, index or idle_compaction.",
+      ),
+    actor_user_id: zod.string(),
+    state: zod.string(),
+    admitted_at: zod.iso.datetime({ offset: true }),
+    settled_at: zod.iso.datetime({ offset: true }).optional(),
+    available: zod
+      .boolean()
+      .describe(
+        "False when the figures cannot be measured. Every figure key is then absent.",
+      ),
+    unavailable_reason: zod
+      .string()
+      .optional()
+      .describe(
+        "before_attribution or log_pruned. Present only when available is false.",
+      ),
+    totals: AnalyticsUsageFigures.optional(),
+    by_model: zod.array(AnalyticsRunModel).optional(),
+    by_user: zod.array(AnalyticsRunUser).optional(),
+    by_error_code: zod.array(AnalyticsErrorCodeCount).optional(),
+    tool_dimension_available: zod
+      .boolean()
+      .describe(
+        "False when this database records no tool calls (shared migration 0119).",
+      ),
+    tools: zod.array(ToolAnalytics).optional(),
+  })
+  .describe(
+    "One runtime execution's analytics. Source internal/domain/analytics/runs.go.",
+  );
 
 export type AnalyticsExecution = zod.input<typeof AnalyticsExecution>;
 export type AnalyticsExecutionOutput = zod.output<typeof AnalyticsExecution>;

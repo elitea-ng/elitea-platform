@@ -40,21 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AnalyticsEstimateUser = zod.object({
-  "user_id": zod.int(),
-  "email": zod.string().describe('Empty when the identity corpus is not on this database. The row keeps its figures; only the display name is lost.\n'),
-  "name": zod.string(),
-  "calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int(),
-  "priced": zod.boolean(),
-  "input_cost": zod.number().optional(),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional()
+  user_id: zod.int(),
+  email: zod
+    .string()
+    .describe(
+      "Empty when the identity corpus is not on this database. The row keeps its figures; only the display name is lost.\n",
+    ),
+  name: zod.string(),
+  calls: zod.int(),
+  prompt_tokens: zod.int(),
+  completion_tokens: zod.int(),
+  total_tokens: zod.int(),
+  priced: zod.boolean(),
+  input_cost: zod.number().optional(),
+  output_cost: zod.number().optional(),
+  total_cost: zod.number().optional(),
 });
 
 export type AnalyticsEstimateUser = zod.input<typeof AnalyticsEstimateUser>;
-export type AnalyticsEstimateUserOutput = zod.output<typeof AnalyticsEstimateUser>;
+export type AnalyticsEstimateUserOutput = zod.output<
+  typeof AnalyticsEstimateUser
+>;

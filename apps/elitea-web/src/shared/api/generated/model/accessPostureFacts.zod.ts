@@ -40,17 +40,37 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AccessPostureCredential } from './accessPostureCredential.zod';
-import { AccessPosturePerson } from './accessPosturePerson.zod';
+import * as zod from "zod";
+import { AccessPostureCredential } from "./accessPostureCredential.zod";
+import { AccessPosturePerson } from "./accessPosturePerson.zod";
 
-export const AccessPostureFacts = zod.object({
-  "count": zod.int().describe('How many things the check found (roles, tokens, people, credentials, elevations or configured entries).\n'),
-  "roles": zod.array(zod.string()).describe('The roles the finding is about, by name.'),
-  "people": zod.array(AccessPosturePerson).describe('The people the finding is about, for the checks about who holds a role or a permission.'),
-  "credentials": zod.array(AccessPostureCredential).describe('The sealed credentials the finding is about, for the break-glass checks.'),
-  "elevations": zod.array(zod.uuid()).describe('The ids of the elevations the finding is about.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/posture.go (postureFactsBody).\n');
+export const AccessPostureFacts = zod
+  .object({
+    count: zod
+      .int()
+      .describe(
+        "How many things the check found (roles, tokens, people, credentials, elevations or configured entries).\n",
+      ),
+    roles: zod
+      .array(zod.string())
+      .describe("The roles the finding is about, by name."),
+    people: zod
+      .array(AccessPosturePerson)
+      .describe(
+        "The people the finding is about, for the checks about who holds a role or a permission.",
+      ),
+    credentials: zod
+      .array(AccessPostureCredential)
+      .describe(
+        "The sealed credentials the finding is about, for the break-glass checks.",
+      ),
+    elevations: zod
+      .array(zod.uuid())
+      .describe("The ids of the elevations the finding is about."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/posture.go (postureFactsBody).\n",
+  );
 
 export type AccessPostureFacts = zod.input<typeof AccessPostureFacts>;
 export type AccessPostureFactsOutput = zod.output<typeof AccessPostureFacts>;

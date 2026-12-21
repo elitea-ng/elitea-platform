@@ -40,31 +40,60 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AuditExportSinkFilter } from './auditExportSinkFilter.zod';
-import { AuditExportSinkSecrets } from './auditExportSinkSecrets.zod';
+import * as zod from "zod";
+import { AuditExportSinkFilter } from "./auditExportSinkFilter.zod";
+import { AuditExportSinkSecrets } from "./auditExportSinkSecrets.zod";
 
 export const auditExportSinkUpdateTargetMax = 2048;
 
 export const auditExportSinkUpdateReasonMax = 500;
 
-
-
-export const AuditExportSinkUpdate = zod.object({
-  "target": zod.string().max(auditExportSinkUpdateTargetMax).optional(),
-  "format": zod.string().optional(),
-  "framing": zod.enum(['envelope', 'json_array', 'ndjson', 'octet_counting']).optional(),
-  "auth_mode": zod.enum(['hmac', 'static_header', 'static_header_hmac', 'headers', 'hec_token', 'oauth2_client_credentials', 'tls']).optional(),
-  "options": zod.record(zod.string(), zod.unknown()).optional(),
-  "enabled": zod.boolean().optional(),
-  "filter": AuditExportSinkFilter.optional(),
-  "content_level": zod.enum(['metadata', 'reference', 'excerpt']).optional(),
-  "signals_enabled": zod.boolean().optional(),
-  "identity_mode": zod.enum(['identified', 'pseudonymous']).optional(),
-  "secrets": AuditExportSinkSecrets.optional(),
-  "clear_secrets": zod.array(zod.enum(['hmac_keys', 'static_headers', 'otlp_headers', 'pseudonym_key', 'hec_token', 'oauth_client_secret', 'oauth_client_key', 'client_key'])).optional(),
-  "reason": zod.string().max(auditExportSinkUpdateReasonMax).optional()
-}).describe('A change of an administrator sink. An absent field, a field of `filter` included, is left as it is. The name and the type do not change.');
+export const AuditExportSinkUpdate = zod
+  .object({
+    target: zod.string().max(auditExportSinkUpdateTargetMax).optional(),
+    format: zod.string().optional(),
+    framing: zod
+      .enum(["envelope", "json_array", "ndjson", "octet_counting"])
+      .optional(),
+    auth_mode: zod
+      .enum([
+        "hmac",
+        "static_header",
+        "static_header_hmac",
+        "headers",
+        "hec_token",
+        "oauth2_client_credentials",
+        "tls",
+      ])
+      .optional(),
+    options: zod.record(zod.string(), zod.unknown()).optional(),
+    enabled: zod.boolean().optional(),
+    filter: AuditExportSinkFilter.optional(),
+    content_level: zod.enum(["metadata", "reference", "excerpt"]).optional(),
+    signals_enabled: zod.boolean().optional(),
+    identity_mode: zod.enum(["identified", "pseudonymous"]).optional(),
+    secrets: AuditExportSinkSecrets.optional(),
+    clear_secrets: zod
+      .array(
+        zod.enum([
+          "hmac_keys",
+          "static_headers",
+          "otlp_headers",
+          "pseudonym_key",
+          "hec_token",
+          "oauth_client_secret",
+          "oauth_client_key",
+          "client_key",
+        ]),
+      )
+      .optional(),
+    reason: zod.string().max(auditExportSinkUpdateReasonMax).optional(),
+  })
+  .describe(
+    "A change of an administrator sink. An absent field, a field of `filter` included, is left as it is. The name and the type do not change.",
+  );
 
 export type AuditExportSinkUpdate = zod.input<typeof AuditExportSinkUpdate>;
-export type AuditExportSinkUpdateOutput = zod.output<typeof AuditExportSinkUpdate>;
+export type AuditExportSinkUpdateOutput = zod.output<
+  typeof AuditExportSinkUpdate
+>;

@@ -40,18 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const runCapOverrideRequestConversationUuidMax = 36;
 
 export const runCapOverrideRequestMessageIdMax = 36;
 
-
-
 export const RunCapOverrideRequest = zod.object({
-  "conversation_uuid": zod.uuid().max(runCapOverrideRequestConversationUuidMax).optional().describe('Optional. When set, it must be the conversation of the response.'),
-  "message_id": zod.uuid().max(runCapOverrideRequestMessageIdMax).describe('The agent response that ended with CAP_REACHED.')
+  conversation_uuid: zod
+    .uuid()
+    .max(runCapOverrideRequestConversationUuidMax)
+    .optional()
+    .describe(
+      "Optional. When set, it must be the conversation of the response.",
+    ),
+  message_id: zod
+    .uuid()
+    .max(runCapOverrideRequestMessageIdMax)
+    .describe("The agent response that ended with CAP_REACHED."),
 });
 
 export type RunCapOverrideRequest = zod.input<typeof RunCapOverrideRequest>;
-export type RunCapOverrideRequestOutput = zod.output<typeof RunCapOverrideRequest>;
+export type RunCapOverrideRequestOutput = zod.output<
+  typeof RunCapOverrideRequest
+>;

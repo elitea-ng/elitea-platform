@@ -40,13 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { Tag } from './tag.zod';
+import * as zod from "zod";
+import { Tag } from "./tag.zod";
 
-export const TagsList = zod.object({
-  "rows": zod.array(Tag),
-  "total": zod.int()
-}).describe('NOTE(W2): internal/api/v2/tags/handler.go:48.\n');
+export const TagsList = zod
+  .object({
+    rows: zod.array(Tag),
+    total: zod.int(),
+  })
+  .describe("NOTE(W2): internal/api/v2/tags/handler.go:48.\n");
 
 export type TagsList = zod.input<typeof TagsList>;
 export type TagsListOutput = zod.output<typeof TagsList>;

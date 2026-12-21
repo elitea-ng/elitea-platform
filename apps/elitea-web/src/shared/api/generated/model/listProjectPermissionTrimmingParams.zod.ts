@@ -40,17 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
+import * as zod from "zod";
 
 export const listProjectPermissionTrimmingParamsWindowDaysMax = 365;
 
-
 export const ListProjectPermissionTrimmingParams = zod.object({
-  "application_id": zod.int().min(1).optional(),
-  "window_days": zod.int().min(1).max(listProjectPermissionTrimmingParamsWindowDaysMax).optional(),
-  "candidates_only": zod.boolean().optional()
-})
+  application_id: zod.int().min(1).optional(),
+  window_days: zod
+    .int()
+    .min(1)
+    .max(listProjectPermissionTrimmingParamsWindowDaysMax)
+    .optional(),
+  candidates_only: zod.boolean().optional(),
+});
 
-export type ListProjectPermissionTrimmingParams = zod.input<typeof ListProjectPermissionTrimmingParams>;
-export type ListProjectPermissionTrimmingParamsOutput = zod.output<typeof ListProjectPermissionTrimmingParams>;
+export type ListProjectPermissionTrimmingParams = zod.input<
+  typeof ListProjectPermissionTrimmingParams
+>;
+export type ListProjectPermissionTrimmingParamsOutput = zod.output<
+  typeof ListProjectPermissionTrimmingParams
+>;

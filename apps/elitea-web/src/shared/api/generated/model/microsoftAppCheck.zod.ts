@@ -40,13 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const MicrosoftAppCheck = zod.object({
-  "id": zod.string(),
-  "ok": zod.boolean(),
-  "warn": zod.boolean().optional(),
-  "detail": zod.string().optional()
+  id: zod.string(),
+  ok: zod.boolean(),
+  warn: zod.boolean().optional(),
+  detail: zod.string().optional(),
 });
 
 export type MicrosoftAppCheck = zod.input<typeof MicrosoftAppCheck>;

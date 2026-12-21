@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const SecretCreateRequest = zod.object({
-  "name": zod.string(),
-  "value": zod.string()
+  name: zod.string(),
+  value: zod.string(),
 });
 
 export type SecretCreateRequest = zod.input<typeof SecretCreateRequest>;

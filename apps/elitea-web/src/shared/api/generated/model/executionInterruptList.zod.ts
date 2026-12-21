@@ -40,26 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ExecutionInterruptCard } from './executionInterruptCard.zod';
+import * as zod from "zod";
+import { ExecutionInterruptCard } from "./executionInterruptCard.zod";
 
 export const executionInterruptListDecisionRevisionMin = 0;
 
-
 export const executionInterruptListInterruptsMax = 16;
 
-
-
 export const ExecutionInterruptList = zod.object({
-  "schema": zod.enum(['elitea.pipeline.fanout-interrupt-list.v1']),
-  "response_message_id": zod.uuid(),
-  "decision_revision": zod.int().min(executionInterruptListDecisionRevisionMin),
-  "interrupts": zod.array(zod.object({
-  "card": ExecutionInterruptCard,
-  "state": zod.enum(['PENDING', 'DECIDED']),
-  "revision": zod.int().min(1)
-})).max(executionInterruptListInterruptsMax)
+  schema: zod.enum(["elitea.pipeline.fanout-interrupt-list.v1"]),
+  response_message_id: zod.uuid(),
+  decision_revision: zod.int().min(executionInterruptListDecisionRevisionMin),
+  interrupts: zod
+    .array(
+      zod.object({
+        card: ExecutionInterruptCard,
+        state: zod.enum(["PENDING", "DECIDED"]),
+        revision: zod.int().min(1),
+      }),
+    )
+    .max(executionInterruptListInterruptsMax),
 });
 
 export type ExecutionInterruptList = zod.input<typeof ExecutionInterruptList>;
-export type ExecutionInterruptListOutput = zod.output<typeof ExecutionInterruptList>;
+export type ExecutionInterruptListOutput = zod.output<
+  typeof ExecutionInterruptList
+>;

@@ -40,20 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listProjectBudgetsParamsLimitDefault = 20;
 export const listProjectBudgetsParamsOffsetDefault = 0;
 export const listProjectBudgetsParamsSortByDefault = `name`;
 export const listProjectBudgetsParamsSortOrderDefault = `asc`;
 export const ListProjectBudgetsParams = zod.object({
-  "limit": zod.int().default(listProjectBudgetsParamsLimitDefault),
-  "offset": zod.int().default(listProjectBudgetsParamsOffsetDefault),
-  "search": zod.string().optional(),
-  "project_type": zod.enum(['team', 'personal']).optional(),
-  "sort_by": zod.enum(['name', 'id']).default(listProjectBudgetsParamsSortByDefault),
-  "sort_order": zod.enum(['asc', 'desc']).default(listProjectBudgetsParamsSortOrderDefault)
-})
+  limit: zod.int().default(listProjectBudgetsParamsLimitDefault),
+  offset: zod.int().default(listProjectBudgetsParamsOffsetDefault),
+  search: zod.string().optional(),
+  project_type: zod.enum(["team", "personal"]).optional(),
+  sort_by: zod
+    .enum(["name", "id"])
+    .default(listProjectBudgetsParamsSortByDefault),
+  sort_order: zod
+    .enum(["asc", "desc"])
+    .default(listProjectBudgetsParamsSortOrderDefault),
+});
 
-export type ListProjectBudgetsParams = zod.input<typeof ListProjectBudgetsParams>;
-export type ListProjectBudgetsParamsOutput = zod.output<typeof ListProjectBudgetsParams>;
+export type ListProjectBudgetsParams = zod.input<
+  typeof ListProjectBudgetsParams
+>;
+export type ListProjectBudgetsParamsOutput = zod.output<
+  typeof ListProjectBudgetsParams
+>;

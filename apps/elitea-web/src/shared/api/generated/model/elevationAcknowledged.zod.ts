@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ElevationAcknowledged = zod.object({
-  "elevation_id": zod.uuid(),
-  "note_id": zod.uuid().describe('The note that is the acknowledgement.'),
-  "state": zod.string().describe('The elevation\'s state, unchanged (`unreviewed_no_reviewer`).'),
-  "acknowledged": zod.boolean()
-}).describe('NOTE(W2): internal/api/v2/adminaccess/acknowledge.go (acknowledgedView).\n');
+export const ElevationAcknowledged = zod
+  .object({
+    elevation_id: zod.uuid(),
+    note_id: zod.uuid().describe("The note that is the acknowledgement."),
+    state: zod
+      .string()
+      .describe("The elevation's state, unchanged (`unreviewed_no_reviewer`)."),
+    acknowledged: zod.boolean(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/acknowledge.go (acknowledgedView).\n",
+  );
 
 export type ElevationAcknowledged = zod.input<typeof ElevationAcknowledged>;
-export type ElevationAcknowledgedOutput = zod.output<typeof ElevationAcknowledged>;
+export type ElevationAcknowledgedOutput = zod.output<
+  typeof ElevationAcknowledged
+>;

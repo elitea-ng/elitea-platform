@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listSkillsParamsLimitDefault = 20;
 export const listSkillsParamsLimitMax = 1000;
@@ -51,11 +51,18 @@ export const listSkillsParamsOffsetMin = 0;
 export const listSkillsParamsPageDefault = 1;
 export const listSkillsParamsPageSizeDefault = 20;
 export const ListSkillsParams = zod.object({
-  "limit": zod.int().min(1).max(listSkillsParamsLimitMax).default(listSkillsParamsLimitDefault),
-  "offset": zod.int().min(listSkillsParamsOffsetMin).default(listSkillsParamsOffsetDefault),
-  "page": zod.int().default(listSkillsParamsPageDefault),
-  "page_size": zod.int().default(listSkillsParamsPageSizeDefault)
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(listSkillsParamsLimitMax)
+    .default(listSkillsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listSkillsParamsOffsetMin)
+    .default(listSkillsParamsOffsetDefault),
+  page: zod.int().default(listSkillsParamsPageDefault),
+  page_size: zod.int().default(listSkillsParamsPageSizeDefault),
+});
 
 export type ListSkillsParams = zod.input<typeof ListSkillsParams>;
 export type ListSkillsParamsOutput = zod.output<typeof ListSkillsParams>;

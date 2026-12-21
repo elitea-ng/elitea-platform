@@ -40,22 +40,39 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ApplicationRelease = zod.object({
-  "id": zod.int(),
-  "application_id": zod.int(),
-  "application_version_id": zod.int().describe('The version row the publish created.'),
-  "source_version_id": zod.int().nullable().describe('The draft the publish was made from.'),
-  "name": zod.string().describe('The version name of the publish.'),
-  "definition_digest": zod.string().describe('Lower-case hex SHA-256 of the definition (64 characters).'),
-  "state": zod.enum(['published', 'withdrawn']).describe('withdrawn after its version was unpublished. A withdrawn release still runs by id.'),
-  "is_published_release": zod.boolean().describe('The release a run that names no release executes.'),
-  "published_by": zod.int().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "withdrawn_at": zod.iso.datetime({"offset":true}).nullable(),
-  "withdrawn_by": zod.int().nullable()
-}).describe('An immutable release of an agent (ADR-0040 decision 2). The publish that made it recorded it; definition_digest is the SHA-256 definition digest of the published version. NOTE(W2): internal/api/v2/agentreleases/handler.go, ReleaseSummary.\n');
+export const ApplicationRelease = zod
+  .object({
+    id: zod.int(),
+    application_id: zod.int(),
+    application_version_id: zod
+      .int()
+      .describe("The version row the publish created."),
+    source_version_id: zod
+      .int()
+      .nullable()
+      .describe("The draft the publish was made from."),
+    name: zod.string().describe("The version name of the publish."),
+    definition_digest: zod
+      .string()
+      .describe("Lower-case hex SHA-256 of the definition (64 characters)."),
+    state: zod
+      .enum(["published", "withdrawn"])
+      .describe(
+        "withdrawn after its version was unpublished. A withdrawn release still runs by id.",
+      ),
+    is_published_release: zod
+      .boolean()
+      .describe("The release a run that names no release executes."),
+    published_by: zod.int().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    withdrawn_at: zod.iso.datetime({ offset: true }).nullable(),
+    withdrawn_by: zod.int().nullable(),
+  })
+  .describe(
+    "An immutable release of an agent (ADR-0040 decision 2). The publish that made it recorded it; definition_digest is the SHA-256 definition digest of the published version. NOTE(W2): internal/api/v2/agentreleases/handler.go, ReleaseSummary.\n",
+  );
 
 export type ApplicationRelease = zod.input<typeof ApplicationRelease>;
 export type ApplicationReleaseOutput = zod.output<typeof ApplicationRelease>;

@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarketplaceVersionRef = zod.object({
-  "id": zod.string().describe('The catalogue version id.'),
-  "name": zod.string(),
-  "published_at": zod.iso.datetime({"offset":true})
-}).describe('A listing version by name (internal/marketplace/search.go).\n');
+export const MarketplaceVersionRef = zod
+  .object({
+    id: zod.string().describe("The catalogue version id."),
+    name: zod.string(),
+    published_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe("A listing version by name (internal/marketplace/search.go).\n");
 
 export type MarketplaceVersionRef = zod.input<typeof MarketplaceVersionRef>;
-export type MarketplaceVersionRefOutput = zod.output<typeof MarketplaceVersionRef>;
+export type MarketplaceVersionRefOutput = zod.output<
+  typeof MarketplaceVersionRef
+>;

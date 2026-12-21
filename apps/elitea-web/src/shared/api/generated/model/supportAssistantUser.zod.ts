@@ -40,13 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SupportAssistantUser = zod.object({
-  "id": zod.int().optional(),
-  "name": zod.string().optional(),
-  "avatar": zod.string().optional().describe('Empty when the user has no avatar, or when the lookup failed.')
-}).describe('The CALLER\'s own identity, for the avatar beside their messages.');
+export const SupportAssistantUser = zod
+  .object({
+    id: zod.int().optional(),
+    name: zod.string().optional(),
+    avatar: zod
+      .string()
+      .optional()
+      .describe(
+        "Empty when the user has no avatar, or when the lookup failed.",
+      ),
+  })
+  .describe("The CALLER's own identity, for the avatar beside their messages.");
 
 export type SupportAssistantUser = zod.input<typeof SupportAssistantUser>;
-export type SupportAssistantUserOutput = zod.output<typeof SupportAssistantUser>;
+export type SupportAssistantUserOutput = zod.output<
+  typeof SupportAssistantUser
+>;

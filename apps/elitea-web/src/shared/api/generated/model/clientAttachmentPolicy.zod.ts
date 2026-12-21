@@ -40,20 +40,54 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ClientAttachmentPolicy = zod.object({
-  "max_files": zod.int().describe('Files one message carries in the composer.'),
-  "max_total_bytes": zod.int().describe('One upload, all chunks of one file (ARTIFACT_ATTACHMENT_MAX_TOTAL_MB).'),
-  "max_file_bytes": zod.int().describe('One non-image file (ARTIFACT_ATTACHMENT_MAX_FILE_MB).'),
-  "max_image_bytes": zod.int().describe('One image (ARTIFACT_ATTACHMENT_MAX_IMAGE_MB).'),
-  "chunk_bytes": zod.int().describe('The largest single upload request; send a larger file in chunks of at most this size.'),
-  "accepted_extensions": zod.array(zod.string()).describe('Lower-case, leading-dot extensions the model can read.'),
-  "max_extract_bytes": zod.int().describe('The largest document whose text is extracted for the model; a larger one is stored but not read.'),
-  "inline_image_max_bytes": zod.int().describe('The largest image (raw bytes) handed to the model as an image.'),
-  "inline_image_formats": zod.array(zod.string()).describe('Extensions handed to the model as images.'),
-  "inline_image_downscale": zod.boolean().describe('True when the server downscales a larger image in one of `inline_image_formats` to fit `inline_image_max_bytes`, so a client need not.')
-}).describe('The deployment\'s chat attachment limits (client contract 1.1), so a client can refuse a file before uploading it; the server enforces every one of them again. Byte values are bytes. A project\'s storage policy may set a different per-file cap, which the upload\'s 400 names. NOTE(W2): internal/api/v2/discovery/document.go:60 (`AttachmentPolicy`), filled by internal/api/v2/conversations/attachment_limits.go:47 (`CurrentAttachmentLimits`).');
+export const ClientAttachmentPolicy = zod
+  .object({
+    max_files: zod.int().describe("Files one message carries in the composer."),
+    max_total_bytes: zod
+      .int()
+      .describe(
+        "One upload, all chunks of one file (ARTIFACT_ATTACHMENT_MAX_TOTAL_MB).",
+      ),
+    max_file_bytes: zod
+      .int()
+      .describe("One non-image file (ARTIFACT_ATTACHMENT_MAX_FILE_MB)."),
+    max_image_bytes: zod
+      .int()
+      .describe("One image (ARTIFACT_ATTACHMENT_MAX_IMAGE_MB)."),
+    chunk_bytes: zod
+      .int()
+      .describe(
+        "The largest single upload request; send a larger file in chunks of at most this size.",
+      ),
+    accepted_extensions: zod
+      .array(zod.string())
+      .describe("Lower-case, leading-dot extensions the model can read."),
+    max_extract_bytes: zod
+      .int()
+      .describe(
+        "The largest document whose text is extracted for the model; a larger one is stored but not read.",
+      ),
+    inline_image_max_bytes: zod
+      .int()
+      .describe(
+        "The largest image (raw bytes) handed to the model as an image.",
+      ),
+    inline_image_formats: zod
+      .array(zod.string())
+      .describe("Extensions handed to the model as images."),
+    inline_image_downscale: zod
+      .boolean()
+      .describe(
+        "True when the server downscales a larger image in one of `inline_image_formats` to fit `inline_image_max_bytes`, so a client need not.",
+      ),
+  })
+  .describe(
+    "The deployment's chat attachment limits (client contract 1.1), so a client can refuse a file before uploading it; the server enforces every one of them again. Byte values are bytes. A project's storage policy may set a different per-file cap, which the upload's 400 names. NOTE(W2): internal/api/v2/discovery/document.go:60 (`AttachmentPolicy`), filled by internal/api/v2/conversations/attachment_limits.go:47 (`CurrentAttachmentLimits`).",
+  );
 
 export type ClientAttachmentPolicy = zod.input<typeof ClientAttachmentPolicy>;
-export type ClientAttachmentPolicyOutput = zod.output<typeof ClientAttachmentPolicy>;
+export type ClientAttachmentPolicyOutput = zod.output<
+  typeof ClientAttachmentPolicy
+>;

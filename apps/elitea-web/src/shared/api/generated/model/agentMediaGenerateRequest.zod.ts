@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentMediaGenerateRequestModelMax = 256;
 
@@ -61,20 +61,58 @@ export const agentMediaGenerateRequestStillUrlMax = 160;
 export const agentMediaGenerateRequestFramesMin = 4;
 export const agentMediaGenerateRequestFramesMax = 8;
 
+export const AgentMediaGenerateRequest = zod
+  .object({
+    kind: zod.string().describe("still or loop."),
+    model: zod
+      .string()
+      .max(agentMediaGenerateRequestModelMax)
+      .describe("An image_generation_model of the project's catalogue."),
+    display_name: zod
+      .string()
+      .max(agentMediaGenerateRequestDisplayNameMax)
+      .optional(),
+    role: zod.string().max(agentMediaGenerateRequestRoleMax).optional(),
+    voice: zod
+      .array(zod.string().max(agentMediaGenerateRequestVoiceItemMax))
+      .max(agentMediaGenerateRequestVoiceMax)
+      .optional(),
+    prompt: zod
+      .string()
+      .max(agentMediaGenerateRequestPromptMax)
+      .optional()
+      .describe("An optional extra direction."),
+    count: zod
+      .int()
+      .min(1)
+      .max(agentMediaGenerateRequestCountMax)
+      .optional()
+      .describe("Still candidates; default 4."),
+    state: zod
+      .string()
+      .optional()
+      .describe(
+        "The slot a loop is for, one of idle, thinking, speaking, working, waiting, success, error, waking.",
+      ),
+    still_url: zod
+      .string()
+      .max(agentMediaGenerateRequestStillUrlMax)
+      .optional()
+      .describe("A PNG, JPEG or WebP still of this project."),
+    frames: zod
+      .int()
+      .min(agentMediaGenerateRequestFramesMin)
+      .max(agentMediaGenerateRequestFramesMax)
+      .optional()
+      .describe("Loop frames; default 6."),
+  })
+  .describe(
+    'ADR-0050 decision 6, "Generation". `kind` `still` turns the soul\'s display name, role and voice into a prompt for `/llm/v1/images/generations` and answers `count` candidates. `kind` `loop` asks `/llm/v1/images/edits` for `frames` poses of `still_url` in `state` and assembles them into an animated WebP. There is no video kind.\n',
+  );
 
-
-export const AgentMediaGenerateRequest = zod.object({
-  "kind": zod.string().describe('still or loop.'),
-  "model": zod.string().max(agentMediaGenerateRequestModelMax).describe('An image_generation_model of the project\'s catalogue.'),
-  "display_name": zod.string().max(agentMediaGenerateRequestDisplayNameMax).optional(),
-  "role": zod.string().max(agentMediaGenerateRequestRoleMax).optional(),
-  "voice": zod.array(zod.string().max(agentMediaGenerateRequestVoiceItemMax)).max(agentMediaGenerateRequestVoiceMax).optional(),
-  "prompt": zod.string().max(agentMediaGenerateRequestPromptMax).optional().describe('An optional extra direction.'),
-  "count": zod.int().min(1).max(agentMediaGenerateRequestCountMax).optional().describe('Still candidates; default 4.'),
-  "state": zod.string().optional().describe('The slot a loop is for, one of idle, thinking, speaking, working, waiting, success, error, waking.'),
-  "still_url": zod.string().max(agentMediaGenerateRequestStillUrlMax).optional().describe('A PNG, JPEG or WebP still of this project.'),
-  "frames": zod.int().min(agentMediaGenerateRequestFramesMin).max(agentMediaGenerateRequestFramesMax).optional().describe('Loop frames; default 6.')
-}).describe('ADR-0050 decision 6, "Generation". `kind` `still` turns the soul\'s display name, role and voice into a prompt for `/llm/v1/images/generations` and answers `count` candidates. `kind` `loop` asks `/llm/v1/images/edits` for `frames` poses of `still_url` in `state` and assembles them into an animated WebP. There is no video kind.\n');
-
-export type AgentMediaGenerateRequest = zod.input<typeof AgentMediaGenerateRequest>;
-export type AgentMediaGenerateRequestOutput = zod.output<typeof AgentMediaGenerateRequest>;
+export type AgentMediaGenerateRequest = zod.input<
+  typeof AgentMediaGenerateRequest
+>;
+export type AgentMediaGenerateRequestOutput = zod.output<
+  typeof AgentMediaGenerateRequest
+>;

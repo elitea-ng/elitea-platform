@@ -40,14 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MessageFeedback } from './messageFeedback.zod';
+import * as zod from "zod";
+import { MessageFeedback } from "./messageFeedback.zod";
 
-export const MessageFeedbackSummary = zod.object({
-  "likes": zod.int(),
-  "dislikes": zod.int(),
-  "mine": zod.union([MessageFeedback,zod.null()]).optional()
-}).describe('What every message-feedback endpoint answers: the aggregate like/dislike counts across every user who has rated this message, plus the CALLING user\'s own feedback. The client\'s hover tooltip reads the counts; the thumbs buttons\' highlighted state reads `mine`.\n');
+export const MessageFeedbackSummary = zod
+  .object({
+    likes: zod.int(),
+    dislikes: zod.int(),
+    mine: zod.union([MessageFeedback, zod.null()]).optional(),
+  })
+  .describe(
+    "What every message-feedback endpoint answers: the aggregate like/dislike counts across every user who has rated this message, plus the CALLING user's own feedback. The client's hover tooltip reads the counts; the thumbs buttons' highlighted state reads `mine`.\n",
+  );
 
 export type MessageFeedbackSummary = zod.input<typeof MessageFeedbackSummary>;
-export type MessageFeedbackSummaryOutput = zod.output<typeof MessageFeedbackSummary>;
+export type MessageFeedbackSummaryOutput = zod.output<
+  typeof MessageFeedbackSummary
+>;

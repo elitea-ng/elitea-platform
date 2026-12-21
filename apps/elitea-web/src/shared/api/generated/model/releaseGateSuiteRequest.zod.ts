@@ -40,21 +40,45 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ReleaseGateCriterion } from './releaseGateCriterion.zod';
+import * as zod from "zod";
+import { ReleaseGateCriterion } from "./releaseGateCriterion.zod";
 
 export const releaseGateSuiteRequestCriteriaMax = 5;
 
 export const releaseGateSuiteRequestReevaluateEveryDaysMax = 365;
 
-
-
-export const ReleaseGateSuiteRequest = zod.object({
-  "release_gate": zod.boolean().describe('true marks the dataset as a gate suite; false unmarks it and ignores the other fields.'),
-  "regression": zod.boolean().optional().describe('The agent\'s regression suite. It also runs against the current release. One per agent.'),
-  "criteria": zod.array(ReleaseGateCriterion).min(1).max(releaseGateSuiteRequestCriteriaMax).optional(),
-  "reevaluate_every_days": zod.int().min(1).max(releaseGateSuiteRequestReevaluateEveryDaysMax).nullish().describe('Runs the agent\'s gate suites against its current release on this cadence (the scheduled re-evaluation). null turns it off.\n')
-}).describe('NOTE(W2): internal/api/v2/releasegates/handler.go, SuiteRequest.\n');
+export const ReleaseGateSuiteRequest = zod
+  .object({
+    release_gate: zod
+      .boolean()
+      .describe(
+        "true marks the dataset as a gate suite; false unmarks it and ignores the other fields.",
+      ),
+    regression: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The agent's regression suite. It also runs against the current release. One per agent.",
+      ),
+    criteria: zod
+      .array(ReleaseGateCriterion)
+      .min(1)
+      .max(releaseGateSuiteRequestCriteriaMax)
+      .optional(),
+    reevaluate_every_days: zod
+      .int()
+      .min(1)
+      .max(releaseGateSuiteRequestReevaluateEveryDaysMax)
+      .nullish()
+      .describe(
+        "Runs the agent's gate suites against its current release on this cadence (the scheduled re-evaluation). null turns it off.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/releasegates/handler.go, SuiteRequest.\n",
+  );
 
 export type ReleaseGateSuiteRequest = zod.input<typeof ReleaseGateSuiteRequest>;
-export type ReleaseGateSuiteRequestOutput = zod.output<typeof ReleaseGateSuiteRequest>;
+export type ReleaseGateSuiteRequestOutput = zod.output<
+  typeof ReleaseGateSuiteRequest
+>;

@@ -40,12 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeClientValidationError = zod.object({
-  "error": zod.string().describe('Always invalid_native_client.'),
-  "reasons": zod.record(zod.string(), zod.string()).describe('One reason per invalid field, keyed client_id, display_name, redirect_uris, redirect_uris[N] or min_client_version.')
-}).describe('NOTE(W2) internal/api/nativeauth/admin.go:91.');
+export const NativeClientValidationError = zod
+  .object({
+    error: zod.string().describe("Always invalid_native_client."),
+    reasons: zod
+      .record(zod.string(), zod.string())
+      .describe(
+        "One reason per invalid field, keyed client_id, display_name, redirect_uris, redirect_uris[N] or min_client_version.",
+      ),
+  })
+  .describe("NOTE(W2) internal/api/nativeauth/admin.go:91.");
 
-export type NativeClientValidationError = zod.input<typeof NativeClientValidationError>;
-export type NativeClientValidationErrorOutput = zod.output<typeof NativeClientValidationError>;
+export type NativeClientValidationError = zod.input<
+  typeof NativeClientValidationError
+>;
+export type NativeClientValidationErrorOutput = zod.output<
+  typeof NativeClientValidationError
+>;

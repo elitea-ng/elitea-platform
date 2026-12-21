@@ -40,10 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { UnattendedChainLimits } from './unattendedChainLimits.zod';
-
-
+import * as zod from "zod";
+import { UnattendedChainLimits } from "./unattendedChainLimits.zod";
 
 export const chatUnattendedRequestSensitiveToolsMax = 64;
 
@@ -51,20 +49,56 @@ export const chatUnattendedRequestBrowserSubmitsItemMax = 253;
 
 export const chatUnattendedRequestBrowserSubmitsMax = 32;
 
-
-
-export const ChatUnattendedRequest = zod.object({
-  "grant_id": zod.uuid().optional().describe('Optional; Main derives a stable id from the question when absent.'),
-  "sensitive_tools": zod.array(zod.object({
-  "toolkit_name": zod.string().min(1),
-  "tool_name": zod.string().min(1)
-})).max(chatUnattendedRequestSensitiveToolsMax).optional().describe('The sensitive tools the grant approves in-line.'),
-  "browser_submits": zod.array(zod.string().min(1).max(chatUnattendedRequestBrowserSubmitsItemMax)).max(chatUnattendedRequestBrowserSubmitsMax).optional().describe('Client contract 1.37 (ADR-0049 decision 7). The hosts on which the cloud browser of a schedule\'s or a webhook\'s run may submit a form or upload a file without asking. Each entry is a lowercase DNS host name with no scheme, port, path or wildcard. A consequential or payment control always asks. A bad host refuses the grant with 422 `unattended_grant_refused` (`field` `browser_submits`).'),
-  "continue_step_limit": zod.boolean().optional().describe('Continue the run with a new turn when it stops at its step limit.'),
-  "continue_output_limit": zod.boolean().optional().describe('Continue the answer when it stops at the output limit.'),
-  "goal_check": zod.boolean().optional().describe('Client contract 1.31 (ADR-0045 decision 11). Main writes a run brief with the small model and checks the goal before the chain ends as completed. Absent is true; false turns the brief and the check off for this chain.'),
-  "chain": UnattendedChainLimits.optional()
-}).describe('Client contract 1.30 (ADR-0045). The person\'s unattended grant for a cloud run. Main admits each named sensitive tool against the run\'s own toolkits, the withheld categories and the tier hitl rule; a refused part refuses the whole send with 422 `unattended_grant_refused` (`reason`, `field`, `tool`). Schedule and webhook runs cannot name sensitive tools. Main starts each continuation itself. NOTE(W2): internal/api/v2/agentexecution/unattended.go (`startUnattendedBody`).');
+export const ChatUnattendedRequest = zod
+  .object({
+    grant_id: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Optional; Main derives a stable id from the question when absent.",
+      ),
+    sensitive_tools: zod
+      .array(
+        zod.object({
+          toolkit_name: zod.string().min(1),
+          tool_name: zod.string().min(1),
+        }),
+      )
+      .max(chatUnattendedRequestSensitiveToolsMax)
+      .optional()
+      .describe("The sensitive tools the grant approves in-line."),
+    browser_submits: zod
+      .array(
+        zod.string().min(1).max(chatUnattendedRequestBrowserSubmitsItemMax),
+      )
+      .max(chatUnattendedRequestBrowserSubmitsMax)
+      .optional()
+      .describe(
+        "Client contract 1.37 (ADR-0049 decision 7). The hosts on which the cloud browser of a schedule's or a webhook's run may submit a form or upload a file without asking. Each entry is a lowercase DNS host name with no scheme, port, path or wildcard. A consequential or payment control always asks. A bad host refuses the grant with 422 `unattended_grant_refused` (`field` `browser_submits`).",
+      ),
+    continue_step_limit: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Continue the run with a new turn when it stops at its step limit.",
+      ),
+    continue_output_limit: zod
+      .boolean()
+      .optional()
+      .describe("Continue the answer when it stops at the output limit."),
+    goal_check: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.31 (ADR-0045 decision 11). Main writes a run brief with the small model and checks the goal before the chain ends as completed. Absent is true; false turns the brief and the check off for this chain.",
+      ),
+    chain: UnattendedChainLimits.optional(),
+  })
+  .describe(
+    "Client contract 1.30 (ADR-0045). The person's unattended grant for a cloud run. Main admits each named sensitive tool against the run's own toolkits, the withheld categories and the tier hitl rule; a refused part refuses the whole send with 422 `unattended_grant_refused` (`reason`, `field`, `tool`). Schedule and webhook runs cannot name sensitive tools. Main starts each continuation itself. NOTE(W2): internal/api/v2/agentexecution/unattended.go (`startUnattendedBody`).",
+  );
 
 export type ChatUnattendedRequest = zod.input<typeof ChatUnattendedRequest>;
-export type ChatUnattendedRequestOutput = zod.output<typeof ChatUnattendedRequest>;
+export type ChatUnattendedRequestOutput = zod.output<
+  typeof ChatUnattendedRequest
+>;

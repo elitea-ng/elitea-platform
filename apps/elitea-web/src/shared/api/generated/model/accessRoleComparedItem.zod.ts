@@ -40,15 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AccessRoleComparedItem = zod.object({
-  "id": zod.string(),
-  "area": zod.string(),
-  "label_key": zod.string(),
-  "level_a": zod.string().describe('`read`, `write`, or empty when role a does not open the item.'),
-  "level_b": zod.string().describe('`read`, `write`, or empty when role b does not open the item.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:100 — one console item either role opens.\n');
+export const AccessRoleComparedItem = zod
+  .object({
+    id: zod.string(),
+    area: zod.string(),
+    label_key: zod.string(),
+    level_a: zod
+      .string()
+      .describe(
+        "`read`, `write`, or empty when role a does not open the item.",
+      ),
+    level_b: zod
+      .string()
+      .describe(
+        "`read`, `write`, or empty when role b does not open the item.",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:100 — one console item either role opens.\n",
+  );
 
 export type AccessRoleComparedItem = zod.input<typeof AccessRoleComparedItem>;
-export type AccessRoleComparedItemOutput = zod.output<typeof AccessRoleComparedItem>;
+export type AccessRoleComparedItemOutput = zod.output<
+  typeof AccessRoleComparedItem
+>;

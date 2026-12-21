@@ -40,17 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const marketplaceFacetCountCountMin = 0;
 
-
-
-export const MarketplaceFacetCount = zod.object({
-  "value": zod.string().describe('The filter value to send back.'),
-  "label": zod.string().describe('The text to show.'),
-  "count": zod.int().min(marketplaceFacetCountCountMin)
-}).describe('One facet value and how many listings carry it. Each count honours every search filter except the facet it belongs to.\n');
+export const MarketplaceFacetCount = zod
+  .object({
+    value: zod.string().describe("The filter value to send back."),
+    label: zod.string().describe("The text to show."),
+    count: zod.int().min(marketplaceFacetCountCountMin),
+  })
+  .describe(
+    "One facet value and how many listings carry it. Each count honours every search filter except the facet it belongs to.\n",
+  );
 
 export type MarketplaceFacetCount = zod.input<typeof MarketplaceFacetCount>;
-export type MarketplaceFacetCountOutput = zod.output<typeof MarketplaceFacetCount>;
+export type MarketplaceFacetCountOutput = zod.output<
+  typeof MarketplaceFacetCount
+>;

@@ -40,21 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalRun } from './evalRun.zod';
-import { EvalRunResult } from './evalRunResult.zod';
+import * as zod from "zod";
+import { EvalRun } from "./evalRun.zod";
+import { EvalRunResult } from "./evalRunResult.zod";
 
-export const EvalScorecard = zod.object({
-  "run": EvalRun,
-  "results": zod.array(EvalRunResult),
-  "headline_score": zod.number().nullable(),
-  "total": zod.int(),
-  "offset": zod.int(),
-  "unavailable": zod.array(zod.object({
-  "key": zod.string(),
-  "reason": zod.string()
-}))
-}).describe('The scorecard. A result a reviewer has not scored yet is `pending_human` and has no score; the human scores are read through their own route. `unavailable` names each part this release cannot serve, with its reason — the shape internal/api/v2/budgets/usage_dimensions.go established.\n');
+export const EvalScorecard = zod
+  .object({
+    run: EvalRun,
+    results: zod.array(EvalRunResult),
+    headline_score: zod.number().nullable(),
+    total: zod.int(),
+    offset: zod.int(),
+    unavailable: zod.array(
+      zod.object({
+        key: zod.string(),
+        reason: zod.string(),
+      }),
+    ),
+  })
+  .describe(
+    "The scorecard. A result a reviewer has not scored yet is `pending_human` and has no score; the human scores are read through their own route. `unavailable` names each part this release cannot serve, with its reason — the shape internal/api/v2/budgets/usage_dimensions.go established.\n",
+  );
 
 export type EvalScorecard = zod.input<typeof EvalScorecard>;
 export type EvalScorecardOutput = zod.output<typeof EvalScorecard>;

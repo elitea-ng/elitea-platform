@@ -40,11 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetMemberBudgetHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
 export type GetMemberBudgetHeaders = zod.input<typeof GetMemberBudgetHeaders>;
-export type GetMemberBudgetHeadersOutput = zod.output<typeof GetMemberBudgetHeaders>;
+export type GetMemberBudgetHeadersOutput = zod.output<
+  typeof GetMemberBudgetHeaders
+>;

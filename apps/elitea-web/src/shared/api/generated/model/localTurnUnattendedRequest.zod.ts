@@ -40,28 +40,72 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { UnattendedChainLimits } from './unattendedChainLimits.zod';
+import * as zod from "zod";
+import { UnattendedChainLimits } from "./unattendedChainLimits.zod";
 
-export const localTurnUnattendedRequestChainRootExecutionIdRegExp = new RegExp('^[0-9a-f]{32}$');
+export const localTurnUnattendedRequestChainRootExecutionIdRegExp = new RegExp(
+  "^[0-9a-f]{32}$",
+);
 export const localTurnUnattendedRequestBrowserSubmitsItemMax = 253;
 
 export const localTurnUnattendedRequestBrowserSubmitsMax = 32;
 
+export const LocalTurnUnattendedRequest = zod
+  .object({
+    grant_id: zod
+      .uuid()
+      .describe("Client generated; the same for every turn of the chain."),
+    chain_root_execution_id: zod
+      .string()
+      .regex(localTurnUnattendedRequestChainRootExecutionIdRegExp)
+      .optional()
+      .describe("The chain's first turn. Absent on the first turn."),
+    continue_step_limit: zod
+      .boolean()
+      .optional()
+      .describe("Continue the run when it stops at its step limit."),
+    continue_tool_call_cap: zod
+      .boolean()
+      .optional()
+      .describe("Continue the run when it stops at its tool call cap."),
+    hook_asks: zod
+      .boolean()
+      .optional()
+      .describe("The grant answers the asks of local hooks."),
+    remote_confirmations: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The grant answers remote toolkit confirmations: the retry sends `confirmation.source` `grant`.",
+      ),
+    goal_check: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.31 (ADR-0045 decision 11). Main writes a run brief with the small model and checks the goal before the chain ends as completed. Absent is true; false turns the brief and the check off for this chain.",
+      ),
+    browser_submits: zod
+      .array(zod.string().max(localTurnUnattendedRequestBrowserSubmitsItemMax))
+      .max(localTurnUnattendedRequestBrowserSubmitsMax)
+      .optional()
+      .describe(
+        "Client contract 1.39 (ADR-0048 decision 8). The hosts on which the desktop browser pane's form submits and uploads are answered by the grant (exact lowercase host names, no scheme, port, wildcard or address). A buy, pay, delete, send or sign control and a download are never the grant's. An invalid host answers 422 `unattended_grant_refused` (field `browser_submits`).",
+      ),
+    kind: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.31. Why a continuation starts: `step_limit`, `tool_call_cap`, `goal_not_met` or `resume` (the desktop continues a chain after an app restart, ADR-0045 decision 7). Send it only with `chain_root_execution_id`. Absent is `continue`. Another value, or a kind on the first turn, answers 422 `unattended_grant_refused` (reason `invalid`, field `kind`).",
+      ),
+    chain: UnattendedChainLimits.optional(),
+  })
+  .describe(
+    "Client contract 1.30 (ADR-0045). The person's unattended grant. Send it on the chain's first turn and on every continuation: the same `grant_id`, and `chain_root_execution_id` set to the first turn's `execution_id` on a continuation. Main checks the chain limits and adds the continuation in one statement; a limit answers 409 `chain_limit_reached` with `limit`. A refused grant answers 422 `unattended_grant_refused` with `reason` and `field`. NOTE(W2): internal/api/v2/localturns/unattended.go (`unattendedBody`).",
+  );
 
-
-export const LocalTurnUnattendedRequest = zod.object({
-  "grant_id": zod.uuid().describe('Client generated; the same for every turn of the chain.'),
-  "chain_root_execution_id": zod.string().regex(localTurnUnattendedRequestChainRootExecutionIdRegExp).optional().describe('The chain\'s first turn. Absent on the first turn.'),
-  "continue_step_limit": zod.boolean().optional().describe('Continue the run when it stops at its step limit.'),
-  "continue_tool_call_cap": zod.boolean().optional().describe('Continue the run when it stops at its tool call cap.'),
-  "hook_asks": zod.boolean().optional().describe('The grant answers the asks of local hooks.'),
-  "remote_confirmations": zod.boolean().optional().describe('The grant answers remote toolkit confirmations: the retry sends `confirmation.source` `grant`.'),
-  "goal_check": zod.boolean().optional().describe('Client contract 1.31 (ADR-0045 decision 11). Main writes a run brief with the small model and checks the goal before the chain ends as completed. Absent is true; false turns the brief and the check off for this chain.'),
-  "browser_submits": zod.array(zod.string().max(localTurnUnattendedRequestBrowserSubmitsItemMax)).max(localTurnUnattendedRequestBrowserSubmitsMax).optional().describe('Client contract 1.39 (ADR-0048 decision 8). The hosts on which the desktop browser pane\'s form submits and uploads are answered by the grant (exact lowercase host names, no scheme, port, wildcard or address). A buy, pay, delete, send or sign control and a download are never the grant\'s. An invalid host answers 422 `unattended_grant_refused` (field `browser_submits`).'),
-  "kind": zod.string().optional().describe('Client contract 1.31. Why a continuation starts: `step_limit`, `tool_call_cap`, `goal_not_met` or `resume` (the desktop continues a chain after an app restart, ADR-0045 decision 7). Send it only with `chain_root_execution_id`. Absent is `continue`. Another value, or a kind on the first turn, answers 422 `unattended_grant_refused` (reason `invalid`, field `kind`).'),
-  "chain": UnattendedChainLimits.optional()
-}).describe('Client contract 1.30 (ADR-0045). The person\'s unattended grant. Send it on the chain\'s first turn and on every continuation: the same `grant_id`, and `chain_root_execution_id` set to the first turn\'s `execution_id` on a continuation. Main checks the chain limits and adds the continuation in one statement; a limit answers 409 `chain_limit_reached` with `limit`. A refused grant answers 422 `unattended_grant_refused` with `reason` and `field`. NOTE(W2): internal/api/v2/localturns/unattended.go (`unattendedBody`).');
-
-export type LocalTurnUnattendedRequest = zod.input<typeof LocalTurnUnattendedRequest>;
-export type LocalTurnUnattendedRequestOutput = zod.output<typeof LocalTurnUnattendedRequest>;
+export type LocalTurnUnattendedRequest = zod.input<
+  typeof LocalTurnUnattendedRequest
+>;
+export type LocalTurnUnattendedRequestOutput = zod.output<
+  typeof LocalTurnUnattendedRequest
+>;

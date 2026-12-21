@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAdministrationAccessTokensParamsLimitDefault = 50;
 export const listAdministrationAccessTokensParamsLimitMax = 200;
@@ -48,11 +48,21 @@ export const listAdministrationAccessTokensParamsLimitMax = 200;
 export const listAdministrationAccessTokensParamsOffsetDefault = 0;
 export const listAdministrationAccessTokensParamsOffsetMin = 0;
 
-
 export const ListAdministrationAccessTokensParams = zod.object({
-  "limit": zod.int().min(1).max(listAdministrationAccessTokensParamsLimitMax).default(listAdministrationAccessTokensParamsLimitDefault),
-  "offset": zod.int().min(listAdministrationAccessTokensParamsOffsetMin).default(listAdministrationAccessTokensParamsOffsetDefault)
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(listAdministrationAccessTokensParamsLimitMax)
+    .default(listAdministrationAccessTokensParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listAdministrationAccessTokensParamsOffsetMin)
+    .default(listAdministrationAccessTokensParamsOffsetDefault),
+});
 
-export type ListAdministrationAccessTokensParams = zod.input<typeof ListAdministrationAccessTokensParams>;
-export type ListAdministrationAccessTokensParamsOutput = zod.output<typeof ListAdministrationAccessTokensParams>;
+export type ListAdministrationAccessTokensParams = zod.input<
+  typeof ListAdministrationAccessTokensParams
+>;
+export type ListAdministrationAccessTokensParamsOutput = zod.output<
+  typeof ListAdministrationAccessTokensParams
+>;

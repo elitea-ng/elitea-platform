@@ -40,22 +40,54 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationParticipant } from './conversationParticipant.zod';
+import * as zod from "zod";
+import { ConversationParticipant } from "./conversationParticipant.zod";
 
 export const conversationCreateRequestParticipantsMax = 100;
 
+export const ConversationCreateRequest = zod
+  .object({
+    name: zod
+      .string()
+      .optional()
+      .describe(
+        "Limit: at most 128 characters (issue 1968). Not declared as `maxLength` because the `client` subset is additive-only (ADR-0025 decision 6); the server answers 400 with `field` and `max_length`.\n",
+      ),
+    is_private: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Defaults to private when absent. A non-boolean value is a 400.",
+      ),
+    source: zod
+      .string()
+      .optional()
+      .describe(
+        "The conversation's origin (`chat` by default; `deepwiki` and similar for hidden ones).",
+      ),
+    instructions: zod.string().optional(),
+    client_request_id: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Optional idempotency key (issue 3077): the sending message's client id, a UUID generated once per message and sent again on every retry. A create whose id already made a conversation of the caller in this project answers that conversation (201, with its participants) and makes no second one. Kept as `meta.client_request_id`; a `meta.client_request_id` in the body is ignored. A value that is not a UUID is a 400.\n",
+      ),
+    meta: zod.record(zod.string(), zod.unknown()).optional(),
+    participants: zod
+      .array(ConversationParticipant)
+      .max(conversationCreateRequestParticipantsMax)
+      .optional()
+      .describe(
+        "Participants to add at creation. Each needs `entity_name` and `entity_meta`; `entity_meta.project_id` defaults to this project.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): read key by key from a free JSON body by internal/api/v2/conversations/handler.go:653 (`Create`). Unknown keys are ignored.\n",
+  );
 
-
-export const ConversationCreateRequest = zod.object({
-  "name": zod.string().optional().describe('Limit: at most 128 characters (issue 1968). Not declared as `maxLength` because the `client` subset is additive-only (ADR-0025 decision 6); the server answers 400 with `field` and `max_length`.\n'),
-  "is_private": zod.boolean().optional().describe('Defaults to private when absent. A non-boolean value is a 400.'),
-  "source": zod.string().optional().describe('The conversation\'s origin (`chat` by default; `deepwiki` and similar for hidden ones).'),
-  "instructions": zod.string().optional(),
-  "client_request_id": zod.uuid().optional().describe('Optional idempotency key (issue 3077): the sending message\'s client id, a UUID generated once per message and sent again on every retry. A create whose id already made a conversation of the caller in this project answers that conversation (201, with its participants) and makes no second one. Kept as `meta.client_request_id`; a `meta.client_request_id` in the body is ignored. A value that is not a UUID is a 400.\n'),
-  "meta": zod.record(zod.string(), zod.unknown()).optional(),
-  "participants": zod.array(ConversationParticipant).max(conversationCreateRequestParticipantsMax).optional().describe('Participants to add at creation. Each needs `entity_name` and `entity_meta`; `entity_meta.project_id` defaults to this project.\n')
-}).describe('NOTE(W2): read key by key from a free JSON body by internal/api/v2/conversations/handler.go:653 (`Create`). Unknown keys are ignored.\n');
-
-export type ConversationCreateRequest = zod.input<typeof ConversationCreateRequest>;
-export type ConversationCreateRequestOutput = zod.output<typeof ConversationCreateRequest>;
+export type ConversationCreateRequest = zod.input<
+  typeof ConversationCreateRequest
+>;
+export type ConversationCreateRequestOutput = zod.output<
+  typeof ConversationCreateRequest
+>;

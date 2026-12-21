@@ -40,15 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceTeamHireMemberResult } from './marketplaceTeamHireMemberResult.zod';
+import * as zod from "zod";
+import { MarketplaceTeamHireMemberResult } from "./marketplaceTeamHireMemberResult.zod";
 
-export const MarketplaceTeamHireResult = zod.object({
-  "team_id": zod.string().describe('The saved team created in the project.'),
-  "name": zod.string(),
-  "mode": zod.string(),
-  "members": zod.array(MarketplaceTeamHireMemberResult)
-}).describe('What the team hire created (internal/api/v2/eliteacore/marketplace_team.go).\n');
+export const MarketplaceTeamHireResult = zod
+  .object({
+    team_id: zod.string().describe("The saved team created in the project."),
+    name: zod.string(),
+    mode: zod.string(),
+    members: zod.array(MarketplaceTeamHireMemberResult),
+  })
+  .describe(
+    "What the team hire created (internal/api/v2/eliteacore/marketplace_team.go).\n",
+  );
 
-export type MarketplaceTeamHireResult = zod.input<typeof MarketplaceTeamHireResult>;
-export type MarketplaceTeamHireResultOutput = zod.output<typeof MarketplaceTeamHireResult>;
+export type MarketplaceTeamHireResult = zod.input<
+  typeof MarketplaceTeamHireResult
+>;
+export type MarketplaceTeamHireResultOutput = zod.output<
+  typeof MarketplaceTeamHireResult
+>;

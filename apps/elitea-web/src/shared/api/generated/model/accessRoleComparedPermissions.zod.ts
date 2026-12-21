@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AccessRoleComparedPermissions = zod.object({
-  "both": zod.array(zod.string()),
-  "only_a": zod.array(zod.string()),
-  "only_b": zod.array(zod.string())
-}).describe('NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:109 — the permissions of two roles, sorted.\n');
+export const AccessRoleComparedPermissions = zod
+  .object({
+    both: zod.array(zod.string()),
+    only_a: zod.array(zod.string()),
+    only_b: zod.array(zod.string()),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/role_definitions.go:109 — the permissions of two roles, sorted.\n",
+  );
 
-export type AccessRoleComparedPermissions = zod.input<typeof AccessRoleComparedPermissions>;
-export type AccessRoleComparedPermissionsOutput = zod.output<typeof AccessRoleComparedPermissions>;
+export type AccessRoleComparedPermissions = zod.input<
+  typeof AccessRoleComparedPermissions
+>;
+export type AccessRoleComparedPermissionsOutput = zod.output<
+  typeof AccessRoleComparedPermissions
+>;

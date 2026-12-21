@@ -40,17 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillTrustRecord = zod.object({
-  "revision": zod.string().describe('The SHA-256 digest of the text that was trusted.'),
-  "publisher_project_id": zod.int().optional(),
-  "trusted_by": zod.int().optional(),
-  "trusted_at": zod.iso.datetime({"offset":true}),
-  "revoked_by": zod.int().optional(),
-  "revoked_at": zod.iso.datetime({"offset":true}).optional(),
-  "source": zod.string().describe('`user`, or `migration` for a fork that existed before trust did.')
-}).describe('One trust decision, kept after a revoke as history.');
+export const SkillTrustRecord = zod
+  .object({
+    revision: zod
+      .string()
+      .describe("The SHA-256 digest of the text that was trusted."),
+    publisher_project_id: zod.int().optional(),
+    trusted_by: zod.int().optional(),
+    trusted_at: zod.iso.datetime({ offset: true }),
+    revoked_by: zod.int().optional(),
+    revoked_at: zod.iso.datetime({ offset: true }).optional(),
+    source: zod
+      .string()
+      .describe(
+        "`user`, or `migration` for a fork that existed before trust did.",
+      ),
+  })
+  .describe("One trust decision, kept after a revoke as history.");
 
 export type SkillTrustRecord = zod.input<typeof SkillTrustRecord>;
 export type SkillTrustRecordOutput = zod.output<typeof SkillTrustRecord>;

@@ -40,16 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const CspReportLegacy = zod.object({
-  "csp-report": zod.object({
-  "effective-directive": zod.string().optional().describe('The directive the page broke; kept only when it is a CSP directive name.'),
-  "violated-directive": zod.string().optional().describe('Read only when effective-directive is absent (older browsers); its first word.'),
-  "blocked-uri": zod.string().optional().describe('The blocked address or keyword; only its host, or the keyword, is kept.'),
-  "disposition": zod.string().optional().describe('enforce (a blocked signal) or report (an observed signal).')
-})
-}).describe('The legacy report object a browser posts as `application/csp-report`. Only the three members below are read; the others a browser sends (the page address, the referrer, the sample, the original policy) are ignored and never stored. NOTE(W2): internal/api/v2/telemetry/csp.go:171.');
+export const CspReportLegacy = zod
+  .object({
+    "csp-report": zod.object({
+      "effective-directive": zod
+        .string()
+        .optional()
+        .describe(
+          "The directive the page broke; kept only when it is a CSP directive name.",
+        ),
+      "violated-directive": zod
+        .string()
+        .optional()
+        .describe(
+          "Read only when effective-directive is absent (older browsers); its first word.",
+        ),
+      "blocked-uri": zod
+        .string()
+        .optional()
+        .describe(
+          "The blocked address or keyword; only its host, or the keyword, is kept.",
+        ),
+      disposition: zod
+        .string()
+        .optional()
+        .describe("enforce (a blocked signal) or report (an observed signal)."),
+    }),
+  })
+  .describe(
+    "The legacy report object a browser posts as `application/csp-report`. Only the three members below are read; the others a browser sends (the page address, the referrer, the sample, the original policy) are ignored and never stored. NOTE(W2): internal/api/v2/telemetry/csp.go:171.",
+  );
 
 export type CspReportLegacy = zod.input<typeof CspReportLegacy>;
 export type CspReportLegacyOutput = zod.output<typeof CspReportLegacy>;

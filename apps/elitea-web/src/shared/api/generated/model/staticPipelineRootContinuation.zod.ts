@@ -40,24 +40,40 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
+import * as zod from "zod";
 
 export const staticPipelineRootContinuationThreadIdMax = 256;
 
-export const staticPipelineRootContinuationStaticPauseIdRegExp = new RegExp('^pipeline-static:sha256:[0-9a-f]{64}$');
+export const staticPipelineRootContinuationStaticPauseIdRegExp = new RegExp(
+  "^pipeline-static:sha256:[0-9a-f]{64}$",
+);
 export const staticPipelineRootContinuationUserInputMax = 8192;
 
+export const StaticPipelineRootContinuation = zod
+  .object({
+    project_id: zod.int().min(1),
+    conversation_uuid: zod.uuid(),
+    message_id: zod.uuid(),
+    thread_id: zod
+      .string()
+      .min(1)
+      .max(staticPipelineRootContinuationThreadIdMax)
+      .optional(),
+    static_pause_id: zod
+      .string()
+      .regex(staticPipelineRootContinuationStaticPauseIdRegExp),
+    user_input: zod
+      .string()
+      .min(1)
+      .max(staticPipelineRootContinuationUserInputMax),
+  })
+  .describe(
+    "Continue the original before/after occurrence. Main resolves its frozen checkpoint and version; the browser supplies neither.",
+  );
 
-
-export const StaticPipelineRootContinuation = zod.object({
-  "project_id": zod.int().min(1),
-  "conversation_uuid": zod.uuid(),
-  "message_id": zod.uuid(),
-  "thread_id": zod.string().min(1).max(staticPipelineRootContinuationThreadIdMax).optional(),
-  "static_pause_id": zod.string().regex(staticPipelineRootContinuationStaticPauseIdRegExp),
-  "user_input": zod.string().min(1).max(staticPipelineRootContinuationUserInputMax)
-}).describe('Continue the original before/after occurrence. Main resolves its frozen checkpoint and version; the browser supplies neither.');
-
-export type StaticPipelineRootContinuation = zod.input<typeof StaticPipelineRootContinuation>;
-export type StaticPipelineRootContinuationOutput = zod.output<typeof StaticPipelineRootContinuation>;
+export type StaticPipelineRootContinuation = zod.input<
+  typeof StaticPipelineRootContinuation
+>;
+export type StaticPipelineRootContinuationOutput = zod.output<
+  typeof StaticPipelineRootContinuation
+>;

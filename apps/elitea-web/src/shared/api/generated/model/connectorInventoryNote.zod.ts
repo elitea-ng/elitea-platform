@@ -40,14 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConnectorTargetKind } from './connectorTargetKind.zod';
+import * as zod from "zod";
+import { ConnectorTargetKind } from "./connectorTargetKind.zod";
 
 export const ConnectorInventoryNote = zod.object({
-  "target_kind": ConnectorTargetKind,
-  "target": zod.string(),
-  "reason": zod.string()
+  target_kind: ConnectorTargetKind,
+  target: zod.string(),
+  reason: zod.string(),
 });
 
 export type ConnectorInventoryNote = zod.input<typeof ConnectorInventoryNote>;
-export type ConnectorInventoryNoteOutput = zod.output<typeof ConnectorInventoryNote>;
+export type ConnectorInventoryNoteOutput = zod.output<
+  typeof ConnectorInventoryNote
+>;

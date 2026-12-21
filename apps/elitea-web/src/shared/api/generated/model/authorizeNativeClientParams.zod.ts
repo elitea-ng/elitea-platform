@@ -40,19 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AuthorizeNativeClientParams = zod.object({
-  "response_type": zod.string(),
-  "client_id": zod.string(),
-  "redirect_uri": zod.string(),
-  "code_challenge": zod.string(),
-  "code_challenge_method": zod.string(),
-  "state": zod.string(),
-  "device_name": zod.string(),
-  "platform": zod.string(),
-  "client_version": zod.string().optional()
-})
+  response_type: zod.string(),
+  client_id: zod.string(),
+  redirect_uri: zod.string(),
+  code_challenge: zod.string(),
+  code_challenge_method: zod.string(),
+  state: zod.string(),
+  device_name: zod.string(),
+  platform: zod.string(),
+  client_version: zod.string().optional(),
+});
 
-export type AuthorizeNativeClientParams = zod.input<typeof AuthorizeNativeClientParams>;
-export type AuthorizeNativeClientParamsOutput = zod.output<typeof AuthorizeNativeClientParams>;
+export type AuthorizeNativeClientParams = zod.input<
+  typeof AuthorizeNativeClientParams
+>;
+export type AuthorizeNativeClientParamsOutput = zod.output<
+  typeof AuthorizeNativeClientParams
+>;

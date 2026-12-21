@@ -40,15 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceHandoffLimits = zod.object({
-  "max_segment_bytes": zod.int(),
-  "max_file_bytes": zod.int(),
-  "max_files": zod.int(),
-  "max_unpacked_bytes": zod.int(),
-  "project_workspace_bytes_left": zod.int()
-}).describe('The effective caps of the send.');
+export const WorkspaceHandoffLimits = zod
+  .object({
+    max_segment_bytes: zod.int(),
+    max_file_bytes: zod.int(),
+    max_files: zod.int(),
+    max_unpacked_bytes: zod.int(),
+    project_workspace_bytes_left: zod.int(),
+  })
+  .describe("The effective caps of the send.");
 
 export type WorkspaceHandoffLimits = zod.input<typeof WorkspaceHandoffLimits>;
-export type WorkspaceHandoffLimitsOutput = zod.output<typeof WorkspaceHandoffLimits>;
+export type WorkspaceHandoffLimitsOutput = zod.output<
+  typeof WorkspaceHandoffLimits
+>;

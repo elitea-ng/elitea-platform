@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentProposal } from './agentProposal.zod';
+import * as zod from "zod";
+import { AgentProposal } from "./agentProposal.zod";
 
 export const MarkAgentProposalCreated200 = zod.object({
-  "proposal": AgentProposal,
-  "memory_seeded": zod.int()
-})
+  proposal: AgentProposal,
+  memory_seeded: zod.int(),
+});
 
-export type MarkAgentProposalCreated200 = zod.input<typeof MarkAgentProposalCreated200>;
-export type MarkAgentProposalCreated200Output = zod.output<typeof MarkAgentProposalCreated200>;
+export type MarkAgentProposalCreated200 = zod.input<
+  typeof MarkAgentProposalCreated200
+>;
+export type MarkAgentProposalCreated200Output = zod.output<
+  typeof MarkAgentProposalCreated200
+>;

@@ -40,13 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdministrationAccessReviewExportEntry } from './administrationAccessReviewExportEntry.zod';
-import { AdministrationCentralOverrideEntry } from './administrationCentralOverrideEntry.zod';
-import { AdministrationElevationHistoryEntry } from './administrationElevationHistoryEntry.zod';
-import { AdministrationRoleGrant } from './administrationRoleGrant.zod';
+import * as zod from "zod";
+import { AdministrationAccessReviewExportEntry } from "./administrationAccessReviewExportEntry.zod";
+import { AdministrationCentralOverrideEntry } from "./administrationCentralOverrideEntry.zod";
+import { AdministrationElevationHistoryEntry } from "./administrationElevationHistoryEntry.zod";
+import { AdministrationRoleGrant } from "./administrationRoleGrant.zod";
 
-export const AdministrationAccessHistoryEntry = zod.union([AdministrationRoleGrant,AdministrationElevationHistoryEntry,AdministrationCentralOverrideEntry,AdministrationAccessReviewExportEntry]);
+export const AdministrationAccessHistoryEntry = zod.union([
+  AdministrationRoleGrant,
+  AdministrationElevationHistoryEntry,
+  AdministrationCentralOverrideEntry,
+  AdministrationAccessReviewExportEntry,
+]);
 
-export type AdministrationAccessHistoryEntry = zod.input<typeof AdministrationAccessHistoryEntry>;
-export type AdministrationAccessHistoryEntryOutput = zod.output<typeof AdministrationAccessHistoryEntry>;
+export type AdministrationAccessHistoryEntry = zod.input<
+  typeof AdministrationAccessHistoryEntry
+>;
+export type AdministrationAccessHistoryEntryOutput = zod.output<
+  typeof AdministrationAccessHistoryEntry
+>;

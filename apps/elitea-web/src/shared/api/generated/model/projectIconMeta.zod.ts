@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectIconMeta = zod.object({
-  "name": zod.string().nullish().describe('The stored file name, or null.'),
-  "url": zod.string().nullish().describe('The stored URL, or null. Nothing here invents one.')
-}).nullable().describe('NOTE(W2): the exact object internal/api/v2/eliteacore/handler.go\'s normalizeProjectIconMeta produces — the two keys `name` and `url`, each of which may be null, and NO other key survives the write. A null `icon_meta` means the project has no icon.\n');
+export const ProjectIconMeta = zod
+  .object({
+    name: zod.string().nullish().describe("The stored file name, or null."),
+    url: zod
+      .string()
+      .nullish()
+      .describe("The stored URL, or null. Nothing here invents one."),
+  })
+  .nullable()
+  .describe(
+    "NOTE(W2): the exact object internal/api/v2/eliteacore/handler.go's normalizeProjectIconMeta produces — the two keys `name` and `url`, each of which may be null, and NO other key survives the write. A null `icon_meta` means the project has no icon.\n",
+  );
 
 export type ProjectIconMeta = zod.input<typeof ProjectIconMeta>;
 export type ProjectIconMetaOutput = zod.output<typeof ProjectIconMeta>;

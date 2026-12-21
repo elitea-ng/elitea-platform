@@ -40,15 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentAttestationSubjectType } from './agentAttestationSubjectType.zod';
+import * as zod from "zod";
+import { AgentAttestationSubjectType } from "./agentAttestationSubjectType.zod";
 
-export const listAgentAttestationsParamsSubjectIdRegExp = new RegExp('^[A-Za-z0-9-]{1,64}$');
+export const listAgentAttestationsParamsSubjectIdRegExp = new RegExp(
+  "^[A-Za-z0-9-]{1,64}$",
+);
 
 export const ListAgentAttestationsParams = zod.object({
-  "subject_type": AgentAttestationSubjectType.optional(),
-  "subject_id": zod.string().regex(listAgentAttestationsParamsSubjectIdRegExp).optional()
-})
+  subject_type: AgentAttestationSubjectType.optional(),
+  subject_id: zod
+    .string()
+    .regex(listAgentAttestationsParamsSubjectIdRegExp)
+    .optional(),
+});
 
-export type ListAgentAttestationsParams = zod.input<typeof ListAgentAttestationsParams>;
-export type ListAgentAttestationsParamsOutput = zod.output<typeof ListAgentAttestationsParams>;
+export type ListAgentAttestationsParams = zod.input<
+  typeof ListAgentAttestationsParams
+>;
+export type ListAgentAttestationsParamsOutput = zod.output<
+  typeof ListAgentAttestationsParams
+>;

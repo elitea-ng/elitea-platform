@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentBreakerOverrideErrorRatePercentMin = 0;
 export const agentBreakerOverrideErrorRatePercentMax = 99;
@@ -57,15 +57,52 @@ export const agentBreakerOverrideToolFailureStreakMax = 100;
 export const agentBreakerOverrideRunsPerHourMin = 0;
 export const agentBreakerOverrideRunsPerHourMax = 1000000;
 
-
-
-export const AgentBreakerOverride = zod.object({
-  "error_rate_percent": zod.int().min(agentBreakerOverrideErrorRatePercentMin).max(agentBreakerOverrideErrorRatePercentMax).optional().describe('Trip when more than this percentage of the window\'s runs failed.'),
-  "error_rate_window_runs": zod.int().min(agentBreakerOverrideErrorRateWindowRunsMin).max(agentBreakerOverrideErrorRateWindowRunsMax).optional().describe('The number of latest ended runs the error rate reads. A smaller window is tighter.'),
-  "spend_per_hour_usd": zod.number().min(agentBreakerOverrideSpendPerHourUsdMin).max(agentBreakerOverrideSpendPerHourUsdMax).optional().describe('Trip when the agent\'s spend in the last hour is more than this amount.'),
-  "tool_failure_streak": zod.int().min(agentBreakerOverrideToolFailureStreakMin).max(agentBreakerOverrideToolFailureStreakMax).optional().describe('Trip when one tool fails this many times in a row inside one run.'),
-  "runs_per_hour": zod.int().min(agentBreakerOverrideRunsPerHourMin).max(agentBreakerOverrideRunsPerHourMax).optional().describe('Trip when more runs than this ended in the last hour.')
-}).describe('The agent\'s circuit breaker override (ADR-0041 decision 2). Each set limit replaces the default of the agent\'s risk tier in the circuit_breaker configuration section, and it can only be tighter than that default; an absent limit keeps the default. An empty object clears the override. 0 turns a rule off, so it is accepted only for a rule the tier default also has off.\n');
+export const AgentBreakerOverride = zod
+  .object({
+    error_rate_percent: zod
+      .int()
+      .min(agentBreakerOverrideErrorRatePercentMin)
+      .max(agentBreakerOverrideErrorRatePercentMax)
+      .optional()
+      .describe(
+        "Trip when more than this percentage of the window's runs failed.",
+      ),
+    error_rate_window_runs: zod
+      .int()
+      .min(agentBreakerOverrideErrorRateWindowRunsMin)
+      .max(agentBreakerOverrideErrorRateWindowRunsMax)
+      .optional()
+      .describe(
+        "The number of latest ended runs the error rate reads. A smaller window is tighter.",
+      ),
+    spend_per_hour_usd: zod
+      .number()
+      .min(agentBreakerOverrideSpendPerHourUsdMin)
+      .max(agentBreakerOverrideSpendPerHourUsdMax)
+      .optional()
+      .describe(
+        "Trip when the agent's spend in the last hour is more than this amount.",
+      ),
+    tool_failure_streak: zod
+      .int()
+      .min(agentBreakerOverrideToolFailureStreakMin)
+      .max(agentBreakerOverrideToolFailureStreakMax)
+      .optional()
+      .describe(
+        "Trip when one tool fails this many times in a row inside one run.",
+      ),
+    runs_per_hour: zod
+      .int()
+      .min(agentBreakerOverrideRunsPerHourMin)
+      .max(agentBreakerOverrideRunsPerHourMax)
+      .optional()
+      .describe("Trip when more runs than this ended in the last hour."),
+  })
+  .describe(
+    "The agent's circuit breaker override (ADR-0041 decision 2). Each set limit replaces the default of the agent's risk tier in the circuit_breaker configuration section, and it can only be tighter than that default; an absent limit keeps the default. An empty object clears the override. 0 turns a rule off, so it is accepted only for a rule the tier default also has off.\n",
+  );
 
 export type AgentBreakerOverride = zod.input<typeof AgentBreakerOverride>;
-export type AgentBreakerOverrideOutput = zod.output<typeof AgentBreakerOverride>;
+export type AgentBreakerOverrideOutput = zod.output<
+  typeof AgentBreakerOverride
+>;

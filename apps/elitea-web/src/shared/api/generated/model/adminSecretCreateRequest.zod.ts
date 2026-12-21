@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdminSecretCreateRequest = zod.object({
-  "secret": zod.string()
-}).describe('NOTE(issue 151): internal/api/v2/secrets/admin.go:227-235 — the body of the administration-mode create. The name comes from the path.\n');
+export const AdminSecretCreateRequest = zod
+  .object({
+    secret: zod.string(),
+  })
+  .describe(
+    "NOTE(issue 151): internal/api/v2/secrets/admin.go:227-235 — the body of the administration-mode create. The name comes from the path.\n",
+  );
 
-export type AdminSecretCreateRequest = zod.input<typeof AdminSecretCreateRequest>;
-export type AdminSecretCreateRequestOutput = zod.output<typeof AdminSecretCreateRequest>;
+export type AdminSecretCreateRequest = zod.input<
+  typeof AdminSecretCreateRequest
+>;
+export type AdminSecretCreateRequestOutput = zod.output<
+  typeof AdminSecretCreateRequest
+>;

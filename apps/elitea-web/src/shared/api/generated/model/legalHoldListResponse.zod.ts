@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { LegalHold } from './legalHold.zod';
+import * as zod from "zod";
+import { LegalHold } from "./legalHold.zod";
 
 export const LegalHoldListResponse = zod.object({
-  "holds": zod.array(LegalHold)
+  holds: zod.array(LegalHold),
 });
 
 export type LegalHoldListResponse = zod.input<typeof LegalHoldListResponse>;
-export type LegalHoldListResponseOutput = zod.output<typeof LegalHoldListResponse>;
+export type LegalHoldListResponseOutput = zod.output<
+  typeof LegalHoldListResponse
+>;

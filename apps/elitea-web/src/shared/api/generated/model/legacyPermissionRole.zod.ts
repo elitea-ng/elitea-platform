@@ -40,14 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const LegacyPermissionRole = zod.object({
-  "name": zod.string(),
-  "legacy": zod.array(zod.string()).describe('The retired legacy names the role holds (runtime.plugins, configuration.governance); none after the removal migration, except on a restored backup.'),
-  "proposed": zod.array(zod.string()).describe('The full narrow set that replaces them.'),
-  "add": zod.array(zod.string()).describe('The proposed names the role does not hold yet; the replacement adds these.')
-}).describe('A custom administration role that holds a legacy permission (ADR-0059 R4.5), with the narrow set the registry proposes.\n');
+export const LegacyPermissionRole = zod
+  .object({
+    name: zod.string(),
+    legacy: zod
+      .array(zod.string())
+      .describe(
+        "The retired legacy names the role holds (runtime.plugins, configuration.governance); none after the removal migration, except on a restored backup.",
+      ),
+    proposed: zod
+      .array(zod.string())
+      .describe("The full narrow set that replaces them."),
+    add: zod
+      .array(zod.string())
+      .describe(
+        "The proposed names the role does not hold yet; the replacement adds these.",
+      ),
+  })
+  .describe(
+    "A custom administration role that holds a legacy permission (ADR-0059 R4.5), with the narrow set the registry proposes.\n",
+  );
 
 export type LegacyPermissionRole = zod.input<typeof LegacyPermissionRole>;
-export type LegacyPermissionRoleOutput = zod.output<typeof LegacyPermissionRole>;
+export type LegacyPermissionRoleOutput = zod.output<
+  typeof LegacyPermissionRole
+>;

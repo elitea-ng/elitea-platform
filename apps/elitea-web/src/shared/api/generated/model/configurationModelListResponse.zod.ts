@@ -40,20 +40,50 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConfigurationModelItem } from './configurationModelItem.zod';
+import * as zod from "zod";
+import { ConfigurationModelItem } from "./configurationModelItem.zod";
 
-export const ConfigurationModelListResponse = zod.object({
-  "items": zod.array(ConfigurationModelItem),
-  "total": zod.int(),
-  "default_model_name": zod.string().nullish().describe('`reviewed` only. `compat` emits neither this key nor the one below, and its `is_default` is always false, so a client reading a default model from a compat deployment gets nothing rather than a wrong answer.\n'),
-  "default_model_project_id": zod.int().nullish().describe('`reviewed` only.'),
-  "default_model_configured": zod.boolean().optional().describe('`reviewed` only. True when `default_model_name` is the default an admin configured for the project or the platform. False when no configured default is in the catalogue and `default_model_name` is only the first item. Omitted when false.\n'),
-  "low_tier_default_model_name": zod.string().nullish().describe('`reviewed` only, and omitted when unset.'),
-  "low_tier_default_model_project_id": zod.int().nullish().describe('`reviewed` only, and omitted when unset.'),
-  "high_tier_default_model_name": zod.string().nullish().describe('`reviewed` only, and omitted when unset.'),
-  "high_tier_default_model_project_id": zod.int().nullish().describe('`reviewed` only, and omitted when unset.')
-}).describe('NOTE(W2): internal/api/v2/configurations/handler.go, ListModels (compat) and internal/application/configurations/models.go, CurrentModelCatalog (reviewed).\n');
+export const ConfigurationModelListResponse = zod
+  .object({
+    items: zod.array(ConfigurationModelItem),
+    total: zod.int(),
+    default_model_name: zod
+      .string()
+      .nullish()
+      .describe(
+        "`reviewed` only. `compat` emits neither this key nor the one below, and its `is_default` is always false, so a client reading a default model from a compat deployment gets nothing rather than a wrong answer.\n",
+      ),
+    default_model_project_id: zod.int().nullish().describe("`reviewed` only."),
+    default_model_configured: zod
+      .boolean()
+      .optional()
+      .describe(
+        "`reviewed` only. True when `default_model_name` is the default an admin configured for the project or the platform. False when no configured default is in the catalogue and `default_model_name` is only the first item. Omitted when false.\n",
+      ),
+    low_tier_default_model_name: zod
+      .string()
+      .nullish()
+      .describe("`reviewed` only, and omitted when unset."),
+    low_tier_default_model_project_id: zod
+      .int()
+      .nullish()
+      .describe("`reviewed` only, and omitted when unset."),
+    high_tier_default_model_name: zod
+      .string()
+      .nullish()
+      .describe("`reviewed` only, and omitted when unset."),
+    high_tier_default_model_project_id: zod
+      .int()
+      .nullish()
+      .describe("`reviewed` only, and omitted when unset."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/configurations/handler.go, ListModels (compat) and internal/application/configurations/models.go, CurrentModelCatalog (reviewed).\n",
+  );
 
-export type ConfigurationModelListResponse = zod.input<typeof ConfigurationModelListResponse>;
-export type ConfigurationModelListResponseOutput = zod.output<typeof ConfigurationModelListResponse>;
+export type ConfigurationModelListResponse = zod.input<
+  typeof ConfigurationModelListResponse
+>;
+export type ConfigurationModelListResponseOutput = zod.output<
+  typeof ConfigurationModelListResponse
+>;

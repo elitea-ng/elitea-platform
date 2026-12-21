@@ -40,24 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listNotificationsParamsLimitMax = 1000;
 
 export const listNotificationsParamsOffsetMin = 0;
 
-
 export const ListNotificationsParams = zod.object({
-  "limit": zod.int().min(1).max(listNotificationsParamsLimitMax).optional(),
-  "offset": zod.int().min(listNotificationsParamsOffsetMin).optional(),
-  "only_new": zod.boolean().optional(),
-  "only_total": zod.boolean().optional(),
-  "search": zod.string().optional(),
-  "event_type": zod.string().optional(),
-  "sort_by": zod.string().optional(),
-  "sort_order": zod.string().optional(),
-  "changes_since": zod.string().optional()
-})
+  limit: zod.int().min(1).max(listNotificationsParamsLimitMax).optional(),
+  offset: zod.int().min(listNotificationsParamsOffsetMin).optional(),
+  only_new: zod.boolean().optional(),
+  only_total: zod.boolean().optional(),
+  search: zod.string().optional(),
+  event_type: zod.string().optional(),
+  sort_by: zod.string().optional(),
+  sort_order: zod.string().optional(),
+  changes_since: zod.string().optional(),
+});
 
 export type ListNotificationsParams = zod.input<typeof ListNotificationsParams>;
-export type ListNotificationsParamsOutput = zod.output<typeof ListNotificationsParams>;
+export type ListNotificationsParamsOutput = zod.output<
+  typeof ListNotificationsParams
+>;

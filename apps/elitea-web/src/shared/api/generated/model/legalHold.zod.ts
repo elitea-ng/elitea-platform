@@ -40,22 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const LegalHold = zod.object({
-  "id": zod.int(),
-  "scope": zod.string(),
-  "project_id": zod.int().nullable(),
-  "agent_id": zod.int().nullable(),
-  "user_id": zod.int().nullable(),
-  "reason": zod.string(),
-  "active": zod.boolean(),
-  "created_by": zod.int(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "released_by": zod.int().nullable(),
-  "released_at": zod.iso.datetime({"offset":true}).nullable(),
-  "release_reason": zod.string().nullable()
-}).describe('A legal hold. While `active` it suspends every deletion of the conversations it covers. `scope` is project (names `project_id`), agent (names `project_id` and `agent_id`, the agent\'s own project) or user (names `user_id`, the conversation owner).\n');
+export const LegalHold = zod
+  .object({
+    id: zod.int(),
+    scope: zod.string(),
+    project_id: zod.int().nullable(),
+    agent_id: zod.int().nullable(),
+    user_id: zod.int().nullable(),
+    reason: zod.string(),
+    active: zod.boolean(),
+    created_by: zod.int(),
+    created_at: zod.iso.datetime({ offset: true }),
+    released_by: zod.int().nullable(),
+    released_at: zod.iso.datetime({ offset: true }).nullable(),
+    release_reason: zod.string().nullable(),
+  })
+  .describe(
+    "A legal hold. While `active` it suspends every deletion of the conversations it covers. `scope` is project (names `project_id`), agent (names `project_id` and `agent_id`, the agent's own project) or user (names `user_id`, the conversation owner).\n",
+  );
 
 export type LegalHold = zod.input<typeof LegalHold>;
 export type LegalHoldOutput = zod.output<typeof LegalHold>;

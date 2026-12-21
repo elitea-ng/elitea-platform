@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ElevationDenial = zod.object({
-  "reason_code": zod.string().describe('`not_justified`, `more_information_needed`, `standing_access_suffices` or `other`.\n')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/elevations.go:312-314 (elevationDenyBody). Never free text.\n');
+export const ElevationDenial = zod
+  .object({
+    reason_code: zod
+      .string()
+      .describe(
+        "`not_justified`, `more_information_needed`, `standing_access_suffices` or `other`.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:312-314 (elevationDenyBody). Never free text.\n",
+  );
 
 export type ElevationDenial = zod.input<typeof ElevationDenial>;
 export type ElevationDenialOutput = zod.output<typeof ElevationDenial>;

@@ -40,26 +40,58 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AgentIdentityBinding = zod.object({
-  "id": zod.uuid(),
-  "tenant_project_id": zod.int(),
-  "application_id": zod.int(),
-  "application_version_id": zod.int(),
-  "definition_digest": zod.string().describe('The pinned definition digest, sha256 as 64 lowercase hex characters. Admission binds this binding to a run only while it equals the canonical digest of the version\'s stored definition (computed_definition_digest); on a mismatch the run gets no agent identity and the security audit records definition_digest_mismatch.\n'),
-  "computed_definition_digest": zod.string().nullable().describe('The canonical digest of the version\'s definition as it is stored now, computed the way admission computes it (#1462). Null when the version cannot be read in the tenant project. Editing the agent, or a toolkit its definition embeds (including a credential reference attach), changes it; `:repin` pins it.\n'),
-  "mode": zod.string().describe('One of dedicated_agent, runtime_domain_binding, elitea_native.'),
-  "external_agent_identity_id": zod.string().nullable().describe('The external agent identity this version binds to. Activation requires it to be active.\n'),
-  "workload_identity": zod.string().describe('SPIFFE id pattern; set only for runtime_domain_binding.'),
-  "state": zod.string().describe('One of proposed, active, suspended, revoked.'),
-  "revocation_epoch": zod.int().describe('Increases by exactly one on every transition.'),
-  "policy_revision_id": zod.string().describe('The policy revision the last decision was taken under.'),
-  "proposed_by": zod.string(),
-  "approved_by": zod.string().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('ADR-0039 agent identity binding of one agent version. References only: no field holds a token, assertion, secret or key.\n');
+export const AgentIdentityBinding = zod
+  .object({
+    id: zod.uuid(),
+    tenant_project_id: zod.int(),
+    application_id: zod.int(),
+    application_version_id: zod.int(),
+    definition_digest: zod
+      .string()
+      .describe(
+        "The pinned definition digest, sha256 as 64 lowercase hex characters. Admission binds this binding to a run only while it equals the canonical digest of the version's stored definition (computed_definition_digest); on a mismatch the run gets no agent identity and the security audit records definition_digest_mismatch.\n",
+      ),
+    computed_definition_digest: zod
+      .string()
+      .nullable()
+      .describe(
+        "The canonical digest of the version's definition as it is stored now, computed the way admission computes it (#1462). Null when the version cannot be read in the tenant project. Editing the agent, or a toolkit its definition embeds (including a credential reference attach), changes it; `:repin` pins it.\n",
+      ),
+    mode: zod
+      .string()
+      .describe(
+        "One of dedicated_agent, runtime_domain_binding, elitea_native.",
+      ),
+    external_agent_identity_id: zod
+      .string()
+      .nullable()
+      .describe(
+        "The external agent identity this version binds to. Activation requires it to be active.\n",
+      ),
+    workload_identity: zod
+      .string()
+      .describe("SPIFFE id pattern; set only for runtime_domain_binding."),
+    state: zod
+      .string()
+      .describe("One of proposed, active, suspended, revoked."),
+    revocation_epoch: zod
+      .int()
+      .describe("Increases by exactly one on every transition."),
+    policy_revision_id: zod
+      .string()
+      .describe("The policy revision the last decision was taken under."),
+    proposed_by: zod.string(),
+    approved_by: zod.string().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "ADR-0039 agent identity binding of one agent version. References only: no field holds a token, assertion, secret or key.\n",
+  );
 
 export type AgentIdentityBinding = zod.input<typeof AgentIdentityBinding>;
-export type AgentIdentityBindingOutput = zod.output<typeof AgentIdentityBinding>;
+export type AgentIdentityBindingOutput = zod.output<
+  typeof AgentIdentityBinding
+>;

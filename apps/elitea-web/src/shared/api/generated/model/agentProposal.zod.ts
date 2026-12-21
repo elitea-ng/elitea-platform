@@ -40,31 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentProposalEvidence } from './agentProposalEvidence.zod';
-import { AgentProposalSeed } from './agentProposalSeed.zod';
-import { AgentProposalToolCategory } from './agentProposalToolCategory.zod';
+import * as zod from "zod";
+import { AgentProposalEvidence } from "./agentProposalEvidence.zod";
+import { AgentProposalSeed } from "./agentProposalSeed.zod";
+import { AgentProposalToolCategory } from "./agentProposalToolCategory.zod";
 
 export const AgentProposal = zod.object({
-  "id": zod.int(),
-  "project_id": zod.int(),
-  "proposer_application_id": zod.int(),
-  "proposer_name": zod.string(),
-  "proposed_for_user_id": zod.int(),
-  "execution_id": zod.string(),
-  "conversation_uuid": zod.string().nullable(),
-  "ephemeral_agent_id": zod.string(),
-  "spec_digest": zod.string(),
-  "rationale": zod.string(),
-  "draft": zod.record(zod.string(), zod.unknown()).describe('The agent draft the review form opens with: name, description, instructions, welcome_message, conversation_starters, risk_tier (always low), soul, tools and avatar.\n'),
-  "memory_seeds": zod.array(AgentProposalSeed),
-  "tool_categories": zod.array(AgentProposalToolCategory),
-  "status": zod.enum(['proposed', 'created', 'dismissed']),
-  "decided_by_user_id": zod.int().nullable(),
-  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
-  "created_application_id": zod.int().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "evidence": zod.union([AgentProposalEvidence,zod.null()])
+  id: zod.int(),
+  project_id: zod.int(),
+  proposer_application_id: zod.int(),
+  proposer_name: zod.string(),
+  proposed_for_user_id: zod.int(),
+  execution_id: zod.string(),
+  conversation_uuid: zod.string().nullable(),
+  ephemeral_agent_id: zod.string(),
+  spec_digest: zod.string(),
+  rationale: zod.string(),
+  draft: zod
+    .record(zod.string(), zod.unknown())
+    .describe(
+      "The agent draft the review form opens with: name, description, instructions, welcome_message, conversation_starters, risk_tier (always low), soul, tools and avatar.\n",
+    ),
+  memory_seeds: zod.array(AgentProposalSeed),
+  tool_categories: zod.array(AgentProposalToolCategory),
+  status: zod.enum(["proposed", "created", "dismissed"]),
+  decided_by_user_id: zod.int().nullable(),
+  decided_at: zod.iso.datetime({ offset: true }).nullable(),
+  created_application_id: zod.int().nullable(),
+  created_at: zod.iso.datetime({ offset: true }),
+  evidence: zod.union([AgentProposalEvidence, zod.null()]),
 });
 
 export type AgentProposal = zod.input<typeof AgentProposal>;

@@ -40,33 +40,53 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const dbActionRuleWriteRequestNameMax = 128;
 
-
-export const dbActionRuleWriteRequestNameRegExp = new RegExp('^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$');
+export const dbActionRuleWriteRequestNameRegExp = new RegExp(
+  "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+);
 
 export const dbActionRuleWriteRequestDatabaseNameMax = 128;
 
-
-export const dbActionRuleWriteRequestDatabaseNameRegExp = new RegExp('^[A-Za-z0-9_][A-Za-z0-9_$-]{0,127}$');
+export const dbActionRuleWriteRequestDatabaseNameRegExp = new RegExp(
+  "^[A-Za-z0-9_][A-Za-z0-9_$-]{0,127}$",
+);
 export const dbActionRuleWriteRequestMarkerTableMax = 128;
 
+export const dbActionRuleWriteRequestMarkerTableRegExp = new RegExp(
+  "^[A-Za-z_][A-Za-z0-9_]{0,62}(\\.[A-Za-z_][A-Za-z0-9_]{0,62})?$",
+);
 
-export const dbActionRuleWriteRequestMarkerTableRegExp = new RegExp('^[A-Za-z_][A-Za-z0-9_]{0,62}(\\.[A-Za-z_][A-Za-z0-9_]{0,62})?$');
+export const DbActionRuleWriteRequest = zod
+  .object({
+    name: zod
+      .string()
+      .max(dbActionRuleWriteRequestNameMax)
+      .regex(dbActionRuleWriteRequestNameRegExp),
+    configuration_id: zod.int().min(1),
+    dialect: zod.enum(["postgres", "mysql"]),
+    database_name: zod
+      .string()
+      .max(dbActionRuleWriteRequestDatabaseNameMax)
+      .regex(dbActionRuleWriteRequestDatabaseNameRegExp),
+    mode: zod.enum(["read", "write"]),
+    marker_table: zod
+      .string()
+      .max(dbActionRuleWriteRequestMarkerTableMax)
+      .regex(dbActionRuleWriteRequestMarkerTableRegExp)
+      .optional(),
+    enabled: zod.boolean(),
+    revision: zod.int().optional(),
+  })
+  .describe(
+    "Create/update body. `revision` is required on update and ignored on create. `marker_table` must be omitted for `read` rules and defaults to `elitea_effects` when omitted on `write` rules.\n",
+  );
 
-
-export const DbActionRuleWriteRequest = zod.object({
-  "name": zod.string().max(dbActionRuleWriteRequestNameMax).regex(dbActionRuleWriteRequestNameRegExp),
-  "configuration_id": zod.int().min(1),
-  "dialect": zod.enum(['postgres', 'mysql']),
-  "database_name": zod.string().max(dbActionRuleWriteRequestDatabaseNameMax).regex(dbActionRuleWriteRequestDatabaseNameRegExp),
-  "mode": zod.enum(['read', 'write']),
-  "marker_table": zod.string().max(dbActionRuleWriteRequestMarkerTableMax).regex(dbActionRuleWriteRequestMarkerTableRegExp).optional(),
-  "enabled": zod.boolean(),
-  "revision": zod.int().optional()
-}).describe('Create/update body. `revision` is required on update and ignored on create. `marker_table` must be omitted for `read` rules and defaults to `elitea_effects` when omitted on `write` rules.\n');
-
-export type DbActionRuleWriteRequest = zod.input<typeof DbActionRuleWriteRequest>;
-export type DbActionRuleWriteRequestOutput = zod.output<typeof DbActionRuleWriteRequest>;
+export type DbActionRuleWriteRequest = zod.input<
+  typeof DbActionRuleWriteRequest
+>;
+export type DbActionRuleWriteRequestOutput = zod.output<
+  typeof DbActionRuleWriteRequest
+>;

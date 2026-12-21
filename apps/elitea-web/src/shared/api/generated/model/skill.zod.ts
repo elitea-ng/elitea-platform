@@ -40,33 +40,70 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SkillTrustState } from './skillTrustState.zod';
-import { SkillVersion } from './skillVersion.zod';
+import * as zod from "zod";
+import { SkillTrustState } from "./skillTrustState.zod";
+import { SkillVersion } from "./skillVersion.zod";
 
 export const skillArgumentHintMax = 256;
 
-
-
-export const Skill = zod.object({
-  "id": zod.string(),
-  "project_id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().optional(),
-  "type": zod.string(),
-  "config": zod.record(zod.string(), zod.unknown()).optional(),
-  "is_default": zod.boolean(),
-  "instructions": zod.string().optional().describe('The CURRENT version\'s instructions — `base`\'s, unless the request named another version (getSkillVersion, updateSkillVersion) — also available at version_details.instructions.'),
-  "tags": zod.array(zod.string()).optional().describe('The current version\'s tags (also available at version_details.tags).'),
-  "versions": zod.array(SkillVersion).optional().describe('EVERY version of the skill (issue 874), `base` first — not just `base`, as before issue 874. getSkill/getSkillVersion both carry the full set; there is no separate list-versions endpoint.'),
-  "version_details": SkillVersion.optional().describe('The CURRENT version (see `instructions`), not always versions[0].'),
-  "default_version_id": zod.string().optional().describe('skills.meta.default_version_id (issue 874), mirroring applications.meta.default_version_id. The version a NEW attachment proposes. Does NOT change which version an EXISTING agent attachment resolves at chat time — that stays keyed off entity_skill_mapping.skill_version_id, fixed at attach time.'),
-  "trust": SkillTrustState.optional().describe('What this project trusts of the skill\'s current base text (client contract 1.63, ADR-0051 amendment 1, A1.6), so a list shows the Untrusted badge without one getSkillTrust call per row. Absent when the skill has no base version.'),
-  "user_invocable": zod.boolean().optional().describe('Client contract 1.134 (issue 3895). False when the skill\'s frontmatter says `user-invocable: false`: the chat skill menus (the `~` and `/skill` picker and the + menu\'s Skills) do not offer it, and the model can still use it. Read from the base version on listSkills and from the current version on getSkill and getSkillVersion; on listApplicationSkills, from the attached version. A missing frontmatter key, or a value that is not a boolean, is true. Absent (another operation, or a server before 1.134) means true.'),
-  "argument_hint": zod.string().max(skillArgumentHintMax).optional().describe('Client contract 1.134 (issue 3895). The skill\'s `argument-hint` frontmatter, shown beside the skill in the chat skill menus: what to write after `~name`. One line (whitespace collapsed); a hint longer than 256 characters, or one that is not a string, is left out. Set on the same rows as user_invocable; absent when the skill has no hint.'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('NOTE(W2): `config` is never populated in responses, `is_default` (the boolean property, unrelated to `default_version_id`) is always false, `type` is always the literal "skill", and `updated_at` is always the zero sentinel "0001-01-01T00:00:00Z" — the skills table itself has no updated_at/is_default columns (migrations/001_initial.sql). instructions/tags/versions/ version_details/default_version_id, in contrast, DO round-trip.\n');
+export const Skill = zod
+  .object({
+    id: zod.string(),
+    project_id: zod.string(),
+    name: zod.string(),
+    description: zod.string().optional(),
+    type: zod.string(),
+    config: zod.record(zod.string(), zod.unknown()).optional(),
+    is_default: zod.boolean(),
+    instructions: zod
+      .string()
+      .optional()
+      .describe(
+        "The CURRENT version's instructions — `base`'s, unless the request named another version (getSkillVersion, updateSkillVersion) — also available at version_details.instructions.",
+      ),
+    tags: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The current version's tags (also available at version_details.tags).",
+      ),
+    versions: zod
+      .array(SkillVersion)
+      .optional()
+      .describe(
+        "EVERY version of the skill (issue 874), `base` first — not just `base`, as before issue 874. getSkill/getSkillVersion both carry the full set; there is no separate list-versions endpoint.",
+      ),
+    version_details: SkillVersion.optional().describe(
+      "The CURRENT version (see `instructions`), not always versions[0].",
+    ),
+    default_version_id: zod
+      .string()
+      .optional()
+      .describe(
+        "skills.meta.default_version_id (issue 874), mirroring applications.meta.default_version_id. The version a NEW attachment proposes. Does NOT change which version an EXISTING agent attachment resolves at chat time — that stays keyed off entity_skill_mapping.skill_version_id, fixed at attach time.",
+      ),
+    trust: SkillTrustState.optional().describe(
+      "What this project trusts of the skill's current base text (client contract 1.63, ADR-0051 amendment 1, A1.6), so a list shows the Untrusted badge without one getSkillTrust call per row. Absent when the skill has no base version.",
+    ),
+    user_invocable: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.134 (issue 3895). False when the skill's frontmatter says `user-invocable: false`: the chat skill menus (the `~` and `/skill` picker and the + menu's Skills) do not offer it, and the model can still use it. Read from the base version on listSkills and from the current version on getSkill and getSkillVersion; on listApplicationSkills, from the attached version. A missing frontmatter key, or a value that is not a boolean, is true. Absent (another operation, or a server before 1.134) means true.",
+      ),
+    argument_hint: zod
+      .string()
+      .max(skillArgumentHintMax)
+      .optional()
+      .describe(
+        "Client contract 1.134 (issue 3895). The skill's `argument-hint` frontmatter, shown beside the skill in the chat skill menus: what to write after `~name`. One line (whitespace collapsed); a hint longer than 256 characters, or one that is not a string, is left out. Set on the same rows as user_invocable; absent when the skill has no hint.",
+      ),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    'NOTE(W2): `config` is never populated in responses, `is_default` (the boolean property, unrelated to `default_version_id`) is always false, `type` is always the literal "skill", and `updated_at` is always the zero sentinel "0001-01-01T00:00:00Z" — the skills table itself has no updated_at/is_default columns (migrations/001_initial.sql). instructions/tags/versions/ version_details/default_version_id, in contrast, DO round-trip.\n',
+  );
 
 export type Skill = zod.input<typeof Skill>;
 export type SkillOutput = zod.output<typeof Skill>;

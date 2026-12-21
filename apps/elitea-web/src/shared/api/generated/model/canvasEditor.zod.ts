@@ -40,14 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const CanvasEditor = zod.object({
-  "user_id": zod.string().describe('The server-derived principal id. ADDED to the reference shape, which matched editors by display-name string comparison alone — two people with the same display name defeat that.\n'),
-  "user_name": zod.string().describe('The principal\'s display name, falling back to the e-mail and then to the id, so no entry is ever nameless.\n'),
-  "user_avatar": zod.string().optional().describe('ABSENT today. The reference fills it from the `social` plugin\'s avatar store, which elitea-main composes no reader for. The key is omitted rather than sent empty: an empty string is the different and wrong claim "this user has no avatar".\n'),
-  "state": zod.enum(['editing', 'viewing']).describe('The last state this editor heartbeated. `left` never appears here — it removes the entry.\n')
-}).describe('One person with the canvas open. The field names are the reference\'s (legacy/plugins/elitea_core utils/participant_utils.py), so the SPA\'s existing `item_details.editors` patch path applies unchanged.\n');
+export const CanvasEditor = zod
+  .object({
+    user_id: zod
+      .string()
+      .describe(
+        "The server-derived principal id. ADDED to the reference shape, which matched editors by display-name string comparison alone — two people with the same display name defeat that.\n",
+      ),
+    user_name: zod
+      .string()
+      .describe(
+        "The principal's display name, falling back to the e-mail and then to the id, so no entry is ever nameless.\n",
+      ),
+    user_avatar: zod
+      .string()
+      .optional()
+      .describe(
+        'ABSENT today. The reference fills it from the `social` plugin\'s avatar store, which elitea-main composes no reader for. The key is omitted rather than sent empty: an empty string is the different and wrong claim "this user has no avatar".\n',
+      ),
+    state: zod
+      .enum(["editing", "viewing"])
+      .describe(
+        "The last state this editor heartbeated. `left` never appears here — it removes the entry.\n",
+      ),
+  })
+  .describe(
+    "One person with the canvas open. The field names are the reference's (legacy/plugins/elitea_core utils/participant_utils.py), so the SPA's existing `item_details.editors` patch path applies unchanged.\n",
+  );
 
 export type CanvasEditor = zod.input<typeof CanvasEditor>;
 export type CanvasEditorOutput = zod.output<typeof CanvasEditor>;

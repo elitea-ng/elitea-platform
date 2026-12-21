@@ -40,24 +40,64 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ChatUnattendedRequest } from './chatUnattendedRequest.zod';
+import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
 
 export const pipelineScheduleUpdatePromptMax = 32768;
 
-
-
-export const PipelineScheduleUpdate = zod.object({
-  "cron": zod.string().describe('Client contract 1.133. Five fields. The runs of an active schedule must be at least 5 minutes apart, measured over its next 1000 runs: a closer one is refused with 400 `schedule_too_frequent`. A paused schedule (`active` false) is saved as it is, so one saved before 1.133 can still be stopped. An expression that carries its own `CRON_TZ=` or `TZ=` prefix is refused with 400 `schedule_cron_timezone_prefix`; use `timezone`.\n'),
-  "active": zod.boolean().optional(),
-  "timezone": zod.string().nullish().describe('Client contract 1.133. An IANA time zone name, such as `Europe/Berlin` or `America/New_York`, that the cron is evaluated in. Null or an empty string is UTC. Absent keeps the stored zone. A name Go cannot load, and `Local`, are refused with 400 `schedule_timezone_invalid`.\n'),
-  "input": zod.string().optional().describe('The text a pipeline run starts with. A `workspace_thread` schedule does not read it. Client contract 1.133: with no input a pipeline run starts with `[Scheduled execution triggered]`.\n'),
-  "target_kind": zod.string().optional().describe('Client contract 1.34. `pipeline` or `workspace_thread`; another value, `agent` included, is refused with 400. Absent keeps the stored target, and the save checks a kept thread again only when it sets `active` to true, so a schedule whose thread was erased can still be paused. A `workspace_thread` schedule may be saved on a pipeline or an agent version: the version is the anchor, and it does not run.\n'),
-  "conversation_uuid": zod.uuid().optional().describe('Client contract 1.34. Required with `workspace_thread`. The conversation must be in this project, the caller must be its user participant (else 404 `thread_not_found`), and it must have been handed off to the cloud at least once (else 422 `not_handed_off`).\n'),
-  "prompt": zod.string().min(1).max(pipelineScheduleUpdatePromptMax).optional().describe('Client contract 1.34. Required with `workspace_thread`. The message each occurrence starts the turn with.'),
-  "grant": ChatUnattendedRequest.optional(),
-  "on_approval_required": zod.enum(['fail', 'skip', 'notify_and_wait']).optional().describe('What a run does at a step that needs a person\'s approval, when no person is there. Any other value is refused with 400. Without this field the stored value stays.\n')
-}).describe('The accepted schedule write (schedules.go scheduleBody, :126-130). There is deliberately no `author_id` and no `last_*` field: the author is the authenticated caller, and the outcome columns belong to the runner.\nClient contract 1.34 (ADR-0045 decision 9): the `workspace_thread` target. Its `grant` holds only the `continue` and `chain` parts and `goal_check`. No person is there at the start, so `sensitive_tools`, `hook_asks` and `remote_confirmations` are refused with 422 `unattended_grant_refused` (reason `origin_not_allowed`), and `continue_tool_call_cap`, `chain_root_execution_id` and `kind` with reason `invalid`. A chain limit over the platform maximum is refused with reason `over_maximum`. An absent grant is the default: continue at the step and output limits, with the platform\'s chain limits and the goal check. Each occurrence starts a new chain with the trigger origin `schedule`; its end reaches the author as `run_finished`. When an administrator turns unattended grants off, an occurrence runs with no grant and is not refused. Under credential governance the thread\'s next turn must address an agent at this version, else the save answers 422 `thread_not_governable`; an occurrence on a thread whose participant changed later records `skipped_mandate_scope`.\n');
+export const PipelineScheduleUpdate = zod
+  .object({
+    cron: zod
+      .string()
+      .describe(
+        "Client contract 1.133. Five fields. The runs of an active schedule must be at least 5 minutes apart, measured over its next 1000 runs: a closer one is refused with 400 `schedule_too_frequent`. A paused schedule (`active` false) is saved as it is, so one saved before 1.133 can still be stopped. An expression that carries its own `CRON_TZ=` or `TZ=` prefix is refused with 400 `schedule_cron_timezone_prefix`; use `timezone`.\n",
+      ),
+    active: zod.boolean().optional(),
+    timezone: zod
+      .string()
+      .nullish()
+      .describe(
+        "Client contract 1.133. An IANA time zone name, such as `Europe/Berlin` or `America/New_York`, that the cron is evaluated in. Null or an empty string is UTC. Absent keeps the stored zone. A name Go cannot load, and `Local`, are refused with 400 `schedule_timezone_invalid`.\n",
+      ),
+    input: zod
+      .string()
+      .optional()
+      .describe(
+        "The text a pipeline run starts with. A `workspace_thread` schedule does not read it. Client contract 1.133: with no input a pipeline run starts with `[Scheduled execution triggered]`.\n",
+      ),
+    target_kind: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.34. `pipeline` or `workspace_thread`; another value, `agent` included, is refused with 400. Absent keeps the stored target, and the save checks a kept thread again only when it sets `active` to true, so a schedule whose thread was erased can still be paused. A `workspace_thread` schedule may be saved on a pipeline or an agent version: the version is the anchor, and it does not run.\n",
+      ),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.34. Required with `workspace_thread`. The conversation must be in this project, the caller must be its user participant (else 404 `thread_not_found`), and it must have been handed off to the cloud at least once (else 422 `not_handed_off`).\n",
+      ),
+    prompt: zod
+      .string()
+      .min(1)
+      .max(pipelineScheduleUpdatePromptMax)
+      .optional()
+      .describe(
+        "Client contract 1.34. Required with `workspace_thread`. The message each occurrence starts the turn with.",
+      ),
+    grant: ChatUnattendedRequest.optional(),
+    on_approval_required: zod
+      .enum(["fail", "skip", "notify_and_wait"])
+      .optional()
+      .describe(
+        "What a run does at a step that needs a person's approval, when no person is there. Any other value is refused with 400. Without this field the stored value stays.\n",
+      ),
+  })
+  .describe(
+    "The accepted schedule write (schedules.go scheduleBody, :126-130). There is deliberately no `author_id` and no `last_*` field: the author is the authenticated caller, and the outcome columns belong to the runner.\nClient contract 1.34 (ADR-0045 decision 9): the `workspace_thread` target. Its `grant` holds only the `continue` and `chain` parts and `goal_check`. No person is there at the start, so `sensitive_tools`, `hook_asks` and `remote_confirmations` are refused with 422 `unattended_grant_refused` (reason `origin_not_allowed`), and `continue_tool_call_cap`, `chain_root_execution_id` and `kind` with reason `invalid`. A chain limit over the platform maximum is refused with reason `over_maximum`. An absent grant is the default: continue at the step and output limits, with the platform's chain limits and the goal check. Each occurrence starts a new chain with the trigger origin `schedule`; its end reaches the author as `run_finished`. When an administrator turns unattended grants off, an occurrence runs with no grant and is not refused. Under credential governance the thread's next turn must address an agent at this version, else the save answers 422 `thread_not_governable`; an occurrence on a thread whose participant changed later records `skipped_mandate_scope`.\n",
+  );
 
 export type PipelineScheduleUpdate = zod.input<typeof PipelineScheduleUpdate>;
-export type PipelineScheduleUpdateOutput = zod.output<typeof PipelineScheduleUpdate>;
+export type PipelineScheduleUpdateOutput = zod.output<
+  typeof PipelineScheduleUpdate
+>;

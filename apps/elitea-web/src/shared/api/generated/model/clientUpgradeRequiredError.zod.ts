@@ -40,13 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ClientUpgradeRequiredError = zod.object({
-  "error": zod.string().describe('Always client_upgrade_required.'),
-  "error_description": zod.string().optional(),
-  "min_client_version": zod.string().describe('The minimum this client must update to.')
-}).describe('The 426 answer to a native client whose `X-Client-Version` is below the minimum (ADR-0025 decision 5). Only callers authenticated by a native access token, and the native token endpoint, are judged. NOTE(W2): internal/api/middleware/client_version.go:176 (`WriteClientUpgradeRequired`).');
+export const ClientUpgradeRequiredError = zod
+  .object({
+    error: zod.string().describe("Always client_upgrade_required."),
+    error_description: zod.string().optional(),
+    min_client_version: zod
+      .string()
+      .describe("The minimum this client must update to."),
+  })
+  .describe(
+    "The 426 answer to a native client whose `X-Client-Version` is below the minimum (ADR-0025 decision 5). Only callers authenticated by a native access token, and the native token endpoint, are judged. NOTE(W2): internal/api/middleware/client_version.go:176 (`WriteClientUpgradeRequired`).",
+  );
 
-export type ClientUpgradeRequiredError = zod.input<typeof ClientUpgradeRequiredError>;
-export type ClientUpgradeRequiredErrorOutput = zod.output<typeof ClientUpgradeRequiredError>;
+export type ClientUpgradeRequiredError = zod.input<
+  typeof ClientUpgradeRequiredError
+>;
+export type ClientUpgradeRequiredErrorOutput = zod.output<
+  typeof ClientUpgradeRequiredError
+>;

@@ -40,23 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationVersionExport } from './applicationVersionExport.zod';
-import { ImportedEvaluation } from './importedEvaluation.zod';
+import * as zod from "zod";
+import { ApplicationVersionExport } from "./applicationVersionExport.zod";
+import { ImportedEvaluation } from "./importedEvaluation.zod";
 
-export const ApplicationExport = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "type": zod.enum(['agent', 'pipeline']),
-  "import_uuid": zod.string(),
-  "versions": zod.array(ApplicationVersionExport),
-  "owner_id": zod.string().optional().describe('Present only with ?fork=true.'),
-  "original_exported": zod.boolean().optional().describe('Present only with ?fork=true.'),
-  "shared_id": zod.string().nullish().describe('Present only with ?fork=true.'),
-  "shared_owner_id": zod.string().nullish().describe('Present only with ?fork=true.'),
-  "evaluation": ImportedEvaluation.optional().describe('The agent\'s evaluation datasets with their cases; absent when it has none, and never on a fork (issue 3137).\n')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:3507-3528 — the four fork-only keys are set in the `isFork` branch at :3515-3528.\n');
+export const ApplicationExport = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    description: zod.string(),
+    type: zod.enum(["agent", "pipeline"]),
+    import_uuid: zod.string(),
+    versions: zod.array(ApplicationVersionExport),
+    owner_id: zod.string().optional().describe("Present only with ?fork=true."),
+    original_exported: zod
+      .boolean()
+      .optional()
+      .describe("Present only with ?fork=true."),
+    shared_id: zod.string().nullish().describe("Present only with ?fork=true."),
+    shared_owner_id: zod
+      .string()
+      .nullish()
+      .describe("Present only with ?fork=true."),
+    evaluation: ImportedEvaluation.optional().describe(
+      "The agent's evaluation datasets with their cases; absent when it has none, and never on a fork (issue 3137).\n",
+    ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go:3507-3528 — the four fork-only keys are set in the `isFork` branch at :3515-3528.\n",
+  );
 
 export type ApplicationExport = zod.input<typeof ApplicationExport>;
 export type ApplicationExportOutput = zod.output<typeof ApplicationExport>;

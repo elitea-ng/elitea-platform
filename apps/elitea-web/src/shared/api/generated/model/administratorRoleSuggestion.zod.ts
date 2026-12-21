@@ -40,25 +40,68 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SuggestedAction } from './suggestedAction.zod';
-import { SuggestedNarrowRole } from './suggestedNarrowRole.zod';
+import * as zod from "zod";
+import { SuggestedAction } from "./suggestedAction.zod";
+import { SuggestedNarrowRole } from "./suggestedNarrowRole.zod";
 
-export const AdministratorRoleSuggestion = zod.object({
-  "user_id": zod.int(),
-  "period_days": zod.int().describe('The period of the audit rows read, in days (90).'),
-  "since": zod.iso.datetime({"offset":true}).describe('The start of the period.'),
-  "row_cap": zod.int().describe('The most audit rows one answer reads (the latest ones).'),
-  "truncated": zod.boolean().describe('True when the period holds more rows than `row_cap`: the answer is based on the latest `row_cap` actions only, from `oldest_action`.\n'),
-  "oldest_action": zod.iso.datetime({"offset":true}).nullable().describe('The time of the oldest row read; null when none was read.'),
-  "reads_recorded": zod.boolean().describe('Always false: the audit trail records changes and refusals, not successful reads, so the answer is about what the person changed.\n'),
-  "actions": zod.int().describe('The number of audit rows the answer is based on.'),
-  "state": zod.string().describe('`covered` (the roles hold every permission the known actions needed), `not_covered` (see `outside`), `no_actions` (no administrative action in the period) or `unresolved` (actions, none of which the action table knows). (Not an enum: its members would collide with other enums of the Go generator.)\n'),
-  "roles": zod.array(SuggestedNarrowRole).describe('The smallest set of narrow roles that covers the actions; `[]` unless `covered`.'),
-  "permissions": zod.array(zod.string()).describe('The permissions the known actions needed, sorted.'),
-  "outside": zod.array(SuggestedAction).describe('The actions whose permission no narrow role holds.'),
-  "unknown": zod.array(SuggestedAction).describe('The actions the action table does not resolve to one permission. They are counted in `actions` and listed here, never dropped.\n')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestionBody). Which built-in narrow roles would cover the person\'s recent administrative actions (ADR-0059 R3.16). It assigns nothing.\n');
+export const AdministratorRoleSuggestion = zod
+  .object({
+    user_id: zod.int(),
+    period_days: zod
+      .int()
+      .describe("The period of the audit rows read, in days (90)."),
+    since: zod.iso
+      .datetime({ offset: true })
+      .describe("The start of the period."),
+    row_cap: zod
+      .int()
+      .describe("The most audit rows one answer reads (the latest ones)."),
+    truncated: zod
+      .boolean()
+      .describe(
+        "True when the period holds more rows than `row_cap`: the answer is based on the latest `row_cap` actions only, from `oldest_action`.\n",
+      ),
+    oldest_action: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe("The time of the oldest row read; null when none was read."),
+    reads_recorded: zod
+      .boolean()
+      .describe(
+        "Always false: the audit trail records changes and refusals, not successful reads, so the answer is about what the person changed.\n",
+      ),
+    actions: zod
+      .int()
+      .describe("The number of audit rows the answer is based on."),
+    state: zod
+      .string()
+      .describe(
+        "`covered` (the roles hold every permission the known actions needed), `not_covered` (see `outside`), `no_actions` (no administrative action in the period) or `unresolved` (actions, none of which the action table knows). (Not an enum: its members would collide with other enums of the Go generator.)\n",
+      ),
+    roles: zod
+      .array(SuggestedNarrowRole)
+      .describe(
+        "The smallest set of narrow roles that covers the actions; `[]` unless `covered`.",
+      ),
+    permissions: zod
+      .array(zod.string())
+      .describe("The permissions the known actions needed, sorted."),
+    outside: zod
+      .array(SuggestedAction)
+      .describe("The actions whose permission no narrow role holds."),
+    unknown: zod
+      .array(SuggestedAction)
+      .describe(
+        "The actions the action table does not resolve to one permission. They are counted in `actions` and listed here, never dropped.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestionBody). Which built-in narrow roles would cover the person's recent administrative actions (ADR-0059 R3.16). It assigns nothing.\n",
+  );
 
-export type AdministratorRoleSuggestion = zod.input<typeof AdministratorRoleSuggestion>;
-export type AdministratorRoleSuggestionOutput = zod.output<typeof AdministratorRoleSuggestion>;
+export type AdministratorRoleSuggestion = zod.input<
+  typeof AdministratorRoleSuggestion
+>;
+export type AdministratorRoleSuggestionOutput = zod.output<
+  typeof AdministratorRoleSuggestion
+>;

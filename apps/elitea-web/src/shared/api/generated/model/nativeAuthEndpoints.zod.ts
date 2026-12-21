@@ -40,15 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const NativeAuthEndpoints = zod.object({
-  "issuer": zod.string().describe('The deployment origin; a client compares an authorization response\'s `iss` (RFC 9207) against it.'),
-  "authorization_endpoint": zod.string(),
-  "token_endpoint": zod.string(),
-  "revocation_endpoint": zod.string(),
-  "code_challenge_methods_supported": zod.array(zod.string())
-}).describe('Endpoints of the native authorization server (ADR-0025 decision 3). Every URL is absolute. NOTE(W2): internal/api/v2/discovery/document.go:54 (`NativeAuth`).');
+export const NativeAuthEndpoints = zod
+  .object({
+    issuer: zod
+      .string()
+      .describe(
+        "The deployment origin; a client compares an authorization response's `iss` (RFC 9207) against it.",
+      ),
+    authorization_endpoint: zod.string(),
+    token_endpoint: zod.string(),
+    revocation_endpoint: zod.string(),
+    code_challenge_methods_supported: zod.array(zod.string()),
+  })
+  .describe(
+    "Endpoints of the native authorization server (ADR-0025 decision 3). Every URL is absolute. NOTE(W2): internal/api/v2/discovery/document.go:54 (`NativeAuth`).",
+  );
 
 export type NativeAuthEndpoints = zod.input<typeof NativeAuthEndpoints>;
 export type NativeAuthEndpointsOutput = zod.output<typeof NativeAuthEndpoints>;

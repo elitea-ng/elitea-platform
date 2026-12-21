@@ -40,12 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ResolvedPlatformTool = zod.object({
-  "name": zod.string(),
-  "description": zod.string()
-}).describe('One tool of a platform MCP server. NOTE(W2): internal/infra/storage/client_platform_tools.go:22 (`ClientPlatformTool`).');
+export const ResolvedPlatformTool = zod
+  .object({
+    name: zod.string(),
+    description: zod.string(),
+  })
+  .describe(
+    "One tool of a platform MCP server. NOTE(W2): internal/infra/storage/client_platform_tools.go:22 (`ClientPlatformTool`).",
+  );
 
 export type ResolvedPlatformTool = zod.input<typeof ResolvedPlatformTool>;
-export type ResolvedPlatformToolOutput = zod.output<typeof ResolvedPlatformTool>;
+export type ResolvedPlatformToolOutput = zod.output<
+  typeof ResolvedPlatformTool
+>;

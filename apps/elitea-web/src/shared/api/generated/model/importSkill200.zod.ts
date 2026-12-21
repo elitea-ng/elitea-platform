@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { Skill } from './skill.zod';
+import * as zod from "zod";
+import { Skill } from "./skill.zod";
 
-export const ImportSkill200 = Skill.and(zod.object({
-  "notice": zod.string().optional()
-}))
+export const ImportSkill200 = Skill.and(
+  zod.object({
+    notice: zod.string().optional(),
+  }),
+);
 
 export type ImportSkill200 = zod.input<typeof ImportSkill200>;
 export type ImportSkill200Output = zod.output<typeof ImportSkill200>;

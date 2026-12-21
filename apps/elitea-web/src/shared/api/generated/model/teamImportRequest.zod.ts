@@ -40,16 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ImportEntity } from './importEntity.zod';
-import { TeamImportTeam } from './teamImportTeam.zod';
+import * as zod from "zod";
+import { ImportEntity } from "./importEntity.zod";
+import { TeamImportTeam } from "./teamImportTeam.zod";
 
-export const TeamImportRequest = zod.object({
-  "team": TeamImportTeam,
-  "applications": zod.array(ImportEntity),
-  "toolkits": zod.array(ImportEntity).optional(),
-  "skills": zod.array(ImportEntity).optional()
-}).describe('An import document plus the team its agents form. NOTE(W2): internal/api/v2/eliteacore/team_import.go:103 (`importEntitiesFrom`).\n');
+export const TeamImportRequest = zod
+  .object({
+    team: TeamImportTeam,
+    applications: zod.array(ImportEntity),
+    toolkits: zod.array(ImportEntity).optional(),
+    skills: zod.array(ImportEntity).optional(),
+  })
+  .describe(
+    "An import document plus the team its agents form. NOTE(W2): internal/api/v2/eliteacore/team_import.go:103 (`importEntitiesFrom`).\n",
+  );
 
 export type TeamImportRequest = zod.input<typeof TeamImportRequest>;
 export type TeamImportRequestOutput = zod.output<typeof TeamImportRequest>;

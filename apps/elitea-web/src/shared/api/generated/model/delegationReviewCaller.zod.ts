@@ -40,14 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const DelegationReviewCaller = zod.object({
-  "application_id": zod.int(),
-  "name": zod.string(),
-  "pending": zod.int().describe('Grants awaiting a first approval.'),
-  "stale": zod.int().describe('Grants whose callee changed after approval.')
-}).describe('A calling agent with delegations to review.');
+export const DelegationReviewCaller = zod
+  .object({
+    application_id: zod.int(),
+    name: zod.string(),
+    pending: zod.int().describe("Grants awaiting a first approval."),
+    stale: zod.int().describe("Grants whose callee changed after approval."),
+  })
+  .describe("A calling agent with delegations to review.");
 
 export type DelegationReviewCaller = zod.input<typeof DelegationReviewCaller>;
-export type DelegationReviewCallerOutput = zod.output<typeof DelegationReviewCaller>;
+export type DelegationReviewCallerOutput = zod.output<
+  typeof DelegationReviewCaller
+>;

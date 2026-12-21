@@ -40,14 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const createSupportConversationBodyNameMax = 255;
 
-
 export const CreateSupportConversationBody = zod.object({
-  "name": zod.string().max(createSupportConversationBodyNameMax).optional()
-})
+  name: zod.string().max(createSupportConversationBodyNameMax).optional(),
+});
 
-export type CreateSupportConversationBody = zod.input<typeof CreateSupportConversationBody>;
-export type CreateSupportConversationBodyOutput = zod.output<typeof CreateSupportConversationBody>;
+export type CreateSupportConversationBody = zod.input<
+  typeof CreateSupportConversationBody
+>;
+export type CreateSupportConversationBodyOutput = zod.output<
+  typeof CreateSupportConversationBody
+>;

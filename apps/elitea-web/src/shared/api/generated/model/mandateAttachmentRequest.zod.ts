@@ -40,14 +40,18 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-
-
-
+import * as zod from "zod";
 
 export const MandateAttachmentRequest = zod.object({
-  "mandate_id": zod.string().min(1).describe('The mandate id (uuid) to run the target under.')
+  mandate_id: zod
+    .string()
+    .min(1)
+    .describe("The mandate id (uuid) to run the target under."),
 });
 
-export type MandateAttachmentRequest = zod.input<typeof MandateAttachmentRequest>;
-export type MandateAttachmentRequestOutput = zod.output<typeof MandateAttachmentRequest>;
+export type MandateAttachmentRequest = zod.input<
+  typeof MandateAttachmentRequest
+>;
+export type MandateAttachmentRequestOutput = zod.output<
+  typeof MandateAttachmentRequest
+>;

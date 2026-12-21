@@ -40,10 +40,10 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceHired } from './marketplaceHired.zod';
-import { MarketplacePublisher } from './marketplacePublisher.zod';
-import { MarketplaceVersionRef } from './marketplaceVersionRef.zod';
+import * as zod from "zod";
+import { MarketplaceHired } from "./marketplaceHired.zod";
+import { MarketplacePublisher } from "./marketplacePublisher.zod";
+import { MarketplaceVersionRef } from "./marketplaceVersionRef.zod";
 
 export const marketplaceListingSummaryHiresMin = 0;
 
@@ -51,31 +51,58 @@ export const marketplaceListingSummaryRatingCountMin = 0;
 
 export const marketplaceListingSummaryLikesMin = 0;
 
+export const MarketplaceListingSummary = zod
+  .object({
+    id: zod.string().describe("The listing id."),
+    kind: zod.string().describe("`agent` or `skill`."),
+    entity_id: zod
+      .string()
+      .describe(
+        "The public catalogue agent or skill. Try in chat, likes and the public read use it.\n",
+      ),
+    name: zod.string(),
+    description: zod.string(),
+    icon_url: zod.string().nullish(),
+    category: zod.string(),
+    tags: zod.array(zod.string()),
+    publisher: zod.union([MarketplacePublisher, zod.null()]).optional(),
+    tier: zod
+      .string()
+      .describe("The risk tier at the source (low, medium, high, critical)."),
+    current_version: zod
+      .union([MarketplaceVersionRef, zod.null()])
+      .optional()
+      .describe(
+        "The newest version that is neither yanked nor withdrawn. Null when none is left.",
+      ),
+    hires: zod
+      .int()
+      .min(marketplaceListingSummaryHiresMin)
+      .describe("Projects that hired or added it."),
+    rating_avg: zod
+      .number()
+      .nullish()
+      .describe(
+        "Average review rating; null until reviews exist (ADR-0051 M5).",
+      ),
+    rating_count: zod.int().min(marketplaceListingSummaryRatingCountMin),
+    likes: zod.int().min(marketplaceListingSummaryLikesMin),
+    is_liked: zod.boolean(),
+    featured: zod.boolean(),
+    required_types: zod.array(zod.string()),
+    has_write_tools: zod.boolean(),
+    state: zod.string().describe("`listed` or `delisted`."),
+    hired: zod
+      .array(MarketplaceHired)
+      .describe("Hires in the project in the path; empty when none."),
+  })
+  .describe(
+    "One listing as a card shows it (internal/marketplace/search.go).\n",
+  );
 
-
-export const MarketplaceListingSummary = zod.object({
-  "id": zod.string().describe('The listing id.'),
-  "kind": zod.string().describe('`agent` or `skill`.'),
-  "entity_id": zod.string().describe('The public catalogue agent or skill. Try in chat, likes and the public read use it.\n'),
-  "name": zod.string(),
-  "description": zod.string(),
-  "icon_url": zod.string().nullish(),
-  "category": zod.string(),
-  "tags": zod.array(zod.string()),
-  "publisher": zod.union([MarketplacePublisher,zod.null()]).optional(),
-  "tier": zod.string().describe('The risk tier at the source (low, medium, high, critical).'),
-  "current_version": zod.union([MarketplaceVersionRef,zod.null()]).optional().describe('The newest version that is neither yanked nor withdrawn. Null when none is left.'),
-  "hires": zod.int().min(marketplaceListingSummaryHiresMin).describe('Projects that hired or added it.'),
-  "rating_avg": zod.number().nullish().describe('Average review rating; null until reviews exist (ADR-0051 M5).'),
-  "rating_count": zod.int().min(marketplaceListingSummaryRatingCountMin),
-  "likes": zod.int().min(marketplaceListingSummaryLikesMin),
-  "is_liked": zod.boolean(),
-  "featured": zod.boolean(),
-  "required_types": zod.array(zod.string()),
-  "has_write_tools": zod.boolean(),
-  "state": zod.string().describe('`listed` or `delisted`.'),
-  "hired": zod.array(MarketplaceHired).describe('Hires in the project in the path; empty when none.')
-}).describe('One listing as a card shows it (internal/marketplace/search.go).\n');
-
-export type MarketplaceListingSummary = zod.input<typeof MarketplaceListingSummary>;
-export type MarketplaceListingSummaryOutput = zod.output<typeof MarketplaceListingSummary>;
+export type MarketplaceListingSummary = zod.input<
+  typeof MarketplaceListingSummary
+>;
+export type MarketplaceListingSummaryOutput = zod.output<
+  typeof MarketplaceListingSummary
+>;

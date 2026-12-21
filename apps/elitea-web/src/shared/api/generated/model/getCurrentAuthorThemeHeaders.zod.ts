@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetCurrentAuthorThemeHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type GetCurrentAuthorThemeHeaders = zod.input<typeof GetCurrentAuthorThemeHeaders>;
-export type GetCurrentAuthorThemeHeadersOutput = zod.output<typeof GetCurrentAuthorThemeHeaders>;
+export type GetCurrentAuthorThemeHeaders = zod.input<
+  typeof GetCurrentAuthorThemeHeaders
+>;
+export type GetCurrentAuthorThemeHeadersOutput = zod.output<
+  typeof GetCurrentAuthorThemeHeaders
+>;

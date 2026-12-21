@@ -40,12 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SecuritySignalRule } from './securitySignalRule.zod';
+import * as zod from "zod";
+import { SecuritySignalRule } from "./securitySignalRule.zod";
 
 export const SecuritySignalRuleList = zod.object({
-  "rules": zod.array(SecuritySignalRule)
+  rules: zod.array(SecuritySignalRule),
 });
 
 export type SecuritySignalRuleList = zod.input<typeof SecuritySignalRuleList>;
-export type SecuritySignalRuleListOutput = zod.output<typeof SecuritySignalRuleList>;
+export type SecuritySignalRuleListOutput = zod.output<
+  typeof SecuritySignalRuleList
+>;

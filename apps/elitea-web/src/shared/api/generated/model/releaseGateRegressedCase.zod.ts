@@ -40,14 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ReleaseGateRegressedCase = zod.object({
-  "case_id": zod.string(),
-  "name": zod.string().describe('The start of the case input. Empty when the case was deleted.'),
-  "dimension_ids": zod.array(zod.string()),
-  "dimension_names": zod.array(zod.string()).optional().describe('The names of those dimensions, in the same order as `dimension_ids`, from the run\'s own snapshot (issue 4164). A client shows these and keeps the ids for links. Absent on a gate stored before it.\n')
-}).describe('NOTE(W2): internal/releasegate/types.go, RegressedCase.\n');
+export const ReleaseGateRegressedCase = zod
+  .object({
+    case_id: zod.string(),
+    name: zod
+      .string()
+      .describe(
+        "The start of the case input. Empty when the case was deleted.",
+      ),
+    dimension_ids: zod.array(zod.string()),
+    dimension_names: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The names of those dimensions, in the same order as `dimension_ids`, from the run's own snapshot (issue 4164). A client shows these and keeps the ids for links. Absent on a gate stored before it.\n",
+      ),
+  })
+  .describe("NOTE(W2): internal/releasegate/types.go, RegressedCase.\n");
 
-export type ReleaseGateRegressedCase = zod.input<typeof ReleaseGateRegressedCase>;
-export type ReleaseGateRegressedCaseOutput = zod.output<typeof ReleaseGateRegressedCase>;
+export type ReleaseGateRegressedCase = zod.input<
+  typeof ReleaseGateRegressedCase
+>;
+export type ReleaseGateRegressedCaseOutput = zod.output<
+  typeof ReleaseGateRegressedCase
+>;

@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentProactivityJitterOneMin = 0;
 export const agentProactivityJitterOneMax = 50;
 
-export const agentProactivityJitterTwoRegExp = new RegExp('^[0-9]{1,2}%?$');
+export const agentProactivityJitterTwoRegExp = new RegExp("^[0-9]{1,2}%?$");
 export const agentProactivityWatchItemToolMax = 128;
 
 export const agentProactivityWatchMax = 16;
@@ -58,24 +58,85 @@ export const agentProactivityLimitsActsPerDayMax = 96;
 export const agentProactivityLimitsSpendPerDayUsdMin = 0;
 export const agentProactivityLimitsSpendPerDayUsdMax = 1000;
 
-
-
-export const AgentProactivity = zod.object({
-  "mode": zod.enum(['off', 'heartbeat']).optional().describe('off (the default when the block is absent) or heartbeat.'),
-  "interval": zod.string().optional().describe('Whole minutes from 15m to 24h, as a Go duration ("1h", "30m"). Default 1h.'),
-  "jitter": zod.union([zod.int().min(agentProactivityJitterOneMin).max(agentProactivityJitterOneMax),zod.string().regex(agentProactivityJitterTwoRegExp)]).optional().describe('A whole percentage of the interval from 0 to 50, as a number or "10%". Default 10.'),
-  "quiet_hours": zod.string().optional().describe('"HH:MM-HH:MM Zone" with an IANA zone, for example "22:00-07:00 Europe/Berlin". No wake starts inside the window.'),
-  "watch": zod.array(zod.object({
-  "kind": zod.string().describe('conversation, schedule_note or toolkit_read.'),
-  "tool": zod.string().max(agentProactivityWatchItemToolMax).optional()
-})).max(agentProactivityWatchMax).optional().describe('What a wake reads. Default conversation and schedule_note. toolkit_read names a read-only tool for the triage; v1 lists it in the digest and does not call it.\n'),
-  "act_target": zod.enum(['home_thread', 'new_conversation']).optional().describe('Where an act runs. Default home_thread. workspace_thread is not available in v1 (422).'),
-  "limits": zod.object({
-  "wakes_per_day": zod.int().min(1).max(agentProactivityLimitsWakesPerDayMax).optional().describe('Default 24.'),
-  "acts_per_day": zod.int().min(agentProactivityLimitsActsPerDayMin).max(agentProactivityLimitsActsPerDayMax).optional().describe('Default 4.'),
-  "spend_per_day_usd": zod.number().min(agentProactivityLimitsSpendPerDayUsdMin).max(agentProactivityLimitsSpendPerDayUsdMax).optional().describe('The triage and the runs it starts. Default 2.0.')
-}).optional().describe('The agent\'s daily envelope. The platform\'s maximums (section proactivity) apply when they are lower; a personal project also has its own act limit.\n')
-}).describe('The heartbeat block of an agent version (ADR-0050 decision 2), meta.proactivity. The heartbeat reads the block of the agent\'s published release, never of a draft. Every field is optional; an empty object is mode heartbeat with the defaults.\n');
+export const AgentProactivity = zod
+  .object({
+    mode: zod
+      .enum(["off", "heartbeat"])
+      .optional()
+      .describe("off (the default when the block is absent) or heartbeat."),
+    interval: zod
+      .string()
+      .optional()
+      .describe(
+        'Whole minutes from 15m to 24h, as a Go duration ("1h", "30m"). Default 1h.',
+      ),
+    jitter: zod
+      .union([
+        zod
+          .int()
+          .min(agentProactivityJitterOneMin)
+          .max(agentProactivityJitterOneMax),
+        zod.string().regex(agentProactivityJitterTwoRegExp),
+      ])
+      .optional()
+      .describe(
+        'A whole percentage of the interval from 0 to 50, as a number or "10%". Default 10.',
+      ),
+    quiet_hours: zod
+      .string()
+      .optional()
+      .describe(
+        '"HH:MM-HH:MM Zone" with an IANA zone, for example "22:00-07:00 Europe/Berlin". No wake starts inside the window.',
+      ),
+    watch: zod
+      .array(
+        zod.object({
+          kind: zod
+            .string()
+            .describe("conversation, schedule_note or toolkit_read."),
+          tool: zod.string().max(agentProactivityWatchItemToolMax).optional(),
+        }),
+      )
+      .max(agentProactivityWatchMax)
+      .optional()
+      .describe(
+        "What a wake reads. Default conversation and schedule_note. toolkit_read names a read-only tool for the triage; v1 lists it in the digest and does not call it.\n",
+      ),
+    act_target: zod
+      .enum(["home_thread", "new_conversation"])
+      .optional()
+      .describe(
+        "Where an act runs. Default home_thread. workspace_thread is not available in v1 (422).",
+      ),
+    limits: zod
+      .object({
+        wakes_per_day: zod
+          .int()
+          .min(1)
+          .max(agentProactivityLimitsWakesPerDayMax)
+          .optional()
+          .describe("Default 24."),
+        acts_per_day: zod
+          .int()
+          .min(agentProactivityLimitsActsPerDayMin)
+          .max(agentProactivityLimitsActsPerDayMax)
+          .optional()
+          .describe("Default 4."),
+        spend_per_day_usd: zod
+          .number()
+          .min(agentProactivityLimitsSpendPerDayUsdMin)
+          .max(agentProactivityLimitsSpendPerDayUsdMax)
+          .optional()
+          .describe("The triage and the runs it starts. Default 2.0."),
+      })
+      .optional()
+      .describe(
+        "The agent's daily envelope. The platform's maximums (section proactivity) apply when they are lower; a personal project also has its own act limit.\n",
+      ),
+  })
+  .describe(
+    "The heartbeat block of an agent version (ADR-0050 decision 2), meta.proactivity. The heartbeat reads the block of the agent's published release, never of a draft. Every field is optional; an empty object is mode heartbeat with the defaults.\n",
+  );
 
 export type AgentProactivity = zod.input<typeof AgentProactivity>;
 export type AgentProactivityOutput = zod.output<typeof AgentProactivity>;

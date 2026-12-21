@@ -40,38 +40,73 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConnectorDeclaredTool } from './connectorDeclaredTool.zod';
-import { ConnectorTargetKind } from './connectorTargetKind.zod';
+import * as zod from "zod";
+import { ConnectorDeclaredTool } from "./connectorDeclaredTool.zod";
+import { ConnectorTargetKind } from "./connectorTargetKind.zod";
 
 export const connectorRequestCreateTargetMax = 2048;
-
 
 export const connectorRequestCreateProjectIdsMax = 64;
 
 export const connectorRequestCreateToolsMax = 256;
 
-
 export const connectorRequestCreateEgressHostsMax = 64;
 
-export const connectorRequestCreateDataClassesItemRegExp = new RegExp('^[a-z0-9][a-z0-9_.-]{0,63}$');
+export const connectorRequestCreateDataClassesItemRegExp = new RegExp(
+  "^[a-z0-9][a-z0-9_.-]{0,63}$",
+);
 export const connectorRequestCreateDataClassesMax = 32;
 
 export const connectorRequestCreateJustificationMax = 4000;
 
-
-
 export const ConnectorRequestCreate = zod.object({
-  "target_kind": ConnectorTargetKind,
-  "target": zod.string().min(1).max(connectorRequestCreateTargetMax).describe('The toolkit type, the pre-built MCP catalogue key or the custom MCP server URL.'),
-  "platform_wide": zod.boolean().optional().describe('Requests the connector for every project. Exclusive with project_ids.'),
-  "project_ids": zod.array(zod.int().min(1)).max(connectorRequestCreateProjectIdsMax).optional().describe('The projects to grant; this project when empty and not platform_wide.'),
-  "tools": zod.array(ConnectorDeclaredTool).max(connectorRequestCreateToolsMax).optional(),
-  "egress_hosts": zod.array(zod.string().min(1)).max(connectorRequestCreateEgressHostsMax).optional().describe('Worker egress allowlist entries (a host or a host:port) the approval appends.'),
-  "data_classes": zod.array(zod.string().regex(connectorRequestCreateDataClassesItemRegExp)).max(connectorRequestCreateDataClassesMax).optional(),
-  "justification": zod.string().min(1).max(connectorRequestCreateJustificationMax),
-  "submit": zod.boolean().optional().describe('Submits the request at once instead of keeping a draft.')
+  target_kind: ConnectorTargetKind,
+  target: zod
+    .string()
+    .min(1)
+    .max(connectorRequestCreateTargetMax)
+    .describe(
+      "The toolkit type, the pre-built MCP catalogue key or the custom MCP server URL.",
+    ),
+  platform_wide: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Requests the connector for every project. Exclusive with project_ids.",
+    ),
+  project_ids: zod
+    .array(zod.int().min(1))
+    .max(connectorRequestCreateProjectIdsMax)
+    .optional()
+    .describe(
+      "The projects to grant; this project when empty and not platform_wide.",
+    ),
+  tools: zod
+    .array(ConnectorDeclaredTool)
+    .max(connectorRequestCreateToolsMax)
+    .optional(),
+  egress_hosts: zod
+    .array(zod.string().min(1))
+    .max(connectorRequestCreateEgressHostsMax)
+    .optional()
+    .describe(
+      "Worker egress allowlist entries (a host or a host:port) the approval appends.",
+    ),
+  data_classes: zod
+    .array(zod.string().regex(connectorRequestCreateDataClassesItemRegExp))
+    .max(connectorRequestCreateDataClassesMax)
+    .optional(),
+  justification: zod
+    .string()
+    .min(1)
+    .max(connectorRequestCreateJustificationMax),
+  submit: zod
+    .boolean()
+    .optional()
+    .describe("Submits the request at once instead of keeping a draft."),
 });
 
 export type ConnectorRequestCreate = zod.input<typeof ConnectorRequestCreate>;
-export type ConnectorRequestCreateOutput = zod.output<typeof ConnectorRequestCreate>;
+export type ConnectorRequestCreateOutput = zod.output<
+  typeof ConnectorRequestCreate
+>;

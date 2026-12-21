@@ -40,31 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ExternalWaitChecks } from './externalWaitChecks.zod';
+import * as zod from "zod";
+import { ExternalWaitChecks } from "./externalWaitChecks.zod";
 
 export const externalWaitAgentPathMax = 6;
 
-export const externalWaitInterruptKeyRegExp = new RegExp('^[0-9a-f]{64}$');
+export const externalWaitInterruptKeyRegExp = new RegExp("^[0-9a-f]{64}$");
 export const externalWaitToolCallIdMax = 512;
 
-
-
 export const ExternalWait = zod.object({
-  "wait_id": zod.uuid(),
-  "state": zod.string().describe('Always `waiting`; only open waits are listed.'),
-  "repository": zod.string().describe('`owner/name`.'),
-  "pr_number": zod.int().nullable(),
-  "ref": zod.string().nullable(),
-  "sha": zod.string().nullable().describe('The commit being watched (40 lowercase hex).'),
-  "last_checked_at": zod.iso.datetime({"offset":true}).nullable(),
-  "wait_until": zod.iso.datetime({"offset":true}),
-  "checks": zod.union([ExternalWaitChecks,zod.null()]),
-  "can_continue": zod.boolean().describe('True for the people who may answer the run\'s cards.'),
-  "can_check": zod.boolean(),
-  "agent_path": zod.array(zod.string()).max(externalWaitAgentPathMax).describe('Names of the agents above a nested wait, root first; empty for a root wait.'),
-  "interrupt_key": zod.string().regex(externalWaitInterruptKeyRegExp).optional().describe('The wait\'s card on the interrupt ledger.'),
-  "tool_call_id": zod.string().max(externalWaitToolCallIdMax).optional()
+  wait_id: zod.uuid(),
+  state: zod.string().describe("Always `waiting`; only open waits are listed."),
+  repository: zod.string().describe("`owner/name`."),
+  pr_number: zod.int().nullable(),
+  ref: zod.string().nullable(),
+  sha: zod
+    .string()
+    .nullable()
+    .describe("The commit being watched (40 lowercase hex)."),
+  last_checked_at: zod.iso.datetime({ offset: true }).nullable(),
+  wait_until: zod.iso.datetime({ offset: true }),
+  checks: zod.union([ExternalWaitChecks, zod.null()]),
+  can_continue: zod
+    .boolean()
+    .describe("True for the people who may answer the run's cards."),
+  can_check: zod.boolean(),
+  agent_path: zod
+    .array(zod.string())
+    .max(externalWaitAgentPathMax)
+    .describe(
+      "Names of the agents above a nested wait, root first; empty for a root wait.",
+    ),
+  interrupt_key: zod
+    .string()
+    .regex(externalWaitInterruptKeyRegExp)
+    .optional()
+    .describe("The wait's card on the interrupt ledger."),
+  tool_call_id: zod.string().max(externalWaitToolCallIdMax).optional(),
 });
 
 export type ExternalWait = zod.input<typeof ExternalWait>;

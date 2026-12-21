@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SecuritySignalRouteRecipients } from './securitySignalRouteRecipients.zod';
+import * as zod from "zod";
+import { SecuritySignalRouteRecipients } from "./securitySignalRouteRecipients.zod";
 
 export const securitySignalRouteWriteNameMax = 128;
 
@@ -51,28 +51,63 @@ export const securitySignalRouteWriteProjectIdsItemMin = 0;
 
 export const securitySignalRouteWriteProjectIdsMax = 256;
 
-
 export const securitySignalRouteWriteRateCapPerHourMax = 1000;
 
 export const securitySignalRouteWriteDigestHourUtcMin = 0;
 export const securitySignalRouteWriteDigestHourUtcMax = 23;
 
+export const SecuritySignalRouteWrite = zod
+  .object({
+    name: zod.string().min(1).max(securitySignalRouteWriteNameMax),
+    enabled: zod.boolean(),
+    min_severity: zod.enum(["low", "medium", "high", "critical"]),
+    min_confidence: zod.enum(["low", "medium", "high"]),
+    categories: zod
+      .array(zod.string())
+      .max(securitySignalRouteWriteCategoriesMax)
+      .describe(
+        "The categories the route is limited to; empty is every category.",
+      ),
+    project_ids: zod
+      .array(zod.int().min(securitySignalRouteWriteProjectIdsItemMin))
+      .max(securitySignalRouteWriteProjectIdsMax)
+      .describe(
+        "The projects the route is limited to (0 is the platform partition); empty is every one.",
+      ),
+    include_floor_types: zod
+      .boolean()
+      .describe(
+        "Every floor-type signal matches, whatever its severity and confidence.",
+      ),
+    include_derived: zod
+      .boolean()
+      .describe(
+        "Every derived signal matches, whatever its severity and confidence.",
+      ),
+    recipients: SecuritySignalRouteRecipients,
+    channels: zod
+      .array(zod.enum(["bell", "email", "email_digest", "web_push"]))
+      .min(1),
+    rate_cap_per_hour: zod
+      .int()
+      .min(1)
+      .max(securitySignalRouteWriteRateCapPerHourMax)
+      .optional()
+      .describe("Default 20."),
+    digest_hour_utc: zod
+      .int()
+      .min(securitySignalRouteWriteDigestHourUtcMin)
+      .max(securitySignalRouteWriteDigestHourUtcMax)
+      .nullish()
+      .describe("null keeps the stored hour (08 for a new route)."),
+  })
+  .describe(
+    "A route as the editor writes it: every field but its id and whether it is the default. min_severity is low, medium, high or critical; min_confidence low, medium or high; channels any of bell, email, email_digest, web_push (mobile_push is not deliverable yet).\n",
+  );
 
-
-export const SecuritySignalRouteWrite = zod.object({
-  "name": zod.string().min(1).max(securitySignalRouteWriteNameMax),
-  "enabled": zod.boolean(),
-  "min_severity": zod.enum(['low', 'medium', 'high', 'critical']),
-  "min_confidence": zod.enum(['low', 'medium', 'high']),
-  "categories": zod.array(zod.string()).max(securitySignalRouteWriteCategoriesMax).describe('The categories the route is limited to; empty is every category.'),
-  "project_ids": zod.array(zod.int().min(securitySignalRouteWriteProjectIdsItemMin)).max(securitySignalRouteWriteProjectIdsMax).describe('The projects the route is limited to (0 is the platform partition); empty is every one.'),
-  "include_floor_types": zod.boolean().describe('Every floor-type signal matches, whatever its severity and confidence.'),
-  "include_derived": zod.boolean().describe('Every derived signal matches, whatever its severity and confidence.'),
-  "recipients": SecuritySignalRouteRecipients,
-  "channels": zod.array(zod.enum(['bell', 'email', 'email_digest', 'web_push'])).min(1),
-  "rate_cap_per_hour": zod.int().min(1).max(securitySignalRouteWriteRateCapPerHourMax).optional().describe('Default 20.'),
-  "digest_hour_utc": zod.int().min(securitySignalRouteWriteDigestHourUtcMin).max(securitySignalRouteWriteDigestHourUtcMax).nullish().describe('null keeps the stored hour (08 for a new route).')
-}).describe('A route as the editor writes it: every field but its id and whether it is the default. min_severity is low, medium, high or critical; min_confidence low, medium or high; channels any of bell, email, email_digest, web_push (mobile_push is not deliverable yet).\n');
-
-export type SecuritySignalRouteWrite = zod.input<typeof SecuritySignalRouteWrite>;
-export type SecuritySignalRouteWriteOutput = zod.output<typeof SecuritySignalRouteWrite>;
+export type SecuritySignalRouteWrite = zod.input<
+  typeof SecuritySignalRouteWrite
+>;
+export type SecuritySignalRouteWriteOutput = zod.output<
+  typeof SecuritySignalRouteWrite
+>;

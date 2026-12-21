@@ -40,20 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AuditExportChainBreak = zod.object({
-  "stream": zod.string(),
-  "partition": zod.string(),
-  "status": zod.string().describe('broken or unverifiable.'),
-  "since_epoch": zod.int(),
-  "broken_since_sequence": zod.int(),
-  "detected_at": zod.iso.datetime({"offset":true}),
-  "reason": zod.string().describe('What the check found, such as link_mismatch or sequence_gap; empty when none was recorded.'),
-  "acknowledged_at_epoch": zod.int().nullable(),
-  "acknowledged_at_sequence": zod.int().nullable().describe('Set once the break was re-anchored; null while it is open.'),
-  "link_id": zod.int().nullable()
+  stream: zod.string(),
+  partition: zod.string(),
+  status: zod.string().describe("broken or unverifiable."),
+  since_epoch: zod.int(),
+  broken_since_sequence: zod.int(),
+  detected_at: zod.iso.datetime({ offset: true }),
+  reason: zod
+    .string()
+    .describe(
+      "What the check found, such as link_mismatch or sequence_gap; empty when none was recorded.",
+    ),
+  acknowledged_at_epoch: zod.int().nullable(),
+  acknowledged_at_sequence: zod
+    .int()
+    .nullable()
+    .describe("Set once the break was re-anchored; null while it is open."),
+  link_id: zod.int().nullable(),
 });
 
 export type AuditExportChainBreak = zod.input<typeof AuditExportChainBreak>;
-export type AuditExportChainBreakOutput = zod.output<typeof AuditExportChainBreak>;
+export type AuditExportChainBreakOutput = zod.output<
+  typeof AuditExportChainBreak
+>;

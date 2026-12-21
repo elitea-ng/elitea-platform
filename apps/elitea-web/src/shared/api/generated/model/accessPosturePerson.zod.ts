@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AccessPosturePerson = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "email": zod.string()
-}).describe('NOTE(W2): internal/api/v2/adminaccess/posture.go (posturePersonBody). A person a finding names; shown to a holder of `access.roles.view` only.\n');
+export const AccessPosturePerson = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+    email: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/posture.go (posturePersonBody). A person a finding names; shown to a holder of `access.roles.view` only.\n",
+  );
 
 export type AccessPosturePerson = zod.input<typeof AccessPosturePerson>;
 export type AccessPosturePersonOutput = zod.output<typeof AccessPosturePerson>;

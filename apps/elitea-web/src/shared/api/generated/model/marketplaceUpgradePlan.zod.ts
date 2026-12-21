@@ -40,29 +40,53 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ApplicationReleaseChange } from './applicationReleaseChange.zod';
-import { MarketplaceBinding } from './marketplaceBinding.zod';
-import { MarketplaceFeedbackSummary } from './marketplaceFeedbackSummary.zod';
-import { MarketplacePlanVersion } from './marketplacePlanVersion.zod';
-import { MarketplaceRequirement } from './marketplaceRequirement.zod';
-import { MarketplaceRequirements } from './marketplaceRequirements.zod';
-import { MarketplaceWidening } from './marketplaceWidening.zod';
+import * as zod from "zod";
+import { ApplicationReleaseChange } from "./applicationReleaseChange.zod";
+import { MarketplaceBinding } from "./marketplaceBinding.zod";
+import { MarketplaceFeedbackSummary } from "./marketplaceFeedbackSummary.zod";
+import { MarketplacePlanVersion } from "./marketplacePlanVersion.zod";
+import { MarketplaceRequirement } from "./marketplaceRequirement.zod";
+import { MarketplaceRequirements } from "./marketplaceRequirements.zod";
+import { MarketplaceWidening } from "./marketplaceWidening.zod";
 
-export const MarketplaceUpgradePlan = zod.object({
-  "current_version": MarketplacePlanVersion,
-  "target_version": MarketplacePlanVersion,
-  "direction": zod.string().describe('`up`, `down` or `same`, by publish time.'),
-  "changes": zod.array(ApplicationReleaseChange).describe('The definition and requirement diff from the pinned to the target version (agentrelease.Diff).'),
-  "widening": zod.array(MarketplaceWidening),
-  "requirements": MarketplaceRequirements,
-  "bindings": zod.array(MarketplaceBinding).describe('What the pinned version\'s bindings already cover for the target.'),
-  "new_requirements": zod.array(MarketplaceRequirement).describe('The toolkit and MCP requirements that still need a binding.'),
-  "needs_approval": zod.boolean().describe('A change request of kind `upgrade` waits for an approver; otherwise the upgrade is one click.'),
-  "auto_eligible": zod.boolean().describe('The `auto` policy would take this version by itself.'),
-  "hireable": zod.boolean(),
-  "feedback": MarketplaceFeedbackSummary
-}).describe('What a person reads before upgrading an installed agent to a version (internal/api/v2/eliteacore/marketplace_upgrade.go).\n');
+export const MarketplaceUpgradePlan = zod
+  .object({
+    current_version: MarketplacePlanVersion,
+    target_version: MarketplacePlanVersion,
+    direction: zod
+      .string()
+      .describe("`up`, `down` or `same`, by publish time."),
+    changes: zod
+      .array(ApplicationReleaseChange)
+      .describe(
+        "The definition and requirement diff from the pinned to the target version (agentrelease.Diff).",
+      ),
+    widening: zod.array(MarketplaceWidening),
+    requirements: MarketplaceRequirements,
+    bindings: zod
+      .array(MarketplaceBinding)
+      .describe(
+        "What the pinned version's bindings already cover for the target.",
+      ),
+    new_requirements: zod
+      .array(MarketplaceRequirement)
+      .describe("The toolkit and MCP requirements that still need a binding."),
+    needs_approval: zod
+      .boolean()
+      .describe(
+        "A change request of kind `upgrade` waits for an approver; otherwise the upgrade is one click.",
+      ),
+    auto_eligible: zod
+      .boolean()
+      .describe("The `auto` policy would take this version by itself."),
+    hireable: zod.boolean(),
+    feedback: MarketplaceFeedbackSummary,
+  })
+  .describe(
+    "What a person reads before upgrading an installed agent to a version (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",
+  );
 
 export type MarketplaceUpgradePlan = zod.input<typeof MarketplaceUpgradePlan>;
-export type MarketplaceUpgradePlanOutput = zod.output<typeof MarketplaceUpgradePlan>;
+export type MarketplaceUpgradePlanOutput = zod.output<
+  typeof MarketplaceUpgradePlan
+>;

@@ -40,22 +40,44 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SealedCredentialBoundUser } from './sealedCredentialBoundUser.zod';
+import * as zod from "zod";
+import { SealedCredentialBoundUser } from "./sealedCredentialBoundUser.zod";
 
-export const SealedCredential = zod.object({
-  "id": zod.uuid(),
-  "label": zod.string().describe('What the custodians call the credential; empty when none was given.'),
-  "level": zod.string().describe('`admin` or `super_admin`: the level of the elevation the credential starts.'),
-  "state": zod.string().describe('At the time of the read: `active`, `used`, `revoked` or `expired` (an unused, unrevoked credential past its expiry).\n'),
-  "split": zod.boolean().describe('The verifier was printed as two halves for two custodians.'),
-  "unbound": zod.boolean().describe('The credential is unbound, and `bound_user` is the reserved break-glass account. A credential whose account row no longer exists reads as bound, with an empty name and e-mail.\n'),
-  "bound_user": SealedCredentialBoundUser,
-  "issued_at": zod.iso.datetime({"offset":true}),
-  "expires_at": zod.iso.datetime({"offset":true}),
-  "used_at": zod.iso.datetime({"offset":true}).nullable(),
-  "revoked_at": zod.iso.datetime({"offset":true}).nullable()
-}).describe('NOTE(W2): internal/api/v2/adminaccess/sealed_credentials.go (sealedCredentialBody). Metadata only: there is no field for the selector, the verifier or its digest, and nothing derived from them.\n');
+export const SealedCredential = zod
+  .object({
+    id: zod.uuid(),
+    label: zod
+      .string()
+      .describe(
+        "What the custodians call the credential; empty when none was given.",
+      ),
+    level: zod
+      .string()
+      .describe(
+        "`admin` or `super_admin`: the level of the elevation the credential starts.",
+      ),
+    state: zod
+      .string()
+      .describe(
+        "At the time of the read: `active`, `used`, `revoked` or `expired` (an unused, unrevoked credential past its expiry).\n",
+      ),
+    split: zod
+      .boolean()
+      .describe("The verifier was printed as two halves for two custodians."),
+    unbound: zod
+      .boolean()
+      .describe(
+        "The credential is unbound, and `bound_user` is the reserved break-glass account. A credential whose account row no longer exists reads as bound, with an empty name and e-mail.\n",
+      ),
+    bound_user: SealedCredentialBoundUser,
+    issued_at: zod.iso.datetime({ offset: true }),
+    expires_at: zod.iso.datetime({ offset: true }),
+    used_at: zod.iso.datetime({ offset: true }).nullable(),
+    revoked_at: zod.iso.datetime({ offset: true }).nullable(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/sealed_credentials.go (sealedCredentialBody). Metadata only: there is no field for the selector, the verifier or its digest, and nothing derived from them.\n",
+  );
 
 export type SealedCredential = zod.input<typeof SealedCredential>;
 export type SealedCredentialOutput = zod.output<typeof SealedCredential>;

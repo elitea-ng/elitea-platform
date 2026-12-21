@@ -40,17 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalDimensionDraft } from './evalDimensionDraft.zod';
+import * as zod from "zod";
+import { EvalDimensionDraft } from "./evalDimensionDraft.zod";
 
 export const evalDimensionDraftsDimensionsMax = 8;
 
-
-
 export const EvalDimensionDrafts = zod.object({
-  "dimensions": zod.array(EvalDimensionDraft).max(evalDimensionDraftsDimensionsMax),
-  "dropped": zod.int().describe('Proposals that did not pass the dimension rules.'),
-  "instructions_truncated": zod.boolean().describe('The instructions were longer than the model was sent.')
+  dimensions: zod
+    .array(EvalDimensionDraft)
+    .max(evalDimensionDraftsDimensionsMax),
+  dropped: zod
+    .int()
+    .describe("Proposals that did not pass the dimension rules."),
+  instructions_truncated: zod
+    .boolean()
+    .describe("The instructions were longer than the model was sent."),
 });
 
 export type EvalDimensionDrafts = zod.input<typeof EvalDimensionDrafts>;

@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ImportedEvaluationDataset } from './importedEvaluationDataset.zod';
+import * as zod from "zod";
+import { ImportedEvaluationDataset } from "./importedEvaluationDataset.zod";
 
-export const ImportedEvaluation = zod.object({
-  "datasets": zod.array(ImportedEvaluationDataset).optional()
-}).describe('The evaluation datasets an agent file carries (issue 3137). The export writes the datasets whose application_id is the agent, with their cases; an import creates them linked to the new agent, each case with source_type `import`. At most 10 cases a dataset, names at most 128 characters (the dataset routes\' rules).\n');
+export const ImportedEvaluation = zod
+  .object({
+    datasets: zod.array(ImportedEvaluationDataset).optional(),
+  })
+  .describe(
+    "The evaluation datasets an agent file carries (issue 3137). The export writes the datasets whose application_id is the agent, with their cases; an import creates them linked to the new agent, each case with source_type `import`. At most 10 cases a dataset, names at most 128 characters (the dataset routes' rules).\n",
+  );
 
 export type ImportedEvaluation = zod.input<typeof ImportedEvaluation>;
 export type ImportedEvaluationOutput = zod.output<typeof ImportedEvaluation>;

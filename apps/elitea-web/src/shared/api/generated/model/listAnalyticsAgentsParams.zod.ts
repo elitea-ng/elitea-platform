@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAnalyticsAgentsParamsLimitDefault = 20;
 export const listAnalyticsAgentsParamsLimitMax = 1000;
@@ -48,16 +48,26 @@ export const listAnalyticsAgentsParamsLimitMax = 1000;
 export const listAnalyticsAgentsParamsOffsetDefault = 0;
 export const listAnalyticsAgentsParamsOffsetMin = 0;
 
-
 export const ListAnalyticsAgentsParams = zod.object({
-  "date_from": zod.iso.date().optional(),
-  "date_to": zod.iso.date().optional(),
-  "limit": zod.int().min(1).max(listAnalyticsAgentsParamsLimitMax).default(listAnalyticsAgentsParamsLimitDefault),
-  "offset": zod.int().min(listAnalyticsAgentsParamsOffsetMin).default(listAnalyticsAgentsParamsOffsetDefault),
-  "search": zod.string().optional(),
-  "sort_by": zod.string().optional(),
-  "sort_order": zod.enum(['asc', 'desc']).optional()
-})
+  date_from: zod.iso.date().optional(),
+  date_to: zod.iso.date().optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listAnalyticsAgentsParamsLimitMax)
+    .default(listAnalyticsAgentsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listAnalyticsAgentsParamsOffsetMin)
+    .default(listAnalyticsAgentsParamsOffsetDefault),
+  search: zod.string().optional(),
+  sort_by: zod.string().optional(),
+  sort_order: zod.enum(["asc", "desc"]).optional(),
+});
 
-export type ListAnalyticsAgentsParams = zod.input<typeof ListAnalyticsAgentsParams>;
-export type ListAnalyticsAgentsParamsOutput = zod.output<typeof ListAnalyticsAgentsParams>;
+export type ListAnalyticsAgentsParams = zod.input<
+  typeof ListAnalyticsAgentsParams
+>;
+export type ListAnalyticsAgentsParamsOutput = zod.output<
+  typeof ListAnalyticsAgentsParams
+>;

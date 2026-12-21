@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BackgroundJob } from './backgroundJob.zod';
+import * as zod from "zod";
+import { BackgroundJob } from "./backgroundJob.zod";
 
 export const BackgroundJobListResponse = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(BackgroundJob),
-  "truncated": zod.boolean().describe('The per-source scan window was full, so older rows exist that this page cannot reach.\n')
+  total: zod.int(),
+  rows: zod.array(BackgroundJob),
+  truncated: zod
+    .boolean()
+    .describe(
+      "The per-source scan window was full, so older rows exist that this page cannot reach.\n",
+    ),
 });
 
-export type BackgroundJobListResponse = zod.input<typeof BackgroundJobListResponse>;
-export type BackgroundJobListResponseOutput = zod.output<typeof BackgroundJobListResponse>;
+export type BackgroundJobListResponse = zod.input<
+  typeof BackgroundJobListResponse
+>;
+export type BackgroundJobListResponseOutput = zod.output<
+  typeof BackgroundJobListResponse
+>;

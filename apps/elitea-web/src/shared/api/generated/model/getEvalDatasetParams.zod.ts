@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getEvalDatasetParamsLimitDefault = 200;
 export const getEvalDatasetParamsLimitMax = 1000;
@@ -48,11 +48,19 @@ export const getEvalDatasetParamsLimitMax = 1000;
 export const getEvalDatasetParamsOffsetDefault = 0;
 export const getEvalDatasetParamsOffsetMin = 0;
 
-
 export const GetEvalDatasetParams = zod.object({
-  "limit": zod.int().min(1).max(getEvalDatasetParamsLimitMax).default(getEvalDatasetParamsLimitDefault),
-  "offset": zod.int().min(getEvalDatasetParamsOffsetMin).default(getEvalDatasetParamsOffsetDefault)
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(getEvalDatasetParamsLimitMax)
+    .default(getEvalDatasetParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(getEvalDatasetParamsOffsetMin)
+    .default(getEvalDatasetParamsOffsetDefault),
+});
 
 export type GetEvalDatasetParams = zod.input<typeof GetEvalDatasetParams>;
-export type GetEvalDatasetParamsOutput = zod.output<typeof GetEvalDatasetParams>;
+export type GetEvalDatasetParamsOutput = zod.output<
+  typeof GetEvalDatasetParams
+>;

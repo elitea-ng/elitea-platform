@@ -40,20 +40,47 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const UsageModelEntry = zod.object({
-  "provider": zod.string().describe('The model provider, or for a tool row the vendor (`tavily`).'),
-  "model": zod.string().describe('The model, or for a tool row the operation (`web_search`).'),
-  "operation": zod.enum(['llm', 'tool']).optional().describe('`tool` for a metered tool operation, which bills per unit and has\nno tokens; `llm` for a model call.\n'),
-  "units": zod.int().optional().describe('Units a tool row consumed. Absent on an llm row.'),
-  "unit": zod.enum(['request', 'credit', 'page', 'second']).optional().describe('What `units` counts (`second` is cloud browser engine time). Absent on an llm row.'),
-  "spend": zod.number().nullish().describe('USD for the model. REMOVED for a caller who may not see amounts.\n'),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "reasoning_tokens": zod.int().optional().describe('The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n'),
-  "total_tokens": zod.int(),
-  "api_requests": zod.int()
+  provider: zod
+    .string()
+    .describe("The model provider, or for a tool row the vendor (`tavily`)."),
+  model: zod
+    .string()
+    .describe("The model, or for a tool row the operation (`web_search`)."),
+  operation: zod
+    .enum(["llm", "tool"])
+    .optional()
+    .describe(
+      "`tool` for a metered tool operation, which bills per unit and has\nno tokens; `llm` for a model call.\n",
+    ),
+  units: zod
+    .int()
+    .optional()
+    .describe("Units a tool row consumed. Absent on an llm row."),
+  unit: zod
+    .enum(["request", "credit", "page", "second"])
+    .optional()
+    .describe(
+      "What `units` counts (`second` is cloud browser engine time). Absent on an llm row.",
+    ),
+  spend: zod
+    .number()
+    .nullish()
+    .describe(
+      "USD for the model. REMOVED for a caller who may not see amounts.\n",
+    ),
+  prompt_tokens: zod.int(),
+  completion_tokens: zod.int(),
+  reasoning_tokens: zod
+    .int()
+    .optional()
+    .describe(
+      "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n",
+    ),
+  total_tokens: zod.int(),
+  api_requests: zod.int(),
 });
 
 export type UsageModelEntry = zod.input<typeof UsageModelEntry>;

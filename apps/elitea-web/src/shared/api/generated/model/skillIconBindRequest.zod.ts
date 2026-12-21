@@ -40,15 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillIconBindRequest = zod.object({
-  "name": zod.string().describe('Empty together with `url` resets the version to the default icon.'),
-  "url": zod.string(),
-  "size": zod.string().optional(),
-  "initial_file_size": zod.string().optional(),
-  "resulting_file_size": zod.string().optional()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/skill_icon.go:353-380 (UpdateSkillIcon). The body is decoded as a free map and stored verbatim as meta.icon_meta, but `name` and `url` must both be strings or the request is a 400 — the legacy runtime\'s model declares them required, and an icon_meta without them is one the read path cannot render.\n');
+export const SkillIconBindRequest = zod
+  .object({
+    name: zod
+      .string()
+      .describe(
+        "Empty together with `url` resets the version to the default icon.",
+      ),
+    url: zod.string(),
+    size: zod.string().optional(),
+    initial_file_size: zod.string().optional(),
+    resulting_file_size: zod.string().optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/skill_icon.go:353-380 (UpdateSkillIcon). The body is decoded as a free map and stored verbatim as meta.icon_meta, but `name` and `url` must both be strings or the request is a 400 — the legacy runtime's model declares them required, and an icon_meta without them is one the read path cannot render.\n",
+  );
 
 export type SkillIconBindRequest = zod.input<typeof SkillIconBindRequest>;
-export type SkillIconBindRequestOutput = zod.output<typeof SkillIconBindRequest>;
+export type SkillIconBindRequestOutput = zod.output<
+  typeof SkillIconBindRequest
+>;

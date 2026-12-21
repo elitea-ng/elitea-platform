@@ -40,14 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MemoryEntryWriteRequest = zod.object({
-  "content": zod.string(),
-  "tags": zod.array(zod.string()).optional(),
-  "source_conversation_id": zod.string().optional(),
-  "enabled": zod.boolean().optional().describe('Defaults to `true` when omitted on create; on update it is a full-record field like the rest.')
-}).describe('The body for both `createMemory` and `updateMemory`. `updateMemory` is a FULL-RECORD replace (matches the settings panel\'s edit dialog and its per-row enable/disable Switch, which both send the whole record), so `content` is required on both.\n');
+export const MemoryEntryWriteRequest = zod
+  .object({
+    content: zod.string(),
+    tags: zod.array(zod.string()).optional(),
+    source_conversation_id: zod.string().optional(),
+    enabled: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Defaults to `true` when omitted on create; on update it is a full-record field like the rest.",
+      ),
+  })
+  .describe(
+    "The body for both `createMemory` and `updateMemory`. `updateMemory` is a FULL-RECORD replace (matches the settings panel's edit dialog and its per-row enable/disable Switch, which both send the whole record), so `content` is required on both.\n",
+  );
 
 export type MemoryEntryWriteRequest = zod.input<typeof MemoryEntryWriteRequest>;
-export type MemoryEntryWriteRequestOutput = zod.output<typeof MemoryEntryWriteRequest>;
+export type MemoryEntryWriteRequestOutput = zod.output<
+  typeof MemoryEntryWriteRequest
+>;

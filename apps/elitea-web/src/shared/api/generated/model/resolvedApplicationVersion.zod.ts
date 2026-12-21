@@ -40,19 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ResolvedApplicationVersionDetails } from './resolvedApplicationVersionDetails.zod';
+import * as zod from "zod";
+import { ResolvedApplicationVersionDetails } from "./resolvedApplicationVersionDetails.zod";
 
-export const ResolvedApplicationVersion = zod.object({
-  "schema_version": zod.string().describe('`elitea.client.resolved-application-version.v1`.'),
-  "project_id": zod.int(),
-  "application_id": zod.int(),
-  "version_id": zod.int(),
-  "definition_sha256": zod.string().describe('SHA-256 (hex) of `version_details` and the three ids. Not the ETag, which digests the whole answer (withheld_secrets and project_context_withheld included).'),
-  "withheld_secrets": zod.array(zod.string()).describe('JSON Pointers (RFC 6901, into `version_details`) of every string whose `{{secret.*}}` reference was replaced with `[secret withheld]`; empty when none. A local run of this version sees the placeholder, not the value: a client may run it in the cloud instead.'),
-  "project_context_withheld": zod.boolean().describe('True when the version\'s frozen `project_context` was removed because the caller lacks `models.project_context.view` in the project; a local run then lacks the context a cloud turn has.'),
-  "version_details": ResolvedApplicationVersionDetails
-}).describe('One version resolved for a desktop\'s local runtime (ADR-0029 decision 5a). NOTE(W2): internal/infra/storage/client_application_version.go:60 (`ClientApplicationVersion`).');
+export const ResolvedApplicationVersion = zod
+  .object({
+    schema_version: zod
+      .string()
+      .describe("`elitea.client.resolved-application-version.v1`."),
+    project_id: zod.int(),
+    application_id: zod.int(),
+    version_id: zod.int(),
+    definition_sha256: zod
+      .string()
+      .describe(
+        "SHA-256 (hex) of `version_details` and the three ids. Not the ETag, which digests the whole answer (withheld_secrets and project_context_withheld included).",
+      ),
+    withheld_secrets: zod
+      .array(zod.string())
+      .describe(
+        "JSON Pointers (RFC 6901, into `version_details`) of every string whose `{{secret.*}}` reference was replaced with `[secret withheld]`; empty when none. A local run of this version sees the placeholder, not the value: a client may run it in the cloud instead.",
+      ),
+    project_context_withheld: zod
+      .boolean()
+      .describe(
+        "True when the version's frozen `project_context` was removed because the caller lacks `models.project_context.view` in the project; a local run then lacks the context a cloud turn has.",
+      ),
+    version_details: ResolvedApplicationVersionDetails,
+  })
+  .describe(
+    "One version resolved for a desktop's local runtime (ADR-0029 decision 5a). NOTE(W2): internal/infra/storage/client_application_version.go:60 (`ClientApplicationVersion`).",
+  );
 
-export type ResolvedApplicationVersion = zod.input<typeof ResolvedApplicationVersion>;
-export type ResolvedApplicationVersionOutput = zod.output<typeof ResolvedApplicationVersion>;
+export type ResolvedApplicationVersion = zod.input<
+  typeof ResolvedApplicationVersion
+>;
+export type ResolvedApplicationVersionOutput = zod.output<
+  typeof ResolvedApplicationVersion
+>;

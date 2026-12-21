@@ -40,14 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { BudgetState } from './budgetState.zod';
+import * as zod from "zod";
+import { BudgetState } from "./budgetState.zod";
 
-export const MemberBudget = zod.object({
-  "project_id": zod.int(),
-  "user_id": zod.int(),
-  "enforced": zod.boolean().describe('TRUE since issue #321: the gateway reads this limit on every\nLLM call that carries a member id, refuses an over-cap member\nwith 402 `member_budget_exceeded`, and bills a member-scoped\naccumulator alongside the project one.\n\nIt stays a field rather than a constant so a client renders\nwhat is true of the deployment it is talking to. A call that\ncarries no resolvable member — a token-authenticated\nintegration, a service account — has no member cap to apply and\nremains bounded by the project ceiling alone.\n')
-}).and(BudgetState);
+export const MemberBudget = zod
+  .object({
+    project_id: zod.int(),
+    user_id: zod.int(),
+    enforced: zod
+      .boolean()
+      .describe(
+        "TRUE since issue #321: the gateway reads this limit on every\nLLM call that carries a member id, refuses an over-cap member\nwith 402 `member_budget_exceeded`, and bills a member-scoped\naccumulator alongside the project one.\n\nIt stays a field rather than a constant so a client renders\nwhat is true of the deployment it is talking to. A call that\ncarries no resolvable member — a token-authenticated\nintegration, a service account — has no member cap to apply and\nremains bounded by the project ceiling alone.\n",
+      ),
+  })
+  .and(BudgetState);
 
 export type MemberBudget = zod.input<typeof MemberBudget>;
 export type MemberBudgetOutput = zod.output<typeof MemberBudget>;

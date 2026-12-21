@@ -40,19 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ProjectGroup } from './projectGroup.zod';
+import * as zod from "zod";
+import { ProjectGroup } from "./projectGroup.zod";
 
-export const ProjectWithGroups = zod.object({
-  "id": zod.int(),
-  "name": zod.string(),
-  "owner_id": zod.int(),
-  "plugins": zod.array(zod.string()),
-  "keycloak_groups": zod.record(zod.string(), zod.unknown()),
-  "create_success": zod.boolean(),
-  "suspended": zod.boolean(),
-  "groups": zod.array(ProjectGroup)
-}).describe('NOTE(W2): two producers write this body. The three group writes return it from internal/api/v2/projects/groups.go:295-330. The project listing returns an array of it from internal/api/v2/projects/handler.go:134-143 (the Project struct) assembled at :226-251. Both mirror the reference\'s ProjectListModel, so a client re-renders the group chips without re-fetching. The struct has no `status`, `description` or `role` field: handler_test.go:145-150 pins the eight-key golden body and fails on a non-baseline key.\n');
+export const ProjectWithGroups = zod
+  .object({
+    id: zod.int(),
+    name: zod.string(),
+    owner_id: zod.int(),
+    plugins: zod.array(zod.string()),
+    keycloak_groups: zod.record(zod.string(), zod.unknown()),
+    create_success: zod.boolean(),
+    suspended: zod.boolean(),
+    groups: zod.array(ProjectGroup),
+  })
+  .describe(
+    "NOTE(W2): two producers write this body. The three group writes return it from internal/api/v2/projects/groups.go:295-330. The project listing returns an array of it from internal/api/v2/projects/handler.go:134-143 (the Project struct) assembled at :226-251. Both mirror the reference's ProjectListModel, so a client re-renders the group chips without re-fetching. The struct has no `status`, `description` or `role` field: handler_test.go:145-150 pins the eight-key golden body and fails on a non-baseline key.\n",
+  );
 
 export type ProjectWithGroups = zod.input<typeof ProjectWithGroups>;
 export type ProjectWithGroupsOutput = zod.output<typeof ProjectWithGroups>;

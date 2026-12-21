@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getElevationReviewParamsLimitDefault = 50;
 export const getElevationReviewParamsLimitMax = 200;
@@ -48,11 +48,21 @@ export const getElevationReviewParamsLimitMax = 200;
 export const getElevationReviewParamsOffsetDefault = 0;
 export const getElevationReviewParamsOffsetMin = 0;
 
-
 export const GetElevationReviewParams = zod.object({
-  "limit": zod.int().min(1).max(getElevationReviewParamsLimitMax).default(getElevationReviewParamsLimitDefault),
-  "offset": zod.int().min(getElevationReviewParamsOffsetMin).default(getElevationReviewParamsOffsetDefault)
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(getElevationReviewParamsLimitMax)
+    .default(getElevationReviewParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(getElevationReviewParamsOffsetMin)
+    .default(getElevationReviewParamsOffsetDefault),
+});
 
-export type GetElevationReviewParams = zod.input<typeof GetElevationReviewParams>;
-export type GetElevationReviewParamsOutput = zod.output<typeof GetElevationReviewParams>;
+export type GetElevationReviewParams = zod.input<
+  typeof GetElevationReviewParams
+>;
+export type GetElevationReviewParamsOutput = zod.output<
+  typeof GetElevationReviewParams
+>;

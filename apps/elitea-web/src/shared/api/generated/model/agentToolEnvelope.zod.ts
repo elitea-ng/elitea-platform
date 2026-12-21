@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentToolEnvelopeToolLimitsMaxOne = 10000;
 
@@ -48,13 +48,35 @@ export const agentToolEnvelopeUnattendedToolsMax = 256;
 
 export const agentToolEnvelopeSubagentToolsMax = 256;
 
-
-
-export const AgentToolEnvelope = zod.object({
-  "tool_limits": zod.record(zod.string(), zod.int().min(1).max(agentToolEnvelopeToolLimitsMaxOne)).optional().describe('The most calls of one tool in a turn, keyed "<toolkit>/<tool>" (the toolkit by its name in the agent or by its type; "*" for every tool of the toolkit). The lowest matching limit and the platform\'s agents.max_tool_limit apply; the call past it does not run and answers tool_limit_reached.\n'),
-  "unattended_tools": zod.array(zod.string()).max(agentToolEnvelopeUnattendedToolsMax).optional().describe('The tools the agent may use in a turn nobody waits on (a turn another agent handed it). Absent is the read-only tools; a tool that writes needs the platform\'s agents.unattended_tools_allowlist too. Empty is no tool.\n'),
-  "subagent_tools": zod.array(zod.string()).max(agentToolEnvelopeSubagentToolsMax).optional().describe('The tools a sub-agent of this agent may be given, writes included. Absent is the read-only tools. A spawn_agent call whose profile.tools names another is refused with SUBAGENT_TOOL_NOT_GRANTED.\n')
-}).describe('NOTE(W2): internal/domain/toolenvelope/toolenvelope.go, Parse. Every control only narrows the tools the agent already has.\n');
+export const AgentToolEnvelope = zod
+  .object({
+    tool_limits: zod
+      .record(
+        zod.string(),
+        zod.int().min(1).max(agentToolEnvelopeToolLimitsMaxOne),
+      )
+      .optional()
+      .describe(
+        'The most calls of one tool in a turn, keyed "<toolkit>/<tool>" (the toolkit by its name in the agent or by its type; "*" for every tool of the toolkit). The lowest matching limit and the platform\'s agents.max_tool_limit apply; the call past it does not run and answers tool_limit_reached.\n',
+      ),
+    unattended_tools: zod
+      .array(zod.string())
+      .max(agentToolEnvelopeUnattendedToolsMax)
+      .optional()
+      .describe(
+        "The tools the agent may use in a turn nobody waits on (a turn another agent handed it). Absent is the read-only tools; a tool that writes needs the platform's agents.unattended_tools_allowlist too. Empty is no tool.\n",
+      ),
+    subagent_tools: zod
+      .array(zod.string())
+      .max(agentToolEnvelopeSubagentToolsMax)
+      .optional()
+      .describe(
+        "The tools a sub-agent of this agent may be given, writes included. Absent is the read-only tools. A spawn_agent call whose profile.tools names another is refused with SUBAGENT_TOOL_NOT_GRANTED.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/domain/toolenvelope/toolenvelope.go, Parse. Every control only narrows the tools the agent already has.\n",
+  );
 
 export type AgentToolEnvelope = zod.input<typeof AgentToolEnvelope>;
 export type AgentToolEnvelopeOutput = zod.output<typeof AgentToolEnvelope>;

@@ -40,37 +40,97 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientTelemetry } from './clientTelemetry.zod';
+import * as zod from "zod";
+import { ClientTelemetry } from "./clientTelemetry.zod";
 
 export const platformSettingsMarkdownImageHostsMax = 128;
 
-
-
-export const PlatformSettings = zod.object({
-  "chat_enabled": zod.boolean(),
-  "applications_enabled": zod.boolean(),
-  "skills_enabled": zod.boolean(),
-  "toolkits_enabled": zod.boolean(),
-  "datasources_enabled": zod.boolean(),
-  "pipelines_enabled": zod.boolean(),
-  "publishing_enabled": zod.boolean(),
-  "moderation_enabled": zod.boolean(),
-  "mcp_enabled": zod.boolean(),
-  "support_chat_enabled": zod.boolean(),
-  "client_telemetry": ClientTelemetry.optional().describe('Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the caller\'s own kind, from its credential: `web` for a browser session and for a caller with no client kind, the desktop or mobile entry for a native session (the desktop build of the web application runs under the desktop policy), and `forbidden` for a native session of another platform or while the setting cannot be read. Added after the project overlay, so a project\'s settings cannot change it. Optional for the same reason as mcp_in_menu_enabled.'),
-  "mcp_in_menu_enabled": zod.boolean().optional().describe('A14 (issue 200): the second half of the MCP switch pair. The reference\'s platform_settings returns `mcp_exposure_enabled` and `mcp_in_menu_enabled` (legacy elitea_core/api/v2/platform_settings.py:45-46) and every `useIsMcpVisible` hook in apps/elitea-web documents this key as the one it wanted and could not find. Now written by the admin Features page\'s MCP Configuration section and marshalled from `centry.platform_config`. Optional rather than required: it is always present in the response, but a client pinned to an older deployment must not fail validation on its absence.\n'),
-  "voice_features_enabled": zod.boolean().optional().describe('A14 (issue 200): written by the admin Features page\'s Voice Features section and read by widgets/chat\'s VoiceButton, which is mounted on /chat through ChatBox\'s slot bundle. It replaced a module constant hardcoded to `true`, so the admin switch had no effect on the control it names. Optional for the same reason as mcp_in_menu_enabled.\n'),
-  "voice_features_temporarily_disabled": zod.boolean().optional().describe('A14 (issue 200): the second voice flag. Leaves the control VISIBLE but non-interactive with an admin tooltip, which the button already renders (`tooltipAdminDisabled`) against a constant hardcoded to `false`.\n'),
-  "is_publish_blocked": zod.boolean().optional().describe('The AGENT publishing guardrail, as authored on the admin Features page (Agent Publishing) and enforced by `POST /elitea_core/publish/prompt_lib/{project_id}/{version_id}`. Published so the product UI can gate its Publish control on the same answer the handler enforces, rather than rendering an enabled button into a 403. Optional for the same reason as mcp_in_menu_enabled.\n'),
-  "publish_whitelist_project_ids": zod.array(zod.int()).optional().describe('The projects that may still publish agents while the switch above is on. An EMPTY list while blocked means nobody may publish — it is not "no restrictions" — which is why the list is published rather than a resolved boolean: a client that has it can also say why the control is off.\n'),
-  "is_skill_publish_blocked": zod.boolean().optional().describe('The SKILL publishing guardrail, authored on the admin Features page (Skill Publishing) and enforced by `POST /elitea_core/publish_skill/...`. Independent of `is_publish_blocked`: the two are separate sections with separate switches, and freezing one does not freeze the other. Admin publishes from the public project itself are exempt from both.\n'),
-  "skill_publish_whitelist_project_ids": zod.array(zod.int()).optional().describe('The projects that may still publish skills while the switch above is on, with the same empty-list-means-nobody rule as the agent whitelist.\n'),
-  "blocked_toolkits": zod.array(zod.string()).optional().describe('The guardrails blocklist, as canonical comparison keys (lowercased, every non-alphanumeric character stripped, so `GitHub`, `git_hub` and `github` are one key). Written by the admin Configuration page\'s Guardrails section and marshalled from `centry.platform_config`.\n\nIt is published so the product UI can mark an EXISTING toolkit blocked. The server deliberately does not filter the toolkit instance list: an administrator who blocks `github` must still be able to see and delete the github toolkits that already exist, or their settings and vault references are stranded behind no surface at all. A client shown those rows needs to know which of them are blocked, or it renders a toolkit as usable that no agent will run.\n\nCanonical keys rather than the operator\'s raw strings, because the list is for COMPARISON and never for display. Sending the raw values would make correctness depend on the client repeating a normalisation rule it can only get wrong.\n\nOptional for the same reason as mcp_in_menu_enabled: it is always present in the response, but a client pinned to an older deployment must not fail validation on its absence.\n'),
-  "markdown_image_mode": zod.string().optional().describe('Client contract 1.98 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment\'s own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page\'s Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project\'s settings cannot change it. A client fails closed: a missing, null, unknown or unreadable value is `allowlist`, and only an explicit `open` opens. Optional for the same reason as mcp_in_menu_enabled.'),
-  "markdown_image_hosts": zod.array(zod.string()).max(platformSettingsMarkdownImageHostsMax).optional().describe('Client contract 1.98 (ADR-0058 E3.13, issue 2658). The effective image host list: in `allowlist` mode the hosts the administrator configured, then the public hosts of the object store that artifact links name; empty in `open` mode. Each entry is an exact host (`images.example.com`), a host and port (`images.example.com:8443`, that port only), or `*.example.com`, which matches host names under example.com, never example.com itself and never an IP address. Hosts are lower case and in their ASCII (xn--) form; a client compares the image URL\'s host the same way. The deployment\'s own origin is never listed and is always allowed. Optional for the same reason as mcp_in_menu_enabled.'),
-  "share_link_max_lifetime": zod.string().optional().describe('The longest lifetime a share link may be created with (issue 3749): one of `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A deployment that never saved the setting is `30d`. The share dialog offers only the expiries up to this value, and "Never expires" only when it is `never`; the server refuses a longer expiry on create whatever the client sends. The setting does not shorten a link already issued. Written by the admin Configuration page\'s Share Links section (`share_links`) and added after the project overlay, so a project\'s settings cannot change it. A client must treat a value it does not know as `30d`. Optional for the same reason as mcp_in_menu_enabled.')
-}).describe('NOTE(W2): defaults at eliteacore/handler.go:52-63 — the ten booleans are built unconditionally and the DB overlay (:74-76) can only add or override, never delete, so they are always present (hence required). On the sole documented route (project-less) the DB branch is skipped entirely and the response is exactly the ten booleans.\n');
+export const PlatformSettings = zod
+  .object({
+    chat_enabled: zod.boolean(),
+    applications_enabled: zod.boolean(),
+    skills_enabled: zod.boolean(),
+    toolkits_enabled: zod.boolean(),
+    datasources_enabled: zod.boolean(),
+    pipelines_enabled: zod.boolean(),
+    publishing_enabled: zod.boolean(),
+    moderation_enabled: zod.boolean(),
+    mcp_enabled: zod.boolean(),
+    support_chat_enabled: zod.boolean(),
+    client_telemetry: ClientTelemetry.optional().describe(
+      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the caller's own kind, from its credential: `web` for a browser session and for a caller with no client kind, the desktop or mobile entry for a native session (the desktop build of the web application runs under the desktop policy), and `forbidden` for a native session of another platform or while the setting cannot be read. Added after the project overlay, so a project's settings cannot change it. Optional for the same reason as mcp_in_menu_enabled.",
+    ),
+    mcp_in_menu_enabled: zod
+      .boolean()
+      .optional()
+      .describe(
+        "A14 (issue 200): the second half of the MCP switch pair. The reference's platform_settings returns `mcp_exposure_enabled` and `mcp_in_menu_enabled` (legacy elitea_core/api/v2/platform_settings.py:45-46) and every `useIsMcpVisible` hook in apps/elitea-web documents this key as the one it wanted and could not find. Now written by the admin Features page's MCP Configuration section and marshalled from `centry.platform_config`. Optional rather than required: it is always present in the response, but a client pinned to an older deployment must not fail validation on its absence.\n",
+      ),
+    voice_features_enabled: zod
+      .boolean()
+      .optional()
+      .describe(
+        "A14 (issue 200): written by the admin Features page's Voice Features section and read by widgets/chat's VoiceButton, which is mounted on /chat through ChatBox's slot bundle. It replaced a module constant hardcoded to `true`, so the admin switch had no effect on the control it names. Optional for the same reason as mcp_in_menu_enabled.\n",
+      ),
+    voice_features_temporarily_disabled: zod
+      .boolean()
+      .optional()
+      .describe(
+        "A14 (issue 200): the second voice flag. Leaves the control VISIBLE but non-interactive with an admin tooltip, which the button already renders (`tooltipAdminDisabled`) against a constant hardcoded to `false`.\n",
+      ),
+    is_publish_blocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The AGENT publishing guardrail, as authored on the admin Features page (Agent Publishing) and enforced by `POST /elitea_core/publish/prompt_lib/{project_id}/{version_id}`. Published so the product UI can gate its Publish control on the same answer the handler enforces, rather than rendering an enabled button into a 403. Optional for the same reason as mcp_in_menu_enabled.\n",
+      ),
+    publish_whitelist_project_ids: zod
+      .array(zod.int())
+      .optional()
+      .describe(
+        'The projects that may still publish agents while the switch above is on. An EMPTY list while blocked means nobody may publish — it is not "no restrictions" — which is why the list is published rather than a resolved boolean: a client that has it can also say why the control is off.\n',
+      ),
+    is_skill_publish_blocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The SKILL publishing guardrail, authored on the admin Features page (Skill Publishing) and enforced by `POST /elitea_core/publish_skill/...`. Independent of `is_publish_blocked`: the two are separate sections with separate switches, and freezing one does not freeze the other. Admin publishes from the public project itself are exempt from both.\n",
+      ),
+    skill_publish_whitelist_project_ids: zod
+      .array(zod.int())
+      .optional()
+      .describe(
+        "The projects that may still publish skills while the switch above is on, with the same empty-list-means-nobody rule as the agent whitelist.\n",
+      ),
+    blocked_toolkits: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The guardrails blocklist, as canonical comparison keys (lowercased, every non-alphanumeric character stripped, so `GitHub`, `git_hub` and `github` are one key). Written by the admin Configuration page's Guardrails section and marshalled from `centry.platform_config`.\n\nIt is published so the product UI can mark an EXISTING toolkit blocked. The server deliberately does not filter the toolkit instance list: an administrator who blocks `github` must still be able to see and delete the github toolkits that already exist, or their settings and vault references are stranded behind no surface at all. A client shown those rows needs to know which of them are blocked, or it renders a toolkit as usable that no agent will run.\n\nCanonical keys rather than the operator's raw strings, because the list is for COMPARISON and never for display. Sending the raw values would make correctness depend on the client repeating a normalisation rule it can only get wrong.\n\nOptional for the same reason as mcp_in_menu_enabled: it is always present in the response, but a client pinned to an older deployment must not fail validation on its absence.\n",
+      ),
+    markdown_image_mode: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment's own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page's Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project's settings cannot change it. A client fails closed: a missing, null, unknown or unreadable value is `allowlist`, and only an explicit `open` opens. Optional for the same reason as mcp_in_menu_enabled.",
+      ),
+    markdown_image_hosts: zod
+      .array(zod.string())
+      .max(platformSettingsMarkdownImageHostsMax)
+      .optional()
+      .describe(
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The effective image host list: in `allowlist` mode the hosts the administrator configured, then the public hosts of the object store that artifact links name; empty in `open` mode. Each entry is an exact host (`images.example.com`), a host and port (`images.example.com:8443`, that port only), or `*.example.com`, which matches host names under example.com, never example.com itself and never an IP address. Hosts are lower case and in their ASCII (xn--) form; a client compares the image URL's host the same way. The deployment's own origin is never listed and is always allowed. Optional for the same reason as mcp_in_menu_enabled.",
+      ),
+    share_link_max_lifetime: zod
+      .string()
+      .optional()
+      .describe(
+        "The longest lifetime a share link may be created with (issue 3749): one of `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A deployment that never saved the setting is `30d`. The share dialog offers only the expiries up to this value, and \"Never expires\" only when it is `never`; the server refuses a longer expiry on create whatever the client sends. The setting does not shorten a link already issued. Written by the admin Configuration page's Share Links section (`share_links`) and added after the project overlay, so a project's settings cannot change it. A client must treat a value it does not know as `30d`. Optional for the same reason as mcp_in_menu_enabled.",
+      ),
+  })
+  .describe(
+    "NOTE(W2): defaults at eliteacore/handler.go:52-63 — the ten booleans are built unconditionally and the DB overlay (:74-76) can only add or override, never delete, so they are always present (hence required). On the sole documented route (project-less) the DB branch is skipped entirely and the response is exactly the ten booleans.\n",
+  );
 
 export type PlatformSettings = zod.input<typeof PlatformSettings>;
 export type PlatformSettingsOutput = zod.output<typeof PlatformSettings>;

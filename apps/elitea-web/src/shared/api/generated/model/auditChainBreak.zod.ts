@@ -40,12 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AuditChainBreak = zod.object({
-  "partition_seq": zod.int().describe('The chain position that does not verify (for a missing row, the missing position).'),
-  "row_id": zod.int().nullable().describe('The centry.audit_events id of the row the walk stopped at; null when no row follows.'),
-  "reason": zod.string()
+  partition_seq: zod
+    .int()
+    .describe(
+      "The chain position that does not verify (for a missing row, the missing position).",
+    ),
+  row_id: zod
+    .int()
+    .nullable()
+    .describe(
+      "The centry.audit_events id of the row the walk stopped at; null when no row follows.",
+    ),
+  reason: zod.string(),
 });
 
 export type AuditChainBreak = zod.input<typeof AuditChainBreak>;

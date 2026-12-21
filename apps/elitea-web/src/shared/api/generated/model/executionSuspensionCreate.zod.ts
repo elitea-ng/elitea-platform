@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ActionReasonCode } from './actionReasonCode.zod';
+import * as zod from "zod";
+import { ActionReasonCode } from "./actionReasonCode.zod";
 
 export const executionSuspensionCreateProjectIdMax = 2147483647;
 
@@ -49,18 +49,49 @@ export const executionSuspensionCreateApplicationIdMax = 2147483647;
 
 export const executionSuspensionCreateReasonMax = 1024;
 
-
-
 export const ExecutionSuspensionCreate = zod.object({
-  "scope": zod.string().describe('One of platform, project, agent, toolkit_type. The project surface accepts project and agent only.\n'),
-  "project_id": zod.int().min(1).max(executionSuspensionCreateProjectIdMax).optional().describe('The project of a project or agent suspension. The project surface takes it from the path. Outside 1 to 2147483647 the request is refused with 400.\n'),
-  "application_id": zod.int().min(1).max(executionSuspensionCreateApplicationIdMax).optional().describe('The agent of an agent suspension. Outside 1 to 2147483647 the request is refused with 400.\n'),
-  "toolkit_type": zod.string().optional().describe('The toolkit type of a toolkit_type suspension, for example github.'),
-  "reason": zod.string().min(1).max(executionSuspensionCreateReasonMax),
-  "resume_requires": zod.string().optional().describe('One of any_admin (the default), governance_role, two_person.'),
-  "confirm": zod.string().optional().describe('Must be STOP for the platform scope.'),
-  "reason_code": ActionReasonCode.optional()
+  scope: zod
+    .string()
+    .describe(
+      "One of platform, project, agent, toolkit_type. The project surface accepts project and agent only.\n",
+    ),
+  project_id: zod
+    .int()
+    .min(1)
+    .max(executionSuspensionCreateProjectIdMax)
+    .optional()
+    .describe(
+      "The project of a project or agent suspension. The project surface takes it from the path. Outside 1 to 2147483647 the request is refused with 400.\n",
+    ),
+  application_id: zod
+    .int()
+    .min(1)
+    .max(executionSuspensionCreateApplicationIdMax)
+    .optional()
+    .describe(
+      "The agent of an agent suspension. Outside 1 to 2147483647 the request is refused with 400.\n",
+    ),
+  toolkit_type: zod
+    .string()
+    .optional()
+    .describe(
+      "The toolkit type of a toolkit_type suspension, for example github.",
+    ),
+  reason: zod.string().min(1).max(executionSuspensionCreateReasonMax),
+  resume_requires: zod
+    .string()
+    .optional()
+    .describe("One of any_admin (the default), governance_role, two_person."),
+  confirm: zod
+    .string()
+    .optional()
+    .describe("Must be STOP for the platform scope."),
+  reason_code: ActionReasonCode.optional(),
 });
 
-export type ExecutionSuspensionCreate = zod.input<typeof ExecutionSuspensionCreate>;
-export type ExecutionSuspensionCreateOutput = zod.output<typeof ExecutionSuspensionCreate>;
+export type ExecutionSuspensionCreate = zod.input<
+  typeof ExecutionSuspensionCreate
+>;
+export type ExecutionSuspensionCreateOutput = zod.output<
+  typeof ExecutionSuspensionCreate
+>;

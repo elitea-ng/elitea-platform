@@ -40,12 +40,12 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EvalRun } from './evalRun.zod';
+import * as zod from "zod";
+import { EvalRun } from "./evalRun.zod";
 
 export const EvalRunList = zod.object({
-  "rows": zod.array(EvalRun),
-  "total": zod.int()
+  rows: zod.array(EvalRun),
+  total: zod.int(),
 });
 
 export type EvalRunList = zod.input<typeof EvalRunList>;

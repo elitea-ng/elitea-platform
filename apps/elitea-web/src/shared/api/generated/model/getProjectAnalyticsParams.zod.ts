@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetProjectAnalyticsParams = zod.object({
-  "date_from": zod.iso.date().optional(),
-  "date_to": zod.iso.date().optional()
-})
+  date_from: zod.iso.date().optional(),
+  date_to: zod.iso.date().optional(),
+});
 
-export type GetProjectAnalyticsParams = zod.input<typeof GetProjectAnalyticsParams>;
-export type GetProjectAnalyticsParamsOutput = zod.output<typeof GetProjectAnalyticsParams>;
+export type GetProjectAnalyticsParams = zod.input<
+  typeof GetProjectAnalyticsParams
+>;
+export type GetProjectAnalyticsParamsOutput = zod.output<
+  typeof GetProjectAnalyticsParams
+>;

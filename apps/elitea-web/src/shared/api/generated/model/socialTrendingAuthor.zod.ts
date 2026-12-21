@@ -40,15 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SocialTrendingAuthor = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "email": zod.string(),
-  "avatar": zod.string(),
-  "likes": zod.int()
-}).describe('NOTE(W2): social.TrendingAuthors row shape (internal/api/v2/social/handler.go:202-237, fields at :230-233) — ranks social authors by their like activity in the authorized project schema (social/handler.go:206-240). The handler reads `p_{project_id}.social_likes`, matching migration 001\'s per-project table shape.\n');
+export const SocialTrendingAuthor = zod
+  .object({
+    id: zod.string(),
+    name: zod.string(),
+    email: zod.string(),
+    avatar: zod.string(),
+    likes: zod.int(),
+  })
+  .describe(
+    "NOTE(W2): social.TrendingAuthors row shape (internal/api/v2/social/handler.go:202-237, fields at :230-233) — ranks social authors by their like activity in the authorized project schema (social/handler.go:206-240). The handler reads `p_{project_id}.social_likes`, matching migration 001's per-project table shape.\n",
+  );
 
 export type SocialTrendingAuthor = zod.input<typeof SocialTrendingAuthor>;
-export type SocialTrendingAuthorOutput = zod.output<typeof SocialTrendingAuthor>;
+export type SocialTrendingAuthorOutput = zod.output<
+  typeof SocialTrendingAuthor
+>;

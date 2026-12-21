@@ -40,15 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { TracingSpan } from './tracingSpan.zod';
+import * as zod from "zod";
+import { TracingSpan } from "./tracingSpan.zod";
 
-export const TracingTraceBatch = zod.object({
-  "trace_id": zod.string().optional(),
-  "name": zod.string().optional(),
-  "metadata": zod.record(zod.string(), zod.unknown()).optional(),
-  "spans": zod.array(TracingSpan).optional()
-}).describe('internal/api/v2/tracing/handler.go\'s traceBatch — one entry of the `collect` request body\'s `traces` array. Port of legacy tracing/api/v2/collect.py\'s per-trace shape.\n');
+export const TracingTraceBatch = zod
+  .object({
+    trace_id: zod.string().optional(),
+    name: zod.string().optional(),
+    metadata: zod.record(zod.string(), zod.unknown()).optional(),
+    spans: zod.array(TracingSpan).optional(),
+  })
+  .describe(
+    "internal/api/v2/tracing/handler.go's traceBatch — one entry of the `collect` request body's `traces` array. Port of legacy tracing/api/v2/collect.py's per-trace shape.\n",
+  );
 
 export type TracingTraceBatch = zod.input<typeof TracingTraceBatch>;
 export type TracingTraceBatchOutput = zod.output<typeof TracingTraceBatch>;

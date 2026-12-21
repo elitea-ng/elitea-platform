@@ -40,10 +40,10 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ProjectProactivity = zod.object({
-  "proactive_agents_enabled": zod.boolean()
+  proactive_agents_enabled: zod.boolean(),
 });
 
 export type ProjectProactivity = zod.input<typeof ProjectProactivity>;

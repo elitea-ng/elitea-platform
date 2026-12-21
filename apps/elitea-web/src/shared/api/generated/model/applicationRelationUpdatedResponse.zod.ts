@@ -40,13 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ApplicationRelationUpdatedResponse = zod.object({
-  "application_id": zod.string().describe('Echo of the {selected_application_id} path segment.'),
-  "version_id": zod.string().describe('Echo of the {selected_version_id} path segment.'),
-  "has_relation": zod.boolean()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:1698-1702.\n');
+export const ApplicationRelationUpdatedResponse = zod
+  .object({
+    application_id: zod
+      .string()
+      .describe("Echo of the {selected_application_id} path segment."),
+    version_id: zod
+      .string()
+      .describe("Echo of the {selected_version_id} path segment."),
+    has_relation: zod.boolean(),
+  })
+  .describe("NOTE(W2): internal/api/v2/eliteacore/handler.go:1698-1702.\n");
 
-export type ApplicationRelationUpdatedResponse = zod.input<typeof ApplicationRelationUpdatedResponse>;
-export type ApplicationRelationUpdatedResponseOutput = zod.output<typeof ApplicationRelationUpdatedResponse>;
+export type ApplicationRelationUpdatedResponse = zod.input<
+  typeof ApplicationRelationUpdatedResponse
+>;
+export type ApplicationRelationUpdatedResponseOutput = zod.output<
+  typeof ApplicationRelationUpdatedResponse
+>;

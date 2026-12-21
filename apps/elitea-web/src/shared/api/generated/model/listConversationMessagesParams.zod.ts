@@ -40,25 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listConversationMessagesParamsLimitMax = 100;
 
 export const listConversationMessagesParamsOffsetMin = 0;
 
-
-
-
 export const ListConversationMessagesParams = zod.object({
-  "limit": zod.int().min(1).max(listConversationMessagesParamsLimitMax).optional(),
-  "offset": zod.int().min(listConversationMessagesParamsOffsetMin).optional(),
-  "page": zod.int().min(1).optional(),
-  "page_size": zod.int().min(1).optional(),
-  "sort_by": zod.string().optional(),
-  "sort_order": zod.string().optional(),
-  "query": zod.string().optional(),
-  "changes_since": zod.string().optional()
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(listConversationMessagesParamsLimitMax)
+    .optional(),
+  offset: zod.int().min(listConversationMessagesParamsOffsetMin).optional(),
+  page: zod.int().min(1).optional(),
+  page_size: zod.int().min(1).optional(),
+  sort_by: zod.string().optional(),
+  sort_order: zod.string().optional(),
+  query: zod.string().optional(),
+  changes_since: zod.string().optional(),
+});
 
-export type ListConversationMessagesParams = zod.input<typeof ListConversationMessagesParams>;
-export type ListConversationMessagesParamsOutput = zod.output<typeof ListConversationMessagesParams>;
+export type ListConversationMessagesParams = zod.input<
+  typeof ListConversationMessagesParams
+>;
+export type ListConversationMessagesParamsOutput = zod.output<
+  typeof ListConversationMessagesParams
+>;

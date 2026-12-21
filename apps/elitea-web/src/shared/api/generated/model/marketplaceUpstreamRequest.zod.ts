@@ -40,13 +40,29 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceMergeResolution } from './marketplaceMergeResolution.zod';
+import * as zod from "zod";
+import { MarketplaceMergeResolution } from "./marketplaceMergeResolution.zod";
 
-export const MarketplaceUpstreamRequest = zod.object({
-  "version_id": zod.string().optional().describe('The listing version to merge; the newest by default.'),
-  "resolutions": zod.record(zod.string(), MarketplaceMergeResolution).optional().describe('A resolution for every conflicting field; the others take the review\'s default.')
-}).describe('Propose an upstream merge (internal/api/v2/eliteacore/marketplace_upstream.go).\n');
+export const MarketplaceUpstreamRequest = zod
+  .object({
+    version_id: zod
+      .string()
+      .optional()
+      .describe("The listing version to merge; the newest by default."),
+    resolutions: zod
+      .record(zod.string(), MarketplaceMergeResolution)
+      .optional()
+      .describe(
+        "A resolution for every conflicting field; the others take the review's default.",
+      ),
+  })
+  .describe(
+    "Propose an upstream merge (internal/api/v2/eliteacore/marketplace_upstream.go).\n",
+  );
 
-export type MarketplaceUpstreamRequest = zod.input<typeof MarketplaceUpstreamRequest>;
-export type MarketplaceUpstreamRequestOutput = zod.output<typeof MarketplaceUpstreamRequest>;
+export type MarketplaceUpstreamRequest = zod.input<
+  typeof MarketplaceUpstreamRequest
+>;
+export type MarketplaceUpstreamRequestOutput = zod.output<
+  typeof MarketplaceUpstreamRequest
+>;

@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAgentTeamsParamsQueryMax = 128;
 
@@ -52,15 +52,22 @@ export const listAgentTeamsParamsOffsetMin = 0;
 
 export const listAgentTeamsParamsAfterNameMax = 128;
 
-
-
 export const ListAgentTeamsParams = zod.object({
-  "query": zod.string().max(listAgentTeamsParamsQueryMax).optional(),
-  "limit": zod.int().min(1).max(listAgentTeamsParamsLimitMax).default(listAgentTeamsParamsLimitDefault),
-  "offset": zod.int().min(listAgentTeamsParamsOffsetMin).default(listAgentTeamsParamsOffsetDefault),
-  "after_name": zod.string().max(listAgentTeamsParamsAfterNameMax).optional(),
-  "after_id": zod.int().min(1).optional()
-})
+  query: zod.string().max(listAgentTeamsParamsQueryMax).optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listAgentTeamsParamsLimitMax)
+    .default(listAgentTeamsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listAgentTeamsParamsOffsetMin)
+    .default(listAgentTeamsParamsOffsetDefault),
+  after_name: zod.string().max(listAgentTeamsParamsAfterNameMax).optional(),
+  after_id: zod.int().min(1).optional(),
+});
 
 export type ListAgentTeamsParams = zod.input<typeof ListAgentTeamsParams>;
-export type ListAgentTeamsParamsOutput = zod.output<typeof ListAgentTeamsParams>;
+export type ListAgentTeamsParamsOutput = zod.output<
+  typeof ListAgentTeamsParams
+>;

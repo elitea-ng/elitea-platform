@@ -40,14 +40,14 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const PublicSkillVersion = zod.object({
-  "id": zod.int().optional(),
-  "name": zod.string().optional(),
-  "status": zod.string().optional(),
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
-  "tags": zod.array(zod.string()).optional()
+  id: zod.int().optional(),
+  name: zod.string().optional(),
+  status: zod.string().optional(),
+  created_at: zod.iso.datetime({ offset: true }).optional(),
+  tags: zod.array(zod.string()).optional(),
 });
 
 export type PublicSkillVersion = zod.input<typeof PublicSkillVersion>;

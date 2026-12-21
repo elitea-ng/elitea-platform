@@ -40,26 +40,61 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentStateActivityToolMax = 64;
 
-
-export const agentStateActivityToolRegExp = new RegExp('^[A-Za-z0-9_.:-]+$');
+export const agentStateActivityToolRegExp = new RegExp("^[A-Za-z0-9_.:-]+$");
 export const agentStateActivityProgramMax = 64;
 
+export const agentStateActivityProgramRegExp = new RegExp("^[A-Za-z0-9_.:-]+$");
 
-export const agentStateActivityProgramRegExp = new RegExp('^[A-Za-z0-9_.:-]+$');
-
-
-export const AgentStateActivity = zod.object({
-  "tool": zod.string().max(agentStateActivityToolMax).regex(agentStateActivityToolRegExp).optional().describe('With `working`: the tool\'s display name, from the tool call\'s `tool_name` only, every other character replaced by `_` and cut to 64 characters.'),
-  "tool_kind": zod.string().optional().describe('The tool\'s category in tool-categories-v1.json (`read`, `write`, `delete`, `external_send`, `payment` or `code_execution`), only when the contract lists the tool.'),
-  "program": zod.string().max(agentStateActivityProgramMax).regex(agentStateActivityProgramRegExp).optional().describe('The desktop host\'s local events only: the program a command runs (the basename of its first word), never the command line. Main never sends it.'),
-  "waiting_on": zod.string().optional().describe('With `waiting`: `person` (an approval, a question, an authorization) or `agent` (a sub-agent or a consulted agent runs).'),
-  "peer_participant_id": zod.int().optional().describe('The participant waited on, consulted or handed to, when it is one of the thread\'s.'),
-  "handoff_to": zod.array(zod.int()).optional().describe('On the frame that ends a turn with a hand-off: the participants the agent handed the floor to.')
-}).describe('Contract 1.66 (ADR-0061 decision 4a): what the agent does in its state, present only when there is something to say. It never carries tool arguments or command text. A client that does not know it shows the state alone.');
+export const AgentStateActivity = zod
+  .object({
+    tool: zod
+      .string()
+      .max(agentStateActivityToolMax)
+      .regex(agentStateActivityToolRegExp)
+      .optional()
+      .describe(
+        "With `working`: the tool's display name, from the tool call's `tool_name` only, every other character replaced by `_` and cut to 64 characters.",
+      ),
+    tool_kind: zod
+      .string()
+      .optional()
+      .describe(
+        "The tool's category in tool-categories-v1.json (`read`, `write`, `delete`, `external_send`, `payment` or `code_execution`), only when the contract lists the tool.",
+      ),
+    program: zod
+      .string()
+      .max(agentStateActivityProgramMax)
+      .regex(agentStateActivityProgramRegExp)
+      .optional()
+      .describe(
+        "The desktop host's local events only: the program a command runs (the basename of its first word), never the command line. Main never sends it.",
+      ),
+    waiting_on: zod
+      .string()
+      .optional()
+      .describe(
+        "With `waiting`: `person` (an approval, a question, an authorization) or `agent` (a sub-agent or a consulted agent runs).",
+      ),
+    peer_participant_id: zod
+      .int()
+      .optional()
+      .describe(
+        "The participant waited on, consulted or handed to, when it is one of the thread's.",
+      ),
+    handoff_to: zod
+      .array(zod.int())
+      .optional()
+      .describe(
+        "On the frame that ends a turn with a hand-off: the participants the agent handed the floor to.",
+      ),
+  })
+  .describe(
+    "Contract 1.66 (ADR-0061 decision 4a): what the agent does in its state, present only when there is something to say. It never carries tool arguments or command text. A client that does not know it shows the state alone.",
+  );
 
 export type AgentStateActivity = zod.input<typeof AgentStateActivity>;
 export type AgentStateActivityOutput = zod.output<typeof AgentStateActivity>;

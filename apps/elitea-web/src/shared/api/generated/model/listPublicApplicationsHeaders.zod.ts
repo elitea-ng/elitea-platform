@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ListPublicApplicationsHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type ListPublicApplicationsHeaders = zod.input<typeof ListPublicApplicationsHeaders>;
-export type ListPublicApplicationsHeadersOutput = zod.output<typeof ListPublicApplicationsHeaders>;
+export type ListPublicApplicationsHeaders = zod.input<
+  typeof ListPublicApplicationsHeaders
+>;
+export type ListPublicApplicationsHeadersOutput = zod.output<
+  typeof ListPublicApplicationsHeaders
+>;

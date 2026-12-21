@@ -40,20 +40,37 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const EvalDataset = zod.object({
-  "id": zod.string(),
-  "uuid": zod.string().optional(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "application_id": zod.int().nullable().describe('The agent this dataset was authored for. `null` is a project-wide dataset. It is `application_id` and not the reference\'s `agent_id` because every agent reference in this schema is an `applications` row; the QUERY PARAMETER stays `agent_id`.\n'),
-  "is_shared": zod.boolean(),
-  "case_count": zod.int().describe('Every stored case, excluded ones included. This is the number the per-dataset case cap counts.\n'),
-  "active_case_count": zod.int().describe('The stored cases that are NOT excluded, i.e. the cases a run would execute. Zero with a non-zero `case_count` means every case is excluded, and a run start is refused.\n'),
-  "created_at": zod.string().optional(),
-  "updated_at": zod.string().optional()
-}).describe('A named set of evaluation cases. `case_count` is the STORED count and never the length of a page: the detail read is paged, so a client that counted the page would report a dataset of 900 cases as having 200.\n');
+export const EvalDataset = zod
+  .object({
+    id: zod.string(),
+    uuid: zod.string().optional(),
+    name: zod.string(),
+    description: zod.string(),
+    application_id: zod
+      .int()
+      .nullable()
+      .describe(
+        "The agent this dataset was authored for. `null` is a project-wide dataset. It is `application_id` and not the reference's `agent_id` because every agent reference in this schema is an `applications` row; the QUERY PARAMETER stays `agent_id`.\n",
+      ),
+    is_shared: zod.boolean(),
+    case_count: zod
+      .int()
+      .describe(
+        "Every stored case, excluded ones included. This is the number the per-dataset case cap counts.\n",
+      ),
+    active_case_count: zod
+      .int()
+      .describe(
+        "The stored cases that are NOT excluded, i.e. the cases a run would execute. Zero with a non-zero `case_count` means every case is excluded, and a run start is refused.\n",
+      ),
+    created_at: zod.string().optional(),
+    updated_at: zod.string().optional(),
+  })
+  .describe(
+    "A named set of evaluation cases. `case_count` is the STORED count and never the length of a page: the detail read is paged, so a client that counted the page would report a dataset of 900 cases as having 200.\n",
+  );
 
 export type EvalDataset = zod.input<typeof EvalDataset>;
 export type EvalDatasetOutput = zod.output<typeof EvalDataset>;

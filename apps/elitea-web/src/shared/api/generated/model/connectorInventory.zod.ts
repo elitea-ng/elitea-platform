@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConnectorInventoryConnector } from './connectorInventoryConnector.zod';
+import * as zod from "zod";
+import { ConnectorInventoryConnector } from "./connectorInventoryConnector.zod";
 
 export const ConnectorInventory = zod.object({
-  "in_use": zod.int().describe('The connectors configured in any project\'s toolkits.'),
-  "without_approval": zod.int().describe('The connectors in use that no approved request covers for every project using them. Switching to approved_only refuses them.'),
-  "connectors": zod.array(ConnectorInventoryConnector).describe('The connectors counted in without_approval.')
+  in_use: zod
+    .int()
+    .describe("The connectors configured in any project's toolkits."),
+  without_approval: zod
+    .int()
+    .describe(
+      "The connectors in use that no approved request covers for every project using them. Switching to approved_only refuses them.",
+    ),
+  connectors: zod
+    .array(ConnectorInventoryConnector)
+    .describe("The connectors counted in without_approval."),
 });
 
 export type ConnectorInventory = zod.input<typeof ConnectorInventory>;

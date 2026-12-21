@@ -40,17 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const RunStepContentInfo = zod.object({
-  "status": zod.enum(['stored', 'expired', 'empty', 'not_stored']),
-  "digest": zod.string().nullable().describe('Hex SHA-256 of the stored content.'),
-  "size": zod.int(),
-  "original_size": zod.int(),
-  "truncated": zod.boolean(),
-  "filtered": zod.boolean().describe('The toolkit\'s evidence_fields filtered the stored result.'),
-  "media_type": zod.string()
-}).describe('One content side of a step: its digest and status, never the bytes.');
+export const RunStepContentInfo = zod
+  .object({
+    status: zod.enum(["stored", "expired", "empty", "not_stored"]),
+    digest: zod
+      .string()
+      .nullable()
+      .describe("Hex SHA-256 of the stored content."),
+    size: zod.int(),
+    original_size: zod.int(),
+    truncated: zod.boolean(),
+    filtered: zod
+      .boolean()
+      .describe("The toolkit's evidence_fields filtered the stored result."),
+    media_type: zod.string(),
+  })
+  .describe(
+    "One content side of a step: its digest and status, never the bytes.",
+  );
 
 export type RunStepContentInfo = zod.input<typeof RunStepContentInfo>;
 export type RunStepContentInfoOutput = zod.output<typeof RunStepContentInfo>;

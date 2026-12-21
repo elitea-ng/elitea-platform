@@ -40,19 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const McpDcrProxyResponse = zod.object({
-  "client_id": zod.string(),
-  "client_reference": zod.string().optional().describe('Actor- and project-bound reference to the encrypted confidential client.'),
-  "client_id_issued_at": zod.int().optional(),
-  "client_secret_expires_at": zod.int().optional(),
-  "token_endpoint_auth_method": zod.string().optional(),
-  "redirect_uris": zod.array(zod.string()).optional(),
-  "grant_types": zod.array(zod.string()).optional(),
-  "response_types": zod.array(zod.string()).optional(),
-  "scope": zod.string().optional()
-}).describe('Main never returns the registered client secret or registration access token.');
+export const McpDcrProxyResponse = zod
+  .object({
+    client_id: zod.string(),
+    client_reference: zod
+      .string()
+      .optional()
+      .describe(
+        "Actor- and project-bound reference to the encrypted confidential client.",
+      ),
+    client_id_issued_at: zod.int().optional(),
+    client_secret_expires_at: zod.int().optional(),
+    token_endpoint_auth_method: zod.string().optional(),
+    redirect_uris: zod.array(zod.string()).optional(),
+    grant_types: zod.array(zod.string()).optional(),
+    response_types: zod.array(zod.string()).optional(),
+    scope: zod.string().optional(),
+  })
+  .describe(
+    "Main never returns the registered client secret or registration access token.",
+  );
 
 export type McpDcrProxyResponse = zod.input<typeof McpDcrProxyResponse>;
 export type McpDcrProxyResponseOutput = zod.output<typeof McpDcrProxyResponse>;

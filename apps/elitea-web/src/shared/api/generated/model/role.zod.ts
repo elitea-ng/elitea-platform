@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const Role = zod.object({
-  "id": zod.string().describe('Numeric id serialized as string.'),
-  "name": zod.string()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/handler.go:283, with global defaults admin/editor/viewer when the project has no roles (:289-295).\n');
+export const Role = zod
+  .object({
+    id: zod.string().describe("Numeric id serialized as string."),
+    name: zod.string(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/handler.go:283, with global defaults admin/editor/viewer when the project has no roles (:289-295).\n",
+  );
 
 export type Role = zod.input<typeof Role>;
 export type RoleOutput = zod.output<typeof Role>;

@@ -40,15 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetAnalyticsAgentDetailParams = zod.object({
-  "application_id": zod.string().optional(),
-  "agent_id": zod.string().optional(),
-  "entity_id": zod.string().optional(),
-  "date_from": zod.iso.date().optional(),
-  "date_to": zod.iso.date().optional()
-})
+  application_id: zod.string().optional(),
+  agent_id: zod.string().optional(),
+  entity_id: zod.string().optional(),
+  date_from: zod.iso.date().optional(),
+  date_to: zod.iso.date().optional(),
+});
 
-export type GetAnalyticsAgentDetailParams = zod.input<typeof GetAnalyticsAgentDetailParams>;
-export type GetAnalyticsAgentDetailParamsOutput = zod.output<typeof GetAnalyticsAgentDetailParams>;
+export type GetAnalyticsAgentDetailParams = zod.input<
+  typeof GetAnalyticsAgentDetailParams
+>;
+export type GetAnalyticsAgentDetailParamsOutput = zod.output<
+  typeof GetAnalyticsAgentDetailParams
+>;

@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GetWorkspaceFetchPlanHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type GetWorkspaceFetchPlanHeaders = zod.input<typeof GetWorkspaceFetchPlanHeaders>;
-export type GetWorkspaceFetchPlanHeadersOutput = zod.output<typeof GetWorkspaceFetchPlanHeaders>;
+export type GetWorkspaceFetchPlanHeaders = zod.input<
+  typeof GetWorkspaceFetchPlanHeaders
+>;
+export type GetWorkspaceFetchPlanHeadersOutput = zod.output<
+  typeof GetWorkspaceFetchPlanHeaders
+>;

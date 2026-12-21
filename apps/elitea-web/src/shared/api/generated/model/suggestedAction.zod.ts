@@ -40,15 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SuggestedAction = zod.object({
-  "method": zod.string(),
-  "route": zod.string().describe('The matched route pattern, with its placeholders.'),
-  "action": zod.string().describe('The action label the audit rows recorded.'),
-  "permissions": zod.array(zod.string()).describe('The permission the action needed: one when the action table resolves it, each candidate for a route of several actions whose row does not say which, `[]` for an action the table does not know.\n'),
-  "count": zod.int().describe('The number of audit rows of this action.')
-}).describe('NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestedActionBody). One recorded administrative action of a suggestion: the method, the matched route pattern and the action label of the audit rows, never a request body or a target.\n');
+export const SuggestedAction = zod
+  .object({
+    method: zod.string(),
+    route: zod
+      .string()
+      .describe("The matched route pattern, with its placeholders."),
+    action: zod.string().describe("The action label the audit rows recorded."),
+    permissions: zod
+      .array(zod.string())
+      .describe(
+        "The permission the action needed: one when the action table resolves it, each candidate for a route of several actions whose row does not say which, `[]` for an action the table does not know.\n",
+      ),
+    count: zod.int().describe("The number of audit rows of this action."),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestedActionBody). One recorded administrative action of a suggestion: the method, the matched route pattern and the action label of the audit rows, never a request body or a target.\n",
+  );
 
 export type SuggestedAction = zod.input<typeof SuggestedAction>;
 export type SuggestedActionOutput = zod.output<typeof SuggestedAction>;

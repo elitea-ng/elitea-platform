@@ -40,16 +40,34 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ChatExecutionStarted = zod.object({
-  "task_id": zod.string().describe('Equal to `execution_id` (legacy name).'),
-  "execution_id": zod.string(),
-  "command_id": zod.string(),
-  "response_message_id": zod.string().describe('The UUID of the assistant message group the turn writes (its `uid` in the message list).'),
-  "events_url": zod.string().describe('The turn\'s event stream, ALWAYS a same-origin absolute path (`/api/v2/executions/{project_id}/{execution_id}/events`), never a full URL. Resolve it against the deployment origin.\n'),
-  "created": zod.boolean().describe('True when this request admitted the turn; false when it replayed an earlier admission with the same idempotency key (the same `execution_id` and `events_url` come back).\n')
-}).describe('The admitted (or replayed) turn. NOTE(W2): internal/api/v2/agentexecution/route.go:330-337, :423-430 and :550-557 (one shape for send, regenerate and continue).\n');
+export const ChatExecutionStarted = zod
+  .object({
+    task_id: zod.string().describe("Equal to `execution_id` (legacy name)."),
+    execution_id: zod.string(),
+    command_id: zod.string(),
+    response_message_id: zod
+      .string()
+      .describe(
+        "The UUID of the assistant message group the turn writes (its `uid` in the message list).",
+      ),
+    events_url: zod
+      .string()
+      .describe(
+        "The turn's event stream, ALWAYS a same-origin absolute path (`/api/v2/executions/{project_id}/{execution_id}/events`), never a full URL. Resolve it against the deployment origin.\n",
+      ),
+    created: zod
+      .boolean()
+      .describe(
+        "True when this request admitted the turn; false when it replayed an earlier admission with the same idempotency key (the same `execution_id` and `events_url` come back).\n",
+      ),
+  })
+  .describe(
+    "The admitted (or replayed) turn. NOTE(W2): internal/api/v2/agentexecution/route.go:330-337, :423-430 and :550-557 (one shape for send, regenerate and continue).\n",
+  );
 
 export type ChatExecutionStarted = zod.input<typeof ChatExecutionStarted>;
-export type ChatExecutionStartedOutput = zod.output<typeof ChatExecutionStarted>;
+export type ChatExecutionStartedOutput = zod.output<
+  typeof ChatExecutionStarted
+>;

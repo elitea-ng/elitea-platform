@@ -40,17 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProvisionalMember = zod.object({
-  "id": zod.string(),
-  "email": zod.string(),
-  "name": zod.string(),
-  "roles": zod.array(zod.string()).describe('The project role names given provisionally.'),
-  "elevation_id": zod.uuid(),
-  "granted_by": zod.int().describe('The elevated person who gave them.'),
-  "provisional": zod.boolean()
-}).describe('NOTE(W2): internal/api/v2/eliteacore/users_write_provisional.go (provisionalMember). One person given project roles under an elevation that is still active (ADR-0059 R2.12b).\n');
+export const ProvisionalMember = zod
+  .object({
+    id: zod.string(),
+    email: zod.string(),
+    name: zod.string(),
+    roles: zod
+      .array(zod.string())
+      .describe("The project role names given provisionally."),
+    elevation_id: zod.uuid(),
+    granted_by: zod.int().describe("The elevated person who gave them."),
+    provisional: zod.boolean(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/users_write_provisional.go (provisionalMember). One person given project roles under an elevation that is still active (ADR-0059 R2.12b).\n",
+  );
 
 export type ProvisionalMember = zod.input<typeof ProvisionalMember>;
 export type ProvisionalMemberOutput = zod.output<typeof ProvisionalMember>;

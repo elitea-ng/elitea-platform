@@ -40,20 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AnalyticsEstimateModel = zod.object({
-  "provider": zod.string(),
-  "model": zod.string(),
-  "calls": zod.int(),
-  "prompt_tokens": zod.int(),
-  "completion_tokens": zod.int(),
-  "total_tokens": zod.int(),
-  "priced": zod.boolean().describe('False when the catalogue carries no rate for this model. The row keeps its token counts and omits its money.\n'),
-  "input_cost": zod.number().optional(),
-  "output_cost": zod.number().optional(),
-  "total_cost": zod.number().optional()
+  provider: zod.string(),
+  model: zod.string(),
+  calls: zod.int(),
+  prompt_tokens: zod.int(),
+  completion_tokens: zod.int(),
+  total_tokens: zod.int(),
+  priced: zod
+    .boolean()
+    .describe(
+      "False when the catalogue carries no rate for this model. The row keeps its token counts and omits its money.\n",
+    ),
+  input_cost: zod.number().optional(),
+  output_cost: zod.number().optional(),
+  total_cost: zod.number().optional(),
 });
 
 export type AnalyticsEstimateModel = zod.input<typeof AnalyticsEstimateModel>;
-export type AnalyticsEstimateModelOutput = zod.output<typeof AnalyticsEstimateModel>;
+export type AnalyticsEstimateModelOutput = zod.output<
+  typeof AnalyticsEstimateModel
+>;

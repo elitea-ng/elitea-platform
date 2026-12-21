@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const HandOffChatExecutionSteeringBody = zod.object({
-  "question_id": zod.uuid().describe('The question id of the client\'s next send, which carries these texts.')
-})
+  question_id: zod
+    .uuid()
+    .describe(
+      "The question id of the client's next send, which carries these texts.",
+    ),
+});
 
-export type HandOffChatExecutionSteeringBody = zod.input<typeof HandOffChatExecutionSteeringBody>;
-export type HandOffChatExecutionSteeringBodyOutput = zod.output<typeof HandOffChatExecutionSteeringBody>;
+export type HandOffChatExecutionSteeringBody = zod.input<
+  typeof HandOffChatExecutionSteeringBody
+>;
+export type HandOffChatExecutionSteeringBodyOutput = zod.output<
+  typeof HandOffChatExecutionSteeringBody
+>;

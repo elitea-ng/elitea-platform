@@ -40,15 +40,39 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ErrorResponse = zod.object({
-  "error": zod.string().describe('Human-readable error message'),
-  "field": zod.string().optional().describe('Only on a 400 for a text property over its length limit (client contract 1.52): the request property, e.g. `name` or `description`.\n'),
-  "max_length": zod.int().optional().describe('Only with `field`: the limit in characters. An entity name is at most 128 characters and a description at most 2000.\n'),
-  "support_ref": zod.string().optional().describe('Only on an answer of the shared error writer (client contract 1.102): the request\'s support reference, `sr-` and 16 hex characters, the value of the `X-Elitea-Support-Ref` response header. The header stays the reliable source; quote this value to support.\n'),
-  "trace_id": zod.string().optional().describe('Only beside `support_ref`, and only when the request was traced (client contract 1.102, ADR-0058 E8.20): the trace id of the server\'s request span, 32 lower-case hex characters, so a reported error joins its trace. Absent when the request had no valid trace context. It is never the span id, and a caller\'s `traceparent` is reflected only when the caller was signed in and its trace was continued.\n')
-}).describe('NOTE(W2): wire truth from pkg/apierr/apierr.go:47-59 (apierr.Write encodes `{"error": message}`) and the handlers\' inline `map[string]any{"error": ...}` writes. No operation documented in this spec emits the compatibility `ok` field via THIS schema; the five social/handler.go 500 sites (:268, 301, 321, 341, 419) use the named `SocialActionErrorResponse` schema instead (see there), and five more UNDOCUMENTED sites remain on toolkits/handler.go (:286, 312, 324, 350, 362).\n');
+export const ErrorResponse = zod
+  .object({
+    error: zod.string().describe("Human-readable error message"),
+    field: zod
+      .string()
+      .optional()
+      .describe(
+        "Only on a 400 for a text property over its length limit (client contract 1.52): the request property, e.g. `name` or `description`.\n",
+      ),
+    max_length: zod
+      .int()
+      .optional()
+      .describe(
+        "Only with `field`: the limit in characters. An entity name is at most 128 characters and a description at most 2000.\n",
+      ),
+    support_ref: zod
+      .string()
+      .optional()
+      .describe(
+        "Only on an answer of the shared error writer (client contract 1.102): the request's support reference, `sr-` and 16 hex characters, the value of the `X-Elitea-Support-Ref` response header. The header stays the reliable source; quote this value to support.\n",
+      ),
+    trace_id: zod
+      .string()
+      .optional()
+      .describe(
+        "Only beside `support_ref`, and only when the request was traced (client contract 1.102, ADR-0058 E8.20): the trace id of the server's request span, 32 lower-case hex characters, so a reported error joins its trace. Absent when the request had no valid trace context. It is never the span id, and a caller's `traceparent` is reflected only when the caller was signed in and its trace was continued.\n",
+      ),
+  })
+  .describe(
+    'NOTE(W2): wire truth from pkg/apierr/apierr.go:47-59 (apierr.Write encodes `{"error": message}`) and the handlers\' inline `map[string]any{"error": ...}` writes. No operation documented in this spec emits the compatibility `ok` field via THIS schema; the five social/handler.go 500 sites (:268, 301, 321, 341, 419) use the named `SocialActionErrorResponse` schema instead (see there), and five more UNDOCUMENTED sites remain on toolkits/handler.go (:286, 312, 324, 350, 362).\n',
+  );
 
 export type ErrorResponse = zod.input<typeof ErrorResponse>;
 export type ErrorResponseOutput = zod.output<typeof ErrorResponse>;

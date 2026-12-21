@@ -40,25 +40,58 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ClientErrorBreadcrumb } from './clientErrorBreadcrumb.zod';
+import * as zod from "zod";
+import { ClientErrorBreadcrumb } from "./clientErrorBreadcrumb.zod";
 
 export const clientErrorReportBreadcrumbsMax = 20;
 
-
-
-export const ClientErrorReport = zod.object({
-  "error_class": zod.string().describe('At most 128 bytes.'),
-  "message": zod.string().describe('The error message after the client\'s scrubbing, at most 1 KiB (1024 bytes); may be empty.'),
-  "stack": zod.string().optional().describe('The stack, symbolicated where possible, at most 8 KiB (8192 bytes).'),
-  "app_version": zod.string().describe('At most 64 bytes; may be empty.'),
-  "platform": zod.string().describe('The client platform (web, macos, windows, linux, ios, android), lower case.'),
-  "os_version": zod.string().optional().describe('At most 64 bytes.'),
-  "route": zod.string().optional().describe('The route template of the page (`/chat/:conversationId`), never a full URL, at most 256 bytes; a value that is not template-shaped is dropped.'),
-  "support_reference": zod.string().optional().describe('The support reference of the failed call, 32 lower-case hex characters.'),
-  "level": zod.string().optional().describe('The level the client reports at, errors or errors_and_performance; absent reads as errors. Another value is 400, a level above the policy\'s is 403.'),
-  "breadcrumbs": zod.array(ClientErrorBreadcrumb).max(clientErrorReportBreadcrumbsMax).optional()
-}).describe('A client error report (ADR-0058 decision 12): no conversation content, no path below the home directory, no screenshot. Members outside this shape are ignored. Every bound is in UTF-8 bytes, not characters (the client cuts to it at a character boundary); a field over its bound is dropped, and a dropped required field is kept as `[redacted]`. JSON null is not a string. NOTE(W2): internal/api/v2/telemetry/report.go:52.');
+export const ClientErrorReport = zod
+  .object({
+    error_class: zod.string().describe("At most 128 bytes."),
+    message: zod
+      .string()
+      .describe(
+        "The error message after the client's scrubbing, at most 1 KiB (1024 bytes); may be empty.",
+      ),
+    stack: zod
+      .string()
+      .optional()
+      .describe(
+        "The stack, symbolicated where possible, at most 8 KiB (8192 bytes).",
+      ),
+    app_version: zod.string().describe("At most 64 bytes; may be empty."),
+    platform: zod
+      .string()
+      .describe(
+        "The client platform (web, macos, windows, linux, ios, android), lower case.",
+      ),
+    os_version: zod.string().optional().describe("At most 64 bytes."),
+    route: zod
+      .string()
+      .optional()
+      .describe(
+        "The route template of the page (`/chat/:conversationId`), never a full URL, at most 256 bytes; a value that is not template-shaped is dropped.",
+      ),
+    support_reference: zod
+      .string()
+      .optional()
+      .describe(
+        "The support reference of the failed call, 32 lower-case hex characters.",
+      ),
+    level: zod
+      .string()
+      .optional()
+      .describe(
+        "The level the client reports at, errors or errors_and_performance; absent reads as errors. Another value is 400, a level above the policy's is 403.",
+      ),
+    breadcrumbs: zod
+      .array(ClientErrorBreadcrumb)
+      .max(clientErrorReportBreadcrumbsMax)
+      .optional(),
+  })
+  .describe(
+    "A client error report (ADR-0058 decision 12): no conversation content, no path below the home directory, no screenshot. Members outside this shape are ignored. Every bound is in UTF-8 bytes, not characters (the client cuts to it at a character boundary); a field over its bound is dropped, and a dropped required field is kept as `[redacted]`. JSON null is not a string. NOTE(W2): internal/api/v2/telemetry/report.go:52.",
+  );
 
 export type ClientErrorReport = zod.input<typeof ClientErrorReport>;
 export type ClientErrorReportOutput = zod.output<typeof ClientErrorReport>;

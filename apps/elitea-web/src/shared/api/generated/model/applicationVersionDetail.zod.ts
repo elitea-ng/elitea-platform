@@ -40,41 +40,64 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentAvatarPackV1 } from './agentAvatarPackV1.zod';
-import { AgentSoulV1 } from './agentSoulV1.zod';
-import { Author } from './author.zod';
-import { ConversationStarters } from './conversationStarters.zod';
-import { LlmSettings } from './llmSettings.zod';
-import { PipelineSettings } from './pipelineSettings.zod';
-import { VersionMeta } from './versionMeta.zod';
-import { VersionTag } from './versionTag.zod';
-import { VersionToolRef } from './versionToolRef.zod';
-import { VersionVariable } from './versionVariable.zod';
+import * as zod from "zod";
+import { AgentAvatarPackV1 } from "./agentAvatarPackV1.zod";
+import { AgentSoulV1 } from "./agentSoulV1.zod";
+import { Author } from "./author.zod";
+import { ConversationStarters } from "./conversationStarters.zod";
+import { LlmSettings } from "./llmSettings.zod";
+import { PipelineSettings } from "./pipelineSettings.zod";
+import { VersionMeta } from "./versionMeta.zod";
+import { VersionTag } from "./versionTag.zod";
+import { VersionToolRef } from "./versionToolRef.zod";
+import { VersionVariable } from "./versionVariable.zod";
 
-export const ApplicationVersionDetail = zod.object({
-  "id": zod.string().describe('Numeric id serialized as string.'),
-  "application_id": zod.string(),
-  "name": zod.string(),
-  "status": zod.string(),
-  "created_at": zod.iso.datetime({"offset":true}).optional(),
-  "agent_type": zod.string().optional(),
-  "instructions": zod.string().optional(),
-  "welcome_message": zod.string().optional(),
-  "soul": zod.union([AgentSoulV1,zod.null()]).optional().describe('ADR-0050 decision 1a: the version\'s soul document, or null when it has none. Served by the version-detail read and both write echoes.\n'),
-  "avatar_pack": zod.union([AgentAvatarPackV1,zod.null()]).optional().describe('ADR-0050 decision 6: the version\'s avatar pack, or null when it has none (the client then reads `meta.icon_meta`). Served by the version-detail read and both write echoes.\n'),
-  "notes": zod.string().optional().describe('NOTE(#898): `meta.notes`, surfaced beside `meta` as the legacy runtime\'s `hydrate_notes_from_meta` surfaces it. Always a string on the version-detail read and on the two write echoes ("" when the version carries no notes); absent from the other version maps (import, fork, the public catalogue detail), which do not build their response through these two helpers.\n'),
-  "llm_settings": LlmSettings.optional(),
-  "meta": zod.union([VersionMeta,zod.null()]).optional(),
-  "conversation_starters": ConversationStarters.optional(),
-  "pipeline_settings": PipelineSettings.optional(),
-  "author_id": zod.string().optional(),
-  "author": Author.optional(),
-  "tools": zod.array(VersionToolRef).optional(),
-  "tags": zod.array(VersionTag).optional(),
-  "variables": zod.array(VersionVariable).optional(),
-  "is_forked": zod.boolean().optional()
-}).describe('NOTE(W2): union of the version-detail maps the handlers emit. Field presence varies by endpoint (hence the minimal required set): fetchVersionDetails always adds created_at/agent_type/instructions/ welcome_message/llm_settings/meta/conversation_starters/ pipeline_settings/author_id/author/tools/tags/variables (internal/api/v2/applications/handler.go). The application and version create paths return that same stored pipeline-settings and tag state. The author object contains id, email, and name from auth_core__user. UpdateVersion emits a smaller subset without created_at, author, or tools. Fork adds is_forked and omits pipeline_settings. The import detail map has no is_forked and omits created_at, but carries meta, variables, and tags from the canonical stores. Public application details omit variables, created_at, author, and is_forked. Empty-vs-missing: instructions and welcome_message are always present as "" when the DB column is NULL (COALESCE / pointer deref to "" in applications/handler.go).\n');
+export const ApplicationVersionDetail = zod
+  .object({
+    id: zod.string().describe("Numeric id serialized as string."),
+    application_id: zod.string(),
+    name: zod.string(),
+    status: zod.string(),
+    created_at: zod.iso.datetime({ offset: true }).optional(),
+    agent_type: zod.string().optional(),
+    instructions: zod.string().optional(),
+    welcome_message: zod.string().optional(),
+    soul: zod
+      .union([AgentSoulV1, zod.null()])
+      .optional()
+      .describe(
+        "ADR-0050 decision 1a: the version's soul document, or null when it has none. Served by the version-detail read and both write echoes.\n",
+      ),
+    avatar_pack: zod
+      .union([AgentAvatarPackV1, zod.null()])
+      .optional()
+      .describe(
+        "ADR-0050 decision 6: the version's avatar pack, or null when it has none (the client then reads `meta.icon_meta`). Served by the version-detail read and both write echoes.\n",
+      ),
+    notes: zod
+      .string()
+      .optional()
+      .describe(
+        'NOTE(#898): `meta.notes`, surfaced beside `meta` as the legacy runtime\'s `hydrate_notes_from_meta` surfaces it. Always a string on the version-detail read and on the two write echoes ("" when the version carries no notes); absent from the other version maps (import, fork, the public catalogue detail), which do not build their response through these two helpers.\n',
+      ),
+    llm_settings: LlmSettings.optional(),
+    meta: zod.union([VersionMeta, zod.null()]).optional(),
+    conversation_starters: ConversationStarters.optional(),
+    pipeline_settings: PipelineSettings.optional(),
+    author_id: zod.string().optional(),
+    author: Author.optional(),
+    tools: zod.array(VersionToolRef).optional(),
+    tags: zod.array(VersionTag).optional(),
+    variables: zod.array(VersionVariable).optional(),
+    is_forked: zod.boolean().optional(),
+  })
+  .describe(
+    'NOTE(W2): union of the version-detail maps the handlers emit. Field presence varies by endpoint (hence the minimal required set): fetchVersionDetails always adds created_at/agent_type/instructions/ welcome_message/llm_settings/meta/conversation_starters/ pipeline_settings/author_id/author/tools/tags/variables (internal/api/v2/applications/handler.go). The application and version create paths return that same stored pipeline-settings and tag state. The author object contains id, email, and name from auth_core__user. UpdateVersion emits a smaller subset without created_at, author, or tools. Fork adds is_forked and omits pipeline_settings. The import detail map has no is_forked and omits created_at, but carries meta, variables, and tags from the canonical stores. Public application details omit variables, created_at, author, and is_forked. Empty-vs-missing: instructions and welcome_message are always present as "" when the DB column is NULL (COALESCE / pointer deref to "" in applications/handler.go).\n',
+  );
 
-export type ApplicationVersionDetail = zod.input<typeof ApplicationVersionDetail>;
-export type ApplicationVersionDetailOutput = zod.output<typeof ApplicationVersionDetail>;
+export type ApplicationVersionDetail = zod.input<
+  typeof ApplicationVersionDetail
+>;
+export type ApplicationVersionDetailOutput = zod.output<
+  typeof ApplicationVersionDetail
+>;

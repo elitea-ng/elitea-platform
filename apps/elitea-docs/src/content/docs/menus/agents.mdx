@@ -170,7 +170,7 @@ Open a dataset and select **Import file** to add one case for each row of a CSV 
 - **CSV**: the first row names the columns, `input` and optionally `expected_output`. Put quotes around text that contains a comma, a quote or a line break.
 - **JSON**: a list of objects, for example `[{"input": "What is the capital of Spain?", "expected_output": "Madrid"}]`. An object can also have `variables`.
 
-The file must be UTF-8 text of at most 1 MiB, and each input and expected answer at most 32 KiB. An empty expected answer means that none is stated.
+The file must be UTF-8 text of at most 1 MiB, and each input and expected answer at most 32 KiB. An empty expected answer means that none is stated. Empty CSV rows are skipped.
 
 An import is all or nothing. If a row is not valid, or the dataset does not have room for every row, no case is added and the message says which row or limit is the reason. An unknown column or field is refused too, so a misspelled `expected_output` is not lost silently.
 

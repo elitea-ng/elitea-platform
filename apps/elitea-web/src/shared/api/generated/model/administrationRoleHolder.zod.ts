@@ -40,16 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AdministrationRoleHolderRole } from './administrationRoleHolderRole.zod';
+import * as zod from "zod";
+import { AdministrationRoleHolderRole } from "./administrationRoleHolderRole.zod";
 
-export const AdministrationRoleHolder = zod.object({
-  "user_id": zod.int(),
-  "name": zod.string(),
-  "email": zod.string(),
-  "suspended": zod.boolean(),
-  "roles": zod.array(AdministrationRoleHolderRole).describe('Every administration role the account holds, by name. Never empty.')
-}).describe('NOTE(W2): internal/api/v2/admin/access_read.go:43-49.\n');
+export const AdministrationRoleHolder = zod
+  .object({
+    user_id: zod.int(),
+    name: zod.string(),
+    email: zod.string(),
+    suspended: zod.boolean(),
+    roles: zod
+      .array(AdministrationRoleHolderRole)
+      .describe(
+        "Every administration role the account holds, by name. Never empty.",
+      ),
+  })
+  .describe("NOTE(W2): internal/api/v2/admin/access_read.go:43-49.\n");
 
-export type AdministrationRoleHolder = zod.input<typeof AdministrationRoleHolder>;
-export type AdministrationRoleHolderOutput = zod.output<typeof AdministrationRoleHolder>;
+export type AdministrationRoleHolder = zod.input<
+  typeof AdministrationRoleHolder
+>;
+export type AdministrationRoleHolderOutput = zod.output<
+  typeof AdministrationRoleHolder
+>;

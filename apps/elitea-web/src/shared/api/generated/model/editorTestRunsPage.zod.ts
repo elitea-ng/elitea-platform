@@ -40,8 +40,8 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { EditorTestRun } from './editorTestRun.zod';
+import * as zod from "zod";
+import { EditorTestRun } from "./editorTestRun.zod";
 
 export const editorTestRunsPageRowsMax = 50;
 
@@ -50,13 +50,14 @@ export const editorTestRunsPageLimitMax = 50;
 export const editorTestRunsPageOffsetMin = 0;
 export const editorTestRunsPageOffsetMax = 10000;
 
-
-
 export const EditorTestRunsPage = zod.object({
-  "rows": zod.array(EditorTestRun).max(editorTestRunsPageRowsMax),
-  "limit": zod.int().min(1).max(editorTestRunsPageLimitMax),
-  "offset": zod.int().min(editorTestRunsPageOffsetMin).max(editorTestRunsPageOffsetMax),
-  "has_more": zod.boolean()
+  rows: zod.array(EditorTestRun).max(editorTestRunsPageRowsMax),
+  limit: zod.int().min(1).max(editorTestRunsPageLimitMax),
+  offset: zod
+    .int()
+    .min(editorTestRunsPageOffsetMin)
+    .max(editorTestRunsPageOffsetMax),
+  has_more: zod.boolean(),
 });
 
 export type EditorTestRunsPage = zod.input<typeof EditorTestRunsPage>;

@@ -40,18 +40,34 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const outputContractPatternMax = 1024;
 
-
-
-export const OutputContract = zod.object({
-  "type": zod.enum(['json_schema', 'regex', 'format']),
-  "schema": zod.record(zod.string(), zod.unknown()).optional().describe('json_schema only. A JSON Schema (draft 2020-12 unless it names another draft) of at most 32 KiB and 32 levels of nesting. Only local references (#/...) are allowed.\n'),
-  "pattern": zod.string().max(outputContractPatternMax).optional().describe('regex only. An RE2 expression that must match the whole answer (no back references or look-around).\n'),
-  "format": zod.enum(['json', 'markdown', 'csv']).optional().describe('format only.')
-}).describe('The output contract of an agent version or of a pipeline LLM node (ADR-0043 decision 2). The worker sends a JSON Schema to the model provider as its response format where the provider takes one, validates the final answer, retries once with the validation error as feedback, and ends the run with OUTPUT_CONTRACT_VIOLATION when the second answer fails too. Set exactly the one field that the type names.\n');
+export const OutputContract = zod
+  .object({
+    type: zod.enum(["json_schema", "regex", "format"]),
+    schema: zod
+      .record(zod.string(), zod.unknown())
+      .optional()
+      .describe(
+        "json_schema only. A JSON Schema (draft 2020-12 unless it names another draft) of at most 32 KiB and 32 levels of nesting. Only local references (#/...) are allowed.\n",
+      ),
+    pattern: zod
+      .string()
+      .max(outputContractPatternMax)
+      .optional()
+      .describe(
+        "regex only. An RE2 expression that must match the whole answer (no back references or look-around).\n",
+      ),
+    format: zod
+      .enum(["json", "markdown", "csv"])
+      .optional()
+      .describe("format only."),
+  })
+  .describe(
+    "The output contract of an agent version or of a pipeline LLM node (ADR-0043 decision 2). The worker sends a JSON Schema to the model provider as its response format where the provider takes one, validates the final answer, retries once with the validation error as feedback, and ends the run with OUTPUT_CONTRACT_VIOLATION when the second answer fails too. Set exactly the one field that the type names.\n",
+  );
 
 export type OutputContract = zod.input<typeof OutputContract>;
 export type OutputContractOutput = zod.output<typeof OutputContract>;

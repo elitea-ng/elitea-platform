@@ -40,15 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const BrandingAsset = zod.object({
-  "kind": zod.string(),
-  "digest": zod.string().describe('SHA-256 hex of the bytes.'),
-  "extension": zod.string(),
-  "content_type": zod.string(),
-  "size": zod.int(),
-  "path": zod.string().describe('The public same-origin path, /api/v2/branding/assets/{kind}/{digest}.{ext}.')
+  kind: zod.string(),
+  digest: zod.string().describe("SHA-256 hex of the bytes."),
+  extension: zod.string(),
+  content_type: zod.string(),
+  size: zod.int(),
+  path: zod
+    .string()
+    .describe(
+      "The public same-origin path, /api/v2/branding/assets/{kind}/{digest}.{ext}.",
+    ),
 });
 
 export type BrandingAsset = zod.input<typeof BrandingAsset>;

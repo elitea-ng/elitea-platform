@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AdminSecretUpdateRequest = zod.object({
-  "secret": zod.object({
-  "old_name": zod.string().optional(),
-  "value": zod.string()
-})
-}).describe('NOTE(issue 151): internal/api/v2/secrets/admin.go:129-135 — the NESTED body the legacy runtime\'s admin PUT takes. `old_name` selects the entry to replace and the path `{name}` is what it becomes, so a rename is `old_name != name`. An empty `old_name` means the path name.\n');
+export const AdminSecretUpdateRequest = zod
+  .object({
+    secret: zod.object({
+      old_name: zod.string().optional(),
+      value: zod.string(),
+    }),
+  })
+  .describe(
+    "NOTE(issue 151): internal/api/v2/secrets/admin.go:129-135 — the NESTED body the legacy runtime's admin PUT takes. `old_name` selects the entry to replace and the path `{name}` is what it becomes, so a rename is `old_name != name`. An empty `old_name` means the path name.\n",
+  );
 
-export type AdminSecretUpdateRequest = zod.input<typeof AdminSecretUpdateRequest>;
-export type AdminSecretUpdateRequestOutput = zod.output<typeof AdminSecretUpdateRequest>;
+export type AdminSecretUpdateRequest = zod.input<
+  typeof AdminSecretUpdateRequest
+>;
+export type AdminSecretUpdateRequestOutput = zod.output<
+  typeof AdminSecretUpdateRequest
+>;

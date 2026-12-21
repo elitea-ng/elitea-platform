@@ -40,26 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationParticipant } from './conversationParticipant.zod';
+import * as zod from "zod";
+import { ConversationParticipant } from "./conversationParticipant.zod";
 
-export const CreatedConversation = zod.object({
-  "id": zod.string(),
-  "uuid": zod.uuid().optional(),
-  "project_id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().optional(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true}),
-  "created_by": zod.string(),
-  "message_count": zod.int(),
-  "folder_id": zod.string().nullish(),
-  "is_private": zod.boolean().optional(),
-  "meta": zod.record(zod.string(), zod.unknown()).optional(),
-  "source": zod.string().optional(),
-  "instructions": zod.string().optional(),
-  "participants": zod.array(ConversationParticipant).optional()
-}).describe('A conversation as the create route answers it (201). `id` is the numeric id AS A STRING; `uuid` is the id the chat send path takes. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201).\n');
+export const CreatedConversation = zod
+  .object({
+    id: zod.string(),
+    uuid: zod.uuid().optional(),
+    project_id: zod.string(),
+    name: zod.string(),
+    description: zod.string().optional(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+    created_by: zod.string(),
+    message_count: zod.int(),
+    folder_id: zod.string().nullish(),
+    is_private: zod.boolean().optional(),
+    meta: zod.record(zod.string(), zod.unknown()).optional(),
+    source: zod.string().optional(),
+    instructions: zod.string().optional(),
+    participants: zod.array(ConversationParticipant).optional(),
+  })
+  .describe(
+    "A conversation as the create route answers it (201). `id` is the numeric id AS A STRING; `uuid` is the id the chat send path takes. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201).\n",
+  );
 
 export type CreatedConversation = zod.input<typeof CreatedConversation>;
 export type CreatedConversationOutput = zod.output<typeof CreatedConversation>;

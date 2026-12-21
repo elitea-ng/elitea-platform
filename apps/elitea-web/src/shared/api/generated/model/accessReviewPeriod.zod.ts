@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const AccessReviewPeriod = zod.object({
-  "from": zod.iso.datetime({"offset":true}).nullable(),
-  "to": zod.iso.datetime({"offset":true}).nullable()
+  from: zod.iso.datetime({ offset: true }).nullable(),
+  to: zod.iso.datetime({ offset: true }).nullable(),
 });
 
 export type AccessReviewPeriod = zod.input<typeof AccessReviewPeriod>;

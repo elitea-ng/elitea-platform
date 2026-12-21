@@ -40,18 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentWorkforceCondition } from './agentWorkforceCondition.zod';
+import * as zod from "zod";
+import { AgentWorkforceCondition } from "./agentWorkforceCondition.zod";
 
-export const agentWorkforceRuleIdRegExp = new RegExp('^[a-z][a-z0-9_]{0,39}$');
+export const agentWorkforceRuleIdRegExp = new RegExp("^[a-z][a-z0-9_]{0,39}$");
 export const agentWorkforceRuleConditionsMax = 8;
 
-
-
 export const AgentWorkforceRule = zod.object({
-  "id": zod.string().regex(agentWorkforceRuleIdRegExp),
-  "conditions": zod.array(AgentWorkforceCondition).min(1).max(agentWorkforceRuleConditionsMax),
-  "stage": zod.string().describe('watch, suspend or retire. Demote and delete are never automatic.')
+  id: zod.string().regex(agentWorkforceRuleIdRegExp),
+  conditions: zod
+    .array(AgentWorkforceCondition)
+    .min(1)
+    .max(agentWorkforceRuleConditionsMax),
+  stage: zod
+    .string()
+    .describe(
+      "watch, suspend or retire. Demote and delete are never automatic.",
+    ),
 });
 
 export type AgentWorkforceRule = zod.input<typeof AgentWorkforceRule>;

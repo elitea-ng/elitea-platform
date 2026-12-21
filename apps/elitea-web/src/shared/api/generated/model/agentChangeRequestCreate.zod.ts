@@ -40,26 +40,39 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const agentChangeRequestCreateKindDefault = `release`;
 export const agentChangeRequestCreateVersionNameMax = 128;
 
-
-export const agentChangeRequestCreateVersionNameRegExp = new RegExp('^[a-zA-Z0-9._-]+$');
+export const agentChangeRequestCreateVersionNameRegExp = new RegExp(
+  "^[a-zA-Z0-9._-]+$",
+);
 export const agentChangeRequestCreateCategoryMax = 64;
 
 export const agentChangeRequestCreateSummaryMax = 2000;
 
-
-
 export const AgentChangeRequestCreate = zod.object({
-  "kind": zod.enum(['release', 'recertification']).default(agentChangeRequestCreateKindDefault),
-  "version_id": zod.int().min(1).optional().describe('The draft version of a release change request.'),
-  "version_name": zod.string().max(agentChangeRequestCreateVersionNameMax).regex(agentChangeRequestCreateVersionNameRegExp).optional(),
-  "category": zod.string().max(agentChangeRequestCreateCategoryMax).optional(),
-  "summary": zod.string().min(1).max(agentChangeRequestCreateSummaryMax)
+  kind: zod
+    .enum(["release", "recertification"])
+    .default(agentChangeRequestCreateKindDefault),
+  version_id: zod
+    .int()
+    .min(1)
+    .optional()
+    .describe("The draft version of a release change request."),
+  version_name: zod
+    .string()
+    .max(agentChangeRequestCreateVersionNameMax)
+    .regex(agentChangeRequestCreateVersionNameRegExp)
+    .optional(),
+  category: zod.string().max(agentChangeRequestCreateCategoryMax).optional(),
+  summary: zod.string().min(1).max(agentChangeRequestCreateSummaryMax),
 });
 
-export type AgentChangeRequestCreate = zod.input<typeof AgentChangeRequestCreate>;
-export type AgentChangeRequestCreateOutput = zod.output<typeof AgentChangeRequestCreate>;
+export type AgentChangeRequestCreate = zod.input<
+  typeof AgentChangeRequestCreate
+>;
+export type AgentChangeRequestCreateOutput = zod.output<
+  typeof AgentChangeRequestCreate
+>;

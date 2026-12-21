@@ -40,13 +40,21 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MicrosoftAppPermission } from './microsoftAppPermission.zod';
+import * as zod from "zod";
+import { MicrosoftAppPermission } from "./microsoftAppPermission.zod";
 
-export const MicrosoftAppResource = zod.object({
-  "api": zod.string().describe('The name the Entra portal shows under Request API permissions, for example Microsoft Graph or Dynamics CRM.'),
-  "permissions": zod.array(MicrosoftAppPermission)
-}).describe('One API an Entra app registration adds delegated permissions of.');
+export const MicrosoftAppResource = zod
+  .object({
+    api: zod
+      .string()
+      .describe(
+        "The name the Entra portal shows under Request API permissions, for example Microsoft Graph or Dynamics CRM.",
+      ),
+    permissions: zod.array(MicrosoftAppPermission),
+  })
+  .describe("One API an Entra app registration adds delegated permissions of.");
 
 export type MicrosoftAppResource = zod.input<typeof MicrosoftAppResource>;
-export type MicrosoftAppResourceOutput = zod.output<typeof MicrosoftAppResource>;
+export type MicrosoftAppResourceOutput = zod.output<
+  typeof MicrosoftAppResource
+>;

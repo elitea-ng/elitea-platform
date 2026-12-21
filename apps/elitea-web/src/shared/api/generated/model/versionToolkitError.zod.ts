@@ -40,13 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const VersionToolkitError = zod.object({
-  "type": zod.string().describe('connection_error when the provider rejected the credential; value_error when the credential, or a secret it names, does not resolve.\n'),
-  "loc": zod.array(zod.union([zod.string(),zod.int()])).describe('["tools", <tool id>, "__root__"]. The second item is the attached toolkit\'s id (an integer); the other two are strings.\n'),
-  "msg": zod.string().describe('A fixed sentence to show on the toolkit card. It never carries provider text or secret material.\n'),
-  "reason": zod.string().optional().describe('The connection check\'s reason for a connection_error (auth_failed).')
+  type: zod
+    .string()
+    .describe(
+      "connection_error when the provider rejected the credential; value_error when the credential, or a secret it names, does not resolve.\n",
+    ),
+  loc: zod
+    .array(zod.union([zod.string(), zod.int()]))
+    .describe(
+      '["tools", <tool id>, "__root__"]. The second item is the attached toolkit\'s id (an integer); the other two are strings.\n',
+    ),
+  msg: zod
+    .string()
+    .describe(
+      "A fixed sentence to show on the toolkit card. It never carries provider text or secret material.\n",
+    ),
+  reason: zod
+    .string()
+    .optional()
+    .describe(
+      "The connection check's reason for a connection_error (auth_failed).",
+    ),
 });
 
 export type VersionToolkitError = zod.input<typeof VersionToolkitError>;

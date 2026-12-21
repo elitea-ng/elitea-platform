@@ -40,14 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PermissionMatrixRoleColumn = zod.object({
-  "name": zod.string(),
-  "built_in": zod.boolean(),
-  "marker": zod.string().nullable(),
-  "display_name": zod.string().optional()
-}).describe('NOTE(W2): internal/api/v2/admin/roles.go:165. `built_in` is true when elitea_auth.admin_role_seeds holds a record for the role, not because of its name. `marker` is the record\'s marker (declared, as_found or unassignable), null for a custom role. `display_name` is set for a built-in role Elitea defines.\n');
+export const PermissionMatrixRoleColumn = zod
+  .object({
+    name: zod.string(),
+    built_in: zod.boolean(),
+    marker: zod.string().nullable(),
+    display_name: zod.string().optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/admin/roles.go:165. `built_in` is true when elitea_auth.admin_role_seeds holds a record for the role, not because of its name. `marker` is the record's marker (declared, as_found or unassignable), null for a custom role. `display_name` is set for a built-in role Elitea defines.\n",
+  );
 
-export type PermissionMatrixRoleColumn = zod.input<typeof PermissionMatrixRoleColumn>;
-export type PermissionMatrixRoleColumnOutput = zod.output<typeof PermissionMatrixRoleColumn>;
+export type PermissionMatrixRoleColumn = zod.input<
+  typeof PermissionMatrixRoleColumn
+>;
+export type PermissionMatrixRoleColumnOutput = zod.output<
+  typeof PermissionMatrixRoleColumn
+>;

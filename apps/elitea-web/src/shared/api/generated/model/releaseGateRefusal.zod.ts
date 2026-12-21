@@ -40,13 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ReleaseGateRefusal = zod.object({
-  "error": zod.string().describe('The code again: some clients read error only.'),
-  "code": zod.enum(['release_gate_invalid_config', 'release_gate_dataset_not_found', 'release_gate_not_found', 'release_gate_regression_taken', 'release_gate_too_many_suites']),
-  "message": zod.string()
-}).describe('NOTE(W2): internal/api/v2/releasegates/handler.go, writeError.\n');
+export const ReleaseGateRefusal = zod
+  .object({
+    error: zod
+      .string()
+      .describe("The code again: some clients read error only."),
+    code: zod.enum([
+      "release_gate_invalid_config",
+      "release_gate_dataset_not_found",
+      "release_gate_not_found",
+      "release_gate_regression_taken",
+      "release_gate_too_many_suites",
+    ]),
+    message: zod.string(),
+  })
+  .describe("NOTE(W2): internal/api/v2/releasegates/handler.go, writeError.\n");
 
 export type ReleaseGateRefusal = zod.input<typeof ReleaseGateRefusal>;
 export type ReleaseGateRefusalOutput = zod.output<typeof ReleaseGateRefusal>;

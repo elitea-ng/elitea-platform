@@ -40,15 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DraftLlmSettings } from './draftLlmSettings.zod';
+import * as zod from "zod";
+import { DraftLlmSettings } from "./draftLlmSettings.zod";
 
 export const GenerateSkillDraftRequest = zod.object({
-  "user_description": zod.string().describe('What the skill should do, in plain text. Required and non-blank.'),
-  "llm_settings": DraftLlmSettings.optional(),
-  "skill_id": zod.int().nullish().describe('NOT SERVED. In legacy this selects edit mode, which rewrites a stored skill. A request carrying it is refused with 400 rather than silently answered with a from-scratch draft the caller would apply over their existing skill. An explicit null is not edit intent.\n'),
-  "version_id": zod.int().nullish().describe('NOT SERVED. See skill_id.')
+  user_description: zod
+    .string()
+    .describe(
+      "What the skill should do, in plain text. Required and non-blank.",
+    ),
+  llm_settings: DraftLlmSettings.optional(),
+  skill_id: zod
+    .int()
+    .nullish()
+    .describe(
+      "NOT SERVED. In legacy this selects edit mode, which rewrites a stored skill. A request carrying it is refused with 400 rather than silently answered with a from-scratch draft the caller would apply over their existing skill. An explicit null is not edit intent.\n",
+    ),
+  version_id: zod.int().nullish().describe("NOT SERVED. See skill_id."),
 });
 
-export type GenerateSkillDraftRequest = zod.input<typeof GenerateSkillDraftRequest>;
-export type GenerateSkillDraftRequestOutput = zod.output<typeof GenerateSkillDraftRequest>;
+export type GenerateSkillDraftRequest = zod.input<
+  typeof GenerateSkillDraftRequest
+>;
+export type GenerateSkillDraftRequestOutput = zod.output<
+  typeof GenerateSkillDraftRequest
+>;

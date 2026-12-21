@@ -40,9 +40,13 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ConnectorTargetKind = zod.enum(['toolkit_type', 'prebuilt_mcp', 'custom_mcp']).describe('toolkit_type is a toolkit type (not an MCP one, not a platform-internal one); prebuilt_mcp is a pre-built MCP catalogue key; custom_mcp is a custom MCP server URL (https, canonicalised).\n');
+export const ConnectorTargetKind = zod
+  .enum(["toolkit_type", "prebuilt_mcp", "custom_mcp"])
+  .describe(
+    "toolkit_type is a toolkit type (not an MCP one, not a platform-internal one); prebuilt_mcp is a pre-built MCP catalogue key; custom_mcp is a custom MCP server URL (https, canonicalised).\n",
+  );
 
 export type ConnectorTargetKind = zod.input<typeof ConnectorTargetKind>;
 export type ConnectorTargetKindOutput = zod.output<typeof ConnectorTargetKind>;

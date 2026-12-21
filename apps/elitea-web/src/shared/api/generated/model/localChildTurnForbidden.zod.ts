@@ -40,14 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { DelegationNotice } from './delegationNotice.zod';
+import * as zod from "zod";
+import { DelegationNotice } from "./delegationNotice.zod";
 
-export const LocalChildTurnForbidden = zod.object({
-  "error": zod.string(),
-  "message": zod.string().optional(),
-  "delegation_notice": DelegationNotice.optional()
-}).describe('startLocalChildTurn\'s 403: a DesktopOperationError, and for `delegation_refused` (client contract 1.61, ADR-0044 Amendment 1, issue 2214: the nested agent holds something its caller does not and the delegation has no approved grant, so it was not started) the `delegation_notice` that says why (`kind: refused`, `reason: no_grant`; its `id` is the start\'s `idempotency_key`). NOTE(W2): internal/api/v2/desktopops/child_turn.go (`writeDelegationRefused`).');
+export const LocalChildTurnForbidden = zod
+  .object({
+    error: zod.string(),
+    message: zod.string().optional(),
+    delegation_notice: DelegationNotice.optional(),
+  })
+  .describe(
+    "startLocalChildTurn's 403: a DesktopOperationError, and for `delegation_refused` (client contract 1.61, ADR-0044 Amendment 1, issue 2214: the nested agent holds something its caller does not and the delegation has no approved grant, so it was not started) the `delegation_notice` that says why (`kind: refused`, `reason: no_grant`; its `id` is the start's `idempotency_key`). NOTE(W2): internal/api/v2/desktopops/child_turn.go (`writeDelegationRefused`).",
+  );
 
 export type LocalChildTurnForbidden = zod.input<typeof LocalChildTurnForbidden>;
-export type LocalChildTurnForbiddenOutput = zod.output<typeof LocalChildTurnForbidden>;
+export type LocalChildTurnForbiddenOutput = zod.output<
+  typeof LocalChildTurnForbidden
+>;

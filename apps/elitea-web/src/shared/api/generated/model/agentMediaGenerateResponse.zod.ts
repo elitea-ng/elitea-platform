@@ -40,12 +40,16 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentMediaObject } from './agentMediaObject.zod';
+import * as zod from "zod";
+import { AgentMediaObject } from "./agentMediaObject.zod";
 
 export const AgentMediaGenerateResponse = zod.object({
-  "media": zod.array(AgentMediaObject)
+  media: zod.array(AgentMediaObject),
 });
 
-export type AgentMediaGenerateResponse = zod.input<typeof AgentMediaGenerateResponse>;
-export type AgentMediaGenerateResponseOutput = zod.output<typeof AgentMediaGenerateResponse>;
+export type AgentMediaGenerateResponse = zod.input<
+  typeof AgentMediaGenerateResponse
+>;
+export type AgentMediaGenerateResponseOutput = zod.output<
+  typeof AgentMediaGenerateResponse
+>;

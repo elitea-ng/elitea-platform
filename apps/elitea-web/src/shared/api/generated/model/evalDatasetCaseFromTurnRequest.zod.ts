@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const EvalDatasetCaseFromTurnRequest = zod.object({
-  "message_id": zod.uuid()
+  message_id: zod.uuid(),
 });
 
-export type EvalDatasetCaseFromTurnRequest = zod.input<typeof EvalDatasetCaseFromTurnRequest>;
-export type EvalDatasetCaseFromTurnRequestOutput = zod.output<typeof EvalDatasetCaseFromTurnRequest>;
+export type EvalDatasetCaseFromTurnRequest = zod.input<
+  typeof EvalDatasetCaseFromTurnRequest
+>;
+export type EvalDatasetCaseFromTurnRequestOutput = zod.output<
+  typeof EvalDatasetCaseFromTurnRequest
+>;

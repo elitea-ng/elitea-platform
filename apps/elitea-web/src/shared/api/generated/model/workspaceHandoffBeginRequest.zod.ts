@@ -40,19 +40,35 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceHandoffStats } from './workspaceHandoffStats.zod';
-import { WorkspaceStringMap } from './workspaceStringMap.zod';
+import * as zod from "zod";
+import { WorkspaceHandoffStats } from "./workspaceHandoffStats.zod";
+import { WorkspaceStringMap } from "./workspaceStringMap.zod";
 
-export const WorkspaceHandoffBeginRequest = zod.object({
-  "device_id": zod.string().describe('The native client device id.'),
-  "history_mode": zod.string().optional().describe('`none` (the default) or `full`.'),
-  "stats": WorkspaceHandoffStats,
-  "has_upstream": zod.boolean().optional(),
-  "note": zod.string().optional().describe('The handoff note, at most 8 KiB.'),
-  "included_excluded": zod.array(zod.string()).optional().describe('Contract 6.2. Excluded paths (`./path`) the user explicitly includes; refused when the policy does not allow it (`include_not_allowed`) or a path matches `local_work_path_deny` (`path_denied`).'),
-  "env": WorkspaceStringMap.optional()
-}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:235 (`beginBody`).');
+export const WorkspaceHandoffBeginRequest = zod
+  .object({
+    device_id: zod.string().describe("The native client device id."),
+    history_mode: zod
+      .string()
+      .optional()
+      .describe("`none` (the default) or `full`."),
+    stats: WorkspaceHandoffStats,
+    has_upstream: zod.boolean().optional(),
+    note: zod.string().optional().describe("The handoff note, at most 8 KiB."),
+    included_excluded: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Contract 6.2. Excluded paths (`./path`) the user explicitly includes; refused when the policy does not allow it (`include_not_allowed`) or a path matches `local_work_path_deny` (`path_denied`).",
+      ),
+    env: WorkspaceStringMap.optional(),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:235 (`beginBody`).",
+  );
 
-export type WorkspaceHandoffBeginRequest = zod.input<typeof WorkspaceHandoffBeginRequest>;
-export type WorkspaceHandoffBeginRequestOutput = zod.output<typeof WorkspaceHandoffBeginRequest>;
+export type WorkspaceHandoffBeginRequest = zod.input<
+  typeof WorkspaceHandoffBeginRequest
+>;
+export type WorkspaceHandoffBeginRequestOutput = zod.output<
+  typeof WorkspaceHandoffBeginRequest
+>;

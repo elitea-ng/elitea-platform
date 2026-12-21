@@ -40,16 +40,30 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const marketplaceReportRequestTextMax = 500;
 
+export const MarketplaceReportRequest = zod
+  .object({
+    proposal_id: zod
+      .string()
+      .describe(
+        "The feedback_report proposal a workforce manager drafted with suggest_feedback. The agent, the hired agent, the outcome, the stage and the scorecard summary come from it, never from this request.\n",
+      ),
+    text: zod
+      .string()
+      .max(marketplaceReportRequestTextMax)
+      .optional()
+      .describe("Replaces the agent's draft: the approving person edited it."),
+  })
+  .describe(
+    "A workforce report that the caller publishes by approving the proposal it came from (internal/api/v2/eliteacore/marketplace_feedback.go).\n",
+  );
 
-
-export const MarketplaceReportRequest = zod.object({
-  "proposal_id": zod.string().describe('The feedback_report proposal a workforce manager drafted with suggest_feedback. The agent, the hired agent, the outcome, the stage and the scorecard summary come from it, never from this request.\n'),
-  "text": zod.string().max(marketplaceReportRequestTextMax).optional().describe('Replaces the agent\'s draft: the approving person edited it.')
-}).describe('A workforce report that the caller publishes by approving the proposal it came from (internal/api/v2/eliteacore/marketplace_feedback.go).\n');
-
-export type MarketplaceReportRequest = zod.input<typeof MarketplaceReportRequest>;
-export type MarketplaceReportRequestOutput = zod.output<typeof MarketplaceReportRequest>;
+export type MarketplaceReportRequest = zod.input<
+  typeof MarketplaceReportRequest
+>;
+export type MarketplaceReportRequestOutput = zod.output<
+  typeof MarketplaceReportRequest
+>;

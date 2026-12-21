@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listWorkerEgressHostsParamsDaysDefault = 30;
 export const listWorkerEgressHostsParamsDaysMax = 90;
@@ -48,10 +48,20 @@ export const listWorkerEgressHostsParamsDaysMax = 90;
 export const listWorkerEgressHostsParamsSourceDefault = `worker`;
 
 export const ListWorkerEgressHostsParams = zod.object({
-  "days": zod.int().min(1).max(listWorkerEgressHostsParamsDaysMax).default(listWorkerEgressHostsParamsDaysDefault),
-  "source": zod.enum(['worker', 'proxy', 'all']).default(listWorkerEgressHostsParamsSourceDefault),
-  "project_id": zod.int().min(1).optional()
-})
+  days: zod
+    .int()
+    .min(1)
+    .max(listWorkerEgressHostsParamsDaysMax)
+    .default(listWorkerEgressHostsParamsDaysDefault),
+  source: zod
+    .enum(["worker", "proxy", "all"])
+    .default(listWorkerEgressHostsParamsSourceDefault),
+  project_id: zod.int().min(1).optional(),
+});
 
-export type ListWorkerEgressHostsParams = zod.input<typeof ListWorkerEgressHostsParams>;
-export type ListWorkerEgressHostsParamsOutput = zod.output<typeof ListWorkerEgressHostsParams>;
+export type ListWorkerEgressHostsParams = zod.input<
+  typeof ListWorkerEgressHostsParams
+>;
+export type ListWorkerEgressHostsParamsOutput = zod.output<
+  typeof ListWorkerEgressHostsParams
+>;

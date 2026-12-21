@@ -40,17 +40,31 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConfigurationRow } from './configurationRow.zod';
-import { ConfigurationSharedPage } from './configurationSharedPage.zod';
+import * as zod from "zod";
+import { ConfigurationRow } from "./configurationRow.zod";
+import { ConfigurationSharedPage } from "./configurationSharedPage.zod";
 
-export const ConfigurationListResponse = zod.object({
-  "items": zod.array(ConfigurationRow),
-  "total": zod.int().describe('Rows that match the filter, not rows in this page. It is counted before the page is read, so it survives a page that comes back short.\n'),
-  "offset": zod.int(),
-  "limit": zod.int(),
-  "shared": ConfigurationSharedPage.optional().describe('Present only when `include_shared=true`. `compat` emits an empty block rather than omitting the key.\n')
-}).describe('NOTE(W2): internal/api/v2/configurations/handler.go, ListResponse (compat) and dto.go, CurrentConfigurationListDTO (reviewed).\n');
+export const ConfigurationListResponse = zod
+  .object({
+    items: zod.array(ConfigurationRow),
+    total: zod
+      .int()
+      .describe(
+        "Rows that match the filter, not rows in this page. It is counted before the page is read, so it survives a page that comes back short.\n",
+      ),
+    offset: zod.int(),
+    limit: zod.int(),
+    shared: ConfigurationSharedPage.optional().describe(
+      "Present only when `include_shared=true`. `compat` emits an empty block rather than omitting the key.\n",
+    ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/configurations/handler.go, ListResponse (compat) and dto.go, CurrentConfigurationListDTO (reviewed).\n",
+  );
 
-export type ConfigurationListResponse = zod.input<typeof ConfigurationListResponse>;
-export type ConfigurationListResponseOutput = zod.output<typeof ConfigurationListResponse>;
+export type ConfigurationListResponse = zod.input<
+  typeof ConfigurationListResponse
+>;
+export type ConfigurationListResponseOutput = zod.output<
+  typeof ConfigurationListResponse
+>;

@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { UserActivityDay } from './userActivityDay.zod';
+import * as zod from "zod";
+import { UserActivityDay } from "./userActivityDay.zod";
 
 export const UserActivitySummary = zod.object({
-  "days": zod.array(UserActivityDay).describe('One entry per UTC day with at least one model call, oldest first.')
+  days: zod
+    .array(UserActivityDay)
+    .describe(
+      "One entry per UTC day with at least one model call, oldest first.",
+    ),
 });
 
 export type UserActivitySummary = zod.input<typeof UserActivitySummary>;

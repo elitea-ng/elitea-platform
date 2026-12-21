@@ -40,18 +40,26 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillPackageFile = zod.object({
-  "id": zod.int().optional(),
-  "path": zod.string().describe('Normalized POSIX relative path under references/, scripts/, or assets/.'),
-  "path_lower": zod.string().optional(),
-  "size": zod.int(),
-  "sha256": zod.string(),
-  "content_type": zod.string(),
-  "is_text": zod.boolean(),
-  "created_at": zod.iso.datetime({"offset":true}).optional()
-}).describe('Metadata for one supporting package file stored on a skill version.');
+export const SkillPackageFile = zod
+  .object({
+    id: zod.int().optional(),
+    path: zod
+      .string()
+      .describe(
+        "Normalized POSIX relative path under references/, scripts/, or assets/.",
+      ),
+    path_lower: zod.string().optional(),
+    size: zod.int(),
+    sha256: zod.string(),
+    content_type: zod.string(),
+    is_text: zod.boolean(),
+    created_at: zod.iso.datetime({ offset: true }).optional(),
+  })
+  .describe(
+    "Metadata for one supporting package file stored on a skill version.",
+  );
 
 export type SkillPackageFile = zod.input<typeof SkillPackageFile>;
 export type SkillPackageFileOutput = zod.output<typeof SkillPackageFile>;

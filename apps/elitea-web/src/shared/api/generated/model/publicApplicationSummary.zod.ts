@@ -40,23 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PublicApplicationTag } from './publicApplicationTag.zod';
-import { VersionMeta } from './versionMeta.zod';
+import * as zod from "zod";
+import { PublicApplicationTag } from "./publicApplicationTag.zod";
+import { VersionMeta } from "./versionMeta.zod";
 
-export const PublicApplicationSummary = zod.object({
-  "project_id": zod.string().describe('Always the public project id.'),
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string(),
-  "version_id": zod.string(),
-  "version_name": zod.string(),
-  "agent_type": zod.string(),
-  "meta": zod.union([VersionMeta,zod.null()]),
-  "tags": zod.array(PublicApplicationTag).describe('Tags of the published version. Empty when the version has none; never null.\n'),
-  "likes": zod.int().describe('How many people have liked this application, counted over the public project\'s social_likes rows for entity `application`.\n'),
-  "is_liked": zod.boolean().describe('Whether the CALLER has liked this application. Always false when the request carries no user identity.\n')
-}).describe('NOTE(W2): internal/api/v2/eliteacore/public_applications.go — PublicApplications.\n');
+export const PublicApplicationSummary = zod
+  .object({
+    project_id: zod.string().describe("Always the public project id."),
+    id: zod.string(),
+    name: zod.string(),
+    description: zod.string(),
+    version_id: zod.string(),
+    version_name: zod.string(),
+    agent_type: zod.string(),
+    meta: zod.union([VersionMeta, zod.null()]),
+    tags: zod
+      .array(PublicApplicationTag)
+      .describe(
+        "Tags of the published version. Empty when the version has none; never null.\n",
+      ),
+    likes: zod
+      .int()
+      .describe(
+        "How many people have liked this application, counted over the public project's social_likes rows for entity `application`.\n",
+      ),
+    is_liked: zod
+      .boolean()
+      .describe(
+        "Whether the CALLER has liked this application. Always false when the request carries no user identity.\n",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/eliteacore/public_applications.go — PublicApplications.\n",
+  );
 
-export type PublicApplicationSummary = zod.input<typeof PublicApplicationSummary>;
-export type PublicApplicationSummaryOutput = zod.output<typeof PublicApplicationSummary>;
+export type PublicApplicationSummary = zod.input<
+  typeof PublicApplicationSummary
+>;
+export type PublicApplicationSummaryOutput = zod.output<
+  typeof PublicApplicationSummary
+>;

@@ -40,11 +40,11 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const LocalChildToolCall = zod.object({
-  "tool_name": zod.string(),
-  "is_error": zod.boolean()
+  tool_name: zod.string(),
+  is_error: zod.boolean(),
 });
 
 export type LocalChildToolCall = zod.input<typeof LocalChildToolCall>;

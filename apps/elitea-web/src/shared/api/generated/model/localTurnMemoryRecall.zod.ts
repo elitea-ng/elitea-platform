@@ -40,13 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const LocalTurnMemoryRecall = zod.object({
-  "text": zod.string().describe('The recall block, or empty when nothing is recalled.'),
-  "count": zod.int().describe('How many memories the block holds; the commit stamps it as `memories_used`.'),
-  "memory_ids": zod.array(zod.string())
-}).describe('The turn\'s recalled personal memory, the value a cloud turn\'s admission appends to its instructions. NOTE(W2): internal/api/v2/localturns/route.go:190.');
+export const LocalTurnMemoryRecall = zod
+  .object({
+    text: zod
+      .string()
+      .describe("The recall block, or empty when nothing is recalled."),
+    count: zod
+      .int()
+      .describe(
+        "How many memories the block holds; the commit stamps it as `memories_used`.",
+      ),
+    memory_ids: zod.array(zod.string()),
+  })
+  .describe(
+    "The turn's recalled personal memory, the value a cloud turn's admission appends to its instructions. NOTE(W2): internal/api/v2/localturns/route.go:190.",
+  );
 
 export type LocalTurnMemoryRecall = zod.input<typeof LocalTurnMemoryRecall>;
-export type LocalTurnMemoryRecallOutput = zod.output<typeof LocalTurnMemoryRecall>;
+export type LocalTurnMemoryRecallOutput = zod.output<
+  typeof LocalTurnMemoryRecall
+>;

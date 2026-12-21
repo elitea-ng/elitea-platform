@@ -40,16 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const StaticPipelineContinuationReceipt = zod.object({
-  "task_id": zod.string(),
-  "execution_id": zod.string(),
-  "command_id": zod.string(),
-  "response_message_id": zod.uuid(),
-  "events_url": zod.string(),
-  "created": zod.boolean()
+  task_id: zod.string(),
+  execution_id: zod.string(),
+  command_id: zod.string(),
+  response_message_id: zod.uuid(),
+  events_url: zod.string(),
+  created: zod.boolean(),
 });
 
-export type StaticPipelineContinuationReceipt = zod.input<typeof StaticPipelineContinuationReceipt>;
-export type StaticPipelineContinuationReceiptOutput = zod.output<typeof StaticPipelineContinuationReceipt>;
+export type StaticPipelineContinuationReceipt = zod.input<
+  typeof StaticPipelineContinuationReceipt
+>;
+export type StaticPipelineContinuationReceiptOutput = zod.output<
+  typeof StaticPipelineContinuationReceipt
+>;

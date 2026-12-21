@@ -40,20 +40,41 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentRiskTier } from './agentRiskTier.zod';
+import * as zod from "zod";
+import { AgentRiskTier } from "./agentRiskTier.zod";
 
-export const AgentHeartbeatGovernance = zod.object({
-  "platform_enabled": zod.boolean(),
-  "project_enabled": zod.boolean(),
-  "tier": AgentRiskTier,
-  "personal": zod.boolean().describe('The project is the caller\'s personal project.'),
-  "can_enable": zod.boolean(),
-  "reason": zod.enum(['proactivity_platform_off', 'proactivity_tier_too_low', 'proactivity_no_release', 'proactivity_not_reviewed', 'proactivity_block_off']).optional().describe('Why can_enable is false. Absent when it is true.'),
-  "wakes_per_day": zod.int().describe('The effective limit after the platform maximums.'),
-  "acts_per_day": zod.int(),
-  "spend_per_day_usd": zod.number()
-}).describe('NOTE(W2) internal/api/v2/agentheartbeat/handler.go:117 (Governance).');
+export const AgentHeartbeatGovernance = zod
+  .object({
+    platform_enabled: zod.boolean(),
+    project_enabled: zod.boolean(),
+    tier: AgentRiskTier,
+    personal: zod
+      .boolean()
+      .describe("The project is the caller's personal project."),
+    can_enable: zod.boolean(),
+    reason: zod
+      .enum([
+        "proactivity_platform_off",
+        "proactivity_tier_too_low",
+        "proactivity_no_release",
+        "proactivity_not_reviewed",
+        "proactivity_block_off",
+      ])
+      .optional()
+      .describe("Why can_enable is false. Absent when it is true."),
+    wakes_per_day: zod
+      .int()
+      .describe("The effective limit after the platform maximums."),
+    acts_per_day: zod.int(),
+    spend_per_day_usd: zod.number(),
+  })
+  .describe(
+    "NOTE(W2) internal/api/v2/agentheartbeat/handler.go:117 (Governance).",
+  );
 
-export type AgentHeartbeatGovernance = zod.input<typeof AgentHeartbeatGovernance>;
-export type AgentHeartbeatGovernanceOutput = zod.output<typeof AgentHeartbeatGovernance>;
+export type AgentHeartbeatGovernance = zod.input<
+  typeof AgentHeartbeatGovernance
+>;
+export type AgentHeartbeatGovernanceOutput = zod.output<
+  typeof AgentHeartbeatGovernance
+>;

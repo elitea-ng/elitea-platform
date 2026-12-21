@@ -40,37 +40,51 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { PermissionTrimmingItemKind } from './permissionTrimmingItemKind.zod';
+import * as zod from "zod";
+import { PermissionTrimmingItemKind } from "./permissionTrimmingItemKind.zod";
 
 export const PermissionTrimmingItem = zod.object({
-  "kind": PermissionTrimmingItemKind,
-  "key": zod.string().describe('The item\'s key, passed back to the remove route.'),
-  "project_id": zod.int().describe('0 for a platform egress entry.'),
-  "application_id": zod.int().describe('0 for an egress entry.'),
-  "application_name": zod.string().optional(),
-  "version_id": zod.int().nullish(),
-  "version_name": zod.string().optional(),
-  "toolkit_id": zod.int().nullish(),
-  "toolkit_name": zod.string().optional(),
-  "tool": zod.string().optional(),
-  "grant_id": zod.string().optional(),
-  "credential_reference_id": zod.string().optional(),
-  "scopes": zod.array(zod.string()).optional(),
-  "unused_scopes": zod.array(zod.string()).optional(),
-  "host": zod.string().optional(),
-  "allowlist_level": zod.string().optional().describe('project or platform.'),
-  "used": zod.boolean(),
-  "uses": zod.int(),
-  "last_used_at": zod.iso.datetime({"offset":true}).nullish(),
-  "candidate": zod.boolean(),
-  "removable": zod.boolean(),
-  "not_removable_reason": zod.string().optional(),
-  "candidate_since": zod.iso.datetime({"offset":true}).nullish(),
-  "notified_at": zod.iso.datetime({"offset":true}).nullish(),
-  "granted_at": zod.iso.datetime({"offset":true}).nullish().describe('Since when the item is granted (a toolkit\'s attach, a grant\'s last change, else the routine\'s first sighting); null when nothing dates it yet.\n'),
-  "too_new": zod.boolean().optional().describe('An unused item granted for less than the window; too new to judge, so not a candidate.')
+  kind: PermissionTrimmingItemKind,
+  key: zod
+    .string()
+    .describe("The item's key, passed back to the remove route."),
+  project_id: zod.int().describe("0 for a platform egress entry."),
+  application_id: zod.int().describe("0 for an egress entry."),
+  application_name: zod.string().optional(),
+  version_id: zod.int().nullish(),
+  version_name: zod.string().optional(),
+  toolkit_id: zod.int().nullish(),
+  toolkit_name: zod.string().optional(),
+  tool: zod.string().optional(),
+  grant_id: zod.string().optional(),
+  credential_reference_id: zod.string().optional(),
+  scopes: zod.array(zod.string()).optional(),
+  unused_scopes: zod.array(zod.string()).optional(),
+  host: zod.string().optional(),
+  allowlist_level: zod.string().optional().describe("project or platform."),
+  used: zod.boolean(),
+  uses: zod.int(),
+  last_used_at: zod.iso.datetime({ offset: true }).nullish(),
+  candidate: zod.boolean(),
+  removable: zod.boolean(),
+  not_removable_reason: zod.string().optional(),
+  candidate_since: zod.iso.datetime({ offset: true }).nullish(),
+  notified_at: zod.iso.datetime({ offset: true }).nullish(),
+  granted_at: zod.iso
+    .datetime({ offset: true })
+    .nullish()
+    .describe(
+      "Since when the item is granted (a toolkit's attach, a grant's last change, else the routine's first sighting); null when nothing dates it yet.\n",
+    ),
+  too_new: zod
+    .boolean()
+    .optional()
+    .describe(
+      "An unused item granted for less than the window; too new to judge, so not a candidate.",
+    ),
 });
 
 export type PermissionTrimmingItem = zod.input<typeof PermissionTrimmingItem>;
-export type PermissionTrimmingItemOutput = zod.output<typeof PermissionTrimmingItem>;
+export type PermissionTrimmingItemOutput = zod.output<
+  typeof PermissionTrimmingItem
+>;

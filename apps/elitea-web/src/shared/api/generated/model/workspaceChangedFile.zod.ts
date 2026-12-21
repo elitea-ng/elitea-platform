@@ -40,18 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceChangedFile = zod.object({
-  "path": zod.string(),
-  "from_path": zod.string().nullable().describe('The path before a `renamed` file; null otherwise.'),
-  "status": zod.string().describe('`added`, `modified`, `deleted` or `renamed` (an exact rename).'),
-  "additions": zod.int().nullable().describe('Added lines; null for a binary or too-large file.'),
-  "deletions": zod.int().nullable().describe('Removed lines; null for a binary or too-large file.'),
-  "binary": zod.boolean().describe('A binary file or a symlink; listed without a diff.'),
-  "too_large": zod.boolean().describe('Too large to count or to keep a diff of.'),
-  "has_diff": zod.boolean().describe('getWorkspaceHandoffDiff answers a diff for it.')
-}).describe('Contract 1.26. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).');
+export const WorkspaceChangedFile = zod
+  .object({
+    path: zod.string(),
+    from_path: zod
+      .string()
+      .nullable()
+      .describe("The path before a `renamed` file; null otherwise."),
+    status: zod
+      .string()
+      .describe(
+        "`added`, `modified`, `deleted` or `renamed` (an exact rename).",
+      ),
+    additions: zod
+      .int()
+      .nullable()
+      .describe("Added lines; null for a binary or too-large file."),
+    deletions: zod
+      .int()
+      .nullable()
+      .describe("Removed lines; null for a binary or too-large file."),
+    binary: zod
+      .boolean()
+      .describe("A binary file or a symlink; listed without a diff."),
+    too_large: zod
+      .boolean()
+      .describe("Too large to count or to keep a diff of."),
+    has_diff: zod
+      .boolean()
+      .describe("getWorkspaceHandoffDiff answers a diff for it."),
+  })
+  .describe(
+    "Contract 1.26. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:55 (`changesView`).",
+  );
 
 export type WorkspaceChangedFile = zod.input<typeof WorkspaceChangedFile>;
-export type WorkspaceChangedFileOutput = zod.output<typeof WorkspaceChangedFile>;
+export type WorkspaceChangedFileOutput = zod.output<
+  typeof WorkspaceChangedFile
+>;

@@ -40,23 +40,51 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationSkillTrust } from './conversationSkillTrust.zod';
+import * as zod from "zod";
+import { ConversationSkillTrust } from "./conversationSkillTrust.zod";
 
-export const ConversationSkillPin = zod.object({
-  "id": zod.int(),
-  "available": zod.boolean().describe('False when the pin is not applied for the caller: a project skill they cannot read, or a listing version that is yanked, withdrawn or delisted. A turn skips such a pin for that caller, and the client says so.\n'),
-  "kind": zod.string().describe('`project` (a project skill) or `listing` (a Marketplace skill listing version, pinned by reference).'),
-  "skill_id": zod.int().optional().describe('The project skill, for kind `project`.'),
-  "listing_id": zod.int().optional().describe('The listing, for kind `listing`.'),
-  "listing_version_id": zod.int().optional().describe('The pinned version of the listing, for kind `listing`.'),
-  "name": zod.string().describe('The skill\'s name; for a listing, the listing\'s. Empty when the listing is gone, so the pin can still be removed.'),
-  "description": zod.string(),
-  "version_name": zod.string().optional().describe('The listing version\'s name, for kind `listing`.'),
-  "trust": ConversationSkillTrust,
-  "pinned_by": zod.int().describe('The user id of the person who pinned it.'),
-  "pinned_at": zod.iso.datetime({"offset":true})
-}).describe('One skill pinned to a conversation. It carries no skill text.');
+export const ConversationSkillPin = zod
+  .object({
+    id: zod.int(),
+    available: zod
+      .boolean()
+      .describe(
+        "False when the pin is not applied for the caller: a project skill they cannot read, or a listing version that is yanked, withdrawn or delisted. A turn skips such a pin for that caller, and the client says so.\n",
+      ),
+    kind: zod
+      .string()
+      .describe(
+        "`project` (a project skill) or `listing` (a Marketplace skill listing version, pinned by reference).",
+      ),
+    skill_id: zod
+      .int()
+      .optional()
+      .describe("The project skill, for kind `project`."),
+    listing_id: zod
+      .int()
+      .optional()
+      .describe("The listing, for kind `listing`."),
+    listing_version_id: zod
+      .int()
+      .optional()
+      .describe("The pinned version of the listing, for kind `listing`."),
+    name: zod
+      .string()
+      .describe(
+        "The skill's name; for a listing, the listing's. Empty when the listing is gone, so the pin can still be removed.",
+      ),
+    description: zod.string(),
+    version_name: zod
+      .string()
+      .optional()
+      .describe("The listing version's name, for kind `listing`."),
+    trust: ConversationSkillTrust,
+    pinned_by: zod.int().describe("The user id of the person who pinned it."),
+    pinned_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe("One skill pinned to a conversation. It carries no skill text.");
 
 export type ConversationSkillPin = zod.input<typeof ConversationSkillPin>;
-export type ConversationSkillPinOutput = zod.output<typeof ConversationSkillPin>;
+export type ConversationSkillPinOutput = zod.output<
+  typeof ConversationSkillPin
+>;

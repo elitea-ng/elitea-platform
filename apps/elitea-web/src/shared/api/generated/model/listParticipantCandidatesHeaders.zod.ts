@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const ListParticipantCandidatesHeaders = zod.object({
-  "X-Client-Version": zod.string().optional()
-})
+  "X-Client-Version": zod.string().optional(),
+});
 
-export type ListParticipantCandidatesHeaders = zod.input<typeof ListParticipantCandidatesHeaders>;
-export type ListParticipantCandidatesHeadersOutput = zod.output<typeof ListParticipantCandidatesHeaders>;
+export type ListParticipantCandidatesHeaders = zod.input<
+  typeof ListParticipantCandidatesHeaders
+>;
+export type ListParticipantCandidatesHeadersOutput = zod.output<
+  typeof ListParticipantCandidatesHeaders
+>;

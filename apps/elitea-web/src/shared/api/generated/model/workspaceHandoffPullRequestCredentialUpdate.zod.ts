@@ -40,12 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceForgeCredential } from './workspaceForgeCredential.zod';
+import * as zod from "zod";
+import { WorkspaceForgeCredential } from "./workspaceForgeCredential.zod";
 
 export const WorkspaceHandoffPullRequestCredentialUpdate = zod.object({
-  "credential": zod.union([WorkspaceForgeCredential,zod.null()]).describe('The configuration to push and open pull requests through; null clears the choice.')
+  credential: zod
+    .union([WorkspaceForgeCredential, zod.null()])
+    .describe(
+      "The configuration to push and open pull requests through; null clears the choice.",
+    ),
 });
 
-export type WorkspaceHandoffPullRequestCredentialUpdate = zod.input<typeof WorkspaceHandoffPullRequestCredentialUpdate>;
-export type WorkspaceHandoffPullRequestCredentialUpdateOutput = zod.output<typeof WorkspaceHandoffPullRequestCredentialUpdate>;
+export type WorkspaceHandoffPullRequestCredentialUpdate = zod.input<
+  typeof WorkspaceHandoffPullRequestCredentialUpdate
+>;
+export type WorkspaceHandoffPullRequestCredentialUpdateOutput = zod.output<
+  typeof WorkspaceHandoffPullRequestCredentialUpdate
+>;

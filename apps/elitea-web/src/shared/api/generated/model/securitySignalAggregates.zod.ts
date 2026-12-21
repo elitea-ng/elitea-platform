@@ -40,32 +40,76 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SecuritySignalAggregates = zod.object({
-  "since": zod.iso.datetime({"offset":true}).describe('The start of the range (inclusive).'),
-  "until": zod.iso.datetime({"offset":true}).describe('The end of the range (exclusive).'),
-  "bucket": zod.string().describe('The bucket width used: 15m, 1h, 6h or 1d.'),
-  "series": zod.array(zod.object({
-  "bucket_start": zod.iso.datetime({"offset":true}).describe('The start of the bucket. Buckets are aligned on UTC midnight of 2001-01-01, so the same signals always fall in the same bucket and a 1d bucket starts at UTC midnight.'),
-  "category": zod.string(),
-  "severity": zod.string(),
-  "count": zod.int()
-})).describe('One point per bucket, category and severity that holds a signal; an empty bucket has no point.'),
-  "top_projects": zod.array(zod.object({
-  "project_id": zod.int(),
-  "count": zod.int()
-})).describe('At most 10 projects by signal count; project 0 is the platform partition.'),
-  "top_agents": zod.array(zod.object({
-  "agent_id": zod.int(),
-  "count": zod.int()
-})).describe('At most 10 agents (application ids, as the target or as the actor) by signal count.'),
-  "top_sources": zod.array(zod.object({
-  "source": zod.string(),
-  "count": zod.int()
-})).describe('At most 10 sources by signal count: the component of the detector that raised the signal, or the origin (server, client, client_attested) of a signal with no detector. Counted over the newest 100 000 signals of the range.\n'),
-  "open_high_severity": zod.int().describe('The high and critical signals of the range that are not reviewed.')
-}).describe('The overview\'s counts over one time range (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals. Counts only: no subject is named.\n');
+export const SecuritySignalAggregates = zod
+  .object({
+    since: zod.iso
+      .datetime({ offset: true })
+      .describe("The start of the range (inclusive)."),
+    until: zod.iso
+      .datetime({ offset: true })
+      .describe("The end of the range (exclusive)."),
+    bucket: zod.string().describe("The bucket width used: 15m, 1h, 6h or 1d."),
+    series: zod
+      .array(
+        zod.object({
+          bucket_start: zod.iso
+            .datetime({ offset: true })
+            .describe(
+              "The start of the bucket. Buckets are aligned on UTC midnight of 2001-01-01, so the same signals always fall in the same bucket and a 1d bucket starts at UTC midnight.",
+            ),
+          category: zod.string(),
+          severity: zod.string(),
+          count: zod.int(),
+        }),
+      )
+      .describe(
+        "One point per bucket, category and severity that holds a signal; an empty bucket has no point.",
+      ),
+    top_projects: zod
+      .array(
+        zod.object({
+          project_id: zod.int(),
+          count: zod.int(),
+        }),
+      )
+      .describe(
+        "At most 10 projects by signal count; project 0 is the platform partition.",
+      ),
+    top_agents: zod
+      .array(
+        zod.object({
+          agent_id: zod.int(),
+          count: zod.int(),
+        }),
+      )
+      .describe(
+        "At most 10 agents (application ids, as the target or as the actor) by signal count.",
+      ),
+    top_sources: zod
+      .array(
+        zod.object({
+          source: zod.string(),
+          count: zod.int(),
+        }),
+      )
+      .describe(
+        "At most 10 sources by signal count: the component of the detector that raised the signal, or the origin (server, client, client_attested) of a signal with no detector. Counted over the newest 100 000 signals of the range.\n",
+      ),
+    open_high_severity: zod
+      .int()
+      .describe(
+        "The high and critical signals of the range that are not reviewed.",
+      ),
+  })
+  .describe(
+    "The overview's counts over one time range (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals. Counts only: no subject is named.\n",
+  );
 
-export type SecuritySignalAggregates = zod.input<typeof SecuritySignalAggregates>;
-export type SecuritySignalAggregatesOutput = zod.output<typeof SecuritySignalAggregates>;
+export type SecuritySignalAggregates = zod.input<
+  typeof SecuritySignalAggregates
+>;
+export type SecuritySignalAggregatesOutput = zod.output<
+  typeof SecuritySignalAggregates
+>;

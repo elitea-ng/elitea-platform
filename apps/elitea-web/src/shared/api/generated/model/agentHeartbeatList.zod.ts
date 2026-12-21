@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentHeartbeatEntry } from './agentHeartbeatEntry.zod';
+import * as zod from "zod";
+import { AgentHeartbeatEntry } from "./agentHeartbeatEntry.zod";
 
-export const AgentHeartbeatList = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(AgentHeartbeatEntry)
-}).describe('NOTE(W2) internal/api/v2/agentheartbeat/handler.go:365 (History).');
+export const AgentHeartbeatList = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(AgentHeartbeatEntry),
+  })
+  .describe(
+    "NOTE(W2) internal/api/v2/agentheartbeat/handler.go:365 (History).",
+  );
 
 export type AgentHeartbeatList = zod.input<typeof AgentHeartbeatList>;
 export type AgentHeartbeatListOutput = zod.output<typeof AgentHeartbeatList>;

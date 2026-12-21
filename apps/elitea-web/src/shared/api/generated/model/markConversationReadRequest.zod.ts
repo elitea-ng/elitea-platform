@@ -40,11 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MarkConversationReadRequest = zod.object({
-  "message_id": zod.string().optional().describe('The numeric id or the UUID of a message group of the conversation: the caller read the conversation up to and including that message. A number is also accepted.\n')
-}).describe('Client contract 1.12. The body of markConversationRead. An absent body, or an absent `message_id`, reads the conversation up to now.\n');
+export const MarkConversationReadRequest = zod
+  .object({
+    message_id: zod
+      .string()
+      .optional()
+      .describe(
+        "The numeric id or the UUID of a message group of the conversation: the caller read the conversation up to and including that message. A number is also accepted.\n",
+      ),
+  })
+  .describe(
+    "Client contract 1.12. The body of markConversationRead. An absent body, or an absent `message_id`, reads the conversation up to now.\n",
+  );
 
-export type MarkConversationReadRequest = zod.input<typeof MarkConversationReadRequest>;
-export type MarkConversationReadRequestOutput = zod.output<typeof MarkConversationReadRequest>;
+export type MarkConversationReadRequest = zod.input<
+  typeof MarkConversationReadRequest
+>;
+export type MarkConversationReadRequestOutput = zod.output<
+  typeof MarkConversationReadRequest
+>;

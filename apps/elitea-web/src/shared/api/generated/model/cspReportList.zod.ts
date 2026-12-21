@@ -40,16 +40,24 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const CspReportList = zod.array(zod.object({
-  "type": zod.string().describe('csp-violation; any other type is ignored.'),
-  "body": zod.object({
-  "effectiveDirective": zod.string().optional(),
-  "blockedURL": zod.string().optional(),
-  "disposition": zod.string().optional()
-}).optional()
-})).describe('The Reporting API list a browser posts as `application/reports+json`; entries of another type are ignored, at most 16 entries are read. NOTE(W2): internal/api/v2/telemetry/csp.go:180.');
+export const CspReportList = zod
+  .array(
+    zod.object({
+      type: zod.string().describe("csp-violation; any other type is ignored."),
+      body: zod
+        .object({
+          effectiveDirective: zod.string().optional(),
+          blockedURL: zod.string().optional(),
+          disposition: zod.string().optional(),
+        })
+        .optional(),
+    }),
+  )
+  .describe(
+    "The Reporting API list a browser posts as `application/reports+json`; entries of another type are ignored, at most 16 entries are read. NOTE(W2): internal/api/v2/telemetry/csp.go:180.",
+  );
 
 export type CspReportList = zod.input<typeof CspReportList>;
 export type CspReportListOutput = zod.output<typeof CspReportList>;

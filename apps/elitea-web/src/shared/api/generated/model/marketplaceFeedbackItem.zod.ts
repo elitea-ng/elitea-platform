@@ -40,32 +40,55 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { MarketplaceFeedbackAuthor } from './marketplaceFeedbackAuthor.zod';
-import { MarketplaceFeedbackReply } from './marketplaceFeedbackReply.zod';
-import { MarketplaceFeedbackScorecard } from './marketplaceFeedbackScorecard.zod';
+import * as zod from "zod";
+import { MarketplaceFeedbackAuthor } from "./marketplaceFeedbackAuthor.zod";
+import { MarketplaceFeedbackReply } from "./marketplaceFeedbackReply.zod";
+import { MarketplaceFeedbackScorecard } from "./marketplaceFeedbackScorecard.zod";
 
-export const MarketplaceFeedbackItem = zod.object({
-  "id": zod.string(),
-  "kind": zod.string().describe('`review`, `workforce_report` or `signal`.'),
-  "version_id": zod.string(),
-  "version_name": zod.string(),
-  "rating": zod.int().nullable().describe('1 to 5 for a review; null for a workforce report.'),
-  "body": zod.string(),
-  "outcome": zod.string().optional().describe('A report: `kept`, `demoted` or `dismissed`.'),
-  "stage": zod.string().optional(),
-  "reason_code": zod.string().optional(),
-  "scorecard": MarketplaceFeedbackScorecard.optional(),
-  "author": MarketplaceFeedbackAuthor,
-  "state": zod.string().describe('`visible`, or `hidden` (shown to a moderator and to the author only).'),
-  "flagged": zod.boolean(),
-  "flag_reason": zod.string().optional().describe('Shown to the publisher and to a moderator.'),
-  "hide_reason": zod.string().optional().describe('Shown to a moderator.'),
-  "reply": zod.union([MarketplaceFeedbackReply,zod.null()]),
-  "mine": zod.boolean().describe('A review the caller wrote, or a report the caller\'s project wrote.'),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('One item of feedback. It never carries a project id or a project name (internal/marketplace/feedback.go FeedbackItem).\n');
+export const MarketplaceFeedbackItem = zod
+  .object({
+    id: zod.string(),
+    kind: zod.string().describe("`review`, `workforce_report` or `signal`."),
+    version_id: zod.string(),
+    version_name: zod.string(),
+    rating: zod
+      .int()
+      .nullable()
+      .describe("1 to 5 for a review; null for a workforce report."),
+    body: zod.string(),
+    outcome: zod
+      .string()
+      .optional()
+      .describe("A report: `kept`, `demoted` or `dismissed`."),
+    stage: zod.string().optional(),
+    reason_code: zod.string().optional(),
+    scorecard: MarketplaceFeedbackScorecard.optional(),
+    author: MarketplaceFeedbackAuthor,
+    state: zod
+      .string()
+      .describe(
+        "`visible`, or `hidden` (shown to a moderator and to the author only).",
+      ),
+    flagged: zod.boolean(),
+    flag_reason: zod
+      .string()
+      .optional()
+      .describe("Shown to the publisher and to a moderator."),
+    hide_reason: zod.string().optional().describe("Shown to a moderator."),
+    reply: zod.union([MarketplaceFeedbackReply, zod.null()]),
+    mine: zod
+      .boolean()
+      .describe(
+        "A review the caller wrote, or a report the caller's project wrote.",
+      ),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "One item of feedback. It never carries a project id or a project name (internal/marketplace/feedback.go FeedbackItem).\n",
+  );
 
 export type MarketplaceFeedbackItem = zod.input<typeof MarketplaceFeedbackItem>;
-export type MarketplaceFeedbackItemOutput = zod.output<typeof MarketplaceFeedbackItem>;
+export type MarketplaceFeedbackItemOutput = zod.output<
+  typeof MarketplaceFeedbackItem
+>;

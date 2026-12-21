@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAdminPublishedAgentsParamsPageDefault = 1;
 export const listAdminPublishedAgentsParamsPageSizeDefault = 20;
@@ -48,10 +48,19 @@ export const listAdminPublishedAgentsParamsPageSizeMax = 100;
 
 export const listAdminPublishedAgentsParamsSortDefault = `created_at`;
 export const ListAdminPublishedAgentsParams = zod.object({
-  "page": zod.int().default(listAdminPublishedAgentsParamsPageDefault),
-  "page_size": zod.int().max(listAdminPublishedAgentsParamsPageSizeMax).default(listAdminPublishedAgentsParamsPageSizeDefault),
-  "sort": zod.enum(['created_at', 'name']).default(listAdminPublishedAgentsParamsSortDefault)
-})
+  page: zod.int().default(listAdminPublishedAgentsParamsPageDefault),
+  page_size: zod
+    .int()
+    .max(listAdminPublishedAgentsParamsPageSizeMax)
+    .default(listAdminPublishedAgentsParamsPageSizeDefault),
+  sort: zod
+    .enum(["created_at", "name"])
+    .default(listAdminPublishedAgentsParamsSortDefault),
+});
 
-export type ListAdminPublishedAgentsParams = zod.input<typeof ListAdminPublishedAgentsParams>;
-export type ListAdminPublishedAgentsParamsOutput = zod.output<typeof ListAdminPublishedAgentsParams>;
+export type ListAdminPublishedAgentsParams = zod.input<
+  typeof ListAdminPublishedAgentsParams
+>;
+export type ListAdminPublishedAgentsParamsOutput = zod.output<
+  typeof ListAdminPublishedAgentsParams
+>;

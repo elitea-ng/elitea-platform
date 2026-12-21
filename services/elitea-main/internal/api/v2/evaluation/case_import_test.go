@@ -182,7 +182,7 @@ func TestImportRouteStoresTheFileOrNothing(t *testing.T) {
 	}
 
 	repo = &sourceRepo{}
-	if response := postFile(t, sourceRouter(repo), "cases.csv", []byte("input\na\n\" \"\n")); response.Code != http.StatusBadRequest {
+	if response := postFile(t, sourceRouter(repo), "cases.csv", []byte("input,expected_output\na,b\n,d\n")); response.Code != http.StatusBadRequest {
 		t.Fatalf("a bad row answered %d", response.Code)
 	}
 	for _, size := range []int{evaluation.MaxImportFileBytes + 1, 2 * evaluation.MaxImportFileBytes} {

@@ -40,11 +40,15 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ProjectGroupCreate = zod.object({
-  "name": zod.string()
-}).describe('NOTE(W2): internal/api/v2/projects/groups.go:57-59. `no_group` is rejected: it is the sentinel the listing uses for "no group at all".\n');
+export const ProjectGroupCreate = zod
+  .object({
+    name: zod.string(),
+  })
+  .describe(
+    'NOTE(W2): internal/api/v2/projects/groups.go:57-59. `no_group` is rejected: it is the sentinel the listing uses for "no group at all".\n',
+  );
 
 export type ProjectGroupCreate = zod.input<typeof ProjectGroupCreate>;
 export type ProjectGroupCreateOutput = zod.output<typeof ProjectGroupCreate>;

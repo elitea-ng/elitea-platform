@@ -40,14 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceHandoffDiff = zod.object({
-  "commit": zod.string(),
-  "scope": zod.string().describe('`turn` or `cumulative`.'),
-  "path": zod.string(),
-  "diff": zod.string().describe('The unified diff, at most 48 KiB.')
-}).describe('Contract 1.26. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:68 (`diff`).');
+export const WorkspaceHandoffDiff = zod
+  .object({
+    commit: zod.string(),
+    scope: zod.string().describe("`turn` or `cumulative`."),
+    path: zod.string(),
+    diff: zod.string().describe("The unified diff, at most 48 KiB."),
+  })
+  .describe(
+    "Contract 1.26. NOTE(W2): internal/api/v2/workspacehandoff/changes.go:68 (`diff`).",
+  );
 
 export type WorkspaceHandoffDiff = zod.input<typeof WorkspaceHandoffDiff>;
-export type WorkspaceHandoffDiffOutput = zod.output<typeof WorkspaceHandoffDiff>;
+export type WorkspaceHandoffDiffOutput = zod.output<
+  typeof WorkspaceHandoffDiff
+>;

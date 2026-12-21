@@ -40,16 +40,38 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const PredictLLMSettings = zod.object({
-  "model_name": zod.string().optional().describe('The model to use. When empty, the gateway answers with its own model-resolution error; this service never guesses a model.\n'),
-  "temperature": zod.number().optional(),
-  "max_tokens": zod.int().optional(),
-  "reasoning_effort": zod.string().optional().describe('The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model\'s catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.\n'),
-  "model_project_id": zod.int().optional().describe('IGNORED. The model is resolved against the project in the path, which is the only project the caller\'s membership was checked against; honouring this field would let a caller spend another project\'s provider credentials.\n'),
-  "integration_uid": zod.string().optional().describe('IGNORED. The gateway resolves the credential itself.')
-}).describe('The model settings that take effect. Fields legacy accepted and this handler deliberately ignores are listed and documented as ignored rather than dropped from the schema, so a client sending them is not misled into thinking they apply.\n');
+export const PredictLLMSettings = zod
+  .object({
+    model_name: zod
+      .string()
+      .optional()
+      .describe(
+        "The model to use. When empty, the gateway answers with its own model-resolution error; this service never guesses a model.\n",
+      ),
+    temperature: zod.number().optional(),
+    max_tokens: zod.int().optional(),
+    reasoning_effort: zod
+      .string()
+      .optional()
+      .describe(
+        "The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.\n",
+      ),
+    model_project_id: zod
+      .int()
+      .optional()
+      .describe(
+        "IGNORED. The model is resolved against the project in the path, which is the only project the caller's membership was checked against; honouring this field would let a caller spend another project's provider credentials.\n",
+      ),
+    integration_uid: zod
+      .string()
+      .optional()
+      .describe("IGNORED. The gateway resolves the credential itself."),
+  })
+  .describe(
+    "The model settings that take effect. Fields legacy accepted and this handler deliberately ignores are listed and documented as ignored rather than dropped from the schema, so a client sending them is not misled into thinking they apply.\n",
+  );
 
 export type PredictLLMSettings = zod.input<typeof PredictLLMSettings>;
 export type PredictLLMSettingsOutput = zod.output<typeof PredictLLMSettings>;

@@ -40,16 +40,20 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ImportRefusal = zod.object({
-  "error": zod.string(),
-  "code": zod.enum(['import_invalid']),
-  "field": zod.string(),
-  "rule": zod.string(),
-  "index": zod.int(),
-  "name": zod.string()
-}).describe('A refused import document (issue 3137). Every agent entry is checked with the version save\'s rules (llm_settings and the reasoning_effort enum, every meta block, run caps against the platform cap of a new agent\'s tier, soul, avatar pack and embedded media, variables, tags) and its evaluation datasets and memory seeds, before anything is written; the first failure answers. `field` is a JSON path into the document (`applications[i]` counts the flat entity list, which for the envelope is the applications array), `rule` the failed rule (a domain code such as RUN_CAP_ABOVE_TIER, OUTPUT_CONTRACT_INVALID, proactivity_invalid, avatar_pack_invalid, or EVALUATION_INVALID, MEMORY_SEED_INVALID, LLM_SETTINGS_INVALID, REASONING_EFFORT_INVALID, VARIABLES_INVALID, TAGS_INVALID, IMPORT_SHAPE_INVALID). NOTE(W2): internal/api/v2/eliteacore/import_validation.go (`importRefusal`).\n');
+export const ImportRefusal = zod
+  .object({
+    error: zod.string(),
+    code: zod.enum(["import_invalid"]),
+    field: zod.string(),
+    rule: zod.string(),
+    index: zod.int(),
+    name: zod.string(),
+  })
+  .describe(
+    "A refused import document (issue 3137). Every agent entry is checked with the version save's rules (llm_settings and the reasoning_effort enum, every meta block, run caps against the platform cap of a new agent's tier, soul, avatar pack and embedded media, variables, tags) and its evaluation datasets and memory seeds, before anything is written; the first failure answers. `field` is a JSON path into the document (`applications[i]` counts the flat entity list, which for the envelope is the applications array), `rule` the failed rule (a domain code such as RUN_CAP_ABOVE_TIER, OUTPUT_CONTRACT_INVALID, proactivity_invalid, avatar_pack_invalid, or EVALUATION_INVALID, MEMORY_SEED_INVALID, LLM_SETTINGS_INVALID, REASONING_EFFORT_INVALID, VARIABLES_INVALID, TAGS_INVALID, IMPORT_SHAPE_INVALID). NOTE(W2): internal/api/v2/eliteacore/import_validation.go (`importRefusal`).\n",
+  );
 
 export type ImportRefusal = zod.input<typeof ImportRefusal>;
 export type ImportRefusalOutput = zod.output<typeof ImportRefusal>;

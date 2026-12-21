@@ -40,17 +40,37 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const CredentialProbeResult = zod.object({
-  "credential_reference_id": zod.uuid(),
-  "provider_type": zod.string().describe('The provider adapter id, for example jira.'),
-  "operation": zod.string().nullable().describe('The canonical probe operation id; null when the provider has no probe.'),
-  "outcome": zod.string().describe('One of succeeded, rejected, unreachable, unavailable.'),
-  "message": zod.string().describe('A fixed sentence per outcome; never provider text.'),
-  "provider_status": zod.int().nullable().describe('The provider\'s HTTP status when it answered.'),
-  "checked_at": zod.iso.datetime({"offset":true})
-}).describe('ADR-0039 credential probe outcome. Names the outcome only: no field holds a secret value, a token or a provider response body.\n');
+export const CredentialProbeResult = zod
+  .object({
+    credential_reference_id: zod.uuid(),
+    provider_type: zod
+      .string()
+      .describe("The provider adapter id, for example jira."),
+    operation: zod
+      .string()
+      .nullable()
+      .describe(
+        "The canonical probe operation id; null when the provider has no probe.",
+      ),
+    outcome: zod
+      .string()
+      .describe("One of succeeded, rejected, unreachable, unavailable."),
+    message: zod
+      .string()
+      .describe("A fixed sentence per outcome; never provider text."),
+    provider_status: zod
+      .int()
+      .nullable()
+      .describe("The provider's HTTP status when it answered."),
+    checked_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "ADR-0039 credential probe outcome. Names the outcome only: no field holds a secret value, a token or a provider response body.\n",
+  );
 
 export type CredentialProbeResult = zod.input<typeof CredentialProbeResult>;
-export type CredentialProbeResultOutput = zod.output<typeof CredentialProbeResult>;
+export type CredentialProbeResultOutput = zod.output<
+  typeof CredentialProbeResult
+>;

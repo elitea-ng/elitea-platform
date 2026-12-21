@@ -40,24 +40,43 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const AuditTrace = zod.object({
-  "trace_id": zod.string(),
-  "start_time": zod.iso.datetime({"offset":true}).nullable(),
-  "duration_ms": zod.number().nullable().describe('The wall-clock span of the trace, latest span end minus earliest start.'),
-  "span_count": zod.int(),
-  "error_count": zod.int(),
-  "has_error": zod.boolean(),
-  "user_id": zod.int().nullable().describe('The user of the trace\'s first span that names one.'),
-  "user_email": zod.string().nullable().describe('The current email of the account `user_id` names; null when that account no longer exists (shown as "Deleted user (ID: n)"). For a trace that names no user, the first stored actor label.'),
-  "project_id": zod.int().nullable(),
-  "event_types": zod.array(zod.string()).describe('The distinct event types of the trace\'s rows.'),
-  "root_action": zod.string().nullable(),
-  "root_event_type": zod.string().nullable(),
-  "root_http_method": zod.string().nullable(),
-  "root_status_code": zod.int().nullable()
-}).describe('One trace: the aggregate of its rows and its root span\'s identity. `trace_id` is `row-<id>` for a row stored without a trace id.');
+export const AuditTrace = zod
+  .object({
+    trace_id: zod.string(),
+    start_time: zod.iso.datetime({ offset: true }).nullable(),
+    duration_ms: zod
+      .number()
+      .nullable()
+      .describe(
+        "The wall-clock span of the trace, latest span end minus earliest start.",
+      ),
+    span_count: zod.int(),
+    error_count: zod.int(),
+    has_error: zod.boolean(),
+    user_id: zod
+      .int()
+      .nullable()
+      .describe("The user of the trace's first span that names one."),
+    user_email: zod
+      .string()
+      .nullable()
+      .describe(
+        'The current email of the account `user_id` names; null when that account no longer exists (shown as "Deleted user (ID: n)"). For a trace that names no user, the first stored actor label.',
+      ),
+    project_id: zod.int().nullable(),
+    event_types: zod
+      .array(zod.string())
+      .describe("The distinct event types of the trace's rows."),
+    root_action: zod.string().nullable(),
+    root_event_type: zod.string().nullable(),
+    root_http_method: zod.string().nullable(),
+    root_status_code: zod.int().nullable(),
+  })
+  .describe(
+    "One trace: the aggregate of its rows and its root span's identity. `trace_id` is `row-<id>` for a row stored without a trace id.",
+  );
 
 export type AuditTrace = zod.input<typeof AuditTrace>;
 export type AuditTraceOutput = zod.output<typeof AuditTrace>;

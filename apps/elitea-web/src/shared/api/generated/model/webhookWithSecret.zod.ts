@@ -40,19 +40,28 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WebhookWithSecret = zod.object({
-  "id": zod.string(),
-  "project_id": zod.string(),
-  "url": zod.string(),
-  "events": zod.array(zod.string()),
-  "has_secret": zod.boolean(),
-  "secret": zod.string().optional().describe('The signing secret. HMAC-SHA256 of the delivered body keyed by this value is the `X-Webhook-Signature` header. Every webhook has one: createWebhook generates a random 32-byte value when the body carries none.\n'),
-  "active": zod.boolean(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "updated_at": zod.iso.datetime({"offset":true})
-}).describe('The answer to createWebhook and rotateWebhookSecret: the webhook plus its signing secret, returned this once. No other route returns the secret; a lost value is replaced with rotate_secret, never read back.\n');
+export const WebhookWithSecret = zod
+  .object({
+    id: zod.string(),
+    project_id: zod.string(),
+    url: zod.string(),
+    events: zod.array(zod.string()),
+    has_secret: zod.boolean(),
+    secret: zod
+      .string()
+      .optional()
+      .describe(
+        "The signing secret. HMAC-SHA256 of the delivered body keyed by this value is the `X-Webhook-Signature` header. Every webhook has one: createWebhook generates a random 32-byte value when the body carries none.\n",
+      ),
+    active: zod.boolean(),
+    created_at: zod.iso.datetime({ offset: true }),
+    updated_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "The answer to createWebhook and rotateWebhookSecret: the webhook plus its signing secret, returned this once. No other route returns the secret; a lost value is replaced with rotate_secret, never read back.\n",
+  );
 
 export type WebhookWithSecret = zod.input<typeof WebhookWithSecret>;
 export type WebhookWithSecretOutput = zod.output<typeof WebhookWithSecret>;

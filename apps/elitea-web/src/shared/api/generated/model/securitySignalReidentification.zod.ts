@@ -40,15 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { SecuritySignalReidentifiedPerson } from './securitySignalReidentifiedPerson.zod';
+import * as zod from "zod";
+import { SecuritySignalReidentifiedPerson } from "./securitySignalReidentifiedPerson.zod";
 
-export const SecuritySignalReidentification = zod.object({
-  "signal_id": zod.uuid(),
-  "role": zod.enum(['actor', 'affected', 'author']),
-  "outcome": zod.string().describe('`resolved` (person names them) or `erased` (the person was erased; person is null). Not an enum: the value `resolved` of an enum here would rename the generated constants of the triage state enums.\n'),
-  "person": zod.union([SecuritySignalReidentifiedPerson,zod.null()])
-}).describe('The person behind a pseudonym, or that the person is erased (then `person` is null). Shown to the caller only; never cached.\n');
+export const SecuritySignalReidentification = zod
+  .object({
+    signal_id: zod.uuid(),
+    role: zod.enum(["actor", "affected", "author"]),
+    outcome: zod
+      .string()
+      .describe(
+        "`resolved` (person names them) or `erased` (the person was erased; person is null). Not an enum: the value `resolved` of an enum here would rename the generated constants of the triage state enums.\n",
+      ),
+    person: zod.union([SecuritySignalReidentifiedPerson, zod.null()]),
+  })
+  .describe(
+    "The person behind a pseudonym, or that the person is erased (then `person` is null). Shown to the caller only; never cached.\n",
+  );
 
-export type SecuritySignalReidentification = zod.input<typeof SecuritySignalReidentification>;
-export type SecuritySignalReidentificationOutput = zod.output<typeof SecuritySignalReidentification>;
+export type SecuritySignalReidentification = zod.input<
+  typeof SecuritySignalReidentification
+>;
+export type SecuritySignalReidentificationOutput = zod.output<
+  typeof SecuritySignalReidentification
+>;

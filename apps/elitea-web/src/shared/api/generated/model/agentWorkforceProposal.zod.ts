@@ -40,43 +40,89 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { AgentWorkforceNarrowing } from './agentWorkforceNarrowing.zod';
+import * as zod from "zod";
+import { AgentWorkforceNarrowing } from "./agentWorkforceNarrowing.zod";
 
 export const AgentWorkforceProposal = zod.object({
-  "id": zod.int(),
-  "project_id": zod.int(),
-  "application_id": zod.int().describe('The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).'),
-  "application_name": zod.string(),
-  "kind": zod.string().describe('dismiss or demote (the ladder), hire_listing (a workforce manager proposes hiring a Marketplace listing version) or feedback_report (a workforce manager\'s drafted report on a hired agent).\n'),
-  "stage": zod.string().describe('watch, demote, suspend, retire or delete. For a feedback_report, the stage the report is about. Empty for a hire_listing.'),
-  "source": zod.string().describe('person, workforce_manager or policy (the project\'s automatic dismissal policy).'),
-  "proposed_by_user_id": zod.int().nullable(),
-  "proposer_application_id": zod.int().nullable().describe('The workforce manager that proposed it.'),
-  "execution_id": zod.string().nullable(),
-  "rationale": zod.string(),
-  "narrowing": AgentWorkforceNarrowing,
-  "evidence": zod.record(zod.string(), zod.unknown()).nullable().describe('The latest scorecard when the proposal was made.'),
-  "evidence_digest": zod.string(),
-  "status": zod.string().describe('proposed, asked_owner, approved or rejected.'),
-  "owner_comment": zod.string().nullable(),
-  "decided_by_user_id": zod.int().nullable(),
-  "decided_at": zod.iso.datetime({"offset":true}).nullable(),
-  "decision_note": zod.string().nullable(),
-  "applied": zod.record(zod.string(), zod.unknown()).nullable().describe('What applying the stage changed (the reinstate and appeal reversal read it).'),
-  "appeal_state": zod.string().nullable().describe('open, granted or upheld.'),
-  "appeal_reason": zod.string().nullable(),
-  "appealed_by_user_id": zod.int().nullable(),
-  "appealed_at": zod.iso.datetime({"offset":true}).nullable(),
-  "appeal_decided_by_user_id": zod.int().nullable(),
-  "appeal_decided_at": zod.iso.datetime({"offset":true}).nullable(),
-  "appeal_note": zod.string().nullable(),
-  "created_at": zod.iso.datetime({"offset":true}),
-  "policy_rule": zod.string().nullable().describe('The rule of a stage the workforce policy applied or noticed (source policy).'),
-  "listing_id": zod.int().nullable().describe('The Marketplace listing of a hire_listing or feedback_report.'),
-  "listing_version_id": zod.int().nullable().describe('The listing version to hire, or the version the hired agent was installed from.'),
-  "payload": zod.record(zod.string(), zod.unknown()).describe('What a Marketplace kind carries. A hire_listing has mode (install or fork), bindings_hint ([{requirement_key, toolkit_id}]), listing_name, version_name, tier, has_write_tools and required_types. A feedback_report has outcome, reason_code, scorecard (the platform-filled summary), listing_name and hired_agent_id; its text is the rationale. Empty for the ladder.\n')
+  id: zod.int(),
+  project_id: zod.int(),
+  application_id: zod
+    .int()
+    .describe(
+      "The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).",
+    ),
+  application_name: zod.string(),
+  kind: zod
+    .string()
+    .describe(
+      "dismiss or demote (the ladder), hire_listing (a workforce manager proposes hiring a Marketplace listing version) or feedback_report (a workforce manager's drafted report on a hired agent).\n",
+    ),
+  stage: zod
+    .string()
+    .describe(
+      "watch, demote, suspend, retire or delete. For a feedback_report, the stage the report is about. Empty for a hire_listing.",
+    ),
+  source: zod
+    .string()
+    .describe(
+      "person, workforce_manager or policy (the project's automatic dismissal policy).",
+    ),
+  proposed_by_user_id: zod.int().nullable(),
+  proposer_application_id: zod
+    .int()
+    .nullable()
+    .describe("The workforce manager that proposed it."),
+  execution_id: zod.string().nullable(),
+  rationale: zod.string(),
+  narrowing: AgentWorkforceNarrowing,
+  evidence: zod
+    .record(zod.string(), zod.unknown())
+    .nullable()
+    .describe("The latest scorecard when the proposal was made."),
+  evidence_digest: zod.string(),
+  status: zod.string().describe("proposed, asked_owner, approved or rejected."),
+  owner_comment: zod.string().nullable(),
+  decided_by_user_id: zod.int().nullable(),
+  decided_at: zod.iso.datetime({ offset: true }).nullable(),
+  decision_note: zod.string().nullable(),
+  applied: zod
+    .record(zod.string(), zod.unknown())
+    .nullable()
+    .describe(
+      "What applying the stage changed (the reinstate and appeal reversal read it).",
+    ),
+  appeal_state: zod.string().nullable().describe("open, granted or upheld."),
+  appeal_reason: zod.string().nullable(),
+  appealed_by_user_id: zod.int().nullable(),
+  appealed_at: zod.iso.datetime({ offset: true }).nullable(),
+  appeal_decided_by_user_id: zod.int().nullable(),
+  appeal_decided_at: zod.iso.datetime({ offset: true }).nullable(),
+  appeal_note: zod.string().nullable(),
+  created_at: zod.iso.datetime({ offset: true }),
+  policy_rule: zod
+    .string()
+    .nullable()
+    .describe(
+      "The rule of a stage the workforce policy applied or noticed (source policy).",
+    ),
+  listing_id: zod
+    .int()
+    .nullable()
+    .describe("The Marketplace listing of a hire_listing or feedback_report."),
+  listing_version_id: zod
+    .int()
+    .nullable()
+    .describe(
+      "The listing version to hire, or the version the hired agent was installed from.",
+    ),
+  payload: zod
+    .record(zod.string(), zod.unknown())
+    .describe(
+      "What a Marketplace kind carries. A hire_listing has mode (install or fork), bindings_hint ([{requirement_key, toolkit_id}]), listing_name, version_name, tier, has_write_tools and required_types. A feedback_report has outcome, reason_code, scorecard (the platform-filled summary), listing_name and hired_agent_id; its text is the rationale. Empty for the ladder.\n",
+    ),
 });
 
 export type AgentWorkforceProposal = zod.input<typeof AgentWorkforceProposal>;
-export type AgentWorkforceProposalOutput = zod.output<typeof AgentWorkforceProposal>;
+export type AgentWorkforceProposalOutput = zod.output<
+  typeof AgentWorkforceProposal
+>;

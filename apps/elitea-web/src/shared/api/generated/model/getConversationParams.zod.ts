@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getConversationParamsMessagesLimitMin = 0;
 
@@ -51,15 +51,27 @@ export const getConversationParamsRunsOffsetDefault = 0;
 export const getConversationParamsRunsOffsetMin = 0;
 export const getConversationParamsRunsOffsetMax = 10000;
 
-
 export const GetConversationParams = zod.object({
-  "messages_limit": zod.int().min(getConversationParamsMessagesLimitMin).optional(),
-  "sort_order": zod.string().optional(),
-  "editor_test_runs": zod.boolean().optional(),
-  "runs_limit": zod.int().min(1).max(getConversationParamsRunsLimitMax).default(getConversationParamsRunsLimitDefault),
-  "runs_offset": zod.int().min(getConversationParamsRunsOffsetMin).max(getConversationParamsRunsOffsetMax).default(getConversationParamsRunsOffsetDefault),
-  "messages_offset": zod.int().optional()
-})
+  messages_limit: zod
+    .int()
+    .min(getConversationParamsMessagesLimitMin)
+    .optional(),
+  sort_order: zod.string().optional(),
+  editor_test_runs: zod.boolean().optional(),
+  runs_limit: zod
+    .int()
+    .min(1)
+    .max(getConversationParamsRunsLimitMax)
+    .default(getConversationParamsRunsLimitDefault),
+  runs_offset: zod
+    .int()
+    .min(getConversationParamsRunsOffsetMin)
+    .max(getConversationParamsRunsOffsetMax)
+    .default(getConversationParamsRunsOffsetDefault),
+  messages_offset: zod.int().optional(),
+});
 
 export type GetConversationParams = zod.input<typeof GetConversationParams>;
-export type GetConversationParamsOutput = zod.output<typeof GetConversationParams>;
+export type GetConversationParamsOutput = zod.output<
+  typeof GetConversationParams
+>;

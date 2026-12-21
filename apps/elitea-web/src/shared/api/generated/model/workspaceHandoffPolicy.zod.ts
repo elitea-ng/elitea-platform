@@ -40,30 +40,66 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { WorkspaceHandoffEnvLimits } from './workspaceHandoffEnvLimits.zod';
-import { WorkspaceHandoffLimits } from './workspaceHandoffLimits.zod';
+import * as zod from "zod";
+import { WorkspaceHandoffEnvLimits } from "./workspaceHandoffEnvLimits.zod";
+import { WorkspaceHandoffLimits } from "./workspaceHandoffLimits.zod";
 
-export const WorkspaceHandoffPolicy = zod.object({
-  "enabled": zod.boolean(),
-  "disabled_reason": zod.string().nullable().describe('Null while enabled. Otherwise why the cloud executor is off, the first that applies: `platform_off` (the platform cloud_executor section), `project_off` (the project\'s explicit off, or no value under a platform project default that is off), `device_off` (the native client policy\'s local_work switches), `no_executor` (the deployment runs no workspace-run supervisor) or `storage_encryption_unconfirmed` (the object store\'s default encryption at rest was not confirmed at startup).'),
-  "shell": zod.boolean(),
-  "network": zod.boolean(),
-  "history_modes": zod.array(zod.string()),
-  "exclusions": zod.array(zod.string()).describe('The platform patterns, then the project additions.'),
-  "exclusions_platform": zod.array(zod.string()).describe('The platform ceiling\'s patterns.'),
-  "exclusions_project": zod.array(zod.string()).describe('The project\'s additions that the platform does not already list.'),
-  "path_deny": zod.array(zod.string()).describe('The effective local_work_path_deny; never includable.'),
-  "allow_user_include": zod.boolean(),
-  "env_harvest": zod.boolean(),
-  "env_deny": zod.array(zod.string()),
-  "env_allow": zod.array(zod.string()).nullable().describe('When not null, the only names that can be sent.'),
-  "limits": WorkspaceHandoffLimits,
-  "env_limits": WorkspaceHandoffEnvLimits,
-  "pull_requests": zod.boolean().describe('Contract 1.29 (ADR-0034 decision 10, amended 2026-10-26). Whether a cloud turn may open a pull request (the platform cloud_executor.pull_requests, narrowed by the project).'),
-  "pull_request_approval": zod.boolean().describe('Contract 1.29. Whether a person approves each pull request before it is opened: an approve or reject card in the conversation.'),
-  "pull_request_credentials": zod.boolean().describe('Contract 1.29. Whether this deployment can store a thread\'s pull-request credential (setWorkspaceHandoffPullRequestCredential).')
-}).describe('NOTE(W2): internal/api/v2/workspacehandoff/route.go:680 (`policy`).');
+export const WorkspaceHandoffPolicy = zod
+  .object({
+    enabled: zod.boolean(),
+    disabled_reason: zod
+      .string()
+      .nullable()
+      .describe(
+        "Null while enabled. Otherwise why the cloud executor is off, the first that applies: `platform_off` (the platform cloud_executor section), `project_off` (the project's explicit off, or no value under a platform project default that is off), `device_off` (the native client policy's local_work switches), `no_executor` (the deployment runs no workspace-run supervisor) or `storage_encryption_unconfirmed` (the object store's default encryption at rest was not confirmed at startup).",
+      ),
+    shell: zod.boolean(),
+    network: zod.boolean(),
+    history_modes: zod.array(zod.string()),
+    exclusions: zod
+      .array(zod.string())
+      .describe("The platform patterns, then the project additions."),
+    exclusions_platform: zod
+      .array(zod.string())
+      .describe("The platform ceiling's patterns."),
+    exclusions_project: zod
+      .array(zod.string())
+      .describe(
+        "The project's additions that the platform does not already list.",
+      ),
+    path_deny: zod
+      .array(zod.string())
+      .describe("The effective local_work_path_deny; never includable."),
+    allow_user_include: zod.boolean(),
+    env_harvest: zod.boolean(),
+    env_deny: zod.array(zod.string()),
+    env_allow: zod
+      .array(zod.string())
+      .nullable()
+      .describe("When not null, the only names that can be sent."),
+    limits: WorkspaceHandoffLimits,
+    env_limits: WorkspaceHandoffEnvLimits,
+    pull_requests: zod
+      .boolean()
+      .describe(
+        "Contract 1.29 (ADR-0034 decision 10, amended 2026-10-26). Whether a cloud turn may open a pull request (the platform cloud_executor.pull_requests, narrowed by the project).",
+      ),
+    pull_request_approval: zod
+      .boolean()
+      .describe(
+        "Contract 1.29. Whether a person approves each pull request before it is opened: an approve or reject card in the conversation.",
+      ),
+    pull_request_credentials: zod
+      .boolean()
+      .describe(
+        "Contract 1.29. Whether this deployment can store a thread's pull-request credential (setWorkspaceHandoffPullRequestCredential).",
+      ),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/workspacehandoff/route.go:680 (`policy`).",
+  );
 
 export type WorkspaceHandoffPolicy = zod.input<typeof WorkspaceHandoffPolicy>;
-export type WorkspaceHandoffPolicyOutput = zod.output<typeof WorkspaceHandoffPolicy>;
+export type WorkspaceHandoffPolicyOutput = zod.output<
+  typeof WorkspaceHandoffPolicy
+>;

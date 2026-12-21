@@ -40,27 +40,40 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { CredentialInventoryAgent } from './credentialInventoryAgent.zod';
-import { CredentialKind } from './credentialKind.zod';
+import * as zod from "zod";
+import { CredentialInventoryAgent } from "./credentialInventoryAgent.zod";
+import { CredentialKind } from "./credentialKind.zod";
 
-export const CredentialInventoryCredential = zod.object({
-  "kind": CredentialKind,
-  "credential_id": zod.string().describe('The key of the credential within its kind (a token id, project:secret name, a reference or grant id).'),
-  "name": zod.string(),
-  "owner_id": zod.int().nullish(),
-  "project_id": zod.int().nullish(),
-  "scope": zod.string(),
-  "state": zod.string(),
-  "created_at": zod.iso.datetime({"offset":true}).nullish(),
-  "expires_at": zod.iso.datetime({"offset":true}).nullish(),
-  "last_used_at": zod.iso.datetime({"offset":true}).nullish().describe('Coalesced to at most one write per credential per hour.'),
-  "first_seen_at": zod.iso.datetime({"offset":true}).nullish(),
-  "flagged_at": zod.iso.datetime({"offset":true}).nullish(),
-  "agents": zod.array(CredentialInventoryAgent),
-  "stale": zod.boolean(),
-  "revocable": zod.boolean()
-}).describe('One credential. Never carries a secret value.');
+export const CredentialInventoryCredential = zod
+  .object({
+    kind: CredentialKind,
+    credential_id: zod
+      .string()
+      .describe(
+        "The key of the credential within its kind (a token id, project:secret name, a reference or grant id).",
+      ),
+    name: zod.string(),
+    owner_id: zod.int().nullish(),
+    project_id: zod.int().nullish(),
+    scope: zod.string(),
+    state: zod.string(),
+    created_at: zod.iso.datetime({ offset: true }).nullish(),
+    expires_at: zod.iso.datetime({ offset: true }).nullish(),
+    last_used_at: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe("Coalesced to at most one write per credential per hour."),
+    first_seen_at: zod.iso.datetime({ offset: true }).nullish(),
+    flagged_at: zod.iso.datetime({ offset: true }).nullish(),
+    agents: zod.array(CredentialInventoryAgent),
+    stale: zod.boolean(),
+    revocable: zod.boolean(),
+  })
+  .describe("One credential. Never carries a secret value.");
 
-export type CredentialInventoryCredential = zod.input<typeof CredentialInventoryCredential>;
-export type CredentialInventoryCredentialOutput = zod.output<typeof CredentialInventoryCredential>;
+export type CredentialInventoryCredential = zod.input<
+  typeof CredentialInventoryCredential
+>;
+export type CredentialInventoryCredentialOutput = zod.output<
+  typeof CredentialInventoryCredential
+>;

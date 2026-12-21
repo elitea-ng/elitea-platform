@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const SkillPackageFileDeleteResponse = zod.object({
-  "ok": zod.boolean()
-}).describe('Confirmation payload returned when a skill package file is deleted.');
+export const SkillPackageFileDeleteResponse = zod
+  .object({
+    ok: zod.boolean(),
+  })
+  .describe(
+    "Confirmation payload returned when a skill package file is deleted.",
+  );
 
-export type SkillPackageFileDeleteResponse = zod.input<typeof SkillPackageFileDeleteResponse>;
-export type SkillPackageFileDeleteResponseOutput = zod.output<typeof SkillPackageFileDeleteResponse>;
+export type SkillPackageFileDeleteResponse = zod.input<
+  typeof SkillPackageFileDeleteResponse
+>;
+export type SkillPackageFileDeleteResponseOutput = zod.output<
+  typeof SkillPackageFileDeleteResponse
+>;

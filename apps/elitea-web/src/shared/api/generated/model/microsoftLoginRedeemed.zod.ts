@@ -40,20 +40,32 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const MicrosoftLoginRedeemed = zod.object({
-  "access_token": zod.string(),
-  "token_type": zod.string().describe('Bearer.'),
-  "expires_at": zod.iso.datetime({"offset":true}),
-  "expires_in": zod.int().describe('Seconds until the token expires.'),
-  "scope": zod.array(zod.string()),
-  "credential_id": zod.string(),
-  "credential_type": zod.string(),
-  "app": zod.string().describe('custom, or the Default app id that signed in.'),
-  "tenant_id": zod.string().describe('The Microsoft tenant the person signed in to.'),
-  "account_name": zod.string().describe('The signed-in account\'s display name, for the credential form.')
-}).describe('The access token of a finished sign-in, for the person who started it. No refresh token and no client secret is ever returned; the token is kept in memory (web) or the OS secure store (desktop, mobile) and expires with the access token.\n');
+export const MicrosoftLoginRedeemed = zod
+  .object({
+    access_token: zod.string(),
+    token_type: zod.string().describe("Bearer."),
+    expires_at: zod.iso.datetime({ offset: true }),
+    expires_in: zod.int().describe("Seconds until the token expires."),
+    scope: zod.array(zod.string()),
+    credential_id: zod.string(),
+    credential_type: zod.string(),
+    app: zod.string().describe("custom, or the Default app id that signed in."),
+    tenant_id: zod
+      .string()
+      .describe("The Microsoft tenant the person signed in to."),
+    account_name: zod
+      .string()
+      .describe(
+        "The signed-in account's display name, for the credential form.",
+      ),
+  })
+  .describe(
+    "The access token of a finished sign-in, for the person who started it. No refresh token and no client secret is ever returned; the token is kept in memory (web) or the OS secure store (desktop, mobile) and expires with the access token.\n",
+  );
 
 export type MicrosoftLoginRedeemed = zod.input<typeof MicrosoftLoginRedeemed>;
-export type MicrosoftLoginRedeemedOutput = zod.output<typeof MicrosoftLoginRedeemed>;
+export type MicrosoftLoginRedeemedOutput = zod.output<
+  typeof MicrosoftLoginRedeemed
+>;

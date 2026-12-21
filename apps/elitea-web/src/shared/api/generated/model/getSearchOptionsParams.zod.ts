@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getSearchOptionsParamsEntitiesMax = 7;
 
@@ -51,8 +51,6 @@ export const getSearchOptionsParamsLimitMax = 1000;
 
 export const getSearchOptionsParamsOffsetMin = 0;
 export const getSearchOptionsParamsOffsetMax = 100000;
-
-
 
 export const getSearchOptionsParamsTagsMax = 100;
 
@@ -66,20 +64,50 @@ export const getSearchOptionsParamsTypeFilterMax = 128;
 
 export const getSearchOptionsParamsSectionMax = 128;
 
-
 export const GetSearchOptionsParams = zod.object({
-  "entities[]": zod.array(zod.enum(['application', 'pipeline', 'toolkit', 'credential', 'skill', 'tag', 'collection'])).max(getSearchOptionsParamsEntitiesMax),
-  "query": zod.string().max(getSearchOptionsParamsQueryMax).optional(),
-  "limit": zod.int().min(getSearchOptionsParamsLimitMin).max(getSearchOptionsParamsLimitMax).optional(),
-  "offset": zod.int().min(getSearchOptionsParamsOffsetMin).max(getSearchOptionsParamsOffsetMax).optional(),
-  "author_id": zod.int().min(1).optional(),
-  "tags[]": zod.array(zod.int().min(1)).max(getSearchOptionsParamsTagsMax).optional(),
-  "statuses[]": zod.array(zod.string().max(getSearchOptionsParamsStatusesItemMax)).max(getSearchOptionsParamsStatusesMax).optional(),
-  "include_shared": zod.boolean().optional(),
-  "toolkit_type": zod.string().max(getSearchOptionsParamsToolkitTypeMax).optional(),
-  "type_filter": zod.string().max(getSearchOptionsParamsTypeFilterMax).optional(),
-  "section": zod.string().max(getSearchOptionsParamsSectionMax).optional()
-})
+  "entities[]": zod
+    .array(
+      zod.enum([
+        "application",
+        "pipeline",
+        "toolkit",
+        "credential",
+        "skill",
+        "tag",
+        "collection",
+      ]),
+    )
+    .max(getSearchOptionsParamsEntitiesMax),
+  query: zod.string().max(getSearchOptionsParamsQueryMax).optional(),
+  limit: zod
+    .int()
+    .min(getSearchOptionsParamsLimitMin)
+    .max(getSearchOptionsParamsLimitMax)
+    .optional(),
+  offset: zod
+    .int()
+    .min(getSearchOptionsParamsOffsetMin)
+    .max(getSearchOptionsParamsOffsetMax)
+    .optional(),
+  author_id: zod.int().min(1).optional(),
+  "tags[]": zod
+    .array(zod.int().min(1))
+    .max(getSearchOptionsParamsTagsMax)
+    .optional(),
+  "statuses[]": zod
+    .array(zod.string().max(getSearchOptionsParamsStatusesItemMax))
+    .max(getSearchOptionsParamsStatusesMax)
+    .optional(),
+  include_shared: zod.boolean().optional(),
+  toolkit_type: zod
+    .string()
+    .max(getSearchOptionsParamsToolkitTypeMax)
+    .optional(),
+  type_filter: zod.string().max(getSearchOptionsParamsTypeFilterMax).optional(),
+  section: zod.string().max(getSearchOptionsParamsSectionMax).optional(),
+});
 
 export type GetSearchOptionsParams = zod.input<typeof GetSearchOptionsParams>;
-export type GetSearchOptionsParamsOutput = zod.output<typeof GetSearchOptionsParams>;
+export type GetSearchOptionsParamsOutput = zod.output<
+  typeof GetSearchOptionsParams
+>;

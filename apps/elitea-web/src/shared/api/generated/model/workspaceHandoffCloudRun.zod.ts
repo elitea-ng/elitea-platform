@@ -40,13 +40,25 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const WorkspaceHandoffCloudRun = zod.object({
-  "outcome": zod.string().describe('`completed`, `failed`, `waiting` (a pause waits for a person), `limit_reached` or `cancelled`. A desktop with `take_back_when_done` takes the thread back on `completed`.'),
-  "execution_id": zod.string().describe('The chain\'s last run, or the turn.'),
-  "finished_at": zod.iso.datetime({"offset":true})
-}).describe('Contract 1.33 (ADR-0045 decision 8). A finished cloud run of the current handoff: an unattended chain that ended, or a cloud turn that is not a chain link. NOTE(W2): internal/api/v2/workspacehandoff/route.go (`cloudRunView`).');
+export const WorkspaceHandoffCloudRun = zod
+  .object({
+    outcome: zod
+      .string()
+      .describe(
+        "`completed`, `failed`, `waiting` (a pause waits for a person), `limit_reached` or `cancelled`. A desktop with `take_back_when_done` takes the thread back on `completed`.",
+      ),
+    execution_id: zod.string().describe("The chain's last run, or the turn."),
+    finished_at: zod.iso.datetime({ offset: true }),
+  })
+  .describe(
+    "Contract 1.33 (ADR-0045 decision 8). A finished cloud run of the current handoff: an unattended chain that ended, or a cloud turn that is not a chain link. NOTE(W2): internal/api/v2/workspacehandoff/route.go (`cloudRunView`).",
+  );
 
-export type WorkspaceHandoffCloudRun = zod.input<typeof WorkspaceHandoffCloudRun>;
-export type WorkspaceHandoffCloudRunOutput = zod.output<typeof WorkspaceHandoffCloudRun>;
+export type WorkspaceHandoffCloudRun = zod.input<
+  typeof WorkspaceHandoffCloudRun
+>;
+export type WorkspaceHandoffCloudRunOutput = zod.output<
+  typeof WorkspaceHandoffCloudRun
+>;

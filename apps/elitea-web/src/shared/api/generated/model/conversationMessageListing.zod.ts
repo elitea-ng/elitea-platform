@@ -40,20 +40,39 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ConversationMessage } from './conversationMessage.zod';
-import { SyncTombstone } from './syncTombstone.zod';
+import * as zod from "zod";
+import { ConversationMessage } from "./conversationMessage.zod";
+import { SyncTombstone } from "./syncTombstone.zod";
 
-export const ConversationMessageListing = zod.object({
-  "items": zod.array(ConversationMessage),
-  "total": zod.int(),
-  "page": zod.int().optional(),
-  "page_size": zod.int().optional(),
-  "total_pages": zod.int().optional(),
-  "tombstones": zod.array(SyncTombstone).optional().describe('Delta mode only. Message groups deleted since the cursor (`id` is the group id).'),
-  "next_cursor": zod.string().optional().describe('Delta mode only. See ConversationListing.next_cursor.'),
-  "has_more": zod.boolean().optional().describe('Delta mode only. See ConversationListing.has_more.')
-}).describe('The transcript page. Legacy mode carries `items`, `total`, `page`, `page_size` and `total_pages` (NOTE(W2): internal/api/v2/conversations/handler.go:148). With `changes_since` (ADR-0025 WP6) it carries `items` (changed groups, oldest change first), `total` (groups in the conversation now), `tombstones`, `next_cursor` and `has_more` (internal/api/v2/conversations/changes.go, `MessageChanges`).\n');
+export const ConversationMessageListing = zod
+  .object({
+    items: zod.array(ConversationMessage),
+    total: zod.int(),
+    page: zod.int().optional(),
+    page_size: zod.int().optional(),
+    total_pages: zod.int().optional(),
+    tombstones: zod
+      .array(SyncTombstone)
+      .optional()
+      .describe(
+        "Delta mode only. Message groups deleted since the cursor (`id` is the group id).",
+      ),
+    next_cursor: zod
+      .string()
+      .optional()
+      .describe("Delta mode only. See ConversationListing.next_cursor."),
+    has_more: zod
+      .boolean()
+      .optional()
+      .describe("Delta mode only. See ConversationListing.has_more."),
+  })
+  .describe(
+    "The transcript page. Legacy mode carries `items`, `total`, `page`, `page_size` and `total_pages` (NOTE(W2): internal/api/v2/conversations/handler.go:148). With `changes_since` (ADR-0025 WP6) it carries `items` (changed groups, oldest change first), `total` (groups in the conversation now), `tombstones`, `next_cursor` and `has_more` (internal/api/v2/conversations/changes.go, `MessageChanges`).\n",
+  );
 
-export type ConversationMessageListing = zod.input<typeof ConversationMessageListing>;
-export type ConversationMessageListingOutput = zod.output<typeof ConversationMessageListing>;
+export type ConversationMessageListing = zod.input<
+  typeof ConversationMessageListing
+>;
+export type ConversationMessageListingOutput = zod.output<
+  typeof ConversationMessageListing
+>;

@@ -40,11 +40,23 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const CredentialReferenceRotate = zod.object({
-  "material": zod.record(zod.string(), zod.string()).describe('Material key to new value. Each value is a non-empty string of at most 16 KiB.')
-}).describe('The new value of an active static_secret reference (issue 1505). `material` maps the provider\'s static_secret material keys to their new values, for example `token` and `username` for a basic auth Jira or Confluence secret. The first key of the provider is required. An unknown key is refused. The value is written to the secret store and is never returned.\n');
+export const CredentialReferenceRotate = zod
+  .object({
+    material: zod
+      .record(zod.string(), zod.string())
+      .describe(
+        "Material key to new value. Each value is a non-empty string of at most 16 KiB.",
+      ),
+  })
+  .describe(
+    "The new value of an active static_secret reference (issue 1505). `material` maps the provider's static_secret material keys to their new values, for example `token` and `username` for a basic auth Jira or Confluence secret. The first key of the provider is required. An unknown key is refused. The value is written to the secret store and is never returned.\n",
+  );
 
-export type CredentialReferenceRotate = zod.input<typeof CredentialReferenceRotate>;
-export type CredentialReferenceRotateOutput = zod.output<typeof CredentialReferenceRotate>;
+export type CredentialReferenceRotate = zod.input<
+  typeof CredentialReferenceRotate
+>;
+export type CredentialReferenceRotateOutput = zod.output<
+  typeof CredentialReferenceRotate
+>;

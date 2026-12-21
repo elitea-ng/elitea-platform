@@ -40,7 +40,7 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const getEvalScorecardParamsLimitDefault = 500;
 export const getEvalScorecardParamsLimitMax = 2000;
@@ -48,11 +48,19 @@ export const getEvalScorecardParamsLimitMax = 2000;
 export const getEvalScorecardParamsOffsetDefault = 0;
 export const getEvalScorecardParamsOffsetMin = 0;
 
-
 export const GetEvalScorecardParams = zod.object({
-  "limit": zod.int().min(1).max(getEvalScorecardParamsLimitMax).default(getEvalScorecardParamsLimitDefault),
-  "offset": zod.int().min(getEvalScorecardParamsOffsetMin).default(getEvalScorecardParamsOffsetDefault)
-})
+  limit: zod
+    .int()
+    .min(1)
+    .max(getEvalScorecardParamsLimitMax)
+    .default(getEvalScorecardParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(getEvalScorecardParamsOffsetMin)
+    .default(getEvalScorecardParamsOffsetDefault),
+});
 
 export type GetEvalScorecardParams = zod.input<typeof GetEvalScorecardParams>;
-export type GetEvalScorecardParamsOutput = zod.output<typeof GetEvalScorecardParams>;
+export type GetEvalScorecardParamsOutput = zod.output<
+  typeof GetEvalScorecardParams
+>;

@@ -40,11 +40,19 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const GenerateConversationNameRequest = zod.object({
-  "expected_name": zod.string().describe('The name the client gave the conversation; the route renames only while the stored name is this one.')
+  expected_name: zod
+    .string()
+    .describe(
+      "The name the client gave the conversation; the route renames only while the stored name is this one.",
+    ),
 });
 
-export type GenerateConversationNameRequest = zod.input<typeof GenerateConversationNameRequest>;
-export type GenerateConversationNameRequestOutput = zod.output<typeof GenerateConversationNameRequest>;
+export type GenerateConversationNameRequest = zod.input<
+  typeof GenerateConversationNameRequest
+>;
+export type GenerateConversationNameRequestOutput = zod.output<
+  typeof GenerateConversationNameRequest
+>;

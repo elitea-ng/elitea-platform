@@ -40,13 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
-import { ReleaseGate } from './releaseGate.zod';
+import * as zod from "zod";
+import { ReleaseGate } from "./releaseGate.zod";
 
-export const ReleaseGateList = zod.object({
-  "total": zod.int(),
-  "rows": zod.array(ReleaseGate)
-}).describe('NOTE(W2): internal/api/v2/releasegates/handler.go, Handler.ListGates.\n');
+export const ReleaseGateList = zod
+  .object({
+    total: zod.int(),
+    rows: zod.array(ReleaseGate),
+  })
+  .describe(
+    "NOTE(W2): internal/api/v2/releasegates/handler.go, Handler.ListGates.\n",
+  );
 
 export type ReleaseGateList = zod.input<typeof ReleaseGateList>;
 export type ReleaseGateListOutput = zod.output<typeof ReleaseGateList>;

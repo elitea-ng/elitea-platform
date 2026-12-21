@@ -40,18 +40,22 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const evalDatasetWriteRequestNameMax = 128;
 
-
-
-export const EvalDatasetWriteRequest = zod.object({
-  "name": zod.string().max(evalDatasetWriteRequestNameMax),
-  "description": zod.string().optional(),
-  "application_id": zod.int().nullish(),
-  "is_shared": zod.boolean().optional()
-}).describe('Unknown fields are REFUSED, not dropped. The reference\'s own dataset body carries `isShared` in camelCase while this API is snake_case throughout, and a lenient decoder would answer 201 for a setting it never stored.\n');
+export const EvalDatasetWriteRequest = zod
+  .object({
+    name: zod.string().max(evalDatasetWriteRequestNameMax),
+    description: zod.string().optional(),
+    application_id: zod.int().nullish(),
+    is_shared: zod.boolean().optional(),
+  })
+  .describe(
+    "Unknown fields are REFUSED, not dropped. The reference's own dataset body carries `isShared` in camelCase while this API is snake_case throughout, and a lenient decoder would answer 201 for a setting it never stored.\n",
+  );
 
 export type EvalDatasetWriteRequest = zod.input<typeof EvalDatasetWriteRequest>;
-export type EvalDatasetWriteRequestOutput = zod.output<typeof EvalDatasetWriteRequest>;
+export type EvalDatasetWriteRequestOutput = zod.output<
+  typeof EvalDatasetWriteRequest
+>;

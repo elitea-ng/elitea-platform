@@ -40,9 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const StaticPipelineInventoryRootKind = zod.enum(['agent', 'pipeline']).describe('Server-owned original application kind. The immutable admitted input supplies authority; clients never select this kind.');
+export const StaticPipelineInventoryRootKind = zod
+  .enum(["agent", "pipeline"])
+  .describe(
+    "Server-owned original application kind. The immutable admitted input supplies authority; clients never select this kind.",
+  );
 
-export type StaticPipelineInventoryRootKind = zod.input<typeof StaticPipelineInventoryRootKind>;
-export type StaticPipelineInventoryRootKindOutput = zod.output<typeof StaticPipelineInventoryRootKind>;
+export type StaticPipelineInventoryRootKind = zod.input<
+  typeof StaticPipelineInventoryRootKind
+>;
+export type StaticPipelineInventoryRootKindOutput = zod.output<
+  typeof StaticPipelineInventoryRootKind
+>;

@@ -40,16 +40,27 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const EvalRunSnapshotDimension = zod.object({
-  "name": zod.string().optional(),
-  "description": zod.string().optional().describe('The rubric, which is also the AI judge\'s prompt.'),
-  "scale_type": zod.enum(['binary', 'ordinal', 'continuous']).optional(),
-  "scale_min": zod.number().optional(),
-  "scale_max": zod.number().optional(),
-  "polarity": zod.enum(['higher_better', 'lower_better']).optional()
-}).describe('One dimension AS IT WAS when the run started. The scorecard normalises against these numbers and not against the library row: a dimension is editable, and the normalisation divides by the scale range and flips on polarity, so an edit would re-scale a finished run with no record.\n');
+export const EvalRunSnapshotDimension = zod
+  .object({
+    name: zod.string().optional(),
+    description: zod
+      .string()
+      .optional()
+      .describe("The rubric, which is also the AI judge's prompt."),
+    scale_type: zod.enum(["binary", "ordinal", "continuous"]).optional(),
+    scale_min: zod.number().optional(),
+    scale_max: zod.number().optional(),
+    polarity: zod.enum(["higher_better", "lower_better"]).optional(),
+  })
+  .describe(
+    "One dimension AS IT WAS when the run started. The scorecard normalises against these numbers and not against the library row: a dimension is editable, and the normalisation divides by the scale range and flips on polarity, so an edit would re-scale a finished run with no record.\n",
+  );
 
-export type EvalRunSnapshotDimension = zod.input<typeof EvalRunSnapshotDimension>;
-export type EvalRunSnapshotDimensionOutput = zod.output<typeof EvalRunSnapshotDimension>;
+export type EvalRunSnapshotDimension = zod.input<
+  typeof EvalRunSnapshotDimension
+>;
+export type EvalRunSnapshotDimensionOutput = zod.output<
+  typeof EvalRunSnapshotDimension
+>;

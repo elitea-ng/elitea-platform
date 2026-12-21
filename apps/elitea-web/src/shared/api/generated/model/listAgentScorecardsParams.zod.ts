@@ -40,14 +40,17 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
 export const listAgentScorecardsParamsDaysMax = 400;
 
-
 export const ListAgentScorecardsParams = zod.object({
-  "days": zod.int().min(1).max(listAgentScorecardsParamsDaysMax).optional()
-})
+  days: zod.int().min(1).max(listAgentScorecardsParamsDaysMax).optional(),
+});
 
-export type ListAgentScorecardsParams = zod.input<typeof ListAgentScorecardsParams>;
-export type ListAgentScorecardsParamsOutput = zod.output<typeof ListAgentScorecardsParams>;
+export type ListAgentScorecardsParams = zod.input<
+  typeof ListAgentScorecardsParams
+>;
+export type ListAgentScorecardsParamsOutput = zod.output<
+  typeof ListAgentScorecardsParams
+>;

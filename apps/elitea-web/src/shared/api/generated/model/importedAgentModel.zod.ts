@@ -40,15 +40,37 @@
  *
  * OpenAPI spec version: 2.0.0
  */
-import * as zod from 'zod';
+import * as zod from "zod";
 
-export const ImportedAgentModel = zod.object({
-  "name": zod.string().describe('The model of this install the agent\'s first version runs on.'),
-  "project_id": zod.int().describe('The project that holds the model (the public project for a shared model).'),
-  "context_window": zod.int().optional().describe('The model\'s context window in tokens, as the model catalogue describes it. Absent when the catalogue does not describe one.\n'),
-  "defaulted": zod.boolean().describe('True when the file named no model this install holds (a blueprint names none) and the agent got the project\'s default model instead.\n'),
-  "requested": zod.string().optional().describe('The model the file named; absent when it named none.')
-}).describe('The model an import pinned an agent to (issue 3143): the model the file names when this install\'s catalogue holds it, else the project\'s default model. Present when the import could read the catalogue and it holds a model. NOTE(W2): internal/api/v2/eliteacore/import_model.go:40.\n');
+export const ImportedAgentModel = zod
+  .object({
+    name: zod
+      .string()
+      .describe("The model of this install the agent's first version runs on."),
+    project_id: zod
+      .int()
+      .describe(
+        "The project that holds the model (the public project for a shared model).",
+      ),
+    context_window: zod
+      .int()
+      .optional()
+      .describe(
+        "The model's context window in tokens, as the model catalogue describes it. Absent when the catalogue does not describe one.\n",
+      ),
+    defaulted: zod
+      .boolean()
+      .describe(
+        "True when the file named no model this install holds (a blueprint names none) and the agent got the project's default model instead.\n",
+      ),
+    requested: zod
+      .string()
+      .optional()
+      .describe("The model the file named; absent when it named none."),
+  })
+  .describe(
+    "The model an import pinned an agent to (issue 3143): the model the file names when this install's catalogue holds it, else the project's default model. Present when the import could read the catalogue and it holds a model. NOTE(W2): internal/api/v2/eliteacore/import_model.go:40.\n",
+  );
 
 export type ImportedAgentModel = zod.input<typeof ImportedAgentModel>;
 export type ImportedAgentModelOutput = zod.output<typeof ImportedAgentModel>;
