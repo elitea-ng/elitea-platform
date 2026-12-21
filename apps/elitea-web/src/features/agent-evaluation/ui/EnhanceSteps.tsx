@@ -21,6 +21,8 @@ import { lineDiff } from '@/shared/lib/lineDiff';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { DiffView } from '@/shared/ui/DiffView';
 
+import { casesMissing, type RunAnalysis } from '../lib/runAnalysis';
+
 const itemSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
@@ -114,11 +116,13 @@ function describeDimension(change: EvalEnhanceDimensionChange): string {
 
 export interface DimensionStepProps {
   readonly changes: readonly EvalEnhanceDimensionChange[];
+  /** The run's own missed results: they name the cases behind each change. */
+  readonly analysis: RunAnalysis;
   readonly accepted: ReadonlySet<string>;
   readonly onToggle: (id: string, next: boolean) => void;
 }
 
-export function DimensionStep({ changes, accepted, onToggle }: DimensionStepProps): ReactNode {
+export function DimensionStep({ changes, analysis, accepted, onToggle }: DimensionStepProps): ReactNode {
   if (changes.length === 0) {
     return <Nothing text={t('features.agentEvaluation.enhance.noDimensions', 'No rubric or target change proposed.')} />;
   }
@@ -139,6 +143,11 @@ export function DimensionStep({ changes, accepted, onToggle }: DimensionStepProp
           )}
           <Typography variant="bodySmall" color="text.secondary">
             {change.rationale}
+          </Typography>
+          <Typography variant="bodySmall" data-testid={`enhance-dimension-cases-${change.dimension_id}`}>
+            {t('features.agentEvaluation.enhance.dimensionCases', 'Cases that missed this dimension’s target: {{cases}}', {
+              cases: casesMissing(analysis, change.dimension_id).join(', '),
+            })}
           </Typography>
           <Accept
             checked={accepted.has(change.dimension_id)}
