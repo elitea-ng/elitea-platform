@@ -11,7 +11,9 @@
  *  - Providers and models (issue 4199): the LLM providers and the platform
  *    keys of the web search providers;
  *  - Credentials (issue 4200): the inventory and the permission trimming;
- *  - Audit (issue 4200): the audit trail and the access history.
+ *  - Audit (issue 4200): the audit trail and the access history;
+ *  - Agent registry (issue 4133): the registry and the governed agent
+ *    records, agent identities, grants and mandates.
  *
  * A tab that names a document item (`itemId`) is gated by that item alone: it
  * is left out of the strip for a caller whose document does not open it.
@@ -112,6 +114,16 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
         itemId: 'access-history',
         label: () => t('pages.admin.console.item.access-history', 'Access history'),
       },
+    ],
+  },
+  {
+    id: 'agents',
+    label: () => t('pages.admin.nav.agentRegistry', 'Agent registry'),
+    tabs: [
+      { path: '/agent-registry', key: 'registry', label: () => t('pages.admin.nav.agentRegistry', 'Agent registry') },
+      { path: '/agent-identities', key: 'identities', label: () => t('pages.admin.nav.agentIdentities', 'Agent identities') },
+      { path: '/credential-grants', key: 'grants', label: () => t('pages.admin.nav.credentialGrants', 'Grants') },
+      { path: '/agent-mandates', key: 'mandates', label: () => t('pages.admin.nav.agentMandates', 'Mandates') },
     ],
   },
 ];

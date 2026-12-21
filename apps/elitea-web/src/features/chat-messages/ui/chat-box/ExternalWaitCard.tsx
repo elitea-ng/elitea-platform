@@ -94,17 +94,19 @@ function detailText(wait: ExternalWait | undefined): string | undefined {
 
 /** Whole seconds left until `retryAt`, ticking each second; 0 once it has passed or when there is none. */
 function useSecondsUntil(retryAt: number | undefined): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [clock, setClock] = useState(() => ({ retryAt, now: Date.now() }));
+  // A new `retryAt` is read against the current time in the same render: with the time of the card's last tick (or of
+  // its mount) the first frame would show more seconds than the server asked for.
+  if (clock.retryAt !== retryAt) setClock({ retryAt, now: Date.now() });
   useEffect(() => {
     if (retryAt === undefined) return undefined;
-    setNow(Date.now());
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setClock({ retryAt, now: Date.now() });
       if (Date.now() >= retryAt) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [retryAt]);
-  return retryAt === undefined ? 0 : Math.max(0, Math.ceil((retryAt - now) / 1000));
+  return retryAt === undefined ? 0 : Math.max(0, Math.ceil((retryAt - clock.now) / 1000));
 }
 
 function noticeText(reason: ExternalWaitCardState['notice']): string | undefined {

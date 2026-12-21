@@ -183,7 +183,11 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       AccountBalanceWalletOutlinedIcon,
       { alsoOn: ['/budgets/alerts'] },
     ),
-    item('agent-registry', 'agents_governance', '/agent-registry', t('pages.admin.nav.agentRegistry', 'Agent registry'), FactCheckOutlinedIcon),
+    // Agent identities, grants and mandates are tabs of the registry (issue
+    // 4133): the area is at its eight items, and the same roles hold both.
+    item('agent-registry', 'agents_governance', '/agent-registry', t('pages.admin.nav.agentRegistry', 'Agent registry'), FactCheckOutlinedIcon, {
+      alsoOn: ['/agent-identities', '/credential-grants', '/agent-mandates'],
+    }),
     item(
       'connector-requests',
       'agents_governance',
