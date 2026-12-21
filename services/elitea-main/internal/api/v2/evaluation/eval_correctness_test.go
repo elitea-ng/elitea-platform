@@ -186,6 +186,9 @@ func TestBudgetRefusalStopsTheRunWithTheBudgetAsTheReason(t *testing.T) {
 	if len(results) != 1 {
 		t.Fatalf("stored %d results, want only the first case's", len(results))
 	}
+	if len(completer.requests) != 1 {
+		t.Fatalf("%d model calls: nothing is sent after the refusal", len(completer.requests))
+	}
 	reason, _ := results[0].Verdict["error"].(string)
 	if !strings.Contains(reason, "budget") || strings.Contains(reason, "402") || results[0].Verdict["limit"] != CaseRefusedByBudget {
 		t.Errorf("verdict = %v, want the budget named and no status code", results[0].Verdict)

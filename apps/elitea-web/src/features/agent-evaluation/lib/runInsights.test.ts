@@ -106,4 +106,18 @@ describe('comparison with the previous run', () => {
     expect(comparison.dimensions).toEqual([{ dimensionId: '1', current: 70, previous: 50, delta: 20 }]);
     expect(comparison.p50Ms).toBeUndefined();
   });
+
+  it('gives no headline delta between runs made by different headline rules', () => {
+    const weighted = { snapshot: { headline_rule: 'weighted_per_case' } };
+    const comparison = compareRuns(
+      { run: run('2', { headline_score: 75, ...weighted }), results: [], efficiency: summarizeEfficiency([], undefined) },
+      { run: run('1', { headline_score: 50 }), results: [], efficiency: summarizeEfficiency([], undefined) },
+    );
+    expect(comparison.headline).toBeUndefined();
+    const same = compareRuns(
+      { run: run('2', { headline_score: 75, ...weighted }), results: [], efficiency: summarizeEfficiency([], undefined) },
+      { run: run('1', { headline_score: 50, ...weighted }), results: [], efficiency: summarizeEfficiency([], undefined) },
+    );
+    expect(same.headline).toBe(25);
+  });
 });

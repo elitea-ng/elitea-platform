@@ -651,7 +651,10 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 			attachTrajectory(&scored, binding.DimensionID, trajectory, &trajectoryHolder)
 			save(scored)
 			if scored.Verdict["limit"] == CaseRefusedByBudget {
+				// The gateway refuses every later call too: do not send the
+				// case's remaining judge calls just to be refused.
 				refusedByBudget = true
+				break
 			}
 		}
 
