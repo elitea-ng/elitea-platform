@@ -23,13 +23,13 @@ import { requiredCases, type Verdict } from '../lib/runVerdict';
 const cardSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
-  padding: '0.75rem',
+  gap: 0.5,
+  padding: 1.5,
   border: (theme) => `1px solid ${theme.vars.palette.divider}`,
   borderRadius: (theme) => theme.vars.shape.radiusMd,
 };
-const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'baseline', gap: '1rem', flexWrap: 'wrap' };
+const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'baseline', gap: 2, flexWrap: 'wrap' };
 
 type Tone = StatusChipProps['tone'];
 
@@ -135,7 +135,7 @@ function MetricRowView({ row, comparison }: { readonly row: MetricRow; readonly 
         <StatusChip variant="chip" tone={VERDICT_TONE[change.verdict]} label={verdictLabel(change.verdict)} />
       </span>
       {detail !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid={`run-comparison-detail-${key}`}>
+        <Typography variant="bodySmall" color="role.text" data-testid={`run-comparison-detail-${key}`}>
           {detail}
         </Typography>
       )}
@@ -148,7 +148,7 @@ function CaseNotes({ comparison }: { readonly comparison: RunComparison }): Reac
   return (
     <>
       {comparison.tooFewMatched && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-comparison-too-few">
+        <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-too-few">
           {t(
             'features.agentEvaluation.insights.tooFewMatched',
             'Only {{matched}} of {{total}} cases match the reference, too few to judge (needs at least {{needed}}, and half of the run).',
@@ -157,14 +157,14 @@ function CaseNotes({ comparison }: { readonly comparison: RunComparison }): Reac
         </Typography>
       )}
       {comparison.onlyInOne > 0 && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-comparison-only-one">
+        <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-only-one">
           {t('features.agentEvaluation.insights.onlyInOne', '{{count}} case(s) ran in only one of the two runs and are left out.', {
             count: comparison.onlyInOne,
           })}
         </Typography>
       )}
       {comparison.newlyTimedOut.length > 0 && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-comparison-newly-timed-out">
+        <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-newly-timed-out">
           {t('features.agentEvaluation.insights.newlyTimedOut', 'Newly timed out: {{cases}}. Their latency is left out.', {
             cases: comparison.newlyTimedOut.map((id) => `#${id}`).join(', '),
           })}
@@ -177,7 +177,7 @@ function CaseNotes({ comparison }: { readonly comparison: RunComparison }): Reac
 /** The rule, in words, so a reader can tell noise from a change. */
 function NoiseRuleNote(): ReactNode {
   return (
-    <Typography variant="bodySmall" color="text.secondary" data-testid="run-comparison-rule">
+    <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-rule">
       {t(
         'features.agentEvaluation.insights.noiseRule',
         'Latency changes within ±15% or 2 s count as noise. Agent tokens, agent cost and tool calls count as noise within ±15%. A lower value is better. A run is judged only when at least 5 cases and half of its cases match the reference (every case, for a run of fewer than 5). Figures are taken over the matched cases only. Overall score and dimension changes are shown without a verdict.',
@@ -221,16 +221,16 @@ export function ComparisonCard({ comparison, noPrevious, dimensionNames }: Compa
         )}
       </Box>
       {noPrevious && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-comparison-none">
+        <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-none">
           {t('features.agentEvaluation.insights.noPrevious', 'No earlier scored run of this suite in the same mode.')}
         </Typography>
       )}
       {comparison !== undefined && (
         <>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall" color="role.text">
             {againstText(comparison)}
           </Typography>
-          <Typography variant="bodySmall" color="text.secondary" data-testid="run-comparison-cases">
+          <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-cases">
             {t('features.agentEvaluation.insights.comparedOn', 'Compared on {{matched}} of {{total}} cases', {
               matched: comparison.matchedCases,
               total: comparison.totalCases,

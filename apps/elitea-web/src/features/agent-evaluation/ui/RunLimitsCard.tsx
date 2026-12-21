@@ -21,12 +21,12 @@ import type { LimitKey, LimitRow, LimitVerdict } from '../lib/runLimits';
 const cardSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
-  padding: '0.75rem',
+  gap: 0.5,
+  padding: 1.5,
   border: (theme) => `1px solid ${theme.vars.palette.divider}`,
   borderRadius: (theme) => theme.vars.shape.radiusMd,
 };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'baseline', gap: '1rem', flexWrap: 'wrap' };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'baseline', gap: 2, flexWrap: 'wrap' };
 
 function limitName(key: LimitKey): string {
   switch (key) {
@@ -82,7 +82,7 @@ function LimitRowView({ row }: { readonly row: LimitRow }): ReactNode {
       </Typography>
       <Typography variant="bodyMedium">{amount(row.key, row.limit)}</Typography>
       {detail !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall" color="role.text">
           {detail}
         </Typography>
       )}
@@ -98,7 +98,7 @@ export function RunLimitsCard({ rows }: { readonly rows: readonly LimitRow[] }):
   const over = rows.filter((row) => row.verdict === 'over');
   return (
     <Box sx={cardSx} data-testid="run-limits">
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="labelMedium">{t('features.agentEvaluation.insights.runLimits', 'Run limits')}</Typography>
         {over.length > 0 && (
           <span data-testid="run-limits-over">
@@ -115,7 +115,7 @@ export function RunLimitsCard({ rows }: { readonly rows: readonly LimitRow[] }):
       {rows.map((row) => (
         <LimitRowView key={row.key} row={row} />
       ))}
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t(
           'features.agentEvaluation.insights.limitsNote',
           'Each limit is judged on its own, on the agent’s calls only (not the judge’s). A limit counts as over when the figure is at or above it. Costs are estimates; a model call with no price makes a cost limit Unknown.',

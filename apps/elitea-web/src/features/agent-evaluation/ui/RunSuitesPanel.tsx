@@ -47,8 +47,8 @@ import { SuiteRuntimeControls } from './SuiteRuntimeControls';
 const panelSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '0.75rem',
+  gap: 1,
+  padding: 1.5,
   border: 1,
   borderColor: 'divider',
   borderRadius: 'var(--el-shape-radiusSm, 4px)',
@@ -119,7 +119,7 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
 
   return (
     <Box sx={panelSx} data-testid="run-suites-panel">
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t(
           'features.agentEvaluation.suites.explainer',
           'Limits are checked between model calls from the usage already recorded for the run, so a run can pass a limit by the call that crosses it. Tokens are prompt plus completion tokens; costs are estimates from the price list.',
@@ -181,17 +181,17 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
       />
 
       {hints.perCase !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="suite-hint-per-case">
+        <Typography variant="bodySmall" color="role.text" data-testid="suite-hint-per-case">
           {hints.perCase}
         </Typography>
       )}
       {hints.costs !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="suite-hint-costs">
+        <Typography variant="bodySmall" color="role.text" data-testid="suite-hint-costs">
           {hints.costs}
         </Typography>
       )}
 
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t('features.agentEvaluation.suites.whenReached', 'When the run limit is reached')}
       </Typography>
       <RadioGroup
@@ -211,12 +211,12 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
           label={t('features.agentEvaluation.suites.report', 'Only report it')}
         />
       </RadioGroup>
-      <Typography variant="bodySmall" color="text.secondary" data-testid="suite-hint-when-reached">
+      <Typography variant="bodySmall" color="role.text" data-testid="suite-hint-when-reached">
         {hints.whenReached}
       </Typography>
 
       {canEdit && (
-        <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+        <Box sx={{ display: 'flex', gap: 1 }}>
           <BaseBtn
             variant="contained"
             data-testid="suite-save"
