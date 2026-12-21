@@ -2527,17 +2527,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The sealed break-glass sign-in page (ADR-0059 R2.7b): behind the same
 	// controls as every route that starts an elevation.
 	mountSealedSignIn(r, cfg, elevationRule)
-	reasonRule := apimw.NewReasonCheck(func(r *http.Request, entries []adminaccess.Action) bool {
-		principal, ok := platformauth.UserFromContext(r.Context())
-		if !ok || permissionResolver == nil {
-			return true
-		}
-		resolution, err := permissionResolver.ResolvePermissions(r.Context(), principal, platformauth.PermissionModeAdministration, "")
-		if err != nil {
-			return true
-		}
-		return adminaccess.HoldsEntryPermission(resolution.Permissions, entries)
-	})
+	reasonRule := apimw.NewReasonCheck(reasonCallerCheck(permissionResolver))
 	// Recent authentication for a critical action (ADR-0059 R4.1,
 	// critical_action_reauth.go): below the elevation rule and above the
 	// reason check, in the same place and for the same reasons, and marked
@@ -7606,5 +7596,25 @@ func zipExportNeeds(extra func(http.Handler) http.Handler) func(http.Handler) ht
 			}
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// reasonCallerCheck answers whether the caller may hold the permission of any
+// entry a marked request may be, so the reason check (middleware/reason.go)
+// leaves a caller who may not do the action at all to the route gates, which
+// refuse it with 403 rather than ask it for a reason. When the resolution
+// cannot be read it answers true, and the reason is asked for. It is its own
+// function so the router function does not resolve the administration mode.
+func reasonCallerCheck(resolver RouterPermissionResolver) func(*http.Request, []adminaccess.Action) bool {
+	return func(r *http.Request, entries []adminaccess.Action) bool {
+		principal, ok := platformauth.UserFromContext(r.Context())
+		if !ok || resolver == nil {
+			return true
+		}
+		resolution, err := resolver.ResolvePermissions(r.Context(), principal, platformauth.PermissionModeAdministration, "")
+		if err != nil {
+			return true
+		}
+		return adminaccess.HoldsEntryPermission(resolution.Permissions, entries)
 	}
 }
