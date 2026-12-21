@@ -4,6 +4,12 @@ package faults
 
 // The registered codes. Each one has a sentence and an action in the registry.
 const (
+	// The administration gates could not tell which action this request is, so it was refused.
+	AdminAdmissionUndecidable Code = "admin.admission_undecidable"
+	// The person this call acts for does not hold the permission this action needs, so it was refused.
+	AdminPermissionNotHeld Code = "admin.permission_not_held"
+	// This agent client was not granted the scope this action needs, so it was refused.
+	AdminScopeMissing Code = "admin.scope_missing"
 	// This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.
 	AgentExportTooLarge Code = "agent.export_too_large"
 	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.
@@ -50,6 +56,8 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
+	// An admin MCP token cannot be sent as an API key, so the request was refused.
+	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
 	// The assertion request is missing SAMLResponse.

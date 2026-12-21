@@ -143,6 +143,103 @@ func elevationRefusal(message string) *Refusal {
 	return &Refusal{Code: CodeElevationRestricted, Message: message}
 }
 
+// AnyElevationRestricted reports whether an entry's elevation value is not
+// allow, or the entry is critical (an allowed critical change is announced,
+// R2.8b).
+func AnyElevationRestricted(entries []Action) bool {
+	for _, entry := range entries {
+		if entry.Elevation != ElevationAllow || entry.Danger == DangerCritical {
+			return true
+		}
+	}
+	return false
+}
+
+// AnyElevationMayRestrict reports whether an entry can refuse an elevation at
+// all: a deny or sealed value, or a critical entry, which is refused when it
+// cannot be announced.
+func AnyElevationMayRestrict(entries []Action) bool {
+	for _, entry := range entries {
+		if entry.Elevation == ElevationDeny || entry.Elevation == ElevationSealed || entry.Danger == DangerCritical {
+			return true
+		}
+	}
+	return false
+}
+
+// MixedDanger reports entries of which some are critical and some are not:
+// only the handler's classification tells which one the request is.
+func MixedDanger(entries []Action) bool {
+	critical := 0
+	for _, entry := range entries {
+		if entry.Danger == DangerCritical {
+			critical++
+		}
+	}
+	return critical > 0 && critical < len(entries)
+}
+
+// ElevationVerdict is the elevation rule's answer on the entries a request
+// may be, for an elevated caller.
+type ElevationVerdict struct {
+	// Refusal is set when the request is refused.
+	Refusal *Refusal
+	// Flag: the request goes on and its admin audit row is marked for the
+	// review (FlagElevation). Applied after Arm.
+	Flag bool
+	// InHandler: the handler classifies and applies the rule itself after
+	// (RestrictElevation); the caller puts the elevated caller on the
+	// context for it.
+	InHandler bool
+	// Arm is the critical entry whose announcement the caller arms before
+	// the request goes on (ArmCriticalChange); nil when there is none.
+	Arm *Action
+}
+
+// ElevationGate applies the rule to the entries a request may be, for an
+// elevated caller: the decision all of them give; when they disagree, the
+// handler's, where the classifier says so; and otherwise a refusal, the
+// closed failure. A critical entry it admits is returned in Arm, because
+// arming writes to the request's transaction hooks, which only the caller
+// has. It is the one statement of the middleware's decision, which Admit
+// calls too.
+func ElevationGate(entries []Action, caller ElevationCaller) ElevationVerdict {
+	decisions := make([]ElevationDecision, len(entries))
+	agree := true
+	for i, entry := range entries {
+		decisions[i] = DecideElevation(entry, caller)
+		if !decisions[i].Same(decisions[0]) {
+			agree = false
+		}
+	}
+	inHandler := ElevationRuleInHandler[entries[0].Classifier]
+	switch {
+	case agree && decisions[0].Refusal != nil:
+		return ElevationVerdict{Refusal: decisions[0].Refusal}
+	case agree && inHandler && MixedDanger(entries):
+		return ElevationVerdict{Flag: decisions[0].Flag, InHandler: true}
+	case agree:
+		if MixedDanger(entries) {
+			return ElevationVerdict{Refusal: elevationRefusal(
+				"an elevation cannot call this administration route, whose danger depends on what the " +
+					"request changes")}
+		}
+		verdict := ElevationVerdict{Flag: decisions[0].Flag}
+		for i := range entries {
+			if entries[i].Danger == DangerCritical {
+				verdict.Arm = &entries[i]
+				break
+			}
+		}
+		return verdict
+	case inHandler:
+		return ElevationVerdict{InHandler: true}
+	}
+	return ElevationVerdict{Refusal: elevationRefusal(
+		"an elevation cannot call this administration route, whose restriction depends " +
+			"on what the request changes")}
+}
+
 // ElevationRuleInHandler lists the classifiers whose handler applies the
 // rule itself after classifying (RestrictElevation). On any other classified
 // route whose outcomes disagree, the middleware refuses an elevated caller.

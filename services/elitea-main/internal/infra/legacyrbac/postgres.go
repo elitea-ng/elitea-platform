@@ -233,6 +233,11 @@ func (r *PostgresResolver) administrationResolution(
 	var access TokenAdminAccess
 	switch credential.Kind {
 	case auth.CredentialKindSession, auth.CredentialKindNative:
+	case auth.CredentialKindMCP:
+		// The scopes granted at consent cut the owner's standing set
+		// (AdministrationSet); the session row's scopes are not read again
+		// here, the authenticating code put them on the principal.
+		access.Scopes = credential.Scopes
 	case auth.CredentialKindForm:
 		// break_glass.refuse_form_admin beside single sign-on (ADR-0059
 		// R2.15): the Form session holds no administration set, standing or
@@ -534,7 +539,8 @@ func credentialShapeCoherent(credential auth.Credential) bool {
 	switch credential.Kind {
 	case auth.CredentialKindSession, auth.CredentialKindForm, auth.CredentialKindSealed:
 		return credential.TokenID == ""
-	case auth.CredentialKindToken, auth.CredentialKindNative, auth.CredentialKindRun, auth.CredentialKindSystem:
+	case auth.CredentialKindToken, auth.CredentialKindNative, auth.CredentialKindMCP,
+		auth.CredentialKindRun, auth.CredentialKindSystem:
 		return credential.TokenID != ""
 	}
 	return false
@@ -591,6 +597,12 @@ func AdministrationSet(kind auth.CredentialKind, access TokenAdminAccess, owner 
 			row, ok := adminaccess.Lookup(name)
 			return ok && row.NativeClient
 		}
+	case auth.CredentialKindMCP:
+		// The standing set cut to the granted area scopes (ADR-0064
+		// decision 4): a name is kept only when a granted scope covers it,
+		// which the registry opts in with the token eligibility, so no
+		// seeded-only or legacy name is ever kept.
+		keep = adminaccess.AgentScopeCovers(access.Scopes)
 	}
 	set := make([]string, 0, len(owner))
 	if keep == nil {

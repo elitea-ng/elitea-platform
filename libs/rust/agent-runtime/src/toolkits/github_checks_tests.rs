@@ -6,7 +6,9 @@
 //!   ref, a pull request's reviews and inline review comments, each on
 //!   recorded GitHub JSON;
 //! * #3870, `create_pull_request`'s `draft` flag and the toolkit's
-//!   always-draft setting, which overrules `draft=false`.
+//!   always-draft setting, which overrules `draft=false`;
+//! * milestones: `list_milestones`, `create_milestone`, `update_milestone`
+//!   and the `milestone` argument of `create_issue` and `update_issue`.
 
 use std::sync::Arc;
 
@@ -14,10 +16,10 @@ use adk_core::{Tool, ToolContext};
 use serde_json::{Map, Value, json};
 
 use super::families::github::config::GitHubToolkitConfig;
-use super::families::github::tools::CI_FEEDBACK_TOOLS;
+use super::families::github::tools::{CI_FEEDBACK_TOOLS, MILESTONE_TOOLS};
 use super::families::github::writes::open_pull_request_from_branch;
 use super::github_writes_tests::{Rig, Script, body_of, context, rig, rig_with_settings, settings};
-use crate::tool_category::{ToolCategory, declared_category};
+use crate::tool_category::{ToolCategory, declared_category, tool_category};
 
 const SHA: &str = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
 
@@ -874,4 +876,363 @@ async fn the_combined_status_reads_the_page_asked_for() {
         .call("get_combined_status_for_ref", json!({"ref": "main"}))
         .await;
     assert_eq!(first["next_page"], 2, "{first}");
+}
+
+// ----- milestones ------------------------------------------------------------------
+
+const MILESTONES: &str = "https://github.example.test/EliteaAI/elitea-platform/milestone";
+
+fn milestone(number: u64, title: &str, state: &str, due_on: &Value) -> Value {
+    // Trimmed from a real `GET /milestones` answer.
+    json!({
+        "url": format!("https://github.example.test/api/v3/repos/EliteaAI/elitea-platform/milestones/{number}"),
+        "html_url": format!("{MILESTONES}/{number}"),
+        "id": 1_000 + number,
+        "number": number,
+        "title": title,
+        "description": "never projected",
+        "creator": {"login": "octocat"},
+        "open_issues": 4,
+        "closed_issues": 9,
+        "state": state,
+        "created_at": "2026-12-01T09:00:00Z",
+        "updated_at": "2026-12-10T09:00:00Z",
+        "due_on": due_on,
+        "closed_at": null
+    })
+}
+
+#[tokio::test]
+async fn the_milestone_tools_are_classified_like_the_issue_tools() {
+    let script = Arc::new(Script::default());
+    let rig = rig(&script).await;
+    // The read is declared `read`; the writes are undeclared, so `write`
+    // exactly as create_issue and update_issue are.
+    let list = rig.tool("list_milestones");
+    assert!(list.is_read_only());
+    assert!(list.is_concurrency_safe());
+    assert_eq!(
+        declared_category("github", "list_milestones"),
+        Some(ToolCategory::Read)
+    );
+    assert_eq!(
+        list.parameters_schema().expect("schema")["additionalProperties"],
+        false
+    );
+    for name in [
+        "create_milestone",
+        "update_milestone",
+        "create_issue",
+        "update_issue",
+    ] {
+        let tool = rig.tool(name);
+        assert!(!tool.is_read_only(), "{name}");
+        assert!(!tool.is_concurrency_safe(), "{name}");
+        assert_eq!(declared_category("github", name), None, "{name}");
+        assert_eq!(
+            tool_category("github", None, name),
+            ToolCategory::Write,
+            "{name}"
+        );
+    }
+    assert_eq!(MILESTONE_TOOLS.len(), 3);
+    for name in MILESTONE_TOOLS {
+        rig.tool(name);
+    }
+    assert!(script.hits().is_empty(), "building tools sends nothing");
+}
+
+#[tokio::test]
+async fn list_milestones_answers_one_projected_page_of_the_open_ones_by_default() {
+    let script = Arc::new(Script::default());
+    script.json(
+        "GET",
+        "/milestones",
+        200,
+        json!([
+            milestone(3, "Release 1.2", "open", &json!("2027-01-31T08:00:00Z")),
+            milestone(4, "Someday", "open", &Value::Null)
+        ]),
+    );
+    let rig = rig(&script).await;
+    let answer = rig.call("list_milestones", json!({})).await;
+    assert_eq!(
+        answer,
+        json!({
+            "repository": "EliteaAI/elitea-platform",
+            "state": "open",
+            "page": 1,
+            "count": 2,
+            "next_page": null,
+            "milestones": [
+                {"number": 3, "title": "Release 1.2", "state": "open", "due_on": "2027-01-31T08:00:00+00:00",
+                 "open_issues": 4, "closed_issues": 9, "url": format!("{MILESTONES}/3")},
+                {"number": 4, "title": "Someday", "state": "open", "due_on": null,
+                 "open_issues": 4, "closed_issues": 9, "url": format!("{MILESTONES}/4")}
+            ]
+        })
+    );
+    assert_eq!(
+        script.hits()[0].query,
+        "per_page=100&page=1&state=open&sort=due_on&direction=asc"
+    );
+    rig.call(
+        "list_milestones",
+        json!({"state": "all", "max_count": 2, "page": 2, "repo_name": "EliteaAI/elitea-platform"}),
+    )
+    .await;
+    assert_eq!(
+        script.hits()[1].query,
+        "per_page=2&page=2&state=all&sort=due_on&direction=asc"
+    );
+    // A full page may have a next one.
+    let full = rig.call("list_milestones", json!({"max_count": 2})).await;
+    assert_eq!(full["next_page"], 2);
+}
+
+#[tokio::test]
+async fn list_milestones_refuses_bad_arguments_before_any_request() {
+    let script = Arc::new(Script::default());
+    let rig = rig(&script).await;
+    for arguments in [
+        json!({"state": "merged"}),
+        json!({"state": 1}),
+        json!({"max_count": 101}),
+        json!({"page": 0}),
+        json!({"repo_name": "nope"}),
+        json!({"sort": "due_on"}),
+    ] {
+        assert!(
+            rig.try_call("list_milestones", arguments.clone())
+                .await
+                .is_err(),
+            "{arguments}"
+        );
+    }
+    assert!(script.hits().is_empty(), "{:?}", script.hits());
+    // A missing repository is the tool's error, not a panic.
+    let missing = Arc::new(Script::default());
+    missing.json("GET", "/milestones", 404, json!({"message": "Not Found"}));
+    let error = self::rig(&missing)
+        .await
+        .try_call("list_milestones", json!({}))
+        .await
+        .expect_err("a missing repository");
+    assert!(error.to_string().contains("not found"), "{error}");
+}
+
+#[tokio::test]
+async fn create_milestone_sends_a_normalised_due_date_and_answers_number_and_url() {
+    let script = Arc::new(Script::default());
+    script.json(
+        "POST",
+        "/milestones",
+        201,
+        json!({"number": 7, "html_url": format!("{MILESTONES}/7")}),
+    );
+    let rig = rig(&script).await;
+    let says = rig
+        .says("create_milestone", json!({"title": "Release 1.3"}))
+        .await;
+    assert_eq!(
+        says,
+        format!("Milestone created successfully! Number: 7, URL: {MILESTONES}/7")
+    );
+    assert_eq!(
+        body_of(&script.writes()[0]),
+        &json!({"title": "Release 1.3"})
+    );
+    rig.says(
+        "create_milestone",
+        json!({"title": "Release 1.3", "description": "## Goal", "due_on": "2027-01-31"}),
+    )
+    .await;
+    assert_eq!(
+        body_of(&script.writes()[1]),
+        &json!({"title": "Release 1.3", "description": "## Goal\n\nGenerated with Elitea AI", "due_on": "2027-01-31T12:00:00Z"})
+    );
+    rig.says(
+        "create_milestone",
+        json!({"title": "Release 1.3", "due_on": "2027-01-31T12:30:00+02:00"}),
+    )
+    .await;
+    assert_eq!(
+        body_of(&script.writes()[2]),
+        &json!({"title": "Release 1.3", "due_on": "2027-01-31T10:30:00Z"})
+    );
+}
+
+#[tokio::test]
+async fn a_bad_milestone_call_is_told_what_is_wrong_and_sends_nothing() {
+    let script = Arc::new(Script::default());
+    let rig = rig(&script).await;
+    let says = rig
+        .says(
+            "create_milestone",
+            json!({"title": "x", "due_on": "next friday"}),
+        )
+        .await;
+    assert!(says.contains("`due_on` must be a date"), "{says}");
+    let says = rig.says("create_milestone", json!({"title": "  "})).await;
+    assert_eq!(says, "`title` is required and must not be empty");
+    let says = rig
+        .says("update_milestone", json!({"milestone_number": 3}))
+        .await;
+    assert!(says.starts_with("Nothing to update"), "{says}");
+    let says = rig
+        .says(
+            "update_milestone",
+            json!({"milestone_number": 3, "state": "done"}),
+        )
+        .await;
+    assert_eq!(says, "`state` must be 'open' or 'closed'");
+    let says = rig
+        .says(
+            "update_milestone",
+            json!({"milestone_number": 3, "due_on": "2027-13-45"}),
+        )
+        .await;
+    assert!(says.contains("`due_on` must be a date"), "{says}");
+    let says = rig
+        .says(
+            "update_milestone",
+            json!({"milestone_number": 0, "title": "x"}),
+        )
+        .await;
+    assert_eq!(says, "Milestone number is required.");
+    assert!(script.hits().is_empty(), "{:?}", script.hits());
+}
+
+#[tokio::test]
+async fn update_milestone_sends_only_what_it_is_given_and_a_blank_due_date_clears_it() {
+    let script = Arc::new(Script::default());
+    script.json(
+        "PATCH",
+        "/milestones/3",
+        200,
+        json!({"number": 3, "html_url": format!("{MILESTONES}/3")}),
+    );
+    let rig = rig(&script).await;
+    let says = rig
+        .says(
+            "update_milestone",
+            json!({"milestone_number": 3, "state": "closed"}),
+        )
+        .await;
+    assert_eq!(
+        says,
+        format!("Milestone updated successfully! Updated details: Number: 3, URL: {MILESTONES}/3")
+    );
+    assert_eq!(body_of(&script.writes()[0]), &json!({"state": "closed"}));
+    rig.says(
+        "update_milestone",
+        json!({"milestone_number": "3", "title": "T", "description": "", "due_on": "2027-02-01"}),
+    )
+    .await;
+    assert_eq!(
+        body_of(&script.writes()[1]),
+        &json!({"title": "T", "description": "", "due_on": "2027-02-01T12:00:00Z"})
+    );
+    // A blank string clears it too, instead of being dropped.
+    rig.says(
+        "update_milestone",
+        json!({"milestone_number": 3, "due_on": ""}),
+    )
+    .await;
+    assert_eq!(body_of(&script.writes()[2]), &json!({"due_on": null}));
+
+    let missing = Arc::new(Script::default());
+    missing.json(
+        "PATCH",
+        "/milestones/99",
+        404,
+        json!({"message": "Not Found"}),
+    );
+    let says = self::rig(&missing)
+        .await
+        .says(
+            "update_milestone",
+            json!({"milestone_number": 99, "title": "x"}),
+        )
+        .await;
+    assert!(says.contains("(404)"), "{says}");
+}
+
+#[tokio::test]
+async fn create_issue_puts_a_new_issue_in_a_milestone_only_when_given_one() {
+    let script = Arc::new(Script::default());
+    script.json(
+        "POST",
+        "/issues",
+        201,
+        json!({"number": 12, "html_url": "https://github.example.test/EliteaAI/elitea-platform/issues/12"}),
+    );
+    let rig = rig(&script).await;
+    rig.says("create_issue", json!({"title": "Bug"})).await;
+    assert_eq!(
+        body_of(&script.writes()[0]),
+        &json!({"title": "Bug", "labels": [], "assignees": []})
+    );
+    rig.says("create_issue", json!({"title": "Bug", "milestone": 3}))
+        .await;
+    assert_eq!(
+        body_of(&script.writes()[1]),
+        &json!({"title": "Bug", "labels": [], "assignees": [], "milestone": 3})
+    );
+    // `null` on a new issue is the same as absent.
+    rig.says("create_issue", json!({"title": "Bug", "milestone": null}))
+        .await;
+    assert_eq!(
+        body_of(&script.writes()[2]),
+        &json!({"title": "Bug", "labels": [], "assignees": []})
+    );
+    for bad in [json!(0), json!(-1), json!("three"), json!(true), json!(2.5)] {
+        let says = rig
+            .says(
+                "create_issue",
+                json!({"title": "Bug", "milestone": bad.clone()}),
+            )
+            .await;
+        assert_eq!(
+            says, "`milestone` must be a milestone number (1 or more)",
+            "{bad}"
+        );
+    }
+    assert_eq!(script.writes().len(), 3, "a bad milestone sends nothing");
+}
+
+#[tokio::test]
+async fn update_issue_sets_keeps_or_clears_the_milestone() {
+    let script = Arc::new(Script::default());
+    script.json(
+        "PATCH",
+        "/issues/5",
+        200,
+        json!({"number": 5, "html_url": "https://github.example.test/EliteaAI/elitea-platform/issues/5"}),
+    );
+    let rig = rig(&script).await;
+    // Absent keeps it: the request does not name the milestone.
+    rig.says("update_issue", json!({"issue_id": 5, "state": "closed"}))
+        .await;
+    assert_eq!(body_of(&script.writes()[0]), &json!({"state": "closed"}));
+    // A number sets it, also as the only change.
+    rig.says("update_issue", json!({"issue_id": 5, "milestone": 3}))
+        .await;
+    assert_eq!(body_of(&script.writes()[1]), &json!({"milestone": 3}));
+    // 0 clears it, and the answer says so.
+    let says = rig
+        .says("update_issue", json!({"issue_id": 5, "milestone": 0}))
+        .await;
+    assert_eq!(body_of(&script.writes()[2]), &json!({"milestone": null}));
+    assert!(
+        says.ends_with("The issue was removed from its milestone."),
+        "{says}"
+    );
+    let says = rig
+        .says("update_issue", json!({"issue_id": 5, "milestone": -1}))
+        .await;
+    assert_eq!(says, "`milestone` must be a milestone number (1 or more)");
+    let says = rig.says("update_issue", json!({"issue_id": 5})).await;
+    assert!(says.contains("labels, assignees or milestone"), "{says}");
+    assert_eq!(script.writes().len(), 3);
 }

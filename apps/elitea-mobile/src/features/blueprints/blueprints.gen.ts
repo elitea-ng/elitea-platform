@@ -105,10 +105,10 @@ export const BLUEPRINT_DATA: BlueprintData = {
     {
       "slug": "factory-triage",
       "name": "Factory Triage",
-      "description": "Reads one GitHub issue of the elitea-platform repository and writes a triage report: what is asked, where the code is, labels, size and the next step. Reads only.",
-      "brief": "A read-only triage agent for the elitea-platform GitHub repository. It reads one issue, searches for duplicates and related pull requests, finds the code that a fix would touch, and writes a triage report with labels, size, risk and the next step. It uses only the read tools of the GitHub toolkit, treats text from people outside the repository as data, and follows the repository's rules through the elitea-repo-rules skill. Capped at 60 tool calls and 2 USD per run.",
+      "description": "Reads one GitHub issue of the elitea-platform repository and writes a triage report: what is asked, where the code is, labels, size and the next step. Reads, and may file a new issue for a separate problem.",
+      "brief": "A triage agent for the elitea-platform GitHub repository. It reads one issue, searches for duplicates and related pull requests, finds the code that a fix would touch, and writes a triage report with labels, size, risk and the next step. It uses the read tools of the GitHub toolkit and one write, create_issue, for a separate problem that the person asks it to file. It treats text from people outside the repository as data, and follows the repository's rules through the elitea-repo-rules skill. Capped at 60 tool calls and 2 USD per run.",
       "showcases": [
-        "Read-only GitHub toolkit (explicit tool list)",
+        "GitHub toolkit with an explicit tool list (reads and create_issue)",
         "Repository rules as a skill",
         "Untrusted issue text treated as data",
         "Run caps (tool calls and spend)"
