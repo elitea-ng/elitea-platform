@@ -10,10 +10,10 @@ description = "The Rust-native Inventory engine behind the sub-application host'
 # investigate's agent loop (adk-rust; the worker's version, without its
 # patches, which only its durable history needs). No default features:
 # no skills, artifacts or plugins.
-adk-agent = { version = "=2.3.0", default-features = false }
-adk-core = { version = "=2.3.0", default-features = false }
-adk-runner = { version = "=2.3.0", default-features = false }
-adk-session = { version = "=2.3.0", default-features = false }
+adk-agent = { version = "=3.0.0", default-features = false }
+adk-core = { version = "=3.0.0", default-features = false }
+adk-runner = { version = "=3.0.0", default-features = false }
+adk-session = { version = "=3.0.0", default-features = false }
 # The engine sidecars' shared crates (ADR-0027): the error contract, the
 # NDJSON stream and stop flag, Python-compatible text; the socket's gRPC
 # server, the container probe and process tracing.
@@ -44,18 +44,18 @@ elitea-untrusted-envelope = { path = "../../libs/rust/untrusted-envelope" }
 # rest of this engine.
 elitea-connectors = { path = "../../libs/rust/connectors", default-features = false, features = ["providers", "reqwest-013"] }
 # Wiping the installation token from the clone's configuration.
-zeroize = "=1.9.1"
+zeroize = "=1.9.2"
 # The graph's node and edge order is insertion order (graph.json, search ties).
 # join_all for the per-file model calls.
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
-indexmap = { version = "=2.14.2", features = ["serde"] }
+indexmap = { version = "=2.15.0", features = ["serde"] }
 # The wall-clock stamps graph metadata carries (embeddings_generated_at).
-jiff = "=0.2.46"
+jiff = "=1.1.1"
 # Repairing a model's malformed JSON answer.
 jsonrepair = { version = "=0.1.0", default-features = false, features = ["serde"] }
 # Entity ids are Python's md5 prefix; file hashes its sha256.
 md-5 = "=0.11.0"
-sha2 = "=0.11.1"
+sha2 = "=0.11.3"
 # investigate's source-tool calls: elitea.runtime.v1.InternalToolService's
 # InvokeToolkit on the platform listener (#1359 U5), over the model calls'
 # channel.
@@ -64,17 +64,17 @@ elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
 # float32 exact family): the typed elitea.vector.v1 client, on aws-lc like
 # every other TLS hop of this engine.
 elitea-vector-index = { path = "../../libs/rust/vector-index", default-features = false, features = ["tls-aws-lc"] }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The graph store (src/store.rs); the same stack the DeepWiki engine uses.
-sqlx = { version = "=0.9.0", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # Chunking a file for the model (by syntax where a grammar exists).
 text-splitter = { version = "=0.33.6", features = ["code"] }
 thiserror = "=2.0.21"
 # The investigation's cancellation token (adk's runner takes one).
 tokio-util = { version = "=0.7.20", default-features = false }
-tokio = { version = "=1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
-tracing = "=0.1.44"
+tokio = { version = "=1.54.2", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "=0.1.45"
 
 [features]
 # PDF, Office, e-mail and e-book documents in a source (ADR-0028 D4; xberg,
@@ -94,9 +94,9 @@ async-trait = "=0.1.92"
 elitea-inventory-core = { path = "../../libs/rust/inventory-core", features = ["test-support"] }
 # The ingestion tests' local smart-HTTP git server (`git http-backend`).
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "=1.54.1", features = ["test-util"] }
+tokio = { version = "=1.54.2", features = ["test-util"] }
 # The sidecar's refusals (tests/sidecar.rs): a status code and message.
-tonic = { version = "=0.14.9", default-features = false }
+tonic = { version = "=0.14.11", default-features = false }
 # The model fakes served as elitea.llm.v1.ModelService over real gRPC
 # (`testing::with_model_service`): the engine's model calls are gRPC.
 elitea-model-rpc = { path = "../../libs/rust/model-rpc", features = ["testing"] }
