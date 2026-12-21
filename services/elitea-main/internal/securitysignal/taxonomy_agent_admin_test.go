@@ -72,14 +72,15 @@ func TestOnlyTheCriticalApplyOfAgentAdministrationIsAFloorType(t *testing.T) {
 	}
 }
 
-func TestTheAgenticAdminWidenedKindIsInTheCatalogWithItsWiringStory(t *testing.T) {
+func TestTheAgenticAdminWidenedKindIsInTheCatalogAndRaised(t *testing.T) {
 	if ChangeAgenticAdminWidened != "agentic_admin_widened" || !IsWeakeningKind(ChangeAgenticAdminWidened) {
 		t.Fatalf("kind %q, in catalog %v", ChangeAgenticAdminWidened, IsWeakeningKind(ChangeAgenticAdminWidened))
 	}
 	for _, k := range WeakeningKinds() {
 		if k.Kind == ChangeAgenticAdminWidened {
-			if k.WiredBy == "" || k.Administration {
-				t.Fatalf("catalog entry %+v: want WiredBy naming F.5 and not an administration kind", k)
+			// F.5 (#3809) raises it (signalconfig), so it names no WiredBy.
+			if k.WiredBy != "" || k.Administration {
+				t.Fatalf("catalog entry %+v: want a raised kind that is not an administration kind", k)
 			}
 			return
 		}
