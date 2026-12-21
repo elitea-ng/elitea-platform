@@ -55,6 +55,34 @@ The Security auditor does not see **Data retention**. **Credentials** is not in 
 
 A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two areas.
 
+## Search the console (Cmd/Ctrl+K)
+
+Press **Cmd+K** on macOS or **Ctrl+K** elsewhere, from any page and even from a text field, to open the console search. The **Search** row at the top of the sidebar opens it too, and so does **/** when the focus is not in a field. The browser does not take the chord: the page stays where it is, and **Esc** closes the search and returns the focus to where it was.
+
+One box finds:
+
+| Group | What it matches | Where a result goes |
+| --- | --- | --- |
+| **Pages** | The pages in your sidebar | The page |
+| **Tabs** | The tabs of a page: Credential inventory, Access history, Budget alerts, the tabs of Access and the others | The tab |
+| **Settings** | A section of **Configuration** or **Agent policies**, by its title, by a field's label, or by a field's key | The section |
+| **Users**, **Projects**, **Models** | A name, email or model name, searched by the server | The list, already searched for what you typed |
+| **Toolkit types**, **Roles**, **Tokens** | A name, filtered over the list its page already reads | The page or the tab |
+
+Matching ignores case and accents, and every word you type must be found. Pages, tabs and settings answer from the first character. The lists are asked once you have typed two characters and paused for a quarter of a second, and each group shows five rows and an **All results** row that opens its page with your text already in the search box.
+
+The search shows only what your roles open. A page, tab or setting that the [capability document](#what-the-console-shows-follows-your-roles) does not open for you is not listed, and a list is asked for only when your roles open the page that owns it: a [Security auditor](/admin/roles/security-auditor) typing "users" sends no request to the users list. A search is a convenience and not a grant; each page still enforces its own permission on the server.
+
+| Key | Does |
+| --- | --- |
+| **Up** and **Down** | Move through the results, and wrap at the ends |
+| **Tab** and **Shift+Tab** | Move to the first result of the next or the previous group |
+| **Enter** | Opens the highlighted result |
+| **Cmd/Ctrl+Enter** | Opens it in a new browser tab |
+| **Esc** | Closes the search |
+
+With nothing typed, the search lists the last eight results you chose. They are kept in your browser for your account only, hold a result's name and not the second line of its row (an email, an owner), and are cleared when you sign out.
+
 ## Home
 
 The console opens on **Home**, at `/admin/app`, and **Home** at the top of the sidebar returns to it. Home has one card for each area your roles open, listing the items you can open there, and a **Waiting for you** section with the queues you decide:

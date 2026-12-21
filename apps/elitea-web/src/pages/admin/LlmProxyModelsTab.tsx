@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { ModelCatalogueTable, UnpricedModelsAlert, UsageWindowSelect } from './LlmProxyModelsPanel';
@@ -175,6 +176,10 @@ export function ModelsTab() {
   // whole of this function.
   const [usageWindow, setUsageWindow] = useState<UsageWindow>('24h');
   const [search, setSearch] = useState('');
+  // A hit of the command palette opens the catalogue already searched (issue 4202).
+  useAdminDeepLink(({ q }) => {
+    if (q !== '') setSearch(q);
+  });
   const [editor, setEditor] = useState<PriceEditorState | undefined>(undefined);
 
   // The search term reaches the SERVER, because the catalogue is capped there:

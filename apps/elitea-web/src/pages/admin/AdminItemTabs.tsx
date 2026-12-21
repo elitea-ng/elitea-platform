@@ -102,6 +102,11 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
   },
 ];
 
+/** Every strip, for the command palette's tab entries (issue 4202). */
+export function itemTabStrips(): readonly ItemTabStrip[] {
+  return ITEM_TAB_STRIPS;
+}
+
 /** The strip of the matched leaf route, when its item spans pages. */
 export function itemTabStripFor(leaf: string | undefined): ItemTabStrip | undefined {
   return ITEM_TAB_STRIPS.find((strip) => strip.tabs.some((tab) => tab.path === leaf));

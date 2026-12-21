@@ -23,6 +23,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { AdminReason } from './adminDangerousAction';
+import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
@@ -219,6 +220,12 @@ function useAdminConfigSectionsPage(
     setSaveError(undefined);
     setSavedAt(undefined);
   }, []);
+
+  // A hit of the command palette opens its section (issue 4202); an id the page
+  // does not list falls back to the default section, as a stale selection does.
+  useAdminDeepLink(({ hash }) => {
+    if (hash !== '') onSelectSection(hash);
+  });
 
   const onFieldChange = useCallback((key: string, next: unknown) => {
     setDraft((previous) => ({ ...previous, [key]: next }));
