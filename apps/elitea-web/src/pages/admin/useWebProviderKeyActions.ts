@@ -64,14 +64,28 @@ export function useWebProviderKeyActions() {
     const provider = editing;
     confirm.ask({
       ...webProviderSetRequest(provider.label, provider.key_set),
-      run: (reason) => setKey.mutate({ type: provider.type, apiKey, reason }, { onSuccess: () => setEditing(undefined) }),
+      run: (reason) =>
+        setKey.mutate(
+          { type: provider.type, apiKey, reason },
+          {
+            onSuccess: () => {
+              setEditing(undefined);
+              // The mutation keeps its variables, and the key is one of them.
+              setKey.reset();
+            },
+          },
+        ),
     });
+  };
+  const closeKeyDialog = () => {
+    setKey.reset();
+    setEditing(undefined);
   };
 
   return {
     canWriteKeys: access.writable,
     editing,
-    closeKeyDialog: () => setEditing(undefined),
+    closeKeyDialog,
     setKeyError: setKey.error,
     removeKeyError: removeKey.error,
     testingType: testKey.isPending ? testKey.variables : undefined,
