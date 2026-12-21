@@ -56,7 +56,13 @@ var decisionSixFirstList = []decisionItem{
 		"POST /api/v2/admin/gateway/providers", "PUT /api/v2/admin/gateway/providers/{configID} route"}},
 	{"change the break_glass section", adminaccess.DangerCritical, []string{
 		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} break_glass"}},
+	// ADR-0064 section 9 (the amendment to decision 6): turning writes_enabled
+	// or critical_in_client on.
+	{"turn writes or the client apply of critical plans on in agentic administration", adminaccess.DangerCritical, []string{
+		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical"}},
 	// dangerous
+	{"turn another agentic administration setting on or raise a limit", adminaccess.DangerDangerous, []string{
+		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{

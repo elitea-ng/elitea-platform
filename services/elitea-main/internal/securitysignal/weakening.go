@@ -152,10 +152,11 @@ var weakeningCatalog = []WeakeningKind{
 	// Raised by a save of the security_signals section
 	// (signalconfig.ProjectSinkSettingChanges).
 	{Kind: ChangeProjectSinksDisabled, Owner: "E4.13a (#2400)"},
-	// Raised by the save of the agentic administration settings, which
-	// ADR-0064 F.5 (#3809) builds; registered first so that story touches no
-	// registry.
-	{Kind: ChangeAgenticAdminWidened, Owner: "ADR-0064 F.4 (#3807)", WiredBy: "ADR-0064 F.5 (#3809)"},
+	// Raised by the save of the agentic administration section
+	// (signalconfig.RecordAgenticAdministrationConfigChangeTx, ADR-0064 F.5,
+	// #3809), and by the registration of an `mcp`-kind native client (#3814)
+	// through signalconfig.MarkAgenticAdminWidened.
+	{Kind: ChangeAgenticAdminWidened, Owner: "ADR-0064 F.4 (#3807)"},
 }
 
 var weakeningMu sync.RWMutex
