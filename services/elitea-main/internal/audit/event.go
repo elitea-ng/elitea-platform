@@ -152,7 +152,7 @@ type Event struct {
 	CredentialFormat string
 
 	// The fields of a step an agent made (ADR-0064 section 5 "Audit", story
-	// F.3, shared 0398). Each is NULL when not recorded, and every one is in
+	// F.3, shared 0399). Each is NULL when not recorded, and every one is in
 	// the row hash of a row chained in canonical form v4. No secret value is
 	// ever one of them: a tool name, a client name and opaque references.
 	//
@@ -176,7 +176,7 @@ type Event struct {
 	TurnID         string
 }
 
-// agentic reports whether the event carries a field of shared 0398.
+// agentic reports whether the event carries a field of shared 0399.
 func (e Event) agentic() bool {
 	return e.Via != "" || e.MCPClient != "" || e.Tool != "" || e.PlanID != "" || e.ApprovalID != "" ||
 		e.CriticalApply != "" || e.ConversationID != "" || e.TurnID != ""

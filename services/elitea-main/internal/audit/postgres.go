@@ -56,10 +56,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
         $18, $19::text::uuid, $20, $21, $22, $23, $24, $25, $26)`
 
 // insertAgenticSQL is insertWithCredentialFormatSQL plus the eight columns of
-// shared 0398 (ADR-0064 F.3, issue 3806), for the rows an agent made. Every
-// other row keeps a statement that names no 0398 column, so a replica that
+// shared 0399 (ADR-0064 F.3, issue 3806), for the rows an agent made. Every
+// other row keeps a statement that names no 0399 column, so a replica that
 // runs before the migration is applied (a rolling upgrade) still writes
-// every row it writes today. An agentic row itself needs 0398 applied: it
+// every row it writes today. An agentic row itself needs 0399 applied: it
 // fails its batch otherwise, so no producer may record one before the
 // migration is applied (nothing does yet). credential_format is bound too (NULL when the
 // row carries none), so there is one statement for a row of both kinds.
@@ -86,7 +86,7 @@ const (
 	maxHTTPMethod = 10
 	maxHTTPRoute  = 512
 	maxActorLabel = 256
-	// The widths of shared 0398.
+	// The widths of shared 0399.
 	maxMCPClient      = 128
 	maxTool           = 128
 	maxPlanID         = 64
@@ -621,7 +621,7 @@ func normalize(ctx context.Context, e Event) Event {
 	if e.CredentialFormat != CredentialFormatLegacy {
 		e.CredentialFormat = ""
 	}
-	// The fields of an agent's step (shared 0398). A value outside a closed
+	// The fields of an agent's step (shared 0399). A value outside a closed
 	// vocabulary is not written: NULL, never a guess; the CHECKs of the
 	// columns would otherwise lose the row and its batch.
 	if e.Via != ViaMCP && e.Via != ViaAssistant {

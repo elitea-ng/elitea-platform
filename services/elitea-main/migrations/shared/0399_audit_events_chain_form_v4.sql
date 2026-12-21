@@ -1,4 +1,4 @@
--- 0398_audit_events_chain_form_v4.sql — centry.audit_events records that an
+-- 0399_audit_events_chain_form_v4.sql — centry.audit_events records that an
 -- agent made a step and through which client, plan and approval, and the
 -- chain hashes the new columns (ADR-0064 section 5 "Audit", story F.3, issue
 -- 3806).

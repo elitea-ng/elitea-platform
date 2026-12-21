@@ -230,7 +230,7 @@ func TestInsertNamesCredentialFormatOnlyForAWarnedLegacyToken(t *testing.T) {
 	}
 }
 
-// shared 0398 (ADR-0064 F.3): a row an agent made is written with the
+// shared 0399 (ADR-0064 F.3): a row an agent made is written with the
 // statement that names the eight new columns; every other row keeps the
 // statements that name none, so a replica that runs before the migration
 // still writes every row it writes today. A value outside a closed

@@ -292,7 +292,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 			ElevationFlagged: ptr(false),
 		}),
 		// A step an agent made through an external MCP client (ADR-0064
-		// F.3): the credential kind mcp and the fields of shared 0398.
+		// F.3): the credential kind mcp and the fields of shared 0399.
 		"admin_audit_agent_step": chain(AuditRow{
 			ID: 44, Timestamp: at, UserID: ptr(int64(7)), EventType: "api",
 			Action: "PUT /api/v2/admin/projects/{project_id}/members", HTTPMethod: "PUT",

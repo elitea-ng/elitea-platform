@@ -293,7 +293,7 @@ position below every recorded one is form v1 (shared 0206, unchanged).
 `centry.audit_event_canonical` dispatches on the chain position (never the row
 id) to `centry.audit_event_canonical_v1`, `_v2`, `_v3` or `_v4`, and both the chain trigger
 and the verifier call it, so old links verify under the form they were hashed
-in. Form v3 (shared 0336) drops the email and adds `actor_label`; form v4 (shared 0398, ADR-0064) appends the eight columns of an agent's step (`via`, `mcp_client`, `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id`, `turn_id`). Form v2 appends `acting_roles`, `elevation_id`, `credential_kind`,
+in. Form v3 (shared 0336) drops the email and adds `actor_label`; form v4 (shared 0399, ADR-0064) appends the eight columns of an agent's step (`via`, `mcp_client`, `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id`, `turn_id`). Form v2 appends `acting_roles`, `elevation_id`, `credential_kind`,
 `central_override`, `reason_code`, `reason_missing` and `elevation_flagged`
 to v1's columns: on a row chained from the cut-over they are covered by the
 hash and guarded by the append-only trigger (which now compares the form the

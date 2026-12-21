@@ -1902,13 +1902,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// of runtime.plugins and configuration.governance with the narrow set and
 	// deletes the two names (ADR-0059 R4.7).
 	//
-	// 398: shared/0398_audit_events_chain_form_v4.sql, chain form v4 of
+	// 399: shared/0399_audit_events_chain_form_v4.sql, chain form v4 of
 	// centry.audit_events recorded after the head and every earlier cut-over:
 	// eight nullable columns (via, mcp_client, tool, plan_id, approval_id,
 	// critical_apply, conversation_id, turn_id) hashed by v4, two CHECKs, a
 	// refresh of the cached plans of the routines that read the table (issue
 	// 3806, ADR-0064 F.3). 0396 and 0397 sit just below it. No permission.
-	require.EqualValues(t, 398, Head(shared))
+	require.EqualValues(t, 399, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

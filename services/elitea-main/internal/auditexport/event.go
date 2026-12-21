@@ -335,7 +335,7 @@ type AdminAuditDetails struct {
 	ReasonCode       string    `json:"reason_code,omitempty"`
 	ReasonMissing    *bool     `json:"reason_missing,omitempty"`
 	ElevationFlagged *bool     `json:"elevation_flagged,omitempty"`
-	// The fields of a step an agent made (ADR-0064 F.3, shared 0398),
+	// The fields of a step an agent made (ADR-0064 F.3, shared 0399),
 	// appended after elevation_flagged; each is omitted when its column is
 	// NULL. A secret value is never one of them.
 	Via            string `json:"via,omitempty"`
@@ -517,7 +517,7 @@ type AuditRow struct {
 	ReasonCode       string
 	ReasonMissing    *bool
 	ElevationFlagged *bool
-	// The columns of shared 0398 ("" when NULL).
+	// The columns of shared 0399 ("" when NULL).
 	Via, MCPClient, Tool, PlanID, ApprovalID, CriticalApply, ConversationID, TurnID string
 }
 

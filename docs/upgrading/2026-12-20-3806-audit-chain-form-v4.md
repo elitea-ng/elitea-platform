@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0398 records the Audit Trail chain form
+- Shared migration 0399 records the Audit Trail chain form
   `elitea.audit_events.v4` from the chain head's next position. v4 hashes
   v3's fields in v3's order and then eight new ones: `via`, `mcp_client`,
   `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id` and
@@ -34,7 +34,7 @@ that use it should reconnect. Replace the old replicas promptly after the
 migration, as for any migration that changes a table.
 
 **Order of rollout.** Apply the migration before any release that records an
-agent's step: a replica that names the new columns before 0398 is applied
+agent's step: a replica that names the new columns before 0399 is applied
 fails the audit batch it is in. This release writes none.
 
 **What does not change.** No setting, chart value or permission changes, and
