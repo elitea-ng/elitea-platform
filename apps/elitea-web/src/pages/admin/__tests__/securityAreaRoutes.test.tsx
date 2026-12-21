@@ -61,7 +61,8 @@ describe('the Security area routes', () => {
   for (const [path, heading, item] of [
     ['/audit', 'Audit Trail', 'audit-trail'],
     ['/retention', 'Data retention', 'data-retention'],
-    ['/security/access-history', 'Access history', 'access-history'],
+    // Access history is a tab of the Audit item (issue 4200).
+    ['/security/access-history', 'Access history', 'audit-trail'],
   ] as const) {
     it(
       `opens ${path} under the Security area`,

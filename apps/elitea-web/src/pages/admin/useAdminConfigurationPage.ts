@@ -159,12 +159,15 @@ function cleanForSave(
  * pages partitioning the sections between them is the invariant this whole
  * mechanism protects.
  */
-function useAdminConfigSectionsPage(page: string | undefined, itemId: string): AdminConfigurationPageState {
+function useAdminConfigSectionsPage(
+  belongs: (section: AdminConfigSection) => boolean,
+  itemId: string,
+): AdminConfigurationPageState {
   const access = useAdminWritable(itemId);
   const sectionsQuery = useAdminConfigSections();
   const sections = useMemo(
-    () => (sectionsQuery.data ?? []).filter((section) => (section.page ?? '') === (page ?? '')),
-    [sectionsQuery.data, page],
+    () => (sectionsQuery.data ?? []).filter(belongs),
+    [sectionsQuery.data, belongs],
   );
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -304,7 +307,32 @@ function useAdminConfigSectionsPage(page: string | undefined, itemId: string): A
  * feature switches.
  */
 export function useAdminConfigurationPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(undefined, ADMIN_ITEM.configuration);
+  return useAdminConfigSectionsPage(onConfigurationPage, ADMIN_ITEM.configuration);
+}
+
+function onConfigurationPage(section: AdminConfigSection): boolean {
+  return (section.page ?? '') === '';
+}
+
+function onFeaturesPage(section: AdminConfigSection): boolean {
+  return section.page === ADMIN_CONFIG_PAGE_FEATURES;
+}
+
+/** The one `break_glass` section: its policy editor is on Security > Break-glass (issue 4200). */
+function isBreakGlassPolicy(section: AdminConfigSection): boolean {
+  return section.id === BREAK_GLASS_SECTION;
+}
+
+/** The id of the break-glass policy section, which Configuration lists as a link to its one editor. */
+export const BREAK_GLASS_SECTION = 'break_glass';
+
+/**
+ * The state of the break-glass policy section alone, for its editor on the
+ * Break-glass page. It is the same machine as the Configuration page's, over
+ * the one section: Configuration keeps the row and links here.
+ */
+export function useAdminBreakGlassPolicy(): AdminConfigurationPageState {
+  return useAdminConfigSectionsPage(isBreakGlassPolicy, ADMIN_ITEM.breakGlass);
 }
 
 /**
@@ -313,5 +341,5 @@ export function useAdminConfigurationPage(): AdminConfigurationPageState {
  * `resourcesSection` own doc comment has the full history).
  */
 export function useAdminFeaturesPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(ADMIN_CONFIG_PAGE_FEATURES, ADMIN_ITEM.features);
+  return useAdminConfigSectionsPage(onFeaturesPage, ADMIN_ITEM.features);
 }
