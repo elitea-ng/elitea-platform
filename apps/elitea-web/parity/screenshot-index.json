@@ -1236,6 +1236,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/models/web-providers",
+      "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Search and web providers (#4199): which web search providers are enabled, the platform key of each, and the default provider.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-web-providers-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/models/web-providers",
+      "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Search and web providers (#4199): which web search providers are enabled, the platform key of each, and the default provider.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-web-providers-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/models/usage",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
