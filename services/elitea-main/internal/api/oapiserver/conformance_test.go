@@ -331,6 +331,9 @@ func buildFullSurfaceConfig() api.RouterConfig {
 		// when the interrupt route is composed (production_router.go), i.e.
 		// whenever the agent runtime is.
 		CurrentExecutionInterrupts: http.NotFoundHandler(),
+		// listExternalWaits, checkExternalWait and continueExternalWait: registered
+		// where waits are composed (production_router.go).
+		CurrentExternalWaits: http.NotFoundHandler(),
 		RuntimeRoutes: api.RuntimeRoutes{
 			Validation:      http.NotFoundHandler(),
 			ExecutionEvents: http.NotFoundHandler(),

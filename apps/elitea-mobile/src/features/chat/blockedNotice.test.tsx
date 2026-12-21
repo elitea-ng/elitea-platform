@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { BLOCKED_NOTICE_HEADLINES, BLOCKED_NOTICE_KINDS, type BlockedNoticeKind } from '@elitea/client-core/stream';
 
 import { fetchGuardrailNotices, NO_RUN_NOTICES, type RunNotices } from '@/api/queries/guardrailNotices';
-import { CAP_ASK_ADMIN, capLabel } from '@/features/chat/blockedNotice';
+import { CAP_ASK_ADMIN, capLabel, kindOfFailureCode } from '@/features/chat/blockedNotice';
 import { COPY_REFERENCE, referenceLine } from '@/features/chat/BlockedNoticeRows';
 import type { Frame } from '@/features/chat/frames';
 import { BLOCKED_STOPPED } from '@/features/chat/guardrailNotice';
@@ -200,6 +200,11 @@ describe('one blocked notice per kind on mobile (ADR-0058 E6.6)', () => {
     await draw(found);
     expect(screen.getByText(BLOCKED_NOTICE_HEADLINES['blockedNotice.guardrail.input'] as string)).toBeTruthy();
     for (const marker of MARKERS) expect(JSON.stringify(screen.toJSON())).not.toContain(marker);
+  });
+
+  it('maps the typed guardrail failure code to the guardrail notice (issue 4232)', () => {
+    expect(kindOfFailureCode('MODEL_GUARDRAIL_BLOCKED')).toBe('guardrail');
+    expect(kindOfFailureCode('MODEL_TIMEOUT')).toBeUndefined();
   });
 
   it('a notice from another refusal in the run does not explain a model failure', () => {

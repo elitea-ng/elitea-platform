@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -65,6 +66,31 @@ var defaultAgentEvents = map[string][]string{
 // errInvalidTriggerControls is the create-time refusal for a malformed
 // `events` or `allow_variable_overrides`.
 var errInvalidTriggerControls = errors.New("pipelinetriggers: invalid trigger controls")
+
+// errInvalidRecheckEvents is the refusal of an `events` filter naming an event
+// the webhook re-check target does not take (recheck.go).
+var errInvalidRecheckEvents = errors.New("pipelinetriggers: the re-check target takes only check_suite, check_run, workflow_run and status events")
+
+// recheckEventFilter is the filter of a re-check trigger: the four events it
+// accepts, or the subset the body names. `*` means all four: this target has
+// no use for any other event.
+func recheckEventFilter(requested requestedControls, keepStored bool, stored []string) ([]string, error) {
+	if !requested.eventsNamed {
+		if keepStored && len(stored) > 0 {
+			return stored, nil
+		}
+		return append([]string(nil), recheckEvents...), nil
+	}
+	if len(requested.events) == 1 && requested.events[0] == everyEvent {
+		return append([]string(nil), recheckEvents...), nil
+	}
+	for _, event := range requested.events {
+		if !slices.Contains(recheckEvents, event) {
+			return nil, errInvalidRecheckEvents
+		}
+	}
+	return requested.events, nil
+}
 
 // triggerControls are the three 0142 facts, together.
 type triggerControls struct {
@@ -218,6 +244,12 @@ func resolveControlsForKind(
 
 	keepStored := hasPrevious && !modeNamed && previous.TargetKind == controls.TargetKind
 	switch {
+	case controls.TargetKind == TargetKindExternalConditionRecheck:
+		filter, err := recheckEventFilter(requested, keepStored, previous.EventFilter)
+		if err != nil {
+			return triggerControls{}, err
+		}
+		controls.EventFilter = filter
 	case requested.eventsNamed:
 		controls.EventFilter = requested.events
 	case keepStored:

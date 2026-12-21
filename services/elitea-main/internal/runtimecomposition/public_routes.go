@@ -26,8 +26,11 @@ type PublicRoutes struct {
 	// whenever agent execution dispatch is (no separate flag), so the routes
 	// exist exactly when the ledger can be written.
 	ExecutionInterrupts agentexecutionapi.ExecutionInterruptUseCase
-	Validation          http.Handler
-	ExecutionEvents     http.Handler
+	// ExternalWaits is Check now, Continue now and the waiting card's list
+	// (ADR-0045 Amendment 1, A1.8). Present exactly where waits are composed.
+	ExternalWaits   agentexecutionapi.ExternalWaitUseCase
+	Validation      http.Handler
+	ExecutionEvents http.Handler
 	// BrowserView is the cloud browser view relay (ADR-0049 decision 6,
 	// #1597): Main binds it to the /api/v2 group's authentication. Nil
 	// when ELITEA_RUNTIME_BROWSER_VIEW_CONFIG is unset.

@@ -16,6 +16,14 @@ const (
 	MaxParkedPerProjectBound   = 1000
 )
 
+// The two limits on a request to poll now: Check now is once a minute per
+// wait (A1.8), and the optional webhook moves a target's next poll to now at
+// most once per 30 seconds (A1.7).
+const (
+	CheckNowInterval = time.Minute
+	RecheckInterval  = 30 * time.Second
+)
+
 // Settings are the approvals-section keys of A1.5, already bounded by
 // platformconfig.
 type Settings struct {
@@ -176,6 +184,17 @@ func (b Budget) Admit(now time.Time) (bool, time.Time) {
 		return false, b.WindowResetAt
 	}
 	return true, time.Time{}
+}
+
+// Blocked reports a rate-limit or abuse block still in force and when it
+// ends. Check now respects it and nothing else of the budget (A1.8): a person
+// is not held to the poller's share, but a rate-limited credential still
+// waits.
+func (b Budget) Blocked(now time.Time) (bool, time.Time) {
+	if !b.BlockedUntil.IsZero() && now.Before(b.BlockedUntil) {
+		return true, b.BlockedUntil
+	}
+	return false, time.Time{}
 }
 
 // Charge records one poll at now (a new hour window starts when the last

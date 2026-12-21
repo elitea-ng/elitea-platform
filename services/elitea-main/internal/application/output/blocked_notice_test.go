@@ -22,6 +22,7 @@ func TestFailureNoticeCodeTable(t *testing.T) {
 		"MODEL_BUDGET_EXHAUSTED":   "budget_exceeded",
 		"CAP_REACHED":              "cap_reached",
 		"MODEL_ACCESS_DENIED":      "access_denied",
+		"MODEL_GUARDRAIL_BLOCKED":  "guardrail",
 	}
 	if got := FailureNoticeCodes(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("table = %v, want %v", got, want)

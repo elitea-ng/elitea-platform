@@ -1011,10 +1011,30 @@ WHERE NOT EXISTS (SELECT 1 FROM elitea_runtime.external_waits w WHERE w.target_i
   AND t.created_at < $1::timestamptz - interval '1 minute'`, now.UTC()); err != nil {
 		return nil, fmt.Errorf("delete idle poll targets: %w", err)
 	}
+	return r.claimTargets(ctx, now, limit, lease, "")
+}
+
+// ClaimTargetForWait claims the one target of an armed open wait for a poll
+// now (Check now, A1.8). False when another pass holds the target's lease:
+// that pass polls it, and the request already moved its next poll to now.
+func (r *ExternalWaitRepository) ClaimTargetForWait(ctx context.Context, waitID string, now time.Time, lease time.Duration) (conditionwait.Target, bool, error) {
+	targets, err := r.claimTargets(ctx, now, 1, lease, waitID)
+	if err != nil || len(targets) == 0 {
+		return conditionwait.Target{}, false, err
+	}
+	return targets[0], true, nil
+}
+
+// claimTargets claims due targets, or with onlyWait the one target of that
+// wait whether or not it is due.
+func (r *ExternalWaitRepository) claimTargets(ctx context.Context, now time.Time, limit int, lease time.Duration, onlyWait string) ([]conditionwait.Target, error) {
 	rows, err := r.pool.Query(ctx, `
 WITH due AS (
   SELECT t.target_id FROM elitea_runtime.external_condition_targets t
-  WHERE t.next_poll_at <= $1::timestamptz AND (t.leased_until IS NULL OR t.leased_until < $1::timestamptz)
+  WHERE ((NULLIF($4::text, '') IS NULL AND t.next_poll_at <= $1::timestamptz)
+         OR t.target_id = (SELECT w.target_id FROM elitea_runtime.external_waits w
+                           WHERE w.wait_id = NULLIF($4::text, '')::uuid AND w.state = 'WAITING'))
+    AND (t.leased_until IS NULL OR t.leased_until < $1::timestamptz)
     AND EXISTS (SELECT 1 FROM elitea_runtime.external_waits w
                 WHERE w.target_id = t.target_id AND w.state = 'WAITING' AND w.armed_at IS NOT NULL)
   ORDER BY t.next_poll_at
@@ -1026,7 +1046,7 @@ SET leased_until = $1::timestamptz + make_interval(secs => $3::double precision)
 FROM due WHERE t.target_id = due.target_id
 RETURNING t.target_id::text, t.provider, t.host, t.repository, t.sha, t.credential_key, t.project_id, t.toolkit_id,
           t.governed, t.poll_count, COALESCE(t.error_kind, ''), t.error_streak, t.transient_streak, t.etags::text,
-          t.last_state, t.first_check_seen_at, t.last_polled_at`, now.UTC(), limit, lease.Seconds())
+          t.last_state, t.first_check_seen_at, t.last_polled_at`, now.UTC(), limit, lease.Seconds(), onlyWait)
 	if err != nil {
 		return nil, fmt.Errorf("claim poll targets: %w", err)
 	}
@@ -1144,7 +1164,7 @@ func (r *ExternalWaitRepository) RecordPoll(ctx context.Context, record conditio
 	if record.ErrorKind != "" {
 		errorKind = record.ErrorKind
 	}
-	return pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
+	err = pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.external_condition_targets
 SET next_poll_at = $2, etags = $3::jsonb, last_state = COALESCE($4::jsonb, last_state),
@@ -1176,6 +1196,19 @@ UPDATE elitea_runtime.external_waits SET summary = $2::jsonb WHERE wait_id = $1:
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// At most one event per wait per poll, after the commit (A1.8). It is
+	// advisory: a failure costs the card a refresh, never the poll.
+	if record.Polled && len(record.Summaries) > 0 && r.interrupts.signals != nil && r.interrupts.signals.Live != nil {
+		notices, noticeErr := r.waitUpdatedNotices(ctx, record.Summaries)
+		if noticeErr != nil {
+			slog.WarnContext(ctx, "external wait update event not published", "reason", "unavailable")
+		}
+		r.interrupts.signals.resolved(ctx, notices...)
+	}
+	return nil
 }
 
 // cancelWaitsForSuspension runs in a new suspension's transaction (A1.6):
@@ -1460,12 +1493,14 @@ WHERE wait_id = $1::uuid AND state = 'DECIDED'`, condition.WaitID, executionID)
 	if tag.RowsAffected() != 1 {
 		return agentexecutionapp.ErrFanoutWakeNotQueued
 	}
-	_, err = tx.Exec(ctx, `
+	if _, err = tx.Exec(ctx, `
 UPDATE elitea_runtime.execution_interrupt_responses
 SET parked_execution_id = NULL, parked_generation = NULL, parked_revision_seen = NULL, parked_at = NULL,
     updated_at = clock_timestamp()
-WHERE root_response_id = $1::uuid`, turn.ResponseMessageID)
-	return err
+WHERE root_response_id = $1::uuid`, turn.ResponseMessageID); err != nil {
+		return err
+	}
+	return markExternalWaitResume(ctx, tx, turn.ResponseMessageID, condition.WaitID)
 }
 
 // closeWaitsWithCards ends the open waits of a response whose cards a stop,

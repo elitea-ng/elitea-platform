@@ -3002,6 +3002,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if executionInterrupts != nil {
 		publicRoutes.ExecutionInterrupts = executionInterrupts
 	}
+	if externalWaits != nil {
+		publicRoutes.ExternalWaits = externalWaits.service
+	}
 	if agentCancel != nil {
 		publicRoutes.AgentCancel = agentCancel
 	}

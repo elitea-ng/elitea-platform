@@ -193,6 +193,8 @@ type requestedTarget struct {
 	named bool
 	// thread: the body names `workspace_thread`.
 	thread bool
+	// recheck: the body names `external_condition_recheck` (recheck.go).
+	recheck bool
 	// kind is the `target_kind` the body names, when named.
 	kind   string
 	target threadTarget
@@ -236,6 +238,12 @@ func parseThreadTarget(raw []byte) (requestedTarget, error) {
 	kind := strings.TrimSpace(*body.TargetKind)
 	requested.kind = kind
 	switch kind {
+	case TargetKindExternalConditionRecheck:
+		if body.ConversationUUID != nil || body.Prompt != nil || body.Grant != nil {
+			return requested, invalidTarget("`conversation_uuid`, `prompt` and `grant` belong to `target_kind: workspace_thread` only")
+		}
+		requested.recheck = true
+		return requested, nil
 	case TargetKindWorkspaceThread:
 	case TargetKindPipeline, TargetKindAgent:
 		if body.ConversationUUID != nil || body.Prompt != nil || body.Grant != nil {
@@ -243,7 +251,7 @@ func parseThreadTarget(raw []byte) (requestedTarget, error) {
 		}
 		return requested, nil
 	default:
-		return requested, invalidTarget("`target_kind` must be `workspace_thread`, `pipeline` or `agent`")
+		return requested, invalidTarget("`target_kind` must be `workspace_thread`, `external_condition_recheck`, `pipeline` or `agent`")
 	}
 	requested.thread = true
 	if body.ConversationUUID == nil || !canonicalUUID(*body.ConversationUUID) {
@@ -277,8 +285,8 @@ func (r requestedTarget) scheduleKindError() error {
 // triggerKindError: a trigger's `pipeline` or `agent` kind is the version's
 // own kind; a body that names the other one contradicts the version.
 func (r requestedTarget) triggerKindError(versionKind string) error {
-	if r.named && !r.thread && r.kind != versionKind {
-		return invalidTarget("`target_kind` must be `" + versionKind + "` (this version's kind) or `workspace_thread`")
+	if r.named && !r.thread && !r.recheck && r.kind != versionKind {
+		return invalidTarget("`target_kind` must be `" + versionKind + "` (this version's kind), `workspace_thread` or `external_condition_recheck`")
 	}
 	return nil
 }

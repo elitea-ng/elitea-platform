@@ -1553,17 +1553,58 @@ jobs:
     with:
       ref: ${{ needs.release.outputs.new_release_git_tag }}
 
-  # ── Job 6b: npm — publish the Pi extension to npmjs via trusted publishing ──
+  # ── Job 6b: pi-elitea — verify, then publish the Pi extension ───────────────
   #
-  # npm trusted publishing (OIDC) requires a GitHub-hosted runner and
-  # `id-token: write` — this job always runs on `ubuntu-latest` (never
-  # eng-runner). The publish runs only on the stable
-  # release channel, on the release tag. A re-run of the same version is a
-  # no-op (npm refuses to overwrite a published version), so a re-cut release
-  # never fails the gate on the bump.
+  # The Pi extension (extensions/pi-elitea) ships to two registries on the
+  # stable release channel, from the release tag, after the release job:
+  #   * npmjs as `pi-elitea-ng` (trusted publishing, OIDC, with provenance);
+  #   * GitHub Packages as `@<owner>/pi-elitea-ng` (GitHub's npm registry only
+  #     accepts a name scoped to the owning organisation).
+  # The version is package.json's, bumped by hand in the pull request that
+  # changes the extension and checked there (ci-pi-elitea.yml,
+  # scripts/ci/check-pi-elitea-release.mjs). It is independent of the platform
+  # release number. A registry that already holds that version is a no-op, so a
+  # re-cut release never fails on it; a change that forgot the bump simply
+  # publishes nothing new.
+  #
+  # Trusted publishing needs a GitHub-hosted runner and `id-token: write`, so
+  # these jobs always run on `ubuntu-latest` (never eng-runner). None is in
+  # rollback's `needs`: a failed publish leaves a release that is otherwise
+  # complete (the docs precedent), and the jobs can be re-run on their own.
+  pi-elitea-verify:
+    name: pi-elitea — verify before publishing
+    needs: [release]
+    if: needs.release.outputs.new_release_published == 'true' && needs.release.outputs.channel == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.new_release_git_tag }}
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Version, lockfile and changelog agree
+        run: node scripts/ci/check-pi-elitea-release.mjs
+      - name: Install (locked, with registry retries)
+        working-directory: extensions/pi-elitea
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck, tests and package contents
+        working-directory: extensions/pi-elitea
+        run: npm run check
+
   npm:
     name: npm — publish pi-elitea-ng
-    needs: [release]
+    needs: [release, pi-elitea-verify]
     if: needs.release.outputs.new_release_published == 'true' && needs.release.outputs.channel == 'release'
     runs-on: ubuntu-latest
     permissions:
@@ -1587,14 +1628,65 @@ jobs:
           set -euo pipefail
           pkg=$(node -p "require('./package.json').version")
           echo "package version: $pkg"
-          published=$(npm view pi-elitea-ng version 2>/dev/null || true)
+          published=$(npm view "pi-elitea-ng@${pkg}" version 2>/dev/null || true)
           echo "published version: ${published:-<none>}"
           if [ "$pkg" = "$published" ]; then
             echo "same-version=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Publish to npmjs (trusted publisher)
+      # Trusted publishing needs npm >= 11.5.1; node 26 ships a newer npm.
+      # --provenance signs a build attestation tying the tarball to this run.
+      - name: Publish to npmjs (trusted publisher, with provenance)
         if: steps.latest.outputs.same-version != 'true'
         working-directory: extensions/pi-elitea
+        run: npm publish --access public --provenance
+
+  github-packages:
+    name: GitHub Packages — publish @owner/pi-elitea-ng
+    needs: [release, pi-elitea-verify]
+    if: needs.release.outputs.new_release_published == 'true' && needs.release.outputs.channel == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SCOPE: ${{ github.repository_owner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.new_release_git_tag }}
+          persist-credentials: false
+      - name: Setup Node.js (GitHub Packages registry)
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+          registry-url: https://npm.pkg.github.com
+          scope: "@${{ github.repository_owner }}"
+      # GitHub Packages only takes a name scoped to the owner; the unscoped
+      # name stays the npmjs one. The rename is local to this checkout.
+      - name: Scope the package name to the owner
+        working-directory: extensions/pi-elitea
+        run: npm pkg set name="@${SCOPE}/pi-elitea-ng"
+      - name: Check the package against the published one
+        id: latest
+        working-directory: extensions/pi-elitea
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').version")
+          echo "package version: $pkg"
+          published=$(npm view "@${SCOPE}/pi-elitea-ng@${pkg}" version 2>/dev/null || true)
+          echo "published version: ${published:-<none>}"
+          if [ "$pkg" = "$published" ]; then
+            echo "same-version=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to GitHub Packages
+        if: steps.latest.outputs.same-version != 'true'
+        working-directory: extensions/pi-elitea
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm publish --access public
 
   # ── Job 7: Prune — keep the newest PRERELEASE_KEEP pre-releases per channel ──

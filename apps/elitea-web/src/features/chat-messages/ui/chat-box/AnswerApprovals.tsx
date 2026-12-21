@@ -22,6 +22,7 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import type { AuthorizationBuckets, HitlBuckets } from '../../lib/approvalBuckets';
+import { isWaitingLedgerKind, NO_WAIT_STATE } from '../../lib/externalWait';
 import { getInterruptIdentity } from '../../lib/hitlInterrupts';
 import type { HitlInterrupt, HitlResumePayload } from '../chat-hitl-actions/ChatHitlActions';
 import { ChatHitlActions } from '../chat-hitl-actions/ChatHitlActions';
@@ -29,6 +30,7 @@ import { SubAgentAccordion } from '../sub-agent-section/SubAgentAccordion';
 import type { SubAgentTool } from '../sub-agent-section/subAgentIcon.helpers';
 import { ChatContinue, type ChatContinueProps } from '../chat-continue/ChatContinue';
 import { t } from '@/shared/i18n';
+import { ExternalWaitCard } from './ExternalWaitCard';
 import { StaticPauseCard } from './StaticPauseCard';
 import type { ApplicationAnswerContinuation } from './ApplicationAnswer.types';
 
@@ -55,6 +57,11 @@ export interface AnswerApprovalsProps {
   /** FU-250: the run's own user signs a fan-out card in through this slot. */
   readonly renderLedgerSignIn?: ApplicationAnswerContinuation['renderLedgerSignIn'];
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
+  /**
+   * A card that waits for something outside the chat (`external_condition`, or a kind this build does not know). It
+   * has no answer buttons; the slot draws it with the wait's data. Absent, the card shows its message only.
+   */
+  readonly renderWaitingCard?: ((interrupt: HitlInterrupt) => ReactNode) | undefined;
   readonly tools?: readonly SubAgentTool[] | undefined;
   /** Static-pause cards with their owning bucket (or extra buckets they open). */
   readonly extraCards?: readonly ApprovalExtraCard[];
@@ -73,6 +80,7 @@ export function AnswerApprovals({
   renderAuthModal,
   renderLedgerSignIn,
   onHitlResume,
+  renderWaitingCard,
   tools,
   extraCards = [],
   extraBuckets = [],
@@ -92,6 +100,13 @@ export function AnswerApprovals({
           disabled={disabled}
           onContinue={() => onHitlResume?.({ action: 'continue', interruptId })}
         />
+      );
+    }
+    if (isWaitingLedgerKind(interrupt.ledger_kind)) {
+      return (
+        <Fragment key={interruptId || `hitl-${index}`}>
+          {renderWaitingCard?.(interrupt) ?? <ExternalWaitCard message={interrupt.message ?? ''} state={NO_WAIT_STATE} />}
+        </Fragment>
       );
     }
     if (interrupt.ledger_kind === 'delegated_auth') {

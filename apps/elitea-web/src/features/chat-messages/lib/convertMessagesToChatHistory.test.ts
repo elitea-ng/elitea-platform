@@ -379,6 +379,17 @@ describe('unattended run marks (ADR-0045)', () => {
     expect(answer?.continuationIndex).toBeUndefined();
   });
 
+  it('carries meta.external_wait_resumes onto the answer that waited, in order (ADR-0045 Amendment 1)', () => {
+    const resume = (status: string) => ({ wait_id: '20000000-0000-4000-8000-000000000001', status, outcome: null, resumed_by: 'condition', counts: null, waited_minutes: 5, continued_automatically: false });
+    const rows = [
+      { id: 40, uuid: 'q-5', role: 'user', content: 'Merge when green.', created_at: at },
+      { id: 41, uuid: 'a-5', role: 'assistant', reply_to_id: 40, content: 'Merged.', created_at: at, meta: { external_wait_resumes: [resume('superseded'), resume('completed')] } },
+    ] as unknown as readonly MessageGroupWire[];
+    const [question, answer] = convertMessagesToChatHistory(rows, []);
+    expect(answer?.externalWaitResumes?.map((entry) => entry.status)).toEqual(['superseded', 'completed']);
+    expect(question?.externalWaitResumes).toBeUndefined();
+  });
+
   it('reads the run brief and the goal check of an answer (decision 11), and drops a shape that is not one', () => {
     const brief = { goal: 'Write the report', done_when: [{ id: 'c1', text: 'It has a summary' }], constraints: [], assumptions: [], ambiguity: 'low' };
     const check = { outcome: 'not_met', conditions: [{ id: 'c1', text: 'It has a summary', verdict: 'not_met', reason: 'No summary yet' }], met: 0, total: 1, reason: 'No summary yet' };

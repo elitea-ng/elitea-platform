@@ -10,6 +10,19 @@ Elitea support for [Pi](https://pi.dev) (the agent harness): native RFC 8252 bro
 pi install npm:pi-elitea-ng
 ```
 
+The package is published from this repository on every stable release, to two registries (a version already on a registry is skipped, so a release that does not bump the extension's version publishes nothing new):
+
+- **npmjs** as `pi-elitea-ng`, built by CI with a provenance attestation from the first version this pipeline publishes (0.1.0 was published by hand and has none; `npm audit signatures` verifies later ones).
+- **GitHub Packages** as `@elitea-ng/pi-elitea-ng` (GitHub's npm registry only accepts a name scoped to the owning organisation). Point the scope at it and install:
+
+  ```bash
+  echo "@elitea-ng:registry=https://npm.pkg.github.com" >> ~/.npmrc
+  npm login --scope=@elitea-ng --registry=https://npm.pkg.github.com   # a token with read:packages
+  pi install npm:@elitea-ng/pi-elitea-ng
+  ```
+
+Releases and their changes are listed in [CHANGELOG.md](./CHANGELOG.md). To release a change to the extension, bump `version` in `package.json` and `package-lock.json` and add a matching `## <version>` entry at the top of `CHANGELOG.md`; the pull request check (`scripts/ci/check-pi-elitea-release.mjs`) fails if the three disagree.
+
 Or load from a local checkout (development):
 
 ```bash
