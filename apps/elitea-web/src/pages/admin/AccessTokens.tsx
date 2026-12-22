@@ -9,12 +9,11 @@
  * NO SECRET: the route sends no token value, hint, digest or uuid, and this
  * tab shows a token by its name and id.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { keepPreviousData } from '@tanstack/react-query';
 
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -28,13 +27,10 @@ import type { AdministrationAccessToken } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { AccessReadState } from './accessRead';
+import { AdminPager } from './AdminPager';
+import { useClampOffset } from './useAdminListUrlState';
 
 const PAGE_SIZE = 50;
-
-/** The offset of the last page of `total` rows (0 when there are none). */
-function lastPageOffset(total: number | undefined): number {
-  return total === undefined || total === 0 ? 0 : Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE;
-}
 
 function day(value: string | null | undefined): string {
   return value === null || value === undefined ? '' : new Date(value).toLocaleDateString();
@@ -126,12 +122,11 @@ export function AccessTokens(): ReactNode {
       },
     },
   );
-  const lastPageStart = lastPageOffset(query.data?.total);
-  const pastTheEnd = query.data !== undefined && query.data.rows.length === 0 && offset > lastPageStart;
-  useEffect(() => {
-    // Tokens went away while the reader was on a later page: go to the last page that exists.
-    if (pastTheEnd) setOffset(lastPageStart);
-  }, [pastTheEnd, lastPageStart]);
+  useClampOffset(
+    query.data !== undefined,
+    { offset, pageSize: PAGE_SIZE, shown: query.data?.rows.length ?? 0, total: query.data?.total ?? 0 },
+    setOffset,
+  );
   if (query.data === undefined) {
     return <AccessReadState tab="tokens" pending={query.isPending} error={query.error} />;
   }
@@ -152,23 +147,14 @@ export function AccessTokens(): ReactNode {
         )}
       </Typography>
       <TokensTable rows={rows} />
-      {total > PAGE_SIZE ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'flex-end' }}>
-          <Typography variant="bodySmall" color="role.text" data-testid="admin-access-tokens-range">
-            {t('pages.admin.access.tokens.range', '{{from}}–{{to}} of {{total}}', {
-              from: offset + 1,
-              to: offset + rows.length,
-              total,
-            })}
-          </Typography>
-          <Button size="small" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-            {t('pages.admin.access.tokens.previous', 'Previous')}
-          </Button>
-          <Button size="small" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>
-            {t('pages.admin.access.tokens.next', 'Next')}
-          </Button>
-        </Box>
-      ) : null}
+      <AdminPager
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        shown={rows.length}
+        total={total}
+        onOffset={setOffset}
+        testId="admin-access-tokens-pager"
+      />
     </Box>
   );
 }

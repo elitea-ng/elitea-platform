@@ -51,6 +51,7 @@ import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { useGatewayStatus } from './adminLlmProxyApi';
+import { keepWhilePaging } from './keepWhilePaging';
 
 const ADMIN_MODE = 'administration';
 const LIST_URL = `/elitea_core/project_budgets/${ADMIN_MODE}`;
@@ -222,6 +223,7 @@ export function useProjectBudgets(
   return useQuery({
     queryKey: adminBudgetsKeys.list(params),
     queryFn: () => fetchProjectBudgetsPage(params),
+    placeholderData: keepWhilePaging(adminBudgetsKeys.list(params)),
   });
 }
 

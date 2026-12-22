@@ -55,6 +55,7 @@ import { t } from '@/shared/i18n';
 
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
+import { useClampOffset } from './useAdminListUrlState';
 import {
   failureReason,
   useAdminAppRequests,
@@ -108,7 +109,7 @@ function writeIssueTypeToLocation(issueType: string): void {
 export interface AdminAppRequestsPageState {
   readonly search: string;
   readonly statusFilter: AppRequestStatusFilter;
-  readonly page: number;
+  readonly offset: number;
   readonly sortField: string;
   readonly sortDirection: 'asc' | 'desc';
 
@@ -135,8 +136,7 @@ export interface AdminAppRequestsPageState {
   readonly onStatusFilterChange: (next: AppRequestStatusFilter) => void;
   readonly onIssueTypeFilterChange: (next: string) => void;
   readonly onSort: (field: string, direction: 'asc' | 'desc') => void;
-  readonly onPreviousPage: () => void;
-  readonly onNextPage: () => void;
+  readonly onOffset: (offset: number) => void;
   readonly onDismissError: () => void;
   readonly onDismissSaved: () => void;
   readonly onCancelReject: () => void;
@@ -164,7 +164,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AppRequestStatusFilter>('pending');
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>(readIssueTypeFromLocation);
-  const [page, setPage] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [sortField, setSortField] = useState('created_at');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [errorMessage, setErrorMessage] = useState('');
@@ -177,7 +177,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
 
   const listQuery = useAdminAppRequests({
     limit: ADMIN_APP_REQUESTS_PAGE_SIZE,
-    offset: page * ADMIN_APP_REQUESTS_PAGE_SIZE,
+    offset,
     search: search || undefined,
     // `all` is the absence of the filter, not a fourth value the server knows.
     status: statusFilter === 'all' ? undefined : statusFilter,
@@ -201,6 +201,11 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
   const decide = access.guard(useDecideAppRequest());
 
   const listing = useMemo(() => readListing(listQuery.data), [listQuery.data]);
+  useClampOffset(
+    listQuery.data !== undefined,
+    { offset, pageSize: ADMIN_APP_REQUESTS_PAGE_SIZE, shown: listing.rows.length, total: listing.total },
+    setOffset,
+  );
 
   const issueTypeOptions = useMemo(() => {
     const labels = new Set<string>();
@@ -269,30 +274,30 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
 
   const onSearchChange = useCallback((value: string) => {
     setSearch(value);
-    setPage(0);
+    setOffset(0);
   }, []);
 
   const onStatusFilterChange = useCallback((next: AppRequestStatusFilter) => {
     setStatusFilter(next);
-    setPage(0);
+    setOffset(0);
   }, []);
 
   const onIssueTypeFilterChange = useCallback((next: string) => {
     setIssueTypeFilter(next);
     writeIssueTypeToLocation(next);
-    setPage(0);
+    setOffset(0);
   }, []);
 
   const onSort = useCallback((field: string, direction: 'asc' | 'desc') => {
     setSortField(field);
     setSortDirection(direction);
-    setPage(0);
+    setOffset(0);
   }, []);
 
   return {
     search,
     statusFilter,
-    page,
+    offset,
     sortField,
     sortDirection,
 
@@ -315,8 +320,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
     onStatusFilterChange,
     onIssueTypeFilterChange,
     onSort,
-    onPreviousPage: useCallback(() => setPage((previous) => Math.max(0, previous - 1)), []),
-    onNextPage: useCallback(() => setPage((previous) => previous + 1), []),
+    onOffset: setOffset,
     onDismissError: useCallback(() => setErrorMessage(''), []),
     onDismissSaved: useCallback(() => setSavedMessage(''), []),
     onCancelReject: useCallback(() => setRejecting(null), []),
