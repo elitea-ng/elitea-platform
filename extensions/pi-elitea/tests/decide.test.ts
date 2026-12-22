@@ -142,6 +142,16 @@ test("arguments that do not fit the dialog, or that are missing, cannot be appro
   }
 });
 
+test("a choice that was not offered is no decision (an RPC client can send any text)", async () => {
+  await scene(toolPause((i) => { i.available_actions = ["reject"]; }), async (h, elitea) => {
+    h.answers.push("Approve once");
+    const result = await ask(h);
+    assert.ok(!h.dialogs[0].options?.includes("Approve once"));
+    assert.equal(result.details.state, "parked");
+    assert.equal(elitea.continued.length, 0);
+  });
+});
+
 test("a pause that changed or was answered while the dialog was open gets no decision", async () => {
   await scene(toolPause(), async (h, elitea) => {
     h.answers.push(() => {

@@ -273,7 +273,7 @@ test("sign-out: nothing is asked with the refused credential; a new sign-in goes
     const count = elitea.requests.length;
     await h.emit("agent_start");
     await quiet();
-    assert.ok(elitea.requests.length - count <= 3, "at most the project check of the turn");
+    assert.deepEqual(elitea.requests.slice(count).map((r) => r.url).filter((url) => /messages|events|interrupts|notifications/.test(url)), []);
     assert.match(await h.run("elitea-runs"), /not followed: Not signed in/);
     h.token = TOKEN;
     elitea.rows.set(ANSWER, { content: "later", metadata: { is_error: false } });

@@ -158,6 +158,17 @@ test("ask: a lost connection resumes after the last cursor and loses no text", a
   });
 });
 
+test("ask: many short connections that each bring a frame are not a lost connection", async () => {
+  const parts = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  await withElitea({ frames: [...parts.map(chunk), node("pipeline_finish", null, {})], breakAlways: true }, async (elitea) => {
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "answered");
+    assert.equal(outcome.text, parts.join(""));
+    // Without an answer row the transcript cannot help: only the stream did.
+    assert.ok(elitea.requests.filter((r) => r.url.endsWith("/events")).length >= parts.length);
+  });
+});
+
 test("ask: when the stream does not come back, the transcript gives the answer", async () => {
   await withElitea(undefined, async (elitea) => {
     elitea.intercept = (req, res) => {

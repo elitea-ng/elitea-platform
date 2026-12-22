@@ -58,6 +58,8 @@ export interface Run {
   frames: Array<Record<string, unknown>>;
   /** Break the connection after this many frames, once. */
   breakAfter?: number;
+  /** Break every connection after one new frame (a proxy that limits a connection's time). */
+  breakAlways?: boolean;
   /** The first cursor (a stream's ids are the ledger's, they do not start at 1). */
   firstId?: number;
 }
@@ -254,6 +256,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
         const { sse, ...data } = frame as { sse?: string };
         keepPause(self, events[2], data);
         res.write(`id: ${id}\nevent: ${sse ?? "execution.node_event"}\ndata: ${JSON.stringify(data)}\n\n`);
+        if (run.breakAlways && !sse) return void setTimeout(() => res.destroy(), 5);
       }
       return;
     }
