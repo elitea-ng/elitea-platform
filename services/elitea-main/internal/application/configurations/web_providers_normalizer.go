@@ -54,6 +54,19 @@ func currentWebProviderConfigurationType(typeName string) bool {
 	}
 }
 
+// NormalizeWebProviderAPIKey is the shape rule of a stored provider key: one
+// token of printable ASCII, trimmed, at most maxWebProviderAPIKeyBytes. The
+// create rules above and the admin web provider surface both apply it, so a key
+// the platform accepts through one door is one it accepts through the other.
+func NormalizeWebProviderAPIKey(key string) (string, bool) {
+	trimmed := strings.TrimSpace(key)
+	if trimmed == "" || len(trimmed) > maxWebProviderAPIKeyBytes ||
+		strings.ContainsFunc(trimmed, func(r rune) bool { return r < 0x21 || r > 0x7e }) {
+		return "", false
+	}
+	return trimmed, true
+}
+
 func normalizeCurrentWebProviderCreate(typeName string, data map[string]any) (map[string]any, error) {
 	if typeName == DuckDuckGoInstantConfigurationType {
 		return map[string]any{}, nil
@@ -68,9 +81,8 @@ func normalizeCurrentWebProviderCreate(typeName string, data map[string]any) (ma
 	// A secret reference ({{secret.NAME}}) is stored as given and sealed by
 	// the secret extraction that follows; a literal key must be one token of
 	// printable ASCII, as every vendor's is.
-	trimmed := strings.TrimSpace(key)
-	if trimmed == "" || len(trimmed) > maxWebProviderAPIKeyBytes ||
-		strings.ContainsFunc(trimmed, func(r rune) bool { return r < 0x21 || r > 0x7e }) {
+	trimmed, valid := NormalizeWebProviderAPIKey(key)
+	if !valid {
 		return nil, currentMutationFieldError(CurrentConfigurationMutationInvalid, "data.api_key")
 	}
 	return map[string]any{"api_key": trimmed}, nil

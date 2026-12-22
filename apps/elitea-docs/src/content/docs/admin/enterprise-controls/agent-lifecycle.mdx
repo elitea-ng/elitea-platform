@@ -123,7 +123,9 @@ A run that errors or is cancelled fails the gate. It never passes it. An agent w
 
 **Override.** A holder of the governance role who is not the request's author can accept a failed gate, with a reason of 1 to 200 characters. The gate stays `failed`, and the override is recorded with the person, the time and the reason.
 
-**Scheduled re-evaluation.** A gate suite can be set to re-run every N days against the agent's current release. A scheduled run that fails the suite's criteria makes a certified agent `due` (see [Recertification](#recertification)). The runs are made for the user who last saved the suite's schedule. If that user has lost the permission to run evaluations, the scheduled gate is recorded as failed (`gate_schedule_actor_refused`) and runs nothing, and it does not make the agent due.
+**Scheduled re-evaluation.** A gate suite can be set to re-run every N days against the agent's current release. A scheduled run that fails the suite's criteria makes a certified agent `due` (see [Recertification](#recertification)). The runs are made for the user who last saved the suite's schedule. If that user has lost the permission to run evaluations, the scheduled gate is recorded as failed (`gate_schedule_actor_refused`) and runs nothing, and it does not make the agent due. Maintenance mode pauses the start of scheduled gates.
+
+**Scheduled score of the default version.** The same schedule also scores the agent's default version, published or not. This score is not a gate. It does not change a gate, a change request, a certification or a release, and it blocks nothing. See [Scheduled evaluation](/admin/schedules-and-tasks#scheduled-evaluation).
 
 #### Limits
 

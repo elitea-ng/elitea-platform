@@ -316,6 +316,14 @@ func actionRows() []Action {
 		post(admin("/gateway/providers/{configID}/check"), LLMCatalogueManage),
 		post(admin("/gateway/providers/{configID}/models"), LLMCatalogueManage),
 		post(admin("/gateway/providers/{configID}/revalidate"), LLMCatalogueManage),
+		// Platform web search provider keys (#4199). The {provider} segment is
+		// the configuration type. Setting a key chooses which vendor account
+		// every project's search traffic goes to, so it is critical like
+		// creating a global provider; withdrawing it is dangerous. The test
+		// reads the stored key server-side and changes nothing.
+		put(admin("/web-providers/{provider}"), LLMCatalogueManage).critical(flag),
+		del(admin("/web-providers/{provider}"), LLMCatalogueManage).dangerous(),
+		post(admin("/web-providers/{provider}/test"), LLMCatalogueManage),
 		post(admin("/gateway/platform_models"), LLMCatalogueManage),
 		put(admin("/gateway/platform_models/{configID}"), LLMCatalogueManage),
 		del(admin("/gateway/platform_models/{configID}"), LLMCatalogueManage).dangerous(),

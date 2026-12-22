@@ -157,7 +157,7 @@ func TestInsertOutputInboxCancellationPredicateIsNarrow(t *testing.T) {
 		t.Fatalf("unexpected insert query count: %d", len(executor.rowCalls))
 	}
 	lockCall := executor.rowCalls[0]
-	for _, predicate := range []string{"c.initial_output_watermark = $13", "FOR UPDATE OF j, o, c"} {
+	for _, predicate := range []string{"c.initial_output_watermark = $13", "FOR NO KEY UPDATE OF j FOR UPDATE OF o, c"} {
 		if !strings.Contains(lockCall.sql, predicate) {
 			t.Fatalf("output authority lock SQL is missing %q", predicate)
 		}
@@ -278,7 +278,7 @@ func TestInsertOutputInboxReturnsTypedCancellationLinearizationOnlyForExactAutho
 			if result.Inserted || result.CancellationRejected != test.cancelled {
 				t.Fatalf("unexpected insert result: %+v", result)
 			}
-			if !strings.Contains(executor.rowCalls[0].sql, "FOR UPDATE OF j, o, c") {
+			if !strings.Contains(executor.rowCalls[0].sql, "FOR NO KEY UPDATE OF j FOR UPDATE OF o, c") {
 				t.Fatal("output/cancellation decision is not serialized on the job and claim")
 			}
 			if len(executor.rowCalls) > 1 && strings.Contains(executor.rowCalls[1].sql, "FOR UPDATE") {
@@ -349,7 +349,7 @@ func TestInsertOutputInboxDatabaseDeadlineAllowsOnlyCanonicalFirstFailure(t *tes
 			for _, fragment := range []string{
 				"JOIN elitea_runtime.command_outbox AS o",
 				"o.authority_granted_at IS NOT NULL",
-				"FOR UPDATE OF j, o, c",
+				"FOR NO KEY UPDATE OF j FOR UPDATE OF o, c",
 			} {
 				if !strings.Contains(lockCall.sql, fragment) {
 					t.Fatalf("output authority lock SQL is missing %q", fragment)

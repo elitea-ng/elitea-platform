@@ -16,12 +16,15 @@ import { t } from '@/shared/i18n';
 
 import { ConfigurationDelegationStatus } from './ConfigurationDelegationStatus';
 import { ConfigurationSectionForm } from './ConfigurationSectionForm';
+import { ConfigurationWebSearchLink } from './ConfigurationWebSearchLink';
 import { WorkerEgressHostsPanel } from './WorkerEgressHostsPanel';
 import type { AdminConfigSection, AdminConfigStatus } from './api/adminConfigurationApi';
 
 /** Per-section panels shown under the form, keyed on the section id. */
 const SECTION_ID_EXTRAS: Readonly<Record<string, ComponentType>> = {
   worker_egress: WorkerEgressHostsPanel,
+  // Where the provider keys are set (#4199): the section has no key field.
+  web_search: ConfigurationWebSearchLink,
 };
 
 export interface ConfigurationSectionPanelProps {

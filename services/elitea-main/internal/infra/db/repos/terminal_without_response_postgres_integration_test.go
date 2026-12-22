@@ -458,6 +458,14 @@ WHERE execution_id = $1 AND desired_state = 'RUNNING'`, h.execution)
 // the overlap certain; nothing depends on timing.
 func (h *terminalHarness) overlap(table string, first, second func() error) {
 	h.t.Helper()
+	if firstErr, secondErr := h.overlapResults(table, first, second); firstErr != nil || secondErr != nil {
+		h.t.Fatalf("first = %v, second = %v", firstErr, secondErr)
+	}
+}
+
+// overlapResults is overlap for writers of which one may be refused.
+func (h *terminalHarness) overlapResults(table string, first, second func() error) (error, error) {
+	h.t.Helper()
 	const gate = "4124"
 	h.openSyncThrottle()
 	h.exec(`CREATE FUNCTION p_1.test_gate() RETURNS trigger LANGUAGE plpgsql AS
@@ -480,9 +488,7 @@ $$BEGIN PERFORM pg_advisory_xact_lock_shared(` + gate + `); RETURN NEW; END$$`)
 	if err := holder.Rollback(h.t.Context()); err != nil {
 		h.t.Fatal(err)
 	}
-	if firstErr, secondErr := <-firstDone, <-secondDone; firstErr != nil || secondErr != nil {
-		h.t.Fatalf("first = %v, second = %v", firstErr, secondErr)
-	}
+	return <-firstDone, <-secondDone
 }
 
 // A delete and a terminal frame that overlap both finish: they take the job,

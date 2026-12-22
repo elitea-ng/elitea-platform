@@ -1800,7 +1800,7 @@ SELECT EXISTS (
       AND a.wait_event_type = 'Lock'
       AND a.query LIKE '%SELECT c.claim_id%'
       AND a.query ~ 'FROM[[:space:]]+elitea_runtime[.]execution_claims[[:space:]]+(AS[[:space:]]+)?c'
-      AND a.query ~ 'FOR[[:space:]]+UPDATE[[:space:]]+OF[[:space:]]+j[[:space:]]*,[[:space:]]*o[[:space:]]*,[[:space:]]*c'
+      AND a.query LIKE '%FOR NO KEY UPDATE OF j FOR UPDATE OF o, c%'
       AND $1::integer = ANY(pg_catalog.pg_blocking_pids(a.pid))
 )`, blockerPID).Scan(&blocked)
 		if err != nil {

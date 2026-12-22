@@ -34,6 +34,14 @@
       "owner": "all"
     },
     {
+      "code": "toolkit.web_provider_not_shareable",
+      "sentence": "This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.",
+      "action": "Set the key in the project's own credentials instead.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.oauth_discovery_failed",
       "sentence": "The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.",
       "action": "Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST.",
@@ -903,6 +911,70 @@
       "action": "Check the request log of the LLM gateway: it dropped calls while the run was going.",
       "audience": "both",
       "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.new",
+      "sentence": "The scheduler evaluated the agent because its default version had no scheduled score.",
+      "action": "No action is needed.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.changed",
+      "sentence": "The scheduler evaluated the agent because its default version changed after its last score.",
+      "action": "No action is needed.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.stale",
+      "sentence": "The scheduler evaluated the agent because its last score was older than the period of its suite.",
+      "action": "No action is needed.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.budget_exhausted",
+      "sentence": "The scheduled evaluation did not start because the project's budget is used up.",
+      "action": "Raise the project's budget or wait for it to reset; the scheduler tries again after one day.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.actor_refused",
+      "sentence": "The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.",
+      "action": "Ask a user who may start evaluation runs to save the gate suite again.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.not_runnable",
+      "sentence": "The scheduled evaluation did not start because no scheduled suite of the agent can run.",
+      "action": "Check that the suite's dataset has an active case and that its dimensions can be scored.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.start_failed",
+      "sentence": "The scheduled evaluation did not start because of an unexpected error.",
+      "action": "Read the log of the main service; the scheduler tries again after one day.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.schedule.interrupted",
+      "sentence": "The scheduled evaluation did not start because the process stopped while it started the runs.",
+      "action": "No action is needed; the scheduler tries again after one day.",
+      "audience": "operator",
+      "retryable": "yes",
       "owner": "elitea-main"
     }
   ]
