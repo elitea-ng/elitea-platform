@@ -142,6 +142,19 @@ describe('sign-in and output-limit cards', () => {
     );
   });
 
+  it('a request without a server address names its toolkit and offers no Skip', async () => {
+    const pause = golden('python', 'mcp_authorization_terminal');
+    if (pause.kind !== 'auth') throw new Error('expected an auth pause');
+    const requests = [...pause.requests, { ...pause.requests[0], requestId: 'auth-2', toolkitName: 'Records', serverUrl: null }];
+    const { onContinue } = await renderCard({ ...pause, requests }, { onOpenWeb: jest.fn() });
+    expect(await screen.findByText(/The request of Records has no server address/)).toBeTruthy();
+    const skip = screen.getByRole('button', { name: 'Skip' });
+    expect(skip.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(skip);
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Open in web' })).toBeTruthy();
+  });
+
   it('Continue after the output limit', async () => {
     const { onContinue } = await renderCard(golden('rust', 'requires_confirmation'));
     await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));

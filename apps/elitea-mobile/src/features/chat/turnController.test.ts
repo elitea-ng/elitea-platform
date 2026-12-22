@@ -533,6 +533,13 @@ describe('continuations (A8)', () => {
     return { controller, sent, stream, onSettle, onAlreadyResolved };
   }
 
+  it('a refused answer says to update the app, not that the agent is the problem', async () => {
+    const h = continuationHarness(() => json(422, { error: 'unsupported_agent_execution', message: 'x' }));
+    await h.controller.start();
+    expect(h.sent).toHaveLength(1);
+    expect(h.controller.getSnapshot().turn.error).toEqual({ message: FAILURE_TEXT.unsupportedAnswer, retryable: false });
+  });
+
   it('POSTs the decision once to continue_predict and streams the rest of the answer', async () => {
     const h = continuationHarness(() => started());
     const run = h.controller.start();
