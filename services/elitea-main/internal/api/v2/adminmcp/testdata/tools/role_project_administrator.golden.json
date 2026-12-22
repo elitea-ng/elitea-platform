@@ -1,0 +1,1227 @@
+{
+  "granted_scopes": [
+    "admin:models_spend:read",
+    "admin:people_access:read",
+    "admin:personal_data",
+    "admin:projects:read"
+  ],
+  "role": "project_administrator",
+  "tools/list": {
+    "cacheScope": "private",
+    "resultType": "complete",
+    "tools": [
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/admin/console, unchanged.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "capabilities",
+        "outputSchema": {
+          "properties": {
+            "actions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "areas": {
+              "type": "array"
+            },
+            "elevation": {},
+            "roles": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "areas"
+          ],
+          "type": "object"
+        },
+        "title": "Console capabilities"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Explains a refused call from its audit row: the refusal code and what would allow it (the permission, the scope and the roles that hold the permission). Takes the request id the refusal answered with. It reads your own refused calls only, unless you may view the audit trail.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "description": "The request id of the refused call.",
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "type": "object"
+        },
+        "name": "explain_refusal",
+        "outputSchema": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "refused": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "what_would_allow": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "type": "object"
+        },
+        "title": "Explain a refusal"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Reads who holds administration roles, what each role opens, the access posture and the history of role changes. Pick one view. administrators: The people who hold an administration role, with their roles (personal data). role_definitions: What each administration role can do, by area, and whether the caller may hand it out. role_comparison: Two administration roles side by side. posture: The access posture checks and their state (personal data). role_suggestion: Which narrow roles would cover one person's recent actions (personal data). history: Role changes, elevations and central overrides, newest first (personal data).",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "The next_cursor of the earlier answer.",
+              "maxLength": 512,
+              "type": "string"
+            },
+            "include": {
+              "description": "E-mail addresses and IP addresses are left out unless you ask here. Personal data views only.",
+              "items": {
+                "enum": [
+                  "email",
+                  "ip"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "limit": {
+              "description": "The page size of a paged view.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "role": {
+              "description": "One role name.",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "type": "string"
+            },
+            "role_a": {
+              "description": "A role name.",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "type": "string"
+            },
+            "role_b": {
+              "description": "A role name.",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "One person's id.",
+              "type": "integer"
+            },
+            "view": {
+              "description": "The view to read.",
+              "enum": [
+                "administrators",
+                "role_definitions",
+                "role_comparison",
+                "posture",
+                "role_suggestion",
+                "history"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view"
+          ],
+          "type": "object"
+        },
+        "name": "read_access",
+        "outputSchema": {
+          "properties": {
+            "data": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "rows": {
+                      "items": {
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "roles": {
+                            "items": {
+                              "properties": {
+                                "also_direct": {
+                                  "type": "boolean"
+                                },
+                                "built_in": {
+                                  "type": "boolean"
+                                },
+                                "managed_by": {
+                                  "items": {
+                                    "properties": {},
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "marker": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "suspended": {
+                            "type": "boolean"
+                          },
+                          "user_id": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "roles": {
+                      "items": {
+                        "properties": {
+                          "areas": {
+                            "items": {
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "items": {
+                                  "items": {
+                                    "properties": {},
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "label_key": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "assignable_by_caller": {
+                            "type": "boolean"
+                          },
+                          "built_in": {
+                            "type": "boolean"
+                          },
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "held_by_caller": {
+                            "type": "boolean"
+                          },
+                          "locked": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "permission_count": {
+                            "type": "integer"
+                          },
+                          "refusal_code": {
+                            "type": "string"
+                          },
+                          "self_refusal_code": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "a": {
+                      "properties": {
+                        "built_in": {
+                          "type": "boolean"
+                        },
+                        "display_name": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "permission_count": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "b": {
+                      "properties": {
+                        "built_in": {
+                          "type": "boolean"
+                        },
+                        "display_name": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "permission_count": {
+                          "type": "integer"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "items": {
+                      "items": {
+                        "properties": {
+                          "area": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "label_key": {
+                            "type": "string"
+                          },
+                          "level_a": {
+                            "type": "string"
+                          },
+                          "level_b": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "permissions": {
+                      "properties": {
+                        "both": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "only_a": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "only_b": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "checked_at": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "items": {
+                        "properties": {
+                          "facts": {
+                            "properties": {
+                              "count": {
+                                "type": "integer"
+                              },
+                              "elevations": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "people": {
+                                "items": {
+                                  "properties": {
+                                    "email": {
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "integer"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "roles": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "text_key": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "failures": {
+                      "type": "integer"
+                    },
+                    "notices": {
+                      "type": "integer"
+                    },
+                    "warnings": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "actions": {
+                      "type": "integer"
+                    },
+                    "oldest_action": {
+                      "type": "string"
+                    },
+                    "outside": {
+                      "items": {
+                        "properties": {
+                          "action": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "route": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "period_days": {
+                      "type": "integer"
+                    },
+                    "permissions": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "reads_recorded": {
+                      "type": "boolean"
+                    },
+                    "roles": {
+                      "items": {
+                        "properties": {
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "row_cap": {
+                      "type": "integer"
+                    },
+                    "since": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "unknown": {
+                      "items": {
+                        "properties": {
+                          "action": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "route": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "user_id": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "next_cursor": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "items": {
+                        "properties": {
+                          "acting_roles": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "actor_email": {
+                            "type": "string"
+                          },
+                          "actor_name": {
+                            "type": "string"
+                          },
+                          "actor_user_id": {
+                            "type": "integer"
+                          },
+                          "approver_email": {
+                            "type": "string"
+                          },
+                          "approver_name": {
+                            "type": "string"
+                          },
+                          "approver_user_id": {
+                            "type": "integer"
+                          },
+                          "elevation_id": {
+                            "type": "string"
+                          },
+                          "end_reason": {
+                            "type": "string"
+                          },
+                          "ended_at": {
+                            "type": "string"
+                          },
+                          "format": {
+                            "type": "string"
+                          },
+                          "http_method": {
+                            "type": "string"
+                          },
+                          "http_route": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "level": {
+                            "type": "string"
+                          },
+                          "occurred_at": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "period_from": {
+                            "type": "string"
+                          },
+                          "period_to": {
+                            "type": "string"
+                          },
+                          "project_id": {
+                            "type": "integer"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "reason_code": {
+                            "type": "string"
+                          },
+                          "requested_at": {
+                            "type": "string"
+                          },
+                          "review_state": {
+                            "type": "string"
+                          },
+                          "role_mode": {
+                            "type": "string"
+                          },
+                          "role_name": {
+                            "type": "string"
+                          },
+                          "sets": {
+                            "items": {
+                              "properties": {
+                                "rows": {
+                                  "type": "integer"
+                                },
+                                "set": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "source_ref": {
+                            "type": "string"
+                          },
+                          "started_at": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "status_code": {
+                            "type": "integer"
+                          },
+                          "user_email": {
+                            "type": "string"
+                          },
+                          "user_id": {
+                            "type": "integer"
+                          },
+                          "user_name": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "next_cursor": {
+              "description": "Send it as cursor to read on.",
+              "type": "string"
+            },
+            "personal_data": {
+              "description": "True when the view returns personal data.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "True when the answer holds less than the route gave.",
+              "type": "boolean"
+            },
+            "view": {
+              "enum": [
+                "administrators",
+                "role_definitions",
+                "role_comparison",
+                "posture",
+                "role_suggestion",
+                "history"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "data",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Read access"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Reads the spending budgets of projects. Pick one view. project_budgets: A page of the budgets of projects, with their spend (personal data).",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "The next_cursor of the earlier answer.",
+              "maxLength": 512,
+              "type": "string"
+            },
+            "include": {
+              "description": "E-mail addresses and IP addresses are left out unless you ask here. Personal data views only.",
+              "items": {
+                "enum": [
+                  "email",
+                  "ip"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "limit": {
+              "description": "The page size of a paged view.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "search": {
+              "description": "Part of a project name.",
+              "maxLength": 100,
+              "type": "string"
+            },
+            "view": {
+              "description": "The view to read.",
+              "enum": [
+                "project_budgets"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view"
+          ],
+          "type": "object"
+        },
+        "name": "read_budgets",
+        "outputSchema": {
+          "properties": {
+            "data": {
+              "properties": {
+                "counts": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "rows": {
+                  "items": {
+                    "properties": {
+                      "can_see_amounts": {
+                        "type": "boolean"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "display_name": {
+                        "type": "string"
+                      },
+                      "effective_limit": {
+                        "type": "number"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "is_personal": {
+                        "type": "boolean"
+                      },
+                      "limit_source": {
+                        "type": "string"
+                      },
+                      "monthly_limit": {
+                        "type": "number"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "owner_email": {
+                        "type": "string"
+                      },
+                      "owner_name": {
+                        "type": "string"
+                      },
+                      "percent_used": {
+                        "type": "number"
+                      },
+                      "period": {
+                        "type": "string"
+                      },
+                      "period_end": {
+                        "type": "string"
+                      },
+                      "period_start": {
+                        "type": "string"
+                      },
+                      "project_id": {
+                        "type": "integer"
+                      },
+                      "remaining": {
+                        "type": "number"
+                      },
+                      "resets_at": {
+                        "type": "string"
+                      },
+                      "spend": {
+                        "type": "number"
+                      },
+                      "spend_available": {
+                        "type": "boolean"
+                      },
+                      "warning_active": {
+                        "type": "boolean"
+                      },
+                      "warning_pct": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "total": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "next_cursor": {
+              "description": "Send it as cursor to read on.",
+              "type": "string"
+            },
+            "personal_data": {
+              "description": "True when the view returns personal data.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "True when the answer holds less than the route gave.",
+              "type": "boolean"
+            },
+            "view": {
+              "enum": [
+                "project_budgets"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "data",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Read budgets"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Reads the people of this deployment, their administration modes and their signed-in devices. Pick one view. accounts: A page of user accounts, with the administration roles of each (personal data). mode_roles: The users that hold a role in an administration mode (personal data). devices: The signed-in devices and agent sessions of the people (personal data).",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "client_id": {
+              "description": "One client id.",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+              "type": "string"
+            },
+            "cursor": {
+              "description": "The next_cursor of the earlier answer.",
+              "maxLength": 512,
+              "type": "string"
+            },
+            "include": {
+              "description": "E-mail addresses and IP addresses are left out unless you ask here. Personal data views only.",
+              "items": {
+                "enum": [
+                  "email",
+                  "ip"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "limit": {
+              "description": "The page size of a paged view.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "search": {
+              "description": "Part of a name.",
+              "maxLength": 100,
+              "type": "string"
+            },
+            "user_id": {
+              "description": "One person's id.",
+              "type": "integer"
+            },
+            "view": {
+              "description": "The view to read.",
+              "enum": [
+                "accounts",
+                "mode_roles",
+                "devices"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view"
+          ],
+          "type": "object"
+        },
+        "name": "read_users",
+        "outputSchema": {
+          "properties": {
+            "data": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "counts": {
+                      "properties": {
+                        "platform": {
+                          "type": "integer"
+                        },
+                        "system": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "rows": {
+                      "items": {
+                        "properties": {
+                          "admin_roles": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "integer"
+                          },
+                          "is_active": {
+                            "type": "boolean"
+                          },
+                          "is_admin": {
+                            "type": "boolean"
+                          },
+                          "last_login": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "suspended": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "rows": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "user_email": {
+                            "type": "string"
+                          },
+                          "user_id": {
+                            "type": "integer"
+                          },
+                          "user_name": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "rows": {
+                      "items": {
+                        "properties": {
+                          "client_id": {
+                            "type": "string"
+                          },
+                          "client_name": {
+                            "type": "string"
+                          },
+                          "client_version": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "device_name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "last_seen_at": {
+                            "type": "string"
+                          },
+                          "platform": {
+                            "type": "string"
+                          },
+                          "revoke_reason": {
+                            "type": "string"
+                          },
+                          "revoked_at": {
+                            "type": "string"
+                          },
+                          "user_id": {
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "next_cursor": {
+              "description": "Send it as cursor to read on.",
+              "type": "string"
+            },
+            "personal_data": {
+              "description": "True when the view returns personal data.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "True when the answer holds less than the route gave.",
+              "type": "boolean"
+            },
+            "view": {
+              "enum": [
+                "accounts",
+                "mode_roles",
+                "devices"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "data",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Read users"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Says who this session acts for: the person, the credential kind, the client, the granted scopes, the standing administration set and whether an elevation is active. During an elevation every other tool is refused, and this one says why.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "whoami",
+        "outputSchema": {
+          "properties": {
+            "administration_set": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "client": {
+              "type": "object"
+            },
+            "credential_kind": {
+              "type": "string"
+            },
+            "elevation": {
+              "type": "object"
+            },
+            "person": {
+              "type": "object"
+            },
+            "roles": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "scopes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "credential_kind",
+            "scopes",
+            "elevation"
+          ],
+          "type": "object"
+        },
+        "title": "Who am I"
+      }
+    ],
+    "ttlMs": 60000
+  }
+}

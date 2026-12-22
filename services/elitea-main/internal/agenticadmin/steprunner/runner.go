@@ -397,12 +397,33 @@ func (r *Runner) event(
 		event.UserID = &id
 	}
 	if annotation, present := slot.Read(); present {
+		// A step's function (a route that a read tool runs in process
+		// annotates on the same slot) may add context to the row: the project
+		// it touched, a reason, a flag for the review. It cannot change what
+		// the row is: see rowContext.
+		annotation = rowContext(annotation)
 		apimw.ApplyAnnotation(&event, annotation, status, event.UserID != nil)
 	}
 	apimw.ApplyRoleUse(ctx, slot, user, true, &event)
 	// The credential kind is the step's, whether or not the resolver ran.
 	event.CredentialKind = apimw.CredentialKindColumn(run.person.Kind)
 	return event
+}
+
+// rowContext is the part of an annotation that a step's function may put on the
+// row of its step: where it happened and why. What the row IS (the type of
+// event, the entity it names and its id, the non-user actor) is the runner's
+// alone. Action, EntityType and EntityName are set by finish after the function
+// ran, so the runner's value is the one that is read. The fields are copied
+// one by one: a field that the annotation gains later stays off the row until
+// it is named here.
+func rowContext(from audit.Annotation) audit.Annotation {
+	return audit.Annotation{
+		Action: from.Action, EntityType: from.EntityType, EntityName: from.EntityName,
+		ProjectID: from.ProjectID, CentralOverride: from.CentralOverride,
+		ReasonCode: from.ReasonCode, Reason: from.Reason, ReasonMissing: from.ReasonMissing,
+		ElevationFlagged: from.ElevationFlagged,
+	}
 }
 
 // checkedRecorder is a recorder that says whether it accepted this row

@@ -1,0 +1,331 @@
+{
+  "granted_scopes": [
+    "admin:models_spend:read",
+    "admin:personal_data",
+    "admin:projects:read"
+  ],
+  "role": "llm_manager",
+  "tools/list": {
+    "cacheScope": "private",
+    "resultType": "complete",
+    "tools": [
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/admin/console, unchanged.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "capabilities",
+        "outputSchema": {
+          "properties": {
+            "actions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "areas": {
+              "type": "array"
+            },
+            "elevation": {},
+            "roles": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "areas"
+          ],
+          "type": "object"
+        },
+        "title": "Console capabilities"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Explains a refused call from its audit row: the refusal code and what would allow it (the permission, the scope and the roles that hold the permission). Takes the request id the refusal answered with. It reads your own refused calls only, unless you may view the audit trail.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "description": "The request id of the refused call.",
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "type": "object"
+        },
+        "name": "explain_refusal",
+        "outputSchema": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "refused": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "what_would_allow": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "type": "object"
+        },
+        "title": "Explain a refusal"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Reads the spending budgets of projects. Pick one view. project_budgets: A page of the budgets of projects, with their spend (personal data).",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "The next_cursor of the earlier answer.",
+              "maxLength": 512,
+              "type": "string"
+            },
+            "include": {
+              "description": "E-mail addresses and IP addresses are left out unless you ask here. Personal data views only.",
+              "items": {
+                "enum": [
+                  "email",
+                  "ip"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "limit": {
+              "description": "The page size of a paged view.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "search": {
+              "description": "Part of a project name.",
+              "maxLength": 100,
+              "type": "string"
+            },
+            "view": {
+              "description": "The view to read.",
+              "enum": [
+                "project_budgets"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view"
+          ],
+          "type": "object"
+        },
+        "name": "read_budgets",
+        "outputSchema": {
+          "properties": {
+            "data": {
+              "properties": {
+                "counts": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "rows": {
+                  "items": {
+                    "properties": {
+                      "can_see_amounts": {
+                        "type": "boolean"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "display_name": {
+                        "type": "string"
+                      },
+                      "effective_limit": {
+                        "type": "number"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "is_personal": {
+                        "type": "boolean"
+                      },
+                      "limit_source": {
+                        "type": "string"
+                      },
+                      "monthly_limit": {
+                        "type": "number"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "owner_email": {
+                        "type": "string"
+                      },
+                      "owner_name": {
+                        "type": "string"
+                      },
+                      "percent_used": {
+                        "type": "number"
+                      },
+                      "period": {
+                        "type": "string"
+                      },
+                      "period_end": {
+                        "type": "string"
+                      },
+                      "period_start": {
+                        "type": "string"
+                      },
+                      "project_id": {
+                        "type": "integer"
+                      },
+                      "remaining": {
+                        "type": "number"
+                      },
+                      "resets_at": {
+                        "type": "string"
+                      },
+                      "spend": {
+                        "type": "number"
+                      },
+                      "spend_available": {
+                        "type": "boolean"
+                      },
+                      "warning_active": {
+                        "type": "boolean"
+                      },
+                      "warning_pct": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "total": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "next_cursor": {
+              "description": "Send it as cursor to read on.",
+              "type": "string"
+            },
+            "personal_data": {
+              "description": "True when the view returns personal data.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "True when the answer holds less than the route gave.",
+              "type": "boolean"
+            },
+            "view": {
+              "enum": [
+                "project_budgets"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "data",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Read budgets"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Says who this session acts for: the person, the credential kind, the client, the granted scopes, the standing administration set and whether an elevation is active. During an elevation every other tool is refused, and this one says why.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "whoami",
+        "outputSchema": {
+          "properties": {
+            "administration_set": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "client": {
+              "type": "object"
+            },
+            "credential_kind": {
+              "type": "string"
+            },
+            "elevation": {
+              "type": "object"
+            },
+            "person": {
+              "type": "object"
+            },
+            "roles": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "scopes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "credential_kind",
+            "scopes",
+            "elevation"
+          ],
+          "type": "object"
+        },
+        "title": "Who am I"
+      }
+    ],
+    "ttlMs": 60000
+  }
+}
