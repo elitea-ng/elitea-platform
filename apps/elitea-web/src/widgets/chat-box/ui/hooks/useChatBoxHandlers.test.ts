@@ -23,6 +23,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatMessage } from "@/features/chat-messages";
+import { ChatContinueRequest } from "@/shared/api/generated/model/chatContinueRequest.zod";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
 import { ToolActionStatus } from "@/shared/lib/chat";
 import { ROLES } from "@/shared/lib/enums";
@@ -1351,9 +1352,11 @@ describe("resumeMcpFlow — the REST authorization continuation", () => {
     const body = seen.calls[0]?.body;
     expect(body?.["authorization_action"]).toBe("skip");
     // The route admits a NON-EMPTY array here — the HITL contract does not.
-    expect(body?.["user_declined_mcp_servers"]).toEqual([
-      expect.objectContaining({ server_url: "https://mcp.example.com" }),
-    ]);
+    expect(body?.["user_declined_mcp_servers"]).toEqual(["https://mcp.example.com"]);
+    // v2.yaml says strings, and the generated schema is what it says.
+    expect(
+      ChatContinueRequest.shape.user_declined_mcp_servers.safeParse(body?.["user_declined_mcp_servers"]).success,
+    ).toBe(true);
   });
 
   it("falls back to `tool_call_id` when the frame carried no `interrupt_id`", async () => {
