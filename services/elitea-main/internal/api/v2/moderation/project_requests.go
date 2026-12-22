@@ -61,8 +61,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 )
 
@@ -117,6 +119,15 @@ func WithPersonalProjectEnsurer(ensurer PersonalProjectEnsurer) Option {
 // no longer `pending` — see decideProjectRequest's row lock.
 var errRequestAlreadyDecided = errors.New("moderation: request already decided")
 
+// errReservedProjectName reports an approval of a request whose name lies in
+// the personal-project namespace: a row filed before the name was checked at
+// filing. It can only be rejected.
+var errReservedProjectName = errors.New("moderation: the requested project name is reserved")
+
+// reservedNameMessage is the sentence creating and renaming a project answer.
+var reservedNameMessage = "names that start with " + strconv.Quote(personalproject.NamePrefix) +
+	" are reserved for personal projects"
+
 // errProjectProvisioningFailed wraps whatever projectprovisioning.Provision
 // returned, so AdministrationRequestUpdate can answer 502 rather than 500
 // without this package depending on the provisioner's own error values.
@@ -140,6 +151,9 @@ func projectRequestFields(body projectRequestCreateBody) (name, description stri
 	name = strings.TrimSpace(*body.Name)
 	if name == "" {
 		return "", "", errors.New("name is required")
+	}
+	if personalproject.ReservedName(name) {
+		return "", "", errors.New(reservedNameMessage)
 	}
 	if body.Description == nil {
 		return "", "", errors.New("description is required")
@@ -302,6 +316,9 @@ FOR UPDATE OF m`, id,
 
 	var metaJSON []byte
 	if status == statusApproved {
+		if personalproject.ReservedName(row.EntityID) {
+			return nil, errReservedProjectName
+		}
 		result, err := h.provisioner.Provision(ctx, projectprovisioning.Request{
 			Name:       row.EntityID,
 			OwnerID:    row.UserID,

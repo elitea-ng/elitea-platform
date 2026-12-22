@@ -57,7 +57,7 @@
             {{- if .Lifetime}}
             <p class="consent-muted" data-testid="native-consent-lifetime">{{.Lifetime}}</p>
             {{- end}}
-            <p class="consent-muted">You will not see or copy a token. The session appears under this name in your device list, where you can end it at any time.</p>
+            <p class="consent-muted">You will not see or copy a token. The session appears under this name in your device list{{if not .Lifetime}}, where you can end it at any time{{end}}.</p>
             {{- else}}
             <p class="consent-text" data-testid="native-consent-nothing">{{.Nothing}}</p>
             {{- end}}
